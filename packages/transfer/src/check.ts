@@ -56,6 +56,14 @@ import {
   isBundleFolder,
 } from './model.ts'
 import { asShown, inBundleOrder } from './order.ts'
+import {
+  misplacedByImport,
+  orderSide,
+  type PlaceSide,
+  placeLeftWords,
+  placeSide,
+  topLevelWords,
+} from './places.ts'
 import { referenceCandidates } from './references.ts'
 import { type RuleLeft, ruleLeftWords, rulesLeftBy, saysNoRule } from './rules-left.ts'
 import { saidLive, saysWhatWasLive, type TakenDown, takenDownBy } from './take-down.ts'
@@ -158,6 +166,10 @@ export function resolutionsFor(code: string): readonly string[] {
         'allow its type under the new parent in schema/, then import again',
         '--resolve <key>/@parent=keep-local to leave it where it is',
       ]
+    case PLACE_LEFT:
+      return ['--resolve <key>/@parent=take-bundle to move it to where the bundle has it']
+    case ORDER_LEFT:
+      return ['--resolve <key>=take-bundle for each of them to take the bundle’s order']
     case 'missing-template':
       return ['deploy the view, and the template attaches on the next save']
     case 'content-sealed':
@@ -235,6 +247,11 @@ export const placeInBin = (bundleId: string): Finding => ({
 
 /** Story 1016: what an import straight to Main is told to go into is only in a workspace. */
 export const PLACE_IN_WORKSPACE = 'place-in-workspace'
+
+/** Story 984: it stands elsewhere here, and no import put it there. */
+const PLACE_LEFT = 'place-left'
+/** Story 984: what is below one parent is in another order here, and no import put it so. */
+const ORDER_LEFT = 'order-left'
 
 /** A check with the place it is refused for named. Pure. */
 export function placeNamed(check: TransferCheck, name: string): TransferCheck {
@@ -760,11 +777,41 @@ export async function checkBundle(
     return planned('create')
   }
 
+  /** Whether what a node belongs under is here, or is brought. */
+  const hasParent = async (key: string | null): Promise<boolean> => {
+    if (key === null) return true
+    const brought = carriedNodes.has(key)
+    const answer = resolutions[key]?.[WHOLE_NODE] ?? options.resolveAll
+    if (brought && answer !== 'skip') return true
+    const here = await nodes.byKey(key)
+    return here !== undefined && !here.trashed
+  }
+  const nameOf = async (key: string | null): Promise<string | null> =>
+    key === null
+      ? null
+      : (carriedNodes.get(key)?.variants[0]?.name ?? (await nodes.byKey(key))?.text ?? key)
+  const orderSides = new Map<string, PlaceSide>()
+
   const siblingNames = new Map<string, Set<string>>()
   /** Where each page that is here stands, and what it is called (story 739). */
   const standing = new Map<string, { parentKey: string | null; names: Named[] }>()
   // What earlier imports applied: the third side of every comparison below.
   const appliedBefore = await new ContentAppliedRepository(db).byKeys(set.nodes.map((n) => n.key))
+  const mayBeMisplaced = new Set(
+    set.nodes.flatMap((n) =>
+      appliedBefore.get(n.key)?.parent === n.parent && n.parent ? [n.key] : [],
+    ),
+  )
+  const atTop = (await nodes.byKeys([...mayBeMisplaced])).filter(
+    (row) => row.parentId === SystemNodes.Root && !row.trashed,
+  )
+  const misplacedBefore =
+    options.replace || atTop.length === 0
+      ? new Set<string>()
+      : await misplacedByImport(
+          db,
+          atTop.map((row) => row.key),
+        )
 
   for (const node of set.nodes) {
     const name = node.variants[0]?.name ?? node.key
@@ -892,8 +939,23 @@ export async function checkBundle(
     }
 
     if (!existing) {
+      const under = underOf(options, node.kind)?.key
+      const placed = await hasParent(node.parent)
+      // Story 984: one not brought by choice has a blocking finding of its own.
+      if (!placed && !under && carriedNodes.has(node.parent as string))
+        findings.push({
+          kind: 'auto',
+          code: 'no-parent',
+          subjectType: node.kind === 'media' ? 'media' : 'document',
+          subjectKey: node.key,
+          subjectName: name,
+          propertyAlias: null,
+          culture: null,
+          message: topLevelWords(name),
+          link: null,
+        })
       // A sibling of the same name is a URL clash, which is a person's call. A blueprint has no URL.
-      const parentKey = underOf(options, node.kind)?.key ?? node.parent
+      const parentKey = under ?? (placed ? node.parent : null)
       const beside = `${parentKey ?? ''} ${name}`
       const siblings =
         siblingNames.get(beside) ??
@@ -921,14 +983,14 @@ export async function checkBundle(
           message: `something called "${name}" is already here, so the two would share a URL`,
           link: null,
         })
-      // Story 492: a page placed where its type is not allowed still arrives, and is named.
-      if (node.kind === 'document') {
+      // Stories 492, 984: one placed where its type is not allowed still arrives, and is named.
+      if (node.kind === 'document' || node.kind === 'media') {
         const misplaced = await misplacedUnder(node, parentKey ?? null)
         if (misplaced)
           findings.push({
             kind: 'auto',
             code: 'misplaced',
-            subjectType: 'document',
+            subjectType: node.kind,
             subjectKey: node.key,
             subjectName: name,
             propertyAlias: null,
@@ -1092,15 +1154,41 @@ export async function checkBundle(
         }
       }
 
-    // Place and order follow the bundle only where an import recorded them, and
-    // only where the bundle is placed where it says.
+    // Place and order follow the bundle where an import recorded them or a replace takes them,
+    // and only where the bundle is placed where it says.
     let moveTo: string | null | undefined
-    let reorder = false
     let keepOrder = false
-    if (base && !underOf(options, node.kind)) {
+    if (!underOf(options, node.kind)) {
       const parentNow = current?.parentKey ?? null
-      const side = threeWay(parentNow, node.parent, { value: base.parent })
-      const decision = side === 'ask' ? ask(PARENT_HANDLE, null, 'place in the tree') : side
+      const takesAll = options.replace === true || options.takeBundle?.has(node.key) === true
+      const found = placeSide(parentNow, node.parent, base, misplacedBefore.has(node.key))
+      const side = takesAll && found !== 'same' ? 'take' : found
+      const answered =
+        side === 'unsaid' && answerFor(answers, PARENT_HANDLE, null, options.resolveAll)
+      const wanted =
+        side === 'unsaid'
+          ? answered === 'take-bundle'
+            ? 'take'
+            : 'left'
+          : side === 'ask'
+            ? ask(PARENT_HANDLE, null, 'place in the tree')
+            : side
+      const there = found === 'same' || (await hasParent(node.parent))
+      // One an import placed is moved or stops it, as it always has.
+      const decision =
+        wanted === 'take' && !there && (takesAll || side === 'unsaid') ? 'left' : wanted
+      if (decision === 'left' && answered !== 'keep-local')
+        out.push({
+          kind: 'auto',
+          code: PLACE_LEFT,
+          subjectType,
+          subjectKey: node.key,
+          subjectName: name,
+          propertyAlias: null,
+          culture: null,
+          message: placeLeftWords(name, await nameOf(parentNow), await nameOf(node.parent), there),
+          link: link(node.key),
+        })
       if (decision === 'take') {
         const refused =
           node.kind === 'document' || node.kind === 'media'
@@ -1129,12 +1217,10 @@ export async function checkBundle(
         }
       } else if (side === 'keep') kept.push(PARENT_HANDLE)
       const parentHere = moveTo !== undefined ? moveTo : parentNow
-      if (!options.replace && parentHere === node.parent && isOrdered(node.kind)) {
-        const bundleMoved = node.sortOrder !== base.bundleSortOrder
-        const siteMoved = existing.sortOrder !== base.sortOrder
-        if (bundleMoved && !siteMoved) reorder = true
-        else if (siteMoved) keepOrder = true
-        if (reorder) taking = true
+      if (parentHere === node.parent && isOrdered(node.kind)) {
+        const order = orderSide(existing.sortOrder, node.sortOrder, base)
+        orderSides.set(node.key, order)
+        keepOrder = !takesAll && order === 'keep'
       }
     }
 
@@ -1181,7 +1267,7 @@ export async function checkBundle(
         link: link(node.key),
       })
 
-    const changes = taking || asked > 0 || reorder || goes.liveFirst === true
+    const changes = taking || asked > 0 || goes.liveFirst === true
     return {
       plan: {
         key: node.key,
@@ -1193,7 +1279,6 @@ export async function checkBundle(
         keepLocal,
         ...(keepNames.length > 0 ? { keepNames } : {}),
         ...(moveTo !== undefined ? { moveTo } : {}),
-        ...(reorder ? { reorder } : {}),
         ...(keepOrder ? { keepOrder } : {}),
         ...goes,
       },
@@ -1321,12 +1406,19 @@ export async function checkBundle(
       })
   }
 
-  // Story 947: a replace takes the bundle's order among those it carries, whoever moved one.
-  if (options.replace) {
+  // The bundle's order among those it carries: a replace takes it whoever moved one (story 947),
+  // and an import where it changed since the last one, and not here.
+  {
     const planned = new Map(plan.map((entry) => [entry.key, entry]))
     const carried = set.nodes.filter((node) => {
       const entry = planned.get(node.key)
-      return isOrdered(node.kind) && entry?.action !== 'skip' && entry?.resolution !== 'keep-local'
+      return (
+        isOrdered(node.kind) &&
+        entry?.action !== 'skip' &&
+        entry?.resolution !== 'keep-local' &&
+        !entry?.keepOrder &&
+        (options.replace === true || orderSides.has(node.key))
+      )
     })
     const rows = new Map(
       (
@@ -1344,7 +1436,31 @@ export async function checkBundle(
         return row && !row.trashed && row.parentId === parentId ? [row] : []
       })
       const now = asShown(here)
-      for (const [index, row] of inBundleOrder(here, group).entries()) {
+      const sides = new Set(group.map((node) => orderSides.get(node.key)))
+      const ordered = inBundleOrder(here, group)
+      if (!options.replace && !sides.has('take')) {
+        const changed = ordered.some((row, index) => row !== now[index])
+        if (!sides.has('unsaid') || !changed) continue
+        const said = group.filter((node) => !node.orderUnsaid)
+        if (said.length === 0) continue
+        if (!said.every((n) => planned.get(n.key)?.resolution === 'take-bundle')) {
+          const above = await nameOf(parent ?? null)
+          findings.push(
+            bundleFinding(
+              'auto',
+              ORDER_LEFT,
+              `What is ${above === null ? 'at the top level' : `under "${above}"`} is in another order here than in the bundle. No import put it in order here, so it stays.`,
+              above ?? undefined,
+            ),
+          )
+          continue
+        }
+      }
+      for (const node of group) {
+        const entry = planned.get(node.key)
+        if (entry?.moveTo !== undefined) entry.reorder = true
+      }
+      for (const [index, row] of ordered.entries()) {
         const entry = planned.get(normaliseUuid(row.key))
         if (!entry || row === now[index]) continue
         entry.reorder = true

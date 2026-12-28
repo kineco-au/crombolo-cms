@@ -320,7 +320,7 @@ export function createImportStaging(options: ImportStagingOptions) {
       ...(staged.notes?.length ? { notes: staged.notes.map((n) => n.says) } : {}),
       ...(staged.deletes ? { deletes: staged.deletes } : {}),
     }
-    const empty = staged.pages.length === 0 && staged.files.length === 0
+    const empty = staged.pages.length === 0 && staged.files.length === 0 && staged.orders === 0
     const updated = input.keepEdits === true && staged.opened === false
     if (updated) existing = true
     const edits: { edits?: KeepingEdits } = input.keepEdits

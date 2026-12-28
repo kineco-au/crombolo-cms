@@ -91,7 +91,7 @@ import {
   type ContentSet,
   isBundleFolder,
 } from './model.ts'
-import { asShown, inBundleOrder, inTheirPlaces } from './order.ts'
+import { asShown, inBundleOrder, inTheirPlaces, placedIn } from './order.ts'
 
 /** A page's earlier addresses, as what a change leaves out is named. */
 export const earlierAddressesOf = (node: BundleNode): string =>
@@ -376,6 +376,8 @@ async function applyBundle(
     // Pass one: every node exists, with its name, and nothing else. A value
     // written in pass two can therefore refer to any node in the bundle.
     const created = new Set<string>()
+    /** Those at the top level only because what they belong under is nowhere (story 984). */
+    const parentless = new Set<string>()
     /** Where each created node actually landed, which the sort below groups by. */
     const landedUnder = new Map<string, string | null>()
     for (const node of ordered) {
@@ -393,13 +395,15 @@ async function applyBundle(
         throw new Error(
           `No content type "${node.contentType.alias}" for "${node.key}", which the check should have refused.`,
         )
-      const parentKey =
-        node.parent &&
-        !created.has(node.parent) &&
-        !before.has(node.parent) &&
-        !foldersHere.has(node.parent)
-          ? (underOf(options, node.kind)?.key ?? null)
-          : (node.parent ?? underOf(options, node.kind)?.key ?? null)
+      const under = underOf(options, node.kind)?.key ?? null
+      const placed =
+        node.parent !== null &&
+        (created.has(node.parent) ||
+          before.has(node.parent) ||
+          foldersHere.has(node.parent) ||
+          (!under && (await repo.nodes.byKey(node.parent))?.trashed === false))
+      const parentKey = placed ? node.parent : under
+      if (node.parent && !placed && !under) parentless.add(node.key)
       await repo.create({
         key: node.key,
         contentTypeKey: type.key,
@@ -467,7 +471,8 @@ async function applyBundle(
         const now = asShown(here)
         const wanted = inBundleOrder(here, group)
         if (wanted.every((row, index) => row === now[index])) continue
-        if (wants) ordersWere.push({ kind, parentKey, before: await childKeys(kind, parentKey) })
+        if (wants && !ordersWere.some((o) => o.kind === kind && o.parentKey === parentKey))
+          ordersWere.push({ kind, parentKey, before: await childKeys(kind, parentKey) })
         await repoFor(kind).sort(parentKey, inTheirPlaces(here, wanted))
       }
     }
@@ -554,6 +559,41 @@ async function applyBundle(
       const placed = await repoFor(node.kind).move(node.key, moveTo, { keepNames: true })
       if (placed === 'invalid')
         throw new Error(`"${node.key}" could not be moved: its parent is in the recycle bin.`)
+    }
+
+    // Story 984: each it made or moved stands among its siblings as the bundle has it, the others
+    // in the order they were in.
+    const arrived = ordered.filter(
+      (node) =>
+        isOrdered(node.kind) &&
+        (created.has(node.key) || planByKey.get(node.key)?.moveTo !== undefined),
+    )
+    const landed = (node: BundleNode) =>
+      landedUnder.has(node.key) ? (landedUnder.get(node.key) ?? null) : node.parent
+    const besideIt = Map.groupBy(
+      ordered.filter((node) => isOrdered(node.kind)),
+      (node) => orderedUnder(node.kind, landed(node)),
+    )
+    for (const [under, group] of Map.groupBy(arrived, (node) =>
+      orderedUnder(node.kind, landed(node)),
+    )) {
+      const [first] = group as [BundleNode]
+      if (!isOrdered(first.kind)) continue
+      const parentKey = landed(first)
+      const now = await childKeys(first.kind, parentKey)
+      const wanted = [...(besideIt.get(under) ?? [])]
+        .sort((a, b) => a.sortOrder - b.sortOrder)
+        .map((node) => normaliseUuid(node.key))
+      let next = now
+      for (const key of wanted)
+        if (group.some((node) => normaliseUuid(node.key) === key) && next.includes(key))
+          next = placedIn(next, key, wanted) ?? next
+      if (next.join() === now.join()) continue
+      ordersWere.push({ kind: first.kind, parentKey, before: now })
+      await repoFor(first.kind).sort(
+        parentKey,
+        next.map((key, sortOrder) => ({ key, sortOrder })),
+      )
     }
 
     // Nodes the bundle reordered, and the site did not, take the bundle's order
@@ -779,7 +819,7 @@ async function applyBundle(
           node.values.map((v) => [appliedValueKey(v.property, v.culture, v.segment), v.value]),
         ),
         names: Object.fromEntries(node.variants.map((v) => [v.culture ?? '', v.name])),
-        parent: node.parent,
+        parent: parentless.has(node.key) ? null : node.parent,
         bundleSortOrder: node.sortOrder,
         sortOrder: planByKey.get(node.key)?.keepOrder
           ? (earlier.get(node.key)?.sortOrder ?? row.sortOrder)

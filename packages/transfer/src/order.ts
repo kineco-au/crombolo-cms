@@ -16,6 +16,36 @@ export function inBundleOrder(
   return asShown(rows).sort((a, b) => place(a) - place(b))
 }
 
+/**
+ * Story 425: `now` with a key put where it stands among its siblings: after the nearest one before
+ * it in `wanted` that is there, else before the nearest after it; undefined where none is. Pure.
+ */
+export function placedIn(
+  now: readonly string[],
+  key: string,
+  wanted: readonly string[],
+): string[] | undefined {
+  const at = wanted.indexOf(key)
+  const rest = now.filter((k) => k !== key)
+  const before = wanted
+    .slice(0, at)
+    .reverse()
+    .find((k) => rest.includes(k))
+  const after = before ? undefined : wanted.slice(at + 1).find((k) => rest.includes(k))
+  if (!before && !after) return undefined
+  const index = before ? rest.indexOf(before) + 1 : rest.indexOf(after as string)
+  return [...rest.slice(0, index), key, ...rest.slice(index)]
+}
+
+/** `now` with those `wanted` names in its order, in the places they hold; the rest stay. Pure. */
+export function reordered(now: readonly string[], wanted: readonly string[]): string[] {
+  const there = new Set(now)
+  const next = wanted.filter((key) => there.has(key))
+  const named = new Set(next)
+  let at = 0
+  return now.map((key) => (named.has(key) ? (next[at++] as string) : key))
+}
+
 /** `wanted` in the places `rows` hold, each after the one before it. Pure. */
 export function inTheirPlaces(
   rows: readonly NodeRow[],

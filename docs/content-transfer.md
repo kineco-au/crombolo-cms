@@ -411,7 +411,10 @@ skipped — and findings in three kinds:
 | `unresolved-reference` | person | a value points at something that is neither here nor carried |
 | `missing-property` | auto | the type here has no such property, retired or never had, so that value is left out and the rest of the page imported (story 563) |
 | `new-node` | auto | created — a draft for documents, live for media |
-| `misplaced` | auto | a new page placed where its type is not allowed, by the types as the import leaves them: it is placed as the bundle has it (story 492) |
+| `misplaced` | auto | a new page or media item placed where its type is not allowed, by the types as the import leaves them: it is placed as the bundle has it (story 492) |
+| `no-parent` | auto | what the item belongs under is neither here nor brought, as an answer leaves it out: it goes to the top level (story `984`) |
+| `place-left` | auto | it is under something else here than in the bundle, and no import put it there: it stays. `--resolve <key>/@parent=take-bundle` moves it (story `984`) |
+| `order-left` | auto | what is below one parent is in another order here, and no import put it so: it stays. `take-bundle` for each of them takes the bundle's (story `984`) |
 | `access-group-missing` | auto | a rule on who may see a page names a member group there is none of: the rule goes in, and nobody can see the page until the group exists. Where the live site holds the members (`liveSite`), the group is looked for there and the finding names that site (story 494) |
 | `access-groups-unchecked` | auto | the site that holds the members did not answer, so no rule's groups were looked up: one finding, naming the first five such pages and how many more (story 494) |
 | `publish-refused` | auto | with `--publish`, the page that publish would refuse, and why |
@@ -638,10 +641,19 @@ The next check compares each field three ways:
   Library folders and blueprints have none: they are listed by name. The run records each parent's
   children as they stood (`orders/<parent>`), and its revert puts them back unless they were put in
   another order since.
-- **Into a workspace** (stories `709`, `947`), what the bundle makes or moves goes where it stands among its siblings
-  there. What was here already keeps its order, a replace's included.
-- **No record:** without one (a node imported before 0.28.0), names are taken
-  and place and order are left alone, as before.
+- **A new item** goes below its parent wherever that is: in the bundle, or here (story `984`). One whose parent is nowhere goes to
+  the top level, and is named first as `no-parent`. It stands among its siblings where the bundle has it.
+- **One an earlier release misplaced:** before 0.117.0 a new item went to the top level where its parent was here and not in the
+  bundle. The next import puts it in its place, unless somebody has moved it since. Where the audit log no longer reaches back to
+  when it was made, it stays, and is named.
+- **Into a workspace** (stories `709`, `947`, `984`) the same is done, for pages, media and Library items: places and orders are the
+  bundle's, and a bundle that changes only an order changes it there. A place or an order somebody changed in Main since the last
+  import is kept. An item in the recycle bin stays there and is named, unless this is a replace. Imported again into the
+  same workspace, an order made there is kept, or is a conflict where the bundle has another.
+- **No record:** without one (a node no import has written), names are taken. Straight to Main its place and order stay, and are named
+  (`place-left`, `order-left`), unless it is answered `take-bundle`. Into a workspace they are the bundle's.
+- **A replace** puts every item where the bundle has it, in the bundle's order, whatever was imported before.
+- **Told where to go** with `--under`, what is here already keeps its place.
 
 Pulls, pushes, `start --bundle` and a site's content files
 ([`bundles.md`](bundles.md#content-files)) all compare this way.
@@ -1031,9 +1043,8 @@ Two things a bundle carries were being dropped on import, and are not any more:
 
 - **Sort order.** Nodes arrived in the order the run happened to create them, so
   a site's navigation came out shuffled. The nodes a run creates are now placed
-  among themselves in the bundle's order; siblings that were already there keep
-  their places, so an import still appends rather than rearranging a tree. Pages
-  alone, until story `947`; a replace puts them among those already there.
+  among their siblings where the bundle has them, and those already there keep
+  their order among themselves (stories `947`, `984`).
 - **Media types.** A media node's type is a different object type, and both the
   check and the importer resolved content types only among content types — so
   any bundle carrying real media was refused with `missing-content-type` for a

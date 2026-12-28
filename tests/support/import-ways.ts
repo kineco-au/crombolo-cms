@@ -313,13 +313,15 @@ export async function importingSite(way: Way) {
       writing(async () => expect(await of(key).move(key, parent)).toBe('moved')),
     bin: (key: string) =>
       writing(async () => expect(await of(key).moveToRecycleBin(key)).toBe(true)),
-    sort: (type: TypeAlias, parent: string | null, keys: string[]) =>
+    sort: (type: TypeAlias, parent: string | null, keys: string[], workspace?: number) =>
       writing(async () =>
         expect(
-          await repo(KIND_OF[type]).sort(
-            parent,
-            keys.map((key, sortOrder) => ({ key, sortOrder })),
-          ),
+          await repo(KIND_OF[type])
+            .inWorkspace(workspace)
+            .sort(
+              parent,
+              keys.map((key, sortOrder) => ({ key, sortOrder })),
+            ),
         ).toBe('sorted'),
       ),
     /** The names below a parent, in the order they are shown. */

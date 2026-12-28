@@ -129,6 +129,13 @@ point at `docs/stories/`.
 
   *Upgrading:* if media were imported while the same package waited in a workspace, look whether they are in Main, and import them again if not.
 
+- **What is imported lands where its file has it (984).** A new page whose parent is here but not in the file, or was left out by an answer, was made at the top level. It now goes below its parent, and one whose parent is nowhere is named before it is
+  imported. A replace puts every item where the file has it, in the file's order, whatever was imported before. Imported into a workspace, media and Library items keep the folder they belong in, a file that changes only an order changes it there, and an
+  item in the recycle bin is named rather than passed over. A place or an order somebody changed here since the last import is still kept. No migration and no new command. `docs/content-transfer.md`, "Three ways".
+
+  *Upgrading:* the next import puts back what an earlier one left at the top level this way, unless somebody has moved it since. Into a workspace, the file's places and orders are taken where no import straight to Main has written the item before:
+  look over what the workspace moves before you publish it. Straight to Main those stay, and the import names them.
+
 ### Security
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
