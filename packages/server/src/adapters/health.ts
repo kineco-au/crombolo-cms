@@ -48,6 +48,7 @@ import { groupNames, missingGroupWords, missingMemberGroups } from '../member-gr
 import { type MembersSource, MembersSourceError, membersSourceFor } from '../members-remote.ts'
 import { restartPending } from '../restart-pending.ts'
 import { MEMORY_WORDS } from '../site-memory.ts'
+import { filesLost } from '../staged-media.ts'
 import { backofficeVersion } from '../status.ts'
 import { type TelemetryStatus, telemetryStatus } from '../telemetry.ts'
 
@@ -96,7 +97,13 @@ const GROUPS: HealthCheckGroup[] = [
   },
   {
     name: 'Media',
-    checks: [{ ...CHECKS.media, description: 'Whether uploaded files can be written and read.' }],
+    checks: [
+      {
+        ...CHECKS.media,
+        description:
+          'Whether uploaded files can be written and read, and published ones are there.',
+      },
+    ],
   },
   {
     name: 'E-mail',
@@ -373,7 +380,16 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
       await media.delete(key)
       if (!bytes || new TextDecoder().decode(bytes) !== 'ok')
         return [result('Error', `A file written to ${media.description} could not be read back.`)]
-      return [result('Success', `Files can be written to and read from ${media.description}.`)]
+      // Story 960: a published file nothing holds any more.
+      const lost = await filesLost(db, media)
+      return lost.length === 0
+        ? [result('Success', `Files can be written to and read from ${media.description}.`)]
+        : lost.map(({ workspace, file }) =>
+            result(
+              'Error',
+              `media/${file} was published with "${workspace}" and can’t be found. Upload it again to its item, or publish the change again from where it was made.`,
+            ),
+          )
     } catch (error) {
       return [result('Error', `${media.description} could not be used: ${failure(error)}`)]
     }

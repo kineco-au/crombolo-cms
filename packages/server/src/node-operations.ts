@@ -81,7 +81,12 @@ import { typeKeptTold } from './openable.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
-import { promoteStaged, stagedMediaRefusals, sweepStaged } from './staged-media.ts'
+import {
+  noteToPutLive,
+  putHeldFilesLive,
+  stagedMediaRefusals,
+  sweepStaged,
+} from './staged-media.ts'
 import {
   createTranslations,
   type TranslationServiceOptions,
@@ -779,7 +784,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         ...(run.appliedChanges ? { appliedChanges: run.appliedChanges } : {}),
         ...(files ? { files } : {}),
         ...(run.still ? { still: run.still } : {}),
-        ...(run.closing ? { closing: run.closing } : {}),
+        closing: async (tx, made) => {
+          for (const w of list) await noteToPutLive(tx, options.mediaFiles.store, w)
+          await run.closing?.(tx, made)
+        },
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
         ...(run.answers ? { answers: run.answers } : {}),
         ...(run.release ? { release: run.release } : {}),
@@ -813,14 +821,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
           await changes.setApprovals(outcome.changeId, carried)
       }
       // Story 659: what a staged change carried goes live with its merge, and only then.
-      for (const w of list) await promoteStaged(options.mediaFiles.store, w.key)
+      for (const w of list) await putHeldFilesLive(db, options.mediaFiles.store, w.key)
       await sweepStaged(db, options.mediaFiles.store)
       cache?.invalidate()
       await tracker.commit(before)
       return outcome
     },
     async settle(workspace) {
-      await promoteStaged(options.mediaFiles.store, workspace.key)
+      await putHeldFilesLive(db, options.mediaFiles.store, workspace.key)
       await sweepStaged(db, options.mediaFiles.store)
       cache?.invalidate()
     },

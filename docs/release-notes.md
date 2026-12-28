@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A published change keeps its media files (960).** The files a change from another site brings were copied live after its publish had committed. Another publish or staging at that moment, on the same server or another, deleted those not copied yet, and nothing
+  said so. So did a server stopped before it had copied them all. The files left are now noted with the publish: the next server to start puts them live before it serves a page, and one already running does within a minute. A staging on one server no longer has its files deleted by
+  another before it commits. A file that can't be found is an error in the log, and `crombolo health` names it. No migration and no new command. `docs/changes.md`, "A change's media".
+
 - **Clearing out idle workspaces leaves the ones in use (968).** A workspace's last activity counted only saved pages, media and Library items. One worked in daily on its types, templates, code, dictionary or settings, or where pages
   were moved, put in order, binned, deleted or taken down, looked idle since it was opened. An administrator's clear-out (`POST …/workspaces/pending/discard`) then discarded it for good. All work now counts, in that list, in the clear-out and in `crombolo workspace list`.
   The clear-out also discarded workspaces sent for approval, approved or in a release. It now leaves them, and its answer names each it left and why, in the new `left`. No migration and no new command. `docs/changes.md`, "Pending workspaces".

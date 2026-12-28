@@ -513,7 +513,7 @@ import { clearPendingRun, reconcileSiteFilesLocked } from './site-files.ts'
 import { PublicFiles } from './site-public.ts'
 import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
-import { openStaged } from './staged-media.ts'
+import { finishPuttingLive, openStaged } from './staged-media.ts'
 import { assertMayStage, StagingUnavailable } from './staging-unavailable.ts'
 import { createSynonyms, SYNONYMS } from './synonyms.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
@@ -3538,7 +3538,10 @@ export async function createServer(
     // Story 787: whoever sent and held a workspace told it is approved.
     tellReady: (ready) => tellReady(db, { email, backOfficeUrl: backOfficeUrl(config) }, ready),
     tellGoLive: (told) => tellGoLive(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
-    recoverPublishes: () => recoverPublishes(db, config, schema.nodeId),
+    recoverPublishes: async () => {
+      await recoverPublishes(db, config, schema.nodeId)
+      await finishPuttingLive(db, mediaStore)
+    },
     nudgeEvents: () => wake('events'),
     // Story 695: an import's rights stand in for the sender of its locked workspace.
     mayStage: (principal, workspace) => importRights(principal, workspace),

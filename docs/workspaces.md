@@ -1759,6 +1759,9 @@ first starts on it (`Crombolo.DatabaseId` in `key_value`), and a server on anoth
 folder leaves it alone: the schema lock is one database's. The same holds for a publish by hand, several together,
 and a change reverted, which is known by its own record.
 
+The media files a published change brings are finished the same way, from a note in the database (story 960,
+[changes.md](changes.md), "A change's media").
+
 ### Open at the upgrade (story 793)
 
 Migration 164 (`AddWorkspaceNowLive`) keeps on each open workspace the pages it only saved

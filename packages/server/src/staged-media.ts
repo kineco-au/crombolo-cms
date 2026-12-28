@@ -4,8 +4,19 @@
  */
 import { mayChangeAt, type Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid, reached } from '@crombolo/core'
-import { type Db, MediaAccessRepository, WorkspaceRepository } from '@crombolo/data'
+import {
+  type Db,
+  deleteKeyValue,
+  Locks,
+  MediaAccessRepository,
+  readKeyValue,
+  WorkspaceRepository,
+  writeKeyValue,
+} from '@crombolo/data'
+import { logger } from './logging.ts'
 import type { MediaStore } from './media-store.ts'
+
+const log = logger('media')
 
 const STAGED = '.staged'
 
@@ -80,27 +91,198 @@ export async function stagedMediaRefusals(
   return out
 }
 
-/** After a merge: the workspace's staged files go live and their holding place is cleared. */
-export async function promoteStaged(store: MediaStore, workspaceKey: string): Promise<void> {
-  for (const key of await stagedKeys(store, workspaceKey)) {
-    const file = await store.get(stagedKey(workspaceKey, key))
-    if (file) await store.put(key, new Uint8Array(await file.bytes()))
-    await store.delete(stagedKey(workspaceKey, key))
-    await reached('publish:media-file-live')
-  }
+const TO_PUT_LIVE = 'Crombolo.MediaToPutLive:'
+
+interface FileToPutLive {
+  key: string
+  live?: true
+  /** It couldn't be found: what is live there since, by its etag, or null for nothing. */
+  lost?: string | null
 }
 
-/** Clears what a refused, discarded or merged workspace still holds staged. */
-export async function sweepStaged(db: Db, store: MediaStore): Promise<void> {
-  const held = new Set<string>()
-  for (const key of await store.list(`${STAGED}/`)) {
-    const workspace = key.split('/')[1]
-    if (workspace) held.add(workspace)
+/** The files a published workspace held, noted as it was published until each is live. */
+interface ToPutLive {
+  workspace: string
+  name: string
+  at: string
+  files: FileToPutLive[]
+}
+
+/** Notes, in the transaction that publishes a workspace, the files to put live once it commits. */
+export async function noteToPutLive(
+  tx: Db,
+  store: MediaStore,
+  workspace: { key: string; name: string },
+): Promise<void> {
+  const keys = await stagedKeys(store, workspace.key)
+  if (keys.length === 0) return
+  const note: ToPutLive = {
+    workspace: workspace.key,
+    name: workspace.name,
+    at: new Date().toISOString(),
+    files: keys.map((key) => ({ key })),
   }
-  const workspaces = new WorkspaceRepository(db)
-  for (const workspaceKey of held) {
-    if ((await workspaces.byKey(workspaceKey))?.state === 'open') continue
-    for (const key of await store.list(prefixOf(workspaceKey))) await store.delete(key)
+  await writeKeyValue(tx, TO_PUT_LIVE + workspace.key, JSON.stringify(note))
+}
+
+const noteOf = async (db: Db, workspaceKey: string): Promise<ToPutLive | undefined> => {
+  const held = await readKeyValue(db, TO_PUT_LIVE + workspaceKey)
+  return held ? (JSON.parse(held) as ToPutLive) : undefined
+}
+
+async function notes(db: Db): Promise<ToPutLive[]> {
+  const rows = await db.q
+    .selectFrom('key_value')
+    .select('value')
+    .where('key', 'like', `${TO_PUT_LIVE}%`)
+    .execute()
+  return rows
+    .map((row) => JSON.parse(String(row.value)) as ToPutLive)
+    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+}
+
+/** Changes a note as it stands now, dropping it once it names no file. */
+const changeNote = (
+  db: Db,
+  workspaceKey: string,
+  change: (files: FileToPutLive[]) => FileToPutLive[],
+): Promise<void> =>
+  db.transaction(async (tx) => {
+    const note = await noteOf(tx, workspaceKey)
+    if (!note) return
+    const files = change(note.files)
+    if (files.length > 0)
+      await writeKeyValue(tx, TO_PUT_LIVE + workspaceKey, JSON.stringify({ ...note, files }))
+    else await deleteKeyValue(tx, TO_PUT_LIVE + workspaceKey)
+  })
+
+/** Puts one file live, under the lock every media write takes, unless another server has. */
+async function putFileLive(
+  db: Db,
+  store: MediaStore,
+  workspaceKey: string,
+  key: string,
+): Promise<void> {
+  const all = await notes(db)
+  const note = all.find((n) => n.workspace === workspaceKey)
+  const file = note?.files.find((f) => f.key === key)
+  if (!note || !file || file.live) return
+  const marked = (as: Partial<FileToPutLive>) => (files: FileToPutLive[]) =>
+    files.map((f) => (f.key === key ? { ...f, ...as } : f))
+  const held = await store.get(stagedKey(workspaceKey, key))
+  if (held) {
+    await store.put(key, new Uint8Array(await held.bytes()))
+    // One published before this that still waits to put its own there comes too late.
+    for (const { workspace, at, files } of all)
+      if (at < note.at && files.some((f) => f.key === key))
+        await changeNote(db, workspace, marked({ live: true }))
+    await changeNote(db, workspaceKey, marked({ live: true }))
+    return
+  }
+  if (file.lost !== undefined) return
+  const now = await noteOf(db, workspaceKey)
+  if (!now?.files.some((f) => f.key === key && !f.live)) return
+  log.error('"{name}" was published, and its file media/{file} can’t be found to put live', {
+    name: note.name,
+    file: key,
+  })
+  await changeNote(db, workspaceKey, marked({ lost: (await store.get(key))?.etag ?? null }))
+}
+
+/** Whether a lost file is still missed: nothing was put there since, and something names it. */
+async function stillLost(db: Db, store: MediaStore, file: FileToPutLive): Promise<boolean> {
+  if (file.lost !== undefined && ((await store.get(file.key))?.etag ?? null) !== file.lost)
+    return false
+  const urls = [`/media/${file.key}`]
+  const owners = new MediaAccessRepository(db)
+  return (await owners.byUrl(urls))?.current === true || (await owners.ownedElsewhere(urls))
+}
+
+/**
+ * After a publish: the workspace's held files go live and their holding place is cleared. Begun
+ * again, by this server or another, it goes on from where it was.
+ */
+export async function putHeldFilesLive(
+  db: Db,
+  store: MediaStore,
+  workspaceKey: string,
+): Promise<void> {
+  for (const { key, live } of (await noteOf(db, workspaceKey))?.files ?? []) {
+    if (live) continue
+    await db.locks.withLock(Locks.MediaTree, () => putFileLive(db, store, workspaceKey, key))
+    await reached('publish:media-file-live')
+  }
+  const note = await noteOf(db, workspaceKey)
+  if (!note) return
+  const over = new Set<string>()
+  for (const file of note.files)
+    if (file.live) {
+      await store.delete(stagedKey(workspaceKey, file.key))
+      over.add(file.key)
+    } else if (file.lost !== undefined && !(await stillLost(db, store, file))) over.add(file.key)
+  if (over.size > 0)
+    await changeNote(db, workspaceKey, (files) => files.filter((f) => !over.has(f.key)))
+}
+
+/** Puts live what the publishes before left waiting, a server having stopped or failed there. */
+export async function finishPuttingLive(db: Db, store: MediaStore): Promise<void> {
+  for (const { workspace, name } of await notes(db))
+    await putHeldFilesLive(db, store, workspace).catch((error: unknown) =>
+      log.error('The media files of "{name}" could not all be put live, and are tried again', {
+        name,
+        error,
+      }),
+    )
+}
+
+/** The files published workspaces brought that can't be found, for the health check. */
+export async function filesLost(
+  db: Db,
+  store: MediaStore,
+): Promise<Array<{ workspace: string; file: string }>> {
+  const out: Array<{ workspace: string; file: string }> = []
+  for (const { workspace, name, files } of await notes(db))
+    for (const file of files) {
+      if (file.live || (await store.get(stagedKey(workspace, file.key)))) continue
+      if (await stillLost(db, store, file)) out.push({ workspace: name, file: file.key })
+    }
+  return out
+}
+
+/**
+ * Clears what a refused or discarded workspace still holds staged. One published has its files put
+ * live instead. One that isn't there may be of a staging under way, which another server can't see
+ * until it commits: it is looked for again under the lock that staging holds.
+ */
+export async function sweepStaged(db: Db, store: MediaStore): Promise<void> {
+  try {
+    const held = new Set<string>()
+    for (const key of await store.list(`${STAGED}/`)) {
+      const workspace = key.split('/')[1]
+      if (workspace) held.add(workspace)
+    }
+    const workspaces = new WorkspaceRepository(db)
+    for (const workspaceKey of held) {
+      const found = await workspaces.byKey(workspaceKey)
+      if (found?.state === 'open') continue
+      if (found) {
+        // Published before 0.117.0, whose publishes noted nothing.
+        if (await noteOf(db, workspaceKey)) continue
+        await noteToPutLive(db, store, found)
+        await putHeldFilesLive(db, store, workspaceKey)
+        continue
+      }
+      await db.locks.withLock(Locks.MediaTree, () =>
+        db.transaction(async (tx) => {
+          if (await new WorkspaceRepository(tx).byKey(workspaceKey)) return
+          for (const key of await store.list(prefixOf(workspaceKey))) await store.delete(key)
+        }),
+      )
+    }
+  } catch (error) {
+    log.warning('Files held for workspaces that are gone were left for later: {error}', {
+      error: String(error),
+    })
   }
 }
 

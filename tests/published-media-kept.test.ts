@@ -4,8 +4,9 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
+import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { connect, Locks, WorkspaceRepository } from '@crombolo/data'
-import { createDiagnosticsPort } from '@crombolo/server'
+import { createDiagnosticsPort, encodePng } from '@crombolo/server'
 import { fileSystemMediaStore } from '../packages/server/src/media-store.ts'
 import {
   holdStaged,
@@ -14,7 +15,7 @@ import {
   sweepStaged,
 } from '../packages/server/src/staged-media.ts'
 import { dialectUnderTest } from './support/db.ts'
-import type { Harness } from './support/harness.ts'
+import { type Harness, V1 } from './support/harness.ts'
 import { make, releaseCall } from './support/releases.ts'
 import { meanwhile, stoppedAt } from './support/stopped-at.ts'
 import { another, closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
@@ -47,6 +48,37 @@ type Ready = Awaited<ReturnType<typeof ready>>
 
 const ALL = FILES.map((file) => `${file} new`)
 const NONE = [undefined, undefined, 'three before']
+
+/** An image in Main, by its file's key. */
+async function image({ admin, call, ok }: Site) {
+  const id = crypto.randomUUID()
+  const form = new FormData()
+  form.set('Id', id)
+  const data = new Uint8Array(16).fill(200)
+  const png = encodePng({ width: 2, height: 2, data }) as Uint8Array<ArrayBuffer>
+  form.set('File', new File([png], 'photo.png'))
+  await ok(await admin.call(`${V1}/temporary-file`, { method: 'POST', body: form }), 201)
+  const made = await ok(
+    await call(admin, 'POST', `${V1}/media`, {
+      mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
+      parent: null,
+      values: [
+        {
+          alias: 'umbracoFile',
+          culture: null,
+          segment: null,
+          value: { src: '', temporaryFileId: id, crops: [], focalPoint: null },
+        },
+      ],
+      variants: [{ culture: null, segment: null, name: 'Photo' }],
+    }),
+    201,
+  )
+  const media = await admin.json<{ values: Array<{ value: { src?: string } }> }>(
+    `${V1}/media/${made.headers.get('umb-generated-resource')}`,
+  )
+  return media.values.find((v) => v.value?.src)?.value.src?.replace('/media/', '') as string
+}
 
 const elsewhere = (all: Ready) => another(all.s.root, all.file)
 
@@ -139,7 +171,8 @@ describe(`a published change's media files (${dialectUnderTest}, story 960)`, ()
       const found = await port.run('Media')
       return (found ?? []).flatMap((c) => c.results ?? []).filter((r) => r?.resultType === 'Error')
     }
-    const lost = FILES[1] as string
+    const lost = await image(all.s)
+    await holdStaged(all.store, all.key, lost, new TextEncoder().encode('new'))
     await all.s.ok(
       await meanwhile(
         'publish:committed',
@@ -147,7 +180,7 @@ describe(`a published change's media files (${dialectUnderTest}, story 960)`, ()
         () => all.s.merge(all.s.people.editor, all.key),
       ),
     )
-    expect(await all.live()).toEqual([ALL[0], undefined, ALL[2]])
+    expect(await all.live()).toEqual(ALL)
     const [said, ...more] = await media()
     expect(more).toEqual([])
     expect(said?.message).toContain(lost)

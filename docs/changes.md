@@ -667,9 +667,16 @@ Management API's (above, "Moving a change without the remote").
   which no address reaches) and served only on that workspace's own site; checking a
   change holds none. The publish puts them live, and asks of each one that replaces a
   file already there what changing that media item asks (`media:update` at its place,
-  the media start folder). A refused, discarded or published workspace's are cleared at
-  the next staging. Only a file one of the change's items names is taken: any other
+  the media start folder). A refused or discarded workspace's are cleared at the next staging or
+  publish. Only a file one of the change's items names is taken: any other
   under `media/` is left out, and staging says which.
+- **What a publish has yet to put live is noted** (story `960`, `packages/server/src/staged-media.ts`). The publish's transaction writes the
+  files the workspace holds to `Crombolo.MediaToPutLive:<workspace>` in `key_value`, and each is ticked off as it is copied. A server stopped
+  part way leaves the note: the next to start puts the rest live before it serves a page, and one already running does within a minute. Each file is copied under
+  the media tree's lock, so two servers never both do it, and of two publishes that bring the same file the later one's stays.
+- **A clear-out of held files** leaves those of an open workspace and of a published one. A workspace it can't find may be of a staging on
+  another server that hasn't committed, so it looks again under the lock the staging holds before it deletes.
+- **A held file that can't be found** is an error in the log, and `crombolo health` and Settings › Health Check name it, with its workspace, until its item has a file again.
 - **The folders above a blueprint or Library item** travel with it (`folders`, story `616`).
   On a site without them it is staged at the top level, and the publish makes the folders, with
   their keys, and puts it there. Discarding the workspace leaves none. Folders already there
