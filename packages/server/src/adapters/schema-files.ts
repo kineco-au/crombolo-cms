@@ -59,7 +59,7 @@ import {
   writeSetup,
 } from '@crombolo/schema'
 import { type CromboloConfig, contentFilesLocked } from '../config.ts'
-import { folderPath } from '../definition-folders.ts'
+import { folderPath, nameAsAsked } from '../definition-folders.ts'
 import {
   COMPONENTS_PREFIX,
   type DefinitionTree,
@@ -538,7 +538,8 @@ export function createSchemaFileWriter(
         logger('schema').error('Not rewriting the schema files: {detail}', { detail })
         return
       }
-      for (const change of definitionChanges(set)) {
+      const changes = definitionChanges(set)
+      for (const change of changes) {
         const now = load()
         const { kind: of, model } = change
         // One an earlier release left with no file waits for an alias it can have (story 1005).
@@ -552,6 +553,9 @@ export function createSchemaFileWriter(
             [newDefinitionEdit(now, loaded.dirs, change)].flatMap((e) => (e ? [e] : [])),
         )
       }
+      // Written into it by its new name, a folder renamed by its case alone may keep the old one.
+      for (const { kind: of, model } of changes)
+        if (model.folder) nameAsAsked(definitionsRoot(files, of), model.folder)
       await settle()
     },
 

@@ -3,6 +3,7 @@
  * with the button, and each field the form no longer draws as it was, written out in place. One
  * that cannot follow is left.
  */
+import { quotedPath } from '@crombolo/core'
 import type { SiteFormMarkup } from '@crombolo/schema'
 import type { SchemaForm, SchemaFormField } from './form-file.ts'
 import { FormLeft } from './left.ts'
@@ -29,7 +30,7 @@ const INTRODUCTION =
 
 const COMPONENT =
   /^export default function\s*(\w*)\(\s*\{([^{}]*)\}\s*(?::[^{]*?)?\)\s*(?::\s*[\w.]+\s*)?\{\n([\s\S]*?)\n\}[ \t]*$/m
-const IMPORT = /^import\s[\s\S]*?\sfrom\s*(['"])([^'"\n]+)\1;?[ \t]*\n/gm
+const IMPORT = /^import\s[\s\S]*?\sfrom\s*(['"])((?:(?!\1)[^\n])+)\1;?[ \t]*\n/gm
 
 /** What of a field's definition is the same on a form's type, and what each other is there. */
 const SAME = new Set([
@@ -219,7 +220,14 @@ export function componentMarkup(
       }
       continue
     }
-    imports.push(statement.trimEnd().replace(/(['"])[^'"]+\1(;?)$/, `$1${follows(from)}$1$2`))
+    imports.push(
+      statement
+        .trimEnd()
+        .replace(
+          /(['"])(?:(?!\1)[^\n])+\1(;?)$/,
+          (_all, quote: string, end: string) => `${quotedPath(follows(from), quote)}${end}`,
+        ),
+    )
   }
   const above = before
     .replace(IMPORT, '')

@@ -9,6 +9,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { refusingIdInUse } from '../id-in-use.ts'
 import { sql } from '../query.ts'
 
 export type BundleDefinitionKind = 'extension' | 'site'
@@ -244,15 +245,17 @@ export class BundleRepository {
 
   async create(input: BundleInput, id: string = randomUUID()): Promise<Bundle> {
     const now = new Date()
-    await this.#db.q
-      .insertInto('bundle')
-      .values({
-        id,
-        ...selections(this.#db, input),
-        create_date: DbDate.toDb(now),
-        update_date: DbDate.toDb(now),
-      })
-      .execute()
+    await refusingIdInUse(() =>
+      this.#db.q
+        .insertInto('bundle')
+        .values({
+          id,
+          ...selections(this.#db, input),
+          create_date: DbDate.toDb(now),
+          update_date: DbDate.toDb(now),
+        })
+        .execute(),
+    )
     return {
       ...input,
       id,

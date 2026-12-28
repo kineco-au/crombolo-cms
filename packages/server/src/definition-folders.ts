@@ -104,6 +104,38 @@ export function standingFolder(root: string, raw: unknown): string | undefined {
   return there ? raw : folderPath(raw)
 }
 
+/**
+ * Gives a folder on disk the name `folder` has, where the disk takes the case of a name, or how an
+ * accent is written, for nothing and holds it by another (story 1007).
+ */
+export function nameAsAsked(root: string, folder: string): void {
+  let at = root
+  for (const part of folder.split('/').filter(Boolean)) {
+    const names = foldersOnDisk(at)('')
+    const was = names.includes(part)
+      ? undefined
+      : names.find((one) => isSameFolder(join(at, one), join(at, part)))
+    if (was) moveFolder(join(at, was), join(at, part))
+    at = join(at, part)
+  }
+}
+
+/** Renames a folder. By its case alone some disks do nothing when asked once, so it goes by another name. */
+function moveFolder(from: string, to: string): void {
+  if (!isSameFolder(from, to)) {
+    renameSync(from, to)
+    return
+  }
+  const between = join(dirname(from), `.${crypto.randomUUID()}`)
+  renameSync(from, between)
+  try {
+    renameSync(between, to)
+  } catch (error) {
+    renameSync(between, from)
+    throw error
+  }
+}
+
 /** Whether two paths are one folder, as names apart only by case are on some computers. */
 export function isSameFolder(a: string, b: string): boolean {
   if (!existsSync(a) || !existsSync(b)) return false
@@ -197,7 +229,7 @@ export async function renameFolder(
   if (existsSync(join(root, to)) && !isSameFolder(join(root, from), join(root, to)))
     return refused('conflict', alreadyThere(to))
   mkdirSync(dirname(join(root, to)), { recursive: true })
-  renameSync(join(root, from), join(root, to))
+  moveFolder(join(root, from), join(root, to))
   return changed(options, to)
 }
 

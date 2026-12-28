@@ -6,6 +6,7 @@ import type { CromboloConfig } from '@crombolo/server'
 import { applyActionsMove, planActionsMove } from '../packages/cli/src/support/upgrade-actions.ts'
 import { movedImports, typedTemplate } from '../packages/cli/src/support/upgrade-definitions.ts'
 import { importsIn, movedText, targetsOf } from '../packages/cli/src/support/upgrade-forms/code.ts'
+import { movedKey } from '../packages/cli/src/support/upgrade-layout.ts'
 import { SiteCode } from '../packages/cli/src/support/upgrade-routes/site-code.ts'
 import { localSite } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
@@ -108,4 +109,10 @@ test('of a route moved, and of what is not read as a module', () => {
   expect(code.reached('server/broken.ts').map(({ target }) => target)).toEqual([
     "server/O'Brien/a.ts",
   ])
+})
+
+test('of a type whose folder an old definition names', () => {
+  expect(movedKey('schema/data-types/stars.type.ts', '{\n  folder: "What\'s on",\n}\n')).toBe(
+    "components/data-types/What's on/stars.type.ts",
+  )
 })

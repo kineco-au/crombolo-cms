@@ -20,7 +20,7 @@ type Language = Awaited<ReturnType<LanguageRepository['all']>>[number]
 
 const REFUSALS: Partial<Record<DictionaryWriteResult, string>> = {
   DuplicateItemKey: 'another item has that name',
-  DuplicateKey: 'another item has that name',
+  DuplicateKey: 'another item has that id',
   ParentNotFound: 'there is no such parent',
   InvalidParent: 'an item cannot go below itself',
   NotFound: 'it is gone',

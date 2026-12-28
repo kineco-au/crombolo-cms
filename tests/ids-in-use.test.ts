@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadSpec } from '@crombolo/contracts'
-import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
+import { IdInUse, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   ContentTypeRepository,
   DataTypeRepository,
@@ -483,4 +483,8 @@ describe(`an id in use, in a workspace (${dialectUnderTest})`, () => {
     }
     expect((await h.call(`${V1}/document-type`)).status).toBeLessThan(500)
   })
+})
+
+test('the refusal says what to do and names nothing', () => {
+  expect(new IdInUse().message).toBe('That id is already in use. Use another, or leave it out.')
 })

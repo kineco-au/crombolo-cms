@@ -1,4 +1,5 @@
 /** The component `crombolo components new forms/<alias>` first wrote, until 0.109.0. */
+import { quotedPath } from '@crombolo/core'
 
 /**
  * A form's component (story 096): draws the form as `<Form>` does by itself, every page,
@@ -9,7 +10,7 @@ export function formComponentScaffold(alias: string | undefined, from?: string):
   const typed = alias && from
   const name = alias ? `${alias.charAt(0).toUpperCase()}${alias.slice(1)}` : 'AnyForm'
   return `import { FormGroup, type FormLayoutProps, FormPage } from '@crombolo/crombolo'
-${typed ? `import type { ${alias} } from '${from}'\n` : ''}
+${typed ? `import type { ${alias} } from ${quotedPath(from, `'`)}\n` : ''}
 export default function ${name}({ pages, submit, library }: ${typed ? `FormLayoutProps<typeof ${alias}>` : 'FormLayoutProps'}) {
   return (
     <>

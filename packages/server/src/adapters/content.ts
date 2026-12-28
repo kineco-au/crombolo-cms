@@ -514,7 +514,7 @@ export function createContentTypePort(
     // only on disk; a workspace has no folders of its own, only its file's.
     const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
     const saved = await savedWhole(db, schemaFiles, async (tx, on) => {
-      const kept = await checked(tx, (own) => repoOn(own).save(aggregate))
+      const kept = await checked(tx, (own) => repoOn(own).save(aggregate, { isNew: true }))
       if (!kept.ok) return kept
       const writer = writerOn(tx, on)
       // A new type can only be additive, and the version moves before the file is
@@ -971,6 +971,7 @@ export function createDataTypePort(
     model: DataTypeModel,
     principal: Principal,
     asked?: NewTypePlace,
+    how: { isNew?: boolean } = {},
   ): Promise<PortFailure | undefined> => {
     const named = await placeNamed(
       folders,
@@ -995,7 +996,8 @@ export function createDataTypePort(
       const kept = await savedIfValid(
         tx,
         schemaFiles,
-        (own) => new DataTypeRepository(own, workspace ? { workspace } : {}).save(aliased),
+        (own) =>
+          new DataTypeRepository(own, workspace ? { workspace } : {}).save(aliased, undefined, how),
         workspace && schemaFiles
           ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
           : undefined,

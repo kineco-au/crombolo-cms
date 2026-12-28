@@ -1,5 +1,5 @@
 /** A site's module read without running it (story 768): its statements, what it imports, what it names. */
-import { type CodeToken, closingToken, codeTokens, endOfGroup } from '@crombolo/core'
+import { type CodeToken, closingToken, codeTokens, endOfGroup, quotedPath } from '@crombolo/core'
 
 export interface Binding {
   /** What the module it comes from calls it: `default`, or `*` for all of it. */
@@ -316,7 +316,7 @@ export function importKeeping(
       ({ name, as, typeOnly }) =>
         `${typeOnly && !wholly ? 'type ' : ''}${name}${as === name ? '' : ` as ${as}`}`,
     )
-  const tail = `${specifier === undefined ? at.text : `'${specifier}'`}${source.slice(at.end, last.end)}`
+  const tail = `${specifier === undefined ? at.text : quotedPath(specifier, "'")}${source.slice(at.end, last.end)}`
   const head = `import ${wholly ? 'type ' : ''}`
   const line = `${head}${[...plain, ...all, ...(each.length > 0 ? [`{ ${each.join(', ')} }`] : [])].join(', ')} from ${tail}`
   return line.length <= 100 || each.length === 0

@@ -9,8 +9,10 @@ import {
   applyNotifications,
   type EventMessage,
   type GroupGrant,
+  IdInUse,
   notFound,
   notImplemented,
+  problemDetails,
   problemResponse,
   ROOT_ACCESS,
   type StartNodes,
@@ -419,6 +421,15 @@ export class ManagementApiRouter {
     try {
       return await handler(ctx)
     } catch (error) {
+      if (error instanceof IdInUse)
+        return problemResponse(
+          problemDetails({
+            title: 'The id is in use',
+            detail: error.message,
+            status: 400,
+            operationStatus: 'DuplicateKey',
+          }),
+        )
       const answered = this.#onError?.(error)
       if (answered) return answered
       throw error

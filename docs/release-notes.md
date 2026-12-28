@@ -37,6 +37,15 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do. A type left this way by an earlier release is still in Settings: delete it, or give it an alias, which writes its file. A type whose alias is one of
   those words, and has its file, stays as it is.
 
+- **An id in use is refused, and two faults with folders' names (1007).** Making something through the Management API with an id something else has answered with a server error, and a type or data
+  type sent with the id of another was saved over it. In a workspace a second page could be made with the id of one in Main. Each is now refused with *That id is already in use*, for
+  types, data types, folders, pages, media, Library items, blueprints, members, member groups, users, user groups, packages, webhooks and dictionary items. It doesn't say what has the id. A
+  deleted type's id still brings that type back. A workspace's item whose id something of another kind has taken in Main since can't be published, and the check says why.
+  `crombolo upgrade` now rewrites an import whose path has an apostrophe, as in *O'Brien*. A folder of types renamed only by its case through the Management API
+  keeps its new name on macOS and Windows. No migration and no new command. `docs/permissions.md`, "An id in use".
+
+  *Upgrading:* a script that sent `POST /document-type` or `POST /data-type` with the id of one there, to change it, is now refused: use `PUT`.
+
 - **Publishing on a large site no longer waits for the whole site (945).** Each publish waited while every page was read again, before it wrote and after, in case
   an address had changed. It now asks the database whether one can, and waits only where a name, an address field or the product a page shows differs from
   what is live. The same holds for several pages at once, a page with those below it, a scheduled publish and `crombolo content publish`. Old addresses redirect as before.

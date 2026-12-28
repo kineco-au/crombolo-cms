@@ -223,7 +223,8 @@ named, in the tree, by the Management API or by `crombolo forms new --folder`, a
 - **A dot first or last,** a name Windows keeps for itself, such as *con*, and *node_modules*.
 - **Longer than 255 bytes.**
 - **The name of the folder beside it but for case, or for how an accent is written.** On macOS and Windows the two are one folder. A name
-  is kept with its accents written one way, spaces around it taken off.
+  is kept with its accents written one way, spaces around it taken off. A folder can be renamed by its case alone, in the tree or by the
+  Management API, and has the new name on disk there too (story 1007).
 
 **What is there already is read whatever it is called,** but for a hidden folder and
 `node_modules`. Two marks still can't work. A `\` can't be written in a path, so nothing in

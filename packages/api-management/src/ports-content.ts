@@ -330,6 +330,8 @@ export interface DataTypePort extends TreePort {
     principal: Principal,
     /** Story 525: a new data type's folder on disk, as its create asked. */
     place?: NewTypePlace,
+    /** `isNew` refuses an id something else has (story 1007). */
+    how?: { isNew?: boolean },
   ): Promise<PortFailure | undefined>
   /** 'in-use' when a property type still uses it; 'in-workspace' as for a type (story 376); a failure as for a type. */
   remove(

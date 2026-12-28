@@ -6,6 +6,7 @@
 import {
   type ContentTypeAggregate,
   derivedKey,
+  IdInUse,
   ObjectTypes,
   type PropertyTypeModel,
   type StoredFormField,
@@ -425,17 +426,22 @@ export async function syncSchema(
                 ...compileBlocks(key, d.blocks, (alias) => typeByAlias(alias, 'element')).config,
               }
             config = resolveConfig(d.editor, config, typeByAlias).config
-            await dataTypes.save({
-              key,
-              alias: d.alias,
-              name: d.name,
-              editorAlias: d.editor,
-              editorUiAlias:
-                d.editorUi ?? (builtin?.editor === d.editor ? builtin.editorUi : undefined) ?? null,
-              dbType: existing?.dbType ?? storageTypeFor(d.editor),
-              values: Object.entries(config).map(([alias, value]) => ({ alias, value })),
-              parentKey: existing?.parentKey ?? (await folderKey(dataTypeFolders, d.folder)),
-            })
+            const parentKey = existing?.parentKey ?? (await folderKey(dataTypeFolders, d.folder))
+            await keptOwnId(d.alias, () =>
+              dataTypes.save({
+                key,
+                alias: d.alias,
+                name: d.name,
+                editorAlias: d.editor,
+                editorUiAlias:
+                  d.editorUi ??
+                  (builtin?.editor === d.editor ? builtin.editorUi : undefined) ??
+                  null,
+                dbType: existing?.dbType ?? storageTypeFor(d.editor),
+                values: Object.entries(config).map(([alias, value]) => ({ alias, value })),
+                parentKey,
+              }),
+            )
             if (existing) report.updated.dataTypes += 1
             else report.created.dataTypes += 1
           }
@@ -758,7 +764,8 @@ export async function syncSchema(
                   )
                 claimed.set(key.toLowerCase(), `${type.alias}.${alias}`)
               }
-            for (const { aggregate } of aggregates) await kind.repo.save(aggregate, saving)
+            for (const { aggregate } of aggregates)
+              await keptOwnId(aggregate.alias, () => kind.repo.save(aggregate, saving))
             for (const { type, aggregate } of aggregates) {
               if (type.allowChildren.length === 0) continue
               await kind.repo.save(
@@ -894,6 +901,18 @@ export async function syncSchema(
         return emptySyncReport('refused', { reason: error.message, sensitive: error })
       throw error
     })
+}
+
+/** Runs a definition's save, refused by its alias where something that isn't one has its id. */
+async function keptOwnId<T>(alias: string, save: () => Promise<T>): Promise<T> {
+  try {
+    return await save()
+  } catch (error) {
+    if (!(error instanceof IdInUse)) throw error
+    throw new SchemaSyncRefused(
+      `"${alias}": its id is already in use by something else. Give it another key.`,
+    )
+  }
 }
 
 export class SchemaSyncRefused extends Error {
