@@ -23,6 +23,7 @@ import type { InterceptRule } from '@crombolo/render'
 import { checkComponents, formSigningSecret, signActionForm } from '@crombolo/server'
 import { entriesOfPost } from '../packages/server/src/form-posts.ts'
 import type { FormEntries, HeldEntry } from '../packages/server/src/site-entries.ts'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -528,6 +529,8 @@ describe(`a form's post on the live site (story 742, ${dialectUnderTest})`, () =
   })
 
   test('one accepted and then refused, thrown or sent nowhere safe is taken back, its file too', async () => {
+    expectServerError('The CRM is down.')
+    expectServerError("Refused to redirect to 'javascript:")
     for (const [notes, status] of [
       ['late', 422],
       ['throw', 500],
@@ -864,6 +867,8 @@ test('an action written for one type is refused on a form of another, drawn, pos
   })
   const says = 'The form "Shared one" is over "Raffle", and its action is written for "Enquiry".'
   const b = browser(s)
+  expectServerError('GET /contact was')
+  expectServerError('POST /crombolo/actions/enquiries.send was')
   expect((await b.fetch('/contact')).status).toBe(500)
   const body = new FormData()
   body.set(
@@ -895,6 +900,8 @@ export default ({ model }) => model.name === 'Home' ? <form action={send}>x</for
     },
   })
   const b = browser(s)
+  expectServerError('GET / was')
+  expectServerError('GET /contact was')
   for (const [path, where] of [
     ['/', '<form action>'],
     ['/contact', 'props.send'],
@@ -981,6 +988,7 @@ describe(`a form's post off the live site (story 742, ${dialectUnderTest})`, () 
       expect(await s.heldFiles()).toBe(2)
 
       // What its action goes on to refuse is taken back there too.
+      expectServerError('The CRM is down.')
       for (const notes of ['late', 'throw', 'refuse'])
         expect((await b.send('enquiries', { ...fields, notes })).status).toBeGreaterThan(400)
       expect(await s.held()).toHaveLength(3)

@@ -26,8 +26,9 @@ import {
   WriteRejectedError,
   WritesPausedError,
 } from '@crombolo/data'
-import { type CromboloConfig, createServer, loadConfig, type ServerHandle } from '@crombolo/server'
+import { type CromboloConfig, loadConfig, type ServerHandle } from '@crombolo/server'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
+import { createServer } from './support/harness.ts'
 
 const open: Db[] = []
 afterEach(async () => {

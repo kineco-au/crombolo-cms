@@ -10,7 +10,6 @@ import {
   ActionsBeforeError,
   actionsBefore,
   type CromboloConfig,
-  createServer,
   describeBootFailure,
   hasActionsBefore,
   loadConfig,
@@ -20,6 +19,7 @@ import {
   planActionsMove,
   withoutActionsKey,
 } from '../packages/cli/src/support/upgrade-actions.ts'
+import { createServer } from './support/harness.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 
 const made: string[] = []

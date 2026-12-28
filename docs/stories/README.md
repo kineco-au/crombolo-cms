@@ -296,7 +296,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `776` | The command line's tests share a start | should | M | in progress | — |
 | `940` | A site’s content is checked for damage (0.117.0) | must | L | in progress | — |
 | `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | in progress | — |
-| `948` | Tests can’t pass by doing nothing (0.117.0) | must | M | in progress | — |
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
 | `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | backlog | 940 |
 | `960` | A published change keeps its media files (0.117.0) | must | M | ready | — |
@@ -349,7 +348,7 @@ it.
 | `896` | Two workspaces can each add a language | should | M | abandoned | superseded by 946 |
 | `898` | Pages are written in a language before it is published | should | L | abandoned | superseded by 946 |
 | `918` | A dictionary file is imported into a workspace (0.118.0) | should | M | ready | 895 |
-| `938` | Operations are tried one after another (0.117.0) | must | L | ready | 892, 926, 930, 931, 934, 935 |
+| `938` | Operations are tried one after another (0.117.0) | must | L | in progress | 892, 926, 930, 931, 934, 935 |
 | `939` | Operations are tried on sites set up as real ones are (0.117.0) | must | M | backlog | 938 |
 | `946` | Languages are settings of the whole site (0.118.0) | should | L | ready | — |
 | `943` | Media deleted by hand can be undone (0.117.0) | should | M | ready | — |
@@ -409,7 +408,8 @@ locked where the code is locked. The stories record decisions to settle before e
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
 | `998` | A type’s new layout is published (0.117.0) | must | M | ready | — |
 | `1004` | A folder of types may have any name (0.117.0) | must | M | in progress | — |
-| `1005` | A type that is refused is not left half made (0.117.0) | should | S | in progress | — |
+| `1007` | Smaller faults found beside folders’ names and ids (0.117.0) | could | S | backlog | 1004 |
+| `1008` | A type deleted or moved goes whole (0.117.0) | should | S | ready | 1005 |
 
 ### Epic U — The Components tab
 

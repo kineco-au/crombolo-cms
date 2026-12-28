@@ -20,6 +20,8 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 - **Smaller still:** taking times off a branch as a dry run names pages the person may not open, with their times (`unscheduleContent`). `media update --set` tells whether a hidden path exists. The plan for emptying the bin names pages without asking Read. A page held in a visit’s temporary store is drawn without asking who may see it
   (`scratchRender` in `server.ts`, not settled: it takes a site action that writes to such a page).
 
+**Found while `988` was built,** by reading: the scaffold of a blueprint (`GetDocumentBlueprintByIdScaffold`) is answered to somebody whose start folder for blueprints doesn't hold it. It has no entry in `BLUEPRINT_RULES`.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.
@@ -28,4 +30,5 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 - [ ] A test goes through every route that takes an item’s id or a version’s, as somebody without the area, outside the start folder and without Read, so that a new route is covered or fails it.
 - [ ] No refusal, plan or dry run names an item the person may not open: it is counted.
 - [ ] A members-only page is never drawn for somebody who may not see it, from the temporary store or anywhere else.
+- [ ] A blueprint outside somebody’s start folder is refused in its scaffold too, and a test fails for any route that takes an id and has no rule.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.

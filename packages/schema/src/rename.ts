@@ -13,6 +13,7 @@ import {
 } from './builtin.ts'
 import { composedProperties } from './compositions.ts'
 import { mapReferences, type ReferenceKind } from './config-references.ts'
+import { definitionAliasProblem } from './definition-write.ts'
 import { dataTypeKeyFor, propertyKeyFor, shippedPropertyKeys, typeKeyFor } from './keys.ts'
 import {
   allProperties,
@@ -58,9 +59,16 @@ const withTypes = (set: SchemaSet, kind: SchemaTypeKind, types: SchemaContentTyp
 
 const refuse = (reason: string): RenameResult => ({ ok: false, reason })
 
-function newAliasProblem(to: string, taken: boolean, reserved: boolean): string | undefined {
+function newAliasProblem(
+  to: string,
+  taken: boolean,
+  reserved: boolean,
+  definition?: SchemaTypeKind | 'data',
+): string | undefined {
   if (!ALIAS.test(to))
     return `"${to}" is not an alias: letters, digits and _, starting with a letter`
+  const problem = definition && definitionAliasProblem(definition, to)
+  if (problem) return problem
   if (reserved) return `"${to}" belongs to a type every site has`
   if (taken) return `"${to}" is taken`
   return undefined
@@ -130,6 +138,7 @@ export function renameType(
     to,
     types.some((t) => t.alias.toLowerCase() === to.toLowerCase() && t !== type),
     SYSTEM_CONTENT_TYPE_ALIASES.has(to) || SYSTEM_MEDIA_TYPE_ALIASES.has(to),
+    kind,
   )
   if (problem) return refuse(problem)
   const references: RenameReference[] = []
@@ -287,6 +296,7 @@ export function renameDataType(set: SchemaSet, from: string, to: string): Rename
     to,
     set.dataTypes.some((d) => d.alias.toLowerCase() === to.toLowerCase() && d !== dataType),
     BUILTIN_DATA_TYPE_ALIASES.has(to),
+    'data',
   )
   if (problem) return refuse(problem)
   const references: RenameReference[] = []

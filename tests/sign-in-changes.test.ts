@@ -256,8 +256,9 @@ describe(`someone with Settings and Users, and someone with Code (${dialectUnder
 
   test('a refusal is in the audit log, naming who tried and whose account', async () => {
     const { hands, dev, helper, body, refusals } = await desk()
-    await hands.post(`${V1}/user/${dev.key}/reset-password`, {})
-    await hands.put(`${V1}/user/${dev.key}`, body(dev, { email: 'mine@example.com' }))
+    expect((await hands.post(`${V1}/user/${dev.key}/reset-password`, {})).status).toBe(403)
+    const changed = body(dev, { email: 'mine@example.com' })
+    expect((await hands.put(`${V1}/user/${dev.key}`, changed)).status).toBe(403)
     const written = await refusals()
     expect(written).toHaveLength(2)
     for (const entry of written)

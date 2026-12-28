@@ -397,8 +397,7 @@ const TYPE_FILES: Try[] = [
       )
       const at = (workspace?: string) =>
         s.read<{ alias: string; template?: string }>(`${TYPES}/${type}/files`, workspace)
-      // One that has a template already has it taken away first.
-      await s.send('DELETE', `/template/${typeTemplateKey(type)}`, undefined, t.here)
+      expect(await s.status(`/template/${typeTemplateKey(type)}`, t.here)).toBe(404)
       await t.quiet(() => s.ok('POST', `${TYPES}/${type}/template/new`, {}, t.here))
       expect((await at(t.here)).template).toContain('export default')
       await t.live()

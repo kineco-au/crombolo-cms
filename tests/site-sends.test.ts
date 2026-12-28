@@ -22,6 +22,7 @@ import type { CromboloConfig, EmailMessage, EmailResult } from '@crombolo/server
 import { listJobs, retryJob } from '@crombolo/server'
 import { HeldSends, SENDS_OWNER } from '../packages/server/src/held-sends.ts'
 import { createSendsPort, sendsOwner } from '../packages/server/src/site-sends.ts'
+import { expectServerError } from './support/answers.ts'
 import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
@@ -482,6 +483,7 @@ describe(`what an action asks to send (story 746, ${dialectUnderTest})`, () => {
   })
 
   test('does not leave when it refuses, throws or runs out of time', async () => {
+    expectServerError('The CRM is down.')
     for (const [how, status] of [
       ['refuse', 422],
       ['late', 422],
@@ -562,6 +564,7 @@ describe(`what a route, a job and an event handler ask to send (story 746, ${dia
   const received = () => [s.inbox.map((m) => m.text), s.crm.told.map((one) => one.body)]
 
   test('a route’s leaves once it answers, and not when it refuses, fails or overruns', async () => {
+    expectServerError('POST /ask/throws was')
     for (const [how, status, leaves] of [
       ['ok', 200, true],
       ['redirects', 303, true],
@@ -866,6 +869,7 @@ describe(`what is asked for off the live site (story 746, ${dialectUnderTest})`,
       expect(seen).toContain('Ada, 1970, a function')
 
       // One that refuses would have sent nothing on the live site either.
+      expectServerError('The CRM is down.')
       for (const how of ['refuse', 'late', 'throw']) {
         const answer = await b.send('send', how)
         expect(answer.status).toBeGreaterThan(400)

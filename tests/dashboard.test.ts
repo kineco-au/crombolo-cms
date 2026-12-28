@@ -9,7 +9,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, connect, readLedger, writeReport } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
+import { BACKOFFICE, createServer, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -497,7 +497,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'components/content-types/article.type.ts': ARTICLE(REQUIRED_SUMMARY),
       'schema/schema.ts': schemaTs('1.1.0'),
     })
-    const { createServer, loadConfig, UpgradeRequiredError } = await import('@crombolo/server')
+    const { loadConfig, UpgradeRequiredError } = await import('@crombolo/server')
     let failure: unknown
     try {
       const server = await createServer(loadConfig(config))

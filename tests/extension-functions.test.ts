@@ -7,6 +7,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { appendFileSync, existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DbDate } from '@crombolo/data'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   crmService,
@@ -156,6 +157,7 @@ describe(`an extension's function, called from an action (${dialectUnderTest})`,
   test('does not run where the action refused, or threw; it does where it answered', async () => {
     const s = await site()
     expect((await s.b.send('leads', { ...ADA, how: 'refuse' })).status).toBe(422)
+    expectServerError('It broke.')
     expect((await s.b.send('leads', { ...ADA, how: 'throw' })).status).toBe(500)
     expect(s.said()).toEqual([{ ok: true }, { ok: true }])
     expect(await s.queued()).toEqual([])

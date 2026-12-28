@@ -5,7 +5,15 @@
  * backoffice writes files".
  */
 
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import type { NewTypePlace, PortFailure } from '@crombolo/api-management/domain'
 import type { ContentTypeAggregate, DataTypeModel } from '@crombolo/core'
@@ -25,6 +33,7 @@ import {
   type DefinitionChange,
   type DefinitionFileEdit,
   DefinitionWriteError,
+  definitionAliasProblem,
   definitionEdits,
   definitionFileOf,
   exportSchemaSet,
@@ -33,6 +42,7 @@ import {
   loadSchemaDirectory,
   mayName,
   newDefinitionEdit,
+  newDefinitionFile,
   nextSchemaVersion,
   type SchemaSet,
   type SchemaTypeKind,
@@ -74,6 +84,8 @@ export interface SchemaFiles {
    * Absent when the schema is a directory on disk, which needs no publishing.
    */
   onChanged?(): Promise<void>
+  /** Told of a file about to be written or taken away, so a save that fails can put it back. */
+  changing?(file: string): void
 }
 
 /** A data type in the folder a new one was asked for in (story 525). */
@@ -289,6 +301,64 @@ function definitionWriteProblems(files: SchemaFiles, set: SchemaSet): string[] {
   return problems
 }
 
+class NotKept extends Error {
+  constructor(readonly failure: PortFailure) {
+    super(failure.reason)
+  }
+}
+
+/**
+ * Runs a save of a definition, its row and its file, in one transaction: where any of it is
+ * refused or fails, neither is kept, and the files are as they were (story 1005). `work` is
+ * given the files to write with.
+ */
+export async function savedWhole<T extends { ok: true }>(
+  db: Db,
+  files: SchemaFiles | undefined,
+  work: (tx: Db, files: SchemaFiles | undefined) => Promise<T | PortFailure>,
+): Promise<T | PortFailure> {
+  const before = new Map<string, string | undefined>()
+  const newDirs = new Set<string>()
+  let sent = false
+  const watched = files && {
+    ...files,
+    changing(file: string) {
+      if (before.has(file)) return
+      before.set(file, existsSync(file) ? readFileSync(file, 'utf8') : undefined)
+      for (let dir = dirname(file); !existsSync(dir); dir = dirname(dir)) newDirs.add(dir)
+    },
+    onChanged: async () => {
+      sent = true
+      await files.onChanged?.()
+    },
+  }
+  try {
+    return await db.transaction(async (tx) => {
+      const done = await work(tx, watched)
+      if (!done.ok) throw new NotKept(done)
+      return done
+    })
+  } catch (error) {
+    for (const [file, text] of before) {
+      if (text !== undefined) writeFileSync(file, text)
+      else if (existsSync(file)) rmSync(file)
+    }
+    for (const dir of [...newDirs].sort((a, b) => b.length - a.length))
+      if (existsSync(dir) && readdirSync(dir).length === 0) rmdirSync(dir)
+    // Part of it may have reached the store.
+    if (sent)
+      await files?.onChanged?.().catch((failed: unknown) =>
+        logger('schema').error('The schema store may hold part of a save that failed: {error}', {
+          error: String(failed),
+        }),
+      )
+    if (error instanceof NotKept) return error.failure
+    if (error instanceof DefinitionWriteError)
+      return { ok: false, status: 400, reason: error.message }
+    throw error
+  }
+}
+
 export function createSchemaFileWriter(
   db: Db,
   files: SchemaFiles,
@@ -310,6 +380,7 @@ export function createSchemaFileWriter(
   const load = () => loadSite(files)
   const write = (edits: readonly DefinitionFileEdit[]) => {
     for (const edit of edits) {
+      files.changing?.(edit.file)
       if (edit.next === null) rmSync(edit.file, { force: true })
       else {
         mkdirSync(dirname(edit.file), { recursive: true })
@@ -342,6 +413,7 @@ export function createSchemaFileWriter(
       const file = join(files.schemaDir, 'schema.ts')
       const text = existsSync(file) ? readFileSync(file, 'utf8') : undefined
       const { urls, environments } = loaded.set
+      files.changing?.(file)
       writeFileSync(file, settingsAt(files.schemaDir, text, { version: next, urls, environments }))
       logger('schema').info('Schema version {from} → {to} ({classification})', {
         from: loaded.set.version,
@@ -370,8 +442,9 @@ export function createSchemaFileWriter(
         write(templateRenameEdits(files.componentsDir, previousAlias, type.alias))
       // A definition is changed where it differs; a new one is written in its kind's folder.
       write(
-        definitionEdits(loaded, loaded.dirs, change) ??
-          [newDefinitionEdit(loaded, loaded.dirs, change)].flatMap((e) => (e ? [e] : [])),
+        definitionEdits(loaded, loaded.dirs, change) ?? [
+          newDefinitionFile(loaded, loaded.dirs, change),
+        ],
       )
       await settle()
     },
@@ -391,14 +464,15 @@ export function createSchemaFileWriter(
       const written = definitionFileOf(loaded, 'data', model.alias)
       // An unchanged built-in has no file; a changed one does.
       if (!dataType) {
-        if (written) rmSync(written, { force: true })
+        if (written) write([{ file: written, next: null }])
         await settle()
         return
       }
       const change = { kind: 'data' as const, model: inFolder(dataType, place) }
       write(
-        definitionEdits(loaded, loaded.dirs, change) ??
-          [newDefinitionEdit(loaded, loaded.dirs, change)].flatMap((e) => (e ? [e] : [])),
+        definitionEdits(loaded, loaded.dirs, change) ?? [
+          newDefinitionFile(loaded, loaded.dirs, change),
+        ],
       )
       await settle()
     },
@@ -454,6 +528,13 @@ export function createSchemaFileWriter(
       }
       for (const change of definitionChanges(set)) {
         const now = load()
+        const { kind: of, model } = change
+        // One an earlier release left with no file waits for an alias it can have (story 1005).
+        const problem = definitionAliasProblem(of, model.alias)
+        if (problem && !definitionFileOf(now, of, model.alias)) {
+          logger('schema').warn('A type has no file: {problem}', { problem })
+          continue
+        }
         write(
           definitionEdits(now, loaded.dirs, change) ??
             [newDefinitionEdit(now, loaded.dirs, change)].flatMap((e) => (e ? [e] : [])),
@@ -585,8 +666,9 @@ export function createWorkspaceSchemaFileWriter(
   const typedEdits = (tree: DefinitionTree, change: DefinitionChange): DefinitionFileEdit[] => {
     const { loaded } = tree
     return (
-      definitionEdits(loaded, loaded.dirs, change) ??
-      [newDefinitionEdit(loaded, loaded.dirs, change)].flatMap((e) => (e ? [e] : []))
+      definitionEdits(loaded, loaded.dirs, change) ?? [
+        newDefinitionFile(loaded, loaded.dirs, change),
+      ]
     )
   }
   return {
