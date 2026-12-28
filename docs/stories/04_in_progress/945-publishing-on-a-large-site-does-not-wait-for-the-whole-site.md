@@ -51,13 +51,14 @@ A page renamed on a very large site still waits for a rebuild, as its old addres
   shows, in each language published) with what is live. `publishing` in `packages/content/src/operations.ts` asks it first thing in the publish's own transaction, so nothing can change
   between. Where an address could change, the publish stops before it writes, the routes are captured and it runs again. In doubt it captures.
 - **Several at once** ask once, and capture once: pages chosen together, a page with those below it, and a move of several. A scheduled publish is an editor's publish, so it has it too.
-- **A workspace's publish wrote no redirects at all,** by hand, at its time or in a release. It now captures the live pages it renames or moves (`workspaceAddresses`) and redirects them.
+- **A workspace's publish wrote no redirects at all,** by hand, at its time or in a release. It now captures the live pages it renames or moves (`workspaceAddresses`, read in slices) and redirects them.
 - **There was a third wait.** A request that changes content is answered only once the site is read again (story 175). A publish that kept every address now waits for that
   2 s at most (`packages/server/src/answer-wait.ts`). Everything else waits as before.
 - **The benchmark** checks every answer, holds *publish* and *publish in a burst* to budgets, and measures memory on a cache of its own from before it is built.
 
-**Measured at Small on SQLite**, before and after: a publish while pages are read went from 90 ms to 31 ms (one run each). In a burst of 17 at once it got slower, from about 200 ms to between 430
-and 760 ms: the question itself takes 0.5 ms, but the site is now read again beside the publishes still running, on SQLite's one connection. Both are within twice the budget. Large has not been run.
+**Measured at Small.** On SQLite a publish while pages are read went from 90 ms to between 31 and 36 ms; on Postgres it takes 79 ms, with no run from before. Bursts of 17 at once
+vary with what else the machine does: 190 to 215 ms in three runs before on SQLite, 133 to 762 ms in four after, and 517 ms in the one on Postgres, against a budget of 500 ms that fails
+past 1,000. The question itself takes 0.5 ms; what varies is the wait for the site to be read again, beside the publishes still running. Medium and Large have not been run.
 
 **The rise in peak memory** is not explained. What was ruled out:
 

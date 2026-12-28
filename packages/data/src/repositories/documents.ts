@@ -3479,14 +3479,15 @@ export class DocumentRepository {
     const head = await this.#workspaceHead(node.id)
     const eventId = head ? Number(head.id) : wd.publishedEventId
     if (eventId === null) return undefined
-    const event = (
-      await this.#db.q
+    const event = await this.#read('event', 'published-version', eventId, async (ids) => {
+      const found = await this.#db.q
         .selectFrom('content_version as cv')
         .innerJoin('document_version as dv', 'dv.id', 'cv.id')
-        .select(['cv.text', 'cv.version_date', 'cv.workspace_id'])
-        .where('cv.id', '=', eventId)
+        .select(['cv.id', 'cv.text', 'cv.version_date', 'cv.workspace_id'])
+        .where('cv.id', 'in', ids)
         .execute()
-    )[0]
+      return new Map(found.map((row) => [Number(row.id), row]))
+    })
     if (!event) return undefined
     const own = event.workspace_id !== null && Number(event.workspace_id) === workspace
     const contentTypeNodeId = (await this.#contentTypeNodeId(node.id)) as number
@@ -3495,18 +3496,37 @@ export class DocumentRepository {
     const rows = own
       ? await this.#workspaceView(node.id, eventId)
       : await this.#valueRowsAsOf(node.id, { eventId })
-    const typeRows = await this.#db.q
-      .selectFrom('content_type')
-      .select('alias')
-      .where('node_id', '=', await this.#readTypeNodeId(contentTypeNodeId))
-      .execute()
-    const cultures = await this.#db.q
-      .selectFrom('workspace_document_culture as wdc')
-      .innerJoin('language as l', 'l.id', 'wdc.language_id')
-      .select(['l.iso_code', 'wdc.name', 'wdc.published', 'wdc.base_published'])
-      .where('wdc.workspace_id', '=', workspace)
-      .where('wdc.node_id', '=', node.id)
-      .execute()
+    const readAlias = async () => {
+      const typeRows = await this.#db.q
+        .selectFrom('content_type')
+        .select('alias')
+        .where('node_id', '=', await this.#readTypeNodeId(contentTypeNodeId))
+        .execute()
+      return String(typeRows[0]?.alias ?? '')
+    }
+    const contentTypeAlias = await (this.#reads?.pages?.once(
+      `type-alias:${workspace}:${contentTypeNodeId}`,
+      readAlias,
+    ) ?? readAlias())
+    const cultures =
+      (await this.#read('id', 'languages-going-live', node.id, async (ids) =>
+        grouped(
+          await this.#db.q
+            .selectFrom('workspace_document_culture as wdc')
+            .innerJoin('language as l', 'l.id', 'wdc.language_id')
+            .select([
+              'wdc.node_id',
+              'l.iso_code',
+              'wdc.name',
+              'wdc.published',
+              'wdc.base_published',
+            ])
+            .where('wdc.workspace_id', '=', workspace)
+            .where('wdc.node_id', 'in', ids)
+            .execute(),
+          (row) => Number(row.node_id),
+        ),
+      )) ?? []
     const live = cultures.filter((c) => fromDbBool(c.published) || c.base_published === null)
     return {
       id: node.id,
@@ -3516,7 +3536,7 @@ export class DocumentRepository {
       path: node.path,
       sortOrder: node.sortOrder,
       name: String(event.text ?? node.text ?? ''),
-      contentTypeAlias: String(typeRows[0]?.alias ?? ''),
+      contentTypeAlias,
       createDate: node.createDate ?? new Date(),
       updateDate: DbDate.fromDb(event.version_date) ?? new Date(),
       cultures: live.map((c) => String(c.iso_code)),
@@ -4586,42 +4606,52 @@ export class DocumentRepository {
       await this.#db.q
         .selectFrom('workspace_document as w')
         .innerJoin('node as n', 'n.id', 'w.node_id')
-        .select('n.unique_id')
+        .select(['n.id', 'n.unique_id'])
         .where('w.workspace_id', '=', workspace)
         .where('n.node_object_type', '=', this.objectType)
         .execute()
-    ).map((row) => normaliseUuid(String(row.unique_id)))
+    ).map((row) => ({ id: Number(row.id), key: normaliseUuid(String(row.unique_id)) }))
     const main = this.inWorkspace(undefined)
     // A publish saves the page in Main with what it changed, so Main's own draft goes live with it.
     for (const key of (
       await main.addressChanges(
-        touched.map((key) => ({ key })),
+        touched.map(({ key }) => ({ key })),
         null,
       )
     ).moves)
       moves.add(key)
-    for await (const { key, node, served, aliases } of main.#livePages(touched)) {
-      const wd = await this.#workspaceDocument(node.id)
-      if (!served || moves.has(key) || !wd || !(await this.#liveHere(node.id, wd))) continue
-      const row = await this.#workspacePublishedRow(node, wd)
-      if (!row) continue
-      const names = new Map(row.cultures.map((c) => [c.toLowerCase(), row.names[c]]))
-      const stays = (value: DocumentValue) =>
-        !value.culture || names.has(value.culture.toLowerCase())
-      const same =
-        served.names.size > 0 === names.size > 0 &&
-        (names.size > 0
-          ? [...served.names].every(([c, name]) => !names.has(c) || names.get(c) === name)
-          : row.name === served.name) &&
-        sameAddressValues(
-          served.values.filter(stays),
-          row.values.filter(
-            (value) =>
-              aliases.has(value.alias) &&
-              (!value.culture || served.names.has(value.culture.toLowerCase())),
-          ),
-        )
-      if (!same) moves.add(key)
+    for (const slice of inChunks(touched)) {
+      const pages = new ReadAhead()
+      pages.expect(
+        'id',
+        slice.map(({ id }) => id),
+      )
+      const reader = this.reading({ pages })
+      for await (const { key, node, served, aliases } of main.#livePages(
+        slice.map(({ key }) => key),
+      )) {
+        const wd = await reader.#workspaceDocument(node.id)
+        if (!served || moves.has(key) || !wd || !(await reader.#liveHere(node.id, wd))) continue
+        const row = await reader.#workspacePublishedRow(node, wd)
+        if (!row) continue
+        const names = new Map(row.cultures.map((c) => [c.toLowerCase(), row.names[c]]))
+        const stays = (value: DocumentValue) =>
+          !value.culture || names.has(value.culture.toLowerCase())
+        const same =
+          served.names.size > 0 === names.size > 0 &&
+          (names.size > 0
+            ? [...served.names].every(([c, name]) => !names.has(c) || names.get(c) === name)
+            : row.name === served.name) &&
+          sameAddressValues(
+            served.values.filter(stays),
+            row.values.filter(
+              (value) =>
+                aliases.has(value.alias) &&
+                (!value.culture || served.names.has(value.culture.toLowerCase())),
+            ),
+          )
+        if (!same) moves.add(key)
+      }
     }
     return { moves: [...moves], topLevel }
   }
