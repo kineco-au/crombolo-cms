@@ -1831,8 +1831,9 @@ back-office sign-in, for a tool with a browser of its own:
 
 - **Asking:** `POST <backoffice>/crombolo/api/preview-link` with
   `{ document, culture? }` answers `{ url, expiresAt }`. Anyone signed in who
-  may read the document may ask: the back office, a command-line token, or a
-  sign-in through a provider. It is `403` otherwise, and each link asked for is
+  may open the page may ask, and someone it is shared with in an open translation
+  job (story 1003): the back office, a command-line token, or a sign-in through a
+  provider. It is asked again each time the link is used. It is `403` otherwise, and each link asked for is
   audited as the person.
 - **The link** is the page's address, or `/<key>` for a page never published,
   with `?crombolo-preview=<token>`. The token is signed with a key of its own,

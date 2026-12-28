@@ -1351,6 +1351,7 @@ and `update` with `--culture` change that language and leave the others as they 
 - **`content publish`, `unpublish`, `unschedule` and `bring-back`** without `--culture` act on every
   language too, so someone limited to some has to name one (story 887). `content rollback --publish`
   publishes the languages they name, and every one for anyone else.
+- **`content rollback`** is refused where it would change a field you may not, naming it, `--dry-run` too. The rest goes back alone (story 991).
 
 **What you may read** (stories 831, 863, 894, 905): signed in, these commands name only what you may open, in a site's own
 folder as on a hosted site. What is outside your start folders, or that your groups may not read, is *not found*

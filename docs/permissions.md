@@ -417,6 +417,19 @@ Story 990. A copy is a new page, and a permission set on the original doesn't ho
 and is refused if one lacks either, saying how many and not which. Nothing is copied. In a workspace the pages are those it has there, where it has them. The same holds for
 `crombolo content copy --descendants`, its `--dry-run`, and MCP. The page alone is copied as before. Only pages are copied with what is below them. No command was added.
 
+### Going back to a version, and copying a change
+
+Story 991. Both ask what saving the same thing would, and only of what differs: a field that stays as it is is never in the way.
+
+- **Going back to a version,** and the plan of it, is refused where it would change a field the person may not (*Change a page's protected values*, or its own
+  permission), naming each. Languages and fields every language shares are asked as before. The rest goes back without them: choose the fields in the
+  history, or name them with `crombolo content rollback --property`.
+- **Copying or moving a change to another workspace** is compared with the item as that workspace has it: the languages it changes, the fields every language shares, protected
+  fields, and *Move*, *Delete*, *Publish*, *Unpublish* or *Public access* where the change is one of those. It is asked where the item is in Main and in that workspace.
+  A page only the first workspace made asks *Create* where it goes, and the fields and languages it has, as making it does.
+
+No command was added.
+
 ### Drafts and previews
 
 Story 1003. A page's draft, its preview, a preview link, the Delivery API's preview with an editor's token, Page tools, sharing, analytics and the live

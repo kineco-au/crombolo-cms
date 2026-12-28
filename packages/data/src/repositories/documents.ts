@@ -4976,6 +4976,22 @@ export class DocumentRepository {
     }
   }
 
+  /** The values a rollback replaces, and those it leaves in their place, in scope (story 991). */
+  async rollbackValues(
+    versionId: string,
+    scope: RollbackScope = {},
+  ): Promise<{ before: DocumentValue[]; after: DocumentValue[] }> {
+    const target = await this.#versionRow(Number(versionId))
+    if (!target || !this.#mayReadEvent(target.workspace_id)) return { before: [], after: [] }
+    const nodeId = Number(target.node_id)
+    const plan = await this.#rollbackRows(nodeId, Number(versionId), scope, target.workspace_id)
+    const typeId = await this.#contentTypeNodeId(nodeId)
+    const types = typeId ? await this.#propertyTypes(typeId, { retired: scope.exact === true }) : []
+    const languages = await this.#languages()
+    const valuesOf = (rows: readonly ValueRow[]) => this.#valuesFromRows(rows, types, languages)
+    return { before: valuesOf(plan.current), after: valuesOf(plan.target) }
+  }
+
   /** The languages whose names a whole rollback changes: each other keeps the name it has. */
   async namesRestored(versionId: string): Promise<Set<string>> {
     const target = await this.#versionRow(Number(versionId))

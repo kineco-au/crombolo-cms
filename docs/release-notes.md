@@ -114,6 +114,13 @@ point at `docs/stories/`.
 
   *Upgrading:* someone kept from a page can no longer copy the branch it is in. They can copy a page alone. Copies made before keep the permissions they have: look for them if a page's limit matters.
 
+- **Going back to a version, and copying a change to another workspace, keep to the fields a person may change (991).** Someone who may not change a protected field could change it by restoring an
+  earlier version of the page. Copying or moving a change to another workspace asked only whether the page may be changed, and not about its languages, fields every language shares, protected fields, or taking it down,
+  moving or deleting it. **Affected:** sites with protected fields, and sites with workspaces whose people are limited in any of these. Both now ask what saving the same thing asks, and name the fields in the way. A field that
+  stays as it is is never in the way. No migration and no new command. `docs/permissions.md`, "Going back to a version, and copying a change".
+
+  *Upgrading:* someone who may not change a protected field can no longer restore a whole version where that field differs. They can restore the other fields.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

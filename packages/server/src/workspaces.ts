@@ -26,9 +26,12 @@ import {
   type DocumentOperations,
   deniedBlockLanguage,
   deniedPropertyWrite,
+  deniedPropertyWrites,
   deniedSharedWrite,
   draftsNamed,
   type ElementOperations,
+  environmentsApart,
+  fieldsNamed,
   fieldWords,
   inReleaseWords,
   type MergePlan,
@@ -49,6 +52,7 @@ import {
   problemDetails,
   problemResponse,
   RemotePermissions,
+  sameValue,
   type WorkflowKind,
 } from '@crombolo/core'
 import {
@@ -153,6 +157,7 @@ import {
 import {
   type Copied,
   type CopiedFile,
+  type CopiedPage,
   type CopyPlan,
   CopyRefused,
   createWorkspaceCopy,
@@ -3136,18 +3141,95 @@ export function createWorkspacesApi(
     return { path: key, name: fileName(keptText(change), key) }
   }
 
+  /** Story 991: why someone may not copy a page into a workspace: what a save of it there asks. */
+  const copyRefusal = async (
+    principal: Principal,
+    from: Workspace,
+    to: Workspace,
+    { page, kind, name }: CopiedPage,
+  ): Promise<string | undefined> => {
+    const barred = `You may not change the ${KIND_WORDS[kind]} "${name}".`
+    const { acts, cultures, into, before, after } = await copier.changing(from, to, {
+      page,
+      kind,
+      name,
+    })
+    const may = async (key: string | null, asked: readonly ChangeAct[]) => {
+      if (key === null) return mayChangeAt(principal, kind, [], asked)
+      const stands =
+        (await standsIn(db, [key], [undefined, to.id])).get(key) ??
+        (await standsIn(db, [key], [from.id])).get(key)
+      return (stands ?? [{ chain: [], trashed: false }]).every(({ chain, trashed }) =>
+        mayChangeAt(principal, kind, chain, asked, trashed),
+      )
+    }
+    const there = (await standsIn(db, [page], [undefined, to.id])).has(page)
+    if (
+      there
+        ? !(await may(page, ['update', ...acts]))
+        : !(await may(after?.parentKey ?? null, ['create']))
+    )
+      return barred
+    if (into !== undefined && !(await may(into, ['into']))) return barred
+
+    const inLanguage = (item: typeof after, culture: string) => ({
+      name: item?.variants.find((v) => v.culture === culture)?.name ?? null,
+      values: new Map(
+        environmentsApart(item?.values ?? [])
+          .filter((v) => v.culture === culture && v.value !== null && v.value !== undefined)
+          .map((v) => [`${v.alias.toLowerCase()}|${v.segment ?? ''}`, v.value]),
+      ),
+    })
+    const written = after
+      ? [...(before ? [before] : []), after].flatMap((item) =>
+          [...item.values, ...item.variants].flatMap((v) => v.culture || []),
+        )
+      : []
+    const changed = [...new Set(written)].filter((culture) => {
+      const [was, is] = [inLanguage(before, culture), inLanguage(after, culture)]
+      return (
+        was.name !== is.name ||
+        was.values.size !== is.values.size ||
+        [...is.values].some(([where, value]) => !sameValue(was.values.get(where), value))
+      )
+    })
+    if (!hasCultureAccess(principal, [...changed, ...cultures]))
+      return `"${name}" changes a language you do not work in.`
+    if (!after) return undefined
+    const [old, next] = [environmentsApart(before?.values ?? []), environmentsApart(after.values)]
+    if (before) {
+      const shared = deniedSharedWrite(principal, { ...before, values: old }, next)
+      if (shared) return `You may not change "${shared}": every language shares it.`
+      if (deniedBlockLanguage(principal, { ...before, values: old }, next))
+        return `"${name}" changes a language you do not work in.`
+    }
+    if (kind !== 'document' || writesEveryProperty(principal)) return undefined
+    const denied = deniedPropertyWrites(
+      principal,
+      await new ContentTypeRepository(db, {
+        workspace: { id: from.id, key: from.key },
+      }).resolveProperties(after.contentTypeKey),
+      old,
+      next,
+    )
+    return denied.length > 0 ? `You may not change ${fieldsNamed(denied)}.` : undefined
+  }
+
   /** Story 678: whether the person may change each file and page a copy writes, or why not. */
-  const copyRights = async (principal: Principal, items: readonly Copied[]) => {
+  const copyRights = async (
+    principal: Principal,
+    from: Workspace,
+    to: Workspace,
+    items: readonly Copied[],
+  ) => {
     const files = items.filter((c): c is CopiedFile => !isCopiedPage(c)).map((c) => c.path)
     const own = fileRefusals(principal, Object.fromEntries(files.map((f) => [f, true])))
     if (own.length > 0) return json({ message: own[0], refusals: own }, 403)
     if (options.schema?.()?.codeLocked() && files.some((f) => CODE_FILE_AREAS.has(areaOfFile(f))))
       return refused('The site’s code is locked, so this file is not changed here.', 409)
     for (const page of items.filter(isCopiedPage)) {
-      const node = await new NodeRepository(db).byKey(page.page)
-      const chain = node ? ((await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []) : []
-      if (!mayChangeAt(principal, page.kind, chain, ['update']))
-        return refused(`You may not change the ${KIND_WORDS[page.kind]} "${page.name}".`, 403)
+      const said = await copyRefusal(principal, from, to, page)
+      if (said) return refused(said, 403)
     }
     return undefined
   }
@@ -3191,7 +3273,7 @@ export function createWorkspacesApi(
       if (error instanceof CopyRefused) return refused(error.message, 409)
       throw error
     }
-    const rights = await copyRights(principal, [planned.item, ...planned.along])
+    const rights = await copyRights(principal, found, to, [planned.item, ...planned.along])
     if (rights) return rights
     if (move) {
       if (isCopiedPage(item) && (await copier.hasPagesBelow(found, item.page)))

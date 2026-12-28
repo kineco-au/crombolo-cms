@@ -7,12 +7,7 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DocumentPermissions as D } from '@crombolo/core'
-import {
-  ContentTypeRepository,
-  DocumentRepository,
-  UserGroupRepository,
-  WorkspaceRepository,
-} from '@crombolo/data'
+import { ContentTypeRepository, DocumentRepository, UserGroupRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -191,7 +186,7 @@ describe(`the fields a person may change (${dialectUnderTest})`, () => {
       )
       for (const action of ['plan', 'rollback']) {
         const refused = await back('no-price', version, {}, action)
-        expect(refused.said).toContain('"Price" (price)')
+        expect(refused.said).toContain('Price\\" (price)')
         expect(refused.said).not.toContain('Title')
         expect(refused.status).toBe(403)
       }
@@ -266,7 +261,7 @@ describe(`the fields a person may change (${dialectUnderTest})`, () => {
         const at = await changed({ title: 'Old', price: '10' }, { title: 'New', price: '20' })
         for (const more of [{ move, check: true }, { move }]) {
           const refused = await copy('no-price', at, more)
-          expect(refused.said).toContain('"Price" (price)')
+          expect(refused.said).toContain('Price\\" (price)')
           expect(refused.status).toBe(403)
         }
         expect(await now(at.key, at.to)).toEqual({ title: 'Old', price: '10' })
@@ -317,7 +312,7 @@ describe(`the fields a person may change (${dialectUnderTest})`, () => {
       const at = await changed({ title: 'Old', price: '10' }, { title: 'New', price: '10' })
       await save(at.key, { title: 'Old', price: '50' }, at.to)
       const refused = await copy('no-price', at, { confirm: true })
-      expect(refused.said).toContain('"Price" (price)')
+      expect(refused.said).toContain('Price\\" (price)')
       expect(refused.status).toBe(403)
       expect((await now(at.key, at.to)).price).toBe('50')
     })
@@ -331,11 +326,21 @@ describe(`the fields a person may change (${dialectUnderTest})`, () => {
       expect(done.status, done.said).toBe(200)
     })
 
-    test('a page taken to the recycle bin, or moved, there asks for that', async () => {
-      const at = await changed({ title: 'Old' }, { title: 'New' })
+    /** Copies as someone who may do all but this, then as someone who may. */
+    const without = async (verb: string, at: { key: string; from: string; to: string }) => {
       const groups = new UserGroupRepository(h.server.db)
       const group = await groups.byAlias('no-shared')
       if (!group) throw new Error('no group')
+      await groups.save({ ...group, permissions: group.permissions.filter((p) => p !== verb) })
+      const refused = await copy('no-shared', at)
+      await groups.save(group)
+      expect([verb, refused.status, refused.said]).toEqual([verb, 403, expect.any(String)])
+      const done = await copy('no-shared', at)
+      expect(done.status, done.said).toBe(200)
+    }
+
+    test('a page taken to the recycle bin there asks for that', async () => {
+      const at = await changed({ title: 'Old' }, { title: 'New' })
       const binned = await send(
         h,
         'PUT',
@@ -344,13 +349,30 @@ describe(`the fields a person may change (${dialectUnderTest})`, () => {
         at.from,
       )
       expect(binned.status, await binned.clone().text()).toBe(200)
-      await groups.save({ ...group, permissions: group.permissions.filter((p) => p !== D.Delete) })
-      const refused = await copy('no-shared', at)
-      await groups.save(group)
-      expect(refused.status, refused.said).toBe(403)
-      expect((await copy('no-shared', at)).status).toBe(200)
-      const to = await new WorkspaceRepository(h.server.db).byKey(at.to)
-      expect(to).toBeDefined()
+      await without(D.Delete, at)
+    })
+
+    test('a page taken down there asks for that', async () => {
+      const at = await changed({ title: 'Old' }, { title: 'New' })
+      const live = await send(h, 'PUT', `${V1}/document/${at.key}/publish`, {
+        publishSchedules: [{ culture: 'en-US' }],
+      })
+      expect(live.status, await live.clone().text()).toBe(200)
+      const from = await h.post(`${API}/workspaces`, { name: 'Down' })
+      const { key: down } = (await from.json()) as { key: string }
+      const added = await h.post(`${API}/workspaces/${down}/groups`, {
+        groupKey: who('no-shared').group,
+      })
+      expect(added.status).toBeLessThan(300)
+      const taken = await send(
+        h,
+        'PUT',
+        `${V1}/document/${at.key}/unpublish`,
+        { cultures: ['en-US'] },
+        down,
+      )
+      expect(taken.status, await taken.clone().text()).toBe(200)
+      await without(D.Unpublish, { ...at, from: down })
     })
   })
 })

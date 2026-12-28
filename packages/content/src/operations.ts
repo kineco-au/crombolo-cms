@@ -72,6 +72,9 @@ import {
 } from './own-languages.ts'
 import {
   deniedPropertyWrite,
+  deniedPropertyWrites,
+  environmentsApart,
+  fieldsNamed,
   mayAt,
   mayUseCultures,
   rollbackRefusal,
@@ -810,6 +813,29 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       ? refuse('forbidden', 403, `You may not change "${denied.field}": every language shares it.`)
       : undefined
   }
+  /** Why a restore that changes fields with a permission of their own is refused, naming them (story 991). */
+  const restoreRefusal = async (
+    actor: Actor,
+    key: string,
+    versionId: string,
+    scope: RollbackScope,
+  ): Promise<Refusal | undefined> => {
+    if (actor.kind !== 'user' || writesEveryProperty(actor.principal)) return undefined
+    const { before, after } = await repo.rollbackValues(versionId, scope)
+    const denied = deniedPropertyWrites(
+      actor.principal,
+      (await repo.propertyTypeKeys(key)) ?? [],
+      environmentsApart(before),
+      environmentsApart(after),
+    )
+    if (denied.length === 0) return undefined
+    return refuse(
+      'forbidden',
+      403,
+      `You may not change ${fieldsNamed(denied)}. Restore the other fields without ${denied.length === 1 ? 'it' : 'them'}.`,
+    )
+  }
+
   /** Whether a restore writes what every language shares, for a user who may not. */
   const sharedRestore = (
     actor: Actor,
@@ -2092,6 +2118,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, scope))
       if (sharedRestore(actor, plan, version.document))
         return refuse('forbidden', 403, SHARED_REFUSAL)
+      const theirs = await restoreRefusal(actor, plan.key, versionId, scope)
+      if (theirs) return theirs
       return { ok: true, plan }
     },
 
@@ -2113,6 +2141,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, scope))
       if (sharedRestore(actor, plan, document.document))
         return refuse('forbidden', 403, SHARED_REFUSAL)
+      const theirs = await restoreRefusal(actor, document.document.key, versionId, scope)
+      if (theirs) return theirs
       const covered = await coveredRefusal(actor, { key: document.document.key, does: 'change' })
       if (covered) return covered
       try {
