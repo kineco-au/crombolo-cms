@@ -268,8 +268,9 @@ describe('blueprints', () => {
     expect(await status(mine)).toBe(200)
     expect(await status(theirs)).toBe(403)
     expect(await status(`folder/${top}`)).toBe(403)
-    // A page is still started from any blueprint.
-    expect(await status(`${theirs}/scaffold`)).toBe(200)
+    // Story 989: a page is started from those in the folder.
+    expect(await status(`${mine}/scaffold`)).toBe(200)
+    expect(await status(`${theirs}/scaffold`)).toBe(403)
     expect((await blueprint(inner, marketer)).status).toBe(201)
     expect((await blueprint(null, marketer)).status).toBe(403)
     const move = (key: string, target: string | null) =>
