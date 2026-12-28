@@ -421,6 +421,7 @@
   "tests/operation-pairs-types-workspace.test.ts": 415.8,
   "tests/operation-pairs.test.ts": 0.1,
   "tests/operation-rules.test.ts": 10.1,
+  "tests/operation-seeds.test.ts": 0.1,
   "tests/operation-sequences.test.ts": 44.5,
   "tests/order-pass.test.ts": 18.4,
   "tests/outbound-address.test.ts": 0.1,

@@ -90,7 +90,7 @@ The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told 
   by the page that is gone, `935`'s by the publish that is refused, `937`'s by the import that is let in.
 - **Longer sequences** (`operation-sequences.ts`): a seed gives five to ten steps on pages, media or the Library, in Main and two workspaces, most on what an earlier
   step touched. A step names what it is done to by its name or by the step that made it, so it still stands when others are taken out. `bun run test:sequences`
-  goes from seed to seed, cuts down what fails and prints each cause once. **Types are not in them,** only in the pairs.
+  goes from seed to seed, cuts down what fails and prints each cause once (`tests/operation-seeds.test.ts`). **Types are not in them,** only in the pairs.
 - **What a seed found** is kept by name in `operation-sequences-kept.ts`, and runs with the suite on both databases.
 - **What waits** (`operation-pairs-waiting.ts`) lists the pairs and kept sequences that fail and the story each waits for, or what is wrong where it has none yet. One
   that no longer fails so fails the suite, and so does a new fault in one that waits. A sequence that meets a fault on the list ends there, and is no failure: until those
@@ -98,7 +98,9 @@ The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told 
 - **In CI** the pairs run on SQLite on every push, and on Postgres for a release (`CROMBOLO_TEST_PAIRS`). The `sequences` job runs ten minutes on each database for a
   release, beside the load tests. `release:verify-ci` refuses a tag without both, unless the commit says `--skip-sequences`.
 
-**What it found.** The pairs: 322 fail, on SQLite and Postgres alike, for `943`, `972`, `984`, `998` and `1010` to `1017`. The sequences: 14 more causes that no pair
-shows, in some 60,000 sequences, about 1,000 of them on Postgres.
+**What it found.** The pairs: 322 failed when they were first tried, for `943`, `972`, `984`, `998` and `1010` to `1017`. 307 still wait. The sequences: 14 more causes that no pair
+shows, in over 40,000 sequences, about 1,000 of them on Postgres.
 
-**How long it takes.** @TIME@
+**How long it takes.** Run here on SQLite, the pairs, their rules and the kept sequences take about 450 seconds of one process's time, half of it the types'. CI's times are
+worked out from that and from files timed in both places, not measured there: about 13 minutes of work on SQLite, shared by eight processes, which takes the longest
+of CI's four SQLite shards from 17.7 to about 18.8 minutes. On Postgres a release's longest shard would go from 43.9 to about 54 minutes. The first run in CI will say.
