@@ -44,5 +44,5 @@ The back office takes any name for a folder. *Ka*, *Kb* and *Na-nb* are fine.
 - **Case and accents.** A name is kept in Unicode's composed form. Two folders side by side apart by case or form alone are refused, and named by the check where they are there already. A folder's case can be changed, on macOS too.
 - **A template moved in the tree** is looked for where it is now at once, also with file watching off.
 - **Recovery.** Nothing is stored that has to be put right: the files are read as they are when the site starts.
-- **Not changed:** folders of actions, routes and middleware, which are part of an address; `crombolo site upgrade`'s steps from before 0.94, which don't follow an import with an apostrophe in its path.
+- **Not changed:** folders of actions, routes and middleware, which are part of an address; the `crombolo upgrade` steps for sites from older releases, which don't follow an import with an apostrophe in its path.
 - **No new command, no migration.** `docs/schema-as-code.md`, "What a folder may be called".
