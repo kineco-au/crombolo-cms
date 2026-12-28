@@ -13,7 +13,7 @@ import {
   type ProblemDetails,
   problemResponse,
 } from '@crombolo/core'
-import { type AuditEntryInput, type Db, looksLikeKey } from '@crombolo/data'
+import { type AuditEntryInput, type Db, looksLikeKey, REPAIRS } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import { openNamed } from './command-place.ts'
 import { CommandRefusal, refusalResponse } from './command-refusal.ts'
@@ -33,6 +33,8 @@ export const CONTENT_CAPABILITIES = [
   'content-menus',
   'content-blueprints',
   'content-check',
+  // Story 940: `findings` beside `items`, and the repairs.
+  'content-repair',
   'media-changes',
   'dictionary',
   'recycle-bin-empty',
@@ -264,6 +266,7 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
       actor: () => options.actorOf(request, principal, true),
       libraryActor: () => options.actorOf(request, principal, false),
       ...given('workspace', workspace),
+      hosted: true,
       withSite: (work) =>
         work({
           db,
@@ -541,6 +544,23 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
         }),
 
         reads('content-check', CONTENT, (asked) => commands.checkContent(asked)),
+        post('content-check/repair', CONTENT, async (asked, a, context) => {
+          const repair = a.one('repair', REPAIRS)
+          if (!repair) throw new CommandRefusal('usage', '"repair" is missing.')
+          const done = await commands.repairContent(asked, {
+            repair,
+            dryRun: a.flag('dryRun'),
+            ...(a.body.shown === undefined ? {} : { shown: a.texts('shown') }),
+          })
+          if (done.changed)
+            await record(context, {
+              category: 'content',
+              action: 'RepairContent',
+              entityType: 'Document',
+              entityKey: null,
+            })
+          return done
+        }),
 
         post('media-changes/move', ['media'], (asked, a) =>
           commands.moveMedia(asked, {

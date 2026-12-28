@@ -246,6 +246,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'content-menus',
         'content-blueprints',
         'content-check',
+        // Story 940: its repairs.
+        'content-repair',
         'media-changes',
         'dictionary',
         'recycle-bin-empty',

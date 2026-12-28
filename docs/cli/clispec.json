@@ -5171,13 +5171,81 @@
     },
     {
       "name": "content check",
-      "description": "list the pages whose blocks their next save would refuse",
-      "effects": "read_only",
+      "description": "look for damage in what the site stores, and repair what has one answer",
+      "effects": "idempotent",
       "cardinality": "bounded",
       "output_fields": [
         {
+          "name": "findings",
+          "type": "array",
+          "description": "everything found, blocks a save would refuse among it",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "item",
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "type",
+                    "type": "string",
+                    "enum": ["page", "media", "library-item", "library-folder", "type", "workspace"]
+                  },
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "culture",
+                "type": "string",
+                "nullable": true
+              },
+              {
+                "name": "workspace",
+                "type": "object",
+                "nullable": true,
+                "fields": [
+                  {
+                    "name": "key",
+                    "type": "string"
+                  },
+                  {
+                    "name": "name",
+                    "type": "string"
+                  }
+                ]
+              },
+              {
+                "name": "problem",
+                "type": "string"
+              },
+              {
+                "name": "todo",
+                "type": "string"
+              },
+              {
+                "name": "repair",
+                "type": "string",
+                "nullable": true,
+                "description": "the --repair that puts it right"
+              }
+            ]
+          }
+        },
+        {
           "name": "items",
           "type": "array",
+          "description": "what has blocks its next save would refuse",
           "items": {
             "type": "object",
             "fields": [
@@ -5223,9 +5291,95 @@
               }
             ]
           }
+        },
+        {
+          "name": "repaired",
+          "type": "object",
+          "nullable": true,
+          "description": "with --repair: what it changed, or would",
+          "fields": [
+            {
+              "name": "repair",
+              "type": "string"
+            },
+            {
+              "name": "changes",
+              "type": "array",
+              "items": {
+                "type": "object",
+                "fields": [
+                  {
+                    "name": "item",
+                    "type": "object",
+                    "fields": [
+                      {
+                        "name": "type",
+                        "type": "string",
+                        "enum": [
+                          "page",
+                          "media",
+                          "library-item",
+                          "library-folder",
+                          "type",
+                          "workspace"
+                        ]
+                      },
+                      {
+                        "name": "key",
+                        "type": "string"
+                      },
+                      {
+                        "name": "name",
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  {
+                    "name": "from",
+                    "type": "string"
+                  },
+                  {
+                    "name": "to",
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "backup",
+              "type": "string",
+              "nullable": true
+            },
+            {
+              "name": "changed",
+              "type": "boolean"
+            }
+          ]
         }
       ],
+      "confirmation_bypass_arg": "--yes",
       "args": [
+        {
+          "name": "--repair",
+          "type": "string",
+          "enum": ["place", "recycle-bin"],
+          "description": "put this kind of damage right"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "don't ask"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, and change nothing"
+        },
+        {
+          "name": "--backup-taken",
+          "type": "boolean",
+          "description": "a backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP"
+        },
         {
           "name": "--profile",
           "type": "string",
@@ -5237,7 +5391,7 @@
           "description": "a hosted site's environment"
         }
       ],
-      "errors": ["usage", "internal"],
+      "errors": ["usage", "internal", "confirmation_required", "refused"],
       "outcomes": ["problems_found"]
     },
     {

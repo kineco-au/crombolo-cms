@@ -39,6 +39,7 @@ export interface TreeSnapshot {
 
 export type TreeRule =
   | 'orphan'
+  | 'wrong-parent'
   | 'path'
   | 'level'
   | 'trashed'
@@ -56,6 +57,65 @@ export interface TreeViolation {
 
 export const TREE_OBJECT_TYPES: readonly string[] = [ObjectTypes.Document, ObjectTypes.Media]
 
+/** A node as a long read takes it: enough to tell which of a slice to read more of. */
+export interface SliceNode {
+  id: number
+  objectType: string
+  trashed: boolean
+}
+
+const sliceNodes = async (
+  db: Db,
+  given: { ids: readonly number[] } | { after: number; size: number },
+): Promise<SliceNode[]> => {
+  const rows = await db.q
+    .selectFrom('node')
+    .select(['id', 'node_object_type', 'trashed'])
+    .$if('ids' in given, (q) => q.where('id', 'in', 'ids' in given ? [...given.ids] : []))
+    .$if('after' in given, (q) =>
+      'after' in given ? q.where('id', '>', given.after).orderBy('id').limit(given.size) : q,
+    )
+    .execute()
+  return rows.map((row) => ({
+    id: Number(row.id),
+    objectType: String(row.node_object_type).toLowerCase(),
+    trashed: fromDbBool(row.trashed),
+  }))
+}
+
+export const nodesByIds = (db: Db, ids: readonly number[]) => sliceNodes(db, { ids })
+
+/**
+ * Every node, a slice at a time. Asked for by id and nothing else: with a type or `trashed` beside
+ * it SQLite takes that index and sorts the whole tree again for each slice.
+ */
+export async function* nodeSlices(db: Db, size = 200): AsyncGenerator<SliceNode[]> {
+  for (let after = 0; ; ) {
+    const slice = await sliceNodes(db, { after, size })
+    if (slice.length === 0) return
+    yield slice
+    after = slice.at(-1)?.id as number
+  }
+}
+
+/** What may hold each kind, beside the top of its tree and its recycle bin; any other kind is not asked about. */
+const HOLDERS: Readonly<Record<string, readonly string[]>> = {
+  [ObjectTypes.Document]: [ObjectTypes.Document],
+  [ObjectTypes.WorkspaceDocument]: [ObjectTypes.Document, ObjectTypes.WorkspaceDocument],
+  [ObjectTypes.Media]: [ObjectTypes.Media],
+  [ObjectTypes.WorkspaceMedia]: [ObjectTypes.Media, ObjectTypes.WorkspaceMedia],
+  [ObjectTypes.Element]: [ObjectTypes.ElementContainer],
+  [ObjectTypes.WorkspaceElement]: [ObjectTypes.ElementContainer],
+  [ObjectTypes.ElementContainer]: [ObjectTypes.ElementContainer],
+}
+
+/** A Library folder has a place and nothing else, and what a workspace made has its own versions. */
+const HOLDS_CONTENT: ReadonlySet<string> = new Set([
+  ObjectTypes.Document,
+  ObjectTypes.Media,
+  ObjectTypes.Element,
+])
+
 const RECYCLE_BINS: ReadonlySet<number> = new Set([
   SystemNodes.ContentRecycleBin,
   SystemNodes.MediaRecycleBin,
@@ -66,6 +126,8 @@ const RECYCLE_BINS: ReadonlySet<number> = new Set([
 export function checkTreeInvariants(
   snapshot: TreeSnapshot,
   objectTypes: readonly string[] = TREE_OBJECT_TYPES,
+  /** The nodes to check, where the snapshot also has what is above them. */
+  only?: ReadonlySet<number>,
 ): TreeViolation[] {
   const checked = new Set(objectTypes)
   const byId = new Map(snapshot.nodes.map((node) => [node.id, node]))
@@ -83,13 +145,16 @@ export function checkTreeInvariants(
   const siblings = new Map<string, number>()
 
   for (const node of snapshot.nodes) {
-    if (!checked.has(node.objectType)) continue
+    if (!checked.has(node.objectType) || (only && !only.has(node.id))) continue
     const parent = byId.get(node.parentId)
     if (!parent) {
       fail(node.id, 'orphan', `parent ${node.parentId} does not exist`)
       continue
     }
     const inBin = RECYCLE_BINS.has(parent.id)
+    const holders = HOLDERS[node.objectType]
+    if (holders && parent.id > 0 && !holders.includes(parent.objectType))
+      fail(node.id, 'wrong-parent', `under ${parent.id}, which holds nothing of its kind`)
     const expected = `${parent.path},${node.id}`
     if (node.path !== expected) fail(node.id, 'path', `path ${node.path}, expected ${expected}`)
     if (node.level !== parent.level + 1)
@@ -105,6 +170,7 @@ export function checkTreeInvariants(
       fail(node.id, 'sort-order', `shares sort order ${node.sortOrder} with ${holder}`)
     else siblings.set(slot, node.id)
 
+    if (!HOLDS_CONTENT.has(node.objectType)) continue
     const doc = documents.get(node.id)
     if (!doc || !content.has(node.id)) {
       fail(node.id, 'content-row', doc ? 'no content row' : 'no document row')
@@ -123,33 +189,45 @@ export function checkTreeInvariants(
   return violations
 }
 
-/** The rows `checkTreeInvariants` reads, for the trees of `objectTypes`. */
+/** The rows `checkTreeInvariants` reads, for the trees of `objectTypes`: Main's versions alone. */
 export async function loadTreeSnapshot(
   db: Db,
   objectTypes: readonly string[] = TREE_OBJECT_TYPES,
+  /** These nodes and what holds each; everything without it. */
+  ids?: readonly number[],
 ): Promise<TreeSnapshot> {
   const scoped = () =>
     db.q
       .selectFrom('node')
       .select('id')
       .where('node_object_type', 'in', [...objectTypes])
+  const of =
+    <T extends string>(column: T) =>
+    // biome-ignore lint/suspicious/noExplicitAny: the builder of whichever query has the column
+    (eb: any) =>
+      eb(column, 'in', ids ? [...ids] : scoped())
+  const above = () =>
+    db.q
+      .selectFrom('node')
+      .select('parent_id')
+      .where('id', 'in', [...(ids ?? [])])
   const [nodes, documents, versions, content] = await Promise.all([
     db.q
       .selectFrom('node')
       .select(['id', 'parent_id', 'level', 'path', 'sort_order', 'trashed', 'node_object_type'])
+      .$if(ids !== undefined, (q) =>
+        q.where((eb) => eb.or([eb('id', 'in', [...(ids ?? [])]), eb('id', 'in', above())])),
+      )
       .execute(),
-    db.q
-      .selectFrom('document')
-      .select(['node_id', 'published'])
-      .where('node_id', 'in', scoped())
-      .execute(),
+    db.q.selectFrom('document').select(['node_id', 'published']).where(of('node_id')).execute(),
     db.q
       .selectFrom('content_version as cv')
       .leftJoin('document_version as dv', 'dv.id', 'cv.id')
       .select(['cv.id', 'cv.node_id', 'cv.current', 'dv.published'])
-      .where('cv.node_id', 'in', scoped())
+      .where(of('cv.node_id'))
+      .where('cv.workspace_id', 'is', null)
       .execute(),
-    db.q.selectFrom('content').select('node_id').where('node_id', 'in', scoped()).execute(),
+    db.q.selectFrom('content').select('node_id').where(of('node_id')).execute(),
   ])
   return {
     nodes: nodes.map((row) => ({
