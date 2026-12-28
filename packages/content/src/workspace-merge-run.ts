@@ -25,6 +25,7 @@ import {
   FolderRepository,
   goesWith,
   inChunks,
+  isOrdered,
   type KeptLimits,
   type KeptValue,
   keepMergedComments,
@@ -39,6 +40,10 @@ import {
   type NodeRow,
   nameTakenWords,
   newerDrafts,
+  type OrderedKind,
+  orderedKindOf,
+  orderedUnder,
+  orderPath,
   type PageAccess,
   type PagePlace,
   PagesInHand,
@@ -1140,7 +1145,7 @@ export async function runWorkspaceMerge(
           // Story 425: each page it made or moved, with its parent's children in order now.
           const placed = [
             ...plan.pages
-              .filter((p) => p.page.made && p.page.kind === 'document')
+              .filter((p) => p.page.made && isOrdered(p.page.kind))
               .map((p) => p.page.key),
             ...plan.pending.flatMap(({ pending }) =>
               pending.kind === 'move' && pending.key !== null ? [pending.key] : [],
@@ -1150,17 +1155,18 @@ export async function runWorkspaceMerge(
           const parentOf = new ReadAhead()
           parentOf.expect('key', placed.map(normaliseUuid))
           const reader = shared.reading({ pages: parentOf })
-          const parents = new Map<string, string | null>()
+          const parents = new Map<string, { kind: OrderedKind; parentKey: string | null }>()
           for (const key of placed) {
             const node = await reader.nodes.byKey(key)
-            if (!node || !reader.sees(node)) continue
+            const kind = node && orderedKindOf(node)
+            if (!kind || !shared.ofKind(kind).sees(node)) continue
             const parent = node.parentId > 0 ? await reader.nodes.byId(node.parentId) : undefined
             const parentKey = parent?.key ?? null
-            const path = siblingsPath(parentKey)
+            const path = siblingsPath(orderedUnder(kind, parentKey))
             parents.delete(path)
-            parents.set(path, parentKey)
+            parents.set(path, { kind, parentKey })
           }
-          for (const [path, parentKey] of parents) {
+          for (const [path, { kind, parentKey }] of parents) {
             const held = items.findIndex((i) => i.path === path)
             if (held >= 0) items.splice(held, 1)
             items.push({
@@ -1169,7 +1175,7 @@ export async function runWorkspaceMerge(
               class: 'none',
               before: null,
               after: JSON.stringify(
-                (await shared.children(parentKey, 0, 10_000)).items.map((n) =>
+                (await shared.ofKind(kind).children(parentKey, 0, 10_000)).items.map((n) =>
                   normaliseUuid(n.key),
                 ),
               ),
@@ -1722,10 +1728,15 @@ async function apply(
     })
 
   // Story 411: each parent's children's order before its first reorder, for the change.
-  const orders = new Map<string, { parentKey: string | null; before: string[] }>()
+  const orders = new Map<
+    string | null,
+    { kind: ContentKind; parentKey: string | null; before: string[] }
+  >()
   let madeAndBinned = false
-  const childKeys = async (parentKey: string | null) =>
-    (await sharedAll.children(parentKey, 0, 10_000)).items.map((n) => normaliseUuid(n.key))
+  const childKeys = async (kind: ContentKind, parentKey: string | null) =>
+    (await sharedAll.ofKind(kind).children(parentKey, 0, 10_000)).items.map((n) =>
+      normaliseUuid(n.key),
+    )
   /** Puts pages in their new places, a parent's together, and records each. */
   const reorder = async (sorts: ReadonlyArray<MergePlan['pending'][number]['pending']>) => {
     const ahead = new ReadAhead()
@@ -1762,9 +1773,9 @@ async function apply(
     }
     for (const { parentKey, kind, places } of beneath.values()) {
       const shared = sharedAll.ofKind(kind)
-      const slot = parentKey ?? ''
-      if (kind === 'document' && !orders.has(slot))
-        orders.set(slot, { parentKey, before: await childKeys(parentKey) })
+      const under = orderedUnder(kind, parentKey)
+      if (isOrdered(kind) && !orders.has(under))
+        orders.set(under, { kind, parentKey, before: await childKeys(kind, parentKey) })
       // One that is not there any more keeps none of the others from its place.
       if ((await shared.sort(parentKey, places)) === 'notFound')
         for (const place of places) await shared.sort(parentKey, [place])
@@ -1950,11 +1961,11 @@ async function apply(
     keep(out.said, (o) => o.key)
     keep(out.removed, (i) => i.path.slice(i.path.lastIndexOf('/') + 1))
   }
-  for (const { parentKey, before } of orders.values()) {
-    const after = await childKeys(parentKey)
+  for (const [under, { kind, parentKey, before }] of orders) {
+    const after = await childKeys(kind, parentKey)
     if (after.join() !== before.join())
       out.removed.push({
-        path: `orders/${parentKey ? normaliseUuid(parentKey) : 'root'}`,
+        path: orderPath(under),
         kind: 'page',
         class: 'none',
         before: JSON.stringify(before),

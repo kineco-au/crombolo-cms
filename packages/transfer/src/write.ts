@@ -224,6 +224,7 @@ export function writeManifest(manifest: BundleManifest): string {
     integrity: manifest.integrity,
     snapshot: manifest.snapshot,
     ...(manifest.saysLive ? { saysLive: true } : {}),
+    ...(manifest.saysLibraryTimes ? { saysLibraryTimes: true } : {}),
     provenance: {
       siteName: manifest.provenance.siteName,
       schemaVersion: manifest.provenance.schemaVersion,

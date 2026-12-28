@@ -50,10 +50,14 @@ import {
   FolderRepository,
   fromDbBool,
   insideTransaction,
+  isOrdered,
   LEFT_OUT_PREFIX,
   Locks,
   MediaAccessRepository,
   nameIn,
+  type OrderedKind,
+  orderedUnder,
+  orderPath,
   type PageMarkers,
   type PagePlace,
   PLACE_PREFIX,
@@ -83,6 +87,7 @@ import {
   type ContentSet,
   isBundleFolder,
 } from './model.ts'
+import { asShown, inBundleOrder, inTheirPlaces } from './order.ts'
 
 /** A page's earlier addresses, as what a change leaves out is named. */
 export const earlierAddressesOf = (node: BundleNode): string =>
@@ -422,28 +427,48 @@ async function applyBundle(
     // which is a hash order, not an editor's — a site's navigation arrives
     // shuffled. Only the nodes this run created are placed, and only into the
     // slots they already occupy, so siblings that were here keep theirs.
-    const newByParent = new Map<string | null, BundleNode[]>()
-    for (const node of ordered) {
-      if (!created.has(node.key) || node.kind !== 'document') continue
-      const parent = landedUnder.get(node.key) ?? null
-      const group = newByParent.get(parent)
-      if (group) group.push(node)
-      else newByParent.set(parent, [node])
-    }
-    for (const [parent, group] of newByParent) {
-      if (group.length < 2) continue
-      const documents = repoFor('document')
-      const rows = await documents.nodes.byKeys(group.map((n) => n.key))
-      const slots = rows.map((row) => row.sortOrder).sort((a, b) => a - b)
-      const wanted = [...group].sort((a, b) => a.sortOrder - b.sortOrder)
-      await documents.sort(
-        parent,
-        wanted.flatMap((node, index) => {
-          const sortOrder = slots[index]
-          return sortOrder === undefined ? [] : [{ key: node.key, sortOrder }]
-        }),
+    const childKeys = async (kind: OrderedKind, parentKey: string | null) =>
+      (await repoFor(kind).children(parentKey, 0, 1_000_000)).items.map((row) =>
+        normaliseUuid(row.key),
       )
+    /** Each parent whose children were put in another order, with the order they stood in. */
+    const ordersWere: Array<{ kind: OrderedKind; parentKey: string | null; before: string[] }> = []
+    /** Puts `nodes` in the bundle's order beneath each parent, in the places they hold. */
+    const putInOrder = async (
+      nodes: readonly BundleNode[],
+      parentOf: (node: BundleNode) => string | null,
+      wants?: (group: readonly BundleNode[]) => boolean,
+    ) => {
+      const groups = [
+        ...Map.groupBy(nodes, (node) => orderedUnder(node.kind, parentOf(node))).values(),
+      ].filter((group) => group.length > 1 && (wants?.(group) ?? true))
+      const keys = groups.flatMap((group) => {
+        const parent = parentOf(group[0] as BundleNode)
+        return [...(parent ? [parent] : []), ...group.map((node) => node.key)]
+      })
+      const rows = new Map(
+        (await repoFor('document').nodes.byKeys(keys)).map((row) => [normaliseUuid(row.key), row]),
+      )
+      for (const group of groups) {
+        const [{ kind }] = group as [BundleNode]
+        if (!isOrdered(kind)) continue
+        const parentKey = parentOf(group[0] as BundleNode)
+        const parentId = parentKey ? rows.get(normaliseUuid(parentKey))?.id : SystemNodes.Root
+        const here = group.flatMap((node) => {
+          const row = rows.get(normaliseUuid(node.key))
+          return row && !row.trashed && row.parentId === parentId ? [row] : []
+        })
+        const now = asShown(here)
+        const wanted = inBundleOrder(here, group)
+        if (wanted.every((row, index) => row === now[index])) continue
+        if (wants) ordersWere.push({ kind, parentKey, before: await childKeys(kind, parentKey) })
+        await repoFor(kind).sort(parentKey, inTheirPlaces(here, wanted))
+      }
     }
+    await putInOrder(
+      ordered.filter((node) => created.has(node.key) && isOrdered(node.kind)),
+      (node) => landedUnder.get(node.key) ?? null,
+    )
 
     // Pass two: the values, overlaid onto whatever is here.
     const applied: NodePlan[] = [...folderPlans]
@@ -522,28 +547,22 @@ async function applyBundle(
     }
 
     // Nodes the bundle reordered, and the site did not, take the bundle's order
-    // among the siblings the bundle carries, in the slots those siblings hold.
-    const reorderUnder = new Set<string | null>()
-    for (const node of ordered)
-      if (planByKey.get(node.key)?.reorder && node.kind === 'document')
-        reorderUnder.add(node.parent)
-    for (const parent of reorderUnder) {
-      const documents = repoFor('document')
-      const carried = ordered.filter(
-        (node) =>
-          node.kind === 'document' && node.parent === parent && !planByKey.get(node.key)?.keepOrder,
+    // among the siblings the bundle carries, in the slots those siblings hold. A
+    // replace takes it everywhere (story 947).
+    const carried = ordered.filter((node) => {
+      const entry = planByKey.get(node.key)
+      return (
+        isOrdered(node.kind) &&
+        !entry?.keepOrder &&
+        entry?.action !== 'skip' &&
+        !(options.replace && entry?.resolution === 'keep-local')
       )
-      const rows = await documents.nodes.byKeys(carried.map((n) => n.key))
-      const slots = rows.map((row) => row.sortOrder).sort((a, b) => a - b)
-      const wanted = [...carried].sort((a, b) => a.sortOrder - b.sortOrder)
-      await documents.sort(
-        parent,
-        wanted.flatMap((node, index) => {
-          const sortOrder = slots[index]
-          return sortOrder === undefined ? [] : [{ key: node.key, sortOrder }]
-        }),
-      )
-    }
+    })
+    await putInOrder(
+      carried,
+      (node) => node.parent,
+      (group) => options.replace === true || group.some((node) => planByKey.get(node.key)?.reorder),
+    )
 
     // The rules a node carries, once every node they name exists.
     const rules = { access: 0, schedules: 0, redirects: 0 }
@@ -560,6 +579,45 @@ async function applyBundle(
         before: JSON.stringify(was),
         after: JSON.stringify(now),
       })
+    /**
+     * The times a node is to be published and unpublished at, as the bundle has them. A replace
+     * leaves none it lacks (story 836). Answers how many it carried.
+     */
+    const takeTimes = async (node: BundleNode, kind: 'document' | 'element'): Promise<number> => {
+      const pages = repoFor(kind)
+      const was = await pages.scheduleEntries(node.key)
+      const byCulture = new Map<
+        string | null,
+        { publishTime: Date | null; unpublishTime: Date | null }
+      >()
+      const says =
+        kind === 'document' ||
+        set.manifest.saysLibraryTimes ||
+        planByKey.get(node.key)?.takeDown !== undefined
+      if (options.replace && says)
+        for (const { culture } of was)
+          byCulture.set(culture, { publishTime: null, unpublishTime: null })
+      for (const entry of node.schedule ?? []) {
+        const at = byCulture.get(entry.culture) ?? { publishTime: null, unpublishTime: null }
+        if (entry.action === 'publish') at.publishTime = new Date(entry.date)
+        else at.unpublishTime = new Date(entry.date)
+        byCulture.set(entry.culture, at)
+      }
+      if (byCulture.size === 0) return 0
+      await pages.setSchedule(
+        node.key,
+        [...byCulture].map(([culture, times]) => ({ culture, ...times })),
+      )
+      const now = await pages.scheduleEntries(node.key)
+      const cleared = [...byCulture.keys()].filter((c) => !now.some((e) => e.culture === c))
+      await keep(`${SCHEDULE_PREFIX}${normaliseUuid(node.key)}`, was, [
+        ...now,
+        ...cleared.map((culture) => ({ culture, publishTime: null, unpublishTime: null })),
+      ])
+      return node.schedule?.length ?? 0
+    }
+    for (const { kind, parentKey, before } of ordersWere)
+      await keep(orderPath(orderedUnder(kind, parentKey)), before, await childKeys(kind, parentKey))
     for (const node of ordered) {
       const ruleBefore = node.kind === 'document' ? await access.ruleOf(node.key) : null
       if (node.access) {
@@ -591,28 +649,8 @@ async function applyBundle(
         })
         await mediaAccess.setCreator(node.key, carried.creator ?? null)
       }
-      if (node.schedule && node.schedule.length > 0 && node.kind === 'document') {
-        const byCulture = new Map<
-          string | null,
-          { publishTime: Date | null; unpublishTime: Date | null }
-        >()
-        for (const entry of node.schedule) {
-          const at = byCulture.get(entry.culture) ?? { publishTime: null, unpublishTime: null }
-          if (entry.action === 'publish') at.publishTime = new Date(entry.date)
-          else at.unpublishTime = new Date(entry.date)
-          byCulture.set(entry.culture, at)
-        }
-        await repoFor('document').setSchedule(
-          node.key,
-          [...byCulture].map(([culture, times]) => ({ culture, ...times })),
-        )
-        await keep(
-          `${SCHEDULE_PREFIX}${normaliseUuid(node.key)}`,
-          null,
-          await repoFor('document').scheduleEntries(node.key),
-        )
-        rules.schedules += node.schedule.length
-      }
+      if (node.kind === 'document' || node.kind === 'element')
+        rules.schedules += await takeTimes(node, node.kind)
       const answered = new Set(
         node.redirects?.length
           ? (await redirects.byDocument(node.key, { take: 1000 })).items.map((r) => r.pattern)
@@ -644,8 +682,15 @@ async function applyBundle(
       }
     }
 
+    // Story 836: what the bundle has unpublished comes down, and only what the check named.
+    for (const node of ordered) {
+      const down = planByKey.get(node.key)?.takeDown
+      if (down) await repoFor(node.kind).unpublish(node.key, down.cultures)
+    }
+
     // Publishing is last, and parents first: an unpublished ancestor makes a
-    // published descendant unreachable, so the repository refuses it.
+    // published descendant unreachable, so the repository refuses it. A replace that takes
+    // pages down has those beneath them as the bundle has them: published, and not reached.
     const published: string[] = []
     const publishFailures: Array<{ key: string; reason: string }> = []
     if (options.publish) {
@@ -654,7 +699,9 @@ async function applyBundle(
         if (live.length === 0 || node.kind === 'media') continue
         const cultures = live.map((v) => v.culture).filter((c): c is string => c !== null)
         try {
-          await repoFor(node.kind).publish(node.key, cultures.length > 0 ? cultures : null)
+          await repoFor(node.kind).publish(node.key, cultures.length > 0 ? cultures : null, {
+            beneathUnpublished: options.takeDown === true,
+          })
           published.push(node.key)
         } catch (error) {
           if (!(error instanceof PublishBlockedError)) throw error
