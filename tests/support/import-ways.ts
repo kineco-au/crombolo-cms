@@ -33,6 +33,7 @@ const fields = (varies: boolean) =>
   `{
     title: { type: textstring, name: 'Title'${varies ? ', variesByCulture: true' : ''} },
     intro: { type: textstring, name: 'Intro'${varies ? ', variesByCulture: true' : ''} },
+    address: { type: textstring, name: 'Address', variesByEnvironment: true${varies ? ', variesByCulture: true' : ''} },
   }`
 const FILES = {
   'schema/schema.ts': SCHEMA_TS,
@@ -111,7 +112,7 @@ const KIND_OF = {
 export type TypeAlias = keyof typeof KIND_OF
 const varies = (type: TypeAlias) => ['localised', 'banner', 'poster'].includes(type)
 
-type Fields = Partial<Record<'name' | 'title' | 'intro', string>>
+type Fields = Partial<Record<'name' | 'title' | 'intro' | 'address', string>>
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -166,14 +167,30 @@ export async function importingSite(way: Way) {
         page.variants.map((v) => [`name${v.culture ? `@${v.culture}` : ''}`, v.name]),
       ),
       ...Object.fromEntries(
-        (page.values as Array<{ alias: string; culture: string | null; value: unknown }>)
+        (
+          page.values as Array<{
+            alias: string
+            culture: string | null
+            environment?: string | null
+            value: unknown
+          }>
+        )
           .filter((v) => (v.value ?? '') !== '')
-          .map((v) => [`${v.alias}${v.culture ? `@${v.culture}` : ''}`, v.value]),
+          .map((v) => [
+            `${v.alias}${v.environment ? `@${v.environment}` : ''}${v.culture ? `@${v.culture}` : ''}`,
+            v.value,
+          ]),
       ),
     }
 
   /** Saves fields over what is there, in a language where the item is in any. */
-  const save = (key: string, given: Fields, culture: string | null = null) =>
+  const save = (
+    key: string,
+    given: Fields,
+    culture: string | null = null,
+    /** Whose own values they are; the shared ones without. */
+    environment: string | null = null,
+  ) =>
     writing(async () => {
       const now = await of(key).byKey(key)
       if (!now) throw new Error(`Nothing has the key ${key}`)
@@ -184,11 +201,17 @@ export async function importingSite(way: Way) {
         contentTypeKey: now.contentTypeKey,
         parentKey: now.parentKey,
         values: [
-          ...now.values.filter((v) => v.culture !== culture || !(v.alias in values)),
+          ...now.values.filter(
+            (v) =>
+              v.culture !== culture ||
+              (v.environment ?? null) !== environment ||
+              !(v.alias in values),
+          ),
           ...Object.entries(values).map(([alias, value]) => ({
             alias,
             culture,
             segment: null,
+            ...(environment ? { environment } : {}),
             value,
           })),
         ],
@@ -273,6 +296,18 @@ export async function importingSite(way: Way) {
     }
   }
 
+  /** What an import of the file straight to Main asks, writing nothing. */
+  const asks = async (bundle: string) => {
+    const { runId, check } = await contentImport(h.server.config, {
+      bundle,
+      publish: true,
+      backupTaken: true,
+      server: h.server,
+    })
+    expect(runId).toBeUndefined()
+    return check.outstanding
+  }
+
   /** A package of some items by key, without what is above or below them unless it is named too. */
   const packageOf = async (keys: string[]) => {
     const nodes = await new NodeRepository(db).byKeys(keys)
@@ -331,6 +366,7 @@ export async function importingSite(way: Way) {
     publish,
     file,
     take,
+    asks,
     remove: (key: string) => writing(() => of(key).delete(key)),
     unpublish: (key: string, cultures: string[] | null = null) =>
       writing(() => of(key).unpublish(key, cultures)),
