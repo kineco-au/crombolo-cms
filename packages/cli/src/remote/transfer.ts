@@ -21,7 +21,13 @@ import {
   mediaStoreFor,
   writeFileAtomic,
 } from '@crombolo/server'
-import { type BundleBlob, loadBundle } from '@crombolo/transfer'
+import {
+  type BundleBlob,
+  loadBundle,
+  saidLive,
+  saysWhatWasLive,
+  type TakenDown,
+} from '@crombolo/transfer'
 import { CliError, type ErrorKind } from '../errors.ts'
 import { isUnder, mediaLinkProblem, type Resolve } from './addresses.ts'
 import {
@@ -214,9 +220,18 @@ export interface PushCheck {
   recycles: Record<string, number>
   removesFiles: string[]
   keepsPeople: boolean
+  /** Story 836: live there and unpublished in the file. Absent where the remote doesn't say. */
+  takesDown?: TakenDown[]
   /** Whether the remote answered it, or it is only what this side is sending. */
   fromRemote: boolean
-  sending: { counts: Record<string, number>; files: number; media: number; publicBytes: number }
+  sending: {
+    counts: Record<string, number>
+    files: number
+    media: number
+    publicBytes: number
+    /** The pages and Library items the file has live in no language, or in some alone. */
+    unpublished: number
+  }
 }
 
 export interface PushResult {
@@ -342,11 +357,17 @@ async function sendPush(
     if (!manifest) throw new Error('The export could not be read back.')
     const formats = bundleFormatProblem(client.discovery, 'send', manifest.formatVersion)
     if (formats) throw new RefusedBeforeSending('refused', formats)
+    const said = saidLive(loaded.set?.nodes ?? [])
     const sending = {
       counts: { ...manifest.counts } as Record<string, number>,
       files: loaded.files.size,
       media: manifest.blobs.length,
       publicBytes: (manifest.publicFiles ?? []).reduce((total, file) => total + file.size, 0),
+      unpublished: (loaded.set?.nodes ?? []).filter(
+        (node) =>
+          (node.kind === 'document' || node.kind === 'element') &&
+          node.variants.some((variant) => !variant.published),
+      ).length,
     }
     const check: PushCheck = client.discovery.capabilities.includes('push-check')
       ? {
@@ -355,6 +376,9 @@ async function sendPush(
             {
               nodes: (loaded.set?.nodes ?? []).map((node) => node.key),
               files: [...loaded.files.keys()],
+              ...(saysWhatWasLive(manifest)
+                ? { live: Object.fromEntries(said.map(({ key, live }) => [key, live])) }
+                : {}),
             },
           )),
           fromRemote: true,

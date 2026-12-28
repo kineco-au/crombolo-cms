@@ -1054,7 +1054,8 @@ way, with `Change.Kind` saying which (story `411`):
 - **What the change holds:** each page's place before and after (`places/<key>`: its
   parent, whether it was published, whether it was in the recycle bin), and for a reorder
   the parent's children before and after (`orders/<key>`, `orders/root` for the top
-  level). A page that came out of the bin has what came with it below (`along`, story `935`): undoing it puts them back in the bin
+  level). Media and Library items put in order in a workspace are kept so too (story `947`), their top level named by
+  the tree's object type, which a site on a release before 0.117.0 has no page for and leaves alone. A page that came out of the bin has what came with it below (`along`, story `935`): undoing it puts them back in the bin
   together, and is refused once something else is below it. A page deleted keeps its last state (`pages/<key>`), as a publish's delete does.
 - **In the bundle:** an unpublish is `before.published: true`, `after.published: false`; a
   move is `beforeParentKey`; a restore is `restored: true`; a delete is `action:

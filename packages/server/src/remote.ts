@@ -60,6 +60,8 @@ import {
   PLAIN_BUNDLE_FORMAT_VERSION,
   type Resolution,
   revertRun,
+  type SaidLive,
+  takenDownBy,
 } from '@crombolo/transfer'
 import { createNodeLookup } from './access.ts'
 import { readAuditPageQuery, recordAudit } from './adapters/audit.ts'
@@ -2156,8 +2158,12 @@ export function createRemote(options: RemoteOptions): Remote {
    * alone — no upload, nothing written (`push-check`, story 108). Paths are
    * answered by section, never as this server's own.
    */
-  async function pushCheck(request: Request): Promise<Response> {
-    const body = (await request.json().catch(() => ({}))) as { nodes?: unknown; files?: unknown }
+  async function pushCheck(request: Request, principal: Principal): Promise<Response> {
+    const body = (await request.json().catch(() => ({}))) as {
+      nodes?: unknown
+      files?: unknown
+      live?: unknown
+    }
     const strings = (value: unknown) =>
       Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
     const nodes = strings(body.nodes)
@@ -2184,9 +2190,22 @@ export function createRemote(options: RemoteOptions): Remote {
             .join('/')}`
         : path
     }
+    const says = typeof body.live === 'object' && body.live !== null && !Array.isArray(body.live)
+    const said: SaidLive[] = Object.entries(says ? (body.live as object) : {}).flatMap(
+      ([key, live]) =>
+        Array.isArray(live)
+          ? [{ key, live: live.filter((c) => c === null || typeof c === 'string') }]
+          : [],
+    )
+    const takesDown = await Promise.all(
+      (await takenDownBy(db, said)).map(async (page) =>
+        (await mayOpen(db, principal, page.key)) ? page : { ...page, name: page.key },
+      ),
+    )
     return Response.json({
       environment: settings.environment,
       recycles: summary.leaving,
+      ...(says ? { takesDown } : {}),
       removesFiles: summary.filesRemoved.map(relative).sort(),
       keepsPeople: true,
     })
@@ -2574,7 +2593,7 @@ export function createRemote(options: RemoteOptions): Remote {
       const refusal = pushRefusal(principal)
       if (refusal) return refusal
       if (request.method !== 'POST') return undefined
-      return mayPush(principal) ? pushCheck(request) : mayNotPush()
+      return mayPush(principal) ? pushCheck(request, principal) : mayNotPush()
     }),
     any('media/links', 'allowed', ({ request, url, principal }) => {
       const refusal = pullRefusal()

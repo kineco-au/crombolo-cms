@@ -1,3 +1,4 @@
+export * from './child-order.ts'
 export * from './groups-losing.ts'
 export {
   eachHandle,

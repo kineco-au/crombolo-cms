@@ -394,6 +394,7 @@ function parseManifest(text: string, problems: BundleProblem[]): BundleManifest 
     integrity: str(raw.integrity) ?? '',
     snapshot: raw.snapshot === 'drafts' ? 'drafts' : 'published',
     ...(raw.saysLive === true ? { saysLive: true as const } : {}),
+    ...(raw.saysLibraryTimes === true ? { saysLibraryTimes: true as const } : {}),
     provenance: {
       siteName: str(provenance.siteName) ?? '',
       schemaVersion: str(provenance.schemaVersion) ?? '',

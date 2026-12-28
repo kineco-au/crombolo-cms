@@ -323,6 +323,8 @@ export interface BundleManifest {
    * than what is live.
    */
   saysLive?: true
+  /** Story 836: that it carries when its Library items go live or down: one from before 0.117.0 doesn't say. */
+  saysLibraryTimes?: true
   provenance: BundleProvenance
   selector: BundleSelector
   counts: Partial<Record<BundleKind, number>>

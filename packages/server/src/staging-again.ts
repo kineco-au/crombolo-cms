@@ -13,10 +13,13 @@ import {
   type Db,
   DocumentRepository,
   isDatabaseFile,
+  isOrdered,
   type LinkedConflict,
   type LinkedPage,
   type LinkedState,
   Locks,
+  orderedUnder,
+  orderPlace,
   PageCommentRepository,
   type StagedChange,
   type Workspace,
@@ -161,15 +164,20 @@ export function editsOf(own: End, staged: LinkedState): Edit[] {
   return out
 }
 
-/** A parent's pages in the order Main, or a workspace, shows them. */
+/** A parent's children in the order Main, or a workspace, shows them; `under` as `orderedUnder` says it. */
 export async function orderShown(
   db: Db,
   repository: ChangeTransferOptions['repository'],
-  parentKey: string | null,
+  under: string | null,
   within?: Workspace,
 ): Promise<string[]> {
+  const { kind, parentKey } = (await orderPlace(db, under)) ?? {
+    kind: 'document' as const,
+    parentKey: under,
+  }
   const pages = new DocumentRepository(db, {
     ...repository,
+    kind,
     ...(within ? { workspace: within.id } : {}),
   })
   const { items } = await pages.children(parentKey, 0, 100_000)
@@ -195,7 +203,7 @@ export async function ordersLeft(
 ) {
   const out: NonNullable<SiteSnapshot['orders']> = {}
   for (const page of change.pages) {
-    const parent = page.parentKey ? normaliseUuid(page.parentKey) : ''
+    const parent = orderedUnder(page.kind, page.parentKey) ?? ''
     if (!page.siblings || out[parent]) continue
     out[parent] = {
       came: page.siblings.map(normaliseUuid),
@@ -1059,15 +1067,17 @@ async function stageOn(
   async function ordersOf() {
     const shown = (parentKey: string | null, within?: Workspace) =>
       orderShown(db, options.repository, parentKey, within)
+    const tops = new Map([
+      [orderedUnder('media', null), 'the top level of Media'],
+      [orderedUnder('element', null), 'the top level of the Library'],
+    ])
     const wanted = new Map<string, string[]>()
     for (const page of change.pages)
-      if (page.siblings && page.kind === 'document')
-        wanted.set(
-          page.parentKey ? normaliseUuid(page.parentKey) : '',
-          page.siblings.map(normaliseUuid),
-        )
-    const placedBy = (state: LinkedState, parent: string, order: readonly string[]) =>
-      order.filter((key) => {
+      if (page.siblings && isOrdered(page.kind))
+        wanted.set(orderedUnder(page.kind, page.parentKey) ?? '', page.siblings.map(normaliseUuid))
+    const placedBy = (state: LinkedState, under: string, order: readonly string[]) => {
+      const parent = tops.has(under) ? '' : under
+      return order.filter((key) => {
         const fields = state.pages[key]?.fields
         return (
           fields !== undefined &&
@@ -1075,6 +1085,7 @@ async function stageOn(
           ((fields[PLACE] as string | null) ?? '') === parent
         )
       })
+    }
     const placed = (main: readonly string[], keys: readonly string[], order: readonly string[]) => {
       let out = [...main]
       for (const key of keys)
@@ -1091,9 +1102,10 @@ async function stageOn(
       const then = before?.orders?.[parent]
       const earlier = then && placed(main, placedBy(asked, parent, then.came), then.came)
       const node = parent ? await nodes.byKey(parent) : undefined
-      const name = parent
-        ? `"${node?.text ?? came.pages[parent]?.name ?? parent}"`
-        : 'the top level'
+      const place = await orderPlace(db, parent || null)
+      const name =
+        tops.get(parent) ??
+        (parent ? `"${node?.text ?? came.pages[parent]?.name ?? parent}"` : 'the top level')
       const alike = (a: readonly string[], b: readonly string[], among: readonly string[]) =>
         shared(shared(a, b), among).join() === shared(shared(b, a), among).join()
       const edited = then ? !alike(now, then.left, now) : false
@@ -1102,8 +1114,8 @@ async function stageOn(
         if (edited)
           clashes.push({
             item: name,
-            says: `The order of the pages under ${name} was changed in both the workspace and ${source}.`,
-            ...(parent ? { page: parent } : {}),
+            says: `The order of the ${place?.kind === 'document' ? 'pages' : 'items'} under ${name} was changed in both the workspace and ${source}.`,
+            ...(parent && !tops.has(parent) ? { page: parent } : {}),
             field: '@order',
           })
         else {
@@ -1130,9 +1142,10 @@ async function stageOn(
             if (now.includes(key) && !next.includes(key))
               next = placedIn(next, key, order) ?? [...next, key]
           for (const key of now) if (!next.includes(key)) next.push(key)
-          if (next.join() !== now.join())
-            await pagesOf('document', workspace).sort(
-              parent || null,
+          const place = await orderPlace(db, parent || null)
+          if (place && next.join() !== now.join())
+            await pagesOf(place.kind, workspace).sort(
+              place.parentKey,
               next.map((key, sortOrder) => ({ key, sortOrder })),
             )
         }
