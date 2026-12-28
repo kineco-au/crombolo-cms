@@ -829,6 +829,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `930` | A Library folder comes out of the recycle bin with what is in it (0.116.0) | must | S | done | `919` |
 | `935` | What left a binned branch in a workspace can be published (0.116.0) | must | S | done | `930` |
 | `934` | Undoing a move to the recycle bin puts live again all that it took down (0.116.0) | must | S | done | 919, 931 |
+| `955` | An undo never opens what was for members only (0.117.0) | must | S | done | — |
+| `956` | Two changes to one page can be undone one after the other (0.117.0) | must | M | done | — |
+| `957` | Undoing an undo leaves the record right (0.117.0) | must | M | done | — |
 
 
 ### Epic T — Types and templates
@@ -859,6 +862,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1005` | A type that is refused is not left half made (0.117.0) | should | S | done | — |
 | `1004` | A folder of types may have any name (0.117.0) | must | M | done | — |
 | `1007` | Smaller faults found beside folders’ names and ids (0.117.0) | could | S | done | 1004 |
+| `972` | A type others are built from can’t be deleted from under them (0.117.0) | must | S | done | — |
+| `973` | Blocks inside areas survive a sync (0.117.0) | must | M | done | — |
+| `974` | Purging types leaves what a workspace still uses (0.117.0) | must | S | done | — |
 
 
 ### Epic U — The Components tab

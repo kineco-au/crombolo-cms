@@ -33,6 +33,7 @@ export type Why =
   | 'unknown'
   | 'drafts'
   | 'rule'
+  | 'ruleChanged'
   | 'unsure'
   | 'unsureFile'
   | 'host'
@@ -206,6 +207,7 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
     (names) =>
       `Anything live below ${names} comes back as a draft: this was deleted before changes kept that.`,
   ],
+  ['ruleChanged', (names) => `Left as it is, as it has been changed since: who may see ${names}.`],
   ['rule', (names) => `Back as a draft, as who could see it can’t be put back: ${names}.`],
   [
     'unsure',

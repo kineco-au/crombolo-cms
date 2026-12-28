@@ -19598,6 +19598,14 @@
           }
         },
         {
+          "name": "kept",
+          "type": "array",
+          "description": "each property kept, and the open workspaces that still have it",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "backup",
           "type": "string",
           "nullable": true
@@ -21382,6 +21390,14 @@
           "name": "asDrafts",
           "type": "array",
           "description": "the pages back as drafts, as who could see them can’t be put back",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "rulesLeft",
+          "type": "array",
+          "description": "the pages and media whose access was changed since, and stays as it is",
           "items": {
             "type": "string"
           }
@@ -26208,6 +26224,14 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        {
+          "name": "kept",
+          "type": "array",
+          "description": "each property kept, and the open workspaces that still have it",
+          "items": {
+            "type": "object"
           }
         },
         {

@@ -139,6 +139,8 @@ export interface SchemaBlock {
 
 /** An area inside a grid block, and what may be placed in it. */
 export interface SchemaBlockArea {
+  /** Where it isn't the derived one: what pages name the area by (story 973). */
+  key?: string
   alias: string
   columnSpan?: number
   rowSpan?: number

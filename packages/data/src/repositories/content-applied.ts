@@ -6,6 +6,7 @@
 import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { inChunks } from '../read-ahead.ts'
 
 /** One node as an import left it. Values are keyed `alias|culture|segment`, names by culture. */
 export interface AppliedState {
@@ -20,6 +21,21 @@ export interface AppliedState {
 
 export const appliedValueKey = (alias: string, culture: string | null, segment: string | null) =>
   `${alias}|${culture ?? ''}|${segment ?? ''}`
+
+/** A node's row as it is kept by the change that put another in its place (story 957). */
+interface KeptRow {
+  run: string
+  state: string
+  previousRun: string | null
+  previous: string | null
+}
+
+/** What a revert changed of it: the row there was and the one there is, null for none. */
+export interface AppliedMove {
+  key: string
+  before: string | null
+  after: string | null
+}
 
 const parse = (text: unknown): AppliedState | null =>
   text === null || text === undefined ? null : (JSON.parse(String(text)) as AppliedState)
@@ -85,8 +101,12 @@ export class ContentAppliedRepository {
       .execute()
   }
 
-  /** Undoes what a run recorded: the state before it, or no record where it made the first. */
-  async revert(runId: string): Promise<void> {
+  /**
+   * Undoes what a run recorded: the state before it, or no record where it made the first. Answers
+   * each row it changed, for a revert of this to put back.
+   */
+  async revert(runId: string): Promise<AppliedMove[]> {
+    const rows = await this.#rows().where('run_id', '=', runId).orderBy('node_key').execute()
     await this.#db.q
       .deleteFrom('content_applied')
       .where('run_id', '=', runId)
@@ -102,5 +122,79 @@ export class ContentAppliedRepository {
       }))
       .where('run_id', '=', runId)
       .execute()
+    return rows.map((row) => ({
+      key: normaliseUuid(String(row.node_key)),
+      before: kept(row),
+      after:
+        row.previous_state === null
+          ? null
+          : kept({
+              ...row,
+              run_id: row.previous_run_id as string,
+              state: row.previous_state,
+              previous_run_id: null,
+              previous_state: null,
+            }),
+    }))
   }
+
+  #rows() {
+    return this.#db.q
+      .selectFrom('content_applied')
+      .select(['node_key', 'run_id', 'state', 'previous_run_id', 'previous_state'])
+  }
+
+  /** Puts back what a revert changed, but for a node another import has recorded since. */
+  async putBack(moves: readonly AppliedMove[]): Promise<AppliedMove[]> {
+    const out: AppliedMove[] = []
+    for (const some of inChunks(moves)) {
+      const now = new Map(
+        (
+          await this.#rows()
+            .where(
+              'node_key',
+              'in',
+              some.map(({ key }) => key),
+            )
+            .execute()
+        ).map((row) => [normaliseUuid(String(row.node_key)), kept(row)]),
+      )
+      for (const { key, before, after } of some) {
+        if ((now.get(key) ?? null) !== after) continue
+        await this.#db.q.deleteFrom('content_applied').where('node_key', '=', key).execute()
+        if (before !== null) {
+          const row = JSON.parse(before) as KeptRow
+          await this.#db.q
+            .insertInto('content_applied')
+            .values({
+              node_key: key,
+              run_id: row.run,
+              state: row.state,
+              applied_at: DbDate.toDb(new Date()),
+              previous_run_id: row.previousRun,
+              previous_state: row.previous,
+            })
+            .execute()
+        }
+        out.push({ key, before: after, after: before })
+      }
+    }
+    return out
+  }
+}
+
+const kept = (row: {
+  run_id: unknown
+  state: unknown
+  previous_run_id: unknown
+  previous_state: unknown
+}): string => {
+  const text = (value: unknown) => (value === null ? null : String(value))
+  const of: KeptRow = {
+    run: String(row.run_id),
+    state: String(row.state),
+    previousRun: text(row.previous_run_id),
+    previous: text(row.previous_state),
+  }
+  return JSON.stringify(of)
 }

@@ -46,11 +46,12 @@ import {
   WorkspaceRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
-import { aliasFromName, definitionAliasProblem } from '@crombolo/schema'
+import { aliasFromName, definitionAliasProblem, exportSchemaSet } from '@crombolo/schema'
 import { readContentTypeUdt, writeContentTypeUdt } from '../content-type-udt.ts'
 import { folderPath, foldersOnDisk, nameFolder } from '../definition-folders.ts'
 import { filesInTheWay } from '../scheduled-in-main.ts'
 import { classifyTypeChange } from '../schema-classify.ts'
+import { typeUses, usesTold } from '../type-uses.ts'
 import { contentTypeJsonSchema, schemaForStorage, valueTypeName } from '../value-schemas.ts'
 import { recordEdit } from './change-recording.ts'
 import {
@@ -603,7 +604,7 @@ export function createContentTypePort(
         return unknown ?? update(key, aggregate, principal)
       },
 
-      async remove(key, how = {}) {
+      async remove(key, how) {
         await options.beforeWrite?.()
         const before = await repo.byKey(key)
         const refused = sharedOnly
@@ -619,24 +620,28 @@ export function createContentTypePort(
           (await new WorkspaceFileRepository(db).changedInOpenWorkspace(fileBefore.path))
         )
           return 'in-workspace' as const
-        // Items made of it, anywhere, keep it: a delete never takes them with it.
-        if (!workspace && before && (await repo.contentCount(key)) > 0) return 'in-use' as const
-        // There, those it deletes too do not keep it (story 604).
-        if (workspace && before) {
-          const pending = await new WorkspaceRepository(db).pending(workspace.id)
+        if (before) {
+          // There, what it deletes too does not keep it (story 604).
+          const pending = workspace ? await new WorkspaceRepository(db).pending(workspace.id) : []
           const leaving = new Set(
             pending.flatMap((p) =>
               p.kind === 'trash' || p.kind === 'delete' ? (p.key ?? []) : [],
             ),
           )
-          if ((await repo.itemsStaying(key, leaving)).length > 0) return 'in-use' as const
+          const set = await exportSchemaSet(db, '1.0.0', scope)
+          const uses = await typeUses(db, { key, alias: before.alias, kind }, set, {
+            ...scope,
+            leaving,
+          })
+          const inUse = await usesTold(db, how.person, uses, workspace?.id)
+          if (inUse) return { inUse }
         }
         if (fileBefore)
           await filesInTheWay(db, [{ path: fileBefore.path, before: fileBefore.text, after: null }])
         const removed = await repo.delete(key)
         if (removed && before) await files?.remove(before.alias)
         if (removed && fileBefore)
-          await recordEdit(db, how.by, fileBefore.path, fileBefore.text, null)
+          await recordEdit(db, how.person.id, fileBefore.path, fileBefore.text, null)
         return removed
       },
 

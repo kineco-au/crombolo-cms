@@ -282,6 +282,8 @@ export interface BlockAllowance {
 }
 
 export interface BlockAreaDefinition {
+  /** What pages name the area by, where it isn't the one its name gives. */
+  key?: string
   alias: string
   columnSpan?: number
   rowSpan?: number

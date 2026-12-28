@@ -53,11 +53,13 @@ import {
   isOrdered,
   LEFT_OUT_PREFIX,
   Locks,
+  MEDIA_ACCESS_PREFIX,
   MediaAccessRepository,
   nameIn,
   type OrderedKind,
   orderedUnder,
   orderPath,
+  ownMediaLimits,
   type PageMarkers,
   type PagePlace,
   PLACE_PREFIX,
@@ -640,6 +642,7 @@ async function applyBundle(
       // member key, and is that member wherever one has it.
       if (node.kind === 'media' && node.mediaAccess) {
         const carried = node.mediaAccess
+        const was = await ownMediaLimits(tx, node.key)
         if (carried.rule) {
           if (await mediaAccess.save({ nodeKey: node.key, ...carried.rule })) rules.access += 1
         } else await mediaAccess.remove(node.key)
@@ -648,6 +651,9 @@ async function applyBundle(
           writePolicy: carried.writePolicy ?? 'inherit',
         })
         await mediaAccess.setCreator(node.key, carried.creator ?? null)
+        const now = await ownMediaLimits(tx, node.key)
+        if (JSON.stringify(was) !== JSON.stringify(now))
+          await keep(`${MEDIA_ACCESS_PREFIX}${normaliseUuid(node.key)}`, was, now)
       }
       if (node.kind === 'document' || node.kind === 'element')
         rules.schedules += await takeTimes(node, node.kind)

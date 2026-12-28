@@ -10,6 +10,7 @@ import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { sql } from '../query.ts'
 import { inChunks } from '../read-ahead.ts'
+import { ChangeRepository } from './changes.ts'
 import { keepServed, keptServed, type ServedLanguage } from './served-before.ts'
 
 export type TransferDirection = 'import' | 'revert'
@@ -124,14 +125,7 @@ export class TransferRunRepository {
       .set({ finished_at: DbDate.toDb(new Date()), node_count: nodeCount })
       .where('id', '=', id)
       .execute()
-  }
-
-  async setStatus(id: string, status: TransferRunStatus): Promise<void> {
-    await this.#db.q
-      .updateTable('content_transfer_run')
-      .set({ status })
-      .where('id', '=', id)
-      .execute()
+    await new ChangeRepository(this.#db).closeEditsHolding(id)
   }
 
   async record(change: Omit<TransferChange, 'id'>): Promise<void> {
@@ -315,26 +309,6 @@ export class TransferRunRepository {
       const servedBefore = kept.get(c.id)
       return servedBefore ? { ...c, servedBefore } : c
     })
-  }
-
-  /**
-   * Runs after this one that touched any of the same nodes. Reverting while one
-   * of these stands would quietly undo its work too, so revert refuses.
-   */
-  async laterRunsTouching(runId: string): Promise<string[]> {
-    const rows = await this.#db.q
-      .selectFrom('content_transfer_change as mine')
-      .innerJoin('content_transfer_change as theirs', 'theirs.node_key', 'mine.node_key')
-      .innerJoin('content_transfer_run as later', 'later.id', 'theirs.run_id')
-      .innerJoin('content_transfer_run as self', 'self.id', 'mine.run_id')
-      .select('later.id')
-      .distinct()
-      .where('mine.run_id', '=', runId)
-      .whereRef('theirs.run_id', '<>', 'mine.run_id')
-      .whereRef('later.started_at', '>=', 'self.started_at')
-      .where('later.status', '=', 'applied')
-      .execute()
-    return rows.map((row) => String(row.id))
   }
 }
 

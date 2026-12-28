@@ -1,4 +1,6 @@
+import { ContentTypeRepository } from '@crombolo/data'
 import { usesOf } from '@crombolo/schema'
+import { bootstrapDatabase, type TypeUse, typeUses, usesSaid } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { CliError } from '../../errors.ts'
 import {
@@ -6,6 +8,7 @@ import {
   commitTypeEdit,
   editFlags,
   editSpec,
+  type FoundType,
   findDataType,
   findType,
   KIND_NOUNS,
@@ -19,8 +22,8 @@ import { isDataType } from './update.ts'
 export default class TypesRemove extends TypesCommand {
   static override summary = 'remove a type or data type the site no longer needs'
   static override description = [
-    'A type is refused while items of it exist, saying how many: --retire retires it anyway, nothing is deleted, its items keep their values, and the type can come back.',
-    'A data type is refused while a property uses it, naming them. Either is refused while another type, block list or picker uses it: `crombolo types show <alias>` says what does.',
+    'A type is refused while anything uses it, naming what does: items made of it, items with blocks of it, and types and data types that name it. --retire retires it though items use it: nothing is deleted, its items keep their values, and the type can come back.',
+    'A data type is refused while a property uses it, naming them. `crombolo types show <alias>` says what uses either.',
   ].join('\n\n')
   static override examples = [
     '<%= config.bin %> types remove oldBanner',
@@ -68,6 +71,7 @@ export default class TypesRemove extends TypesCommand {
       )
     }
     const found = findType(config, args.alias, flags.kind)
+    await this.#refuseUsed(found, flags.retire === true)
     const noun = KIND_NOUNS[found.described]
     return commitTypeEdit(
       this,
@@ -78,5 +82,26 @@ export default class TypesRemove extends TypesCommand {
       ],
       flags,
     )
+  }
+
+  /** The check the back office and the Management API delete by (story 972). */
+  async #refuseUsed({ config, kind, type }: FoundType, retire: boolean): Promise<void> {
+    const { db } = await bootstrapDatabase(config.main ?? config)
+    try {
+      const scope = config.workspace ? { workspace: config.workspace } : {}
+      const held = await new ContentTypeRepository(db, { kind, ...scope }).byAlias(type.alias)
+      const asked = { key: held?.key, alias: type.alias, kind }
+      const uses = await typeUses(db, asked, loadTypes(config).set, scope)
+      const content = ({ item }: TypeUse) => item !== undefined
+      const inUse = usesSaid(retire ? uses.filter((use) => !content(use)) : uses)
+      if (!inUse) return
+      throw new CliError('refused', inUse, {
+        hint: uses.every(content)
+          ? '--retire retires the type and keeps what is made of it.'
+          : undefined,
+      })
+    } finally {
+      await db.close()
+    }
   }
 }

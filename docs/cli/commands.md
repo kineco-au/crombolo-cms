@@ -461,6 +461,7 @@ crombolo schema purge --older-than <older-than> [--backup-taken]
 **Output** (bounded, with `-o json`):
 
 - `purged` (array of string)
+- `kept` (array of object)
 - `backup` (string)
 - `changed` (boolean)
 
@@ -1006,6 +1007,7 @@ crombolo types purge --older-than <older-than> [--backup-taken]
 **Output** (bounded, with `-o json`):
 
 - `purged` (array of string)
+- `kept` (array of object)
 - `backup` (string)
 - `changed` (boolean)
 
@@ -8074,6 +8076,7 @@ crombolo site revert [<run>] [--accept <accept>] [--last] [--resolve <resolve>] 
 - `restored` (array of string)
 - `recycled` (array of string)
 - `asDrafts` (array of string)
+- `rulesLeft` (array of string)
 - `files` (object)
 - `backup` (string)
 

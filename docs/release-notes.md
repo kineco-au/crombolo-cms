@@ -6,6 +6,29 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Purging types leaves what a workspace still uses (974).** `crombolo types purge` deleted a field removed in Main with all its text, though an open workspace's own copy of the type still had it: the field was emptied there.
+  It is now kept, and the command names it with the workspace. It goes at the next purge once that workspace is published without it or discarded. Turning off *varies by environment* on a field in Main also deleted
+  what open workspaces had set for each environment, and emptied the whole field in a workspace with its own copy of the type; so did *varies by segment*. Neither happens now. No migration and no new command. `docs/schema-as-code.md`, "What uses a type".
+
+  *Upgrading:* nothing to do. A script that reads `crombolo types purge -o json` finds what was kept in the new `kept`.
+
+- **A type others are built from can't be deleted from under them (972).** Deleting a type in the back office was refused only while items were made of it. One that other types are composed of was deleted, and with it the
+  text of its fields on every page, live and in history. So was a block type pages have blocks of. Deleting one that is allowed beneath another, or that a block list offers, left definitions that couldn't be read, and then no
+  workspace could be saved. Each is now refused, for page, block, media and member types, in Main and in a workspace, saying what uses it: a few by name, then how many more. What the person may not open is only said to be there.
+  The back office, the Management API and `crombolo types remove` give the same answer. The name of a block type that is gone can't be taken by another kind of type while anything stored has a block of it. No migration and no
+  new command. `docs/schema-as-code.md`, "What uses a type".
+
+  *Upgrading:* a script that deletes types through the Management API gets 409 where it got 200 for a type in use: change or delete what uses it first. `crombolo types remove` now also refuses a block type
+  pages have blocks of. `--retire` retires it and keeps them.
+
+- **Blocks in a grid's areas stay there (973).** A page names the area a block is in by a key. A sync gave areas made in the back office other keys, and so did renaming the area, its block type or
+  its data type, and deploying to another site. The site then showed the blocks out of place, the editor emptied the area, and the next save kept that. An area now keeps its key: its file says a `key`
+  where it isn't the one made from its names, and a sync in development writes it there. Pages that already hold a lost key get their blocks back where the area can be told. `crombolo content check` names
+  the others (`area-gone`), and the editor keeps their blocks and says how many there are. No migration. `docs/schema-as-code.md`, "A grid's areas".
+
+  *Upgrading:* nothing to do on a site that runs. The first sync in development may add `key` lines to data types with grids: commit them, as a new site is made from the files alone. A page saved since its
+  area was emptied has lost those blocks: go back to an earlier version of it. Run `crombolo content check` once after upgrading.
+
 - **A replace takes down what its file has unpublished (836).** `crombolo site import --replace` and `--replace-all`, and `push` and `pull`, left a page live that had been unpublished
   where the file was made. It is now taken down, or taken down in the languages unpublished there, and so is a Library item. Times set to publish or unpublish become the file's
   too, and a Library item's now travel in it. The check before it counts and names what would come down: up to 20, or all with `-o json` (`takesDown`). `crombolo site
@@ -46,7 +69,6 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A type left this way by an earlier release is still in Settings: delete it, or give it an alias, which writes its file. A type whose alias is one of
   those words, and has its file, stays as it is.
-
 - **An id in use is refused, and two faults with folders' names (1007).** Making something through the Management API with an id something else has answered with a server error, and a type or data
   type sent with the id of another was saved over it. In a workspace a second page could be made with the id of one in Main. Each is now refused with *That id is already in use*, for
   types, data types, folders, pages, media, Library items, blueprints, members, member groups, users, user groups, packages, webhooks and dictionary items. It doesn't say what has the id. A
@@ -79,6 +101,20 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do: a site that couldn't publish, or whose pages were not found, for this is right once it starts. A folder there already keeps its name. The one name to change is one
   with a `\` or a `?` in it: run `crombolo types check` to find it, and rename the folder. Two folders of the same name side by side, which the Management API allowed, are no longer made; they were one on disk.
 
+- **Undoing an undo leaves the site and its record right (957).** A change undone, put back and undone again was still marked as standing though its content was gone, so the same change from another
+  site was skipped. An import reverted and put back was still marked as reverted: `crombolo site revert --last` took the import before it, and `crombolo start --bundle` imported it again. A replace put back
+  left the old pages beside the new ones, some named *Home (1)*, and left the old files, types and dictionary in place. Now each is right however many times it goes back and forth, from the back
+  office and the command line. No migration and no new command. `docs/changes.md`, "Undoing an undo".
+
+  *Upgrading:* `crombolo site revert` of a revert now changes files too: templates, stylesheets, types, the dictionary, media files and code, as the import had them. A record left wrong by an earlier release
+  is put right the next time that change is undone or put back.
+
+- **Changes to one page are undone one after the other (956).** After the last change to a page was undone, the one before it was refused, naming the undo as in the way. Now each can be undone in turn, last
+  first, for pages, media and Library items, in Main or in a workspace, and by `crombolo site revert` without `--force`. A page somebody has saved by hand since is still refused or asked about. A person's
+  open edit now closes when somebody else's change takes a page it holds, as the two could each stop the other being undone. No migration and no new command. `docs/changes.md`, "One after the other".
+
+  *Upgrading:* nothing to do. A person who saves a page somebody else has just published may see two changes in the list where there was one.
+
 ### Security
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
@@ -88,6 +124,18 @@ point at `docs/stories/`.
   read in one form before anybody's rights are asked. No migration. `docs/permissions.md`, "How an id is read".
 
   *Upgrading:* nothing to do. A script signed in as someone with only part of a tree, or with permissions set on single pages, now gets a 403 for an id that doesn't exist, where it got a 404.
+
+- **An undo no longer shows visitors what was for members only (955).** Undoing a change could put a page's or a file's earlier content back live when the public access rule that had covered it was gone.
+  - Such an undo is now refused before anything changes, and says which page it is and what to put back first. It goes through once that is done. This holds in Main and in a workspace, in the back
+    office, for `crombolo revert` and for `crombolo site revert`.
+  - Where a change deleted a page's sign-in page as well, undoing it now puts the rule back too.
+  - Undoing an import now also puts back who may see the media it changed.
+  - A rule changed since is left as it is and named, before and after the undo. `crombolo site revert -o json` lists them in `rulesLeft`.
+
+  No migration and no new command. `docs/changes.md`, "Who may see what comes back".
+
+  *Upgrading:* if a change was undone or an import reverted on a site with members-only pages or media, look at who may see what it put back. The revert of an import made before this release still leaves
+  the media rules that import set.
 
 - **Reading an item by its id asks what opening it asks (989).** Some routes behind the back office asked less than the back office does, so someone signed in to it could read
   things they can't open: a published page, a page's or Library item's history, the values a page has for each environment, or a blueprint outside their folder. A few changes asked

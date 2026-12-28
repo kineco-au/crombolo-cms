@@ -4,14 +4,14 @@
  */
 
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import { MANAGEMENT_API_PATH, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
+import { ContentTypeRepository, type Db, DocumentRepository } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { dialectUnderTest } from './db.ts'
-import { BACKOFFICE, signedInServer, V1 } from './harness.ts'
+import { BACKOFFICE, bootServer, resumed, signedInServer, V1 } from './harness.ts'
 import { type LocalSite, serveSite } from './local-site.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 import { formFiles } from './site-forms.ts'
@@ -85,7 +85,7 @@ export interface Seen {
 }
 
 /** What a publish is told to go ahead with: only what the tries themselves take away. */
-const ACCEPT = [
+export const ACCEPT = [
   'page-deleted',
   'type-retired',
   'property-retired',
@@ -152,27 +152,45 @@ export interface OperationsOptions {
   config?: Partial<CromboloConfig>
   /** A site in a folder of its own, which the command line is run in. */
   folder?: LocalSite
+  /** Story 938: a site as an earlier one was left, in place of a new one. */
+  from?: SavedSite
+}
+
+/** A site as it stood: its folder, its database and its administrator's session. */
+export interface SavedSite {
+  dir: string
+  cookie: string
+  openDatabase(): Promise<Db>
 }
 
 export async function operationsSite(options: OperationsOptions = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const { folder } = options
   const root = folder?.dir ?? mkdtempSync(join(process.cwd(), 'output', 'workspace-operations-'))
-  writeFiles(root, FILES)
+  if (options.from) cpSync(options.from.dir, root, { recursive: true })
+  else writeFiles(root, FILES)
+  const config = {
+    siteDir: root,
+    schemaDir: join(root, 'schema'),
+    componentsDir: join(root, 'components'),
+    componentsCacheDir: join(root, '.cache', 'components'),
+    mediaDir: join(root, 'media'),
+    schemaWritable: true,
+    workspaces: true,
+    ...options.config,
+  }
   const h = folder
     ? await serveSite(folder, { schemaWritable: true, workspaces: true, ...options.config })
-    : await signedInServer({
-        config: {
-          siteDir: root,
-          schemaDir: join(root, 'schema'),
-          componentsDir: join(root, 'components'),
-          componentsCacheDir: join(root, '.cache', 'components'),
-          mediaDir: join(root, 'media'),
-          schemaWritable: true,
-          workspaces: true,
-          ...options.config,
-        },
-      })
+    : options.from
+      ? resumed(
+          await bootServer({
+            config,
+            keepDatabase: true,
+            server: { openDatabase: options.from.openDatabase },
+          }),
+          options.from.cookie,
+        )
+      : await signedInServer({ config })
   /** The operations asked for in a workspace, by name. */
   const asked = new Set<string>()
   const send = (method: string, path: string, body?: unknown, workspace?: string) => {
@@ -437,9 +455,9 @@ export async function operationsSite(options: OperationsOptions = {}) {
       expect(await now()).toEqual(before)
       return done
     },
-    /** Looks at what the tests left before it closes (story 940). */
-    async close() {
-      const left = await expectUndamaged(h).catch((error: unknown) => error)
+    /** Looks at what the tests left before it closes (story 940); `but` is what they did on purpose. */
+    async close(but?: Parameters<typeof expectUndamaged>[1]) {
+      const left = await expectUndamaged(h, but).catch((error: unknown) => error)
       await h.db.close().catch(() => {})
       rmSync(root, { recursive: true, force: true })
       if (left) throw left
