@@ -72,6 +72,7 @@ The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told 
 - [ ] The four sequences in the table are among them, and each fails with its story's fix taken out.
 - [ ] The tests are committed failing before any fix. Every fault found is fixed in 0.117.0, here or in a story of its own.
 - [ ] Sequences run from a seed, so the same seed does the same steps. A failure prints the seed and the fewest steps, and is kept as a test by name.
+- [ ] Every pair and sequence ends with the content damage check of `940` (`expectUndamaged`), and fails on anything it finds.
 - [ ] The pairs run on SQLite on every push and on Postgres on release builds, with how long they add measured and written here.
 - [ ] The sequences run on release builds only, for ten minutes, with a new seed each time. One that fails stops the release, and `release:verify-ci` refuses
       a tag without them unless the commit says `--skip-sequences`, used only when the maintainer asks.

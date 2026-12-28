@@ -491,6 +491,7 @@ export async function runConformance(options: ConformanceOptions): Promise<Confo
     'media-changes': { post: 'media-changes/delete' },
     dictionary: { post: 'dictionary-items/set', get: 'dictionary-items' },
     'content-check': { get: 'content-check' },
+    'content-repair': { post: 'content-check/repair' },
     'recycle-bin-empty': { post: 'recycle-bin/empty' },
   }
   for (const [capability, { post, get }] of Object.entries(CONTENT_ROUTES))

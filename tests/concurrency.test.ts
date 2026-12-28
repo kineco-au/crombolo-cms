@@ -221,6 +221,21 @@ describe('tree invariants', () => {
     expect(rules({ ...s, nodes })).toEqual(['path', 'level'])
   })
 
+  test('a page under something that holds no pages is caught', () => {
+    const s = consistent()
+    const nodes = s.nodes.map((n) => (n.id === 1 ? { ...n, objectType: ObjectTypes.Media } : n))
+    expect(rules({ ...s, nodes })).toContain('wrong-parent')
+  })
+
+  test('only the nodes asked about are checked, against parents that are not', () => {
+    const s = consistent()
+    const nodes = s.nodes.map((n) => (n.id === 1 ? { ...n, path: '-1,9' } : n))
+    const of = (id: number) =>
+      checkTreeInvariants({ ...s, nodes }, undefined, new Set([id])).map((v) => v.nodeId)
+    expect(new Set(of(1))).toEqual(new Set([1]))
+    expect(of(2)).not.toContain(1)
+  })
+
   test('a trashed branch sits under the bin, and its children must be trashed too', () => {
     const s = consistent()
     const nodes = s.nodes.map((n) =>

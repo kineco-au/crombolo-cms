@@ -60,6 +60,7 @@ const WRITES: Record<string, Array<[string, unknown]>> = {
     ['menus/main/move', { item: 'x', place: { first: true } }],
     ['menus/main/remove', { item: 'x' }],
   ],
+  'content-repair': [['content-check/repair', { repair: 'place' }]],
   'content-blueprints': [['content-blueprints', { name: 'x', from: '/Home' }]],
   'media-changes': [
     ['media-changes/move', { refs: ['/Logos'], to: '/' }],

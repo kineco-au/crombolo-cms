@@ -41,6 +41,7 @@ const OPERATIONS = {
   newBlueprint: shared.newBlueprint,
   removeBlueprint: shared.removeBlueprint,
   checkContent: (asked: shared.ContentAsked, _: object) => shared.checkContent(asked),
+  repairContent: shared.repairContent,
   moveMedia: shared.moveMedia,
   deleteMedia: shared.deleteMedia,
   listDictionary: shared.listDictionary,
@@ -239,6 +240,12 @@ const ROUTES: { [K in Name]: Route<Input<K>> } = {
     look: () => 'content blueprint list',
   },
   checkContent: { capability: 'content-check', method: 'GET', path: 'content-check' },
+  repairContent: {
+    capability: 'content-repair',
+    path: 'content-check/repair',
+    again: always,
+    look: () => 'content check',
+  },
   moveMedia: {
     capability: 'media-changes',
     path: 'media-changes/move',

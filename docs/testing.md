@@ -346,6 +346,10 @@ as a filter unless the path is explicit), and CI runs them on every push. Unlike
 the browser suite they are not gated on a commit message: they take seconds, so
 there is no reason to make them opt-in.
 
+**What a test leaves behind** — `expectUndamaged(harness)` (`tests/support/undamaged.ts`, story `940`) runs what `crombolo content check` runs
+over the test's site and fails with each finding in words. Call it at the end of a test, before the site closes; a second argument lets through what
+the test does on purpose. `operationsSite()`'s `close()` calls it, so the tests of workspace operations all do.
+
 **Concurrency under load** — `tests/load/concurrency.load.ts` (story `081`):
 writers issue a seeded mix of saves, publishes, unpublishes, moves, sorts,
 trashes, restores, deletes and creates against shared, overlapping branches.
@@ -527,6 +531,8 @@ of three and a page of thirty cost and expects the same number.
 - `tests/load/language-setting.bench.ts`, in `test:bench`: a property made to vary by language
   and back, then its type, on 10,000 pages in three languages (`CROMBOLO_BENCH_PAGES`). It prints the times,
   which [`data-model.md`](data-model.md) holds, and has no budget.
+- `tests/load/content-check.bench.ts`, in `test:bench`: `crombolo content check` over 2,000 items (story 940), its time, the memory it takes
+  and how long a save beside it waits. `CROMBOLO_BENCH_CHECK_ITEMS` sets another number.
 - `tests/load/affected-items.bench.ts`, in `test:bench`: what a publish's plan takes from pages (story 832), counted on
   100,000 pages (`CROMBOLO_BENCH_PAGES`) in three languages, half of them holding 12 blocks.
   On SQLite one change took 0.6 to 1.4 seconds, and all seven measured together 2.0 seconds, 104 MB and 334 queries.

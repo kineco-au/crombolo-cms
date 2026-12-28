@@ -1,4 +1,5 @@
 /** A site with approval workflows and someone in each part of one, for the stories about workspaces that wait (787, 788). */
+
 import { expect } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -7,6 +8,7 @@ import { type EmailMessage, REMOTE_API_PATH } from '@crombolo/server'
 import type { webhookPayload } from '../../packages/server/src/webhooks.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './harness.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
+import { expectUndamaged } from './undamaged.ts'
 import { siteOptions } from './waiting-options.ts'
 
 export const API = `${BACKOFFICE}/crombolo/api`
@@ -59,6 +61,11 @@ const dirs: string[] = []
  * Closes the sites a test opened. Each test file gives it to its own `afterEach`: a hook made
  * here would be the first file's alone, where several run in one process.
  */
+/** Fails where a test left any of the open sites damaged (story 940). */
+export async function sitesUndamaged(): Promise<void> {
+  for (const site of open) await expectUndamaged(site)
+}
+
 export async function closeSites(): Promise<void> {
   while (open.length > 0)
     await open

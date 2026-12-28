@@ -6,10 +6,10 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import type { ShownRequestInFull } from '../packages/cli/src/support/workspace-requests.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
-import { closeSites, site, type, WORKSPACES } from './support/waiting-workspaces.ts'
+import { closeSites, site, sitesUndamaged, type, WORKSPACES } from './support/waiting-workspaces.ts'
 
 const DRAFT = 'publishes-shared-draft'
-afterEach(closeSites)
+afterEach(() => sitesUndamaged().finally(closeSites))
 
 describe(`a draft saved in Main once a workspace is with its approvers (${dialectUnderTest}, story 926)`, () => {
   /** Terms, live, with its body changed in a workspace, and drafts of Main's saved by its owner. */

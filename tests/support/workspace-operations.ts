@@ -2,6 +2,7 @@
  * Story 892: a site for trying what a workspace offers, with what each try is judged by: the
  * whole of a kind as the workspace, Main and another workspace read it.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +15,7 @@ import { BACKOFFICE, signedInServer, V1 } from './harness.ts'
 import { type LocalSite, serveSite } from './local-site.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 import { formFiles } from './site-forms.ts'
+import { expectUndamaged } from './undamaged.ts'
 
 export const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const S = "from '@crombolo/crombolo/schema'"
@@ -435,9 +437,12 @@ export async function operationsSite(options: OperationsOptions = {}) {
       expect(await now()).toEqual(before)
       return done
     },
+    /** Looks at what the tests left before it closes (story 940). */
     async close() {
+      const left = await expectUndamaged(h).catch((error: unknown) => error)
       await h.db.close().catch(() => {})
       rmSync(root, { recursive: true, force: true })
+      if (left) throw left
     },
   }
   return site
