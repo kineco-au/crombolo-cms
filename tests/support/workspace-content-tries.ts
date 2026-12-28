@@ -513,9 +513,11 @@ const PAGES: Try[] = [
       says: `is copied, with what is below it, under one that is ${to}`,
       async run(s, origin) {
         const t = await two(s, 'document')
+        // What Main makes later still stands before what the workspace made, once it is published.
+        const first = origin === 'made' ? await s.item('document', to, t.here) : undefined
         const key = await s.item('document', origin, t.here, null, s.fresh('Source'))
         const below = await s.item('document', origin, t.here, key)
-        const target = await s.item('document', to, t.here)
+        const target = first ?? (await s.item('document', to, t.here))
         const copy = s.keyOf(
           await t.quiet(() =>
             s.ok(

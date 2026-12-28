@@ -111,6 +111,11 @@ export const WORKSPACE_OBJECT_TYPES: Record<string, string> = {
   [ObjectTypes.DocumentBlueprint]: ObjectTypes.WorkspaceDocumentBlueprint,
 }
 
+/** What each of those is in Main. */
+export const SHARED_OBJECT_TYPES: Record<string, string> = Object.fromEntries(
+  Object.entries(WORKSPACE_OBJECT_TYPES).map(([shared, own]) => [own, shared]),
+)
+
 /**
  * Story 436: which row a key answers when Main and workspaces each hold one. In a
  * workspace, its own, then Main's; with none, Main's. Any other is last, as a key a
@@ -251,7 +256,8 @@ export class NodeRepository {
     const parent = init.parentId === SystemNodes.Root ? undefined : await this.byId(init.parentId)
     const level = parent ? parent.level + 1 : 1
     const held = heldWritesOf(this.#db)
-    const next = () => this.#nextSortOrder(init.parentId, init.objectType)
+    const next = () =>
+      this.nextPlace(init.parentId, init.objectType, { workspace: init.workspaceId })
     const sortOrder =
       init.sortOrder ??
       (await (held ? held.nextPlace(init.parentId, init.objectType, next) : next()))
@@ -906,21 +912,52 @@ export class NodeRepository {
     return new Map(rows.map((row) => [Number(row.parent_id), Number(row.n)]))
   }
 
-  async #nextSortOrder(parentId: number, objectType: string): Promise<number> {
+  /**
+   * The place after everything below a parent. With a workspace that is Main's and its own, those
+   * it is to sort or move there counted where it has them (story 1012).
+   */
+  async nextPlace(
+    parentId: number,
+    objectType: string,
+    { workspace, without }: { workspace?: number | undefined; without?: number } = {},
+  ): Promise<number> {
+    const shared = SHARED_OBJECT_TYPES[objectType] ?? objectType
+    const own = WORKSPACE_OBJECT_TYPES[shared]
     // One maximum per `trashed`, so each is read off the end of `ix_node_parent_sort`
     // rather than across every child: a folder may hold a million files (story 197).
-    const max = (trashed: boolean) =>
+    const last = (type: string, trashed: boolean, of?: number) =>
       this.#db.q
         .selectFrom('node')
         .select((eb) => eb.fn.max('sort_order').as('m'))
         .where('parent_id', '=', parentId)
-        .where('node_object_type', '=', objectType)
+        .where('node_object_type', '=', type)
         .where('trashed', '=', this.#db.dialect.boolValue(trashed))
+        .$if(of !== undefined, (q) => q.where('workspace_id', '=', of as number))
+        .$if(without !== undefined, (q) => q.where('id', '<>', without as number))
+    let maxima = last(shared, false).unionAll(last(shared, true))
+    if (workspace !== undefined) {
+      if (own) maxima = maxima.unionAll(last(own, false, workspace))
+      maxima = maxima.unionAll(
+        this.#db.q
+          .selectFrom('workspace_pending as p')
+          .innerJoin('node as n', 'n.id', 'p.node_id')
+          .select((eb) => eb.fn.max<number>('p.sort_order').as('m'))
+          .where('p.workspace_id', '=', workspace)
+          .where('n.node_object_type', '=', shared)
+          .where((eb) =>
+            eb.or([
+              eb.and([eb('p.kind', '=', 'sort'), eb('n.parent_id', '=', parentId)]),
+              eb.and([eb('p.kind', '=', 'move'), eb('p.target_parent_id', '=', parentId)]),
+            ]),
+          )
+          .$if(without !== undefined, (q) => q.where('n.id', '<>', without as number)),
+      )
+    }
     const rows = await this.#db.q
-      .selectFrom(max(false).unionAll(max(true)).as('maxima'))
-      .select((eb) => eb.fn.max('m').as('next'))
+      .selectFrom(maxima.as('maxima'))
+      .select((eb) => eb.fn.max('m').as('last'))
       .execute()
-    const current = rows[0]?.next
+    const current = rows[0]?.last
     return current === null || current === undefined ? 0 : Number(current) + 1
   }
 }

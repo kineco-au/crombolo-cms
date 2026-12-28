@@ -151,6 +151,11 @@ wrote it.
   latest of a kind stands for the page. A Main page deleted with a workspace's page
   beneath it leaves that page at the top of the tree, marked `orphaned` for the publish
   until it is moved, the top level included.
+- **What is made, copied or moved there goes last** (story `1012`), after all it stands beside in the workspace:
+  Main's, its own, and those it is to sort or move there (`nextPlace` in `nodes.ts`). At the publish it goes after all
+  that is there in Main by then (`placeMade` in `child-order.ts`), so what Main made meanwhile comes before it, and two
+  workspaces that each add one publish in either order. One that somebody put before some of Main's keeps that place:
+  sorting names all that is below the parent, so the order chosen is kept whole (`allPlaces`).
 - **A page made in the workspace and deleted there goes at once, with every page beneath
   it** (story 606): none was ever live, so nothing goes to the recycle bin. The
   confirmation counts them first. One a *staged change* deletes is kept instead, marked as

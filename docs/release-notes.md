@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What is made in a workspace goes last (1012).** A page, media item or Library item made, copied or moved in a workspace was put first among the others, and stayed there once it was live: a new page came first in the menu.
+  It now goes last, as it does in Main, and after anything Main made meanwhile. An order chosen in the workspace is kept. No migration and no new command. `docs/workspaces.md`, "How it is stored".
+
+  *Upgrading:* what open workspaces made before the upgrade shows where it did there, and goes last when the workspace is published, unless somebody had put it before one of Main's. What is live already stays where it is: sort it where it stands first.
+
 - **Purging types leaves what a workspace still uses (974).** `crombolo types purge` deleted a field removed in Main with all its text, though an open workspace's own copy of the type still had it: the field was emptied there.
   It is now kept, and the command names it with the workspace. It goes at the next purge once that workspace is published without it or discarded. Turning off *varies by environment* on a field in Main also deleted
   what open workspaces had set for each environment, and emptied the whole field in a workspace with its own copy of the type; so did *varies by segment*. Neither happens now. No migration and no new command. `docs/schema-as-code.md`, "What uses a type".
