@@ -1,0 +1,31 @@
+# 1024 — What is made or moved goes only where it can be
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.117.0
+**Depends on:** —
+
+## Story
+
+As an editor, I want an item to go only where it can be, judged as I see it, so that it is in the lists and can be published.
+
+## Context
+
+Found by the random sequences of `938`, 2026-12-29. Each fault is reproduced, in its fewest steps, by a named test in `tests/support/operation-sequences-kept.ts`, which is on the waiting list and comes off it with the fix. None is traced to its line yet.
+
+- **Main can make or import under something only a workspace has.** It says that it is done, and the item is in no list. The Management API also makes an item under a Library *item*, which can hold none.
+- **An import `--under` a page puts media inside the page,** where the media library doesn’t show it, unsaid. Reproduced on SQLite while `984` was built (`underOf` and `misplacedUnder` in `packages/transfer/src/check.ts`). A Library item looks open to the same, from reading.
+- **What a workspace moves is judged by where Main has it.** Taken out of Main’s bin, or out of a page taken down, it can’t be set to go live: *There is no such page*.
+- **Put back in a workspace to where Main has it, it stays as the workspace had it.**
+- **A workspace can put in order, move into or delete what is in Main’s bin,** then can’t be published.
+- **A workspace can move two pages each into the other.** Its publish is refused, with a wrong reason. Main is unharmed.
+- **What a workspace takes out of Main’s bin isn’t last** where it goes, once published.
+
+## Acceptance criteria
+
+- [ ] A test shows each fault first, committed failing.
+- [ ] Nothing is made, moved, copied or imported under something the place it is done in hasn’t, that is in the bin there, that can hold none, or that is below itself. It is refused, saying which.
+- [ ] A workspace judges what it holds by where the workspace has it, for a move, going live, a time and an order.
+- [ ] Put back to how Main has it, an item is no change of the workspace’s.
+- [ ] A workspace that says each step is done can be published, unless Main changed since, and the reason given is the real one.
+- [ ] What is taken out of the bin goes last, as anything moved does.
+- [ ] Its tests are off the waiting list of `938`, and pass, and five minutes of `bun run docker:test:sequences` find nothing more of its kind.
+- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.

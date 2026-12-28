@@ -842,6 +842,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `956` | Two changes to one page can be undone one after the other (0.117.0) | must | M | done | — |
 | `957` | Undoing an undo leaves the record right (0.117.0) | must | M | done | — |
 | `1009` | A value for one environment stays in its workspace (0.117.0) | must | S | done | 989 |
+| `1011` | Several changes to one branch in a workspace publish and undo as one (0.117.0) | must | L | done | 955, 956, 957 |
+| `1012` | What is made in a workspace goes last, as in Main (0.117.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates

@@ -58,18 +58,12 @@ export async function removedWith(
   )
 }
 
-/**
- * Everything of Main's below an item, parents first, and what is in the bin from there. `limits`
- * answers who may see some of them, read before anything was taken from them.
- */
-export async function keptBelow(
-  db: Db,
+/** Items of Main's as they are, by key, in their order. */
+export async function removedAll(
   repo: DocumentRepository,
-  node: NodeRow,
-  limits: (rows: readonly NodeRow[]) => Promise<ReadonlyMap<string, KeptLimits>> = (some) =>
-    keptLimits(db, some),
-): Promise<KeptBelow> {
-  const rows = await repo.nodes.below(node, [node.objectType as string])
+  rows: readonly NodeRow[],
+  limits: (rows: readonly NodeRow[]) => Promise<ReadonlyMap<string, KeptLimits>>,
+): Promise<KeptBelow['items']> {
   const items: KeptBelow['items'] = []
   for (const some of inChunks(rows)) {
     const pages = new ReadAhead()
@@ -89,6 +83,11 @@ export async function keptBelow(
       if (was) items.push({ key, was })
     }
   }
+  return items
+}
+
+/** What is in the recycle bin from an item, or from below it, by key. */
+export async function inBinFrom(db: Db, node: NodeRow): Promise<string[]> {
   const binned = await db.q
     .selectFrom('document as d')
     .innerJoin('node as n', 'n.id', 'd.node_id')
@@ -102,7 +101,22 @@ export async function keptBelow(
     .where('n.id', '<>', node.id)
     .orderBy('n.id')
     .execute()
-  return { items, inBin: binned.map((row) => normaliseUuid(String(row.unique_id))) }
+  return binned.map((row) => normaliseUuid(String(row.unique_id)))
+}
+
+/**
+ * Everything of Main's below an item, parents first, and what is in the bin from there. `limits`
+ * answers who may see some of them, read before anything was taken from them.
+ */
+export async function keptBelow(
+  db: Db,
+  repo: DocumentRepository,
+  node: NodeRow,
+  limits: (rows: readonly NodeRow[]) => Promise<ReadonlyMap<string, KeptLimits>> = (some) =>
+    keptLimits(db, some),
+): Promise<KeptBelow> {
+  const rows = await repo.nodes.below(node, [node.objectType as string])
+  return { items: await removedAll(repo, rows, limits), inBin: await inBinFrom(db, node) }
 }
 
 /** The `class` of a change's item that went to the recycle bin below what the change moved there. */

@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Several changes to one branch in a workspace publish and undo as one (1011).** Undoing a publish that had moved, changed and then deleted parts of one branch didn't give Main back what it had. A page came back with the workspace's
+  text, or where the workspace had moved it. Below a branch moved into a page that was then deleted, nothing was live again and **its members-only rule was gone**. Other such undos were refused with *Something it changed was changed again since*, though nothing was.
+  Each item is now kept as Main had it before the publish, and the undo puts it back with its place, order, address and rule. What a workspace deletes is also gone from its tree, lists and search at once, and can't be
+  changed there; it was still shown, and moving it made the publish fail. What it moves to the recycle bin is shown until the publish, as before. No migration and no new command. `docs/changes.md`, "Changed more than once by one publish".
+
+  *Upgrading:* a publish made before the upgrade kept what it kept, so its undo is as it was: after undoing one that moved and deleted parts of one members-only branch, check who may see it. An open workspace
+  that deleted something and then moved it now deletes it, and the publish asks about that as about any deletion. A script that reads or changes through the Management API what a workspace has deleted there gets 404.
+
+- **What is made in a workspace goes last (1012).** A page, media item or Library item made, copied or moved in a workspace was put first among the others, and stayed there once it was live: a new page came first in the menu.
+  It now goes last, as it does in Main, and after anything Main made meanwhile. An order chosen in the workspace is kept. No migration and no new command. `docs/workspaces.md`, "How it is stored".
+
+  *Upgrading:* what open workspaces made before the upgrade shows where it did there, and goes last when the workspace is published, unless somebody had put it before one of Main's. What is live already stays where it is: sort it where it stands first.
+
 - **A type is deleted or moved whole, or not at all (1008).** Deleting or moving a page, block, media or member type, a data type or a folder of them changed the database first and the files after. Where the disk or the schema store failed between, the two differed, and the next sync went by the files. Now neither changes, in Main or in a workspace, and the answer says why. A save that fails this way says why too.
 - **A type moved through the Management API takes its template with it (1008).** Moving a type, or renaming or moving a folder of them, left the template in the old folder. It now goes along, with everything else in a folder, as it does in Settings. A move onto a file that is already there is refused. Content files that import a type moved in Settings now follow it as well.
   No migration and no new command. `docs/schema-as-code.md`, "The backoffice writes files".
