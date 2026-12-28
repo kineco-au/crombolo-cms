@@ -1,6 +1,6 @@
 # 918 — A dictionary file is imported into a workspace
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
 **Depends on:** 895
 
 ## Story
@@ -18,8 +18,7 @@ settings. The dictionary and languages are of no kind (`docs/workflows.md`, `684
 **Decided** (2026-12-28): where Main takes changes only from a workspace, that covers the dictionary too, and so does a workflow. It is a breaking change for scripts
 that write words in Main, and needs a way through.
 
-**Still to decide:** languages. The maintainer leans towards making them settings of the whole site, changed in Main and never in a workspace, which would
-be a story of its own.
+Languages aren't covered: `946` makes them settings of the whole site, changed in Main alone.
 
 ## Acceptance criteria
 

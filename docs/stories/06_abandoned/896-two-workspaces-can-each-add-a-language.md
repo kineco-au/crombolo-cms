@@ -3,6 +3,8 @@
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** —
 **Depends on:** 888
 
+**Abandoned** 2026-12-28: superseded by `946`, which makes languages settings of the whole site, never changed in a workspace.
+
 ## Story
 
 As someone who added a language in a workspace, I want to publish it although somebody else has published another, so that neither of us loses ours.

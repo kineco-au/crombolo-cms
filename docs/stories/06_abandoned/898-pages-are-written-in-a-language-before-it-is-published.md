@@ -3,6 +3,8 @@
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** —
 **Depends on:** 888, 896, 897
 
+**Abandoned** 2026-12-28: superseded by `946`, which makes languages settings of the whole site, never changed in a workspace.
+
 ## Story
 
 As someone adding a language to a site, I want to write its pages in the workspace that adds it, so that the language and its pages go live together.

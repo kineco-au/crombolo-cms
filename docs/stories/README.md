@@ -315,11 +315,12 @@ it.
 | `881` | A workspace is approved or rejected in Slack (0.118.0) | should | L | backlog | 879, 880 |
 | `882` | A guide to Slack (0.118.0) | should | S | backlog | 881, 885 |
 | `885` | Slack tells of pages, form entries and problems (0.118.0) | should | M | backlog | 880, 883, 884 |
-| `896` | Two workspaces can each add a language | should | M | ready | 888 |
-| `898` | Pages are written in a language before it is published | should | L | backlog | 888, 896, 897 |
-| `918` | A dictionary file is imported into a workspace | should | M | ready | 895 |
+| `896` | Two workspaces can each add a language | should | M | abandoned | superseded by 946 |
+| `898` | Pages are written in a language before it is published | should | L | abandoned | superseded by 946 |
+| `918` | A dictionary file is imported into a workspace (0.118.0) | should | M | ready | 895 |
 | `938` | Operations are tried one after another (0.117.0) | must | L | ready | 892, 926, 930, 931, 934, 935 |
 | `939` | Operations are tried on sites set up as real ones are (0.117.0) | must | M | backlog | 938 |
+| `946` | Languages are settings of the whole site (0.118.0) | should | L | ready | — |
 | `943` | Media deleted by hand can be undone (0.117.0) | should | M | ready | — |
 
 ### Epic T — Types and templates
