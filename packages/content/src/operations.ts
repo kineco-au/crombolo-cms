@@ -39,6 +39,7 @@ import {
   type PageMarkers,
   PublicAccessRepository,
   PublishBlockedError,
+  type PublishingPage,
   pageAccess,
   type RollbackScope,
   removedWith,
@@ -213,7 +214,8 @@ export interface ApprovalsGate {
 
 /** Records redirects from the addresses a page had, once it has new ones. */
 export interface RedirectTracking {
-  capture(key: string): Promise<unknown>
+  /** The addresses of these pages and of those below them, as they are now. */
+  capture(keys: readonly string[]): Promise<unknown>
   captureChildren(parentKey: string | null): Promise<unknown>
   commit(before: unknown): Promise<void>
 }
@@ -224,8 +226,11 @@ export interface DocumentOperationsOptions {
   events: EventSink
   approvals?: ApprovalsGate
   redirects?: RedirectTracking
-  /** Told after every committed change, for a cache held in this process. */
-  onChange?(): void
+  /**
+   * Told after every committed change, for a cache held in this process. `addressesKept` for a
+   * publish that left each page at the addresses it had.
+   */
+  onChange?(change?: { addressesKept: boolean }): void
   /**
    * After a page's hostnames were saved: a site that keeps `domains.ts` writes
    * them there too. Answers the file it wrote, if any.
@@ -409,6 +414,13 @@ const refuse = (kind: Refusal['kind'], status: number, reason: string): Refusal 
 /** Where a write that only checks stops: every check passed, and nothing is written. */
 class CheckedOnly extends Error {}
 
+/** Where a publish stops until the addresses of these pages, which it could change, are read. */
+class AddressesMove extends Error {
+  constructor(readonly keys: readonly string[]) {
+    super('These pages may take another address.')
+  }
+}
+
 /** A write the repository refused as a rule, as a refusal; anything else is thrown on. */
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof CheckedOnly) return { ok: true } as never
@@ -453,6 +465,40 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   const nodes = new NodeRepository(db, { workspace })
   const types = typesAsPlaced(db, repo.kind === 'media' ? 'media' : 'document', workspace)
   const changed = () => options.onChange?.()
+
+  /**
+   * Runs a publish, with the addresses it moves redirected. The published cache is asked for them
+   * only where one could change (story 945): `ask`, first thing in its transaction, stops it
+   * there, and it runs again once they are read. `settle` says it is done, and redirects them.
+   */
+  const publishing = async <T>(
+    pages: (tx: DocumentRepository) => Promise<PublishingPage[]> | PublishingPage[],
+    cultures: readonly string[] | null,
+    run: (ask: (tx: DocumentRepository) => Promise<void>) => Promise<T>,
+  ): Promise<{ done: T; settle(): Promise<void> }> => {
+    const { redirects } = options
+    let addressesKept = false
+    const ask = async (tx: DocumentRepository) => {
+      if (!redirects) return
+      const { moves, arrives } = await tx.addressChanges(await pages(tx), cultures)
+      if (moves.length > 0) throw new AddressesMove(moves)
+      addressesKept = !arrives
+    }
+    const answer = (done: T, before?: unknown) => ({
+      done,
+      settle: async () => {
+        options.onChange?.({ addressesKept })
+        if (before !== undefined) await redirects?.commit(before)
+      },
+    })
+    try {
+      return answer(await run(ask))
+    } catch (error) {
+      if (!(error instanceof AddressesMove)) throw error
+      const before = await redirects?.capture(error.keys)
+      return answer(await run(async () => {}), before)
+    }
+  }
 
   /**
    * Writes and records in one transaction (story 171): the change, its audit
@@ -909,8 +955,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       return kept ?? { ok: true, changed: writes.map((node) => node.key), unchanged }
     }
     try {
-      const befores: unknown[] = []
-      for (const node of writes) befores.push(await options.redirects?.capture(node.key))
+      const before = await options.redirects?.capture(writes.map((node) => node.key))
       // Story 411: where each was, for its change to carry the move.
       const from = new Map<
         string,
@@ -956,7 +1001,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         writes.map((node) => node.key),
       )
       changed()
-      for (const before of befores) await options.redirects?.commit(before)
+      await options.redirects?.commit(before)
       return { ok: true, changed: done, unchanged, ...names.answer() }
     } catch (error) {
       if (error instanceof AccessPageError) return accessRefusal(error, actor)
@@ -1326,24 +1371,28 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (blocked) return refusalFrom(blocked)
       }
       try {
-        const before = await options.redirects?.capture(key)
         const userId = await userIdOf(actor)
         const names = naming()
-        const result = await commit(
-          actor,
-          names.by((tx) =>
-            tx.updateAndPublish(
-              { ...write, key, userId, expectedRevision: precondition.expectedRevision },
-              cultures,
+        const { done: result, settle } = await publishing(
+          () => [{ key, saving: input }],
+          cultures,
+          (ask) =>
+            commit(
+              actor,
+              names.by(async (tx) => {
+                await ask(tx)
+                return tx.updateAndPublish(
+                  { ...write, key, userId, expectedRevision: precondition.expectedRevision },
+                  cultures,
+                )
+              }),
+              (done) => (done?.ok ? [{ type: 'savedAndPublished', key, cultures }] : []),
+              [key],
             ),
-          ),
-          (done) => (done?.ok ? [{ type: 'savedAndPublished', key, cultures }] : []),
-          [key],
         )
         if (!result) return refuse('notFound', 404, NOT_FOUND)
         if (!result.ok) return validationRefusal(result.errors)
-        changed()
-        await options.redirects?.commit(before)
+        await settle()
         return { ok: true, revision: result.document.revision, ...names.answer(check) }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
@@ -1400,49 +1449,53 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const cultures = immediate.some((s) => s.culture !== null)
           ? immediate.flatMap((s) => (s.culture === null ? [] : [s.culture]))
           : request.cultures
-        const before = scheduledOnly ? undefined : await options.redirects?.capture(key)
         // Story 417: a time given, or one there to clear; a plain publish sends neither.
         const touchesSchedule =
           schedules.some((s) => s.publishTime !== null || s.unpublishTime !== null) ||
           (schedules.length > 0 && (await repo.schedules(key)).length > 0)
         // The schedule and the publish are one change: neither lands without the other.
-        const published = await commit(
-          actor,
-          async (tx) => {
-            if (schedules.length > 0)
-              await tx.setSchedule(
-                key,
-                schedules.map((s) => ({ ...s, publishTime: later(s) ? s.publishTime : null })),
-              )
-            if (scheduledOnly) return 'scheduled' as const
-            return tx.publish(key, cultures, {
-              expectedRevision: request.expectedRevision,
-              expectedHead: request.expectedHead,
-            })
-          },
-          (done): DocumentEvent[] =>
-            done === 'scheduled'
-              ? [{ type: 'scheduled', key, did: scheduleDid(schedules) }]
-              : done
-                ? [
-                    {
-                      type: 'published',
-                      key,
-                      cultures,
-                      // Story 417: it set or cleared a time too, for its change to carry.
-                      ...(touchesSchedule ? { scheduled: true } : {}),
-                    },
-                  ]
-                : [],
-          [key],
+        const { done: published, settle } = await publishing(
+          () => [{ key }],
+          cultures,
+          (ask) =>
+            commit(
+              actor,
+              async (tx) => {
+                if (!scheduledOnly) await ask(tx)
+                if (schedules.length > 0)
+                  await tx.setSchedule(
+                    key,
+                    schedules.map((s) => ({ ...s, publishTime: later(s) ? s.publishTime : null })),
+                  )
+                if (scheduledOnly) return 'scheduled' as const
+                return tx.publish(key, cultures, {
+                  expectedRevision: request.expectedRevision,
+                  expectedHead: request.expectedHead,
+                })
+              },
+              (done): DocumentEvent[] =>
+                done === 'scheduled'
+                  ? [{ type: 'scheduled', key, did: scheduleDid(schedules) }]
+                  : done
+                    ? [
+                        {
+                          type: 'published',
+                          key,
+                          cultures,
+                          // Story 417: it set or cleared a time too, for its change to carry.
+                          ...(touchesSchedule ? { scheduled: true } : {}),
+                        },
+                      ]
+                    : [],
+              [key],
+            ),
         )
         if (published === 'scheduled') {
           changed()
           return { ok: true, scheduledOnly: true }
         }
         if (!published) return refuse('notFound', 404, NOT_FOUND)
-        changed()
-        await options.redirects?.commit(before)
+        await settle()
         return { ok: true, scheduledOnly: false, revision: published.revision }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
@@ -1568,36 +1621,35 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           }
       }
       try {
-        const befores = new Map<string, unknown>()
-        if (action === 'publish')
-          for (const node of targets)
-            befores.set(node.key, await options.redirects?.capture(node.key))
-        const done = await commit(
-          actor,
-          async (tx) => {
-            const out: string[] = []
-            for (const node of targets) {
-              const result =
-                action === 'publish'
-                  ? await tx.publish(node.key, cultures)
-                  : await tx.unpublish(node.key, cultures)
-              if (result) out.push(node.key)
-            }
-            return out
-          },
-          (keys) =>
-            keys.map(
-              (key): DocumentEvent =>
-                action === 'publish'
-                  ? { type: 'published', key, cultures }
-                  : { type: 'unpublished', key, cultures },
+        const { done, settle } = await publishing(
+          () => targets.map(({ key }) => ({ key })),
+          cultures,
+          (ask) =>
+            commit(
+              actor,
+              async (tx) => {
+                if (action === 'publish') await ask(tx)
+                const out: string[] = []
+                for (const node of targets) {
+                  const result =
+                    action === 'publish'
+                      ? await tx.publish(node.key, cultures)
+                      : await tx.unpublish(node.key, cultures)
+                  if (result) out.push(node.key)
+                }
+                return out
+              },
+              (keys) =>
+                keys.map(
+                  (key): DocumentEvent =>
+                    action === 'publish'
+                      ? { type: 'published', key, cultures }
+                      : { type: 'unpublished', key, cultures },
+                ),
+              targets.map((node) => node.key),
             ),
-          targets.map((node) => node.key),
         )
-        changed()
-        for (const key of done) {
-          if (action === 'publish') await options.redirects?.commit(befores.get(key))
-        }
+        await settle()
         return { ok: true, changed: done }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
@@ -1686,16 +1738,22 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (refusal) return needsApproval(refusal)
       }
       try {
-        const before = await options.redirects?.capture(key)
-        const result = await commit(
-          actor,
-          (tx) => tx.publishBranch(key, cultures, includeUnpublished),
-          (done) => (done ? [{ type: 'branchPublished', key, published: done.published }] : []),
-          [key],
+        const { done: result, settle } = await publishing(
+          async (tx) => [key, ...(await tx.keysBelow(key))].map((each) => ({ key: each })),
+          cultures,
+          (ask) =>
+            commit(
+              actor,
+              async (tx) => {
+                await ask(tx)
+                return tx.publishBranch(key, cultures, includeUnpublished)
+              },
+              (done) => (done ? [{ type: 'branchPublished', key, published: done.published }] : []),
+              [key],
+            ),
         )
         if (!result) return refuse('notFound', 404, NOT_FOUND)
-        changed()
-        await options.redirects?.commit(before)
+        await settle()
         return { ok: true, ...result }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)

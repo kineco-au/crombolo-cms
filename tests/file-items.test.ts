@@ -205,6 +205,15 @@ describe('a File item', () => {
     expect(urls[0]?.urlInfos[0]?.url).toBe('/llms.txt')
   })
 
+  test('renamed, redirects from the address it had (945)', async () => {
+    const s = await site()
+    const { key } = await s.make('notes.md', '# Notes')
+    await s.save(key, 'news.md', '# Notes')
+    await s.publish(key)
+    const old = await s.visit('/notes.md', { redirect: 'manual' })
+    expect([old.status, old.headers.get('location')]).toEqual([301, '/news.md'])
+  })
+
   test('under a page and inside a folder File answers at its full path; the folder answers nothing', async () => {
     const { make, page, visit } = await site()
     const home = await page('Home')
