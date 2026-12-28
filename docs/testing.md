@@ -20,6 +20,7 @@
 | `bun run smoke:next --next 15\|16 [--template next\|demo/harbourstone-next]` | the Next.js front end (story 208): the packages packed as they publish, a site scaffolded under `output/`, its CMS and its built app answering real requests; CI runs both majors and both templates. On the Harbourstone it opens the shop, search and contact pages and what they ask for in the browser (story 712). `--analytics` adds, in Chromium, story 626's checks (visits counted by a stand-in Plausible), a click and a save in the preview window with the app in it (story 827, `tests/browser/app-preview.ts`), the shop's sort, the search and the contact form, and fails on any 500 the browser is answered; which then needs Playwright's Chromium. Any `DYNAMIC_SERVER_USAGE` the app logs fails the run. Needs Node.js |
 | `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. `--analytics` adds story 626's checks of the visits counted. Needs Node.js and Playwright's Chromium |
 | `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; CI on a release commit only (`--release` in the last commit's message), and the tag publishes only a commit whose run had it; `--skip-load-tests` beside `--release` skips it |
+| `bun run test:sequences` / `docker:test:sequences` | operations one after another, chosen by a seed (story 938, below), for ten minutes or `--minutes <n>`; `--seed <n>` runs one seed again. CI on a release commit only, on both databases, and the tag publishes only a commit whose run passed with them; `--skip-sequences` beside `--release` skips them |
 | `bun run docker:test:load:memory` | a site on the image a release publishes, held inside a 512 MB container (story 698): part of `docker:test:load`, and of `test:load` wherever docker answers |
 | `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
 | `bun run test:live` / `docker:test:live` | against real outside services, on demand only: a page sent through DeepL and back (story 600). Needs `DEEPL_API_KEY` in `.env`, and spends characters from its allowance; Plausible's Stats API asked for a page's figures and the top pages, and a wrong key refused (story 602), with `PLAUSIBLE_API_KEY` in `.env` and `PLAUSIBLE_SITE` there or given with `-e` (`docker compose run --rm -e PLAUSIBLE_SITE=… cms-test-sqlite bun run test:live`), skipped without them; Google's Analytics Data API asked the same, with a wrong key and a property the account can't read refused, saying what each cost in tokens (story 625), with `GOOGLE_ANALYTICS_KEY`, `GOOGLE_ANALYTICS_PROPERTY_ID` and `GOOGLE_ANALYTICS_MEASUREMENT_ID` in `.env`, skipped without them; no CI run |
@@ -1446,6 +1447,29 @@ shows it fails, so the fix takes it off:
 4. Run `tests/operation-pairs.test.ts` and the files of the kinds the fix touches whole, as it may have put right pairs of another story, or broken one.
 
 `-e CROMBOLO_PAIRS=say` prints every pair with its steps and what broke.
+
+**Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
+step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Pages, media and the Library are in them; types are in the
+pairs alone. What fails is cut down to the fewest steps that still fail so, and printed with its seed:
+
+```
+FOUND seed 604, 3 of 5 steps:
+  one workspace, make Spare: done
+  …
+  steps: [
+    'one workspace: make Spare',
+```
+
+- **One seed again:** `docker compose run --rm cms-test-sqlite bun run test:sequences --seed 604`. The same seed does the same steps, until an operation is added
+  or `sequenceOf` changes. On Postgres, use `cms-test`.
+- **Keep what it finds:** add the printed steps, under a name that says what goes wrong, to `tests/support/operation-sequences-kept.ts`. It then runs with the suite,
+  on both databases. Fix the fault; or, where that is for later, add it to `operation-pairs-waiting.ts` under its story, as a pair is.
+- **A fault that waits** ends a sequence and isn't reported, so nothing stops a release that is already known. `after` in the list says after which steps it is
+  taken for that one. Keep it narrow, and take the whole entry off with the fix.
+- **On a release commit** CI runs them for ten minutes on each database, from a seed that follows from the run's number: a new push tries new ones, and a job
+  run again tries the same. A failure stops the release. `--skip-sequences` beside `--release` is for the maintainer to ask for.
+
+**On an ordinary push** CI runs the pairs on SQLite alone: `CROMBOLO_TEST_PAIRS` is false for its Postgres jobs, but for a release.
 
 ## When a test may read source
 

@@ -22,7 +22,7 @@ import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
 import { ROOT } from './packages.ts'
-import { shards, testFiles } from './test-shard.ts'
+import { ciFiles, shards, testFiles } from './test-shard.ts'
 
 /** Flags whose value is the next argument, so it is not mistaken for a file or filter. */
 const TAKES_VALUE = new Set([
@@ -221,7 +221,7 @@ async function main(argv: string[]): Promise<number> {
   ) as Record<string, number>
   // A CI job's share of the suite, or all of it.
   const mine = job
-    ? (shards(testFiles('unit'), job.total, weights)[job.shard - 1] ?? [])
+    ? (shards(ciFiles(testFiles('unit'), Bun.env), job.total, weights)[job.shard - 1] ?? [])
     : testFiles('unit')
   const { names, flags } = splitArgs(args)
   const named = !job && names.length > 0

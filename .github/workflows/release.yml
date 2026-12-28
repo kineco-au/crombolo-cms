@@ -1,5 +1,5 @@
 # A tag push checks the tagged commit passed CI on main as a release commit, with
-# the browser suite and the load tests (`--release`), then publishes the workspace
+# the browser suite, the load tests and the sequences of operations (`--release`), then publishes the workspace
 # to npm as one fixed-version set. Versions the registry already holds are skipped,
 # so a tag that only moves some packages is safe to push. It runs no tests itself.
 #
@@ -25,8 +25,9 @@ env:
 jobs:
     # The tagged commit must have passed CI on main as a release commit: the run green,
     # tried beside the releases before it (story 601, which nothing skips), and
-    # with the browser suite and the load tests in it (`--release` in its message), or
-    # without the load tests where it says `--skip-load-tests`. The load tests run there,
+    # with the browser suite, the load tests and the sequences of operations (story 938) in
+    # it (`--release` in its message), or without the load tests where it says
+    # `--skip-load-tests`, and the sequences where it says `--skip-sequences`. They run there,
     # beside the rest of CI, so a release does not wait half an hour for them after the tag.
     verified:
         runs-on: ubuntu-latest
