@@ -306,6 +306,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `963` | An upload is safe while it is being saved (0.117.0) | should | S | ready | — |
 | `964` | A job runs once, where it can (0.117.0) | must | M | ready | — |
 | `965` | A translation interrupted is tried again (0.117.0) | should | S | ready | — |
+| `1000` | A publish that fails leaves nothing of itself (0.117.0) | must | M | ready | — |
+| `1001` | A server that is behind says so and catches up (0.117.0) | must | M | ready | — |
 
 ### Epic S — Workspaces and changes
 
@@ -366,6 +368,8 @@ it.
 | `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | ready | — |
 | `971` | What was agreed to is what is published (0.117.0) | should | S | ready | 967 |
 | `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | ready | — |
+| `999` | A file is never written over a change nobody saw (0.117.0) | must | M | ready | 971 |
+| `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
 
@@ -403,6 +407,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `976` | A required field can be renamed and released (0.117.0) | must | S | ready | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
+| `998` | A type’s new layout is published (0.117.0) | must | M | ready | — |
 
 ### Epic U — The Components tab
 
