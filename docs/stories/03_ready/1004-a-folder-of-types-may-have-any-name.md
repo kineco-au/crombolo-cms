@@ -1,0 +1,34 @@
+# 1004 — A folder of types may have any name
+
+**Epic:** T — Types and templates · **Priority:** must · **Size:** M · **Release:** 0.117.0
+**Depends on:** —
+
+## Story
+
+As someone who sorts types into folders, I want to call a folder what I like, so that a space in its name doesn’t stop anybody publishing or take pages down.
+
+## Context
+
+Reported by people who host Crombolo, 2026-12-28, on 0.116.0 with SQLite, schema files, `mainWorkspaceOnly: true` and file watching off, reproduced by them on a new site. First put down to renaming the folder; it is the name.
+The causes were then found by reading. Not yet reproduced here.
+
+**Member types.** A member type is in a folder with a space or an accent in its name (*La lb*, *Pæ*). A workspace that makes any page type is published: `GET /member-type/{id}` straight after answers 404, and about 200 ms later 200, at every such publish. With a member of that type the publish is refused with 409,
+*member type "md" was removed from schema/ but 1 member(s) of it exist; restore the file, or retire it deliberately with --force-retire-types*. From then on nobody can publish a change to any type.
+
+- `SEGMENT` in `packages/server/src/schema-transfer.ts` takes a-z, digits, dots, dashes and underscores alone. `schemaFilesIn` passes over every other file unsaid, so the publish takes the type for deleted.
+- The same list of files is read by `crombolo types check`, `types export`, sending and fetching a site’s schema, and the check for sensitive fields in files, which pass over those types too.
+
+**Templates.** A page type is in *Rb rc*, *Ræ* or *Rf.g*, and the workspace was opened after it was put there. `POST /template` with the type’s alias, then publish: the file lands beside the type, the type’s `defaultTemplate` stays `null`, and its pages answer 404.
+
+- `FOLDER` in `packages/render/src/templates.ts` is the same rule without the dot.
+
+The back office takes any name for a folder. *Ka*, *Kb* and *Na-nb* are fine.
+
+## Acceptance criteria
+
+- [ ] A test shows each fault first, committed failing.
+- [ ] Types of every kind, data types, forms, workflows and templates work in folders named with spaces, accents, other scripts, dots and marks: made, moved, renamed, published, undone, exported, sent to another site, and served to visitors.
+- [ ] What a folder may be called is one rule, asked where it is named. A name that can’t be a folder is refused there, with why. The rule still keeps every path in its place (`654`).
+- [ ] A file that is passed over is said, by the check and in the log. A publish never retires a type whose file is there.
+- [ ] A site already in this state publishes, and shows its pages, after the upgrade with nothing to do by hand.
+- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
