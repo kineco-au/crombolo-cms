@@ -1064,10 +1064,19 @@ refused, naming it (story `403`).
 ### Pending workspaces
 
 An administrator sees every open workspace, staged changes included, with its owner, its
-age and when it was last written in, at `GET <backoffice>/crombolo/api/workspaces/pending`,
+age and when anyone last worked in it, at `GET <backoffice>/crombolo/api/workspaces/pending`,
 and discards those idle longer than a number of days in one step with
-`POST /pending/discard { olderThanDays }`. The back office (`384`) and the command line
-(`386`) use these.
+`POST /pending/discard { olderThanDays }`. No screen or command calls either yet.
+
+- **Work is anything the workspace holds** (story `968`): pages, media and Library items saved, moved, put in order,
+  binned, deleted, taken down or given a time or a rule; types, templates, code, the dictionary, languages and settings; and a
+  change dropped again. Each dates the workspace to the minute once it is written (`workedIn` in
+  `packages/data/src/repositories/workspace-activity.ts`), which is the `updatedAt` the workspace lists and `crombolo workspace list`
+  show. Reading it, or what a change in Main does to it, is no work there.
+- **From before 0.117.0** some work has no date. A workspace that holds any counts as worked in until the site was first started
+  on 0.117.0 (`Crombolo.WorkspaceWorkDatedSince` in `key_value`). No migration.
+- **The clear-out leaves one in use** however long it is idle: sent for approval, approved, in a release or scheduled, as its owner may
+  not discard it either, or one whose types are used elsewhere. The answer is `{ discarded, left }`, `left` naming each with `why`.
 
 ## A site made in one place and served from another
 

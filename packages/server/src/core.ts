@@ -30,6 +30,7 @@ import {
   ContentTypeRepository,
   DataTypeRepository,
   type Db,
+  datingWork,
   ExtensionSettingRepository,
   JobRepository,
   type JobWake,
@@ -570,6 +571,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // Story 788: the files of a publish a server stopped in, before anything reads them.
   if (owns) {
     await ensureDatabaseId(db)
+    await datingWork(db)
     await recoverPublishes(db, config, config.nodeId)
   }
   const copied = await useSchemaStore(config)

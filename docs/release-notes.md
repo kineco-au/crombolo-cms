@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Clearing out idle workspaces leaves the ones in use (968).** A workspace's last activity counted only saved pages, media and Library items. One worked in daily on its types, templates, code, dictionary or settings, or where pages
+  were moved, put in order, binned, deleted or taken down, looked idle since it was opened. An administrator's clear-out (`POST …/workspaces/pending/discard`) then discarded it for good. All work now counts, in that list, in the clear-out and in `crombolo workspace list`.
+  The clear-out also discarded workspaces sent for approval, approved or in a release. It now leaves them, and its answer names each it left and why, in the new `left`. No migration and no new command. `docs/changes.md`, "Pending workspaces".
+
+  *Upgrading:* some work done before the upgrade has no date. A workspace that holds any counts as worked in until the day you upgrade, so a clear-out may leave it a while longer.
+
 - **A scheduled release publishes the drafts it was agreed to (969).** Scheduling a release asks whether a draft in Main may go live with it. The answer was lost as the time was saved: the release was then said to be unable to
   be published, and wasn't. A workspace scheduled alone lost its approver's agreement the same way, and couldn't be scheduled. What is agreed to as the time is set, or by an approver before it, now holds at that time. So does an
   agreement to a deletion that takes more than when it was approved. A draft edited since is still not agreed to, and stops the release as before. No migration and no new command. `docs/workspaces.md`, "An agreement to a draft".
