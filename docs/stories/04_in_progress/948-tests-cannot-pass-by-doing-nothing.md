@@ -60,6 +60,9 @@ Passing while a step was refused or failed:
 
 `test-parallel`, the last of the 63, refuses hooks in `tests/support/`: it now leaves out the preload, whose hooks run for every file.
 
+**After the mending** the whole unit suite on SQLite passed 12,578 and failed those two. On Postgres the changed test files, and the files with tests that run there
+alone, passed; the first run there showed that a refused change nobody waited for could be missed, so the whole change is waited for and not only the server's answer.
+
 **The fault:** a member type made through the API with no alias, or one with a space in it, is answered 500 after it was saved. It stays in the list with that alias and no file.
 `packages/server/src/adapters/content.ts`, `create`: the type is saved before its file is written, and only the file's writer checks the alias.
 
