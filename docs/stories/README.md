@@ -173,6 +173,7 @@ requests, only server-side and build-time front ends can call it.
 | `994` | What Settings lets somebody read (0.117.0) | should | S | ready | — |
 | `995` | A search total counts only what the caller may open (0.117.0) | could | S | ready | — |
 | `1003` | A draft or its preview asks for the Pages area (0.117.0) | must | S | in progress | 989 |
+| `1010` | A copy of a members-only page isn’t opened to everyone (0.117.0) | must | S | ready | — |
 
 ### Epic J — Forms
 
@@ -197,6 +198,7 @@ requests, only server-side and build-time front ends can call it.
 | `984` | What is imported lands where the file has it (0.117.0) | must | M | ready | 947 |
 | `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | ready | 836, 957 |
 | `986` | A change sent to another site brings all of it (0.117.0) | should | S | ready | — |
+| `1016` | A package waiting in a workspace isn’t taken for one in Main (0.117.0) | must | S | ready | — |
 
 ### Epic L — Routing
 
@@ -368,6 +370,11 @@ it.
 | `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | ready | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
 | `1009` | A value for one environment stays in its workspace (0.117.0) | must | S | backlog | 989 |
+| `1011` | Several changes to one branch in a workspace publish and undo as one (0.117.0) | must | L | backlog | 955, 956, 957 |
+| `1012` | What is made in a workspace goes last, as in Main (0.117.0) | must | S | ready | — |
+| `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | ready | — |
+| `1015` | A page copied or put back in Main is a change like any other (0.117.0) | should | S | ready | — |
+| `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | backlog | 957 |
 
 ### Epic T — Types and templates
 
@@ -407,6 +414,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
 | `998` | A type’s new layout is published (0.117.0) | must | M | ready | — |
 | `1008` | A type deleted or moved goes whole (0.117.0) | should | S | ready | 1005 |
+| `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | backlog | 972 |
 
 ### Epic U — The Components tab
 
