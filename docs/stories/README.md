@@ -409,7 +409,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
 | `998` | A type’s new layout is published (0.117.0) | must | M | ready | — |
-| `1004` | A renamed folder of member types keeps them (0.117.0) | must | S | ready | — |
+| `1004` | A folder of types may have any name (0.117.0) | must | M | ready | — |
 
 ### Epic U — The Components tab
 
