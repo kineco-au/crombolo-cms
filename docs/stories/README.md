@@ -148,7 +148,7 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `073` | Import a WordPress site | should | L | on hold | 141, 142 |
-| `836` | A replace takes down what its file has unpublished (0.117.0) | must | S | ready | — |
+| `836` | A replace takes down what its file has unpublished (0.117.0) | must | S | in progress | — |
 
 ### Epic I — Hardening
 
@@ -179,7 +179,7 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
-| `947` | An import keeps the order of media and Library items (0.117.0) | should | S | ready | — |
+| `947` | An import keeps the order of media and Library items (0.117.0) | should | S | in progress | — |
 
 ### Epic L — Routing
 
@@ -276,7 +276,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `776` | The command line's tests share a start | should | M | in progress | — |
-| `940` | A site’s content is checked for damage (0.117.0) | must | L | ready | — |
+| `940` | A site’s content is checked for damage (0.117.0) | must | L | in progress | — |
 | `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | in progress | — |
 | `948` | Tests can’t pass by doing nothing (0.117.0) | must | M | in progress | — |
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
