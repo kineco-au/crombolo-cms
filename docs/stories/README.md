@@ -166,11 +166,8 @@ requests, only server-side and build-time front ends can call it.
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `942` | The riskiest code is read through (0.117.0) | must | L | in progress | — |
 | `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | ready | 991 |
-| `993` | Publish alone and writing a page (0.117.0) | should | S | in progress | — |
-| `994` | What Settings lets somebody read (0.117.0) | should | S | in progress | — |
-| `995` | A search total counts only what the caller may open (0.117.0) | could | S | in progress | — |
 | `1010` | A copy of a members-only page isn’t opened to everyone (0.117.0) | must | S | in progress | — |
-| `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | backlog | 993, 994, 995 |
+| `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | ready | 993, 994, 995 |
 
 ### Epic J — Forms
 
@@ -361,7 +358,6 @@ it.
 | `999` | A file is never written over a change nobody saw (0.117.0) | must | M | ready | 971 |
 | `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | ready | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
-| `1009` | A value for one environment stays in its workspace (0.117.0) | must | S | in progress | 989 |
 | `1011` | Several changes to one branch in a workspace publish and undo as one (0.117.0) | must | L | in progress | 955, 956, 957 |
 | `1012` | What is made in a workspace goes last, as in Main (0.117.0) | must | S | in progress | — |
 | `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | ready | — |
