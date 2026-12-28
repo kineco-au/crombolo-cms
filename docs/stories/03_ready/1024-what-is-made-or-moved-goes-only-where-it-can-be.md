@@ -12,6 +12,7 @@ As an editor, I want an item to go only where it can be, judged as I see it, so 
 Found by the random sequences of `938`, 2026-12-29. Each fault is reproduced, in its fewest steps, by a named test in `tests/support/operation-sequences-kept.ts`, which is on the waiting list and comes off it with the fix. None is traced to its line yet.
 
 - **Main can make or import under something only a workspace has.** It says that it is done, and the item is in no list. The Management API also makes an item under a Library *item*, which can hold none.
+- **An import `--under` a page puts media inside the page,** where the media library doesn’t show it, unsaid. Reproduced on SQLite while `984` was built (`underOf` and `misplacedUnder` in `packages/transfer/src/check.ts`). A Library item looks open to the same, from reading.
 - **What a workspace moves is judged by where Main has it.** Taken out of Main’s bin, or out of a page taken down, it can’t be set to go live: *There is no such page*.
 - **Put back in a workspace to where Main has it, it stays as the workspace had it.**
 - **A workspace can put in order, move into or delete what is in Main’s bin,** then can’t be published.

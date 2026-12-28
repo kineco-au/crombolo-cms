@@ -367,6 +367,7 @@ it.
 | `1021` | Nothing a workspace holds is lost with what it was in (0.117.0) | must | M | ready | — |
 | `1023` | An undo puts each thing back where it was (0.117.0) | should | M | backlog | 1017, 1018 |
 | `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | ready | — |
+| `1025` | Every change finished in Main is announced (0.117.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
 
