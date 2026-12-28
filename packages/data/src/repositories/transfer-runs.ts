@@ -10,6 +10,7 @@ import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { sql } from '../query.ts'
 import { inChunks } from '../read-ahead.ts'
+import { ChangeRepository } from './changes.ts'
 import { keepServed, keptServed, type ServedLanguage } from './served-before.ts'
 
 export type TransferDirection = 'import' | 'revert'
@@ -124,6 +125,7 @@ export class TransferRunRepository {
       .set({ finished_at: DbDate.toDb(new Date()), node_count: nodeCount })
       .where('id', '=', id)
       .execute()
+    await new ChangeRepository(this.#db).closeEditsHolding(id)
   }
 
   async record(change: Omit<TransferChange, 'id'>): Promise<void> {

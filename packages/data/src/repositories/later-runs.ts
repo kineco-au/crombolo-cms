@@ -5,17 +5,37 @@
  */
 import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
+import { DbDate } from '../dialect.ts'
+import {
+  ACCESS_PREFIX,
+  ChangeRepository,
+  EDIT_WINDOW_MS,
+  MEDIA_ACCESS_PREFIX,
+  type PagePlace,
+  PLACE_PREFIX,
+  SCHEDULE_PREFIX,
+} from './changes.ts'
+import type { DocumentRepository } from './documents.ts'
 import { type FamilyRun, familyOf } from './run-family.ts'
+import { keptServed, type ServedLanguage } from './served-before.ts'
 
 const byTime = (a: FamilyRun, b: FamilyRun) =>
   a.startedAt.getTime() - b.startedAt.getTime() || a.depth - b.depth
+
+type PagesOf = (kind: string) => DocumentRepository | undefined
 
 /**
  * The later runs that count, by item, each its family's newest that stands. One undone since does
  * not, nor does what undid it: together they changed nothing. So a run and its reverts count only
  * where what the first of them did is here now and was not when this run began, or the other way.
+ * One undone in a workspace stands beside what that published, so an item they left as the run did
+ * has none that counts.
  */
-export async function laterRuns(db: Db, runId: string): Promise<Map<string, Set<string>>> {
+export async function laterRuns(
+  db: Db,
+  runId: string,
+  pagesOf: PagesOf,
+): Promise<Map<string, Set<string>>> {
   const own = await familyOf(db, runId)
   const self = own.find((run) => run.id === runId)
   const out = new Map<string, Set<string>>()
@@ -25,7 +45,7 @@ export async function laterRuns(db: Db, runId: string): Promise<Map<string, Set<
     .innerJoin('content_transfer_change as theirs', 'theirs.node_key', 'mine.node_key')
     .innerJoin('content_transfer_run as later', 'later.id', 'theirs.run_id')
     .innerJoin('content_transfer_run as self', 'self.id', 'mine.run_id')
-    .select(['later.id', 'mine.node_key'])
+    .select(['later.id', 'later.change_kind', 'mine.node_key'])
     .distinct()
     .where('mine.run_id', '=', runId)
     .whereRef('theirs.run_id', '<>', 'mine.run_id')
@@ -33,7 +53,9 @@ export async function laterRuns(db: Db, runId: string): Promise<Map<string, Set<
     .where('later.status', '=', 'applied')
     .execute()
   const known = new Map<string, string | undefined>(own.map((run) => [run.id, undefined]))
-  for (const { id, node_key } of rows) {
+  const publishedSince = new Set<string>()
+  for (const { id, change_kind, node_key } of rows) {
+    if (change_kind === 'merge') publishedSince.add(normaliseUuid(String(node_key)))
     const later = String(id)
     if (!known.has(later)) {
       const family = await familyOf(db, later)
@@ -45,7 +67,134 @@ export async function laterRuns(db: Db, runId: string): Promise<Map<string, Set<
     const key = normaliseUuid(String(node_key))
     out.set(key, (out.get(key) ?? new Set()).add(counts))
   }
+  // Only a workspace's publish puts an item back beside a change that still stands.
+  for (const key of publishedSince)
+    if (out.has(key) && (await putBackSince(db, runId, key, pagesOf))) out.delete(key)
   return out
+}
+
+/**
+ * Whether a later edit goes on from one its author had open as the run began, with no pause past
+ * the window: one the run closed early, by taking a page of it.
+ */
+export async function editGoesOn(db: Db, runId: string, laterId: string): Promise<boolean> {
+  const read = db.q
+    .selectFrom('content_transfer_run')
+    .select(['id', 'change_kind', 'made_by', 'started_at', 'finished_at'])
+  const [run, later] = await Promise.all(
+    [runId, laterId].map((id) => read.where('id', '=', id).executeTakeFirst()),
+  )
+  const began = DbDate.fromDb(run?.started_at)
+  if (!began || later?.change_kind !== 'edit' || !later.made_by) return false
+  const edits = await read
+    .where('change_kind', '=', 'edit')
+    .where('made_by', '=', later.made_by)
+    .where('started_at', '<', later.started_at)
+    .orderBy('started_at', 'desc')
+    .execute()
+  let next = DbDate.fromDb(later.started_at) as Date
+  for (const edit of edits) {
+    const [from, to] = [DbDate.fromDb(edit.started_at), DbDate.fromDb(edit.finished_at)]
+    if (!from || !to || next.getTime() - to.getTime() > EDIT_WINDOW_MS) return false
+    if (from <= began) return true
+    next = from
+  }
+  return false
+}
+
+/** Whether an item is served, stands and is closed as a run left it, though others changed it since. */
+async function putBackSince(
+  db: Db,
+  runId: string,
+  key: string,
+  pagesOf: PagesOf,
+): Promise<boolean> {
+  const rows = await db.q
+    .selectFrom('content_transfer_change as c')
+    .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+    .select(['c.id', 'c.run_id', 'c.kind', 'c.event_id', 'c.before_event_id'])
+    .where('c.node_key', '=', key)
+    .where('r.status', 'in', ['applied', 'reverted'])
+    .orderBy('r.started_at')
+    .orderBy('c.id')
+    .execute()
+  const own = rows.findIndex((row) => String(row.run_id) === runId)
+  const [mine, next] = [rows[own], rows[own + 1]]
+  const pages = mine && pagesOf(String(mine.kind))
+  if (!pages || !mine || !next || mine.event_id === null) return false
+  const left = Number(mine.event_id)
+  if (Number(next.before_event_id) !== left) return false
+  const node = await pages.nodes.byKey(key)
+  const now = await pages.eventMarkers(key)
+  if (!node || node.trashed || !now?.head) return false
+  if (!(await isAsLeft(db, key, now.head, left, pages))) return false
+  const was = (await keptServed(db, [Number(next.id)])).get(Number(next.id))
+  if (mine.kind !== 'media' && (!was || !(await servedAlike(pages, was, now.served)))) return false
+
+  const paths = SAID.map(([prefix, read]) => [`${prefix}${key}`, read] as const)
+  const items = (
+    await new ChangeRepository(db).itemsSince(
+      runId,
+      paths.map(([path]) => path),
+    )
+  ).filter((item) => item.changeId !== runId)
+  return paths.every(([path, read]) => {
+    const said = items.filter((item) => item.path === path)
+    return read(said[0]?.before ?? null) === read(said.at(-1)?.after ?? null)
+  })
+}
+
+const asSaid = (text: string | null) => text ?? 'null'
+
+/** What a change keeps of an item beside its versions, and what of it must be the same again. */
+const SAID: ReadonlyArray<readonly [prefix: string, read: (text: string | null) => string]> = [
+  [ACCESS_PREFIX, asSaid],
+  [MEDIA_ACCESS_PREFIX, asSaid],
+  [
+    PLACE_PREFIX,
+    (text) => {
+      const place = JSON.parse(asSaid(text)) as PagePlace | null
+      return JSON.stringify(place && [place.parentKey, place.trashed === true])
+    },
+  ],
+  [
+    SCHEDULE_PREFIX,
+    (text) => {
+      const times = (JSON.parse(asSaid(text)) ?? []) as Array<
+        Record<'culture' | 'publishTime' | 'unpublishTime', string | null>
+      >
+      const ahead = (time: string | null) => (time && Date.parse(time) > Date.now() ? time : null)
+      return JSON.stringify(
+        times
+          .map((each) => [each.culture, ahead(each.publishTime), ahead(each.unpublishTime)])
+          .filter(([, publish, unpublish]) => publish || unpublish)
+          .sort(),
+      )
+    },
+  ],
+]
+
+/** Whether each language serves what it did: the same version, or one that says the same. */
+async function servedAlike(
+  pages: DocumentRepository,
+  was: readonly ServedLanguage[],
+  now: readonly ServedLanguage[],
+): Promise<boolean> {
+  const live = (served: readonly ServedLanguage[]) => served.filter((one) => one.eventId !== null)
+  if (live(was).length !== live(now).length) return false
+  for (const { languageId, culture, eventId } of live(was)) {
+    const here = live(now).find((one) => one.languageId === languageId)?.eventId
+    if (!here) return false
+    if (here === eventId) continue
+    const plan = await pages.rollbackPlan(String(eventId), { exact: true, against: here })
+    if (
+      !plan ||
+      plan.shared ||
+      (culture ? plan.cultures.includes(culture) : plan.cultures.length > 0)
+    )
+      return false
+  }
+  return true
 }
 
 /** The run of a family that stands in the way of one begun at some time in it, if any does. Pure. */
@@ -68,28 +217,37 @@ export function countsSince(
 
 /**
  * Whether an item at version `head` is as a run left it, at `left`: that version, or one a revert
- * wrote in putting it back to that. A save by hand is neither.
+ * wrote in putting it back to that, or a publish that says all it did, as undoing in a workspace
+ * makes. A save by hand is none of them.
  */
 export async function isAsLeft(
   db: Db,
   nodeKey: string,
   head: number,
   left: number,
+  pages?: DocumentRepository,
 ): Promise<boolean> {
-  const rows = await db.q
+  const all = await db.q
     .selectFrom('content_transfer_change as c')
     .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
-    .select(['c.run_id', 'c.event_id', 'c.before_event_id', 'r.reverts_run_id'])
+    .select(['c.run_id', 'c.event_id', 'c.before_event_id', 'r.reverts_run_id', 'r.change_kind'])
     .where('c.node_key', '=', normaliseUuid(nodeKey))
     .orderBy('c.id', 'desc')
     .execute()
+  // One that left the version there was wrote none.
+  const wrote = all.filter((row) => row.event_id !== null && row.event_id !== row.before_event_id)
   const seen = new Set<number>()
   for (let at: number | null = head; at !== null && !seen.has(at); ) {
     if (at === left) return true
     seen.add(at)
-    const revert = rows.find((row) => row.reverts_run_id !== null && Number(row.event_id) === at)
-    if (!revert) return false
-    const undone = rows.find((row) => row.run_id === revert.reverts_run_id) ?? revert
+    const by = wrote.filter((row) => Number(row.event_id) === at)
+    const revert = by.find((row) => row.reverts_run_id !== null)
+    if (!revert) {
+      if (!pages || !by.some((row) => row.change_kind === 'merge')) return false
+      const plan = await pages.rollbackPlan(String(left), { exact: true, against: at })
+      return plan !== undefined && !plan.shared && plan.cultures.length === 0
+    }
+    const undone = all.find((row) => row.run_id === revert.reverts_run_id) ?? revert
     at = undone.before_event_id === null ? null : Number(undone.before_event_id)
   }
   return false

@@ -660,6 +660,7 @@ export function createChangesApi(
         await applied?.atEnd()
 
         await settleStanding(tx, reverting)
+        await written.closeEditsHolding(reverting)
         return reverting
       })
     } catch (error) {

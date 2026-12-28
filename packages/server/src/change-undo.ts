@@ -975,7 +975,9 @@ export async function undoInTheWay(
   }
   for (const { path, changeId } of files)
     rows.push({ key: path, name: shownPath(path), by: await nameOf(changeId) })
-  const touching = await laterRuns(db, id)
+  const touching = await laterRuns(db, id, (kind) =>
+    KINDS.has(kind) ? documents.ofKind(kind as ContentKind) : undefined,
+  )
   const later = new Set([...touching.values()].flatMap((runs) => [...runs]))
   for (const page of [...undo.folders, ...undo.pages])
     for (const changeId of touching.get(page.key) ?? [])

@@ -224,7 +224,7 @@ it in (`content/dictionary.jsonl`, one item per line); a blueprint is listed as 
 is (story 392). A Library item or folder a person deletes, to the recycle bin or for good, is recorded as a page they delete is
 (story 930): each item with what was live, each folder with its name and place (kind `element-folder`), as a folder has no versions.
 Media deleted by hand is not recorded. A person's edits gather in one change until ten minutes
-pass with none (`EDIT_WINDOW_MS`); then it closes and the next opens. Their page edits
+pass with none (`EDIT_WINDOW_MS`), or somebody else's change takes a page of theirs (story 956); then it closes and the next opens. Their page edits
 in that time are listed on it too (story 388): each page as it stood before their first
 save there and as they left it. A workflow saved in Main is not: it takes effect at once and
 no change ever carries one (story 674, [workflows](workflows.md#where-workflows-are-set-story-674)).
@@ -429,6 +429,22 @@ back under is gone, or the pages beside it were sorted since.
 A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
 good. The preview and the answer list it in `emptied`, and the preview's `items` say it becomes `empty`: a command line older
 than 0.116.0 prints that word as it is, and has none for a language in `notBack` (story `900`).
+
+### One after the other (story 956)
+
+The changes made to one page, media item or Library item are undone one after the other, last first, each in Main or in a workspace, and the same from `crombolo site revert` with no `--force`. No new command.
+`laterRuns` and `isAsLeft` (`@crombolo/data`) decide what is in the way, for the back office and the command line:
+
+- a later change and the undo of it changed nothing between them, so neither counts;
+- one undone in a workspace still stands, beside what that workspace published. The item is free again once what is published and what is saved, where it is, who may see it and its times are all as the
+  earlier change left them. If only its text went back, the later change is still in the way;
+- a save by hand always counts, whatever it says.
+
+A person's open edit closes when somebody else's change takes a page it holds: a publish, an import, an undo or another person's save. What they save next is a change of its own, and so is their save of a page
+that somebody else has changed since their edit began. Before, the two could each be in the way of the other, and nobody could undo either. An import still asks about a save made by hand in an edit begun
+before it, and takes `discard` or `skip`; one made in an edit begun since is in its way, as it was.
+
+A page deleted for good and put back has lost its versions, so the changes made to it before that can't be undone.
 
 ### Undoing an undo (story 957)
 

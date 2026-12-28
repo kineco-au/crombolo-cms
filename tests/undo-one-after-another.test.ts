@@ -3,7 +3,7 @@
  * a workspace, by whichever way each is undone. What somebody saved by hand since is still in the way.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { NodeRepository, PublicAccessRepository } from '@crombolo/data'
+import { DbDate, DocumentRepository, NodeRepository, PublicAccessRepository } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
@@ -35,6 +35,7 @@ async function undo(id: string, where: Where = 'Main') {
   }
   if (done.undoWorkspace) await s.publishing(done.undoWorkspace.key)
 }
+const documents = () => new DocumentRepository(s.db)
 const refused = (id: string) => s.send('POST', `${CHANGES}/${id}/revert`, {})
 /** It is refused, naming the item. */
 async function inTheWay(id: string, name: string) {
@@ -167,6 +168,20 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
     await inTheWay(first, name)
   })
 
+  test('only the text was put back in a workspace, not a time: the one before is refused', async () => {
+    const { key } = await made('document')
+    const name = s.fresh('Second')
+    const first = await published((here) => s.change('document', key, name, here))
+    const unpublishTime = new Date(Date.now() + 86_400_000).toISOString()
+    await published((here) => s.change('document', key, s.fresh('Third'), here))
+    const publishSchedules = [{ culture: null, schedule: { publishTime: null, unpublishTime } }]
+    await s.ok('PUT', `/document/${key}/publish`, { publishSchedules })
+    await published((here) => s.change('document', key, name, here))
+    const [times] = await documents().scheduleEntries(key)
+    expect(times?.unpublishTime).not.toBeNull()
+    await inTheWay(first, name)
+  })
+
   const imported = async (key: string, name: string) => {
     const node = await new NodeRepository(s.db).byKey(key)
     const { set } = await exportBundle(s.db, {
@@ -217,6 +232,31 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
     })
     expect(answer.status, await answer.clone().text()).toBe(200)
   }
+  test('an import, and a save by hand since: in the way, or asked about in an edit begun before it', async () => {
+    const codes = async (runId: string) =>
+      (await revertRun(s.db, runId, { nodeId: 'test' })).check.outstanding.map((f) => f.code)
+    // An edit that has gone quiet for longer than an edit gathers.
+    const quiet = async () => {
+      const long = DbDate.toDb(new Date(Date.now() - 11 * 60_000))
+      await s.db.q
+        .updateTable('content_transfer_run')
+        .set({ finished_at: long, closed_at: long } as never)
+        .where('change_kind', '=', 'edit')
+        .execute()
+    }
+    const [one, two] = [await made('document'), await made('document')]
+    await quiet()
+    const alone = await imported(one.key, s.fresh('Imported'))
+    await bobSaves(one.key, s.fresh('By hand'))
+    expect(await codes(alone)).toEqual(['later-run', 'edited-since'])
+    await bobSaves(two.key, s.fresh('Before'))
+    const during = await imported(two.key, s.fresh('Imported'))
+    const kept = s.fresh('By hand')
+    await bobSaves(two.key, kept)
+    expect(await codes(during)).toEqual(['edited-since'])
+    expect(await nameOf('document', two.key)).toBe(kept)
+  })
+
   const editsOf = async (key: string) => {
     const out: string[] = []
     for (const { id } of await listed()) {

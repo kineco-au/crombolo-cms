@@ -68,6 +68,12 @@ point at `docs/stories/`.
   *Upgrading:* `crombolo site revert` of a revert now changes files too: templates, stylesheets, types, the dictionary, media files and code, as the import had them. A record left wrong by an earlier release
   is put right the next time that change is undone or put back.
 
+- **Changes to one page are undone one after the other (956).** After the last change to a page was undone, the one before it was refused, naming the undo as in the way. Now each can be undone in turn, last
+  first, for pages, media and Library items, in Main or in a workspace, and by `crombolo site revert` without `--force`. A page somebody has saved by hand since is still refused or asked about. A person's
+  open edit now closes when somebody else's change takes a page it holds, as the two could each stop the other being undone. No migration and no new command. `docs/changes.md`, "One after the other".
+
+  *Upgrading:* nothing to do. A person who saves a page somebody else has just published may see two changes in the list where there was one.
+
 ### Security
 
 - **An undo no longer shows visitors what was for members only (955).** Undoing a change could put a page's or a file's earlier content back live when the public access rule that had covered it was gone.

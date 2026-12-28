@@ -28,6 +28,7 @@ import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  editGoesOn,
   type Finding,
   FolderRepository,
   IMPORTED_PREFIX,
@@ -234,9 +235,37 @@ export async function checkRevert(
     return { runId, findings, outstanding: findings, plan }
   }
 
+  const state = await currentSchemaState(db)
+  const nodeState = { version: state.version, revision: state.revision }
+  const pagesOf = (kind: string) =>
+    isBundleFolder(kind as never) || isPersonKind(kind) ? undefined : repoFor(db, nodeState, kind)
+  /** Saved since, whatever put it back since. */
+  const movedOn = async ({ nodeKey, kind, eventId }: TransferChange): Promise<boolean> => {
+    const pages = pagesOf(kind)
+    const head = (await pages?.eventMarkers(nodeKey))?.head
+    if (!pages || eventId === null || head === undefined || head <= eventId) return false
+    return !(await isAsLeft(db, nodeKey, head, eventId, pages))
+  }
+
+  const changes = await runs.changes(runId)
   // Reverting while a later run stands would quietly undo its work too.
-  if (!options.force)
-    for (const later of new Set([...(await laterRuns(db, runId)).values()].flatMap((l) => [...l])))
+  if (!options.force) {
+    const inTheWay = new Set<string>()
+    const taken = new Map(changes.map((c) => [normaliseUuid(c.nodeKey), c]))
+    for (const [key, laters] of await laterRuns(db, runId, pagesOf)) {
+      const change = taken.get(key)
+      for (const later of laters)
+        if (
+          !change ||
+          !(await editGoesOn(db, runId, later)) ||
+          !(
+            (resolutions[change.nodeKey] ?? options.resolveAll) === 'skip' ||
+            (await movedOn(change))
+          )
+        )
+          inTheWay.add(later)
+    }
+    for (const later of inTheWay)
       findings.push(
         runFinding(
           'blocking',
@@ -244,12 +273,10 @@ export async function checkRevert(
           `run ${later} touched the same content afterwards; revert that one first`,
         ),
       )
+  }
 
-  const state = await currentSchemaState(db)
-  const nodeState = { version: state.version, revision: state.revision }
   const docs = new DocumentRepository(db, { nodeState })
 
-  const changes = await runs.changes(runId)
   const ownKeys = new Set(changes.map((c) => c.nodeKey))
   const backIds = new Set(
     (
@@ -403,13 +430,7 @@ export async function checkRevert(
 
     // Somebody saved after the import: reverting discards their work, so it is
     // a decision rather than something to do quietly.
-    const markers = await repo.eventMarkers(change.nodeKey)
-    const movedOn =
-      change.eventId !== null &&
-      markers?.head !== undefined &&
-      markers.head > change.eventId &&
-      !(await isAsLeft(db, change.nodeKey, markers.head, change.eventId))
-    if (movedOn && resolution === undefined)
+    if (resolution === undefined && (await movedOn(change)))
       findings.push({
         kind: 'person',
         code: 'edited-since',
