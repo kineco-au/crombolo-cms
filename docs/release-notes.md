@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A type's new layout is published with it (998).** A type arranged again in a workspace was published without its new arrangement: the order of its fields, a field moved to another tab or group, tabs and groups renamed, reordered
+  or added empty, and comments edited in its file were all dropped, though the publish said it had worked. *Update from Main* and the next change from the command line dropped them too, and so did a workspace kept on two sites. Where Main hasn't changed the type, its file is now published exactly as the workspace has it.
+  Where both changed it, what only one side changed is kept, comments too, and what both changed differently is a conflict to answer. That goes for page, block and media types and compositions. No migration and no new command. `docs/workspaces.md`, "Merging".
+
+  *Upgrading:* nothing to do. A publish may now ask about a type that it used to publish without its layout. A type arranged in a workspace published by an earlier release has to be arranged again.
+
 - **Purging types leaves what a workspace still uses (974).** `crombolo types purge` deleted a field removed in Main with all its text, though an open workspace's own copy of the type still had it: the field was emptied there.
   It is now kept, and the command names it with the workspace. It goes at the next purge once that workspace is published without it or discarded. Turning off *varies by environment* on a field in Main also deleted
   what open workspaces had set for each environment, and emptied the whole field in a workspace with its own copy of the type; so did *varies by segment*. Neither happens now. No migration and no new command. `docs/schema-as-code.md`, "What uses a type".

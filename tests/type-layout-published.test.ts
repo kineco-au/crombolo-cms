@@ -6,6 +6,8 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
+import { mergeTypeDefinition } from '../packages/server/src/definition-merge.ts'
+import { openDefinitionTree } from '../packages/server/src/definition-tree.ts'
 import { createWorkspaceSchema } from '../packages/server/src/workspace-schema.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
@@ -100,6 +102,91 @@ async function site() {
 /** Where each name is in a file, in order: how it is laid out. */
 const laidOut = (text: string | undefined) =>
   [...(text ?? '').matchAll(/name: '([^']+)'/g)].map((m) => m[1]).slice(1)
+
+describe('a type’s file merged with its layout (story 998)', () => {
+  const KEY = 'components/content-types/article.type.ts'
+  type Laid = Array<{ name: string; fields: string[]; group: string[] }>
+  const text = (tabs: Laid) => {
+    const said = (list: string[], indent: string) =>
+      list.map((a) => `${indent}// About ${a}.\n${field(a, indent)}`).join('')
+    return `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const article = pageType({
+  name: 'Article',
+  tabs: [
+${tabs
+  .map(
+    ({ name, fields, group }) => `    // Tab ${name}.
+    {
+      name: '${name}',
+      properties: {
+${said(fields, '        ')}      },
+      groups: [
+        {
+          name: 'Inside',
+          properties: {
+${said(group, '            ')}          },
+        },
+      ],
+    },
+`,
+  )
+  .join('')}  ],
+})
+`
+  }
+
+  test('whatever each side did, both’s fields and comments are in what is written', () => {
+    let seed = 998
+    const pick = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return Math.floor((seed / 2147483648) * n)
+    }
+    const changed = (was: Laid, own: string): Laid => {
+      const out = structuredClone(was)
+      for (let n = pick(3); n >= 0; n--) {
+        const lists = out.flatMap((tab) => [tab.fields, tab.group])
+        const [from, to] = [lists[pick(lists.length)], lists[pick(lists.length)]] as [
+          string[],
+          string[],
+        ]
+        const what = pick(3)
+        if (what === 0) to.splice(pick(to.length + 1), 0, `${own}${n}`)
+        else if (what === 1 && from.length > 0)
+          to.splice(pick(to.length + 1), 0, ...from.splice(pick(from.length), 1))
+        else out.reverse()
+      }
+      return out
+    }
+    const was: Laid = [
+      { name: 'One', fields: ['a', 'b'], group: ['c'] },
+      { name: 'Two', fields: ['d'], group: ['e', 'f'] },
+    ]
+    const tree = openDefinitionTree(new Map([[KEY, text(was)]]), {
+      siteDir: '/site',
+      schemaDir: '/site/schema',
+      componentsDir: '/site/components',
+    })
+    const about = (from: string) => [...from.matchAll(/\/\/ About (\w+)\.\n\s*(\w+):/g)]
+    let whole = 0
+    try {
+      for (let n = 0; n < 300; n++) {
+        const [mine, theirs] = [text(changed(was, 'm')), text(changed(was, 't'))]
+        const now = mergeTypeDefinition(tree, KEY, text(was), mine, theirs, { otherType: false })
+        if (!now || !('text' in now)) continue
+        whole++
+        const said = about(now.text)
+        for (const [, comment, alias] of said) expect(comment).toBe(alias as string)
+        expect(said.map((m) => m[2]).sort()).toEqual(
+          [...new Set([...about(mine), ...about(theirs)].map((m) => m[2]))].sort(),
+        )
+      }
+    } finally {
+      tree.close()
+    }
+    expect(whole).toBeGreaterThan(100)
+  })
+})
 
 describe(`a type laid out again in a workspace (${dialectUnderTest}, story 998)`, () => {
   for (const [kind, make, path, alias] of KINDS) {

@@ -561,6 +561,8 @@ async function publish(t: TypeSite, workspace: string, start: Lines, alone: bool
     ...plan.toAccept.map((a) => a.accept),
     ...(plan.files?.conflicts ?? []).map((c) => c.path),
   ]
+  // Its file answered with the workspace's: its fields, and their text, are as they are there (998).
+  const answered = (plan.files?.conflicts ?? []).some(({ path }) => /kept\.type\.ts$/.test(path))
   for (const { path } of plan.files?.conflicts ?? [])
     await reasonOf(await s.send('POST', `${at}/files/resolve`, { path, side: 'mine' }))
   if (plan.files?.conflicts.length) plan = await view()
@@ -584,10 +586,19 @@ async function publish(t: TypeSite, workspace: string, start: Lines, alone: bool
     // A type deleted there goes whole, though Main changed it since, where that was asked.
     const whole = asked.length > 0 && began.has('the type') && !here.has('the type')
     if (whole && n === m) continue
-    const right = m === o ? n === m : m === b ? n === o : o === b ? n === m : n === m || n === o
+    const mine = answered && /^(field|item)/.test(line) && here.has('the type')
+    const right = mine
+      ? n === m
+      : m === o
+        ? n === m
+        : m === b
+          ? n === o
+          : o === b
+            ? n === m
+            : n === m || n === o
     if (!right)
       flag(t, 'published', [
-        `${line} is ${n ?? 'not there'}, not ${(m === b ? o : m) ?? 'not there'}`,
+        `${line} is ${n ?? 'not there'}, not ${(m === b && !mine ? o : m) ?? 'not there'}`,
       ])
     else if (m !== o && m !== b && o !== b && asked.length === 0)
       flag(t, 'unasked', [`${line} was changed in both, and nothing was asked`])

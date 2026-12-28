@@ -225,3 +225,143 @@ describe('a type file merged as a type (story 474)', () => {
     })
   })
 })
+
+describe('how a type is laid out, merged (story 998)', () => {
+  /** `Tab: a b / Group: c` for each tab. */
+  const laid = (...tabs: string[]): SchemaContentType => ({
+    ...typeFile([]),
+    tabs: tabs.map((tab) => {
+      const [own, ...groups] = tab.split(' / ').map((part) => {
+        const [name, fields = ''] = part.split(':') as [string, string?]
+        return {
+          name,
+          properties: fields
+            .split(' ')
+            .filter(Boolean)
+            .map((alias) => prop(alias)),
+        }
+      })
+      return { ...(own as { name: string; properties: SchemaProperty[] }), groups }
+    }),
+  })
+  const said = (t: SchemaContentType) =>
+    t.tabs.map((tab) =>
+      [tab, ...tab.groups]
+        .map((box) => [`${box.name}:`, ...box.properties.map((p) => p.alias)].join(' '))
+        .join(' / '),
+    )
+  const both = (b: string[], m: string[], t: string[]) =>
+    said(merged(laid(...b), laid(...m), laid(...t)))
+  const clashes = (b: string[], m: string[], t: string[]) => {
+    for (const [mine, theirs] of [
+      [m, t],
+      [t, m],
+    ] as const)
+      expect(
+        mergeTypeFile(laid(...b), laid(...mine), laid(...theirs), { otherType: false }),
+      ).toEqual({ conflict: 'contradiction' })
+    const preferred = mergeTypeModels(laid(...b), laid(...m), laid(...t), {
+      otherType: false,
+      prefer: 'theirs',
+    })
+    return 'model' in preferred ? said(preferred.model) : undefined
+  }
+
+  test('the side that changed it has its layout kept, whichever side it is', () => {
+    const was = ['One: a b / G: c', 'Two: d']
+    for (const now of [
+      ['One: b a / G: c', 'Two: d'],
+      ['Two: d', 'One: a b / G: c'],
+      ['One: a / G: b c', 'Two: d'],
+      ['First: a b / G: c', 'Two: d'],
+      ['One: a b / H: c', 'Two: d'],
+      ['One: a b / G: c / Empty:', 'Two: d'],
+      ['One: a b c d'],
+      ['One: a b', 'Two: d / G: c'],
+    ]) {
+      expect(both(was, now, was)).toEqual(now)
+      expect(both(was, was, now)).toEqual(now)
+      expect(both(was, now, now)).toEqual(now)
+    }
+  })
+
+  test('each side’s own change is kept beside the other’s', () => {
+    // A tab renamed on one side takes the field the other put in it.
+    expect(both(['One: a'], ['First: a'], ['One: a b'])).toEqual(['First: a b'])
+    expect(both(['One: a'], ['One: a b'], ['First: a'])).toEqual(['First: a b'])
+    // A field added goes after what it follows where it was added.
+    expect(both(['One: a b'], ['One: a x b'], ['One: b a'])).toEqual(['One: b a x'])
+    expect(both(['One: a b'], ['One: x a b'], ['One: y a b'])).toEqual(['One: y x a b'])
+    // One moved there, another moved here.
+    expect(both(['One: a b', 'Two: c'], ['One: b', 'Two: a c'], ['One: a', 'Two: c b'])).toEqual([
+      'One:',
+      'Two: a c b',
+    ])
+    // A tab taken away stays while the other side put a field in it.
+    expect(both(['One: a', 'Two: b'], ['One: a b'], ['One: a', 'Two: b c'])).toEqual([
+      'One: a b',
+      'Two: c',
+    ])
+    // Two renamed, each on its own side.
+    expect(both(['One: a', 'Two: b'], ['First: a', 'Two: b'], ['One: a', 'Second: b'])).toEqual([
+      'First: a',
+      'Second: b',
+    ])
+    // One group each, of one name, is one.
+    expect(both(['One: a b'], ['One: b / G: a'], ['One: a b / G: c'])).toEqual(['One: b / G: c a'])
+  })
+
+  test('what both changed differently is a contradiction, or Main’s where it is preferred', () => {
+    expect(clashes(['One: a b c'], ['One: c a b'], ['One: b a c'])).toEqual(['One: b a c'])
+    expect(clashes(['One: a b'], ['One: a / G: b'], ['One: a / H: b'])).toEqual([
+      'One: a / H: b / G:',
+    ])
+    expect(clashes(['One: a'], ['First: a'], ['Uno: a'])).toEqual(['Uno: a'])
+    // Moved on one side and removed on the other.
+    expect(clashes(['One: a b'], ['One: a / G: b'], ['One: a'])).toEqual(['One: a / G:'])
+  })
+
+  test('nothing either side has is lost, whatever each did', () => {
+    let seed = 998
+    const pick = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2147483648
+      return Math.floor((seed / 2147483648) * n)
+    }
+    const shuffled = (t: SchemaContentType, own: string): SchemaContentType => {
+      const out = structuredClone(t)
+      for (let n = pick(4); n >= 0; n--) {
+        const lists = out.tabs.flatMap((tab) => [
+          tab.properties,
+          ...tab.groups.map((g) => g.properties),
+        ])
+        const from = lists[pick(lists.length)] as SchemaProperty[]
+        const to = lists[pick(lists.length)] as SchemaProperty[]
+        const what = pick(5)
+        if (what === 0) to.splice(pick(to.length + 1), 0, prop(`${own}${n}`))
+        else if (what === 1 && from.length > 0)
+          to.splice(pick(to.length + 1), 0, ...from.splice(pick(from.length), 1))
+        else if (what === 2)
+          (out.tabs[pick(out.tabs.length)] as { name: string }).name = `${own}${n}`
+        else if (what === 3) out.tabs.reverse()
+        else out.tabs.push({ name: `${own}${n}`, properties: [], groups: [] })
+      }
+      return out
+    }
+    const all = (t: SchemaContentType) =>
+      t.tabs
+        .flatMap((tab) => [...tab.properties, ...tab.groups.flatMap((g) => g.properties)])
+        .map((p) => p.alias)
+    let whole = 0
+    for (let n = 0; n < 2000; n++) {
+      const was = laid('One: a b / G: c', 'Two: d e', 'Three: / H: f')
+      const [mine, theirs] = [shuffled(was, 'm'), shuffled(was, 't')]
+      const now = mergeTypeModels(was, mine, theirs, { otherType: false })
+      const other = mergeTypeModels(was, theirs, mine, { otherType: false })
+      expect('model' in now).toBe('model' in other)
+      if (!('model' in now)) continue
+      whole++
+      expect(all(now.model).sort()).toEqual([...new Set([...all(mine), ...all(theirs)])].sort())
+    }
+    expect(whole).toBeGreaterThan(200)
+  })
+})
