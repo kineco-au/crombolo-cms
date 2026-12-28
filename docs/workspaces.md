@@ -754,7 +754,7 @@ and the workspace is kept.
   create and update of a page, a Library item, a blueprint and media, so every way in is covered. A publish, an unpublish, a
   schedule and a bring-back that name such a language are refused in the same words (`cultureLacking`). In the workspace the back
   office leaves the language out of the picker and the editors (`app-languages.js`); the Languages screen and the dictionary
-  have it. Writing in it before the publish is story `898`.
+  have it. Story `946` makes languages settings of the whole site, so that they can be written in at once.
 - **The dictionary** is a file of the workspace's own, `content/dictionary.jsonl`: one
   item per line, with its key, parent and translations, in name order. Until the
   workspace first changes it, it reads Main's rows. It merges three ways by item,
