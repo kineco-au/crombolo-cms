@@ -1029,6 +1029,8 @@ workspace, or needed in two, is not made again by hand.
   that workspace made; a type it changed that the page's values need, where the second has not
   changed it too (if it has, the copy is refused, naming the type); a media or Library item its
   values name that only the first made; and a page above it that only the first made.
+  - A page, media item or Library item that comes along is named only to somebody who may open it in the first workspace (story `995`). The ask, the
+    answer and the audit log count the rest: "1 item you may not open comes too." The answer's `comesUnnamed` is how many. A refusal for one of them doesn't name it either.
 - **The second workspace's own change to the item** is said in the ask ("<workspace> already
   changed <item>. Its change will be replaced.") and replaced: a page of Main's loses its
   versions, schedule and pending changes there first.

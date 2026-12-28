@@ -131,6 +131,7 @@ import {
   namesJoined,
   namesTold,
   openable,
+  openableNodes,
   problemsTold,
   typeKeptTold,
 } from './openable.ts'
@@ -680,6 +681,9 @@ export const isMainName = (name: string) => name.trim().toLowerCase() === 'main'
 
 /** Story 678: a change goes between workspaces by a copy, and into Main only from a workspace. */
 const COPY_MAIN = 'A change is copied between workspaces, never to or from Main.'
+
+const COPY_CLOSED =
+  'An item you may not open has to come too, and you may not change it, so this can’t be copied.'
 
 /** Story 678: the changes of a page a copy carries; a new order alone, or a page Main lost, is not. */
 const ROWS_HIDDEN = 'Some of these rows are hidden from you, so choose one side.'
@@ -3215,12 +3219,32 @@ export function createWorkspacesApi(
     return denied.length > 0 ? `You may not change ${fieldsNamed(denied)}.` : undefined
   }
 
+  /** Story 995: of what comes with a copy, the pages and items the person may not open here. */
+  const closedAlong = async (
+    principal: Principal,
+    found: Workspace,
+    along: readonly Copied[],
+  ): Promise<ReadonlySet<Copied>> => {
+    const pages = along.filter(isCopiedPage)
+    if (pages.length === 0) return new Set()
+    const rows = await new NodeRepository(db, { workspace: found.id }).byKeys(
+      pages.map((c) => c.page),
+    )
+    const open = await openableNodes(db, principal, rows, found.id)
+    const theirs = new Set(
+      rows.flatMap((row) => (open.has(row.id) ? [normaliseUuid(row.key)] : [])),
+    )
+    return new Set(pages.filter((c) => !theirs.has(normaliseUuid(c.page))))
+  }
+
   /** Story 678: whether the person may change each file and page a copy writes, or why not. */
   const copyRights = async (
     principal: Principal,
     from: Workspace,
     to: Workspace,
     items: readonly Copied[],
+    /** Those of them the person may not open, which a refusal does not name. */
+    closed: ReadonlySet<Copied>,
   ) => {
     const files = items.filter((c): c is CopiedFile => !isCopiedPage(c)).map((c) => c.path)
     const own = fileRefusals(principal, Object.fromEntries(files.map((f) => [f, true])))
@@ -3229,7 +3253,7 @@ export function createWorkspacesApi(
       return refused('The site’s code is locked, so this file is not changed here.', 409)
     for (const page of items.filter(isCopiedPage)) {
       const said = await copyRefusal(principal, from, to, page)
-      if (said) return refused(said, 403)
+      if (said) return refused(closed.has(page) ? COPY_CLOSED : said, 403)
     }
     return undefined
   }
@@ -3273,7 +3297,8 @@ export function createWorkspacesApi(
       if (error instanceof CopyRefused) return refused(error.message, 409)
       throw error
     }
-    const rights = await copyRights(principal, found, to, [planned.item, ...planned.along])
+    const closed = await closedAlong(principal, found, planned.along)
+    const rights = await copyRights(principal, found, to, [planned.item, ...planned.along], closed)
     if (rights) return rights
     if (move) {
       if (isCopiedPage(item) && (await copier.hasPagesBelow(found, item.page)))
@@ -3291,21 +3316,26 @@ export function createWorkspacesApi(
         ? { page: c.page, name: c.name }
         : { path: schema?.shown(c.path) ?? c.path, name: c.name }
     const verb = move ? 'Move' : 'Copy'
-    const comes = planned.along.map((c) => c.name)
+    const comes = planned.along.filter((c) => !closed.has(c)).map((c) => c.name)
+    const comesUnnamed = closed.size
     const said = {
       item: shownItem(item),
       to: { key: to.key, name: to.name },
       move,
       comes,
+      comesUnnamed,
       replaces: planned.replaces,
     }
     if (asked.check === true) return json(said)
-    if ((comes.length > 0 || planned.replaces) && asked.confirm !== true)
+    if ((planned.along.length > 0 || planned.replaces) && asked.confirm !== true)
       return json(
         {
           message: `${verb} ${item.name} to ${to.name}?`,
           refusals: [
             ...comes.map((name) => `${name} comes too.`),
+            ...(comesUnnamed > 0
+              ? [`${namesJoined([], comesUnnamed)} ${comesUnnamed === 1 ? 'comes' : 'come'} too.`]
+              : []),
             ...(planned.replaces
               ? [`${to.name} already changed ${item.name}. Its change will be replaced.`]
               : []),
@@ -3336,6 +3366,7 @@ export function createWorkspacesApi(
     }
 
     const kept: string[] = []
+    const told = (c: Copied) => (closed.has(c) ? HIDDEN_ITEM : c.name)
     if (move) {
       const undone = isCopiedPage(item)
         ? await undoPage(found, principal, item.page)
@@ -3352,8 +3383,9 @@ export function createWorkspacesApi(
       for (const c of ordered) {
         if (isCopiedPage(c)) {
           if (await copier.stillNamed(found, c.page, isCopiedPage(item) ? item.page : ''))
-            kept.push(c.name)
-          else if ((await undoPage(found, principal, c.page)) instanceof Response) kept.push(c.name)
+            kept.push(told(c))
+          else if ((await undoPage(found, principal, c.page)) instanceof Response)
+            kept.push(told(c))
           continue
         }
         const sibling = c.path.endsWith('.tsx') ? c.path.replace(/\.tsx$/, '.type.ts') : undefined
@@ -3368,7 +3400,11 @@ export function createWorkspacesApi(
       await options.comments?.()?.settle(principal, found)
     }
 
-    const brought = comes.length > 0 ? `, with ${comes.map((n) => `"${n}"`).join(', ')}` : ''
+    const named = comes.map((n) => `"${n}"`)
+    const brought =
+      planned.along.length === 0
+        ? ''
+        : `, with ${comesUnnamed > 0 ? namesJoined(named, comesUnnamed) : named.join(', ')}`
     const past = move ? 'Moved' : 'Copied'
     await audit(principal, verb, found, `${past} "${item.name}" to "${to.name}"${brought}`, client)
     await audit(
@@ -3383,6 +3419,7 @@ export function createWorkspacesApi(
       to: said.to,
       move,
       comes,
+      comesUnnamed,
       replaced: planned.replaces,
       kept,
     })

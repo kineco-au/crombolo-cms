@@ -305,6 +305,7 @@ describe('media values, read asynchronously', () => {
       childrenOf: new Map(),
       roots: [],
       parentIdOf: new Map(),
+      cutOffBelow: new Set(),
       settings: new Map(),
       settingsKeys: new Set(),
     } as CultureView

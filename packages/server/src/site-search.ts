@@ -30,11 +30,11 @@ export function siteSearchFor(
     const at = Date.now()
     // Story 460: on a workspace's site, its rules over Main's.
     const rules = await new PublicAccessRepository(db).allRules(servingWorkspace()?.id)
-    const access = branchAccess(
-      rules,
-      member ? { username: member.username, groups: member.roles } : undefined,
-    )
     const culture = options.culture ?? (await cache.defaultCulture())
+    const access = await cache.reachable(
+      branchAccess(rules, member ? { username: member.username, groups: member.roles } : undefined),
+      culture,
+    )
     const answer = siteSearch(db, query, {
       culture: culture ?? '',
       types: options.types,

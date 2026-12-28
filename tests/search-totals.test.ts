@@ -13,6 +13,7 @@ import {
   queueForSearch,
   SYSTEM_MEMBER_TYPE,
 } from '@crombolo/data'
+import { siteSearchFor } from '../packages/server/src/site-search.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { memorySearch } from './support/memory-search.ts'
@@ -156,7 +157,7 @@ async function site(deliveryApi: DeliveryApiOptions, config: Record<string, unkn
     }
     return { total, names: names.sort() }
   }
-  return { h, page, callers, search, paged }
+  return { h, page, first, callers, search, paged }
 }
 
 const OPEN = ['Article 1', 'Article 2']
@@ -198,7 +199,7 @@ describe(`a search counts what its caller can page through (${dialectUnderTest})
   })
 
   test('a page beneath one that is not published is neither found nor counted', async () => {
-    const { h, page, paged } = await site({})
+    const { h, page, paged, callers, first } = await site({})
     const above = await page('Above', 'notice')
     const below = await page('Below', 'notice')
     const moved = await h.put(`${V1}/document/${below}/move`, { target: { id: above } })
@@ -211,5 +212,23 @@ describe(`a search counts what its caller can page through (${dialectUnderTest})
     const found = await paged('', {})
     expect(found.names).not.toContain('Below')
     expect(found.total).toBe(5)
+
+    const { db, cache } = h.server
+    const visitors = siteSearchFor(db, cache, undefined)
+    const seen = await visitors('harbour', { culture: null, types: [], skip: 0, take: 20 })
+    expect([seen.total, seen.items.length]).toEqual([5, 5])
+
+    // Nor by whoever its own rule lets in.
+    await new PublicAccessRepository(db).save({
+      nodeKey: below,
+      loginNodeKey: first,
+      errorNodeKey: first,
+      memberGroupNames: ['Staff'],
+      memberUserNames: [],
+    })
+    h.server.cache.invalidate()
+    const theirs = await paged('', callers.member)
+    expect(theirs.names).not.toContain('Below')
+    expect(theirs.total).toBe(6)
   })
 })

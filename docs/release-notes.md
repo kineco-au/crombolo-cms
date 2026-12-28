@@ -193,6 +193,13 @@ point at `docs/stories/`.
   *Upgrading:* give a group with *Settings* the other areas its people need: *Members* to look members up in *Search indexes*, *Pages*, *Media* or the *Library* to package those, *Code* for an extension with templates, styles, scripts or
   workflows, and *Users* for one with user groups. The same people may see a lower count in `crombolo index list` of another site. Filling an index again needs *Settings* alone, as before.
 
+- **A search total counts only what the caller may open (995).** A search through the delivery API left out pages of a type it is set not to serve, but counted them in `total` and `counts`, so a total told of them and paging came up short.
+  Pages below one that isn't published were counted too, there and in the site's own search. None of these are counted now, for a caller with a key, a member or nobody signed in. Copying or moving a change to another workspace
+  named every page and item that came with it. One the person may not open is now counted and not named, in the question, the answer, a refusal and the audit log. **Affected:** sites that keep a type of page out of the
+  delivery API, and sites with workspaces whose people may open only part of the site. No migration and no new command. `docs/delivery-api.md`, "Search", and `docs/workspaces.md`, "Copying a change to another workspace".
+
+  *Upgrading:* nothing to do. A search total may be lower than it was. `crombolo workspace copy -o json` has a new `comesUnnamed`, how many more items came along.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

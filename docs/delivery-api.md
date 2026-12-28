@@ -436,8 +436,9 @@ and `to` keep to pages last published in that range, a day alone taking in the w
 site's search provider gives them; the built-in one answers 400. A tag that is not a pair and
 a date that cannot be read answer 400 too. `skip` (0) and `take` (10, at most 100) page through; the
 culture is `Accept-Language`. `total` counts only what the caller may open: a
-members-only page is left out unless the bearer token's member may see it. An
-empty `term` answers no items. Where search runs outside the database and is not answering, it is
+members-only page is left out unless the bearer token's member may see it, and so are pages of a type
+the API is set not to serve and those below a page that is not published (story `995`), from `counts` as
+well. An empty `term` answers no items. Where search runs outside the database and is not answering, it is
 503 with `Retry-After`, never kept by a cache. How the index works is in
 [`search.md`](search.md#site-search-for-visitors).
 

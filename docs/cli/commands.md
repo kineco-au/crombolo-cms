@@ -9710,6 +9710,7 @@ crombolo workspace copy "Spring sale" "Summer events" stylesheets/site.css --mov
 - `to` (string)
 - `moved` (boolean)
 - `comes` (array of string)
+- `comesUnnamed` (integer)
 - `replaced` (boolean)
 - `kept` (array of string)
 
