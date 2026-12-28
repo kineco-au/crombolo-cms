@@ -115,6 +115,13 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A person who saves a page somebody else has just published may see two changes in the list where there was one.
 
+- **A value for one environment stays in its workspace (1009).** *Values per environment*, opened on a page with a workspace open, showed Main's values and saved to Main's page. It now shows and sets the
+  workspace's own, for the fields that vary there, and they are published, undone and compared with Main's as any other field is. The same was wrong in three smaller places, now right in a workspace too: how a page looks
+  in search results and when shared, a File's details and its *Open it* link, and the check of a page before it is saved, which used Main's version of the type. No migration and no new command.
+  `docs/environments.md`, "A property that varies by environment".
+
+  *Upgrading:* a value set this way with a workspace open is in Main already, as a change not yet published. Look for it in the history of pages whose fields vary by environment.
+
 ### Security
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the

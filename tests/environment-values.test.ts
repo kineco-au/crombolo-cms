@@ -13,6 +13,7 @@ import {
   ContentTypeRepository,
   DocumentRepository,
   readEnvironments,
+  type Workspace,
   WorkspaceRepository,
 } from '@crombolo/data'
 import { describeFileChange } from '@crombolo/schema'
@@ -528,7 +529,7 @@ export const contentPage = pageType({
         }>
       }
       return Object.fromEntries(
-        items.map((i) => [
+        items.map((i): [string, Record<string, unknown>] => [
           i.alias,
           {
             shared: i.shared,
@@ -551,6 +552,10 @@ export const contentPage = pageType({
     const s = await site()
     const main = dialogOf(s)
     await main.set('title', 'production', 'Live title')
+    const live = await s.send('PUT', `${V1}/document/${HOME}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
+    expect(live.status).toBe(200)
     const { key } = await s.opened('Spring')
     const spring = dialogOf(s, key)
     expect(await spring.read()).toEqual({ title: { shared: 'Welcome', production: 'Live title' } })
@@ -602,7 +607,7 @@ export const contentPage = pageType({
     const s = await site()
     const { key } = await s.opened('Its own type')
     const held = await new WorkspaceRepository(s.h.server.db).byKey(key)
-    const types = new ContentTypeRepository(s.h.server.db, { workspace: held as { id: number } })
+    const types = new ContentTypeRepository(s.h.server.db, { workspace: held as Workspace })
     const page = await types.byAlias('contentPage')
     if (!page) throw new Error('no page type')
     await types.save({

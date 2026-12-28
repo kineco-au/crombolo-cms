@@ -683,6 +683,10 @@ was taken down with a draft (story `926`, `tests/workspace-operations-drafts*.te
 with Main untouched until it is accepted, and no other is. When the draft was saved, languages, approvals, undo, copies and what is
 below are tried by hand in `tests/workspace-main-drafts*.test.ts`.
 
+`tests/pages-in-a-workspace.test.ts` asks the back office's own routes that take a page's id for a page only the workspace
+has (story `1009`). A route that answers as if there were none ignores the workspace: it fails, unless it is listed there with
+why it is Main's. An operation on pages in neither `WORKSPACE_OPERATIONS` nor `WORKSPACE_REFUSALS` is listed there the same way.
+
 A publish goes ahead whole or not at all: a move, order, removal or schedule Main refuses stops it, with the reason,
 and the workspace is kept.
 
@@ -2166,7 +2170,7 @@ transaction that does it, so a host follows workspaces without polling the list.
 
 ## Known gaps
 
-- Back-office search and the list view read Main's.
+- Back-office search, finding pages by their facts, and the list view read Main's.
 - A workspace's own version older than an *Update from Main* (story 679) is read over the
   workspace's current base, so what it rolls back to carries Main's changes the update took in.
 - Site search on a workspace's site reads Main's index.

@@ -116,7 +116,8 @@ describe(`a page as a workspace has it (${dialectUnderTest})`, () => {
   }
 
   test('beside the contract, every route answers for it', async () => {
-    const deaf = new Set<string>()
+    const asked = new Set<string>()
+    const heard = new Set<string>()
     const ways = WAYS.filter(({ route, kinds }) => route.startsWith(API) && kinds.includes('page'))
     expect(ways.length).toBeGreaterThan(20)
     for (const { route, method = 'GET', taken, path, body } of ways) {
@@ -132,12 +133,14 @@ describe(`a page as a workspace has it (${dialectUnderTest})`, () => {
       const version = taken === 'version'
       const page = await make(route.includes('file-item'))
       const none = await about(version ? '987654321' : randomUUID())
-      if ((await about(version ? await versionOf(page) : page)) === none)
-        deaf.add(`${method} ${route}`)
+      asked.add(`${method} ${route}`)
+      if ((await about(version ? await versionOf(page) : page)) !== none)
+        heard.add(`${method} ${route}`)
     }
-    expect([...deaf].filter((route) => !MAINS.some(([at]) => at.test(route)))).toEqual([])
+    const deaf = [...asked].filter((route) => !heard.has(route))
+    expect(deaf.filter((route) => !MAINS.some(([at]) => at.test(route)))).toEqual([])
     // A reason nothing needs any more would hide the next route like it.
-    expect(MAINS.filter(([at]) => ![...deaf].some((r) => at.test(r))).map(String)).toEqual([])
+    expect(MAINS.filter(([at]) => !deaf.some((r) => at.test(r))).map(String)).toEqual([])
   })
 
   test('of the contract, every operation on pages is the workspace’s, or refused in one', () => {
