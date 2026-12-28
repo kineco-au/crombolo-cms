@@ -829,6 +829,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `930` | A Library folder comes out of the recycle bin with what is in it (0.116.0) | must | S | done | `919` |
 | `935` | What left a binned branch in a workspace can be published (0.116.0) | must | S | done | `930` |
 | `934` | Undoing a move to the recycle bin puts live again all that it took down (0.116.0) | must | S | done | 919, 931 |
+| `955` | An undo never opens what was for members only (0.117.0) | must | S | done | — |
+| `956` | Two changes to one page can be undone one after the other (0.117.0) | must | M | done | — |
+| `957` | Undoing an undo leaves the record right (0.117.0) | must | M | done | — |
 
 
 ### Epic T — Types and templates
