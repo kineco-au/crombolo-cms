@@ -408,6 +408,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
 | `998` | A type’s new layout is published (0.117.0) | must | M | ready | — |
 | `1004` | A folder of types may have any name (0.117.0) | must | M | in progress | — |
+| `1005` | A type that is refused is not left half made (0.117.0) | should | S | in progress | — |
 
 ### Epic U — The Components tab
 
