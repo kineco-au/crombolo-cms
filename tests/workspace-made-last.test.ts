@@ -94,6 +94,18 @@ describe(`what is made in a workspace goes last (${dialectUnderTest}, story 1012
       expect(now.at(-1)).toBe(two)
     })
 
+    test(`${kind}: one to be moved away takes no part in an order given where it was`, async () => {
+      const [from, to] = [await family(kind), await family(kind)]
+      const [a, b, c] = from.has
+      const here = await s.opened()
+      await s.ok('PUT', `/${kind}/${a}/move`, { target: { id: to.parent } }, here)
+      const one = await s.make(kind, s.fresh('One'), from.parent, here)
+      await sort(kind, from.parent, [one, b], here)
+      await s.publishing(here)
+      expect(await order(kind, to.parent)).toEqual([...to.has, a])
+      expect(new Set(await order(kind, from.parent))).toEqual(new Set([one, b, c]))
+    })
+
     test(`${kind}: one given a place by itself stands there, after the one that has it`, async () => {
       const { parent, has } = await family(kind)
       const [a, b, c] = has
