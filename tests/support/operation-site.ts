@@ -347,7 +347,15 @@ export async function sequenceSite(tree: Tree): Promise<SequenceSite> {
         ...(workspace
           ? { stage: s.h.server.importStaging.stager(await administrator(), { editable: true }) }
           : {}),
-      }).finally(() => Object.assign(config, was))
+      })
+        .catch((error: Error) => {
+          // What it goes into is gone: the command says so and stops.
+          if (!/no node with that key here/.test(error.message)) throw error
+          return error.message
+        })
+        .finally(() => Object.assign(config, was))
+      if (typeof result === 'string')
+        return { answer: Response.json({ message: result }, { status: 409 }) }
       s.h.server.cache.invalidate()
       const staged = result.staged?.workspace?.key
       if (staged && kind === 'folder') site.staged = key

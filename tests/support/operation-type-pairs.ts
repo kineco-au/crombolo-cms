@@ -598,7 +598,15 @@ async function publishAnother(t: TypeSite) {
     'quiet',
     differ(before, await linesOf(t, here)).map((l) => `a workspace opened after: ${l}`),
   )
-  await makeType(s, PAGE, here)
+  const said = await makeType(s, PAGE, here).then(
+    () => undefined,
+    (error: Error) =>
+      /"detail\\*":\\*"(.*?),\\*"operationStatus/.exec(error.message)?.[1] ?? error.message,
+  )
+  if (said !== undefined) {
+    flag(t, 'refused', [`another workspace can’t make a type: ${said.replaceAll(/[\\"]/g, '')}`])
+    return
+  }
   flag(
     t,
     'quiet',
