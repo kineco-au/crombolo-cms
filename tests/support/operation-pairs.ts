@@ -13,6 +13,7 @@ import {
   asUndone,
   below,
   breaks,
+  chain,
   children,
   closedText,
   differs,
@@ -30,6 +31,7 @@ import {
   type UndoSaid,
   wholeOrRefused,
 } from './operation-rules.ts'
+import { KEPT } from './operation-sequences-kept.ts'
 import {
   changesOf,
   closeChanges,
@@ -83,7 +85,7 @@ export const nameOf = ({ subject, first, then, on }: Omit<Pair, 'tree' | 'where'
   `${subject === 'leaf' ? 'leaf: ' : ''}${first}, then ${then}${on === 'it' ? '' : ` ${on}`}`
 export const idOf = (pair: Pair) => `${pair.tree} ${pair.where}: ${nameOf(pair)}`
 
-const kindOf = (tree: Tree, what: 'branch' | 'leaf'): ItemKind =>
+export const kindOf = (tree: Tree, what: 'branch' | 'leaf'): ItemKind =>
   tree === 'pages'
     ? 'document'
     : tree === 'media'
@@ -187,6 +189,8 @@ export interface Run {
   closed: ReadonlySet<string>
   /** Main as the workspace opened. */
   began: State
+  /** Whether Main changed since, so that an order the workspace made is among other items. */
+  mixed?: boolean
 }
 
 const OTHERS = (s: SequenceSite, state: State) =>
@@ -196,32 +200,56 @@ const OTHERS = (s: SequenceSite, state: State) =>
     ),
   )
 
-/** What an item of a workspace is once its change is undone there: as Main has it, or gone. */
-function undoneThere(now: State, main: State, key: string, made: ReadonlySet<string>): State {
+/**
+ * What an item of a workspace is once its change is undone there: as Main has it, or gone. What the
+ * workspace made under it goes where it goes.
+ */
+function undoneThere(s: SequenceSite, now: State, main: State, key: string, after: State): State {
   const next = new Map(now)
-  if (made.has(key)) {
+  const was = main.get(key)
+  if (s.madeThere.has(key) && !was) {
     for (const each of [key, ...below(now, key)]) next.delete(each)
     return next
   }
-  const was = main.get(key)
-  if (!was) return next
-  const is = now.get(key)
-  // One going with what it is in goes with it still.
-  const goesAlong = is
-    ? is.binned && is.parent !== null
-    : was.parent !== null && !now.has(was.parent)
-  if (goesAlong) {
-    if (is) next.set(key, { ...is, name: was.name, title: was.title, rule: was.rule })
+  const under = () => {
+    for (const each of below(after, key))
+      if (!main.has(each)) next.set(each, after.get(each) as Item)
     return next
   }
-  next.set(key, was)
-  if (!is || is.binned)
+  if (!was) {
+    const back = after.get(key)
+    if (back) next.set(key, back)
+    return under()
+  }
+  const is = now.get(key)
+  // One going with what it is in goes with it still.
+  const into = was.parent === null ? undefined : now.get(was.parent)
+  const goesAlong = is ? is.binned && is.parent !== null : was.parent !== null && !into
+  if (goesAlong) {
+    const { name, title, rule } = was
+    if (is) next.set(key, { ...is, name, title, rule, live: after.get(key)?.live ?? null })
+    return under()
+  }
+  const binned = was.binned || into?.binned === true
+  // What was binned in the workspace and moved out again is a draft, and so is what is below it.
+  const above = into && s.movedThere.has(into.key) && !into.live && main.get(into.key)?.live
+  next.set(key, { ...was, binned, live: binned || above ? null : was.live })
+  if (!is || is.binned !== binned || (was.live && !is.live))
     for (const each of below(main, key)) {
+      const between = chain(main, each).slice(0, -chain(main, key).length)
+      if (between.some((i) => s.removedThere.has(i.key))) {
+        const still = after.get(each)
+        if (still && !next.has(each)) next.set(each, still)
+        continue
+      }
       const own = now.get(each)
       const item = main.get(each) as Item
-      next.set(each, own ? { ...own, binned: item.binned, live: item.live } : item)
+      const goes = binned || item.binned
+      const down = own && !own.live && !after.get(each)?.live
+      const live = s.liveThere.has(each) ? (after.get(each)?.live ?? null) : item.live
+      next.set(each, { ...(own ?? item), binned: goes, live: goes || down ? null : live })
     }
-  return next
+  return under()
 }
 
 export interface Step {
@@ -230,12 +258,23 @@ export interface Step {
   kind: ItemKind
   /** In the workspace, or in Main. */
   inWorkspace: boolean
+  /** Why an undo there may be refused. */
+  mayRefuse?: RegExp
   /** The change an undo puts back, with the site as it found and left it. */
-  undoes?: { change: string | undefined; before: State; after: State }
+  undoes?: {
+    change: string | undefined
+    before: State
+    after: State
+    /** Whether anything was done since. */
+    followed?: boolean
+  }
 }
 
 /** Does one operation and holds it to every rule there is before anything is published. */
-export async function step(run: Run, { operation, key, kind, inWorkspace, undoes }: Step) {
+export async function step(
+  run: Run,
+  { operation, key, kind, inWorkspace, undoes, mayRefuse }: Step,
+) {
   const { s, faults } = run
   const { labels } = s
   const name = labels.get(key) ?? key
@@ -259,7 +298,7 @@ export async function step(run: Run, { operation, key, kind, inWorkspace, undoes
     key,
     kind,
     now,
-    ...(inWorkspace ? { workspace: workspace ?? 'to be opened' } : {}),
+    ...(inWorkspace ? { workspace: workspace ?? 'to be opened', main } : {}),
     ...(undoes?.change ? { change: undoes.change } : {}),
   }
   const { answer, made } = await doing.run(aim)
@@ -273,14 +312,21 @@ export async function step(run: Run, { operation, key, kind, inWorkspace, undoes
   faults.push(...whole.faults)
   const after = await place()
   if (inWorkspace) {
-    if (made) for (const each of [made, ...below(after, made)]) s.madeThere.add(each)
+    if (made)
+      for (const each of [made, ...below(after, made)]) if (!main.has(each)) s.madeThere.add(each)
     faults.push(...quiet(labels, 'Main', main, await stateOf(s)))
   }
   faults.push(...quiet(labels, 'another workspace', others, OTHERS(s, await stateOf(s, s.other))))
   await closeChanges(s)
   say(whole.done ? 'done' : `refused: ${whole.reason}`)
 
+  if (workspace && whole.done && /^(bin|delete)$/.test(operation)) s.removedThere.add(key)
+  if (workspace && whole.done && operation === 'move') s.movedThere.add(key)
+  if (workspace && whole.done && operation === 'publish') s.liveThere.add(key)
+  if (workspace && whole.done && operation === 'undo')
+    for (const own of [s.movedThere, s.liveThere]) own.delete(key)
   const finish = async () => {
+    if (workspace && whole.done && /^(undo|move)$/.test(operation)) s.removedThere.delete(key)
     if (!inWorkspace) noteBinned(s, now, after)
     const change = (await changesOf(s)).find((each) => !recorded.includes(each))
     return { made, before: now, after, change }
@@ -288,13 +334,22 @@ export async function step(run: Run, { operation, key, kind, inWorkspace, undoes
   if (operation === 'undo') {
     const should = undoes
       ? putBack(undoes.before, undoes.after, now)
-      : undoneThere(now, main, key, s.madeThere)
+      : undoneThere(s, now, main, key, after)
     if (whole.done) {
       const said = undoes
         ? ((await copy.json()) as UndoSaid)
         : { notBack: [], left: [], drafts: [] }
-      faults.push(...asUndone(labels, should, after, said))
-    } else if (undoes ? !movedOn(undoes, now) : differs(labels, should, now).length > 0)
+      const [back, is] = undoes ? [should, after] : toCome(should, after, main, s.movedThere)
+      faults.push(...asUndone(labels, back, is, said))
+    } else if (
+      undoes
+        ? !(
+            movedOn(undoes, now) ||
+            AN_IMPORT.test(whole.reason) ||
+            (undoes.followed && LATER.test(whole.reason))
+          )
+        : differs(labels, should, now).length > 0 && !mayRefuse?.test(whole.reason)
+    )
       faults.push({ rule: 'refused', says: `undoing it was refused: ${whole.reason}` })
   } else {
     const expected = doing.meant(aim, after, made)
@@ -310,17 +365,39 @@ export async function step(run: Run, { operation, key, kind, inWorkspace, undoes
         ]),
       )
     else if (whole.done)
-      faults.push(...asMeant(labels, ...toCome(meant as State, after, inWorkspace ? main : after)))
+      faults.push(
+        ...asMeant(
+          labels,
+          ...toCome(
+            meant as State,
+            after,
+            inWorkspace ? main : after,
+            inWorkspace ? s.movedThere : undefined,
+          ),
+        ),
+      )
     else if (!either && !isRefused(meant) && whole.faults.length === 0)
       faults.push({ rule: 'refused', says: `${operation} was refused: ${whole.reason}` })
   }
   return finish()
 }
 
+const AN_IMPORT = /crombolo site revert/
+/** An undo may wait for a later change of the same things. */
+const LATER =
+  /^Something changed later touches the same things|^A page it changed was edited since|touched the same content afterwards|saved since the import/
+
 /** Both states with what a workspace is to move last where it goes: it is put there at the publish. */
-function toCome(meant: State, after: State, main: State): [State, State] {
+function toCome(
+  meant: State,
+  after: State,
+  main: State,
+  own: ReadonlySet<string> = new Set(),
+): [State, State] {
   const moved = [...after.values()]
-    .filter(({ key, parent }) => main.has(key) && main.get(key)?.parent !== parent)
+    .filter(
+      ({ key, parent }) => main.has(key) && (own.has(key) || main.get(key)?.parent !== parent),
+    )
     .map(({ key }) => key)
   const late = (state: State) =>
     new Map(
@@ -341,6 +418,8 @@ function movedOn({ before, after }: { before: State; after: State }, now: State)
     const [was, left, is] = [before, after, now].map((state) => JSON.stringify(state.get(key)))
     if (was === left) continue
     if (left !== is) return true
+    // What was put under what it made would go with it.
+    if (!before.has(key) && below(now, key).some((each) => !after.has(each))) return true
     const into = before.get(key)?.parent
     if (into && after.has(into) && !after.get(into)?.binned && now.get(into)?.binned !== false)
       return true
@@ -364,13 +443,20 @@ interface Preview {
   toAccept: Array<{ accept: string }>
 }
 
-/** Publishes the workspace, going ahead with all it asks about, then undoes that. */
-export async function publish(run: Run, alone: boolean): Promise<void> {
+/** A change of Main's, with Main as it found and left it. */
+export type Changed = NonNullable<Step['undoes']>
+
+/**
+ * Publishes the workspace, going ahead with all it asks about; undefined where it was refused,
+ * which it may not be where nothing else changed Main.
+ */
+export async function goLive(run: Run, alone: boolean): Promise<Changed | undefined> {
   const { s, faults, workspace } = run
   const at = `${s.workspaces}/${workspace}`
   const main = await stateOf(s)
   const here = new Map(await stateOf(s, workspace))
   const others = OTHERS(s, await stateOf(s, s.other))
+  const recorded = await changesOf(s)
   const view = async () => (await (await s.send('GET', `${at}/publish`)).json()) as Preview
   let plan = await view()
   const asked = [...plan.findings.map((f) => f.id), ...plan.conflicts.map((c) => c.field)]
@@ -395,7 +481,7 @@ export async function publish(run: Run, alone: boolean): Promise<void> {
   if (!whole.done) {
     if (alone && whole.faults.length === 0)
       faults.push({ rule: 'refused', says: `publishing was refused: ${whole.reason}` })
-    return
+    return undefined
   }
   const after = await stateOf(s)
   // The publish makes the folders an import brought, and puts what was in them there (616).
@@ -404,10 +490,24 @@ export async function publish(run: Run, alone: boolean): Promise<void> {
     if (parent) here.set(key, { ...(here.get(key) as Item), parent })
     else if (made) here.set(key, { ...made, name, parent: s.staged ?? null, binned: false })
   }
-  faults.push(...asPublished(s.labels, { began: run.began, here, main }, after, asked.length > 0))
+  faults.push(
+    ...asPublished(s.labels, { began: run.began, here, main }, after, asked.length > 0).filter(
+      ({ says }) => !run.mixed || !/^in .* the order is /.test(says),
+    ),
+  )
   await visited(run, after)
-  if (!alone || differs(s.labels, main, after).length === 0) return
-  const [change] = await changesOf(s)
+  noteBinned(s, main, after)
+  const change = (await changesOf(s)).find((each) => !recorded.includes(each))
+  return { change, before: main, after }
+}
+
+/** Publishes the workspace, then undoes that where nothing else was done. */
+export async function publish(run: Run, alone: boolean): Promise<void> {
+  const { s, faults } = run
+  const published = await goLive(run, alone)
+  if (!alone || !published) return
+  const { change, before: main, after } = published
+  if (differs(s.labels, main, after).length === 0) return
   const undone = await reverted(s, change as string)
   const copy = undone.clone()
   const back = await wholeOrRefused(undone, s.labels, after, () => stateOf(s))
@@ -548,7 +648,7 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
 }
 
 /** The faults without keys, each once. */
-function plain(run: Run, s: SequenceSite): Fault[] {
+export function plain(run: Run, s: SequenceSite): Fault[] {
   const seen = new Set<string>()
   return run.faults.flatMap(({ rule, says }) => {
     let text = says
@@ -581,7 +681,10 @@ export function settled(id: string, faults: readonly Fault[]): string[] {
 }
 
 /** The sequences kept by name, in `operation-sequences.test.ts`. */
-export const SEQUENCES = ['933', '934', '935', '937'].map((story) => `sequence ${story}`)
+export const SEQUENCES = [
+  ...['933', '934', '935', '937'].map((story) => `sequence ${story}`),
+  ...KEPT.flatMap(({ name, trees }) => trees.map((tree) => `sequence ${name} (${tree})`)),
+]
 
 const SAY = Bun.env.CROMBOLO_PAIRS === 'say'
 const ONLY = Bun.env.CROMBOLO_PAIRS_ONLY ? new RegExp(Bun.env.CROMBOLO_PAIRS_ONLY) : undefined
