@@ -19,6 +19,15 @@ order among their siblings. Sorting the first's media and importing again change
 **Decided** (2026-12-28): it is a fault, as `docs/content-transfer.md` says that order is the bundle's among the siblings it carries, of every kind. It is fixed in
 0.117.0, with `836`, which changes the same file.
 
+## Plan
+
+1. **A failing test for each kind,** then the check (`packages/transfer/src/check.ts`), which decides a new order for pages alone, and the import's two ordering
+   steps, for media and Library items by the same rule.
+2. **Library folders** are made by `FolderRepository`, in the bundle's order. Whether they hold an order of their own is looked at first: if they are listed by
+   name there is nothing to carry, and this story says so.
+3. **Undo:** what an import applied already records each item's order (`content_applied`), so the undo is tried and mended only if it fails.
+4. Built with `836`, in the same checkout.
+
 ## Acceptance criteria
 
 - [ ] A test shows the fault first, for media and for the Library.

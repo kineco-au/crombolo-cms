@@ -16,12 +16,20 @@ before, a move made before, a change that can only be undone by hand.
 **A lived-in site has:** open workspaces with edits, moves and deletions; one sent for approval, one approved and one scheduled; changes that can be undone, from
 imports, publishes and work by hand; things in each recycle bin; types changed since their pages were written; and people limited to folders and languages.
 
-**To decide when it is planned:** whether such a site is made anew on the earlier release in each run, as the `beside` jobs install one, or kept as saved copies
-of each release’s database. Made anew it can’t go stale; a saved copy can hold what an earlier release’s faults left behind.
+**Decided** (2026-12-28): the site is made anew in each run, by a script working on the earlier release installed as the `beside` jobs install one, so it can’t go
+stale. From the last two releases; a third is added only if these find faults. What earlier faults left on real sites is looked for by the people who host
+Crombolo, with the damage check, while a candidate waits.
+
+## Plan
+
+1. **The script that lives in a site,** using only what the earlier release’s own `crombolo` and API offer, with what it made listed for the checks after.
+2. **Beside `scripts/release-beside.ts`,** on Postgres, and on SQLite with the same script.
+3. **After the upgrade:** the damage check, each workspace published or refused with a reason, each approval and schedule, each earlier change undone.
+4. **Through a candidate** once `941` is built, and the step for the hosts in the release skill.
 
 ## Acceptance criteria
 
-- [ ] A lived-in site of each of the last three releases is upgraded to this one, on SQLite and Postgres, on release builds.
+- [ ] A lived-in site of each of the last two releases is upgraded to this one, on SQLite and Postgres, on release builds, with the time it adds measured and written here.
 - [ ] After it: the damage check of `940` finds nothing, each open workspace publishes or says why not, each waiting approval and schedule still stands, and each
       earlier change is undone or names what it can’t bring back.
 - [ ] What the release notes say an upgrade leaves for a person to do is tried, and is all there is.

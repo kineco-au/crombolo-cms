@@ -15,8 +15,8 @@ Most are set-up for what the test is about, and a refusal there shows only as a 
 
 ## Plan
 
-1. **The helper refuses silence.** `put`, `post` and `del` in `tests/support/harness.ts` fail on an answer that isn’t a success, unless the test says it expects
-   one. A test about a refusal reads the answer through a call that says so.
+1. **The helper refuses silence.** `put`, `post` and `del` in `tests/support/harness.ts` note whether the test read each answer: its status, its body or its
+   headers. After each test, from the preload every run has (`tests/support/isolate.ts`), a refusal nobody read fails it, naming the call.
 2. **A server error fails the test it happened in,** asked for or not, with what was logged. The few tests about server errors say so.
 3. **The sweep:** the suite run with both, and each test that now fails looked at. One that was passing while doing nothing is a finding, fixed in 0.117.0.
 4. **The load tests and benchmarks** the same. A test holds new test files to it.

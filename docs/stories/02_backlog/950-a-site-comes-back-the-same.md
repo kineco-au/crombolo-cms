@@ -19,6 +19,12 @@ another order, found by people who host Crombolo comparing two sites. `938`’s 
 - Backed up and restored: the same site, with its files.
 - Every step undone, last first: the site as it began, or each thing that can’t come back named.
 
+## Plan
+
+1. **One helper** does the four round trips on a site and says what differs, using `949`'s way of writing down what is left.
+2. **The list of what isn't carried on purpose,** each with why, read by the helper.
+3. **After `938`'s sequences** on release builds, and after a share of its pairs on every push.
+
 ## Acceptance criteria
 
 - [ ] Each round trip runs after `938`’s sequences on release builds, and after a share of its pairs.

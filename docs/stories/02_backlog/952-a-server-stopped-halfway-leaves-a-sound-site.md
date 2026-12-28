@@ -13,8 +13,16 @@ Asked for by the maintainer, 2026-12-28, for the stability release. What is writ
 its files first, so that the next start finishes them (`788`, `publish-journal.ts`). Nothing tries the rest: media files placed or removed around their
 transaction, an import’s staging, a backup, an undo, an upgrade’s migrations, and a background job with part of its work done.
 
-**To decide when it is planned:** how a server is stopped: at named points, by a switch only tests can turn on, which tries every point each time, or a real
-server killed at moments chosen by a seed, which finds points nobody named. Both can be had.
+**Decided** (2026-12-28): both ways. Named points, tried every time, on every push; a real server killed at moments chosen by a seed, on release builds, which finds
+points nobody named.
+
+## Plan
+
+1. **Named points** are handed to the server by a test, as its database is (`options.server` in `tests/support/harness.ts`). No setting turns them on, so
+   a site can’t.
+2. **What writes files outside the database first:** media, an import’s staging, a backup and a restore, an upgrade. Then each kind of background job.
+3. **After each stop:** started again, the site answers and the damage check of `940` finds nothing. Committed failing, then fixed by cause.
+4. **The random kills,** from a seed that a failure prints, with a script that runs a seed again.
 
 ## Acceptance criteria
 
