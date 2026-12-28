@@ -251,7 +251,7 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
 | `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed`, `unpublished` or, for a language, `empty`, and `below`, how many come back below it), `goes`, `emptied`, `left` ([below](#what-was-below-it-story-931)), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |
-| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace?, accept? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack, emptied, drafts, left }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, emptied, drafts, left }` |
+| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace?, accept? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack, emptied, drafts, left, warnings? }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, emptied, drafts, left }` |
 | `POST /check` `{ since?, all? }` | checks what the site shares as a whole (below) |
 
 ### Main checked since a change (story 406)

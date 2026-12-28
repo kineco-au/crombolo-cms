@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A publish is all live or not at all, and says which (1000).** A file the server couldn't write, on a full disk say, stopped a publish or an undo halfway: files already written stayed live though it said it failed. All are now put back, and it says which file couldn't be
+  written. A publish that was made but couldn't reach the schema store, or do something else that follows, was answered as failed. It is now answered as published, says that some of it isn't finished, and the site tries again every minute; so is an undo. Undoing such a publish no longer
+  has its files come back later. A connection to the database lost as it commits no longer takes the files out of a publish that was made. A publish under way is no longer recorded as a change made outside the back office. No migration and no new command. `docs/workspaces.md`, "All live or not at all".
+
 - **A published change keeps its media files (960).** The files a change from another site brings were copied live after its publish had committed. Another publish or staging at that moment, on the same server or another, deleted those not copied yet, and nothing
   said so. So did a server stopped before it had copied them all. The files left are now noted with the publish: the next server to start puts them live before it serves a page, and one already running does within a minute. A staging on one server no longer has its files deleted by
   another before it commits. A file that can't be found is an error in the log, and `crombolo health` names it. No migration and no new command. `docs/changes.md`, "A change's media".

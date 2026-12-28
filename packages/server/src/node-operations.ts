@@ -44,6 +44,7 @@ import {
   ContentTypeRepository,
   type Db,
   DocumentRepository,
+  Locks,
   type NodeSchemaState,
   ReadAhead,
   RedirectRepository,
@@ -79,6 +80,7 @@ import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { typeKeptTold } from './openable.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
+import { PUBLISHED_NOT_FINISHED } from './publish-journal.ts'
 import { createRedirectTracker, NO_REDIRECT_TRACKING, type RedirectTracker } from './redirects.ts'
 import { filesInTheWay, watchScheduled } from './scheduled-in-main.ts'
 import {
@@ -193,6 +195,13 @@ export interface WorkspaceMerging {
   ): Promise<WorkspaceMergeOutcome>
   /** Story 788: what follows a merge's commit, for one whose server stopped before it. */
   settle?(workspace: Workspace): Promise<void>
+  /**
+   * Story 1000: does what follows something published or undone. What can't be done is logged and
+   * tried again by `finish`, and answers false.
+   */
+  follow?(name: string, work: () => Promise<void>): Promise<boolean>
+  /** Tries again what `follow` couldn't do. */
+  finish?(): Promise<void>
   /**
    * What stands in the way of a merge by this person as things are, asked again as it runs:
    * a live media file a staged change's own would replace that they may not change (story 659).
@@ -574,6 +583,22 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         }
       },
     }
+  /** Story 1000: what follows something published and couldn't be done then, tried each minute. */
+  const unfinished: Array<{ name: string; work: () => Promise<void> }> = []
+  const follow = async (name: string, work: () => Promise<void>): Promise<boolean> => {
+    try {
+      await work()
+      return true
+    } catch (error) {
+      logger('publish').error('What follows "{name}" could not be done, and is tried again', {
+        name,
+        error,
+      })
+      unfinished.push({ name, work })
+      return false
+    }
+  }
+
   /** Story 462: a workspace's merge plan, with what an extension upgraded since says of it. */
   const planned = async (workspace: Workspace) => {
     const plan = await previewWorkspaceMerge(db, repository, workspace)
@@ -768,6 +793,12 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       await workspaceSchema?.reconcile()
       const files = filesFor(run.told === undefined ? principal : run.told)
       const before = run.rehearse ? [] : await addressesBefore(list)
+      let late = false
+      const after = async (work: () => Promise<void>) => {
+        const done = await follow(names, work)
+        late ||= !done
+        return done
+      }
       const outcome = await runWorkspaceMerge(list, {
         ...(findings.size > 0 ? { findings } : {}),
         db,
@@ -784,6 +815,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         ...(run.appliedChanges ? { appliedChanges: run.appliedChanges } : {}),
         ...(files ? { files } : {}),
         ...(run.still ? { still: run.still } : {}),
+        follow: after,
         closing: async (tx, made) => {
           for (const w of list) await noteToPutLive(tx, options.mediaFiles.store, w)
           await run.closing?.(tx, made)
@@ -814,17 +846,32 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       if (outcome.rehearsed) return outcome
       // Story 676: who let its staged changes through where they were made, unless approved here.
       const carried = list.flatMap((w) => w.stagedChanges ?? []).flatMap((c) => c.approvals ?? [])
-      if (carried.length > 0 && outcome.changeId && !run.approved) {
-        const changes = new ChangeRepository(db)
-        if (!(await changes.byId(outcome.changeId))?.approvals?.length)
-          await changes.setApprovals(outcome.changeId, carried)
-      }
+      const { changeId } = outcome
+      if (carried.length > 0 && changeId && !run.approved)
+        await after(async () => {
+          const changes = new ChangeRepository(db)
+          if (!(await changes.byId(changeId))?.approvals?.length)
+            await changes.setApprovals(changeId, carried)
+        })
       // Story 659: what a staged change carried goes live with its merge, and only then.
-      for (const w of list) await putHeldFilesLive(db, options.mediaFiles.store, w.key)
+      for (const w of list) await after(() => putHeldFilesLive(db, options.mediaFiles.store, w.key))
       await sweepStaged(db, options.mediaFiles.store)
       cache?.invalidate()
-      await tracker.commit(before)
-      return outcome
+      await after(() => tracker.commit(before))
+      return late
+        ? { ...outcome, warnings: [...(outcome.warnings ?? []), PUBLISHED_NOT_FINISHED] }
+        : outcome
+    },
+    follow,
+    async finish() {
+      for (const each of unfinished.splice(0))
+        await db.locks.withLock(Locks.Schema, each.work).catch((error: unknown) => {
+          unfinished.push(each)
+          logger('publish').warning('What follows "{name}" still can’t be done: {error}', {
+            name: each.name,
+            error: String(error),
+          })
+        })
     },
     async settle(workspace) {
       await putHeldFilesLive(db, options.mediaFiles.store, workspace.key)

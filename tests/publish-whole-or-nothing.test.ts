@@ -263,6 +263,7 @@ describe(`a publish is all live or not at all (${dialectUnderTest}, story 1000)`
 
   test('one that was made is answered so, says what is left, and it is done later', async () => {
     const s = await site({ store: true })
+    await s.page('Home')
     const about = await s.page('About')
     const sale = await s.opened('Sale')
     await s.addProperty(sale)

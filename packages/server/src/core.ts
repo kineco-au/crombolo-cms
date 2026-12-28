@@ -573,7 +573,11 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   if (owns) {
     await ensureDatabaseId(db)
     await datingWork(db)
-    await recoverPublishes(db, config, config.nodeId)
+    await recoverPublishes(db, config, config.nodeId).catch((error: unknown) =>
+      logger('publish').error('A publish left files that could not be put right: {error}', {
+        error: String(error),
+      }),
+    )
   }
   const copied = await useSchemaStore(config)
   if (config.schemaStore)

@@ -2286,7 +2286,11 @@ export function createWorkspacesApi(
     },
     tell: async (told) => options.tellGoLive?.(told),
     recover: async () => {
-      await options.recoverPublishes?.()
+      try {
+        await options.recoverPublishes?.()
+      } finally {
+        await options.merge?.().finish?.()
+      }
     },
     nudge: () => options.nudgeEvents?.(),
   })

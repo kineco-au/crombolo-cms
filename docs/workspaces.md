@@ -1762,6 +1762,21 @@ and a change reverted, which is known by its own record.
 The media files a published change brings are finished the same way, from a note in the database (story 960,
 [changes.md](changes.md), "A change's media").
 
+### All live or not at all (story 1000)
+
+The same holds for a publish and for undoing a change.
+
+- **A file that can't be written** (a full disk, one the server may not write) refuses it with 409: *<file> can't be written on the site's server, so nothing was
+  changed.* Those written before it are put back at once, each only while it is still as it was written. One that can't be put back either
+  keeps the note, and is tried again by the next publish and each minute.
+- **Once the database has it, it was made,** and is answered so whatever fails after it. What follows (the schema store, media files, redirects, caches) is done one thing at a time, so one
+  that fails stops none of the others. It is an error in the log, `warnings` in the answer says some of it isn't finished, and the server tries it again each minute under the schema lock. The
+  note stays with `placed`, so that another server gives the schema store what it lacks if this one stops: the files as they are on disk then, never as the publish left them.
+- **An answer lost as it commits,** a connection closed at that moment, is not taken for a failure. The database is asked first, waiting for the rows the publish locked. Where it can't be asked
+  after three tries the files stay, and the note has the next recovery ask again.
+- **Undoing a change** finishes what a stopped publish left before it looks at anything, and again under the schema lock, so nothing puts its files back later. Notes are taken oldest first.
+- **Comparing the files on disk with the site's list** (`reconcileSiteFiles`) takes the schema lock itself: what another publish has half written is not recorded as a change made outside the back office.
+
 ### Open at the upgrade (story 793)
 
 Migration 164 (`AddWorkspaceNowLive`) keeps on each open workspace the pages it only saved

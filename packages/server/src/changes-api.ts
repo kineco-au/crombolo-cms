@@ -23,6 +23,7 @@ import {
   NodeRepository,
   type NodeSchemaState,
   PublicAccessRepository,
+  rowLock,
   settleStanding,
   type TransferChange,
   TransferRunRepository,
@@ -61,6 +62,7 @@ import type { MediaFileStore } from './media-files.ts'
 import { openPageSaid } from './members-remote.ts'
 import { typeKeptTold } from './openable.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
+import { UNDONE_NOT_FINISHED, wasMade } from './publish-journal.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import type { SharedCheck } from './shared-check.ts'
@@ -258,6 +260,10 @@ export function createChangesApi(
     personal?: PersonalDetailsGuard
     /** Where the files that go with a language are. */
     media?: Pick<MediaFileStore, 'remove' | 'holds'>
+    /** Story 1000: the files of a publish that was never finished, put right before it is undone. */
+    recover?: () => Promise<unknown>
+    /** Does what follows an undo, or says it couldn't and does it later. */
+    follow?: (name: string, work: () => Promise<void>) => Promise<boolean>
   },
 ) {
   const changes = new ChangeRepository(db)
@@ -349,7 +355,11 @@ export function createChangesApi(
       db.locks.withLock(Locks.MediaTree, () =>
         db.locks.withLock(Locks.ContentTree, () => db.transaction(fn)),
       )
-    return files ? db.locks.withLock(Locks.Schema, content) : content()
+    if (!files) return content()
+    return db.locks.withLock(Locks.Schema, async () => {
+      await options.recover?.()
+      return content()
+    })
   }
 
   /** Story 608: what the change made that is in the bin now, which keeps no type it brought. */
@@ -514,6 +524,7 @@ export function createChangesApi(
    * or that is asked, it is held in a workspace instead (story 833).
    */
   async function revert(id: string, principal: Principal, asked: UndoAsked, client: Client) {
+    await options.recover?.()
     const holds = holdsFile()
     const found = await undoable(id, principal, holds)
     if ('no' in found) return found.no
@@ -552,15 +563,17 @@ export function createChangesApi(
     let applied:
       | { after(): Promise<void>; atEnd(): Promise<void>; left: readonly string[] }
       | undefined
-    let revertId: string
+    let revertId = ''
+    let written = false
+    const warnings: string[] = []
     let drafts: ReturnType<typeof draftsLeft> = []
     const notBack = await notBackOf(db, reading, false)
     const emptied = namesOf(await emptiedBy(reading))
     try {
       revertId = await asOne(items.length > 0 && schema !== undefined, async (tx) => {
-        const written = new ChangeRepository(tx)
+        const record = new ChangeRepository(tx)
         // Asked again under the locks: nothing that decides it has changed since.
-        const standing = await written.byId(id)
+        const standing = await record.byId(id)
         if (standing?.status !== 'applied')
           throw new RevertRefused([], 'This change was reverted already.')
         const undoing = await readUndo(tx, standing, principal, holds)
@@ -603,7 +616,7 @@ export function createChangesApi(
             .where('id', '=', reverting)
             .execute()
         } else {
-          reverting = await written.begin({
+          reverting = await record.begin({
             kind: 'revert',
             name: `Revert of ${change.name ?? 'a change'}`,
             madeBy: principal.id,
@@ -639,7 +652,7 @@ export function createChangesApi(
           await done.afterPages()
           applied = done
           for (const item of items)
-            await written.item(reverting, {
+            await record.item(reverting, {
               path: item.path,
               kind: item.kind,
               class: item.class,
@@ -648,37 +661,47 @@ export function createChangesApi(
             })
           // Beside them, the user groups that named a language that goes, and any that comes back.
           const own = new Set(items.map((item) => item.path))
-          await written.items(
+          await record.items(
             reverting,
             done.items.filter((item) => !own.has(item.path)),
           )
         }
 
-        await written.items(reverting, await places.rest(reverting))
+        await record.items(reverting, await places.rest(reverting))
         await putRulesLater(tx, reverting, rulesLater)
         await unscheduleDrafts(new DocumentRepository(tx), undoing)
         await applied?.atEnd()
 
         await settleStanding(tx, reverting)
-        await written.closeEditsHolding(reverting)
+        await record.closeEditsHolding(reverting)
         await reached('publish:all-written')
+        written = true
         return reverting
       })
     } catch (error) {
+      if (written && (await undo.madeAfterAll(() => wasUndone(id, undo.change))))
+        revertId = undo.change as string
       // The database is as it was: so are the files.
-      undo.undo()
-      if (error instanceof UndoNotAllowed)
-        return refused(error.message, 403, { refusals: error.refusals })
-      if (error instanceof RevertRefused)
-        return refused(error.message, 409, { findings: error.findings })
-      if (error instanceof TypeInUseRefused)
-        return refused(await typeKeptTold(db, principal, error.inUse), 409)
-      if (error instanceof FileMergeRefused || error instanceof LanguageNotAccepted)
-        return refused(error.message, 409)
-      throw error
+      else undo.undo()
+      if (revertId === '') {
+        if (error instanceof UndoNotAllowed)
+          return refused(error.message, 403, { refusals: error.refusals })
+        if (error instanceof RevertRefused)
+          return refused(error.message, 409, { findings: error.findings })
+        if (error instanceof TypeInUseRefused)
+          return refused(await typeKeptTold(db, principal, error.inUse), 409)
+        if (error instanceof FileMergeRefused || error instanceof LanguageNotAccepted)
+          return refused(error.message, 409)
+        throw error
+      }
     }
-    await applied?.after()
-    undo.over()
+    const follow = async (work: () => Promise<void>) => {
+      const done = await (options.follow?.(change.name ?? 'A change', work) ??
+        work().then(() => true))
+      if (!done && !warnings.includes(UNDONE_NOT_FINISHED)) warnings.push(UNDONE_NOT_FINISHED)
+      return done
+    }
+    undo.over((await follow(async () => applied?.after())) ? 'over' : 'to-follow')
     for (const src of applied?.left ?? [])
       await options.media?.remove(src).catch((error: unknown) =>
         logger('languages').error('Could not remove the file {src}: {error}', {
@@ -704,8 +727,21 @@ export function createChangesApi(
       emptied,
       drafts,
       left: leftSaid(reading.left, false),
+      ...(warnings.length > 0 ? { warnings } : {}),
     })
   }
+
+  /** Whether an undo whose commit was not answered was made: the change's row is locked first, to wait for it. */
+  const wasUndone = (id: string, change: string | undefined) =>
+    db.transaction(async (tx) => {
+      await tx.q
+        .selectFrom('content_transfer_run')
+        .select('id')
+        .where('id', '=', id)
+        .$call(rowLock(tx, 'update'))
+        .executeTakeFirst()
+      return change !== undefined && (await wasMade(tx, { workspaces: [], change }))
+    })
 
   /** A workspace holding what a change held: its files as it left them, its pages likewise. */
   async function reopen(

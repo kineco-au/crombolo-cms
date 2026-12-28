@@ -1456,6 +1456,8 @@ shows it fails, so the fix takes it off:
 - `stoppedAt(point, work, nth)` leaves the work there for good, as a server that died, and the test goes on with another server on the same database.
 - `meanwhile(point, then, work)` runs something else there, then lets the work go on.
 
+The points are the `StopPoint` type's. `publish:all-written` is inside the transaction with every file on disk, for a publish and an undo; `publish:committed` is just after it.
+
 A stop inside a transaction needs a process of its own (`tests/support/stops-publishing.ts`), as one left open here would hold its locks. A new point goes in the
 `StopPoint` type with what is true there.
 
