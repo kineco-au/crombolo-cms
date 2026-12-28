@@ -37,10 +37,35 @@ A page renamed on a very large site still waits for a rebuild, as its old addres
 
 ## Acceptance criteria
 
-- [ ] A test shows the fault first: a publish that changes no address reads nothing from the published cache.
-- [ ] A publish that changes a name or the address field still redirects every old address, of the page and of those below it, in each language.
-- [ ] It holds for one page, for several at once, with descendants, for a scheduled publish and for a workspace’s.
-- [ ] The benchmark fails when a publish is refused, and holds a publish to a time of its own.
+- [x] A test shows the fault first: a publish that changes no address reads nothing from the published cache.
+- [x] A publish that changes a name or the address field still redirects every old address, of the page and of those below it, in each language.
+- [x] It holds for one page, for several at once, with descendants, for a scheduled publish and for a workspace’s.
+- [x] The benchmark fails when a publish is refused, and holds a publish to a time of its own.
 - [ ] *Cache memory* is more than nothing, and the rise in the peak is fixed or explained here.
 - [ ] The large benchmark passes on SQLite and Postgres, with its numbers in `docs/performance.md`.
-- [ ] No new `crombolo` command: `content publish` is quicker. Release notes say so.
+- [x] No new `crombolo` command: `content publish` is quicker. Release notes say so.
+
+## Implementation
+
+- **A publish asks the database first.** `DocumentRepository.addressChanges` compares what each page's address is made of (its name, `umbracoUrlName` and the product it
+  shows, in each language published) with what is live. `publishing` in `packages/content/src/operations.ts` asks it first thing in the publish's own transaction, so nothing can change
+  between. Where an address could change, the publish stops before it writes, the routes are captured and it runs again. In doubt it captures.
+- **Several at once** ask once, and capture once: pages chosen together, a page with those below it, and a move of several. A scheduled publish is an editor's publish, so it has it too.
+- **A workspace's publish wrote no redirects at all,** by hand, at its time or in a release. It now captures the live pages it renames or moves (`workspaceAddresses`) and redirects them.
+- **There was a third wait.** A request that changes content is answered only once the site is read again (story 175). A publish that kept every address now waits for that
+  2 s at most (`packages/server/src/answer-wait.ts`). Everything else waits as before.
+- **The benchmark** checks every answer, holds *publish* and *publish in a burst* to budgets, and measures memory on a cache of its own from before it is built.
+
+**Measured at Small on SQLite**, before and after: a publish while pages are read went from 90 ms to 31 ms (one run each). In a burst of 17 at once it got slower, from about 200 ms to between 430
+and 760 ms: the question itself takes 0.5 ms, but the site is now read again beside the publishes still running, on SQLite's one connection. Both are within twice the budget. Large has not been run.
+
+**The rise in peak memory** is not explained. What was ruled out:
+
+- *The rebuild at Medium.* Four rebuilds each on SQLite took 155 to 201 MB above the snapshot kept at `32b4b68b3`, and 121 to 200 MB on this branch. A snapshot was 150 MB on both.
+- *Bun:* 1.4.4 in both weekly runs. *The code that reads the pages* (`loadPublished`, the value history) and the benchmark are the same in both.
+- *Chance* is unlikely: the three weekly runs up to 2026-12-13 gave 519 to 557 MB on both databases, the two since 721 to 854 MB.
+
+Not ruled out: `rowsAsTypesAre` (story 599), run for each page since, which leaves more for the collector at Large than Medium shows; and the cache being built at start since story 570.
+The peak counts memory not collected yet, so it moves with when that happens. The old figures also left out the snapshot already held, so the new ones are higher, by about one snapshot.
+
+Tests: `tests/publish-reads-no-addresses.test.ts`, and one each in `tests/commerce-catalogue.test.ts` and `tests/file-items.test.ts`. `tests/redirects.test.ts` is unchanged.

@@ -18,7 +18,7 @@ the next read builds it again in full.
 | Publish, unpublish, move, delete, sort, restore or copy a page | the whole snapshot | `node-operations.ts` (`onChange`), and every other node through a `content` cache instruction |
 | Publish or change a Library element | the whole snapshot | as a page |
 | Change a page's domains or a hostname | the whole snapshot | `node-operations.ts` (`afterDomains`), `server.ts` |
-| A redirect rule written, from a moved page or by hand | the whole snapshot, after the routes are read | `redirects.ts` |
+| A redirect rule written, from a moved page or by hand | the whole snapshot, after the routes are read | `redirects.ts`; a publish that can change no address reads none (story `945`) |
 | The address settings | the whole snapshot | `url-settings.ts` |
 | The schema (a content type, a property) | the whole snapshot, and the media cache | `server.ts` (schema watch, `schema` cache instruction) |
 | A content bundle or transfer applied | the whole snapshot, and the media cache | `server.ts` |
@@ -43,7 +43,12 @@ snapshot, and readers share the one build however long it takes. A request that
 changes content (anything but `GET` and `HEAD`) is answered only once the
 rebuild it caused has finished, so the editor who published sees the change at
 once; for the rebuild's length other visitors may still see the previous
-version, as a node of a cluster does until it next polls. Changes made while a
+version, as a node of a cluster does until it next polls. A publish that left
+every page at the address it had waits for that rebuild 2 s at most
+(`PUBLISH_WAIT_MS` in `answer-wait.ts`, story `945`), so on a site that takes
+longer to read, whoever published may see the previous version until it is
+read too. A first publish, a rename, a move and every other change wait for
+all of it. Changes made while a
 build runs share one build after it, rather than each starting a build of its
 own. A build that a later change overtook is not kept (story `174`).
 
@@ -62,9 +67,17 @@ during a rebuild, and renders through sustained and burst publishing; a cold
 render after a publish, unpublish or move within the rebuild budget plus 50 ms;
 and 1,000 ms for the slowest single render through sustained and burst
 publishing (story `230`), which a few multi-second waits would pass at p95.
+A publish, one at a time and in a burst, has a budget of its own (story `945`):
+500 ms at Small, 3 s at Medium and 4 s at Large. Every answer is checked, so a
+publish that is refused fails the run.
 A run fails only past twice a budget.
 
-Measured 2026-10-31 in the Docker test services on a developer machine (8 GB
+*Cache memory* and *rebuild peak* are measured on a cache of the benchmark's
+own (story `945`), from before it is built: the first is one snapshot, the
+second the most held while it is built again, the snapshot kept included. The
+server's own cache is held throughout and counts in neither.
+
+Measured 2026-10-31, before story `945`, in the Docker test services on a developer machine (8 GB
 for Docker), with a library of 2,000 items and 100 uploads. SQLite is a file in
 the checkout's `output/`, which Docker mounts from the host; that is slower to
 read than a disk of the container's own, and it is most of the SQLite rebuild's

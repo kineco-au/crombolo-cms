@@ -720,6 +720,14 @@ notification pair (`ContentPublishing`/`ContentPublished`,
 `ContentMoving`/`ContentMoved`) rather than a single hook. Recycle-bin moves are
 excluded, as upstream. See `packages/server/src/redirects.ts`.
 
+Reading those routes waits for a published cache that holds every change so far, which
+on a large site is seconds. So a publish first asks the database, in its own transaction,
+whether a page it publishes could take another address (story 945, `addressChanges`): its
+name, its `umbracoUrlName` and the product it shows, in each language it publishes, against
+what is live. Where none differs, no route is read. Where one does, the publish stops before
+it writes, the routes are captured, and it runs again. In doubt it captures. A move, a sort
+and a restore always capture. A workspace's publish captures the pages it renames or moves.
+
 **A rule has one of three sources**, and the column is what orders them:
 `config` for one the site declares in code, `manual` for one an administrator
 added through the redirects bundle, `tracked` for one the tracker recorded. Only

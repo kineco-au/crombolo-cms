@@ -272,8 +272,8 @@ beforeAll(async () => {
   console.log(
     `  generated ${made.length} pages in ${CULTURES.length} cultures and ${MEDIA} media on ${dialectUnderTest} in ${((performance.now() - started) / 1000).toFixed(0)} s`,
   )
-  // A back office token lasts 20 minutes, and generating Large takes longer than
-  // that on either dialect: sign in again, or the first measurements see 401.
+  // Generating Large can take longer than a sign-in lasts: sign in again, or the
+  // first measurements see 401.
   h = await signIn(h.server, ADMIN)
   // 2.5 hours: Postgres generates Large in about an hour. SQLite's generation is
   // synchronous underneath, so this timer cannot fire during it there; the job's

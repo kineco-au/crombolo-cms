@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Publishing on a large site no longer waits for the whole site (945).** Each publish waited while every page was read again, before it wrote and after, in case
+  an address had changed. It now asks the database whether one can, and waits only where a name, an address field or the product a page shows differs from
+  what is live. The same holds for several pages at once, a page with those below it, a scheduled publish and `crombolo content publish`. Old addresses redirect as before.
+  A publish that keeps every address is answered after 2 seconds at most, once saved, though the site may take longer to show it: on a site
+  that takes longer to read, reload the page if you still see the version before. First publishes, renames and moves wait as they did.
+  `docs/performance.md`, "What a change drops".
+
+- **A page renamed or moved in a workspace redirects from its old address (945).** Publishing the workspace, by hand, at its time or in a release, wrote no redirect,
+  so the old address stopped answering. It now redirects, as do those of the pages below it, in each language.
+
+  *Upgrading:* nothing to do. No migration. Pages renamed or moved by a workspace published before this release have no redirect: add one under
+  Settings where the old address is still in use.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.
