@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { contentImport, importStager } from '@crombolo/cli'
 import { normaliseUuid, SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import {
   ChangeRepository,
@@ -15,15 +16,29 @@ import {
   DocumentRepository,
   NodeRepository,
   SYSTEM_MEMBER_TYPE,
+  WorkspaceRepository,
 } from '@crombolo/data'
-import { contentFilesLocked, encodePng, loadConfig, REMOTE_API_PATH } from '@crombolo/server'
+import {
+  contentFilesLocked,
+  encodePng,
+  exportSite,
+  loadConfig,
+  REMOTE_API_PATH,
+} from '@crombolo/server'
 import {
   editedHref,
   linkable,
   lockedNotice,
 } from '../packages/backoffice-host/plugin/content-locked.js'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  giveAdminsInstallCode,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  V1,
+} from './support/harness.ts'
 import { timeHeldInWorkspace } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -1062,6 +1077,136 @@ describe(`a page that arrives by a change takes its place in the order (${dialec
     expect(await childrenOf(served, HOME)).toEqual([GAMMA, ALPHA, BETA])
   }, 60_000)
 })
+
+// Story 947: the order of media and Library items goes with a change, as pages' does.
+for (const kind of ['media', 'element'] as const)
+  describe(`the order of a ${kind} goes with its change (${dialectUnderTest}, story 947)`, () => {
+    type Site = Awaited<ReturnType<typeof site>>
+    const CARD = {
+      'components/content-types/card.type.ts': `import { blockType } from '@crombolo/crombolo/schema'
+
+export const card = blockType({
+  key: '6b2f1f0e-3c1d-4a8e-9f02-000000000947',
+  name: 'Card',
+  allowInLibrary: true,
+})
+`,
+    }
+    const make = async (s: Site, name: string, workspace: string) => {
+      const type = {
+        id:
+          kind === 'media'
+            ? SYSTEM_MEDIA_TYPE_KEYS.Folder
+            : (await new ContentTypeRepository(s.h.server.db).byAlias('card'))?.key,
+      }
+      const made = await s.send(
+        'POST',
+        `${V1}/${kind}`,
+        {
+          ...(kind === 'media' ? { mediaType: type } : { documentType: type }),
+          parent: null,
+          values: [],
+          variants: [{ culture: null, segment: null, name }],
+        },
+        { 'crombolo-workspace': workspace },
+      )
+      expect(made.status, await made.clone().text()).toBe(201)
+      return made.headers.get('umb-generated-resource') as string
+    }
+    const sort = async (s: Site, keys: string[], workspace: string) => {
+      const { db, schema } = s.h.server
+      const id = (await new WorkspaceRepository(db).byKey(workspace))?.id as number
+      const items = new DocumentRepository(db, {
+        kind,
+        nodeState: schema.nodeState,
+        workspace: id,
+      })
+      expect(
+        await items.sort(
+          null,
+          keys.map((key, sortOrder) => ({ key, sortOrder })),
+        ),
+      ).toBe('sorted')
+    }
+    const names = async (s: Site) =>
+      (await new DocumentRepository(s.h.server.db, { kind }).children(null, 0, 50)).items
+        .map((item) => item.text)
+        .join('')
+    const last = async (s: Site) => {
+      const id = (await s.changes()).find((c) => c.kind === 'published-workspace')?.id as string
+      return { id, bundle: await s.take(`changes/${id}/bundle`) }
+    }
+    /** A, B and C made and put as C A B, published; then D made and all put as D C B A, published. */
+    const twoChanges = async (s: Site) => {
+      const first = (await s.opened('First')).key
+      const [a, b, c] = [
+        await make(s, 'A', first),
+        await make(s, 'B', first),
+        await make(s, 'C', first),
+      ]
+      await sort(s, [c, a, b], first)
+      await s.merge(first)
+      expect(await names(s)).toBe('CAB')
+      const one = await last(s)
+      const second = (await s.opened('Second')).key
+      const d = await make(s, 'D', second)
+      await sort(s, [d, c, b, a], second)
+      await s.merge(second)
+      expect(await names(s)).toBe('DCBA')
+      return { one, two: await last(s) }
+    }
+
+    test('a publish’s, taken to another site, and undone', async () => {
+      const source = await site({}, CARD)
+      const { one, two } = await twoChanges(source)
+      expect(two.id).not.toBe(one.id)
+      const undone = await source.send(
+        'POST',
+        `${BACKOFFICE}/crombolo/api/changes/${two.id}/revert`,
+        {},
+      )
+      expect(undone.status, await undone.clone().text()).toBe(200)
+      expect(await names(source)).toBe('CAB')
+      await source.close()
+
+      const served = await site(LOCKED, CARD)
+      for (const [{ bundle }, order] of [
+        [one, 'CAB'],
+        [two, 'DCBA'],
+      ] as const) {
+        const applied = await served.put(bundle)
+        expect(applied.status, await applied.clone().text()).toBe(200)
+        expect(await names(served)).toBe(order)
+      }
+    }, 90_000)
+
+    test('a whole site’s file, staged into a workspace and published', async () => {
+      const source = await site({}, CARD)
+      await twoChanges(source)
+      const dir = mkdtempSync(join(process.cwd(), 'output', 'content-locked-file-'))
+      dirs.push(dir)
+      const file = join(dir, 'site.tgz')
+      await exportSite(source.h.server.db, source.h.server.config, { out: file })
+      await source.close()
+
+      const other = await site({ sqliteFile: join(dir, 'other.sqlite') }, CARD)
+      other.h.server.config.mainWorkspaceOnly = true
+      await giveAdminsInstallCode(other.h)
+      const stager = importStager(other.h.server.config, { toMain: true })
+      try {
+        const { staged } = await contentImport(other.h.server.config, {
+          bundle: file,
+          publish: true,
+          backupTaken: true,
+          stage: stager.stage,
+        })
+        expect(staged?.publishedToMain?.changeId, JSON.stringify(staged)).toBeTruthy()
+      } finally {
+        await stager.close()
+      }
+      expect(await names(other)).toBe('DCBA')
+    }, 90_000)
+  })
 
 // Story 417: a change that only schedules says so, with its times.
 describe(`a change that only schedules says so (${dialectUnderTest}, story 417)`, () => {

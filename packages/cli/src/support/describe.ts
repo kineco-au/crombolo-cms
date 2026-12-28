@@ -8,7 +8,12 @@ import {
   type SchemaProblem,
   type SyncReport,
 } from '@crombolo/schema'
-import { propertyHandle, resolutionsFor, type TransferCheck } from '@crombolo/transfer'
+import {
+  propertyHandle,
+  resolutionsFor,
+  type TakenDown,
+  type TransferCheck,
+} from '@crombolo/transfer'
 import type * as ops from '../operations/commands.ts'
 import type { Job } from '../remote/client.ts'
 import { cwd, type Io } from './site.ts'
@@ -203,6 +208,30 @@ export function sayHeldChanges(io: Io, bundle: ops.BundleSummary): void {
       ? '  changes  not known: the file comes from an earlier release, so none of its changes are held here'
       : `  changes  holds the ${bundle.changes} change(s) ${bundle.from || 'its site'} held`,
   )
+}
+
+const NAMED = 20
+
+/** What a replace takes down, or leaves live as the file can't say, before it starts (story 836). */
+export function sayTakesDown(
+  io: Io,
+  { takesDown = [], staysLive = [] }: { takesDown?: TakenDown[]; staysLive?: TakenDown[] },
+): void {
+  const named = (pages: TakenDown[]) => {
+    for (const { name, cultures } of pages.slice(0, NAMED))
+      io.say(`    ${name}${cultures ? ` (${cultures.join(', ')})` : ''}`)
+    if (pages.length > NAMED) io.say(`    … and ${pages.length - NAMED} more`)
+  }
+  if (takesDown.length > 0) {
+    io.say(`  unpublishes ${takesDown.length} page(s) or Library item(s), as the file has them:`)
+    named(takesDown)
+  }
+  if (staysLive.length > 0) {
+    io.say(
+      `  stays live ${staysLive.length} page(s) or Library item(s) that may be unpublished where the file was made. It holds drafts and doesn't say: export it again to unpublish them:`,
+    )
+    named(staysLive)
+  }
 }
 
 /** An import installs a bundle's content and never its code, so it says there is code to install. */

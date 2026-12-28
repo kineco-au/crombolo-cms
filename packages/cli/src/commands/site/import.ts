@@ -1,6 +1,7 @@
 import { basename } from 'node:path'
 import { TransferRunRepository } from '@crombolo/data'
 import { bootstrapDatabase, type FilesDeleted, type FileToDelete } from '@crombolo/server'
+import type { TakenDown } from '@crombolo/transfer'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
@@ -15,6 +16,7 @@ import {
   here,
   printTransferFindings,
   sayHeldChanges,
+  sayTakesDown,
 } from '../../support/describe.ts'
 import { backupTaken } from '../../support/flags.ts'
 import {
@@ -99,6 +101,20 @@ export default class SiteImport extends BaseCommand {
       { name: 'brings', type: 'object' },
       { name: 'leaving', type: 'object' },
       { name: 'restoring', type: 'object' },
+      {
+        name: 'takesDown',
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'the pages and Library items live here that the file has unpublished, with the languages where it is some of them',
+      },
+      {
+        name: 'staysLive',
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'those left live, as the file is of drafts and from a release that did not say what was live',
+      },
       { name: 'filesRemoved', type: 'array', items: { type: 'string' } },
       { name: 'runId', type: 'string', nullable: true },
       { name: 'backup', type: 'string', nullable: true },
@@ -174,6 +190,7 @@ export default class SiteImport extends BaseCommand {
     const restoring = summary.restoring ?? {}
     if (Object.keys(restoring).length > 0)
       this.say(`  restores ${counted(restoring)} from the recycle bin`)
+    sayTakesDown(this, summary)
     const schema = summary.schema
     if (schema?.refused) this.say(`  schema   not applied: ${schema.refused}`)
     else if (schema && (schema.from !== schema.to || schema.retiredTypes.length > 0))
@@ -197,6 +214,8 @@ export default class SiteImport extends BaseCommand {
       brings: c,
       leaving: summary.leaving,
       restoring,
+      takesDown: summary.takesDown,
+      staysLive: summary.staysLive ?? [],
       filesRemoved: summary.filesRemoved.map(here),
       runId: null as string | null,
       backup: null as string | null,
@@ -317,6 +336,8 @@ export default class SiteImport extends BaseCommand {
       brings,
       leaving: {},
       restoring: {},
+      takesDown: [] as TakenDown[],
+      staysLive: [] as TakenDown[],
       filesRemoved: [] as string[],
       runId: null as string | null,
       backup: null as string | null,

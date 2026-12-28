@@ -560,7 +560,7 @@ export async function transferOptions(
       allowMissingBlobs: input.allowMissingBlobs ?? pending?.allowMissingBlobs ?? false,
       hasBlob: async (key: string) => Boolean(await store.get(key)),
       backOfficePath: config.backOfficePath,
-      ...(input.replace ? { replace: true } : {}),
+      ...(input.replace ? { replace: true, takeDown: input.publish ?? true } : {}),
       ...typesAfter(config, bundle.carried, input),
       ...(await memberGroupsElsewhere(config)),
     },

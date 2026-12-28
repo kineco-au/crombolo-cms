@@ -48,6 +48,7 @@ import {
   InvalidParentError,
   inChunks,
   isDatabaseFile,
+  isOrdered,
   isWorkspaceMember,
   LANGUAGE_ADDED_PREFIX,
   LEFT_OUT_PREFIX,
@@ -62,6 +63,8 @@ import {
   nameIn,
   nameTakenWords,
   ORDER_PREFIX,
+  orderedUnder,
+  orderPlace,
   type PageAccess,
   type PageBelow,
   type PagePlace,
@@ -528,6 +531,12 @@ export function placedIn(
 
 /** Story 458: the kind of a change bundle sent back to where a staged change was made. */
 export const SENT_BACK = 'send-back'
+
+const TOP_LEVEL = {
+  document: 'The top level',
+  media: 'The top level of Media',
+  element: 'The top level of the Library',
+} as const
 
 /** Media and blueprints are neither live nor down. */
 const isPublished = (kind: PageKind): boolean => kind === 'document' || kind === 'element'
@@ -1421,8 +1430,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         page.publishes = publishes
         if (page.before) servedBefore(page.before, row)
       }
-      if (page.kind === 'document' && (action === 'create' || page.beforeParentKey !== undefined)) {
-        const among = siblings.get(page.parentKey ? normaliseUuid(page.parentKey) : 'root')
+      if (isOrdered(page.kind) && (action === 'create' || page.beforeParentKey !== undefined)) {
+        const among = siblings.get(orderedUnder(page.kind, page.parentKey) ?? 'root')
         if (among) page.siblings = among
       }
       pages.push(page)
@@ -2507,7 +2516,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       change.pages.flatMap((p) => (p.action === 'delete' ? [] : (p.after?.name ?? []))),
     )
     const orders = new Map<string, string[]>()
-    const slot = (parentKey: string | null) => (parentKey ? normaliseUuid(parentKey) : '')
+    const slot = (page: Pick<ChangeBundlePage, 'kind' | 'parentKey'>) =>
+      orderedUnder(page.kind, page.parentKey) ?? ''
     /** The pages it made whose children it has all placed, so none needs reading. */
     const childless = new Set<string>()
     /** Whether the workspace waits to bin a page, or Main has. */
@@ -2595,8 +2605,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       async staged(page: ChangeBundlePage, failed: boolean) {
         // Made and not placed, or not placed at all: its parent's order is read again.
         if (failed || !page.siblings) {
-          orders.delete(slot(page.parentKey))
-          childless.delete(slot(page.parentKey))
+          orders.delete(slot(page))
+          childless.delete(slot(page))
         }
         const places =
           page.action === 'delete' || page.restored || page.beforeParentKey !== undefined
@@ -2621,8 +2631,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       },
       /** A parent's children in order, with the page just made beneath it. */
       async among(here: DocumentRepository, page: ChangeBundlePage): Promise<string[]> {
-        if (childless.delete(slot(page.parentKey))) orders.set(slot(page.parentKey), [])
-        const held = orders.get(slot(page.parentKey))
+        if (childless.delete(slot(page))) orders.set(slot(page), [])
+        const held = orders.get(slot(page))
         if (held && !page.restored && page.beforeParentKey === undefined) {
           const key = normaliseUuid(page.key)
           if (!held.includes(key)) held.push(key)
@@ -2631,10 +2641,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const found = (await here.children(page.parentKey, 0, 10_000)).items.map((n) =>
           normaliseUuid(n.key),
         )
-        orders.set(slot(page.parentKey), found)
+        orders.set(slot(page), found)
         return found
       },
-      sorted: (parentKey: string | null, order: string[]) => orders.set(slot(parentKey), order),
+      sorted: (page: ChangeBundlePage, order: string[]) => orders.set(slot(page), order),
       /** Whether a page waits for the recycle bin in the workspace. */
       async waitsForBin(nodeId: number): Promise<boolean> {
         binned ??= new WorkspaceRepository(db)
@@ -3055,7 +3065,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     /** Where the order is kept, to be set once for them all. */
     sorted?: Map<string | null, string[]>,
   ) {
-    if (!page.siblings || page.kind !== 'document') return
+    if (!page.siblings || !isOrdered(page.kind)) return
     const key = normaliseUuid(page.key)
     const now = await job.among(here, page)
     const wanted = page.siblings.map(normaliseUuid)
@@ -3069,7 +3079,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         page.parentKey,
         next.map((k, sortOrder) => ({ key: k, sortOrder })),
       )
-    job.sorted(page.parentKey, next)
+    job.sorted(page, next)
   }
 
   /**
@@ -3083,22 +3093,27 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     order: ChangeOrder,
     conflict: (item: string, says: string) => void,
   ) {
-    const here = repo('document', workspace.id)
-    if (order.parentKey && !(await here.byKey(order.parentKey))) return
-    const now = (await here.children(order.parentKey, 0, 10_000)).items.map((n) =>
-      normaliseUuid(n.key),
-    )
+    const place = await orderPlace(db, order.parentKey)
+    if (!place) return
+    const { kind, parentKey } = place
+    const here = repo(kind, workspace.id)
+    const parent = parentKey ? await here.nodes.byKey(parentKey) : undefined
+    if (parent?.workspaceId && parent.workspaceId !== workspace.id) return
+    const now = (await here.children(parentKey, 0, 10_000)).items.map((n) => normaliseUuid(n.key))
     const wanted = order.keys.map(normaliseUuid)
     const found = new Set(order.before.map(normaliseUuid))
     const both = new Set(now.filter((k) => found.has(k)))
     const seq = (keys: readonly string[]) => keys.filter((k) => both.has(k)).join()
     if (seq(now) === seq(wanted)) return
     if (!options.locked?.() && seq(now) !== seq(order.before.map(normaliseUuid))) {
-      const parent = order.parentKey ? await here.byKey(order.parentKey) : undefined
-      const named = parent
-        ? `"${(parent.variants.find((v) => v.culture === null) ?? parent.variants[0])?.name ?? order.parentKey}"`
-        : 'The top level'
-      conflict(named, `${named}'s pages were put in another order here since.`)
+      const above = kind === 'document' && parentKey ? await here.byKey(parentKey) : undefined
+      const name =
+        (above?.variants.find((v) => v.culture === null) ?? above?.variants[0])?.name ??
+        parent?.text ??
+        parentKey
+      const named = parentKey ? `"${name}"` : TOP_LEVEL[kind]
+      const what = kind === 'document' ? 'pages' : 'items'
+      conflict(named, `${named}'s ${what} were put in another order here since.`)
       return
     }
     const present = new Set(now)
@@ -3107,7 +3122,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...now.filter((k) => !wanted.includes(k)),
     ]
     await here.sort(
-      order.parentKey,
+      parentKey,
       next.map((key, sortOrder) => ({ key, sortOrder })),
     )
   }
@@ -3669,16 +3684,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           parentKey: doc.parentKey,
           contentTypeKey: doc.contentTypeKey,
           contentTypeAlias: doc.contentTypeAlias,
-          state: kind === 'document' ? await withRules(doc) : stateOf(doc),
+          state: isPublished(kind) ? await withRules(doc, kind) : stateOf(doc),
         }
     }
     return null
   }
 
   /** Story 604: a page's state in Shared with who may see it and when it goes live or down. */
-  async function withRules(doc: DocumentAggregate): Promise<ChangePageState> {
-    const access = await new PublicAccessRepository(db).ruleOf(doc.key)
-    const schedule = await repo('document').scheduleEntries(doc.key)
+  async function withRules(doc: DocumentAggregate, kind: PageKind): Promise<ChangePageState> {
+    const access =
+      kind === 'document' ? await new PublicAccessRepository(db).ruleOf(doc.key) : undefined
+    const schedule = await repo(kind).scheduleEntries(doc.key)
     return {
       ...stateOf(doc),
       ...(access ? { access } : {}),
@@ -3938,10 +3954,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         !node.parent && node.kind === 'document' && input.asImport?.under
           ? normaliseUuid(input.asImport.under)
           : null
-      if (node.kind === 'document')
+      if (isOrdered(node.kind))
         placing.push({
           key: normaliseUuid(node.key),
-          parent: node.parent ? normaliseUuid(node.parent) : (under ?? 'root'),
+          parent: orderedUnder(node.kind, node.parent ?? under) ?? 'root',
           sortOrder: node.sortOrder,
         })
       after.pages[normaliseUuid(node.key)] = {
@@ -4126,6 +4142,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       for (const key of new Set([...Object.keys(after.pages), ...Object.keys(base.pages)])) {
         let before = base.pages[key] ?? null
         let now = after.pages[key] ?? null
+        // Story 836: a file from before 0.117.0 doesn't say when its Library items go live or down.
+        if (before?.kind === 'element' && now && !set.manifest.saysLibraryTimes) {
+          const { schedule: _, ...state } = before.state
+          before = { ...before, state }
+        }
         // Story 604: a rule or a schedule one side has and the other lacks is said on both.
         if (before && now) {
           if (before.state.access || now.state.access)
@@ -4178,10 +4199,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       siblings.set(parent, [...(siblings.get(parent) ?? []), key])
     for (const page of pages)
       if (
-        page.kind === 'document' &&
+        isOrdered(page.kind) &&
         (page.action === 'create' || page.beforeParentKey !== undefined)
       ) {
-        const among = siblings.get(page.parentKey ?? 'root')
+        const among = siblings.get(orderedUnder(page.kind, page.parentKey) ?? 'root')
         if (among) page.siblings = among
       }
     // Story 616: the folders above what it brings. One nothing brought is in stays behind.
