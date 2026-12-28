@@ -172,8 +172,9 @@ requests, only server-side and build-time front ends can call it.
 | `991` | Going back to a version keeps to the fields a person may change (0.117.0) | should | S | ready | — |
 | `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | ready | 991 |
 | `993` | Publish alone and writing a page (0.117.0) | should | S | ready | — |
-| `994` | What the search indexes screen shows (0.117.0) | should | S | ready | — |
+| `994` | What Settings lets somebody read (0.117.0) | should | S | ready | — |
 | `995` | A search total counts only what the caller may open (0.117.0) | could | S | ready | — |
+| `1003` | A draft or its preview asks for the Pages area (0.117.0) | must | S | ready | 989 |
 
 ### Epic J — Forms
 
