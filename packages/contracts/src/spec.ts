@@ -27,6 +27,16 @@ export interface OperationInfo {
    * empty requirement. Exactly 10 operations do this in Umbraco 18.
    */
   anonymous: boolean
+  /** Where a request to it holds ids. */
+  ids?: OperationIds
+}
+
+/** The places of an operation's ids, by the contract's `format: uuid`. */
+export interface OperationIds {
+  path: readonly string[]
+  query: readonly string[]
+  /** Paths into a JSON body; `*` is each item of a list. */
+  body: ReadonlyArray<readonly string[]>
 }
 
 export interface OpenApiSpec {
@@ -110,6 +120,59 @@ export function parsePath(path: string): { version?: string; area?: string } {
   return { version, area }
 }
 
+interface Schema {
+  $ref?: string
+  format?: string
+  items?: Schema
+  properties?: Record<string, Schema>
+  oneOf?: Schema[]
+  anyOf?: Schema[]
+  allOf?: Schema[]
+}
+
+interface OperationSchema {
+  parameters?: Array<{ name: string; in: string; schema?: Schema }>
+  requestBody?: { content?: Record<string, { schema?: Schema }> }
+}
+
+function idsInSchema(
+  spec: OpenApiSpec,
+  schema: Schema | undefined,
+  within: readonly string[] = [],
+): string[][] {
+  if (!schema) return []
+  if (schema.$ref) {
+    const name = schema.$ref.split('/').at(-1) as string
+    if (within.includes(name)) return []
+    return idsInSchema(spec, spec.components.schemas[name] as Schema, [...within, name])
+  }
+  if (schema.format === 'uuid') return [[]]
+  return [
+    ...[...(schema.oneOf ?? []), ...(schema.anyOf ?? []), ...(schema.allOf ?? [])].flatMap((one) =>
+      idsInSchema(spec, one, within),
+    ),
+    ...idsInSchema(spec, schema.items, within).map((path) => ['*', ...path]),
+    ...Object.entries(schema.properties ?? {}).flatMap(([name, one]) =>
+      idsInSchema(spec, one, within).map((path) => [name, ...path]),
+    ),
+  ]
+}
+
+function operationIds(spec: OpenApiSpec, operation: OperationSchema): OperationIds {
+  const named = (where: string) =>
+    (operation.parameters ?? [])
+      .filter((p) => p.in === where && idsInSchema(spec, p.schema).length > 0)
+      .map((p) => p.name)
+  const body = Object.entries(operation.requestBody?.content ?? {}).flatMap(([type, content]) =>
+    type.includes('json') ? idsInSchema(spec, content.schema) : [],
+  )
+  return {
+    path: named('path'),
+    query: named('query'),
+    body: [...new Map(body.map((path) => [path.join('.'), path])).values()],
+  }
+}
+
 export function listOperations(spec: OpenApiSpec): OperationInfo[] {
   const out: OperationInfo[] = []
   for (const [path, item] of Object.entries(spec.paths)) {
@@ -125,6 +188,7 @@ export function listOperations(spec: OpenApiSpec): OperationInfo[] {
         tag: op.tags?.[0],
         area,
         anonymous: Array.isArray(op.security) && op.security.length === 0,
+        ids: operationIds(spec, op as OperationSchema),
       })
     }
   }

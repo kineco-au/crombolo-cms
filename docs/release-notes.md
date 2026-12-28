@@ -24,6 +24,16 @@ point at `docs/stories/`.
 
   *Upgrading:* the next replace of a site puts its media, Library items and pages in the file's order, also where they were sorted on that site alone.
 
+### Security
+
+- **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
+  permissions of single pages, could get past the limit through the Management API. They could read what is outside it: drafts and published pages, their history,
+  notifications and public access, media, Library items and blueprints. They could also delete blueprints and their folders. Other changes, and publishing,
+  were refused. **Affected:** sites on PostgreSQL that limit people this way. Sites on SQLite are not, and nor was anybody who isn't signed in. An id is now
+  read in one form before anybody's rights are asked. No migration. `docs/permissions.md`, "How an id is read".
+
+  *Upgrading:* nothing to do. A script signed in as someone with only part of a tree, or with permissions set on single pages, now gets a 403 for an id that doesn't exist, where it got a 404.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

@@ -255,9 +255,13 @@ describe(`from outside a workspace (${dialectUnderTest})`, () => {
     ]
     for (const [method, path, body] of tried)
       expect([path, await s.status(stranger, method, `${V1}/${path}`, body)]).toEqual([path, 404])
-    for (const who of [stranger, limited])
+    // Someone kept to a folder is refused what has no place in it, whether or not it exists (988).
+    for (const [who, answer] of [
+      [stranger, 404],
+      [limited, 403],
+    ] as const)
       for (const key of [promo, crypto.randomUUID()])
-        expect(await s.status(who, 'GET', `${V1}/element/${key}`, undefined, sale)).toBe(404)
+        expect(await s.status(who, 'GET', `${V1}/element/${key}`, undefined, sale)).toBe(answer)
     expect(await s.nameOf('element', promo, sale)).toBe('Promo')
   }, 60_000)
 

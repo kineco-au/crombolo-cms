@@ -37,6 +37,7 @@ import {
   type RaisedContentChange,
 } from './notification-events.ts'
 import { type ServerEvent, serverEventFor } from './server-events.ts'
+import { withStoredIds } from './stored-ids.ts'
 
 /**
  * Resolved back-office identity, assembled from a reference token plus the
@@ -175,6 +176,8 @@ export interface RouterOptions {
   audit?: AuditSink
   /** Where a request came from, for its audit entry. */
   clientAddress?: (request: Request) => ClientAddress
+  /** Told of the request that stands in for one whose ids were written another way (story 988). */
+  onRewritten?: (from: Request, to: Request) => void
   /** Answers an error a handler threw; undefined lets it propagate. */
   onError?: (error: unknown) => Response | undefined
   /** Whether a data type's picker ignores the user's start nodes. */
@@ -219,6 +222,7 @@ export class ManagementApiRouter {
   readonly #onError: RouterOptions['onError']
   readonly #onContentChange: RouterOptions['onContentChange']
   readonly #scope: RouterOptions['scope']
+  readonly #onRewritten: RouterOptions['onRewritten']
 
   constructor(options: RouterOptions = {}) {
     const operations = options.operations ?? listOperations(loadSpec())
@@ -234,6 +238,7 @@ export class ManagementApiRouter {
     this.#ignoresStartNodes = options.ignoresStartNodes
     this.#onContentChange = options.onContentChange
     this.#scope = options.scope
+    this.#onRewritten = options.onRewritten
     for (const operation of operations) {
       const segments = operation.path.split('/').filter((s) => s.length > 0)
       const paramNames = segments.map((s) =>
@@ -325,29 +330,33 @@ export class ManagementApiRouter {
     }
   }
 
-  async dispatch(request: Request): Promise<Response> {
-    const url = new URL(request.url)
-    const matched = this.match(request.method, url.pathname)
+  async dispatch(incoming: Request): Promise<Response> {
+    const { pathname } = new URL(incoming.url)
+    const matched = this.match(incoming.method, pathname)
     if (!matched) {
       return problemResponse(
         notFound(
           'Not Found',
-          `No operation in the contract matches ${request.method} ${url.pathname}`,
+          `No operation in the contract matches ${incoming.method} ${pathname}`,
         ),
       )
     }
-    const { operation, params } = matched
+    const { operation } = matched
     const notifications: EventMessage[] = []
 
     // Authorisation is driven by the contract: the document requires a
     // back-office user globally, and 10 operations opt out with `security: []`.
-    const principal = await this.#forPicker(operation, url, await this.#authenticate?.(request))
+    const caller = await this.#authenticate?.(incoming)
     const anonymous =
       operation.anonymous ||
       (this.#allowLocalLogin && LOCAL_LOGIN_OPERATIONS.has(operation.operationId))
-    if (!anonymous && !principal) {
+    if (!anonymous && !caller) {
       return problemResponse(unauthorized())
     }
+    const { params, request } = await withStoredIds(operation, matched.params, incoming)
+    if (request !== incoming) this.#onRewritten?.(incoming, request)
+    const url = new URL(request.url)
+    const principal = await this.#forPicker(operation, url, caller)
     // Umbraco answers a failed authorization policy with a bare 403.
     if (principal && !(await authorize(operation, params, request, principal, this.#nodes)))
       return new Response(null, { status: 403, headers: { 'cache-control': 'no-store' } })

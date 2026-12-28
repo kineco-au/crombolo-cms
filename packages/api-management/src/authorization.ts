@@ -527,6 +527,18 @@ const fixedPlaceAllows = (start: StartNodes, principal: Principal, verbs: readon
   return verbs.every((v) => granted.has(v))
 }
 
+/**
+ * Whether someone is given the whole of a tree, so that an item whose place can't be found is the
+ * handler's to answer; to anyone else it is refused (story 988). For pages, by a group that holds
+ * the verbs and sets none on a page of its own.
+ */
+const givenWhole = (start: StartNodes, principal: Principal, verbs?: readonly string[]): boolean =>
+  start.root &&
+  (verbs === undefined ||
+    verbs.every((verb) =>
+      principal.groups.some((g) => g.granular.size === 0 && g.defaults.includes(verb)),
+    ))
+
 async function resolveKeys(
   ref: NodeRef,
   params: Readonly<Record<string, string>>,
@@ -545,10 +557,9 @@ async function resolveKeys(
   }
   if ('queries' in ref) return url.searchParams.getAll(ref.queries)
   if ('version' in ref) {
-    const document = params[ref.version]
-      ? await nodes.versionDocument(params[ref.version] as string)
-      : undefined
-    return document ? [document] : []
+    const version = params[ref.version]
+    // One that is nowhere stands for itself, and has no place.
+    return version ? [(await nodes.versionDocument(version)) ?? version] : []
   }
   return pick(await body(), ref.body).map((key) => key ?? 'root')
 }
@@ -774,8 +785,10 @@ export async function authorize(
         continue
       }
       const places = at(key)
-      // A missing node is not denied: the handler answers 404
-      if (places.length === 0) continue
+      if (places.length === 0) {
+        if (!givenWhole(start, principal, rule.verbs)) return false
+        continue
+      }
       for (const target of rule.branch ? [...places, ...(await branchOf(key))] : places) {
         if (!hasPathAccess(start, target.chain, target.trashed)) return false
         const granted = grantedOn(principal, 'document', target.chain)
@@ -803,7 +816,11 @@ export async function authorize(
           if (!start.root) return false
           continue
         }
-        if (!at(key).every((node) => hasPathAccess(start, node.chain, node.trashed))) return false
+        const places = at(key)
+        // Of a list, the handler leaves out those with no place.
+        const listed = typeof ref === 'object' && 'queries' in ref
+        if (places.length === 0 && !listed && !givenWhole(start, principal)) return false
+        if (!places.every((node) => hasPathAccess(start, node.chain, node.trashed))) return false
       }
     }
     return true
@@ -819,13 +836,15 @@ export async function authorize(
     const start = startOf(principal, 'blueprint')
     const keys = await resolveKeys(ref, params, url, body, held ?? nodes)
     const at = await placesOf('blueprints', keys)
-    for (const key of keys)
-      if (
-        key === 'root'
-          ? !start.root
-          : !at(key).every((node) => hasPathAccess(start, node.chain, false))
-      )
-        return false
+    for (const key of keys) {
+      if (key === 'root') {
+        if (!start.root) return false
+        continue
+      }
+      const places = at(key)
+      if (places.length === 0 && !givenWhole(start, principal)) return false
+      if (!places.every((node) => hasPathAccess(start, node.chain, false))) return false
+    }
   }
 
   const media = MEDIA_RULES[operation.operationId]

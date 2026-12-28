@@ -256,6 +256,11 @@ describe(`an id, however it is written (${dialectUnderTest})`, () => {
 
   test('every route of the Management API answers someone kept out as it does for the plain id', async () => {
     const wrong = new Set<string>()
+    /** What was said, by the plain id, without the new one a scaffold is given each time. */
+    const plainly = (operationId: string, said: string, key: string, id: string) =>
+      operationId === 'GetDocumentBlueprintByIdScaffold'
+        ? said.replace(/"id":"[0-9a-f-]{36}"/g, '')
+        : said.replaceAll(key, id)
     const refused = new Set<string>()
     const reads = taking.filter((t) => t.method === 'GET')
     const writes = taking.filter((t) => t.method !== 'GET')
@@ -292,7 +297,9 @@ describe(`an id, however it is written (${dialectUnderTest})`, () => {
             const answer = await ask(who, method, ...place.with(key))
             const same =
               answer.status === plain.status &&
-              (method !== 'GET' || answer.said.replaceAll(key, theirs[kind]) === plain.said)
+              (method !== 'GET' ||
+                plainly(operationId, answer.said, key, theirs[kind]) ===
+                  plainly(operationId, plain.said, key, theirs[kind]))
             if (!same)
               wrong.add(`${operationId} ${place.at}: ${answer.status}, not ${plain.status}`)
           }

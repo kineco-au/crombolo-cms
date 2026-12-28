@@ -389,6 +389,17 @@ story 890). For a request in a workspace:
 `authorize` asks it of every operation on pages, media, Library items and blueprints (`NodeLookup.inWorkspace`). The operations
 that write ask it again, which is what holds the command line and MCP.
 
+### How an id is read
+
+Story 988. PostgreSQL reads an id in upper case, in braces, or with its dashes left out, as the same id.
+
+- **Read once.** Every id the contract places in an address, a query or a body is put in the one form it is stored in before
+  anybody's rights are asked (`withStoredIds`, `packages/api-management/src/stored-ids.ts`), so what is asked about is what is read.
+  What is not an id is passed on as it came.
+- **Without a place, refused.** An item that can't be found is *forbidden* (403) to someone with only part of that tree, or with
+  permissions set on single pages, whether or not it exists. Someone given the whole tree is told it is *not found* (404).
+- **In a list of ids,** one that can't be found is left out and the rest are answered.
+
 ### What a workspace holds, and who is shown it
 
 Story 893:

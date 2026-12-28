@@ -297,7 +297,17 @@ export function registerElementHandlers(
 
   handle('GetElementBatch', async (ctx) => {
     const items = []
-    for (const id of new Set(ctx.url.searchParams.getAll('id'))) {
+    const ids = new Set(ctx.url.searchParams.getAll('id'))
+    const { principal, nodes } = ctx
+    // Story 988: one with no place was not refused with the rest, so only who has it all is told.
+    const placed =
+      principal && nodes && !principal.startNodes.element.root
+        ? await (
+            (await nodes.inWorkspace?.(ctx.request, principal, ctx.operation)) ?? nodes
+          ).elements([...ids])
+        : undefined
+    for (const id of ids) {
+      if (placed && !placed.has(id.toLowerCase())) continue
       const element = await port.byKey(id)
       if (element) items.push(toElementResponse((await port.forEditor?.(element)) ?? element))
     }

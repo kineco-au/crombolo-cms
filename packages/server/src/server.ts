@@ -3152,6 +3152,10 @@ export async function createServer(
     allowLocalLogin: config.allowLocalLogin,
     audit: createAuditSink(db),
     clientAddress,
+    onRewritten: (from, to) => {
+      const peer = peers.get(from)
+      if (peer) peers.set(to, peer)
+    },
     onError: (error) => {
       const answered = busyResponse(error)
       if (answered) apiLog.warn('A write gave up waiting for another: {error}', { error })
