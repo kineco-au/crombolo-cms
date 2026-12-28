@@ -10,7 +10,12 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { contentChangeFor } from '@crombolo/api-management'
 import { typeTemplateKey } from '@crombolo/core'
-import { ContentNotificationRepository, ContentTypeRepository, DbDate } from '@crombolo/data'
+import {
+  ContentNotificationRepository,
+  ContentTypeRepository,
+  DbDate,
+  UserGroupRepository,
+} from '@crombolo/data'
 import {
   createContentNotificationRunner,
   type EmailMessage,
@@ -345,6 +350,28 @@ describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
     expect(email.sent).toHaveLength(0)
     const [after] = await outbox.forRecipient(row?.recipientUserKey as string)
     expect(after).toMatchObject({ state: 'skipped', lastError: 'The user is disabled.' })
+  })
+
+  test('one whose groups no longer open pages is skipped (story 1003)', async () => {
+    const { h, create, subscribe, rows, email } = await site()
+    const home = await create('Home')
+    const editor = await signInAsGroup(h, 'editor', 'ed@example.test')
+    open.push(editor)
+    await subscribe(editor, home, ['Umb.Document.Update'])
+    await h.put(`${V1}/document/${home}`, {
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Changed' }],
+      variants: [{ culture: null, segment: null, name: 'Home' }],
+    })
+    await rows(1)
+    const groups = new UserGroupRepository(h.server.db)
+    const group = await groups.byAlias('editor')
+    if (!group) throw new Error('no editors')
+    await groups.save({
+      ...group,
+      sections: group.sections.filter((s) => s !== 'Crombolo.Section.Pages'),
+    })
+    expect((await h.server.jobs.runContentNotifications(later())).skipped).toBe(1)
+    expect(email.sent).toHaveLength(0)
   })
 
   test('only one of two nodes polling sends a person their e-mail', async () => {
