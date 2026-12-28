@@ -859,6 +859,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1005` | A type that is refused is not left half made (0.117.0) | should | S | done | — |
 | `1004` | A folder of types may have any name (0.117.0) | must | M | done | — |
 | `1007` | Smaller faults found beside folders’ names and ids (0.117.0) | could | S | done | 1004 |
+| `972` | A type others are built from can’t be deleted from under them (0.117.0) | must | S | done | — |
+| `973` | Blocks inside areas survive a sync (0.117.0) | must | M | done | — |
+| `974` | Purging types leaves what a workspace still uses (0.117.0) | must | S | done | — |
 
 
 ### Epic U — The Components tab

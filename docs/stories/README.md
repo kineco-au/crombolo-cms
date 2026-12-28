@@ -189,10 +189,10 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
-| `978` | A staged import changes only what its file holds (0.117.0) | must | M | ready | — |
+| `978` | A staged import changes only what its file holds (0.117.0) | must | M | in progress | — |
 | `979` | An answer given to an import is kept (0.117.0) | must | M | ready | — |
 | `980` | A staged import keeps people’s edits, as the check says (0.117.0) | must | M | ready | 979 |
-| `981` | An import never publishes an unfinished draft (0.117.0) | must | S | ready | — |
+| `981` | An import never publishes an unfinished draft (0.117.0) | must | S | in progress | — |
 | `982` | Values for each environment survive export and import (0.117.0) | must | S | ready | — |
 | `983` | Content files hold all of a block and of a media folder (0.117.0) | must | M | ready | — |
 | `984` | What is imported lands where the file has it (0.117.0) | must | M | ready | 947 |
@@ -405,16 +405,13 @@ locked where the code is locked. The stories record decisions to settle before e
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `932` | A type file is imported from the back office | should | M | ready | 923 |
-| `972` | A type others are built from can’t be deleted from under them (0.117.0) | must | S | in progress | — |
-| `973` | Blocks inside areas survive a sync (0.117.0) | must | M | in progress | — |
-| `974` | Purging types leaves what a workspace still uses (0.117.0) | must | S | in progress | — |
 | `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | ready | — |
 | `976` | A required field can be renamed and released (0.117.0) | must | S | ready | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
 | `998` | A type’s new layout is published (0.117.0) | must | M | ready | — |
 | `1008` | A type deleted or moved goes whole (0.117.0) | should | S | ready | 1005 |
-| `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | backlog | 972 |
+| `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | ready | 972 |
 
 ### Epic U — The Components tab
 
