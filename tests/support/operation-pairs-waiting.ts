@@ -4,8 +4,7 @@
  */
 
 export interface Waits {
-  /** Its number, or what is wrong where it has no story yet. */
-  story: number | string
+  story: number
   fault: RegExp
   pairs: readonly string[]
 }
@@ -21,12 +20,12 @@ export const EXCEPTED: readonly Excepted[] = []
 
 export const WAITING: readonly Waits[] = [
   {
-    story: 'Library folder binned again',
+    story: 1017,
     fault: /^undone: .* is in the top, not /,
     pairs: ['library in Main: undo, then undo'],
   },
   {
-    story: 'Library import undone',
+    story: 1017,
     fault: /^(undone: Imported)/,
     pairs: [
       'library in Main: import, then undo',
@@ -34,7 +33,7 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 'Library item changed in the bin',
+    story: 1017,
     fault: /^undone: Deep has /,
     pairs: [
       'library in Main: leaf: change, then undo what it is in',
@@ -42,12 +41,12 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 'copied page undone',
+    story: 1015,
     fault: /^undone: no change was recorded/,
     pairs: ['pages in Main: copy, then undo'],
   },
   {
-    story: 'page copied from the bin',
+    story: 1017,
     fault: /^meant: a copy of .* is gone/,
     pairs: [
       'pages in Main: bin, then copy',
@@ -57,12 +56,12 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 'binned page undone goes last',
+    story: 1015,
     fault: /^undone: in Above the order is /,
     pairs: ['pages in Main: bin, then undo', 'sequence 934'],
   },
   {
-    story: 'media import in a workspace',
+    story: 984,
     fault: /^(meant|published): Imported(: parent)? is (in the top|null)/,
     pairs: [
       'library in a workspace: import, then make what it is in',
@@ -97,7 +96,7 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 'Library item brought back',
+    story: 1014,
     fault: /^refused: publish was refused: An ancestor is not published/,
     pairs: [
       'library in a workspace: leaf: change, then publish',
@@ -128,7 +127,7 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 'undo of a publish puts back less',
+    story: 1011,
     fault: /^undone: /,
     pairs: [
       'library in a workspace: leaf: change, then delete',
@@ -155,7 +154,7 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 'undo of a publish refused',
+    story: 1011,
     fault:
       /^refused: undoing the publish was refused: Something it changed was changed again since/,
     pairs: [
@@ -176,7 +175,7 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 'deleted, then moved or binned',
+    story: 1011,
     fault: /^refused: publishing was refused: .*(is no longer in Main|recycle bin in Main)/,
     pairs: [
       'library in a workspace: leaf: delete, then move',
@@ -194,7 +193,7 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 'place of what a workspace makes',
+    story: 1012,
     fault: /^meant: in \S+ the order is /,
     pairs: [
       'pages in a workspace: make, then make',
@@ -271,7 +270,7 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 'members’ page copied',
+    story: 1010,
     fault: /^opened: .* serves members’ /,
     pairs: [
       'pages in a workspace: make, then copy what it is in',
@@ -431,7 +430,7 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 'import that waits in a workspace',
+    story: 1016,
     fault: /^(meant: Imported.* is gone|refused: import was refused: .* is already here)/,
     pairs: [
       'media in a workspace then in Main: import, then import',
@@ -439,12 +438,12 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 'type undone under its item',
+    story: 1013,
     fault: /^damage: +type-gone/,
     pairs: ['types in Main: unused: make again, then undo'],
   },
   {
-    story: 'type made again in a workspace',
+    story: 1013,
     fault: /^server error: /,
     pairs: ['types in a workspace: unused: delete, then make again'],
   },
