@@ -16,6 +16,7 @@ import {
 import { CliTokenPermissions, FormPermissions } from '@crombolo/core'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { after } from '@crombolo/render'
+import { expectServerError } from './support/answers.ts'
 import { commandBeside } from './support/command.ts'
 import {
   BACKOFFICE,
@@ -268,6 +269,7 @@ describe('a page in a preview', () => {
   })
 
   test('has Crombolo’s errors of it, though it could not be drawn', async () => {
+    expectServerError('No oven')
     const html = await draw(h, broken)
     const { logs } = await settled(() => reportIn(h, html))
     expect(logs?.lines).toContainEqual(

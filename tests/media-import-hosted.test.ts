@@ -10,6 +10,7 @@ import { rmSync, symlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileSystemMediaStore } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { expectServerError } from './support/answers.ts'
 import type { Ran } from './support/command.ts'
 import { DE, EN, FR, picture } from './support/media-languages.ts'
 import { hostedMedia } from './support/media-transfer.ts'
@@ -345,6 +346,7 @@ describe('media import on a hosted site', () => {
   test('a site that cannot write the file down says so, and it is not passed over', async () => {
     const h = await hostedMedia(cleanup)
     h.put('files/a.txt', 'a')
+    expectServerError('not-there')
     const real = process.env.TMPDIR
     let run: Ran
     try {

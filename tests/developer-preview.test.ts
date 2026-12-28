@@ -17,6 +17,7 @@ import {
   developerToolsValue,
   mayBeFramed,
 } from '../packages/server/src/developer-page.ts'
+import { expectServerError } from './support/answers.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -290,6 +291,7 @@ describe('a preview', () => {
   test('of a template that throws carries the script, and its report what threw', async () => {
     await enter(broken)
     await turn(true)
+    expectServerError('No price')
     const response = await framed(`/${broken}`)
     expect(response.status).toBe(500)
     const html = await response.text()

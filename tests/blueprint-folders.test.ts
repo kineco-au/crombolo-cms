@@ -22,6 +22,7 @@ import {
   revertRun,
   writeChangeBundle,
 } from '@crombolo/transfer'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -384,6 +385,7 @@ for (const kind of ['document-blueprint', 'element'] as const) {
       const move = spyOn(DocumentRepository.prototype, 'move').mockImplementation(async () => {
         throw new Error('stopped part-way')
       })
+      expectServerError('stopped part-way')
       try {
         await expect(here.merge(workspace)).rejects.toThrow('stopped part-way')
         expect(move).toHaveBeenCalled()

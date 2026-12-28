@@ -208,6 +208,9 @@ schema/user-groups/editors.ts                  a user group
 - **No type is called `page`, `element`, `media`, `folder`, `dictionary` or `html`,**
   the names of a content file's helpers, which a content file importing the type would
   clash with.
+- **An alias is a name TypeScript can export** (story 1005): letters, digits, `_` and `$`,
+  not starting with a digit. It isn't a word the language keeps, such as `class` or
+  `package`, nor the call that makes a definition of its kind, such as `pageType`.
 - **The components folder** is `components` beside `schema/`, or `CROMBOLO_COMPONENTS_DIR`.
 
 ### One tree, in the folders on disk (stories 500, 522)
@@ -1367,18 +1370,30 @@ developers review like any other change. A save, in order
    (`contentFilesLocked`), and to anyone without the Code permission; the Management API asks
    for Code beside Settings or Structure. A schema store carries `schema/` alone, so a type
    reaches a site with one only with a deploy.
-2. **Saved in a transaction, then checked** (story 344): the definitions are exported
+2. **Refused where the alias can't be a type's** (story 1005), before anything is saved, when a
+   type is made, copied, imported or renamed, in Main and in a workspace. The file's writer
+   asks the same rule (`definitionAliasProblem`). An alias a type has already is left alone
+   on a site that keeps no files.
+3. **Saved in a transaction, then checked** (story 344): the definitions are exported
    from the database as the transaction sees them and validated as a boot would
    validate the files. A save that adds a problem — a block list left offering a type
    that is no longer an element, say — is rolled back and refused with the problems,
    so the database and the files never part. Problems that were there before are not
    the save's own and do not stop it.
-3. **The version is raised** in `schema.ts` by what the change costs the content,
+4. **The version is raised** in `schema.ts` by what the change costs the content,
    classified while the database still held the old type.
-4. **The file is edited** in place to match the database ("What a save keeps",
+5. **The file is edited** in place to match the database ("What a save keeps",
    above); an alias change renames it.
-5. **The files' hash is recorded**, so the next sync finds nothing to do, and the
+6. **The files' hash is recorded**, so the next sync finds nothing to do, and the
    files are published to the schema store where there is one.
+
+Steps 3 to 6 are one transaction (`savedWhole`, story 1005). Where any of them fails, the row, its
+folder and the version are not kept, and the files are put back as they were, in the store too. A
+type that names one with no file is refused, naming it, as its own file couldn't import it.
+
+An earlier release could leave a type in the database with no file, under an alias no file can
+have. It can be deleted, or given another alias, which writes its file. Until then it is
+left out when every file is rewritten, and the log says so.
 
 A site with no `schema/` directory keeps its definitions in the database alone.
 
@@ -1387,10 +1402,11 @@ A site with no `schema/` directory keeps its definitions in the database alone.
   `CROMBOLO_SCHEMA_WRITABLE=true`.
 - A save validates the whole schema set before it is kept, so a change that would
   break another file is refused in the UI with the same messages boot would give
-  (step 2 above). Data types are checked the same way.
+  (step 3 above). Data types are checked the same way.
 - As built: content types, data types and languages are all written by
   their editors (story `021`). A data type saved in the backoffice gets an alias
-  derived from its name, once; a built-in gets a file only when it is changed
+  derived from its name, once, with `dataType` before a word it can't be, so *Class* is
+  `dataTypeClass`; a built-in gets a file only when it is changed
   from its shipped definition. A folder action or a move moves a page type's,
   block type's or composition's files, and edits a data, media or member type's
   `folder` (story 500).

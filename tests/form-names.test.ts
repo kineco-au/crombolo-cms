@@ -11,7 +11,6 @@ import { FormEntryRepository, WorkspaceFileRepository, WorkspaceRepository } fro
 import { loadSchemaDirectory, siteFormsIn, withFormKey } from '@crombolo/schema'
 import {
   buildBundleFromDirectory,
-  createServer,
   describeBootFailure,
   FormNamesError,
   pickOf,
@@ -19,7 +18,7 @@ import {
 import { type ChangeBundle, loadBundle } from '@crombolo/transfer'
 import { packChange, unpackChange } from '../packages/server/src/remote-changes.ts'
 import { createFormEntryRoutes } from '../packages/server/src/remote-form-entries.ts'
-import { ADMIN, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import { ADMIN, createServer, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import {
   cli,
   keepSignIn,

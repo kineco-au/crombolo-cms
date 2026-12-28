@@ -36,6 +36,7 @@ import { fileSystemMediaStore } from '../packages/server/src/media-store.ts'
 import { exportSite } from '../packages/server/src/site-file.ts'
 import { openStaged, stagedKeys } from '../packages/server/src/staged-media.ts'
 import { writeNpmTarball } from '../packages/server/src/tar.ts'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -1126,6 +1127,7 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
     const failing = spyOn(ChangeSourceRepository.prototype, 'staged').mockImplementation(() => {
       throw new Error('halfway')
     })
+    expectServerError('threw: Error: halfway')
     const answered = await s.again(next).catch(() => ({ status: 500 }))
     const calls = failing.mock.calls.length
     failing.mockRestore()

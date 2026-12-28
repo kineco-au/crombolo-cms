@@ -34,6 +34,7 @@ import {
   siteBackOfficeProblems,
 } from '../packages/server/src/site-backoffice.ts'
 import { createSiteBackOfficeBuild } from '../packages/server/src/site-backoffice-build.ts'
+import { expectServerError } from './support/answers.ts'
 import { fixtureDir, siteDeclaring } from './support/bundles.ts'
 import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -636,6 +637,7 @@ describe(`on a real server (${dialectUnderTest})`, () => {
     expect(await (await h.call('/who')).json()).toEqual({ user: null, groups: [], member: null })
 
     // A throw is a problem with a reference, logged under it.
+    expectServerError('/fails was answered 500')
     const failed = await staff.call(`${SECTION_API}/fails`)
     expect(failed.status).toBe(500)
     expect(((await failed.json()) as { reference?: string }).reference).toMatch(/^[0-9A-F]{10}$/)

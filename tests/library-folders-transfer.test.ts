@@ -345,8 +345,7 @@ describe('importing under a folder in the recycle bin (story 930)', () => {
     const row = async () => (await here.row(shelf)) as NodeRow
     const { runId } = await importBundle(here.db, set, { under: await row() })
     await revertRun(here.db, runId as string, {})
-    await here.h.del(`${V1}/element/${quote}`)
-    await here.h.del(`${V1}/recycle-bin/element/${quote}`)
+    expect((await here.h.del(`${V1}/element/${quote}`)).status).toBe(200)
     await here.h.put(`${V1}/element/folder/${shelf}/move-to-recycle-bin`, {})
 
     const refused = await importBundle(here.db, set, { under: await row() })

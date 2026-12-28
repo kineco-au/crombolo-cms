@@ -613,6 +613,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `812` | Actions, routes and middleware share one editor | should | M | done | 811 |
 | `813` | Trees, token lists and shop pickers share what they repeat | could | M | done | 811 |
 | `815` | An action can be saved again after a dropped connection | should | S | done | 812 |
+| `948` | Tests can’t pass by doing nothing (0.117.0) | must | M | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -853,6 +854,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `923` | Compositions offered are ones a save takes, and nothing is left out silently (0.116.0) | should | S | done | 904 |
 | `933` | A field made again under another key keeps its values in every workspace (0.116.0) | must | S | done | 903, 928 |
 | `936` | A site's definitions are written in the same order every time (0.116.0) | must | S | done | — |
+| `1005` | A type that is refused is not left half made (0.117.0) | should | S | done | — |
 
 
 ### Epic U — The Components tab

@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { RawHtml } from '@crombolo/render'
 import { type Child, element, Fragment, jsx, renderToString } from '@crombolo/render/jsx-runtime'
+import { expectServerError } from './support/answers.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -198,6 +199,7 @@ export default async function Home({ model }) {
 
   test('a page past the time limit fails as a template error naming it, and its signal aborts', async () => {
     const h = await site({ 'content-types/homePage.tsx': HANGS }, 100)
+    expectServerError('took longer than 100ms')
     const response = await h.server.fetch(new Request(`${ORIGIN}/`))
     expect(response.status).toBe(500)
     expect(await response.text()).toContain(
