@@ -983,6 +983,8 @@ export interface ContentImportResult {
    * staging it would change nothing. Absent when it was written, or refused.
    */
   staged?: StagedImport | null
+  /** Story 978: what is left as it is here, where staging it changed nothing. */
+  notes?: string[]
   /** Story 695: what a workflow covers in it, as the check names it. */
   covered?: CoveredPage[]
   /** Story 837: what became of the files it named to be deleted. */
@@ -1243,6 +1245,7 @@ async function installBundleContentAs(
       return {
         ...refuse([]),
         staged: staged?.workspace ? staged : null,
+        ...(staged && !staged.workspace && staged.notes ? { notes: staged.notes } : {}),
         ...(staged?.deletes ? { deletes: staged.deletes } : {}),
         ...(staged?.edits ? { edits: staged.edits } : {}),
         covered: coveredAll,

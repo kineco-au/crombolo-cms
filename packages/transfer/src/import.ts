@@ -33,7 +33,7 @@
  * taken, one only the site changed is kept, and a node's name, place and order
  * follow the bundle under the same rule.
  */
-import type { DocumentValue } from '@crombolo/core'
+import type { DocumentValue, MediaPolicy } from '@crombolo/core'
 import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
@@ -637,17 +637,21 @@ async function applyBundle(
           await keep(`${ACCESS_PREFIX}${normaliseUuid(node.key)}`, ruleBefore, rule)
       }
       // A media node's permissions as they were there; its creator is kept as a
-      // member key, and is that member wherever one has it.
+      // member key, and is that member wherever one has it. What it doesn't say stays,
+      // but for what opens it to everyone here (story 978).
       if (node.kind === 'media' && node.mediaAccess) {
         const carried = node.mediaAccess
         if (carried.rule) {
           if (await mediaAccess.save({ nodeKey: node.key, ...carried.rule })) rules.access += 1
-        } else await mediaAccess.remove(node.key)
+        } else if ((await mediaAccess.byNodeKey(node.key))?.publicRead)
+          await mediaAccess.remove(node.key)
+        const own = await mediaAccess.itemAccess(node.key)
+        const kept = (policy: MediaPolicy = 'inherit') => (policy === 'public' ? 'inherit' : policy)
         await mediaAccess.setItemAccess(node.key, {
-          readPolicy: carried.readPolicy ?? 'inherit',
-          writePolicy: carried.writePolicy ?? 'inherit',
+          readPolicy: carried.readPolicy ?? kept(own?.readPolicy),
+          writePolicy: carried.writePolicy ?? kept(own?.writePolicy),
         })
-        await mediaAccess.setCreator(node.key, carried.creator ?? null)
+        if (carried.creator) await mediaAccess.setCreator(node.key, carried.creator)
       }
       if (node.kind === 'document' || node.kind === 'element')
         rules.schedules += await takeTimes(node, node.kind)

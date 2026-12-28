@@ -112,6 +112,15 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A script signed in as someone with only part of a tree, or with permissions set on single pages, now gets a 403 for an id that doesn't exist, where it got a 404.
 
+- **An import into a workspace leaves what its file doesn't mention (978).** A site file or a folder of content files that said nothing of who may see a page took the limit off when it was
+  published from a workspace: a members-only page became public. It also emptied fields, cleared times to publish or unpublish, and emptied languages that the file lacks. With `crombolo site apply --to-main` nobody was asked.
+  Content files never say who may see a page. **Affected:** sites where an import goes into a workspace: where Main is changed only from one, where a workflow covers what is imported, or with
+  `--delete-file` or `--keep-edits`. An import straight to Main was right for pages, but could take the limit off a media item whose file names only the member who made it. All of it now stays as it is. A replace leaves who may see a page or a media item
+  too, staged or not, and names each: in the check before it, its answer, the workspace's notes, and as `rulesLeft` with `-o json`. No migration and no new command. `docs/content-transfer.md`, "Pages' rules".
+
+  *Upgrading:* on a site that imports into workspaces, look through the pages and media that should be for members only, and set again who may see any that has lost it. A script that emptied a field or opened a page by
+  leaving it out of the file no longer does: empty the field in the file, and open the page on the site.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

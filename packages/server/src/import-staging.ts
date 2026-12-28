@@ -331,7 +331,9 @@ export function createImportStaging(options: ImportStagingOptions) {
         }
       : {}
     const nothing =
-      staged.deletes || input.keepEdits ? { workspace: null, ...said, ...edits } : undefined
+      staged.deletes || input.keepEdits || said.notes
+        ? { workspace: null, ...said, ...edits }
+        : undefined
     if (staged.conflicts.length > 0 && !staged.workspace && (!input.check || staged.refused))
       throw new ImportStagingRefused(
         'It cannot be staged here.',

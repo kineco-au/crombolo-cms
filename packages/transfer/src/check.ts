@@ -54,6 +54,7 @@ import {
 } from './model.ts'
 import { asShown, inBundleOrder } from './order.ts'
 import { referenceCandidates } from './references.ts'
+import { type RuleLeft, ruleLeftWords, rulesLeftBy, saysNoRule } from './rules-left.ts'
 import { saidLive, saysWhatWasLive, type TakenDown, takenDownBy } from './take-down.ts'
 
 /** What a person can decide about a node the destination already has. */
@@ -377,6 +378,8 @@ export interface TransferCheck {
   counts: { create: number; update: number; unchanged: number; skip: number }
   /** Story 836: live here and left so, as the file doesn't say what was live. */
   staysLive?: TakenDown[]
+  /** Story 978: with `replace`, what stays for the people it is for here, as the file doesn't say. */
+  rulesLeft?: RuleLeft[]
 }
 
 const documentLink = (backOfficePath: string | undefined, key: string): string | null =>
@@ -1323,6 +1326,24 @@ export async function checkBundle(
       )
   }
 
+  let rulesLeft: RuleLeft[] = []
+  if (options.replace) {
+    const written = new Set(plan.flatMap((p) => (p.action === 'skip' ? [] : [p.key])))
+    rulesLeft = await rulesLeftBy(db, saysNoRule(set.nodes.filter((node) => written.has(node.key))))
+    for (const left of rulesLeft)
+      findings.push({
+        kind: 'auto',
+        code: 'rule-left',
+        subjectType: left.kind,
+        subjectKey: left.key,
+        subjectName: left.name,
+        propertyAlias: null,
+        culture: null,
+        message: ruleLeftWords(left),
+        link: left.kind === 'document' ? link(left.key) : null,
+      })
+  }
+
   const counts = { create: 0, update: 0, unchanged: 0, skip: 0 }
   for (const entry of plan) counts[entry.action] += 1
 
@@ -1400,5 +1421,6 @@ export async function checkBundle(
     plan,
     counts,
     ...(staysLive.length > 0 ? { staysLive } : {}),
+    ...(rulesLeft.length > 0 ? { rulesLeft } : {}),
   }
 }

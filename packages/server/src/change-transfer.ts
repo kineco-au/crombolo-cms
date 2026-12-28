@@ -112,6 +112,9 @@ import {
   type LoadedBundle,
   loadedAgain,
   type PageSchedule,
+  ruleLeftWords,
+  rulesLeftBy,
+  saysNoRule,
 } from '@crombolo/transfer'
 import { type ChangedActions, changedActions } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
@@ -496,6 +499,42 @@ const samePage = (a: SitePage, b: SitePage) =>
   [...liveIn(a.state)].sort().join() === [...liveIn(b.state)].sort().join() &&
   JSON.stringify([...fieldsOf(a.state)].sort()) === JSON.stringify([...fieldsOf(b.state)].sort()) &&
   JSON.stringify(timesOf(a.state)) === JSON.stringify(timesOf(b.state))
+
+/**
+ * Story 978: a page as Main has it and as an import's file does, with what the file doesn't mention
+ * left as it is here: who may see it, and but for a replace its times, fields and languages. Pure.
+ */
+function unsaidAsHere(before: SitePage, now: SitePage, replace: boolean): [SitePage, SitePage] {
+  const here = { ...before.state }
+  const said = { ...now.state }
+  if (!said.access) delete here.access
+  if (!replace) {
+    const carried = new Set(said.values.map(fieldOf))
+    said.values = [...said.values, ...here.values.filter((v) => !carried.has(fieldOf(v)))]
+    if (!said.schedule?.length) delete here.schedule
+    else {
+      const timed = new Set(said.schedule.map((s) => s.culture))
+      said.schedule = [
+        ...said.schedule,
+        ...(here.schedule ?? []).filter((s) => !timed.has(s.culture)),
+      ]
+    }
+    const missing = Object.keys(here.names ?? {}).filter((c) => said.names?.[c] === undefined)
+    if (missing.length > 0) {
+      const [up, there] = [liveIn(said), liveIn(here)]
+      said.names = { ...here.names, ...said.names }
+      said.name = Object.values(said.names)[0] ?? said.name
+      const languages = Object.keys(said.names)
+      const live = languages.filter((c) => (missing.includes(c) ? there : up).has(c.toLowerCase()))
+      delete said.live
+      if (said.published && live.length < languages.length) said.live = live
+    }
+  }
+  return [
+    { ...before, state: here },
+    { ...now, state: said },
+  ]
+}
 
 /** A page's times that are set, in order, so one schedule reads as another says it. */
 export const timesOf = (state: ChangePageState) =>
@@ -4147,6 +4186,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           const { schedule: _, ...state } = before.state
           before = { ...before, state }
         }
+        if (before && now && input.asImport)
+          [before, now] = unsaidAsHere(before, now, input.prune === true)
         // Story 604: a rule or a schedule one side has and the other lacks is said on both.
         if (before && now) {
           if (before.state.access || now.state.access)
@@ -4265,7 +4306,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ? { deletes: { deleted: weighed.deleted, kept: weighed.kept, gone: weighed.gone } }
         : {}),
     }
+    const rulesLeft =
+      input.asImport && input.prune
+        ? await rulesLeftBy(
+            db,
+            saysNoRule(set.nodes.filter((n) => !input.asImport?.leave?.has(normaliseUuid(n.key)))),
+          )
+        : []
     const leftAsHere: ChangeConflict[] = [
+      ...rulesLeft.map((left) => ({
+        change: change.key,
+        item: `"${left.name}"`,
+        says: ruleLeftWords(left),
+      })),
       ...(versionSays ? [{ change: change.key, item: SITE_SETTINGS_FILE, says: versionSays }] : []),
       ...(memberTypes.size > 0
         ? [

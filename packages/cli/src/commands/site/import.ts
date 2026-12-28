@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
 import { TransferRunRepository } from '@crombolo/data'
 import { bootstrapDatabase, type FilesDeleted, type FileToDelete } from '@crombolo/server'
-import type { TakenDown } from '@crombolo/transfer'
+import type { RuleLeft, TakenDown } from '@crombolo/transfer'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
@@ -16,6 +16,7 @@ import {
   here,
   printTransferFindings,
   sayHeldChanges,
+  sayRulesLeft,
   sayTakesDown,
 } from '../../support/describe.ts'
 import { backupTaken } from '../../support/flags.ts'
@@ -115,6 +116,13 @@ export default class SiteImport extends BaseCommand {
         description:
           'those left live, as the file is of drafts and from a release that did not say what was live',
       },
+      {
+        name: 'rulesLeft',
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          "the pages and media items that stay for the people they are for here, as the file doesn't say who may see them",
+      },
       { name: 'filesRemoved', type: 'array', items: { type: 'string' } },
       { name: 'runId', type: 'string', nullable: true },
       { name: 'backup', type: 'string', nullable: true },
@@ -191,6 +199,7 @@ export default class SiteImport extends BaseCommand {
     if (Object.keys(restoring).length > 0)
       this.say(`  restores ${counted(restoring)} from the recycle bin`)
     sayTakesDown(this, summary)
+    sayRulesLeft(this, summary)
     const schema = summary.schema
     if (schema?.refused) this.say(`  schema   not applied: ${schema.refused}`)
     else if (schema && (schema.from !== schema.to || schema.retiredTypes.length > 0))
@@ -216,6 +225,7 @@ export default class SiteImport extends BaseCommand {
       restoring,
       takesDown: summary.takesDown,
       staysLive: summary.staysLive ?? [],
+      rulesLeft: summary.rulesLeft,
       filesRemoved: summary.filesRemoved.map(here),
       runId: null as string | null,
       backup: null as string | null,
@@ -267,11 +277,15 @@ export default class SiteImport extends BaseCommand {
         request: imported.staged?.request ?? null,
         notSent: imported.staged?.notSent,
         notStaged: imported.staged?.notStaged,
-        notes: imported.staged?.notes,
+        notes: imported.staged?.notes ?? imported.notes,
         publishedToMain: imported.staged?.publishedToMain,
         edits: imported.edits,
       })
-      return { ...result, ...stagedResult(imported.staged), ...keepingResult(imported.edits) }
+      return {
+        ...result,
+        ...stagedResult(imported.staged, imported.notes),
+        ...keepingResult(imported.edits),
+      }
     }
     if (imported.backup.path) this.progress(`  backup   ${imported.backup.path}`)
     if (!imported.runId) {
@@ -338,6 +352,7 @@ export default class SiteImport extends BaseCommand {
       restoring: {},
       takesDown: [] as TakenDown[],
       staysLive: [] as TakenDown[],
+      rulesLeft: [] as RuleLeft[],
       filesRemoved: [] as string[],
       runId: null as string | null,
       backup: null as string | null,
@@ -399,10 +414,16 @@ export default class SiteImport extends BaseCommand {
     describeBundle(this, imported.bundle)
     sayCovered(this, imported.covered ?? [], false, imported.edits)
     sayDeletes(this, imported.deletes)
-    sayStaged(this, { workspace: null, request: null, ...imported.staged, edits: imported.edits })
+    sayStaged(this, {
+      workspace: null,
+      request: null,
+      notes: imported.notes,
+      ...imported.staged,
+      edits: imported.edits,
+    })
     return {
       ...answer(imported.bundle, imported.check.counts),
-      ...stagedResult(imported.staged),
+      ...stagedResult(imported.staged, imported.notes),
       ...keepingResult(imported.edits),
       deletes: imported.deletes ?? null,
     }

@@ -134,6 +134,9 @@ for (const way of WAYS)
         : result.check.findings.map((f) => f.message)
       for (const name of ['Club', 'Photo'])
         expect(said.join('\n')).toContain(`"${name}" stays for the people it is for here`)
+      if (!result.staged) return
+      const again = await s.take(file, { replace: 'replace' }, true)
+      expect(again.notes).toHaveLength(2)
     })
 
     test('a replace takes the times of a language the file has none for', async () => {

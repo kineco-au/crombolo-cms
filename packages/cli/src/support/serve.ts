@@ -680,7 +680,10 @@ async function importStartupBundles(
           ...leftByAnswers(prepared.options),
         })
         if (staged !== NOT_COVERED) {
-          sayStagedAt(set.manifest.id, staged?.workspace ? staged : undefined)
+          sayStagedAt(
+            set.manifest.id,
+            staged?.workspace ? staged : { workspace: null, request: null, notes: staged?.notes },
+          )
           continue
         }
       }

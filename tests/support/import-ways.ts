@@ -240,6 +240,8 @@ export async function importingSite(way: Way) {
   const take = async (
     bundle: string,
     options: Partial<Parameters<typeof contentImport>[1]> = {},
+    /** Whether staging it is to find nothing to change. */
+    nothing = false,
   ) => {
     const stager = importStager(h.server.config, { server: h.server, toMain: true })
     try {
@@ -253,7 +255,8 @@ export async function importingSite(way: Way) {
         ...options,
       })
       expect(result.problems).toEqual([])
-      if (staged) {
+      if (staged && nothing) expect(result.staged).toBeNull()
+      else if (staged) {
         expect(result.staged?.notSent).toBeUndefined()
         expect(result.staged?.publishedToMain?.changeId).toBeTruthy()
       } else {
