@@ -43,6 +43,8 @@ import {
   type NodeRow,
   type NodeSchemaState,
   ORDER_PREFIX,
+  type OrderedKind,
+  orderPlace,
   type PageAccess,
   type PagePlace,
   PagesInHand,
@@ -159,7 +161,13 @@ export interface ChangeUndo {
   /** The Library folders it deleted, or an undo brought back, outermost first (story 930). */
   folders: UndoFolder[]
   places: ChangeItem[]
-  orders: Array<{ item: ChangeItem; parentKey: string | null; before: string[]; after: string[] }>
+  orders: Array<{
+    item: ChangeItem
+    kind: OrderedKind
+    parentKey: string | null
+    before: string[]
+    after: string[]
+  }>
   /** The pages it set a schedule for, with the languages of each. */
   scheduled: Map<string, string[]>
   /** It holds what only an administrator undoes: people, or a whole site brought over. */
@@ -533,6 +541,18 @@ export async function readUndo(
   }
   await markDrafts(db, { pages, files }, principal)
   await sayLimits(db, change.id, pages, left)
+  const orders: ChangeUndo['orders'] = []
+  for (const item of all) {
+    if (!item.path.startsWith(ORDER_PREFIX) || !item.before || !item.after) continue
+    const at = item.path.slice(ORDER_PREFIX.length)
+    const under = at === 'root' ? null : normaliseUuid(at)
+    orders.push({
+      item,
+      ...((await orderPlace(db, under)) ?? { kind: 'document', parentKey: under }),
+      before: parsed<string[]>(item.before) ?? [],
+      after: parsed<string[]>(item.after) ?? [],
+    })
+  }
   return {
     change,
     nodeState,
@@ -543,17 +563,7 @@ export async function readUndo(
     pages: pages.sort((a, b) => level(a) - level(b)),
     folders,
     places: [...places.values()],
-    orders: all
-      .filter((i) => i.path.startsWith(ORDER_PREFIX) && i.before && i.after)
-      .map((item) => {
-        const at = item.path.slice(ORDER_PREFIX.length)
-        return {
-          item,
-          parentKey: at === 'root' ? null : normaliseUuid(at),
-          before: parsed<string[]>(item.before) ?? [],
-          after: parsed<string[]>(item.after) ?? [],
-        }
-      }),
+    orders,
     scheduled: new Map(
       [...schedules].map(([key, item]) => [
         key,
@@ -834,12 +844,12 @@ async function askedOf(
       },
     })
   }
-  for (const { before, after } of undo.orders)
+  for (const { kind, before, after } of undo.orders)
     for (const node of await nodes.byKeys([...new Set([...before, ...after])])) {
       if (node.trashed) continue
       plan.pending.push({
         pending: {
-          objectKind: 'document',
+          objectKind: kind,
           key: normaliseUuid(node.key),
           nodeId: node.id,
           name: node.text ?? node.key,
@@ -994,8 +1004,8 @@ export async function undoInTheWay(
   for (const page of undo.pages)
     if (!page.wentWith && !(await stands(page)))
       moved.push({ key: page.key, name: page.name, by: null })
-  for (const { parentKey, after } of undo.orders) {
-    const now = (await documents.children(parentKey, 0, 10_000)).items.map((n) =>
+  for (const { kind, parentKey, after } of undo.orders) {
+    const now = (await documents.ofKind(kind).children(parentKey, 0, 10_000)).items.map((n) =>
       normaliseUuid(n.key),
     )
     const left = after.filter((key) => now.includes(key))
@@ -1136,8 +1146,8 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
           await move(documents, page)
       }
       await placeBack(documents, undo.pages)
-      for (const { item, parentKey, before } of undo.orders) {
-        await sortBack(documents, parentKey, before)
+      for (const { item, kind, parentKey, before } of undo.orders) {
+        await sortBack(documents.ofKind(kind), parentKey, before)
         record(item)
       }
       await documents.finishPages()
@@ -1372,7 +1382,8 @@ export async function undoInWorkspace(
       if (free) await repo.rename(page.key, free)
     }
     await unscheduleDrafts(own, undo)
-    for (const { parentKey, before } of undo.orders) await sortBack(own, parentKey, before)
+    for (const { kind, parentKey, before } of undo.orders)
+      await sortBack(own.ofKind(kind), parentKey, before)
     return { key: opened.key, name: opened.name, notBack }
   } catch (error) {
     const problems =

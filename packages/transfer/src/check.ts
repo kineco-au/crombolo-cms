@@ -19,6 +19,7 @@ import {
   editorAlias18,
   normaliseUuid,
   ObjectTypes,
+  SystemNodes,
   shopPlacementAllowed,
   threeWay as threeWayOf,
   validationPath,
@@ -34,6 +35,7 @@ import {
   type Db,
   DocumentRepository,
   type Finding,
+  isOrdered,
   LanguageRepository,
   type Named,
   type NodeRow,
@@ -50,6 +52,7 @@ import {
   type ContentSet,
   isBundleFolder,
 } from './model.ts'
+import { asShown, inBundleOrder } from './order.ts'
 import { referenceCandidates } from './references.ts'
 import { saidLive, saysWhatWasLive, type TakenDown, takenDownBy } from './take-down.ts'
 
@@ -1097,7 +1100,7 @@ export async function checkBundle(
         }
       } else if (side === 'keep') kept.push(PARENT_HANDLE)
       const parentHere = moveTo !== undefined ? moveTo : parentNow
-      if (parentHere === node.parent && node.kind === 'document') {
+      if (!options.replace && parentHere === node.parent && isOrdered(node.kind)) {
         const bundleMoved = node.sortOrder !== base.bundleSortOrder
         const siteMoved = existing.sortOrder !== base.sortOrder
         if (bundleMoved && !siteMoved) reorder = true
@@ -1252,6 +1255,38 @@ export async function checkBundle(
         message: `"${name}" would hold what a save refuses, at ${validationPath(error)}: ${error.messages.join(' ')}`,
         link: link(node.key),
       })
+  }
+
+  // Story 947: a replace takes the bundle's order among those it carries, whoever moved one.
+  if (options.replace) {
+    const planned = new Map(plan.map((entry) => [entry.key, entry]))
+    const carried = set.nodes.filter((node) => {
+      const entry = planned.get(node.key)
+      return isOrdered(node.kind) && entry?.action !== 'skip' && entry?.resolution !== 'keep-local'
+    })
+    const rows = new Map(
+      (
+        await nodes.byKeys([
+          ...new Set(carried.flatMap((n) => (n.parent ? [n.key, n.parent] : [n.key]))),
+        ])
+      ).map((row) => [normaliseUuid(row.key), row]),
+    )
+    const beside = Map.groupBy(carried, (node) => `${node.kind}:${node.parent ?? ''}`)
+    for (const group of beside.values()) {
+      const parent = group[0]?.parent
+      const parentId = parent ? rows.get(normaliseUuid(parent))?.id : SystemNodes.Root
+      const here = group.flatMap((node) => {
+        const row = rows.get(normaliseUuid(node.key))
+        return row && !row.trashed && row.parentId === parentId ? [row] : []
+      })
+      const now = asShown(here)
+      for (const [index, row] of inBundleOrder(here, group).entries()) {
+        const entry = planned.get(normaliseUuid(row.key))
+        if (!entry || row === now[index]) continue
+        entry.reorder = true
+        if (entry.action === 'unchanged') entry.action = 'update'
+      }
+    }
   }
 
   const staysLive: TakenDown[] = []

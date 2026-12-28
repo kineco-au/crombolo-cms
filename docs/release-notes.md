@@ -16,6 +16,14 @@ point at `docs/stories/`.
   Run `crombolo site import <file>` with no mode first to see which. A `push` from an earlier release's command line takes them down too, without naming them. A `push` to a site
   on an earlier release still leaves them live, and says so.
 
+- **An import keeps the order of media and Library items (947).** Copied to another site they stood in the order the import made them, and sorting them where they came from and importing
+  again changed nothing. They now follow the rule pages have: the file's order among those it carries, unless only this site moved one. A replace takes the file's order whoever moved one,
+  pages included, which it did not. `crombolo site revert` puts the order back, which it did not do for pages either. An order given to media or Library items in a workspace is now
+  undone with its publish, and goes to another site with it. Library folders are listed by name and have no order. An import into a workspace places what is new or moved, and
+  leaves the order of what is there. No migration. `docs/content-transfer.md`, "Three ways: what the last import applied".
+
+  *Upgrading:* the next replace of a site puts its media, Library items and pages in the file's order, also where they were sorted on that site alone.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

@@ -30,9 +30,27 @@ order among their siblings. Sorting the first's media and importing again change
 
 ## Acceptance criteria
 
-- [ ] A test shows the fault first, for media and for the Library.
-- [ ] After an import, media, media folders, Library items and Library folders under one parent stand in the bundle's order, by the rule pages have: only the
+- [x] A test shows the fault first, for media and for the Library.
+- [x] After an import, media, media folders, Library items and Library folders under one parent stand in the bundle's order, by the rule pages have: only the
       slots the carried ones hold, and an order only the site changed is kept unless it is a replace.
 - [ ] The same for an import into a workspace that is then published, with `--profile`, and for a change sent between sites.
-- [ ] Undoing the import puts the order back.
-- [ ] No new `crombolo` command: `site import` and `site apply` do it. `docs/content-transfer.md` says so, with tests on SQLite and Postgres and release notes.
+- [x] Undoing the import puts the order back.
+- [x] No new `crombolo` command: `site import` and `site apply` do it. `docs/content-transfer.md` says so, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**The fault, shown first** (`tests/import-order.test.ts`): media and Library items stood in the order the run made them, and a new order in the bundle changed nothing. Two
+faults of pages showed with them: a replace kept the site's own order, and undoing an import left its order, so the undo did need mending.
+
+- **Library folders hold no order of their own.** The Library's tree lists folders by name, as blueprints' does, and `FolderRepository` has no way to sort them. There is nothing to carry.
+- **One rule for pages, media and Library items** (`packages/transfer/src/order.ts`), which the check and the import both use. An item is ordered among those the bundle carries
+  under the same parent, of its own kind, in the places they hold.
+- **A replace takes the bundle's order** whoever moved one, pages included, and the check counts as changed only those that stand elsewhere.
+- **The run records each parent's children** as they stood and as it left them. The undo puts them back unless they were put in another order since, and can itself be undone.
+- **A publish of a workspace** records the order of media and Library items as it did of pages, so it is undone, and goes to another site. At the top level each is named by its tree's
+  object type (`orderedUnder`, `packages/data/src/child-order.ts`): a site on an earlier release finds no page of that key and leaves the order alone.
+- **Left as it is for pages:** an import into a workspace, a replace too, places what it makes or moves. A new order alone, of what is there already, is not staged. That is the one
+  criterion not fully met: it would be a change to how pages are staged, and to staging the same file again (story `877`).
+- Media sorted straight in Main is in no change, as no media written there is; it goes with the next copy of the site.
+
+No migration, no new command.

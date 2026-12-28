@@ -616,7 +616,13 @@ The next check compares each field three ways:
   types as the import leaves them where the bundle brings types, pages' and media's
   alike, as a new page's place is, and of the site's own otherwise (story 651).
 - **Order** is the bundle's among the siblings it carries, unless the site
-  reordered the node since.
+  reordered the node since: pages, media and Library items alike (story `947`), in the places those it
+  carries hold, so the others keep theirs. A replace takes the bundle's order whoever reordered them.
+  Library folders and blueprints have none: they are listed by name. The run records each parent's
+  children as they stood (`orders/<parent>`), and its revert puts them back unless they were put in
+  another order since.
+- **Into a workspace** (stories `709`, `947`), what the bundle makes or moves goes where it stands among its siblings
+  there. What was here already keeps its order, a replace's included.
 - **No record:** without one (a node imported before 0.28.0), names are taken
   and place and order are left alone, as before.
 
@@ -980,7 +986,8 @@ Two things a bundle carries were being dropped on import, and are not any more:
 - **Sort order.** Nodes arrived in the order the run happened to create them, so
   a site's navigation came out shuffled. The nodes a run creates are now placed
   among themselves in the bundle's order; siblings that were already there keep
-  their places, so an import still appends rather than rearranging a tree.
+  their places, so an import still appends rather than rearranging a tree. Pages
+  alone, until story `947`; a replace puts them among those already there.
 - **Media types.** A media node's type is a different object type, and both the
   check and the importer resolved content types only among content types — so
   any bundle carrying real media was refused with `missing-content-type` for a

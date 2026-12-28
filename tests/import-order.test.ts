@@ -14,7 +14,13 @@ import {
   NodeRepository,
   type NodeRow,
 } from '@crombolo/data'
-import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
+import {
+  type ContentSet,
+  checkBundle,
+  exportBundle,
+  importBundle,
+  revertRun,
+} from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -202,9 +208,8 @@ for (const kind of KINDS)
       const replaced = await s.imported(set, { replace: true, resolveAll: 'take-bundle' })
       expect(replaced.check.counts.update).toBeGreaterThan(0)
       expect(await s.names(kind, null)).toBe('CADB')
-      const again = await s.imported(set, { replace: true, resolveAll: 'take-bundle' })
-      expect(again.check.counts.update).toBe(0)
-      await s.reverted(again.runId as string)
+      const again = await checkBundle(s.db, set, { replace: true, resolveAll: 'take-bundle' })
+      expect(again.counts.update).toBe(0)
       await s.reverted(replaced.runId as string)
       expect(await s.names(kind, null)).toBe('ABCD')
     })

@@ -38,6 +38,9 @@ import {
   type NodeRow,
   nameIn,
   newlyLeftWithout,
+  ORDER_PREFIX,
+  type OrderedKind,
+  orderPlace,
   type PageAccess,
   type PageFate,
   type PageMarkers,
@@ -52,6 +55,7 @@ import {
   TransferRunRepository,
 } from '@crombolo/data'
 import { BUNDLE_FOLDERS, type BundleFolderKind, isBundleFolder } from './model.ts'
+import { inTheirPlaces } from './order.ts'
 import { isPersonKind, removePerson } from './people-apply.ts'
 
 /** What to do about a node whose state has moved on since the import. */
@@ -510,6 +514,41 @@ async function timesPutBack(
   }
 }
 
+/** Story 947: siblings a run put in another order, as they stood. An order made since stays. */
+async function ordersPutBack(
+  tx: Db,
+  runId: string,
+  newRunId: string,
+  pagesOf: (kind: OrderedKind) => DocumentRepository,
+): Promise<void> {
+  const changes = new ChangeRepository(tx)
+  for (const item of await changes.itemsOf(runId, { pages: true })) {
+    if (!item.path.startsWith(ORDER_PREFIX) || !item.before || !item.after) continue
+    const at = item.path.slice(ORDER_PREFIX.length)
+    const place = await orderPlace(tx, at === 'root' ? null : at)
+    if (!place) continue
+    const pages = pagesOf(place.kind)
+    const shown = async () => (await pages.children(place.parentKey, 0, 1_000_000)).items
+    const before = JSON.parse(item.before) as string[]
+    const after = JSON.parse(item.after) as string[]
+    const rows = await shown()
+    const byKey = new Map(rows.map((row) => [normaliseUuid(row.key), row]))
+    const both = new Set(after.filter((key) => byKey.has(key) && before.includes(key)))
+    const now = [...byKey.keys()]
+    if (now.filter((k) => both.has(k)).join() !== after.filter((k) => both.has(k)).join()) continue
+    const back = before.flatMap((key) => byKey.get(key) ?? [])
+    if (back.length < 2) continue
+    await pages.sort(place.parentKey, inTheirPlaces(back, back))
+    await changes.item(newRunId, {
+      path: item.path,
+      kind: 'page',
+      class: 'none',
+      before: JSON.stringify(now),
+      after: JSON.stringify((await shown()).map((row) => normaliseUuid(row.key))),
+    })
+  }
+}
+
 /** What came out of the recycle bin with one the run moved there, as the run kept it. */
 type CameOut = Omit<TransferChange, 'id'> & { servedBefore: ServedLanguage[] }
 
@@ -951,6 +990,8 @@ export async function revertRun(
         const kind = timed.get(key)
         return kind === 'document' || kind === 'element' ? repo(kind) : undefined
       })
+
+      await ordersPutBack(tx, runId, newRunId, repo)
 
       if (!options.limits)
         await putLimits(
