@@ -1,0 +1,28 @@
+# 947 — An import keeps the order of media and Library items
+
+**Epic:** K — Moving content · **Priority:** should · **Size:** S · **Release:** —
+**Depends on:** —
+
+## Story
+
+As someone who copies a site to another, I want its media and Library items to arrive in the order I gave them, as its pages do, so that the two sites read the same.
+
+## Context
+
+Asked for by people who host Crombolo, 2026-12-28, on 0.116.0, and confirmed in the code the same day. `892` publishes an order given in a workspace. An import
+of a whole site still orders pages alone: in `packages/transfer/src/import.ts` the nodes a run made are placed only where `node.kind === 'document'`, and
+the pass that follows a new order in the bundle leaves out every other kind. The bundle carries `sortOrder` for all of them.
+
+**To see it:** two sites. Upload four files to one, export it whole, and import that into the other as a replace. The media of the second stand in another
+order among their siblings. Sorting the first's media and importing again changes nothing in the second.
+
+`836` changes the same file, so the two are best built together.
+
+## Acceptance criteria
+
+- [ ] A test shows the fault first, for media and for the Library.
+- [ ] After an import, media, media folders, Library items and Library folders under one parent stand in the bundle's order, by the rule pages have: only the
+      slots the carried ones hold, and an order only the site changed is kept unless it is a replace.
+- [ ] The same for an import into a workspace that is then published, with `--profile`, and for a change sent between sites.
+- [ ] Undoing the import puts the order back.
+- [ ] No new `crombolo` command: `site import` and `site apply` do it. `docs/content-transfer.md` says so, with tests on SQLite and Postgres and release notes.
