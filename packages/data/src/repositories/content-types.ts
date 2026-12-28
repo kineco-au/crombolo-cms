@@ -1704,7 +1704,6 @@ export class ContentTypeRepository {
     }))
   }
 
-  /** Whether any document of this type exists, trashed or not — the deletion-safety check. */
   /** Properties retired before `olderThan` that open workspaces' own copies still have (story 974). */
   async retiredInWorkspaces(olderThan: Date): Promise<RetiredInWorkspaces[]> {
     return [...(await this.#stillInWorkspaces(olderThan)).values()]
