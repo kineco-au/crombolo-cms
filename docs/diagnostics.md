@@ -54,6 +54,7 @@ is lost. Each finding has its kind, the item, what is wrong and what to do; `-o 
 | `version-gone` | an item marked as published, in a language or at all, with no published version; one marked as published in the recycle bin; one without one draft, or with no content |
 | `field-key` | what was written in a field, kept under a key its type no longer has while it has another field of that name, which is empty; a type with two fields of one name; a workspace's field with another key than Main's |
 | `type-gone` | a deleted type something is made of or composed of, and a block of a type that is nowhere |
+| `area-gone` | blocks in an area their grid no longer has, where it can't be told which area they belong to |
 | `reference-gone` | a picker, or a link or picture in rich text, blocks' own among them, that names something that is nowhere |
 | `sign-in-page-gone` | public access whose sign-in or no-access page is in the recycle bin or is no page |
 | `schedule-gone` | a time set in a workspace that is no longer open, or for a language the item isn't in |

@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Blocks in a grid's areas stay there (973).** A page names the area a block is in by a key. A sync gave areas made in the back office other keys, and so did renaming the area, its block type or
+  its data type, and deploying to another site. The site then showed the blocks out of place, the editor emptied the area, and the next save kept that. An area now keeps its key: its file says a `key`
+  where it isn't the one made from its names, and a sync in development writes it there. Pages that already hold a lost key get their blocks back where the area can be told. `crombolo content check` names
+  the others (`area-gone`), and the editor keeps their blocks and says how many there are. No migration. `docs/schema-as-code.md`, "A grid's areas".
+
+  *Upgrading:* nothing to do on a site that runs. The first sync in development may add `key` lines to data types with grids: commit them, as a new site is made from the files alone. A page saved since its
+  area was emptied has lost those blocks: go back to an earlier version of it. Run `crombolo content check` once after upgrading.
+
 - **A replace takes down what its file has unpublished (836).** `crombolo site import --replace` and `--replace-all`, and `push` and `pull`, left a page live that had been unpublished
   where the file was made. It is now taken down, or taken down in the languages unpublished there, and so is a Library item. Times set to publish or unpublish become the file's
   too, and a Library item's now travel in it. The check before it counts and names what would come down: up to 20, or all with `-o json` (`takesDown`). `crombolo site

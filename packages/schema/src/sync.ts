@@ -46,10 +46,17 @@ import {
   writeEnvironments,
   writeUrlOptions,
 } from '@crombolo/data'
-import { compileBlocks } from './blocks.ts'
+import { areaKeyIn, compileBlocks } from './blocks.ts'
 import { BUILTIN_DATA_TYPES, storageTypeFor } from './builtin.ts'
 import { type ReferenceKind, resolveConfig } from './config-references.ts'
-import { dataTypeKeyFor, propertyKeyFor, shippedPropertyKeys, typeKeyFor } from './keys.ts'
+import {
+  areaKeyFor,
+  dataTypeKeyFor,
+  isDerived,
+  propertyKeyFor,
+  shippedPropertyKeys,
+  typeKeyFor,
+} from './keys.ts'
 import { hashSchemaSet, type LoadedSchema, storedByEarlier } from './load.ts'
 import {
   allProperties,
@@ -106,6 +113,8 @@ export interface AssignedKey {
   typeAlias: string
   /** Undefined for the type itself. */
   propertyAlias?: string
+  /** A block grid's area, by where its block and it are in the data type's file (story 973). */
+  area?: { block: number; area: number }
   key: string
   /** True when the key belongs to a retired property that was revived by alias. */
   revived: boolean
@@ -424,11 +433,32 @@ export async function syncSchema(
               })
             // Blocks as tables and types by alias, compiled to the keys the editor reads.
             let config = d.config
-            if (d.blocks)
-              config = {
-                ...config,
-                ...compileBlocks(key, d.blocks, (alias) => typeByAlias(alias, 'element')).config,
-              }
+            if (d.blocks) {
+              const compiled = compileBlocks(
+                key,
+                d.blocks,
+                (alias) => typeByAlias(alias, 'element'),
+                {
+                  config: Object.fromEntries(
+                    (existing?.values ?? []).map(({ alias, value }) => [alias, value]),
+                  ),
+                  first: status === 'prepared',
+                },
+              ).config
+              config = { ...config, ...compiled }
+              for (const [block, { element, areas }] of d.blocks.entries())
+                for (const [area, a] of (areas ?? []).entries()) {
+                  const given = areaKeyIn(compiled, block, area)
+                  if (!a.key && given && !isDerived(given, areaKeyFor(key, element, a.alias)))
+                    report.assignedKeys.push({
+                      file: loaded.files.get(`data-type:${d.alias}`) ?? '',
+                      typeAlias: d.alias,
+                      area: { block, area },
+                      key: given,
+                      revived: false,
+                    })
+                }
+            }
             config = resolveConfig(d.editor, config, typeByAlias).config
             await dataTypes.save({
               key,

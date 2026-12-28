@@ -175,7 +175,7 @@ export function toSchemaDataType(
   }
   if (model.editorUiAlias) dataType.editorUi = model.editorUiAlias
   if (!typeAliasOf) return dataType
-  const blocks = decompileBlocks(config, typeAliasOf)
+  const blocks = decompileBlocks(model.key, config, typeAliasOf)
   if (blocks) {
     const { blocks: _blocks, blockGroups: _groups, ...rest } = config
     config = rest
@@ -388,11 +388,16 @@ export function writeKeysBack(loaded: LoadedSchema, assigned: readonly AssignedK
       ...(loaded.set.mediaTypes ?? []),
       ...(loaded.set.memberTypes ?? []),
     ]
-    if (a.propertyAlias === undefined) {
+    if (a.propertyAlias === undefined && !a.area) {
       const type = allTypes.find((t) => t.alias === a.typeAlias)
       if (type) type.key = a.key
       const dataType = loaded.set.dataTypes.find((d) => d.alias === a.typeAlias)
       if (dataType) dataType.key = a.key
+    } else if (a.area) {
+      const { block, area } = a.area
+      const areas = loaded.set.dataTypes.find((d) => d.alias === a.typeAlias)?.blocks?.[block]
+        ?.areas
+      if (areas?.[area]) areas[area].key = a.key
     } else {
       const type = allTypes.find((t) => t.alias === a.typeAlias)
       const property = type && allPropertiesOf(type).find((p) => p.alias === a.propertyAlias)

@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { derivedKey } from '@crombolo/core'
-import { DataTypeRepository, storedDamage } from '@crombolo/data'
+import { DataTypeRepository, ensureBuiltInDataTypes, storedDamage } from '@crombolo/data'
 import { loadSchemaDirectory, renameType, syncSchema } from '@crombolo/schema'
 import { syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest, migratedSqlite } from './support/db.ts'
@@ -242,6 +242,7 @@ describe(`a grid's areas keep their keys (${dialectUnderTest})`, () => {
     for (const { key } of made.areas) expect(text).toContain(key)
     const db = await migratedSqlite()
     try {
+      await ensureBuiltInDataTypes(db)
       const loaded = loadSchemaDirectory(join(s.root, 'schema'), {
         componentsDir: join(s.root, 'components'),
       })
@@ -366,6 +367,50 @@ describe(`a page with keys the grid no longer has (${dialectUnderTest})`, () => 
     await rekeyed(made, [{ alias: 'left' }, { alias: 'right' }])
     expect(await shown(made)).toEqual(inPlace)
     expect(await damage(made)).toEqual([])
+  })
+
+  test('in a grid that is a field of a block too', async () => {
+    const made = await grid()
+    const holder = await makeType(s, BLOCK, undefined, {
+      properties: [property('inner', 'Inner', made.id)],
+    })
+    const id = crypto.randomUUID()
+    await s.ok('POST', '/data-type', {
+      id,
+      name: s.fresh('List'),
+      parent: null,
+      editorAlias: 'Umbraco.BlockList',
+      editorUiAlias: 'Umb.PropertyEditorUi.BlockList',
+      values: [{ alias: 'blocks', value: [{ contentElementTypeKey: holder }] }],
+    })
+    const type = await makeType(s, PAGE, undefined, { properties: [property('grid', 'List', id)] })
+    const inner = await gridOf(made.page)
+    const outer = block(holder)
+    const value = {
+      layout: { 'Umbraco.BlockList': [{ contentKey: outer.key }] },
+      contentData: [
+        {
+          ...outer,
+          values: [
+            { alias: 'inner', culture: null, segment: null, value: inner, editorAlias: GRID },
+          ],
+        },
+      ],
+      settingsData: [],
+      expose: [{ contentKey: outer.key, culture: null, segment: null }],
+    }
+    const page = s.keyOf(
+      await s.ok('POST', '/document', {
+        documentType: { id: type },
+        parent: null,
+        values: [{ alias: 'grid', culture: null, segment: null, value }],
+        variants: [{ culture: null, segment: null, name: s.fresh('With a grid within') }],
+      }),
+    )
+    await rekeyed(made, [{ alias: 'left' }, { alias: 'right' }])
+    const held = (await gridOf(page)).contentData[0]?.values[0] as { value: Grid }
+    expect(shownIn(held.value, await areasNow(made))).toEqual(inPlace)
+    expect((await storedDamage(s.h.server.db)).filter((d) => d.item.key === page)).toEqual([])
   })
 
   test('is named by the check where the area can’t be told, and its blocks are left', async () => {

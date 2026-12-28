@@ -303,8 +303,17 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
       for (const p of compiled.problems)
         add(file, `data-type.${p.path}`, referenceMessage(p.alias, p.kind))
       const groups = new Set(d.blocks.flatMap((b) => (b.group ? [b.group] : [])))
-      for (const [index, b] of d.blocks.entries())
-        for (const [i, area] of (b.areas ?? []).entries())
+      for (const [index, b] of d.blocks.entries()) {
+        const said = new Set<string>()
+        for (const [i, area] of (b.areas ?? []).entries()) {
+          const key = area.key?.toLowerCase()
+          if (key && said.has(key))
+            add(
+              file,
+              `data-type.block[${index}].area[${i}].key`,
+              'another of its areas has this key',
+            )
+          if (key) said.add(key)
           for (const entry of area.allow ?? [])
             if (entry.group && !groups.has(entry.group))
               add(
@@ -312,6 +321,8 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
                 `data-type.block[${index}].area[${i}].allow`,
                 `no block is in the group "${entry.group}"`,
               )
+        }
+      }
     }
   }
 

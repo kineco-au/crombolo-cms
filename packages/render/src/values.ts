@@ -30,6 +30,7 @@ import {
   resolveDictionaryWordsInMarkup,
   SINGLE_BLOCK_EDITOR_ALIAS,
   SINGLE_MEDIA_PICKER_EDITOR_ALIAS,
+  withAreasSettled,
 } from '@crombolo/core'
 import type { PropertiesFor } from './definitions.ts'
 import { currentFields } from './developer-render.ts'
@@ -691,7 +692,7 @@ export function convertValue(
         )
       const number = (value: unknown) => (typeof value === 'number' ? value : null)
       const items = blockItems<BlockGridItem>(
-        value,
+        withAreasSettled('Umbraco.BlockGrid', value, config),
         'Umbraco.BlockGrid',
         context,
         (block, item, build) => {

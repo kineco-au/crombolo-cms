@@ -1,5 +1,6 @@
 /** Data types: the property editor plus its configuration. */
 import {
+  BLOCK_GRID_EDITOR_ALIAS,
   type ContentTypeAggregate,
   currentDataType,
   type DataTypeModel,
@@ -7,6 +8,7 @@ import {
   ObjectTypes,
   type Page,
   SystemNodes,
+  withEarlierAreaKeys,
 } from '@crombolo/core'
 import { type ExpressionBuilder, sql } from 'kysely'
 import type { Db } from '../database.ts'
@@ -541,7 +543,22 @@ export class DataTypeRepository {
     })
   }
 
-  async save(model: DataTypeModel, userId?: number): Promise<DataTypeModel> {
+  /** Story 973: a grid's settings, each area with the keys it had in what they replace. */
+  async #keepingAreas(model: DataTypeModel): Promise<DataTypeModel> {
+    if (model.editorAlias !== BLOCK_GRID_EDITOR_ALIAS) return model
+    const before = await this.byKey(model.key, { includeRetired: true })
+    if (!before) return model
+    const settings = ({ values }: DataTypeModel) =>
+      Object.fromEntries(values.map(({ alias, value }) => [alias, value]))
+    const { blocks } = withEarlierAreaKeys(settings(before), settings(model))
+    return {
+      ...model,
+      values: model.values.map((v) => (v.alias === 'blocks' ? { ...v, value: blocks } : v)),
+    }
+  }
+
+  async save(given: DataTypeModel, userId?: number): Promise<DataTypeModel> {
+    const model = await this.#keepingAreas(given)
     if (this.#workspace) {
       const workspace = this.#workspace
       return this.#db.transaction(async (tx) => {

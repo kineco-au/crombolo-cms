@@ -23,6 +23,7 @@ import {
   fileAddress,
   fileIconFor,
   variesByCulture as flagVariesByCulture,
+  hasGridWithin,
   isEmptyValue,
   isFileType,
   isNamed,
@@ -52,6 +53,7 @@ import {
   type ValueStorageTypeName,
   type VariantState,
   variationFlags,
+  withAreasSettled,
   withBlocksExposed,
   withSharedFieldsNamed,
 } from '@crombolo/core'
@@ -1574,10 +1576,9 @@ export class DocumentRepository {
     if (!row || !head) return undefined
     const propertyTypes = await this.#propertyTypes(Number(row.content_type_id))
     const languages = await this.#languages()
-    const values = this.#valuesFromRows(
-      await this.#workspaceView(node.id),
+    const values = await this.#gridsWithinSettled(
       propertyTypes,
-      languages,
+      this.#valuesFromRows(await this.#workspaceView(node.id), propertyTypes, languages),
     )
     const createDate = node.createDate ?? new Date()
     const updateDate = DbDate.fromDb(head.version_date) ?? createDate
@@ -8428,7 +8429,30 @@ export class DocumentRepository {
       asOf.eventId === undefined && asOf.schemaStateId === undefined
         ? await this.#visibleValueRows(nodeId)
         : await this.#valueRowsAsOf(nodeId, asOf)
-    return this.#valuesFromRows(rows, propertyTypes, languages, options)
+    return this.#gridsWithinSettled(
+      propertyTypes,
+      this.#valuesFromRows(rows, propertyTypes, languages, options),
+    )
+  }
+
+  /** The same for a grid that is a field of a block, whose settings its element type has. */
+  async #gridsWithinSettled(
+    propertyTypes: readonly PropertyTypeRow[],
+    values: DocumentValue[],
+  ): Promise<DocumentValue[]> {
+    const within = values.filter((v) => hasGridWithin(v.editorAlias ?? '', v.value))
+    if (within.length === 0) return values
+    const elementType = await this.#elementTypesFor(propertyTypes, within)
+    return values.map((v) =>
+      within.includes(v)
+        ? {
+            ...v,
+            value: withAreasSettled(v.editorAlias ?? '', v.value, v.config ?? {}, (type, alias) =>
+              elementType(type)?.properties.find((p) => p.alias === alias),
+            ),
+          }
+        : v,
+    )
   }
 
   #valuesFromRows(
@@ -8456,7 +8480,12 @@ export class DocumentRepository {
         culture: row.languageId === null ? null : (isoById.get(row.languageId) ?? null),
         segment: row.segment,
         ...(row.environment ? { environment: row.environment } : {}),
-        value: toEditorValue(propertyType.editorAlias, value),
+        // Story 973: under the keys its grid's areas have now.
+        value: withAreasSettled(
+          propertyType.editorAlias,
+          toEditorValue(propertyType.editorAlias, value),
+          propertyType.config,
+        ),
         editorAlias: propertyType.editorAlias,
         config: propertyType.config,
       })

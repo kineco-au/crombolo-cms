@@ -7,6 +7,7 @@
  */
 import { SEO_MAPPING_FIELDS } from '@crombolo/core'
 import {
+  areaKeyFor,
   dataTypeKeyFor,
   isDerived,
   propertyKeyFor,
@@ -206,6 +207,7 @@ export function canonicalDataType(d: SchemaDataType): string {
     out.push('', '[data-type.config]')
     for (const key of keys) line(out, key, d.config[key])
   }
+  const typeKey = d.key ?? dataTypeKeyFor(d.alias)
   for (const b of d.blocks ?? []) {
     out.push('', '[[data-type.block]]')
     line(out, 'element', b.element)
@@ -223,6 +225,7 @@ export function canonicalDataType(d: SchemaDataType): string {
     line(out, 'area-columns', b.areaColumns)
     for (const a of b.areas ?? []) {
       out.push('', '[[data-type.block.area]]')
+      line(out, 'key', a.key, !isDerived(a.key, areaKeyFor(typeKey, b.element, a.alias)))
       line(out, 'alias', a.alias)
       line(out, 'column-span', a.columnSpan)
       line(out, 'row-span', a.rowSpan)

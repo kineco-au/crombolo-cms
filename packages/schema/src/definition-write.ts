@@ -25,6 +25,7 @@ import type {
 import { DEFINITION_EXTENSION, EXTENSION_FIELD_HELPER } from './definition-parse.ts'
 import { notForField, notForForms } from './form-types.ts'
 import {
+  areaKeyFor,
   dataTypeKeyFor,
   isDerived,
   propertyKeyFor,
@@ -373,7 +374,7 @@ const blockNamed = (item: Desired): string[] => {
   return element?.value.kind === 'name' ? [`element:${element.value.name}`] : []
 }
 
-function block(b: SchemaBlock): Desired {
+function block(b: SchemaBlock, dataTypeKey: string): Desired {
   return new Entries()
     .add('element', name(b.element, 'block'))
     .add('settings', b.settings ? name(b.settings, 'block') : undefined)
@@ -396,6 +397,10 @@ function block(b: SchemaBlock): Desired {
             match: held,
             items: b.areas.map((a) =>
               new Entries()
+                .set(
+                  'key',
+                  isDerived(a.key, areaKeyFor(dataTypeKey, b.element, a.alias)) ? undefined : a.key,
+                )
                 .set('alias', a.alias)
                 .set('columnSpan', a.columnSpan)
                 .set('rowSpan', a.rowSpan)
@@ -447,7 +452,13 @@ function dataType(d: SchemaDataType): Desired & { kind: 'object' } {
     .some('config', plain(config) as Desired & { kind: 'object' })
     .add(
       'blocks',
-      d.blocks ? { kind: 'list', items: d.blocks.map(block), match: blockNamed } : undefined,
+      d.blocks
+        ? {
+            kind: 'list',
+            items: d.blocks.map((b) => block(b, d.key ?? dataTypeKeyFor(d.alias))),
+            match: blockNamed,
+          }
+        : undefined,
     )
     .object()
 }
