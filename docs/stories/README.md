@@ -367,6 +367,7 @@ it.
 | `999` | A file is never written over a change nobody saw (0.117.0) | must | M | ready | 971 |
 | `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | ready | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
+| `1009` | A value for one environment stays in its workspace (0.117.0) | must | S | backlog | 989 |
 
 ### Epic T — Types and templates
 
