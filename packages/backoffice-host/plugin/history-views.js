@@ -5,6 +5,7 @@
  * place of the saving ones in the bar at the foot.
  */
 import { COVERED_SAVE_ACTIONS, KIND_BARS, kindActions } from './covered-save-model.js'
+import { PUBLISH_ALONE_ACTIONS } from './publish-alone.js'
 import { PUBLISH_TO_MAIN_ACTION } from './publish-to-main-model.js'
 import { WORKSPACE_BAR_ACTIONS } from './workspace-bar-model.js'
 
@@ -38,6 +39,7 @@ export const SAVING_ACTIONS = [
   'Umb.WorkspaceAction.Media.Save',
   ...[save, preview].flatMap(({ split, menu }) => [split, menu]),
   publish,
+  ...PUBLISH_ALONE_ACTIONS,
   ...coveredKinds,
   ...WORKSPACE_BAR_ACTIONS,
 ]

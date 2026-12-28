@@ -122,6 +122,8 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   - **Signing in here** goes to `login` below the back office's own path, wherever that is.
   - **A block editor's minimum counts once something is added** (story 630), as in Umbraco 19 and on
     the server. A grid area's counts always.
+  - **A grid block keeps what is in an area its grid no longer has** (story 973), and says how many blocks are there.
+    Umbraco empties the area.
   - **A section's layout from a manifest:** `sectionLayout`, which Settings'
     landing page uses (see "Settings" below).
   - **What the theme reaches** (story 237): the header's hairline, its
@@ -1291,8 +1293,9 @@ policies:
   the whole Library, as Media's does. A group given the Library with no folder has all of it, when made
   and on upgrade (migration 135). A picker whose data type ignores start nodes still sees it all.
 - **Blueprints** are in the Library, and need it. A group sees and changes those in its start folder
-  and below alone (`start_blueprint_id`); one with none works with no blueprint, nor makes one from a
-  page, though anyone who makes pages may start one from any blueprint.
+  and below alone (`start_blueprint_id`), and starts pages from those alone (story 989); one with none
+  works with no blueprint, nor makes one from a page, though anyone in it who makes pages may start one
+  from any blueprint.
 - **Fields every language shares** (`changes_shared_fields`): on a type that varies by language, someone
   none of whose groups changes them has what they send for those fields put back to what was stored, and
   may still save and publish their own languages. Inside blocks too.

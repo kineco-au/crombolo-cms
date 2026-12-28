@@ -232,7 +232,8 @@ wrote it.
 - **Pages read through it.** A page's type resolves to the workspace's copy where it has
   one, and a copied property reads and writes the Main property's values while they
   are stored the same way, so Main's values show through and a publish maps nothing. A
-  property whose storage changed reads empty there, as its class says.
+  property whose storage changed reads empty there, as its class says; one that varies otherwise than Main's,
+  by segment or environment too, still reads and writes Main's (story `974`).
 - **A save writes the copy of its file,** canonically, as Main's back office writes
   Main's, with the class of the change (`none`, `additive`, `data-requiring`,
   `breaking`). It is checked against the workspace's own definitions (story 344's
@@ -279,8 +280,8 @@ wrote it.
   Main's answer (`types-as-placed.ts`).
 - **A type written from the command line with `--workspace` is there at once** (story `912`): the workspace's
   types are built with it, so a page of it can be made next, and definitions that would not build are refused.
-- **What is in use is not deleted there,** 409, as in Main: a type while the workspace holds an item of it,
-  its own or Main's, leaving out those it deletes too; a data type while a type there names it (story `892`).
+- **What is in use is not deleted there,** 409, as in Main: a type while anything there uses it (story `972`):
+  an item of it or with a block of it, its own or Main's, leaving out those it deletes too, or a definition that names it; a data type while a type there names it (story `892`).
   What uses a data type, what a type composes and where it may go are read there as well.
 - **What uses an item is asked there too** (story `891`): *Used by*, and what is said before a page, media
   item or Library item is binned or deleted, name the pages and items the workspace made or changed, as it
@@ -682,6 +683,10 @@ was taken down with a draft (story `926`, `tests/workspace-operations-drafts*.te
 with Main untouched until it is accepted, and no other is. When the draft was saved, languages, approvals, undo, copies and what is
 below are tried by hand in `tests/workspace-main-drafts*.test.ts`.
 
+`tests/pages-in-a-workspace.test.ts` asks the back office's own routes that take a page's id for a page only the workspace
+has (story `1009`). A route that answers as if there were none ignores the workspace: it fails, unless it is listed there with
+why it is Main's. An operation on pages in neither `WORKSPACE_OPERATIONS` nor `WORKSPACE_REFUSALS` is listed there the same way.
+
 A publish goes ahead whole or not at all: a move, order, removal or schedule Main refuses stops it, with the reason,
 and the workspace is kept.
 
@@ -1024,6 +1029,8 @@ workspace, or needed in two, is not made again by hand.
   that workspace made; a type it changed that the page's values need, where the second has not
   changed it too (if it has, the copy is refused, naming the type); a media or Library item its
   values name that only the first made; and a page above it that only the first made.
+  - A page, media item or Library item that comes along is named only to somebody who may open it in the first workspace (story `995`). The ask, the
+    answer and the audit log count the rest: "1 item you may not open comes too." The answer's `comesUnnamed` is how many. A refusal for one of them doesn't name it either.
 - **The second workspace's own change to the item** is said in the ask ("<workspace> already
   changed <item>. Its change will be replaced.") and replaced: a page of Main's loses its
   versions, schedule and pending changes there first.
@@ -1034,8 +1041,9 @@ workspace, or needed in two, is not made again by hand.
   made there that its pages use, is only copied (409, saying so).
 - **Refused, naming why:** into or from Main (400, "A change is copied between workspaces,
   never to or from Main."); by someone not in both (as for any workspace they are not in,
-  404 or 403); without the right to change the item or what comes along (403, as for an
-  undo); into a workspace published or holding a staged change, or out of a published one, and a
+  404 or 403); without the right to change the item or what comes along (403), or a field, language or
+  state of it that the copy changes there, asked as saving it there would (story `991`,
+  [`permissions.md`](permissions.md), "Going back to a version, and copying a change"); into a workspace published or holding a staged change, or out of a published one, and a
   move out of a staged one (409); and a code file while the site's code is locked (409).
 - **Recorded** in the audit log under each workspace, `Copy` or `Move`, naming the other:
   "Copied "<item>" to "<workspace>"" and "Copied "<item>" from "<workspace>"", with what came.
@@ -2164,7 +2172,7 @@ transaction that does it, so a host follows workspaces without polling the list.
 
 ## Known gaps
 
-- Back-office search and the list view read Main's.
+- Back-office search, finding pages by their facts, and the list view read Main's.
 - A workspace's own version older than an *Update from Main* (story 679) is read over the
   workspace's current base, so what it rolls back to carries Main's changes the update took in.
 - Site search on a workspace's site reads Main's index.

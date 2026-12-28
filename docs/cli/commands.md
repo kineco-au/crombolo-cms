@@ -461,6 +461,7 @@ crombolo schema purge --older-than <older-than> [--backup-taken]
 **Output** (bounded, with `-o json`):
 
 - `purged` (array of string)
+- `kept` (array of object)
 - `backup` (string)
 - `changed` (boolean)
 
@@ -1006,6 +1007,7 @@ crombolo types purge --older-than <older-than> [--backup-taken]
 **Output** (bounded, with `-o json`):
 
 - `purged` (array of string)
+- `kept` (array of object)
 - `backup` (string)
 - `changed` (boolean)
 
@@ -6046,6 +6048,7 @@ crombolo translation cancel 3f2a…
     - `name` (string)
     - `texts` (integer)
     - `returned` (integer)
+    - `mayPreview` (boolean)
     - `sourceChanged` (boolean)
     - `problems` (array of object)
       - `label` (string)
@@ -6112,6 +6115,7 @@ crombolo translation collect 3f2a…
     - `name` (string)
     - `texts` (integer)
     - `returned` (integer)
+    - `mayPreview` (boolean)
     - `sourceChanged` (boolean)
     - `problems` (array of object)
       - `label` (string)
@@ -6247,6 +6251,7 @@ crombolo translation import 3f2a… about-fr.xlf
     - `name` (string)
     - `texts` (integer)
     - `returned` (integer)
+    - `mayPreview` (boolean)
     - `sourceChanged` (boolean)
     - `problems` (array of object)
       - `label` (string)
@@ -6577,6 +6582,7 @@ crombolo translation show 3f2a…
     - `name` (string)
     - `texts` (integer)
     - `returned` (integer)
+    - `mayPreview` (boolean)
     - `sourceChanged` (boolean)
     - `problems` (array of object)
       - `label` (string)
@@ -7524,6 +7530,7 @@ crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--older-th
   - `kind` (string)
   - `trashedAt` (string)
 - `kept` (integer)
+- `hidden` (integer)
 - `changed` (boolean)
 
 **Fails with:** `usage`, `internal`, `confirmation_required`, `refused`.
@@ -7988,6 +7995,7 @@ crombolo site import site.tgz --workspace "Deploy" --keep-edits
 - `restoring` (object)
 - `takesDown` (array of object)
 - `staysLive` (array of object)
+- `rulesLeft` (array of object)
 - `filesRemoved` (array of string)
 - `runId` (string)
 - `backup` (string)
@@ -8069,6 +8077,7 @@ crombolo site revert [<run>] [--accept <accept>] [--last] [--resolve <resolve>] 
 - `restored` (array of string)
 - `recycled` (array of string)
 - `asDrafts` (array of string)
+- `rulesLeft` (array of string)
 - `files` (object)
 - `backup` (string)
 
@@ -8736,6 +8745,7 @@ crombolo extension build "Brochure kit" --with-media --out ./brochure-kit.tgz
 - `out` (string)
 - `definition` (string)
 - `bytes` (integer)
+- `drafts` (integer)
 
 **Fails with:** `usage`, `internal`, `not_found`.
 
@@ -9701,6 +9711,7 @@ crombolo workspace copy "Spring sale" "Summer events" stylesheets/site.css --mov
 - `to` (string)
 - `moved` (boolean)
 - `comes` (array of string)
+- `comesUnnamed` (integer)
 - `replaced` (boolean)
 - `kept` (array of string)
 

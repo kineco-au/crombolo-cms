@@ -1063,9 +1063,27 @@ A block also takes `background`, `iconColor`, `thumbnail`, `allowAtRoot`,
 keys are derived from the data type, so every node computes the same ones.
 Export writes the list back when every block can be said in it, and otherwise
 keeps the raw config. Giving both `blocks` and `config.blocks` is refused.
+
 Built-in data types (`textstring`, `textarea`, `richtext`, `numeric`, `trueFalse`,
 `datePicker`, `dropdown`, `contentPicker`, `tags`, `imageCropper`, `upload`,
 `label`) need no file; a file with the same alias overrides the built-in.
+
+### A grid's areas
+
+A page names the area a block is in by the area's key, so an area keeps its key (story `973`):
+
+- **An area takes a `key`,** written only where it isn't the derived one: an area made in the back office
+  has a random key, and one whose block type, area or data type was renamed keeps the one it had. Two
+  areas of a block with the same key are refused.
+- **A file without one keeps the site's key** for the area of that alias, and for the one area left on each
+  side, which is taken for a rename. In development a sync writes the key into the file, as it does a type's.
+  A site made from files of an earlier release has only what they say: export them again before deploying to a new site.
+- **A key an area had before is remembered** in the data type's config, as the area's `earlierKeys`. It is
+  the database's own and is in no file.
+- **What a page holds is matched to the areas as it is read** (`packages/core/src/grid-areas.ts`): by the area's key; by
+  one it had before; and, where a sync gave the grid its keys and as many areas are unknown as are left over, by their
+  order, if each may hold what is in it. The page is written so at its next save. Nothing else is guessed: blocks in an
+  area that can't be told stay stored, the block says how many there are, and `crombolo content check` names the page (`area-gone`).
 
 ## Languages
 
@@ -1164,7 +1182,7 @@ nobody wrote is a version 5 uuid of fixed parts under one namespace
 | data type | `data-type`, alias |
 | webhook | `webhook`, alias |
 | block group | the data type's key, `group`, name |
-| grid area | the data type's key, element alias, area alias |
+| grid area | the data type's key, element alias, area alias, unless it has another ("A grid's areas") |
 | template | `template`, alias, its case kept (`templateKeyFor`, story 465) |
 
 A key is chosen in this order: a `key` in the file; the existing row of that
@@ -1312,12 +1330,22 @@ at a workspace's publish, or with its file at a sync.
 - **What uses a data type** is a type's field, a form's included, or its collection (`typesUsing`); each keeps it from being
   deleted, and a sync without its file is refused. A workspace has its own copy of each data type: one retired in
   Main can still be picked and used there, and a type there that names it has to let it go before the workspace is published.
+- **What uses a type** keeps it from being deleted (story 972). One check (`typeUses` in `packages/server/src/type-uses.ts`) answers
+  the back office, the Management API (409, `InUse`) and `crombolo types remove`: the types composed of it or allowing it beneath
+  them, the data types that offer it as a block or let it be picked; an open workspace's own types composed of it; the items made of it, those in the recycle
+  bin too; and the items with a block of it in what is edited or published now. The refusal names five of each and counts the rest. Of what the person asking may not
+  open it says only that something uses the type. A block in an old version alone doesn't keep the type.
+  In a workspace it is asked of the workspace's own view. `crombolo types remove --retire` passes over items, never definitions. With `--to` the hosted site
+  counts the items and doesn't name them. A sync, a deploy and a publish still go by the items made of a type alone.
 - A type a sync or a publish removes is retired, items or none. `types purge` deletes it once nothing is made
   of it and no value, block or workspace needs it.
+- **A purge keeps a removed field an open workspace's own type still has** (story 974), with every value, since the workspace reads and
+  writes them there, and names the field and the workspace. It goes at the next purge after that workspace is published without it or discarded.
+  *Varies by environment* turned off in Main deletes Main's own values for environments, and no workspace's.
 - **One made again is the one there was.** A type made with a retired one's alias, or a data type with its
   name, takes the retired one's key, so its items, blocks and values come back with it, as a sync does by alias.
-  A type of another kind may take the alias once nothing is made of the retired one; until then the
-  alias is in use. Undoing the delete brings it back too.
+  A type of another kind may take the alias once nothing is made of the retired one and nothing stored, old versions
+  included, has a block of it; until then the alias is in use. Undoing the delete brings it back too.
 
 ### Only a node at the current state may write
 

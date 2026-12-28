@@ -343,6 +343,14 @@ describe('Copy to workspace, as its dialog offers it (story 678)', () => {
       ],
     })
     expect(
+      copyAsk(false, 'Spring menu', {
+        to: { name: 'Summer' },
+        comes: ['Home'],
+        comesUnnamed: 2,
+        replaces: false,
+      }).lines,
+    ).toEqual(['Home comes too.', '2 items you may not open come too.'])
+    expect(
       copyAsk(false, 'Spring menu', { to: { name: 'Summer' }, comes: [], replaces: false }).lines,
     ).toEqual([])
   })

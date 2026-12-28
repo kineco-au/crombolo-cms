@@ -6,6 +6,10 @@
  * never stored — it is serialized when it is asked for, so it cannot be stale.
  */
 import type { Page, SkipTake } from '@crombolo/core'
+import type { Principal } from './router.ts'
+
+/** On a download: how many of the items in it were never published, and are drafts (story 994). */
+export const DRAFTS_IN_IT_HEADER = 'crombolo-drafts'
 
 /** What a package would contain, in the aliases and keys the contract uses. */
 export interface PackageDefinitionInput {
@@ -44,6 +48,8 @@ export interface BuiltPackage {
   contentType: string
   /** Owns its buffer, so it can be a response body without a copy. */
   bytes: Uint8Array<ArrayBuffer>
+  /** Pages and Library items in it that were never published, as they stand in draft. */
+  drafts: number
 }
 
 export interface PackagePort {
@@ -56,7 +62,11 @@ export interface PackagePort {
   remove(id: string): Promise<'deleted' | 'notFound'>
   /**
    * Serializes and packs the definition now; undefined when it is gone. Media
-   * files are carried only when asked for (story 195).
+   * files are carried only when asked for (story 195). Refused, with why, where it holds what
+   * `person` may not have (story 994); nobody named is the site's own operator.
    */
-  build(id: string, options?: { withMedia?: boolean }): Promise<BuiltPackage | undefined>
+  build(
+    id: string,
+    options?: { withMedia?: boolean; person?: Principal },
+  ): Promise<BuiltPackage | { refused: string } | undefined>
 }

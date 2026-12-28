@@ -28,7 +28,7 @@ import {
   watchAccessPages,
 } from '@crombolo/data'
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
-import type { BundleManifest, ContentSet, TakenDown } from '@crombolo/transfer'
+import type { BundleManifest, ContentSet, RuleLeft, TakenDown } from '@crombolo/transfer'
 import {
   type CarriedSections,
   FOLDER_KEEPER,
@@ -254,6 +254,8 @@ export interface ReplaceSummary {
   takesDown: TakenDown[]
   /** Story 836: live here and left so, as the file doesn't say what was live. */
   staysLive?: TakenDown[]
+  /** Story 978: what stays for the people it is for here, as the file doesn't say who may see it. */
+  rulesLeft: RuleLeft[]
   /** Story 424: the schema version the site would go from and to, and the types retired. */
   schema?: ReplaceSchema
 }

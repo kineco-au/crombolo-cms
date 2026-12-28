@@ -4,10 +4,12 @@
  * and, in a grid, its spans and areas. Sync compiles them into the config the
  * back office reads — `blocks`, and `blockGroups` for named groups — and export
  * turns that config back into tables when every block can be said as one.
- * Group and area keys are derived, so every node computes the same ones.
+ * Group and area keys are derived, so every node computes the same ones; an area
+ * with another key says it, as pages name their areas by it (story 973).
  */
-import { derivedKey } from '@crombolo/core'
+import { derivedKey, gridAreas } from '@crombolo/core'
 import type { ConfigReferenceProblem } from './config-references.ts'
+import { areaKeyFor, isDerived } from './keys.ts'
 import type { SchemaBlock, SchemaBlockAllowance, SchemaBlockArea } from './model.ts'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -18,6 +20,39 @@ const defined = <T extends Record<string, unknown>>(record: T): Partial<T> =>
     Object.entries(record).filter(([, value]) => value !== undefined),
   ) as Partial<T>
 
+/** The keys a site's grid has for its areas, which a file that gives none is to keep. */
+export interface HeldAreas {
+  /** The data type's config as the site has it. */
+  config: Readonly<Record<string, unknown>>
+  /** Whether they come before a file's own: while servers on the release before still read them. */
+  first?: boolean
+}
+
+/**
+ * The key of each of a block's areas: its file's, the one the site has for an area of its name,
+ * or for the one area left on each side, which is that one renamed; else the derived one.
+ */
+function areaKeys(
+  areas: readonly SchemaBlockArea[],
+  expected: (area: SchemaBlockArea) => string,
+  held: readonly Record<string, unknown>[],
+  first: boolean,
+): string[] {
+  const named = areas.map((a) => str(held.find((h) => h.alias === a.alias)?.key))
+  const said = areas.map((a, i) => (first ? (named[i] ?? a.key) : (a.key ?? named[i])))
+  const taken = new Set(said.flatMap((key) => (key ? [key.toLowerCase()] : [])))
+  const spare = held.flatMap((h) => {
+    const key = str(h.key)
+    return key && !taken.has(key.toLowerCase()) && !areas.some((a) => a.alias === h.alias)
+      ? [key]
+      : []
+  })
+  const unsaid = said.filter((key) => !key).length
+  return areas.map(
+    (a, i) => said[i] ?? (unsaid === 1 && spare.length === 1 ? spare[0] : undefined) ?? expected(a),
+  )
+}
+
 /**
  * The editor config the tables stand for. `lookup` answers an element type's
  * key by alias; an alias it cannot answer is reported and left out.
@@ -26,6 +61,7 @@ export function compileBlocks(
   dataTypeKey: string,
   blocks: readonly SchemaBlock[],
   lookup: (alias: string) => string | undefined,
+  held?: HeldAreas,
 ): { config: Record<string, unknown>; problems: ConfigReferenceProblem[] } {
   const problems: ConfigReferenceProblem[] = []
   const element = (alias: string, path: string): string | undefined => {
@@ -42,9 +78,10 @@ export function compileBlocks(
       minAllowed: entry.min,
       maxAllowed: entry.max,
     })
-  const area = (owner: string, a: SchemaBlockArea, path: string) =>
+  const heldAreas = gridAreas(held?.config ?? {})
+  const area = (key: string | undefined, a: SchemaBlockArea, path: string) =>
     defined({
-      key: derivedKey(dataTypeKey, owner, a.alias),
+      key,
       alias: a.alias,
       columnSpan: a.columnSpan,
       rowSpan: a.rowSpan,
@@ -59,8 +96,15 @@ export function compileBlocks(
     })
   const compiled = blocks.map((b, index) => {
     const path = `block[${index}]`
+    const contentElementTypeKey = element(b.element, `${path}.element`)
+    const keys = areaKeys(
+      b.areas ?? [],
+      (a) => areaKeyFor(dataTypeKey, b.element, a.alias),
+      heldAreas.get(contentElementTypeKey?.toLowerCase() ?? '') ?? [],
+      held?.first === true,
+    )
     return defined({
-      contentElementTypeKey: element(b.element, `${path}.element`),
+      contentElementTypeKey,
       settingsElementTypeKey: b.settings ? element(b.settings, `${path}.settings`) : undefined,
       label: b.label,
       editorSize: b.size,
@@ -74,13 +118,24 @@ export function compileBlocks(
       rowMinSpan: b.rowSpan?.min,
       rowMaxSpan: b.rowSpan?.max,
       areaGridColumns: b.areaColumns,
-      areas: b.areas?.map((a, i) => area(b.element, a, `${path}.area[${i}]`)),
+      areas: b.areas?.map((a, i) => area(keys[i], a, `${path}.area[${i}]`)),
     })
   })
   const config: Record<string, unknown> = { blocks: compiled }
   if (groupNames.length > 0)
     config.blockGroups = groupNames.map((name) => ({ key: groupKey(name), name }))
   return { config, problems }
+}
+
+/** The key a compiled block's area was given. */
+export function areaKeyIn(
+  compiled: Readonly<Record<string, unknown>>,
+  block: number,
+  area: number,
+): string | undefined {
+  const held = Array.isArray(compiled.blocks) ? compiled.blocks[block] : undefined
+  const areas = isRecord(held) && Array.isArray(held.areas) ? held.areas : []
+  return str(isRecord(areas[area]) ? areas[area].key : undefined)
 }
 
 const BLOCK_FIELDS = new Set([
@@ -102,6 +157,7 @@ const BLOCK_FIELDS = new Set([
 ])
 const AREA_FIELDS = new Set([
   'key',
+  'earlierKeys',
   'alias',
   'columnSpan',
   'rowSpan',
@@ -117,9 +173,11 @@ const bool = (value: unknown) => (typeof value === 'boolean' ? value : undefined
 /**
  * Tables from an editor's config, or undefined when a block uses something a
  * table cannot say, so the raw config is kept rather than half-translated.
- * `reverse` answers a type's alias by key.
+ * `reverse` answers a type's alias by key. An area says its key where it isn't the
+ * one derived from its data type's.
  */
 export function decompileBlocks(
+  dataTypeKey: string,
   config: Record<string, unknown>,
   reverse: (key: string) => string | undefined,
 ): SchemaBlock[] | undefined {
@@ -158,6 +216,9 @@ export function decompileBlocks(
       }
       areas.push(
         defined({
+          key: isDerived(str(a.key), areaKeyFor(dataTypeKey, element, String(a.alias ?? '')))
+            ? undefined
+            : str(a.key),
           alias: String(a.alias ?? ''),
           columnSpan: num(a.columnSpan),
           rowSpan: num(a.rowSpan),

@@ -165,15 +165,9 @@ requests, only server-side and build-time front ends can call it.
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `942` | The riskiest code is read through (0.117.0) | must | L | in progress | — |
-| `989` | Reading an item by its id asks what opening it asks (0.117.0) | must | M | in progress | — |
-| `990` | A copied branch holds only what the person may read (0.117.0) | must | S | in progress | — |
-| `991` | Going back to a version keeps to the fields a person may change (0.117.0) | should | S | in progress | — |
 | `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | ready | 991 |
-| `993` | Publish alone and writing a page (0.117.0) | should | S | ready | — |
-| `994` | What Settings lets somebody read (0.117.0) | should | S | ready | — |
-| `995` | A search total counts only what the caller may open (0.117.0) | could | S | ready | — |
-| `1003` | A draft or its preview asks for the Pages area (0.117.0) | must | S | in progress | 989 |
-| `1010` | A copy of a members-only page isn’t opened to everyone (0.117.0) | must | S | ready | — |
+| `1010` | A copy of a members-only page isn’t opened to everyone (0.117.0) | must | S | in progress | — |
+| `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | ready | 993, 994, 995 |
 
 ### Epic J — Forms
 
@@ -189,16 +183,14 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
-| `978` | A staged import changes only what its file holds (0.117.0) | must | M | ready | — |
-| `979` | An answer given to an import is kept (0.117.0) | must | M | ready | — |
+| `979` | An answer given to an import is kept (0.117.0) | must | M | in progress | — |
 | `980` | A staged import keeps people’s edits, as the check says (0.117.0) | must | M | ready | 979 |
-| `981` | An import never publishes an unfinished draft (0.117.0) | must | S | ready | — |
-| `982` | Values for each environment survive export and import (0.117.0) | must | S | ready | — |
+| `982` | Values for each environment survive export and import (0.117.0) | must | S | in progress | — |
 | `983` | Content files hold all of a block and of a media folder (0.117.0) | must | M | ready | — |
-| `984` | What is imported lands where the file has it (0.117.0) | must | M | ready | 947 |
+| `984` | What is imported lands where the file has it (0.117.0) | must | M | in progress | 947 |
 | `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | ready | 836, 957 |
 | `986` | A change sent to another site brings all of it (0.117.0) | should | S | ready | — |
-| `1016` | A package waiting in a workspace isn’t taken for one in Main (0.117.0) | must | S | ready | — |
+| `1016` | A package waiting in a workspace isn’t taken for one in Main (0.117.0) | must | S | in progress | — |
 
 ### Epic L — Routing
 
@@ -355,9 +347,6 @@ it.
 | `949` | Both databases end the same (0.117.0) | must | S | backlog | 938 |
 | `950` | A site comes back the same (0.117.0) | must | S | backlog | 938, 940 |
 | `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
-| `955` | An undo never opens what was for members only (0.117.0) | must | S | in progress | — |
-| `956` | Two changes to one page can be undone one after the other (0.117.0) | must | M | in progress | — |
-| `957` | Undoing an undo leaves the record right (0.117.0) | must | M | in progress | — |
 | `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | ready | — |
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | ready | 955 |
 | `967` | Workspaces published together keep each other’s work (0.117.0) | must | M | ready | — |
@@ -369,12 +358,12 @@ it.
 | `999` | A file is never written over a change nobody saw (0.117.0) | must | M | ready | 971 |
 | `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | ready | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
-| `1009` | A value for one environment stays in its workspace (0.117.0) | must | S | backlog | 989 |
-| `1011` | Several changes to one branch in a workspace publish and undo as one (0.117.0) | must | L | backlog | 955, 956, 957 |
-| `1012` | What is made in a workspace goes last, as in Main (0.117.0) | must | S | ready | — |
+| `1011` | Several changes to one branch in a workspace publish and undo as one (0.117.0) | must | L | in progress | 955, 956, 957 |
+| `1012` | What is made in a workspace goes last, as in Main (0.117.0) | must | S | in progress | — |
 | `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | ready | — |
 | `1015` | A page copied or put back in Main is a change like any other (0.117.0) | should | S | ready | — |
-| `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | backlog | 957 |
+| `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | ready | 957 |
+| `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | ready | 956, 957 |
 
 ### Epic T — Types and templates
 
@@ -405,16 +394,13 @@ locked where the code is locked. The stories record decisions to settle before e
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `932` | A type file is imported from the back office | should | M | ready | 923 |
-| `972` | A type others are built from can’t be deleted from under them (0.117.0) | must | S | in progress | — |
-| `973` | Blocks inside areas survive a sync (0.117.0) | must | M | in progress | — |
-| `974` | Purging types leaves what a workspace still uses (0.117.0) | must | S | in progress | — |
 | `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | ready | — |
-| `976` | A required field can be renamed and released (0.117.0) | must | S | ready | — |
+| `976` | A required field can be renamed and released (0.117.0) | must | S | in progress | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
-| `998` | A type’s new layout is published (0.117.0) | must | M | ready | — |
-| `1008` | A type deleted or moved goes whole (0.117.0) | should | S | ready | 1005 |
-| `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | backlog | 972 |
+| `998` | A type’s new layout is published (0.117.0) | must | M | in progress | — |
+| `1008` | A type deleted or moved goes whole (0.117.0) | should | S | in progress | 1005 |
+| `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | in progress | 972 |
 
 ### Epic U — The Components tab
 

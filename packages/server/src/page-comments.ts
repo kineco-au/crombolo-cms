@@ -4,15 +4,14 @@
  * office, the remote protocol and the Inbox. Story 849: so does what is said of an item of a
  * workspace an approver rejected. docs/comments.md.
  */
-import { hasSection, mayChangeAt, type Principal } from '@crombolo/api-management/domain'
+import { mayChangeAt, mayDocumentAt, type Principal } from '@crombolo/api-management/domain'
 import { AuthService, AuthStore } from '@crombolo/auth'
 import {
+  DocumentPermissions,
   ElementPermissions,
   fallbackPermissions,
-  hasPathAccess,
   normaliseUuid,
   ObjectTypes,
-  permissionsForPath,
 } from '@crombolo/core'
 import {
   ContentNotificationRepository,
@@ -174,14 +173,12 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
     key: string,
     workspace?: Workspace,
   ): Promise<boolean> {
-    if (!hasSection(principal, 'site')) return false
     const found = (await placesIn(workspace).documents([key])).get(normaliseUuid(key))
     return (
       found !== undefined &&
       // In the recycle bin its comments wait with it, and nobody is told of them.
       !found.trashed &&
-      hasPathAccess(principal.startNodes.document, found.chain, false) &&
-      permissionsForPath(principal.groups, found.chain).has('Umb.Document.Read')
+      mayDocumentAt(principal, found.chain, [DocumentPermissions.Read])
     )
   }
 

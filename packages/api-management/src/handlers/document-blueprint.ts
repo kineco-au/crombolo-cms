@@ -3,7 +3,14 @@
  * Document Blueprint" from a page, and the scaffold a new page starts from.
  */
 import type { DocumentAggregate, StartNodes, TreeItem } from '@crombolo/core'
-import { invalidSkipTake, notFound, problemDetails, problemResponse } from '@crombolo/core'
+import {
+  hasPathAccess,
+  invalidSkipTake,
+  notFound,
+  problemDetails,
+  problemResponse,
+} from '@crombolo/core'
+import { startsFromAny } from '../authorization.ts'
 import type { BlueprintPort, PortFailure, SkipTake } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, paging, registerFolderHandlers } from './content-type.ts'
@@ -137,7 +144,11 @@ export function registerDocumentBlueprintHandlers(
   router.handle('GetDocumentTypeByIdBlueprint', async (ctx) => {
     const page = paging(ctx)
     if (!page) return problemResponse(invalidSkipTake())
-    const result = await port.forContentType(ctx.params.id as string, page)
+    const start = startOf(ctx)
+    const typeKey = ctx.params.id as string
+    const result = startsFromAny(start)
+      ? await port.forContentType(typeKey, page)
+      : await belowStart(start, typeKey, page)
     return Response.json({
       total: result.total,
       items: result.items.map((b) => ({ id: b.key, name: b.name, flags: [] })),
@@ -173,6 +184,18 @@ export function registerDocumentBlueprintHandlers(
     ...(await port.treeAncestors(key)).map((item) => item.key),
     key,
   ]
+  /** A type's blueprints below a person's folder, as the scaffold of one asks (story 989). */
+  async function belowStart(
+    start: StartNodes,
+    typeKey: string,
+    page: { skip: number; take: number },
+  ) {
+    const { items } = await port.forContentType(typeKey, { skip: 0, take: 10_000 })
+    const held = []
+    for (const item of items)
+      if (hasPathAccess(start, await chainOf(item.key), false)) held.push(item)
+    return { total: held.length, items: held.slice(page.skip, page.skip + page.take) }
+  }
   const within = async (start: StartNodes, key: string) =>
     start.root || (await chainOf(key)).some((above) => start.keys.includes(above))
   /** What of `items` the caller sees: their start folders and the way down to them. */

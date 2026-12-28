@@ -830,7 +830,7 @@ describe(`protected media (${dialectUnderTest})`, () => {
     open.push(librarian)
     expect((await librarian.call(inside.src)).status).toBe(200)
     expect((await librarian.call(outside.src)).status).toBe(404)
-    expect((await librarian.call(`${API}/${others}`)).status).toBe(403)
+    expect((await librarian.call(`${API}/${others}`)).status).toBe(404)
     expect((await librarian.call(`${API}/${theirs}`)).status).toBe(200)
 
     const writer = await signInAsGroup(s.h, 'writer')

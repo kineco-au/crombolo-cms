@@ -27,12 +27,12 @@ import {
   resolveDeliveryApiSettings,
   withCors,
 } from '@crombolo/api-delivery'
-import type { FileSystemPort } from '@crombolo/api-management'
 import {
   type ClientAddress,
   canReadDocument,
-  canReadDocumentAt,
   createManagementApiRouter,
+  DRAFTS_IN_IT_HEADER,
+  type FileSystemPort,
   hasSection,
   type Principal,
   type ServerEvent,
@@ -441,6 +441,7 @@ import { noNodesPage } from './no-nodes.ts'
 import { NotImplementedLog } from './not-implemented.ts'
 import { overview, readOverviewQuery } from './overview.ts'
 import { historyRepository } from './page-history.ts'
+import { mayPreview, previewsOf } from './page-previews.ts'
 import { avatarUrls, isPersonPicture, squarePicture } from './person-pictures.ts'
 import { createPersonalDetails } from './personal-details.ts'
 import { createDeps, PREVIEW_COOKIE, resolveUserLinkSender, seesInbox } from './ports.ts'
@@ -969,6 +970,8 @@ export interface ServerHandle {
   }
   /** The back office's own API, below `${paths.pluginPath}/api/`, for `listRoutes` (story 543). */
   pluginApiRoutes: RouteTable<PluginApiCall>
+  /** The tables behind its prefixes whose routes take an item's id, by prefix (story 989). */
+  pluginApiTables: Readonly<Record<string, RouteTable<never>>>
   /** The remote protocol's routes, below `/crombolo/remote/v1/`, for `listRoutes` (story 543). */
   remoteRoutes: Remote['routes']
 }
@@ -2715,7 +2718,7 @@ export async function createServer(
               return undefined
             return {
               cache: await draftsHere(),
-              mayRead: (chain) => canReadDocumentAt(editor.principal, chain),
+              mayRead: await previewsOf(db, editor.principal, servingWorkspace()),
             }
           },
           protection: () => new PublicAccessRepository(db).allRules(servingWorkspace()?.id),
@@ -2742,9 +2745,9 @@ export async function createServer(
 
   const nodeLookup = createNodeLookup(db)
 
-  /** Whether `principal` may read a page, where Main has it or, named, a workspace (story 721). */
+  /** Whether `principal` may preview a page, where Main has it or, named, a workspace (story 721). */
   const mayReadDraft = (principal: Principal, key: string, workspace?: { id: number }) =>
-    canReadDocument(principal, key, workspace ? createNodeLookup(db, workspace.id) : nodeLookup)
+    mayPreview(db, principal, key, workspace)
 
   /**
    * A document's latest saved version, as preview shows it, in the published
@@ -2793,7 +2796,7 @@ export async function createServer(
     config,
     cache,
     isProtected: async (content) => (await members.decide(content, undefined)).status !== 'allowed',
-    draft: draftModel,
+    draft: (key, culture, principal) => draftModel(key, culture, principal, currentWorkspace()),
     hasTemplate: (type) => renderer.templateOf(type) !== undefined,
     gate: pluginGate,
     // Declared further down, with the workspace scope.
@@ -3859,7 +3862,13 @@ export async function createServer(
   const environmentValuesApi = createEnvironmentValuesApi(db, {
     environment: () => config.environment,
     repository: { nodeState: core.schema.nodeState, nodeId: core.schema.nodeId },
-    documents: () => core.operations.documents,
+    documents: () => inWorkspaces(core.operations.documents, core.operations.documentsIn),
+    workspace: () => currentWorkspace(),
+    async mayOpen(principal, key) {
+      const nodes = createNodeLookup(db, currentWorkspace()?.id)
+      const found = (await nodes.documents([key])).get(key)
+      return !!found && mayChangeAt(principal, 'document', found.chain, ['read'], found.trashed)
+    },
     readOnly: () => config.environmentValuesReadOnly || contentLocked(config),
     editedAt: () => (contentLocked(config) ? (config.contentEditedAt ?? null) : null),
     gate: pluginGate,
@@ -5485,8 +5494,18 @@ export async function createServer(
     if (standing?.stamp !== claims.stamp) return undefined
     const identity = await auth.identityOf(claims.user)
     if (!identity) return undefined
+    const principal = await principalFrom(identity)
+    const workspace = claims.workspace
+      ? await new WorkspaceRepository(db).byKey(claims.workspace)
+      : undefined
+    // One whose workspace has ended is told so where it is opened.
+    if (
+      (!claims.workspace || workspace?.state === 'open') &&
+      !(await mayReadDraft(principal, claims.document, workspace))
+    )
+      return undefined
     return {
-      principal: await principalFrom(identity),
+      principal,
       document: claims.document,
       culture: claims.culture,
       ...(claims.workspace ? { workspace: claims.workspace } : {}),
@@ -6226,7 +6245,7 @@ export async function createServer(
    * agents read; `body` answers its last saved bytes, for the upload's preview.
    */
   async function fileItemDetails(key: string, part: string | undefined, principal: Principal) {
-    const draft = await draftModel(key, null, principal)
+    const draft = await draftModel(key, null, principal, currentWorkspace())
     const unkept = { 'cache-control': PRIVATE_NO_STORE }
     // A File not saved yet has no address and nothing to say, which is not an error.
     if (!draft && part === undefined)
@@ -6414,7 +6433,11 @@ export async function createServer(
     if (pathname.startsWith(`${seoPath}/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      const response = await seo.handle(request, pathname.slice(seoPath.length), principal)
+      const rest = pathname.slice(seoPath.length)
+      const answer = () => seo.handle(request, rest, principal)
+      const response = await (rest === '/preview'
+        ? inWorkspaceNamed(request, principal, true, answer)
+        : answer())
       if (response) return response
     }
     return undefined
@@ -6439,7 +6462,15 @@ export async function createServer(
       if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
       const [key, part] = pathname.slice(fileItemPath.length + 1).split('/')
       if (!key || !UUID_PATTERN.test(key)) return new Response('Not Found', { status: 404 })
-      return fileItemDetails(key, part, principal)
+      // Named in the address too, as a link carries no header.
+      const named = new URL(request.url).searchParams.get('workspace') || workspaceHeaderOf(request)
+      return inWorkspaceNamed(
+        request,
+        principal,
+        true,
+        () => fileItemDetails(key, part, principal),
+        named,
+      )
     }
     return undefined
   }
@@ -6904,12 +6935,15 @@ export async function createServer(
       if (download && request.method === 'GET') {
         const built = await managementDeps.packages?.build(download[1] as string, {
           withMedia: url.searchParams.get('withMedia') === 'true',
+          person: principal,
         })
         if (!built) return new Response('Not Found', { status: 404 })
+        if ('refused' in built) return Response.json({ message: built.refused }, { status: 403 })
         return new Response(built.bytes, {
           headers: {
             'content-type': built.contentType,
             'content-disposition': `attachment; filename="${built.fileName}"`,
+            [DRAFTS_IN_IT_HEADER]: String(built.drafts),
           },
         })
       }
@@ -7739,8 +7773,8 @@ export async function createServer(
     principal: Principal,
     reading: boolean,
     answer: () => Promise<Response | undefined>,
+    named = workspaceHeaderOf(request),
   ): Promise<Response | undefined> => {
-    const named = workspaceHeaderOf(request)
     if (!named) return answer()
     const said = (status: number, message: string) => Response.json({ message }, { status })
     if (!workspacesOn(config)) return said(400, 'Workspaces are not turned on for this site.')
@@ -7752,6 +7786,7 @@ export async function createServer(
     const writes = request.method !== 'GET' && !reading
     if (writes && found.sent) return said(409, sentReadOnly(found))
     if (writes && found.stagedReadOnly) return said(409, STAGED_WHOLE)
+    await workspaceSchema.follow(found)
     return runInWorkspace(found, answer)
   }
   // Story 846: a media item's History tab, by the item's key.
@@ -7811,10 +7846,12 @@ export async function createServer(
           { message: 'Values per environment are for people who look after content.' },
           { status: 403 },
         )
-      return environmentValuesApi.handle(
-        request,
-        principal,
-        pathname.slice(environmentValuesPath.length),
+      return inWorkspaceNamed(request, principal, false, () =>
+        environmentValuesApi.handle(
+          request,
+          principal,
+          pathname.slice(environmentValuesPath.length),
+        ),
       )
     }
     return undefined
@@ -9761,7 +9798,7 @@ export async function createServer(
           return undefined
         const above = await drafts.ancestorsOf(page, culture)
         const chain = [page, ...above].reverse().map((one) => one.key)
-        return canReadDocumentAt(principal, chain) ? page.name : undefined
+        return (await previewsOf(db, principal, workspace))(chain) ? page.name : undefined
       }
       if (kind === 'page') {
         if (!(await mayReadDraft(principal, key, workspace))) return undefined
@@ -10371,6 +10408,16 @@ export async function createServer(
     const editor = preview ? await editorOf(request) : undefined
     const session = editor ? await members.visiting() : await members.session(request)
     const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
+    const link = preview && !editor ? await linkedPreview(request) : undefined
+    const linked =
+      link &&
+      sameWorkspaceKey(link.workspace, site?.workspace?.key) &&
+      normaliseUuid(link.document) === key
+    const reader = editor ?? (linked ? link.principal : undefined)
+    const read = page.made ? page.parent : key
+    const mayRead = reader && (!read || (await mayReadDraft(reader, read, site?.workspace)))
+    // Drawn for its visit, it is still for its members alone: anyone else gets the page's own answer.
+    if (!mayRead && (await members.decide(content, member)).status !== 'allowed') return undefined
     const shown = { content, culture }
     return asDeveloper(request, editor, shown, { host, pathname }, async (developer) =>
       renderer.renderModel(content, culture, {
@@ -10539,16 +10586,22 @@ export async function createServer(
       const editor = preview ? await editorOf(request) : undefined
       const session = editor ? await members.visiting() : await members.session(request)
       const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
-      const result = await renderer.renderModel(pages.on, pages.culture, {
-        ...(await pageRequest(request)),
-        order,
-        member,
-        ...(session ? { antiforgery: session.antiforgery } : {}),
-        search: siteSearchFor(db, cache, member),
-        site: siteServicesFor(member),
-        ...(preview ? { preview: true } : {}),
-        actions: { place: actionPlaceField(place.preview) },
-      })
+      const mayDraw =
+        editor || (await members.decide(pages.on, member)).status === 'allowed'
+          ? pages.on
+          : undefined
+      const result = mayDraw
+        ? await renderer.renderModel(mayDraw, pages.culture, {
+            ...(await pageRequest(request)),
+            order,
+            member,
+            ...(session ? { antiforgery: session.antiforgery } : {}),
+            search: siteSearchFor(db, cache, member),
+            site: siteServicesFor(member),
+            ...(preview ? { preview: true } : {}),
+            actions: { place: actionPlaceField(place.preview) },
+          })
+        : { status: 'closed' as const }
       if (result.status === 'ok') return answer(result.html)
       if (result.status === 'error' && !request.signal.aborted)
         renderLog.error("Template error while rendering a temporary order's page: {detail}", {
@@ -10958,6 +11011,19 @@ export async function createServer(
     memory: core.memory,
     workspaceHandover,
     pluginApiRoutes,
+    pluginApiTables: {
+      seo: seo.routes,
+      'media-access': mediaAccess.routes,
+      workspaces: workspacesApi.routes,
+      changes: changesApi.routes,
+      history: historyRoutes.routes,
+      'media-history': mediaHistoryRoutes,
+      'environment-values': environmentValuesApi.routes,
+      // These name their prefix themselves.
+      comments: commentRoutes,
+      translation: translationRoutes,
+      ...(livePublished ? { live: livePublished.routes } : {}),
+    },
     remoteRoutes: remote.routes,
     actions: core.currentActions,
     intercept: createIntercept({

@@ -135,8 +135,8 @@ export interface ElementPort {
   restore(key: string, targetKey: string | null | undefined): Promise<{ ok: true } | PortFailure>
   /** Story 440: answers every item it deleted. */
   emptyRecycleBin(): Promise<string[]>
-  /** null at the root; undefined when the element does not exist. */
-  originalParent(key: string): Promise<string | null | undefined>
+  /** null at the root; undefined when the element, or folder where one is asked for, does not exist. */
+  originalParent(key: string, folder: boolean): Promise<string | null | undefined>
   recycleBin(parentKey: string | null, paging: SkipTake): Promise<Page<ElementTreeItem>>
   recycleBinSiblings(
     target: string,
@@ -252,14 +252,15 @@ export interface ContentTypePort extends TreePort {
   ): Promise<{ ok: true } | PortFailure>
   /**
    * 'in-workspace' when an open workspace has changed it (story 376): refused,
-   * unless `force`, which only an administrator may ask. 'in-use' while items
-   * are made of it, in Main, a workspace or the recycle bin: refused always. A failure
-   * where its file cannot be changed, as where the site's code is locked (story 527).
+   * unless `force`, which only an administrator may ask. `inUse` while anything uses it,
+   * in Main, a workspace or the recycle bin, saying what as `person` may be told it: refused
+   * always (story 972). A failure where its file cannot be changed, as where the site's
+   * code is locked (story 527).
    */
   remove(
     key: string,
-    options?: { force?: boolean; by?: string },
-  ): Promise<boolean | 'in-workspace' | 'in-use' | PortFailure>
+    options: { force?: boolean; person: Principal },
+  ): Promise<boolean | 'in-workspace' | { inUse: string } | PortFailure>
   /** The type as Umbraco's `.udt` XML, or undefined when it is not there. */
   exportUdt(key: string): Promise<string | undefined>
   /**

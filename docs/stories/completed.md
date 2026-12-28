@@ -339,6 +339,13 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `908` | A recorded change is given only to who may open it (0.116.0) | must | S | done | 902 |
 | `905` | The last lists that name what someone may not open (0.116.0) | must | M | done | 893, 894 |
 | `988` | An item’s id is read one way (0.117.0) | must | S | done | — |
+| `989` | Reading an item by its id asks what opening it asks (0.117.0) | must | M | done | — |
+| `990` | A copied branch holds only what the person may read (0.117.0) | must | S | done | — |
+| `991` | Going back to a version keeps to the fields a person may change (0.117.0) | should | S | done | — |
+| `1003` | A draft or its preview asks for the Pages area (0.117.0) | must | S | done | 989 |
+| `993` | Publish alone and writing a page (0.117.0) | should | S | done | — |
+| `994` | What Settings lets somebody read (0.117.0) | should | S | done | — |
+| `995` | A search total counts only what the caller may open (0.117.0) | could | S | done | — |
 
 ### Epic J — Forms
 
@@ -405,6 +412,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `837` | An import into a workspace deletes the files it names (0.114.0) | should | M | done | — |
 | `937` | An import into something in the recycle bin is refused (0.116.0) | should | XS | done | `930` |
 | `947` | An import keeps the order of media and Library items (0.117.0) | should | S | done | — |
+| `978` | A staged import changes only what its file holds (0.117.0) | must | M | done | — |
+| `981` | An import never publishes an unfinished draft (0.117.0) | must | S | done | — |
 
 ### Epic L — Routing
 
@@ -829,6 +838,10 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `930` | A Library folder comes out of the recycle bin with what is in it (0.116.0) | must | S | done | `919` |
 | `935` | What left a binned branch in a workspace can be published (0.116.0) | must | S | done | `930` |
 | `934` | Undoing a move to the recycle bin puts live again all that it took down (0.116.0) | must | S | done | 919, 931 |
+| `955` | An undo never opens what was for members only (0.117.0) | must | S | done | — |
+| `956` | Two changes to one page can be undone one after the other (0.117.0) | must | M | done | — |
+| `957` | Undoing an undo leaves the record right (0.117.0) | must | M | done | — |
+| `1009` | A value for one environment stays in its workspace (0.117.0) | must | S | done | 989 |
 
 
 ### Epic T — Types and templates
@@ -859,6 +872,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1005` | A type that is refused is not left half made (0.117.0) | should | S | done | — |
 | `1004` | A folder of types may have any name (0.117.0) | must | M | done | — |
 | `1007` | Smaller faults found beside folders’ names and ids (0.117.0) | could | S | done | 1004 |
+| `972` | A type others are built from can’t be deleted from under them (0.117.0) | must | S | done | — |
+| `973` | Blocks inside areas survive a sync (0.117.0) | must | M | done | — |
+| `974` | Purging types leaves what a workspace still uses (0.117.0) | must | S | done | — |
 
 
 ### Epic U — The Components tab

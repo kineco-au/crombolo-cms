@@ -11083,6 +11083,11 @@
         {
           "name": "bytes",
           "type": "integer"
+        },
+        {
+          "name": "drafts",
+          "type": "integer",
+          "description": "items in it that were never published"
         }
       ],
       "args": [
@@ -17512,6 +17517,11 @@
           "description": "trashed too recently, or at an unknown time"
         },
         {
+          "name": "hidden",
+          "type": "integer",
+          "description": "ones you may not open, which stay"
+        },
+        {
           "name": "changed",
           "type": "boolean"
         }
@@ -19593,6 +19603,14 @@
           }
         },
         {
+          "name": "kept",
+          "type": "array",
+          "description": "each property kept, and the open workspaces that still have it",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "backup",
           "type": "string",
           "nullable": true
@@ -21067,6 +21085,14 @@
           }
         },
         {
+          "name": "rulesLeft",
+          "type": "array",
+          "description": "the pages and media items that stay for the people they are for here, as the file doesn't say who may see them",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "filesRemoved",
           "type": "array",
           "items": {
@@ -21377,6 +21403,14 @@
           "name": "asDrafts",
           "type": "array",
           "description": "the pages back as drafts, as who could see them can’t be put back",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "rulesLeft",
+          "type": "array",
+          "description": "the pages and media whose access was changed since, and stays as it is",
           "items": {
             "type": "string"
           }
@@ -22817,6 +22851,11 @@
                     "description": "how many came back and were taken"
                   },
                   {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
+                  },
+                  {
                     "name": "sourceChanged",
                     "type": "boolean",
                     "description": "whether the source was changed since it was sent"
@@ -23046,6 +23085,11 @@
                     "name": "returned",
                     "type": "integer",
                     "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
                   },
                   {
                     "name": "sourceChanged",
@@ -23428,6 +23472,11 @@
                     "name": "returned",
                     "type": "integer",
                     "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
                   },
                   {
                     "name": "sourceChanged",
@@ -24513,6 +24562,11 @@
                     "name": "returned",
                     "type": "integer",
                     "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
                   },
                   {
                     "name": "sourceChanged",
@@ -26183,6 +26237,14 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        {
+          "name": "kept",
+          "type": "array",
+          "description": "each property kept, and the open workspaces that still have it",
+          "items": {
+            "type": "object"
           }
         },
         {
@@ -32682,6 +32744,11 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "comesUnnamed",
+          "type": "integer",
+          "description": "how many more came along that you may not open"
         },
         {
           "name": "replaced",

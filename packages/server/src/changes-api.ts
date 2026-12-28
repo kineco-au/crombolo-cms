@@ -23,16 +23,18 @@ import {
   NodeRepository,
   type NodeSchemaState,
   PublicAccessRepository,
+  settleStanding,
   type TransferChange,
   TransferRunRepository,
   UserRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { revertRun } from '@crombolo/transfer'
+import { putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
 import {
+  besideRevert,
   type ChangeUndo,
   cannotHold,
   draftsLeft,
@@ -433,7 +435,12 @@ export function createChangesApi(
     if (refusals.length > 0) return refused(NOT_ALLOWED, 403, { refusals })
     const locked = lockedCode(undo, principal)
     if (locked) return locked
-    const way = await undoInTheWay(db, undo, options.schema())
+    const way = await undoInTheWay(
+      db,
+      undo,
+      options.schema(),
+      mayOpenPage(db, userActor(principal)),
+    )
     const says = [...way.says]
     const cannot = held ? cannotHold(undo) : undefined
     if (cannot && mustHold) says.push(cannot)
@@ -522,7 +529,8 @@ export function createChangesApi(
         'This is undone in a workspace, so its work is not reopened: undo it without reopening it.',
         409,
       )
-    const way = await undoInTheWay(db, reading, options.schema())
+    const mayOpen = mayOpenPage(db, userActor(principal))
+    const way = await undoInTheWay(db, reading, options.schema(), mayOpen)
     if (way.changes.length > 0)
       return refused('Something changed later touches the same things; revert that first.', 409, {
         files: way.files,
@@ -534,10 +542,8 @@ export function createChangesApi(
         inTheWay: way.rows,
         findings: way.rows.map((row) => row.name),
       })
-    if (mustHold || asked.inWorkspace)
-      return way.says.length > 0
-        ? refused(way.says.join(' '), 409)
-        : hold(reading, principal, client)
+    if (way.says.length > 0) return refused(way.says.join(' '), 409, { findings: way.says })
+    if (mustHold || asked.inWorkspace) return hold(reading, principal, client)
     const items = reading.files
     const schema = options.schema()
     const pages = await new TransferRunRepository(db).changes(id)
@@ -573,10 +579,11 @@ export function createChangesApi(
         await places.out()
         // Its pages first, through the revert a run has; it refuses where one was edited since.
         let reverting: string
+        let rulesLater: readonly RuleBack[] = []
         if (pages.length > 0) {
           const result = await revertRun(tx, id, {
             mayOpen: mayOpenPage(tx, userActor(principal)),
-            binsAgain: true,
+            beside: besideRevert(undoing),
             drafts: new Set(drafts.map((page) => page.key)),
             limits: new Map(
               undoing.pages.flatMap((p) => (p.back && !p.remake ? [[p.key, p.back]] : [])),
@@ -584,6 +591,7 @@ export function createChangesApi(
           })
           if (!result.runId) throw new RevertRefused(result.check.outstanding.map((f) => f.message))
           reverting = result.runId
+          rulesLater = result.rulesLater
           await tx.q
             .updateTable('content_transfer_run')
             .set({
@@ -601,7 +609,6 @@ export function createChangesApi(
             madeBy: principal.id,
             revertsId: id,
           })
-          await written.setStatus(id, 'reverted')
         }
 
         undo.change = reverting
@@ -648,11 +655,12 @@ export function createChangesApi(
         }
 
         await written.items(reverting, await places.rest(reverting))
+        await putRulesLater(tx, reverting, rulesLater)
         await unscheduleDrafts(new DocumentRepository(tx), undoing)
         await applied?.atEnd()
 
-        // A revert put back: the change it reverted stands again (story 472).
-        if (change.revertsId) await written.setStatus(change.revertsId, 'applied')
+        await settleStanding(tx, reverting)
+        await written.closeEditsHolding(reverting)
         return reverting
       })
     } catch (error) {

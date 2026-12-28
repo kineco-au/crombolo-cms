@@ -21,18 +21,24 @@ import {
   type Arrival,
   appendCacheInstruction,
   binnedIn,
+  type ChangeItem,
   ChangeRepository,
   type ComingBack,
   ContentAppliedRepository,
   currentSchemaState,
   type Db,
   DocumentRepository,
+  editGoesOn,
   type Finding,
   FolderRepository,
+  IMPORTED_PREFIX,
+  isAsLeft,
   keptBinned,
   type LimitsBack,
   Locks,
+  laterRuns,
   limitsBack,
+  MEDIA_ACCESS_PREFIX,
   type Named,
   NodeRepository,
   type NodeRow,
@@ -40,16 +46,21 @@ import {
   newlyLeftWithout,
   ORDER_PREFIX,
   type OrderedKind,
+  type OwnMediaLimits,
+  openedBy,
   orderPlace,
+  ownMediaLimits,
   type PageAccess,
   type PageFate,
   type PageMarkers,
   PublicAccessRepository,
   PublishBlockedError,
   putLimits,
+  putOwnMediaLimits,
   type RemovedTop,
   SCHEDULE_PREFIX,
   type ServedLanguage,
+  settleStanding,
   type TransferChange,
   type TransferRun,
   TransferRunRepository,
@@ -87,6 +98,10 @@ export function revertResolutionsFor(code: string): readonly string[] {
       return ['revert the later run first', '--force to revert this one regardless']
     case 'access-page-used':
       return ['give each page named another sign-in and no-access page first']
+    case 'access-page-gone':
+      return ['undo the deletion of its sign-in and no-access pages first']
+    case 'opened-since':
+      return ['put back who may see it first', '--resolve <key>=skip to leave it as it is now']
     case 'run-not-applied':
       return ['nothing to do: this run has already been reverted']
     default:
@@ -105,8 +120,6 @@ export interface RevertOptions {
   mayOpen?: ((key: string) => Promise<boolean>) | 'everyone'
   /** Pages that go to the recycle bin with it, an extension's root. */
   alongside?: readonly string[]
-  /** Story 833: a page it takes out of the bin is recorded so, and goes back there when this is reverted. */
-  binsAgain?: boolean
   /** Story 840: pages it made that are taken down and stay as drafts, not put in the recycle bin. */
   drafts?: ReadonlySet<string>
   /**
@@ -114,6 +127,15 @@ export interface RevertOptions {
    * puts back what was below; else both are read from what the run kept.
    */
   limits?: ReadonlyMap<string, LimitsBack>
+  /** Story 955: what the caller does beside it, that decides who may see what goes back. */
+  beside?: {
+    /** Pages it makes again after this: a rule that names one is put back by `putRulesLater`. */
+    madeAgain?: ReadonlySet<string>
+    /** Where it moves pages and media back to. */
+    moved?: ReadonlyMap<string, string | null>
+    /** It puts the change's files back too. */
+    files?: boolean
+  }
 }
 
 export interface RevertPlan {
@@ -144,6 +166,10 @@ export interface RevertResult {
   recycled: string[]
   /** What came back as a draft, as who could see it can't be put back: by name where that may be told (story 931). */
   asDrafts: string[]
+  /** Who may see these was changed since the run, and stays as it is, named likewise (story 955). */
+  rulesLeft: string[]
+  /** The rules that wait for `putRulesLater`. */
+  rulesLater: RuleBack[]
   /** Members, users and groups the run had created, now removed. */
   removed: string[]
 }
@@ -161,6 +187,14 @@ async function folderPlace(
     return (await folders.originalParent(node.key)) ?? null
   const noted = (await new ContentAppliedRepository(db).byKeys([node.key])).get(node.key)?.parent
   return noted && (await new NodeRepository(db).byKey(noted)) ? noted : null
+}
+
+/** A page's rule as a run found it, going back: `after` is what is here. */
+export interface RuleBack {
+  key: string
+  path: string
+  before: string | null
+  after: string | null
 }
 
 export async function checkRevert(
@@ -201,9 +235,37 @@ export async function checkRevert(
     return { runId, findings, outstanding: findings, plan }
   }
 
+  const state = await currentSchemaState(db)
+  const nodeState = { version: state.version, revision: state.revision }
+  const pagesOf = (kind: string) =>
+    isBundleFolder(kind as never) || isPersonKind(kind) ? undefined : repoFor(db, nodeState, kind)
+  /** Saved since, whatever put it back since. */
+  const movedOn = async ({ nodeKey, kind, eventId }: TransferChange): Promise<boolean> => {
+    const pages = pagesOf(kind)
+    const head = (await pages?.eventMarkers(nodeKey))?.head
+    if (!pages || eventId === null || head === undefined || head <= eventId) return false
+    return !(await isAsLeft(db, nodeKey, head, eventId, pages))
+  }
+
+  const changes = await runs.changes(runId)
   // Reverting while a later run stands would quietly undo its work too.
-  if (!options.force)
-    for (const later of await runs.laterRunsTouching(runId))
+  if (!options.force) {
+    const inTheWay = new Set<string>()
+    const taken = new Map(changes.map((c) => [normaliseUuid(c.nodeKey), c]))
+    for (const [key, laters] of await laterRuns(db, runId, pagesOf)) {
+      const change = taken.get(key)
+      for (const later of laters)
+        if (
+          !change ||
+          !(await editGoesOn(db, runId, later)) ||
+          !(
+            (resolutions[change.nodeKey] ?? options.resolveAll) === 'skip' ||
+            (await movedOn(change))
+          )
+        )
+          inTheWay.add(later)
+    }
+    for (const later of inTheWay)
       findings.push(
         runFinding(
           'blocking',
@@ -211,12 +273,10 @@ export async function checkRevert(
           `run ${later} touched the same content afterwards; revert that one first`,
         ),
       )
+  }
 
-  const state = await currentSchemaState(db)
-  const nodeState = { version: state.version, revision: state.revision }
   const docs = new DocumentRepository(db, { nodeState })
 
-  const changes = await runs.changes(runId)
   const ownKeys = new Set(changes.map((c) => c.nodeKey))
   const backIds = new Set(
     (
@@ -370,10 +430,7 @@ export async function checkRevert(
 
     // Somebody saved after the import: reverting discards their work, so it is
     // a decision rather than something to do quietly.
-    const markers = await repo.eventMarkers(change.nodeKey)
-    const movedOn =
-      change.eventId !== null && markers?.head !== undefined && markers.head > change.eventId
-    if (movedOn && resolution === undefined)
+    if (resolution === undefined && (await movedOn(change)))
       findings.push({
         kind: 'person',
         code: 'edited-since',
@@ -425,7 +482,8 @@ export async function checkRevert(
   }
 
   const without = await accessLeft(db, runId, changes, plan, options)
-  if (without) findings.push(runFinding('blocking', 'access-page-used', without))
+  if (without) findings.push(runFinding('blocking', without.code, without.says))
+  else findings.push(...(await openedSince(db, runId, changes, plan, options)))
 
   return {
     runId,
@@ -435,20 +493,161 @@ export async function checkRevert(
   }
 }
 
-/** Story 604: the rules a run set that it still has, as they go back: `after` is what is here. */
-async function* rulesPutBack(
+/** Story 604: the rules a run set that it still has, as they go back; and those changed since. */
+async function rulesOf(
   db: Db,
   runId: string,
   kept: (key: string) => boolean,
-): AsyncGenerator<{ key: string; path: string; before: string | null; after: string | null }> {
+): Promise<{ back: RuleBack[]; changed: string[] }> {
   const access = new PublicAccessRepository(db)
+  const back: RuleBack[] = []
+  const changed: string[] = []
   for (const item of await new ChangeRepository(db).itemsOf(runId, { pages: true })) {
     if (!item.path.startsWith(ACCESS_PREFIX) || item.before === item.after) continue
     const key = normaliseUuid(item.path.slice(ACCESS_PREFIX.length))
     if (!kept(key)) continue
-    if (JSON.stringify(await access.ruleOf(key)) !== (item.after ?? 'null')) continue
-    yield { key, path: item.path, before: item.before, after: item.after }
+    const now = JSON.stringify(await access.ruleOf(key))
+    if (now === (item.after ?? 'null'))
+      back.push({ key, path: item.path, before: item.before, after: item.after })
+    else if (now !== (item.before ?? 'null')) changed.push(key)
   }
+  return { back, changed }
+}
+
+const ruleOf = (text: string | null) => JSON.parse(text ?? 'null') as PageAccess | null
+
+/** Story 955: who may see each media item an import set, as it found it, likewise. */
+async function mediaLimitsOf(
+  db: Db,
+  runId: string,
+  kept: (key: string) => boolean,
+): Promise<{ back: Array<{ key: string; before: OwnMediaLimits }>; changed: string[] }> {
+  const back: Array<{ key: string; before: OwnMediaLimits }> = []
+  const changed: string[] = []
+  for (const item of await new ChangeRepository(db).itemsOf(runId, { pages: true })) {
+    if (!item.path.startsWith(MEDIA_ACCESS_PREFIX) || !item.before) continue
+    const key = normaliseUuid(item.path.slice(MEDIA_ACCESS_PREFIX.length))
+    if (!kept(key)) continue
+    const now = JSON.stringify(await ownMediaLimits(db, key))
+    if (now === item.after) back.push({ key, before: JSON.parse(item.before) as OwnMediaLimits })
+    else if (now !== item.before) changed.push(key)
+  }
+  return { back, changed }
+}
+
+/** Puts back rules a revert left until the pages they name were there (`RevertResult.rulesLater`). */
+export async function putRulesLater(
+  db: Db,
+  revertId: string,
+  rules: readonly RuleBack[],
+): Promise<void> {
+  const access = new PublicAccessRepository(db)
+  for (const { key, path, before, after } of rules) {
+    if (!(await access.put(key, ruleOf(before))))
+      throw new Error(`Who may see ${key} names a page that is not there.`)
+    await new ChangeRepository(db).item(revertId, {
+      path,
+      kind: 'page',
+      class: 'none',
+      before: after,
+      after: before,
+    })
+  }
+}
+
+/**
+ * Story 955: each page and file that would be served as it was to more people than then, as the
+ * rule that covered it is gone or lets more in. One already served so opens to nobody by this.
+ */
+async function openedSince(
+  db: Db,
+  runId: string,
+  changes: readonly TransferChange[],
+  plan: readonly RevertPlan[],
+  options: RevertOptions,
+): Promise<Finding[]> {
+  const stays = new Set(plan.flatMap(({ key, action }) => (action === 'restore' ? [key] : [])))
+  const rows = changes.filter(
+    (c) => stays.has(c.nodeKey) && (c.kind === 'document' || c.kind === 'media'),
+  )
+  if (rows.length === 0) return []
+  const held = new Set(rows.map((c) => normaliseUuid(c.nodeKey)))
+  const kept = (key: string) => held.has(key)
+  const rules = (await rulesOf(db, runId, kept)).back
+  const media = (await mediaLimitsOf(db, runId, kept)).back
+  const { moved, files } = options.beside ?? {}
+  const opened = await openedBy(
+    db,
+    runId,
+    rows.map(({ nodeKey, kind }) => ({ key: nodeKey, kind })),
+    {
+      rules: new Map(rules.map(({ key, before }) => [key, ruleOf(before)])),
+      media: new Map(media.map(({ key, before }) => [key, before])),
+      ...(moved ? { moved } : {}),
+      ...(files ? { files } : {}),
+    },
+  )
+  if (opened.length === 0) return []
+  const nodes = new NodeRepository(db)
+  const documents = new DocumentRepository(db)
+  const rowOf = new Map(rows.map((c) => [normaliseUuid(c.nodeKey), c]))
+  const at = new Date()
+  const timed = new Map(
+    (await new ChangeRepository(db).itemsOf(runId, { pages: true })).flatMap((item) =>
+      item.path.startsWith(SCHEDULE_PREFIX)
+        ? [[normaliseUuid(item.path.slice(SCHEDULE_PREFIX.length)), item.before] as const]
+        : [],
+    ),
+  )
+  const publishes = (times: Times) => ahead(times, at).some((each) => each.publishTime !== null)
+  /** Whether it serves something it doesn't now, or something is to be published by itself. */
+  const shows = async (key: string): Promise<boolean> => {
+    const row = rowOf.get(key) as TransferChange
+    const pages = documents.ofKind(row.kind as 'document' | 'media')
+    const now = await pages.eventMarkers(key)
+    if (row.kind === 'media') return now?.head !== (row.beforeEventId ?? undefined)
+    const before = row.servedBefore ?? [
+      { languageId: null, culture: null, eventId: row.beforePublishedEventId },
+    ]
+    const other = before.some(
+      ({ languageId, eventId }) =>
+        eventId !== null &&
+        !now?.served.some((s) => s.languageId === languageId && s.eventId === eventId),
+    )
+    if (other) return true
+    const back = JSON.parse(timed.get(key) ?? 'null') as Times | null
+    if (back && publishes(back)) return true
+    return now?.head !== row.beforeEventId && publishes(await pages.scheduleEntries(key))
+  }
+  const { mayOpen } = options
+  const findings: Finding[] = []
+  for (const { key, above, moved: away } of opened) {
+    if (!(await shows(key))) continue
+    const name = (await nodes.byKey(key))?.text ?? key
+    const shown = mayOpen === 'everyone' || (await mayOpen?.(above)) === true
+    const kind = rowOf.get(key)?.kind
+    const top = shown
+      ? `"${(await nodes.byKey(above))?.text ?? above}"`
+      : `a ${kind === 'media' ? 'folder' : 'page'} above it`
+    const why =
+      above === key
+        ? 'who may see it has changed since. Put that back first.'
+        : away
+          ? `it is no longer below ${top}. Put it back there first.`
+          : `who may see ${top} has changed since. Put that back first.`
+    findings.push({
+      kind: 'blocking',
+      code: 'opened-since',
+      subjectType: kind === 'media' ? 'media' : 'document',
+      subjectKey: key,
+      subjectName: name,
+      propertyAlias: null,
+      culture: null,
+      message: `"${name}" would be open to more people than it was, as ${why}`,
+      link: link(options.backOfficePath, key),
+    })
+  }
+  return findings
 }
 
 type Times = Array<{
@@ -511,6 +710,30 @@ async function timesPutBack(
       before: JSON.stringify(now),
       after: JSON.stringify([...back, ...cleared]),
     })
+  }
+}
+
+/** Story 957: what came out of the recycle bin at its own place among those beside it, as the run kept it. */
+async function placesInOrder(
+  todo: readonly TransferChange[],
+  items: readonly ChangeItem[],
+  pagesOf: (kind: string) => DocumentRepository,
+): Promise<void> {
+  const kept = new Map(items.map(({ path, before }) => [path, before]))
+  const places: Array<{ kind: string; parentKey: string | null; key: string; sortOrder: number }> =
+    []
+  for (const { nodeKey, kind, action } of todo) {
+    const key = normaliseUuid(nodeKey)
+    const was = action === 'recycle' ? kept.get(`pages/${key}`) : undefined
+    const sortOrder = was ? (JSON.parse(was) as { sortOrder?: number }).sortOrder : undefined
+    const node = sortOrder === undefined ? undefined : await pagesOf(kind).nodes.byKey(key)
+    if (!node || node.trashed || sortOrder === undefined) continue
+    const parent = node.parentId > 0 ? await pagesOf(kind).nodes.byId(node.parentId) : undefined
+    places.push({ kind, parentKey: parent?.key ?? null, key, sortOrder })
+  }
+  for (const beside of Map.groupBy(places, (p) => `${p.kind}:${p.parentKey}`).values()) {
+    const [{ kind, parentKey }] = beside as [(typeof places)[number]]
+    await pagesOf(kind).sort(parentKey, beside)
   }
 }
 
@@ -615,28 +838,33 @@ async function comingOut(
     todo.filter((c) => c.action === 'create').map((c) => normaliseUuid(c.nodeKey)),
   )
   const rules = new Map<string, PageAccess | null>()
-  for await (const { key, before } of rulesPutBack(db, runId, (key) => !going.has(key)))
-    rules.set(key, JSON.parse(before ?? 'null') as PageAccess | null)
+  for (const { key, before } of (await rulesOf(db, runId, (key) => !going.has(key))).back)
+    rules.set(key, ruleOf(before))
   return { limits: await limitsBack(db, coming, { going, rules, change: runId }), below }
 }
 
-/** Story 816: why it would leave a page without its sign-in or no-access page, if it would. */
+/**
+ * Stories 816 and 955: why it would leave a page without its sign-in or no-access page, if it
+ * would, a rule it can't put back as they are gone among them.
+ */
 async function accessLeft(
   db: Db,
   runId: string,
   changes: readonly TransferChange[],
   plan: readonly RevertPlan[],
   options: RevertOptions,
-): Promise<string | undefined> {
+): Promise<{ code: string; says: string } | undefined> {
   const pages = new Set(
     changes.filter((c) => c.kind === 'document').map((c) => normaliseUuid(c.nodeKey)),
   )
   const nodes = new NodeRepository(db)
   const fates = new Map<number, PageFate>()
   const stays = new Set<string>()
+  const comingOut = new Set<string>()
   for (const { key, action } of plan) {
     if (!pages.has(normaliseUuid(key))) continue
     if (action === 'restore' || action === 'unrecycle') stays.add(normaliseUuid(key))
+    if (action === 'unrecycle') comingOut.add(normaliseUuid(key))
     if (action !== 'recycle' && action !== 'unrecycle') continue
     const node = await nodes.byKey(key)
     if (node && (action === 'recycle' || node.trashed))
@@ -644,15 +872,37 @@ async function accessLeft(
   }
   for (const node of await nodes.byKeys([...(options.alongside ?? [])])) fates.set(node.id, 'bin')
   const rules = new Map<number, PageAccess | null>()
-  for await (const { key, before } of rulesPutBack(db, runId, (key) => stays.has(key))) {
+  const madeAgain = options.beside?.madeAgain ?? new Set()
+  for (const { key, before } of (await rulesOf(db, runId, (key) => stays.has(key))).back) {
     const node = await nodes.byKey(key)
-    const rule = JSON.parse(before ?? 'null') as PageAccess | null
-    // One whose pages are gone is not put back: the page keeps the rule it has.
-    if (node && (!rule || (await nodes.byKeys([rule.loginNode, rule.errorNode])).length > 0))
+    const rule = ruleOf(before)
+    // Out of the recycle bin without them, it is a draft (story 931).
+    if (
+      node &&
+      (!rule ||
+        !comingOut.has(key) ||
+        (await nodes.byKeys([rule.loginNode, rule.errorNode])).length > 0)
+    )
       rules.set(node.id, rule)
   }
-  const left = await newlyLeftWithout(db, rules, fates)
+  const left = (await newlyLeftWithout(db, rules, fates)).filter(
+    ({ use, key }) => use !== undefined || !madeAgain.has(normaliseUuid(key)),
+  )
   if (left.length === 0) return undefined
+  const { mayOpen } = options
+  const gone = left.filter(({ use }) => use === undefined)
+  if (gone.length > 0) {
+    const named = new Map(gone.map(({ page }) => [page.key, page.name]))
+    const open: string[] = []
+    for (const [key, name] of named)
+      if (mayOpen === 'everyone' || (await mayOpen?.(key)) === true) open.push(`"${name}"`)
+    const hidden = named.size - open.length
+    if (hidden > 0) open.push(hidden === 1 ? 'another page' : `${hidden} other pages`)
+    return {
+      code: 'access-page-gone',
+      says: `The sign-in or no-access page of ${open.join(', ')} has been deleted. Undo that first.`,
+    }
+  }
   // One it takes away, else one it brings a page back without.
   const taken = left.filter((one) => one.useBy !== undefined)
   const using = (taken.length > 0 ? taken : left).map(({ page, key }) => ({
@@ -661,9 +911,8 @@ async function accessLeft(
     trashed: page.trashed,
     of: key,
   }))
-  return new AccessPageError(taken.length > 0 ? 'remove' : 'restore', using).said(
-    options.mayOpen ?? (async () => false),
-  )
+  const error = new AccessPageError(taken.length > 0 ? 'remove' : 'restore', using)
+  return { code: 'access-page-used', says: await error.said(mayOpen ?? (async () => false)) }
 }
 
 function repoFor(
@@ -776,7 +1025,16 @@ export async function revertRun(
     db.transaction(async (tx) => {
       const check = await checkRevert(tx, runId, options)
       if (check.outstanding.length > 0)
-        return { runId: undefined, check, restored: [], recycled: [], asDrafts: [], removed: [] }
+        return {
+          runId: undefined,
+          check,
+          restored: [],
+          recycled: [],
+          asDrafts: [],
+          rulesLeft: [],
+          rulesLater: [],
+          removed: [],
+        }
 
       const runs = new TransferRunRepository(tx)
       const original = (await runs.byId(runId)) as TransferRun
@@ -873,7 +1131,7 @@ export async function revertRun(
       const recordedAs = (change: { nodeKey: string; action: string }) =>
         recycled.includes(change.nodeKey)
           ? 'recycle'
-          : options.binsAgain && change.action === 'recycle'
+          : change.action === 'recycle'
             ? 'unrecycle'
             : 'update'
       for (const change of todo) {
@@ -968,16 +1226,38 @@ export async function revertRun(
       const kept = new Set(
         todo.filter((c) => c.action !== 'create').map((c) => normaliseUuid(c.nodeKey)),
       )
-      for await (const item of rulesPutBack(tx, runId, (key) => kept.has(key))) {
-        const { key } = item
-        if (!(await access.put(key, JSON.parse(item.before ?? 'null') as PageAccess | null)))
+      const rules = await rulesOf(tx, runId, (key) => kept.has(key))
+      const madeAgain = options.beside?.madeAgain ?? new Set()
+      const rulesLater: RuleBack[] = []
+      for (const item of rules.back) {
+        const rule = ruleOf(item.before)
+        if (rule && [rule.loginNode, rule.errorNode].some((k) => madeAgain.has(normaliseUuid(k)))) {
+          rulesLater.push(item)
           continue
+        }
+        if (!(await access.put(item.key, rule))) {
+          // Out of the bin without its pages it is a draft; `checkRevert` refuses any other.
+          if (held({ nodeKey: item.key })) continue
+          throw new Error(`Who may see ${item.key} names a page that is not there.`)
+        }
         await changesOf.item(newRunId, {
           path: item.path,
           kind: 'page',
           class: 'none',
           before: item.after,
           after: item.before,
+        })
+      }
+      const files = await mediaLimitsOf(tx, runId, (key) => kept.has(key))
+      for (const { key, before: found } of files.back) {
+        const was = await ownMediaLimits(tx, key)
+        await putOwnMediaLimits(tx, key, found)
+        await changesOf.item(newRunId, {
+          path: `${MEDIA_ACCESS_PREFIX}${key}`,
+          kind: 'page',
+          class: 'none',
+          before: JSON.stringify(was),
+          after: JSON.stringify(await ownMediaLimits(tx, key)),
         })
       }
 
@@ -987,10 +1267,12 @@ export async function revertRun(
           .map((c) => [normaliseUuid(c.nodeKey), c.kind]),
       )
       await timesPutBack(tx, runId, newRunId, (key) => {
-        const kind = timed.get(key)
+        const kind = held({ nodeKey: key }) ? undefined : timed.get(key)
         return kind === 'document' || kind === 'element' ? repo(kind) : undefined
       })
 
+      const wasAt = await changesOf.itemsOf(runId, { pages: true })
+      if (!options.limits) await placesInOrder(todo, wasAt, repo)
       await ordersPutBack(tx, runId, newRunId, repo)
 
       if (!options.limits)
@@ -1080,11 +1362,20 @@ export async function revertRun(
           eventId: markers?.head ?? null,
         })
       }
+      // What came out of the bin beneath those goes back in with them.
+      for (const { nodeKey, kind, eventId } of below)
+        await runs.record({
+          runId: newRunId,
+          nodeKey,
+          kind,
+          action: 'unrecycle',
+          beforeEventId: eventId,
+          beforePublishedEventId: null,
+          eventId: (await repo(kind).eventMarkers(nodeKey))?.head ?? null,
+        })
       for (const [nodeKey, kind, action] of [
         ...goneFolders.map(({ key, kind }) => [key, kind, 'recycle'] as const),
-        ...backFolders.map(
-          ({ key, kind }) => [key, kind, options.binsAgain ? 'unrecycle' : 'update'] as const,
-        ),
+        ...backFolders.map(({ key, kind }) => [key, kind, 'unrecycle'] as const),
       ])
         await runs.record({
           runId: newRunId,
@@ -1096,7 +1387,26 @@ export async function revertRun(
           eventId: null,
         })
       // What the next import compares against goes back with the content.
-      await applied.revert(runId)
+      const imported = [
+        ...(await applied.revert(runId)),
+        ...(await applied.putBack(
+          wasAt.flatMap(({ path, before, after }) =>
+            path.startsWith(IMPORTED_PREFIX)
+              ? [{ key: path.slice(IMPORTED_PREFIX.length), before, after }]
+              : [],
+          ),
+        )),
+      ]
+      await changesOf.items(
+        newRunId,
+        imported.map(({ key, before, after }) => ({
+          path: `${IMPORTED_PREFIX}${key}`,
+          kind: 'page',
+          class: 'none',
+          before,
+          after,
+        })),
+      )
       // A folder keeps no parent of its own in the bin, so this run notes it.
       for (const { key, parent } of goneFolders)
         await applied.record(key, newRunId, {
@@ -1110,7 +1420,7 @@ export async function revertRun(
         newRunId,
         todo.length + goneFolders.length + backFolders.length + removed.length,
       )
-      await runs.setStatus(runId, 'reverted')
+      await settleStanding(tx, newRunId)
 
       await appendCacheInstruction(tx, {
         kind: 'content',
@@ -1118,13 +1428,27 @@ export async function revertRun(
         by: options.nodeId,
       })
 
+      const { mayOpen } = options
+      const nameFor = async (key: string) =>
+        mayOpen === 'everyone' || (await mayOpen?.(key)) === true
+          ? ((await repo('document').nodes.byKey(key))?.text ?? key)
+          : key
       const asDrafts: string[] = []
-      for (const { nodeKey } of [...todo, ...below].filter(held)) {
-        const { mayOpen } = options
-        const named = mayOpen === 'everyone' || (await mayOpen?.(nodeKey)) === true
-        asDrafts.push((named ? byKey.get(nodeKey)?.text : undefined) ?? nodeKey)
+      for (const { nodeKey } of [...todo, ...below].filter(held))
+        asDrafts.push(await nameFor(nodeKey))
+      const rulesLeft: string[] = []
+      for (const key of [...rules.changed, ...files.changed].filter((key) => !limits.has(key)))
+        rulesLeft.push(await nameFor(key))
+      return {
+        runId: newRunId,
+        check,
+        restored,
+        recycled,
+        asDrafts,
+        rulesLeft,
+        rulesLater,
+        removed,
       }
-      return { runId: newRunId, check, restored, recycled, asDrafts, removed }
     }),
   )
 }

@@ -471,6 +471,7 @@ export const WAITING: readonly Waits[] = [
     story: 998,
     fault: /^(published|unasked): field (extra|renamed) (is|was) /,
     pairs: [
+      'types in a workspace: composition: move, then delete',
       'types in a workspace then in Main: page: move, then remove',
       'types in a workspace then in Main: page: move, then rename',
       'types in a workspace then in Main: page: move, then delete',
@@ -531,29 +532,6 @@ export const WAITING: readonly Waits[] = [
       'types in a workspace: unused: move, then move',
       'types in a workspace: unused: move, then make again',
       'types in a workspace: unused: undo, then move',
-    ],
-  },
-  {
-    story: 972,
-    fault:
-      /^(meant: done, though others are built from it|refused: another workspace can’t make a type: )/,
-    pairs: [
-      'types in a workspace then in Main: composition: undo, then delete',
-      'types in Main then in a workspace: composition: remove, then delete',
-      'types in Main then in a workspace: composition: add again, then delete',
-      'types in Main then in a workspace: composition: rename, then delete',
-      'types in Main then in a workspace: composition: move, then delete',
-      'types in Main then in a workspace: composition: undo, then delete',
-      'types in Main: composition: remove, then delete',
-      'types in Main: composition: add again, then delete',
-      'types in Main: composition: rename, then delete',
-      'types in Main: composition: move, then delete',
-      'types in Main: composition: undo, then delete',
-      'types in a workspace: composition: remove, then delete',
-      'types in a workspace: composition: add again, then delete',
-      'types in a workspace: composition: rename, then delete',
-      'types in a workspace: composition: move, then delete',
-      'types in a workspace: composition: undo, then delete',
     ],
   },
   {

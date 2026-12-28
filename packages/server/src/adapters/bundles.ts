@@ -11,10 +11,12 @@
 import {
   type BuiltPackage,
   type FileSystemPort,
+  hasSection,
   type PackageDefinition,
   type PackageDefinitionInput,
   type PackagePort,
   type PackageWriteResult,
+  type Principal,
   packageFileName,
 } from '@crombolo/api-management'
 import { ObjectTypes, type Page } from '@crombolo/core'
@@ -25,6 +27,7 @@ import {
   type BundleSchemaPicks,
   type ComponentFileStore,
   type Db,
+  NodeRepository,
   type NodeRow,
   resolveNodeRef,
 } from '@crombolo/data'
@@ -47,7 +50,8 @@ import { type CromboloConfig, VERSION } from '../config.ts'
 import { createdExtension } from '../created-extension.ts'
 import { mediaStoreFor, readBlobs } from '../media-files.ts'
 import type { MediaStore } from '../media-store.ts'
-import { carriedPicks, schemaPickFiles } from '../schema-picks.ts'
+import { HIDDEN_ITEM, namesJoined, readableNodes } from '../openable.ts'
+import { type CarriedPick, carriedPicks, schemaPickFiles } from '../schema-picks.ts'
 import { siteSections } from '../site-sections.ts'
 import { signedWithSiteKey } from '../site-trust.ts'
 import { writeNpmTarball } from '../tar.ts'
@@ -176,6 +180,46 @@ function mergeContentSets(sets: readonly ContentSet[]): ContentSet | undefined {
   }
 }
 
+/** How many pages and Library items in a set were never published, so go as drafts. */
+const neverPublished = (set: ContentSet): number =>
+  set.nodes.filter(
+    (node) =>
+      (node.kind === 'document' || node.kind === 'element') &&
+      !node.variants.some((variant) => variant.published),
+  ).length
+
+/** Of these keys, those of what the person may not open. */
+async function closedKeys(
+  db: Db,
+  person: Principal,
+  keys: readonly string[],
+): Promise<ReadonlySet<string>> {
+  const rows = await new NodeRepository(db).byKeys(keys)
+  const open = await readableNodes(db, person, rows)
+  return new Set(rows.flatMap((row) => (open.has(row.id) ? [] : [row.key.toLowerCase()])))
+}
+
+/** Why a person may not have what a definition picks, besides its content; undefined when they may. */
+const areaWanted = (
+  person: Principal,
+  from: PackageDefinition,
+  carried: readonly CarriedPick[],
+  kind: BundleDefinitionKind,
+): string[] => {
+  const picked = (what: CarriedPick['kind']) =>
+    carried.some((pick) => pick.kind === what && !pick.excluded)
+  const code =
+    [from.templates, from.partialViews, from.stylesheets, from.scripts].some((l) => l.length > 0) ||
+    picked('workflow') ||
+    (kind === 'site' && picked('form'))
+  return [
+    ...(code && !hasSection(person, 'code') ? ['code or workflows, which need Code'] : []),
+    ...(picked('userGroup') && !hasSection(person, 'users')
+      ? ['user groups, which need Users']
+      : []),
+  ]
+}
+
 export function createPackagePort(db: Db, options: PackagePortOptions): PackagePort {
   const bundles = new BundleRepository(db)
 
@@ -195,7 +239,13 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
   const contentEntries = async (
     from: PackageDefinition,
     withMedia: boolean,
-  ): Promise<{ set: ContentSet | undefined; blobs: ReadonlyMap<string, Uint8Array> }> => {
+    person: Principal | undefined,
+  ): Promise<{
+    set: ContentSet | undefined
+    blobs: ReadonlyMap<string, Uint8Array>
+    /** How many of its items the person may not open: it is not to be built. */
+    closed: number
+  }> => {
     const groups: Array<{ refs: string[]; descendants: boolean }> = [
       {
         refs: from.contentNodeId ? [from.contentNodeId] : [],
@@ -232,13 +282,27 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
     }
 
     const merged = mergeContentSets(sets)
-    if (!merged) return { set: undefined, blobs: new Map() }
+    if (!merged) return { set: undefined, blobs: new Map(), closed: 0 }
+    if (person) {
+      const keys = merged.nodes.map((node) => node.key)
+      const closed = (await closedKeys(db, person, keys)).size
+      if (closed > 0) return { set: undefined, blobs: new Map(), closed }
+      const { dependencies } = merged.manifest
+      const unnamed = await closedKeys(
+        db,
+        person,
+        dependencies.expected.map((one) => one.key),
+      )
+      dependencies.expected = dependencies.expected.map((one) =>
+        unnamed.has(one.key.toLowerCase()) ? { ...one, name: HIDDEN_ITEM } : one,
+      )
+    }
 
     const { bytes } =
       withMedia && blobKeys.size > 0
         ? await readBlobs(options.mediaStore, [...blobKeys])
         : { bytes: new Map<string, Uint8Array>() }
-    return { set: merged, blobs: bytes }
+    return { set: merged, blobs: bytes, closed: 0 }
   }
 
   return {
@@ -287,7 +351,7 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
      * name, a version and the core it was written for, so the download is
      * something `bun add ./file.tgz` and `bun publish` take as it is.
      */
-    async build(id, buildOptions = {}): Promise<BuiltPackage | undefined> {
+    async build(id, { withMedia = false, person } = {}) {
       const row = await bundles.byId(id)
       if (!row) return undefined
       const from = definition(row)
@@ -305,6 +369,18 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
       const broughtTypes = carried
         .filter((pick) => pick.kind === 'documentType' && !pick.excluded)
         .map((pick) => pick.alias)
+
+      const content = await contentEntries(from, withMedia, person)
+      if (person) {
+        const wanted = [
+          ...(content.closed > 0 ? [namesJoined([], content.closed)] : []),
+          ...areaWanted(person, from, carried, row.kind),
+        ]
+        if (wanted.length > 0)
+          return {
+            refused: `This was not built: it has ${wanted.join(', and ')}. Take them out, or ask somebody who may have them to download it.`,
+          }
+      }
 
       const sections = await siteSections(
         {
@@ -343,7 +419,6 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
           ),
         )
 
-      const content = await contentEntries(from, buildOptions.withMedia === true)
       // A package with nothing picked is still a bundle: an empty selection
       // produces an empty set rather than throwing, which is what gives a
       // schema-only package a manifest of its own.
@@ -399,6 +474,7 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
         fileName: packageFileName(pkg.name, pkg.version),
         contentType: 'application/gzip',
         bytes: writeNpmTarball(entries),
+        drafts: neverPublished(set),
       }
     },
   }
@@ -553,5 +629,5 @@ export async function buildCreatedBundle(
   )
   if (!definition) return undefined
   const built = await port.build(definition.id, options)
-  return built ? { definition, built } : undefined
+  return built && !('refused' in built) ? { definition, built } : undefined
 }

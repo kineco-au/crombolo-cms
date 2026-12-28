@@ -15,11 +15,12 @@ import {
   problemDetails,
   problemResponse,
 } from '@crombolo/core'
-import type {
-  PackageDefinition,
-  PackageDefinitionInput,
-  PackagePort,
-  PackageWriteResult,
+import {
+  DRAFTS_IN_IT_HEADER,
+  type PackageDefinition,
+  type PackageDefinitionInput,
+  type PackagePort,
+  type PackageWriteResult,
 } from '../ports-packages.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created } from './content-type.ts'
@@ -164,12 +165,18 @@ export function registerPackageHandlers(router: ManagementApiRouter, port: Packa
     // Without media unless asked, as every command that writes a bundle (story 195).
     const built = await port.build(ctx.params.id as string, {
       withMedia: ctx.url.searchParams.get('withMedia') === 'true',
+      person: ctx.principal as NonNullable<typeof ctx.principal>,
     })
     if (!built) return packageNotFound()
+    if ('refused' in built)
+      return problemResponse(
+        problemDetails({ title: 'Not yours to build', detail: built.refused, status: 403 }),
+      )
     return new Response(built.bytes, {
       headers: {
         'content-type': built.contentType,
         'content-disposition': `attachment; filename="${built.fileName}"`,
+        [DRAFTS_IN_IT_HEADER]: String(built.drafts),
       },
     })
   })

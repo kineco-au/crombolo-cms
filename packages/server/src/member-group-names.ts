@@ -14,10 +14,12 @@ import {
   groupsRenamed,
   Locks,
   limitsRenamed,
+  MEDIA_ACCESS_PREFIX,
   type MediaAccessGroup,
   MediaAccessRepository,
   mediaGroupsRenamed,
   NodeRepository,
+  type OwnMediaLimits,
   type PageAccess,
   PublicAccessRepository,
   type RemovedTop,
@@ -77,6 +79,16 @@ const parsedAccess = (text: string, now: Renamer): string => {
   const rule = JSON.parse(text) as PageAccess | null
   const after = rule && accessRenamed(rule, now)
   return after === rule ? text : JSON.stringify(after)
+}
+
+/** Who might see a media item, as an import's change keeps it (story 955). */
+const ownLimitsRenamed = (text: string, now: Renamer): string => {
+  const held = JSON.parse(text) as OwnMediaLimits | null
+  if (!held?.rule || held.rule.groups.every((g) => now(g.name) === g.name)) return text
+  const groups = mediaGroupsRenamed(held.rule.groups, now).sort((a, b) =>
+    a.name < b.name ? -1 : 1,
+  )
+  return JSON.stringify({ ...held, rule: { ...held.rule, groups } })
 }
 
 /** Who might see an item a change deleted, as it kept that (story 931). */
@@ -308,6 +320,7 @@ export async function followGroupRenames(
 
   const changes = new ChangeRepository(tx)
   await changes.reword(ACCESS_PREFIX, (rule) => parsedAccess(rule, now))
+  await changes.reword(MEDIA_ACCESS_PREFIX, (item) => ownLimitsRenamed(item, now))
   await changes.reword(REMOVED_PAGE_PREFIX, (item) => removedRenamed(item, now))
   await changes.reword(SETTINGS_MEDIA_ACCESS_FILE, media)
   await renameForSignIn(tx, now)

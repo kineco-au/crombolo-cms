@@ -1,6 +1,11 @@
 /** Of what a list or a refusal names, what the person asking may open; the rest is counted (stories 894 and 905). */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import { ObjectTypes } from '@crombolo/core'
+import {
+  ElementPermissions,
+  fallbackPermissions,
+  MediaPermissions,
+  ObjectTypes,
+} from '@crombolo/core'
 import {
   type Db,
   isWorkspaceMember,
@@ -9,7 +14,7 @@ import {
   type ReferencingNode,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { reachOf } from './content-commands/reach.ts'
+import { opensEverything, reachOf } from './content-commands/reach.ts'
 import type { DefinitionProblem, DefinitionsRefused } from './definition-tree.ts'
 import { type TypeInUse, typeKept } from './file-merge-refused.ts'
 
@@ -40,7 +45,11 @@ export const HIDDEN_PAGE = 'A page you may not open'
 export const HIDDEN_ITEM = 'An item you may not open'
 
 /** Of these workspaces, those a person may not use. */
-async function closedTo(db: Db, person: Principal, ids: readonly number[]): Promise<Set<number>> {
+export async function closedTo(
+  db: Db,
+  person: Principal,
+  ids: readonly number[],
+): Promise<Set<number>> {
   const all = ids.length > 0 ? await new WorkspaceRepository(db).byIds(ids) : []
   const closed = all.filter((one) => !isWorkspaceMember(one, person.id, person.groupKeys ?? []))
   return new Set(closed.map((one) => one.id))
@@ -82,6 +91,34 @@ export async function openable<T extends Pick<ReferencingNode, 'id'>>(
   const rows = await new NodeRepository(db).byIds(found.map((ref) => ref.id))
   const theirs = await openableNodes(db, person, rows, workspace)
   return found.filter((ref) => theirs.has(ref.id))
+}
+
+/** The verb a kind is read by, where a group holds it for the whole tree. */
+const READS: Partial<Record<ItemKind, string>> = {
+  media: MediaPermissions.Read,
+  library: ElementPermissions.Read,
+}
+
+/** Whether there is no page, media item, Library item or member they may not open (story 994). */
+export function readsEverything(person: Principal): boolean {
+  if (person.isAdmin) return true
+  const verbs = fallbackPermissions(person.groups)
+  return opensEverything(person) && Object.values(READS).every((verb) => verbs.has(verb))
+}
+
+/** Of these nodes of Main, the ids of those a person may open on their own screens (story 994). */
+export async function readableNodes(
+  db: Db,
+  person: Principal,
+  nodes: readonly NodeRow[],
+): Promise<ReadonlySet<number>> {
+  if (readsEverything(person)) return new Set(nodes.map((node) => node.id))
+  const verbs = fallbackPermissions(person.groups)
+  const read = nodes.filter((node) => {
+    const verb = READS[kindOfItem(node.objectType)]
+    return !verb || verbs.has(verb)
+  })
+  return openableNodes(db, person, read)
 }
 
 /** `A`, `A and B`, `A, B and C`; with some not named, `A and 2 you may not open`. Pure. */

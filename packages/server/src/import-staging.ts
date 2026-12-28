@@ -43,6 +43,8 @@ export interface ImportToStage {
   leave?: ReadonlySet<string>
   /** Fields its answers keep as this site has them, by page: `alias` or `alias@culture`. */
   keep?: ReadonlyMap<string, ReadonlySet<string>>
+  /** Items whose draft here its answers give up for the file's, or every one (story 981). */
+  take?: ReadonlySet<string> | 'all'
   /** The workspace by name or key; a new one named after the import when absent. */
   workspace?: string
   /** Opened to work in at once, rather than locked. */
@@ -293,6 +295,7 @@ export function createImportStaging(options: ImportStagingOptions) {
           under: input.under ?? null,
           leave: input.leave,
           keep: input.keep,
+          take: input.take,
           deleteFiles,
         },
         check: input.check === true,
@@ -331,7 +334,9 @@ export function createImportStaging(options: ImportStagingOptions) {
         }
       : {}
     const nothing =
-      staged.deletes || input.keepEdits ? { workspace: null, ...said, ...edits } : undefined
+      staged.deletes || input.keepEdits || said.notes
+        ? { workspace: null, ...said, ...edits }
+        : undefined
     if (staged.conflicts.length > 0 && !staged.workspace && (!input.check || staged.refused))
       throw new ImportStagingRefused(
         'It cannot be staged here.',
@@ -357,6 +362,8 @@ export function createImportStaging(options: ImportStagingOptions) {
       !existing &&
       deleteFiles.length === 0 &&
       !input.keepEdits &&
+      // Written to Main, one left here for its draft would go round the workflow that may cover it.
+      staged.draftsLeft === 0 &&
       requests &&
       (await requests.coverage(workspace)).workflows.length === 0
     ) {

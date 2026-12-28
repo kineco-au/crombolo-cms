@@ -49,6 +49,7 @@ import {
 } from './covered-save-model.js'
 import { actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
+import { PUBLISH_ALONE_ACTIONS } from './publish-alone.js'
 import { saveAsNewInOneStep } from './publishing-steps.js'
 import { moveToSaved, quietly } from './saved-in.js'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
@@ -597,6 +598,16 @@ export function registerCoveredSave(extensionRegistry) {
   extensionRegistry.appendCondition(UMBRACO.publish, {
     alias: COVERED_SAVE_CONDITION,
     match: 'umbraco-publish',
+  })
+  const [page, item] = PUBLISH_ALONE_ACTIONS
+  extensionRegistry.appendCondition(page, {
+    alias: COVERED_SAVE_CONDITION,
+    match: 'publish-alone',
+  })
+  extensionRegistry.appendCondition(item, {
+    alias: COVERED_KIND_CONDITION,
+    match: 'publish-alone',
+    kind: 'library',
   })
   registerCoveredKinds(extensionRegistry)
 }

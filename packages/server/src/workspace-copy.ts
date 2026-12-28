@@ -4,7 +4,7 @@
  * made or changed. docs/workspaces.md, "Copying a change to another workspace".
  */
 import { posix } from 'node:path'
-import type { ChangeKind } from '@crombolo/api-management/domain'
+import type { ChangeAct, ChangeKind } from '@crombolo/api-management/domain'
 import {
   type DocumentAggregate,
   type DocumentValue,
@@ -20,6 +20,7 @@ import {
   keptText,
   type MergeField,
   NodeRepository,
+  type NodeRow,
   namingTexts,
   textIfKept,
   textsOf,
@@ -44,6 +45,19 @@ export interface CopiedFile {
 }
 
 export type Copied = CopiedPage | CopiedFile
+
+/** What copying a page does in the workspace it goes to: the item there now, and as it would be. */
+export interface CopyChanges {
+  acts: ChangeAct[]
+  /** The languages it takes down or brings back. */
+  cultures: string[]
+  /** Where its waiting move puts it; null is the top. */
+  into?: string | null
+  before?: DocumentAggregate
+  after?: Pick<DocumentAggregate, 'contentTypeKey' | 'parentKey' | 'values'> & {
+    variants: Array<{ culture: string | null; name: string }>
+  }
+}
 
 export interface CopyPlan {
   item: Copied
@@ -277,6 +291,86 @@ export function createWorkspaceCopy(
     return { item, along, replaces }
   }
 
+  /** What a page copied into `to` is saved as there, and the fields Main changed since `from` began. */
+  async function savedAs(from: Workspace, to: Workspace, page: CopiedPage, node: NodeRow) {
+    const source = docs(page.kind, from.id)
+    const found = await source.byKey(page.page)
+    if (!found) return undefined
+    const there = seenIn(await new NodeRepository(db, { workspace: to.id }).byKey(page.page), to.id)
+    const fields =
+      there && there.workspaceId !== to.id && node.workspaceId !== from.id
+        ? ((await source.workspaceMergePages([node.id]))[0]?.fields ?? [])
+        : []
+    return {
+      fields,
+      input: {
+        key: page.page,
+        contentTypeKey: found.contentTypeKey,
+        parentKey: found.parentKey,
+        ...withMains(found, fields),
+      },
+    }
+  }
+
+  /** The values a copy writes, without Main's own that the type there lacks: only what was changed has to fit. */
+  async function fitting(
+    repo: DocumentRepository,
+    input: { contentTypeKey: string; values: DocumentValue[] },
+    fields: readonly MergeField[],
+  ): Promise<DocumentValue[]> {
+    const lacks = await repo.unknownProperties(
+      { typeKey: input.contentTypeKey },
+      input.values.map((v) => v.alias),
+    )
+    const mains = new Set(fields.flatMap((f) => (isMains(f) && f.value ? [f.value.alias] : [])))
+    return input.values.filter((v) => !(lacks.has(v.alias) && mains.has(v.alias)))
+  }
+
+  /** What copying a page into `to` would do there, for whether someone may do it (story 991). */
+  async function changing(from: Workspace, to: Workspace, page: CopiedPage): Promise<CopyChanges> {
+    const source = docs(page.kind, from.id)
+    const node = seenIn(await source.nodes.byKey(page.page), from.id)
+    if (!node) return { acts: [], cultures: [] }
+    const listed = (await new WorkspaceRepository(db).changes(from.id)).filter(
+      (c) => c.key === page.page,
+    )
+    const pending = (await new WorkspaceRepository(db).pending(from.id)).filter(
+      (p) => p.nodeId === node.id,
+    )
+    const acts = new Set<ChangeAct>(
+      pending.flatMap((p) => (p.kind === 'move' ? ['move'] : p.kind === 'sort' ? [] : ['delete'])),
+    )
+    const moved = pending.find((p) => p.kind === 'move')
+    const into = moved
+      ? moved.targetParentId === null
+        ? null
+        : (await source.nodes.byIds([moved.targetParentId]))[0]?.key
+      : undefined
+    const placed = into === undefined ? {} : { into: into && normaliseUuid(into) }
+    if (!listed.some((c) => c.kind === 'changed' || c.kind === 'made'))
+      return { acts: [...acts], cultures: [], ...placed }
+    const saved = await savedAs(from, to, page, node)
+    const target = docs(page.kind, to.id)
+    const before = await target.byKey(page.page)
+    if (saved) {
+      const { fields, input } = saved
+      input.values = await fitting(target, input, fields)
+    }
+    const stands = await source.workspaceLiveness(page.page)
+    const cultures = (stands?.cultures ?? []).filter((c) => c.was !== c.live && !c.made)
+    if (stands?.was && (!stands.live || cultures.some((c) => c.was))) acts.add('unpublish')
+    if (!stands?.made && (stands?.live ? !stands.was : false)) acts.add('publish')
+    if (cultures.some((c) => c.live)) acts.add('publish')
+    if ((await source.workspaceAccess(page.page)) !== undefined) acts.add('access')
+    return {
+      acts: [...acts],
+      cultures: cultures.map((c) => c.culture),
+      ...placed,
+      ...(saved ? { after: saved.input } : {}),
+      ...(before ? { before } : {}),
+    }
+  }
+
   /** One page as `from` has it, written into `to` as that workspace's own edit. */
   async function copyPage(from: Workspace, to: Workspace, page: CopiedPage) {
     const workspaces = new WorkspaceRepository(db)
@@ -285,7 +379,7 @@ export function createWorkspaceCopy(
     if (!node) return
     const listed = (await workspaces.changes(from.id)).filter((c) => c.key === page.page)
     const versioned = listed.some((c) => c.kind === 'changed' || c.kind === 'made')
-    const found = versioned ? await source.byKey(page.page) : undefined
+    const saved = versioned ? await savedAs(from, to, page, node) : undefined
     const stands = versioned ? await source.workspaceLiveness(page.page) : undefined
     const access = versioned ? await source.workspaceAccess(page.page) : undefined
     const pending = (await workspaces.pending(from.id)).filter((p) => p.nodeId === node.id)
@@ -311,24 +405,9 @@ export function createWorkspaceCopy(
         await theirs.dropPending(to.id, there.id)
         await theirs.dropSchedule(to.id, there.id)
       }
-      if (found) {
-        const fields =
-          there && there.workspaceId !== to.id && node.workspaceId !== from.id
-            ? ((await source.workspaceMergePages([node.id]))[0]?.fields ?? [])
-            : []
-        const input = {
-          key: page.page,
-          contentTypeKey: found.contentTypeKey,
-          parentKey: found.parentKey,
-          ...withMains(found, fields),
-        }
-        const lacks = await repo.unknownProperties(
-          { typeKey: found.contentTypeKey },
-          input.values.map((v) => v.alias),
-        )
-        // One of Main's own that the type here has not: only what was changed there has to fit.
-        const mains = new Set(fields.flatMap((f) => (isMains(f) && f.value ? [f.value.alias] : [])))
-        input.values = input.values.filter((v) => !(lacks.has(v.alias) && mains.has(v.alias)))
+      if (saved) {
+        const { fields, input } = saved
+        input.values = await fitting(repo, input, fields)
         if (there) await repo.update(input, { answer: false })
         else await repo.make(input)
         // Story 793: taken down, brought back or arrived not live there as it is here.
@@ -480,7 +559,7 @@ export function createWorkspaceCopy(
     return below.length > 0
   }
 
-  return { plan, apply, stillNamed, stillImported, pagesOfType, hasPagesBelow }
+  return { plan, changing, apply, stillNamed, stillImported, pagesOfType, hasPagesBelow }
 }
 
 export type WorkspaceCopy = ReturnType<typeof createWorkspaceCopy>

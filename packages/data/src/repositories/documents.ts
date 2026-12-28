@@ -23,6 +23,8 @@ import {
   fileAddress,
   fileIconFor,
   variesByCulture as flagVariesByCulture,
+  variesByEnvironment as flagVariesByEnvironment,
+  hasGridWithin,
   isEmptyValue,
   isFileType,
   isNamed,
@@ -52,6 +54,7 @@ import {
   type ValueStorageTypeName,
   type VariantState,
   variationFlags,
+  withAreasSettled,
   withBlocksExposed,
   withSharedFieldsNamed,
 } from '@crombolo/core'
@@ -64,6 +67,7 @@ import { refuseIdInUse } from '../id-in-use.ts'
 import { type KeptBases, keptBasesOf, keptFor } from '../kept-bases.ts'
 import { holdsValue, rowsAsTypesAre, sameStored, writtenRows } from '../language-carry.ts'
 import { type LockId, Locks } from '../locks.ts'
+import { type NodePlace, pagesBelow } from '../node-places.ts'
 import {
   type Arrival,
   freeNames,
@@ -111,6 +115,7 @@ interface PropertyTypeRow {
   alias: string
   name: string
   variesByCulture: boolean
+  variesByEnvironment: boolean
   storage: ValueStorageTypeName
   editorAlias: string
   /** The data type's configuration, for converters that depend on it. */
@@ -1577,10 +1582,9 @@ export class DocumentRepository {
     if (!row || !head) return undefined
     const propertyTypes = await this.#propertyTypes(Number(row.content_type_id))
     const languages = await this.#languages()
-    const values = this.#valuesFromRows(
-      await this.#workspaceView(node.id),
+    const values = await this.#gridsWithinSettled(
       propertyTypes,
-      languages,
+      this.#valuesFromRows(await this.#workspaceView(node.id), propertyTypes, languages),
     )
     const createDate = node.createDate ?? new Date()
     const updateDate = DbDate.fromDb(head.version_date) ?? createDate
@@ -3189,7 +3193,7 @@ export class DocumentRepository {
 
   async versions(key: string): Promise<DocumentVersionSummary[]> {
     const node = await this.#nodes.byKey(key)
-    if (!node) return []
+    if (!node || !this.sees(node)) return []
     const rows =
       (await this.#read('id', 'versions', node.id, async (ids) =>
         grouped(
@@ -4975,6 +4979,22 @@ export class DocumentRepository {
     }
   }
 
+  /** The values a rollback replaces, and those it leaves in their place, in scope (story 991). */
+  async rollbackValues(
+    versionId: string,
+    scope: RollbackScope = {},
+  ): Promise<{ before: DocumentValue[]; after: DocumentValue[] }> {
+    const target = await this.#versionRow(Number(versionId))
+    if (!target || !this.#mayReadEvent(target.workspace_id)) return { before: [], after: [] }
+    const nodeId = Number(target.node_id)
+    const plan = await this.#rollbackRows(nodeId, Number(versionId), scope, target.workspace_id)
+    const typeId = await this.#contentTypeNodeId(nodeId)
+    const types = typeId ? await this.#propertyTypes(typeId, { retired: scope.exact === true }) : []
+    const languages = await this.#languages()
+    const valuesOf = (rows: readonly ValueRow[]) => this.#valuesFromRows(rows, types, languages)
+    return { before: valuesOf(plan.current), after: valuesOf(plan.target) }
+  }
+
   /** The languages whose names a whole rollback changes: each other keeps the name it has. */
   async namesRestored(versionId: string): Promise<Set<string>> {
     const target = await this.#versionRow(Number(versionId))
@@ -6162,6 +6182,17 @@ export class DocumentRepository {
       return newKey
     }
     return copyBranch(copied.get(source.key) as BranchToCopy, targetKey, options.key)
+  }
+
+  /** The pages below one that a copy of its branch takes, each with its place. */
+  async placesToCopy(key: string): Promise<Array<NodePlace & { key: string }>> {
+    const below = await pagesBelow(this.#db, key, this.#workspace)
+    const gone = new Set(
+      (await this.#nodes.byIds([...(await this.#deletedHere())])).map((node) =>
+        normaliseUuid(node.key),
+      ),
+    )
+    return below.filter(({ chain, trashed }) => !trashed && !chain.some((one) => gone.has(one)))
   }
 
   /** A page and the pages below it, by key, those the workspace deletes left out. */
@@ -8173,7 +8204,7 @@ export class DocumentRepository {
       .leftJoin('schema_state as ss', 'ss.id', 'p.since_state_id')
       // A workspace's copy of a property reads and writes Main's values while
       // they are stored the same way; a changed storage reads empty (story 376). One that
-      // varies by language where Main's does not is read across (story 599).
+      // varies otherwise than Main's is read across (stories 599 and 974).
       .leftJoin('property_type as sp', 'sp.unique_id', 'p.origin_key')
       .leftJoin('data_type as sd', 'sd.node_id', 'sp.data_type_id')
       .select([
@@ -8210,18 +8241,25 @@ export class DocumentRepository {
     const rows = options.everyOne
       ? all
       : all.filter((row) => row.retired_at === null || !live.has(row.alias))
+    const shares = (row: (typeof rows)[number]) =>
+      row.shared_id !== null &&
+      row.shared_id !== undefined &&
+      String(row.shared_db_type) === String(row.db_type)
+    const apart = await this.#holdingTheirOwn(
+      rows
+        .filter(
+          (row) =>
+            shares(row) && withoutCulture(row.shared_variations) !== withoutCulture(row.variations),
+        )
+        .map((row) => Number(row.id)),
+    )
     return rows.map((row) => ({
-      id:
-        row.shared_id !== null &&
-        row.shared_id !== undefined &&
-        String(row.shared_db_type) === String(row.db_type) &&
-        withoutCulture(row.shared_variations) === withoutCulture(row.variations)
-          ? Number(row.shared_id)
-          : Number(row.id),
+      id: shares(row) && !apart.has(Number(row.id)) ? Number(row.shared_id) : Number(row.id),
       ...(row.shared_id ? { standsFor: Number(row.shared_id) } : {}),
       alias: String(row.alias),
       name: String(row.name),
       variesByCulture: flagVariesByCulture(Number(row.variations)),
+      variesByEnvironment: flagVariesByEnvironment(Number(row.variations)),
       storage: String(row.db_type) as ValueStorageTypeName,
       editorAlias: String(row.editor_alias),
       config: parseConfig(row.config),
@@ -8239,6 +8277,18 @@ export class DocumentRepository {
         this.#nodeState,
       ),
     }))
+  }
+
+  /** Of a workspace's copies that vary otherwise than Main's, those an earlier release gave values of their own. */
+  async #holdingTheirOwn(ids: readonly number[]): Promise<ReadonlySet<number>> {
+    if (ids.length === 0) return new Set()
+    const rows = await this.#db.q
+      .selectFrom('property_value')
+      .select('property_type_id')
+      .distinct()
+      .where('property_type_id', 'in', [...ids])
+      .execute()
+    return new Set(rows.map((row) => Number(row.property_type_id)))
   }
 
   /**
@@ -8438,7 +8488,30 @@ export class DocumentRepository {
       asOf.eventId === undefined && asOf.schemaStateId === undefined
         ? await this.#visibleValueRows(nodeId)
         : await this.#valueRowsAsOf(nodeId, asOf)
-    return this.#valuesFromRows(rows, propertyTypes, languages, options)
+    return this.#gridsWithinSettled(
+      propertyTypes,
+      this.#valuesFromRows(rows, propertyTypes, languages, options),
+    )
+  }
+
+  /** The same for a grid that is a field of a block, whose settings its element type has. */
+  async #gridsWithinSettled(
+    propertyTypes: readonly PropertyTypeRow[],
+    values: DocumentValue[],
+  ): Promise<DocumentValue[]> {
+    const within = values.filter((v) => hasGridWithin(v.editorAlias ?? '', v.value))
+    if (within.length === 0) return values
+    const elementType = await this.#elementTypesFor(propertyTypes, within)
+    return values.map((v) =>
+      within.includes(v)
+        ? {
+            ...v,
+            value: withAreasSettled(v.editorAlias ?? '', v.value, v.config ?? {}, (type, alias) =>
+              elementType(type)?.properties.find((p) => p.alias === alias),
+            ),
+          }
+        : v,
+    )
   }
 
   #valuesFromRows(
@@ -8457,7 +8530,7 @@ export class DocumentRepository {
     })
     for (const row of rows) {
       const propertyType = byId.get(row.propertyTypeId)
-      if (!propertyType) continue
+      if (!propertyType || (row.environment && !propertyType.variesByEnvironment)) continue
       const raw = (row.raw as Record<string, unknown>)[STORAGE_COLUMN[propertyType.storage]]
       const value = this.#fromStorage(raw, propertyType.storage)
       if (value === null) continue
@@ -8466,7 +8539,12 @@ export class DocumentRepository {
         culture: row.languageId === null ? null : (isoById.get(row.languageId) ?? null),
         segment: row.segment,
         ...(row.environment ? { environment: row.environment } : {}),
-        value: toEditorValue(propertyType.editorAlias, value),
+        // Story 973: under the keys its grid's areas have now.
+        value: withAreasSettled(
+          propertyType.editorAlias,
+          toEditorValue(propertyType.editorAlias, value),
+          propertyType.config,
+        ),
         editorAlias: propertyType.editorAlias,
         config: propertyType.config,
       })
@@ -8707,6 +8785,7 @@ export class DocumentRepository {
           alias: String(r.alias),
           name: String(r.alias),
           variesByCulture: flagVariesByCulture(Number(r.variations)),
+          variesByEnvironment: true,
           storage: String(r.db_type) as ValueStorageTypeName,
           editorAlias: String(r.editor_alias),
           config: {},
@@ -9055,7 +9134,7 @@ export class DocumentRepository {
   /** The published version's values, or undefined when nothing is published. */
   async byKeyPublished(key: string): Promise<DocumentAggregate | undefined> {
     const node = await this.#nodes.byKey(key)
-    if (!node) return undefined
+    if (!node || !this.sees(node)) return undefined
     const draft = await this.#load(node)
     if (!draft?.published) return undefined
     const published = await this.#db.q
@@ -9361,7 +9440,7 @@ export class DocumentRepository {
   /** Where a trashed document was before the bin, when it was not at the root. */
   async originalParent(key: string): Promise<string | null | undefined> {
     const node = await this.#nodes.byKey(key)
-    if (!node) return undefined
+    if (!node || !this.sees(node)) return undefined
     const rows = await this.#db.q
       .selectFrom('document')
       .select('original_parent_id')

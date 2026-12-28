@@ -10,6 +10,8 @@ import { needSchemaDir } from '../../support/types.ts'
 export default class TypesPurge extends BaseCommand {
   static override summary =
     'delete properties, types and data types retired more than N days ago, with their values'
+  static override description =
+    'A property an open workspace still has is kept, with its values, and named with the workspace: it goes at the next purge once that workspace is published or discarded.'
   static override aliases = ['schema:purge']
   static override deprecateAliases = true
   static override flags = {
@@ -28,6 +30,12 @@ export default class TypesPurge extends BaseCommand {
     cardinality: 'bounded',
     outputFields: [
       { name: 'purged', type: 'array', items: { type: 'string' } },
+      {
+        name: 'kept',
+        type: 'array',
+        items: { type: 'object' },
+        description: 'each property kept, and the open workspaces that still have it',
+      },
       { name: 'backup', type: 'string', nullable: true },
       { name: 'changed', type: 'boolean' },
     ],
@@ -56,12 +64,24 @@ export default class TypesPurge extends BaseCommand {
     try {
       const before = new Date(Date.now() - days * 86_400_000)
       const started = performance.now()
-      const purged = (await new ContentTypeRepository(db).purgeRetired(before)).map((p) =>
+      const types = new ContentTypeRepository(db)
+      const purged = (await types.purgeRetired(before)).map((p) =>
         p.dataType ? `data type ${p.type}` : p.alias ? `${p.type}.${p.alias}` : p.type,
       )
       for (const name of purged) this.say(`  purged   ${name}`)
-      if (purged.length === 0) this.say(`Nothing retired more than ${days} day(s) ago.`)
-      else
+      const kept = (await types.retiredInWorkspaces(before)).map(({ type, alias, workspaces }) => ({
+        field: `${type}.${alias}`,
+        workspaces,
+      }))
+      for (const { field, workspaces } of kept) {
+        const named = workspaces.map((name) => `"${name}"`).join(', ')
+        this.say(
+          `  kept     ${field}: ${workspaces.length === 1 ? `the workspace ${named} still has it` : `the workspaces ${named} still have it`}`,
+        )
+      }
+      if (purged.length === 0 && kept.length === 0)
+        this.say(`Nothing retired more than ${days} day(s) ago.`)
+      if (purged.length > 0)
         await recordInLedger(db, {
           name: `purge ${purged.join(', ')}`,
           kind: 'contract',
@@ -69,7 +89,7 @@ export default class TypesPurge extends BaseCommand {
           appliedBy: config.nodeId,
           note: `--older-than ${days}`,
         })
-      return { purged, backup: backup.path ?? null, changed: purged.length > 0 }
+      return { purged, kept, backup: backup.path ?? null, changed: purged.length > 0 }
     } finally {
       await db.close()
     }

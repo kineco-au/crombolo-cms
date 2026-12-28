@@ -10,6 +10,7 @@ import {
 } from '@crombolo/schema'
 import {
   propertyHandle,
+  type RuleLeft,
   resolutionsFor,
   type TakenDown,
   type TransferCheck,
@@ -232,6 +233,16 @@ export function sayTakesDown(
     )
     named(staysLive)
   }
+}
+
+/** What a replace leaves for the people it is for, before it starts (story 978). */
+export function sayRulesLeft(io: Io, { rulesLeft = [] }: { rulesLeft?: RuleLeft[] }): void {
+  if (rulesLeft.length === 0) return
+  io.say(
+    `  protects ${rulesLeft.length} page(s) or media item(s) as here, as the file doesn't say who may see them:`,
+  )
+  for (const { name } of rulesLeft.slice(0, NAMED)) io.say(`    ${name}`)
+  if (rulesLeft.length > NAMED) io.say(`    … and ${rulesLeft.length - NAMED} more`)
 }
 
 /** An import installs a bundle's content and never its code, so it says there is code to install. */

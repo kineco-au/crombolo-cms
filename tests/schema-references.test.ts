@@ -245,7 +245,7 @@ describe('block tables', () => {
     // And back to tables, the same as written.
     const reverse = (k: string) =>
       ['feature', 'quote'].find((alias) => key(alias) === k.toLowerCase())
-    expect(decompileBlocks(config, reverse)).toEqual(dataType.blocks)
+    expect(decompileBlocks('dt-key', config, reverse)).toEqual(dataType.blocks)
   })
 
   test('raw config.blocks beside block tables is refused', () => {

@@ -9,12 +9,25 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { forEnvironment, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ContentTypeRepository, readEnvironments } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  DocumentRepository,
+  readEnvironments,
+  type Workspace,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import { describeFileChange } from '@crombolo/schema'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { rowsFor } from '../packages/backoffice-host/plugin/environment-values.js'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
 import { writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -444,6 +457,192 @@ export const contentPage = pageType({
     const values = (await s.read(HOME)).values
     expect(values.some((v) => (v as { environment?: string }).environment)).toBe(false)
     expect(await s.fieldValue(HOME, 'title')).toBe('Welcome')
+  })
+
+  test('turning it off in Main keeps the values an open workspace set', async () => {
+    const s = await site()
+    const { db } = s.h.server
+    const types = new ContentTypeRepository(db)
+    const page = await types.byAlias('contentPage')
+    if (!page) throw new Error('no page type')
+    const own = await s.opened('Its own type')
+    const plain = await s.opened('Main’s type')
+    const typeIn = `${V1}/document-type/${page.key}`
+    const now = (await (
+      await s.h.call(typeIn, { headers: { 'crombolo-workspace': own.key } })
+    ).json()) as object
+    const changed = { ...now, name: 'Page changed' }
+    const saved = await s.send('PUT', typeIn, changed, { 'crombolo-workspace': own.key })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const store = new WorkspaceRepository(db)
+    // As `content update --workspace … --set title@production=…` saves it.
+    const pagesIn = async (key: string) =>
+      new DocumentRepository(db, {
+        nodeState: s.h.server.schema.nodeState,
+        workspace: (await store.byKey(key))?.id as number,
+      })
+    const liveIn = async (key: string) =>
+      (await (await pagesIn(key)).byKey(HOME))?.values
+        .filter((v) => v.environment === 'production')
+        .map((v) => v.value)
+    for (const { key } of [own, plain]) {
+      const pages = await pagesIn(key)
+      const held = await pages.byKey(HOME)
+      if (!held) throw new Error('no Home')
+      const live = { alias: 'title', culture: null, segment: null, value: 'Live there' }
+      const values = [...held.values, { ...live, environment: 'production' }]
+      await pages.update({ ...held, values, userId: 1 })
+      expect(await liveIn(key)).toEqual(['Live there'])
+    }
+    await types.save({
+      ...page,
+      properties: page.properties.map((p) =>
+        p.alias === 'title' ? { ...p, variesByEnvironment: false } : p,
+      ),
+    })
+    expect(await liveIn(own.key)).toEqual(['Live there'])
+    expect(await liveIn(plain.key)).toEqual([])
+    for (const { key } of [own, plain])
+      expect(await s.fieldValue(HOME, 'title', key)).toBe('Welcome')
+    // What Main's field no longer has is no part of what a publish brings it.
+    await s.edit(HOME, { intro: 'From there' }, plain.key)
+    await s.merge(plain.key)
+    expect(await s.fieldValue(HOME, 'intro')).toBe('From there')
+    const inMain = new DocumentRepository(db, { nodeState: s.h.server.schema.nodeState })
+    expect(
+      (await inMain.byKey(HOME))?.values
+        .filter((v) => v.alias === 'title')
+        .map((v) => [v.environment, v.value]),
+    ).toEqual([[undefined, 'Welcome']])
+  })
+
+  /** A page's own values for each environment, as the dialog reads and sets them. */
+  const dialogOf = (s: Awaited<ReturnType<typeof site>>, workspace?: string) => {
+    const headers = workspace ? { 'crombolo-workspace': workspace } : {}
+    const said = async (answer: Response) => {
+      expect(answer.status, await answer.clone().text()).toBe(200)
+      const { items } = (await answer.json()) as {
+        items: Array<{
+          alias: string
+          shared: unknown
+          overrides: Array<{ environment: string; value: unknown }>
+        }>
+      }
+      return Object.fromEntries(
+        items.map((i): [string, Record<string, unknown>] => [
+          i.alias,
+          {
+            shared: i.shared,
+            ...Object.fromEntries(i.overrides.map((o) => [o.environment, o.value])),
+          },
+        ]),
+      )
+    }
+    const put = (alias: string, environment: string, value: string | null) =>
+      s.send('PUT', `${VALUES}/${HOME}`, { alias, environment, value }, headers)
+    return {
+      read: async () => said(await s.send('GET', `${VALUES}/${HOME}`, undefined, headers)),
+      put,
+      set: async (alias: string, environment: string, value: string | null) =>
+        said(await put(alias, environment, value)),
+    }
+  }
+
+  test('set in a workspace, it is the workspace’s until it is published, and undone with it', async () => {
+    const s = await site()
+    const main = dialogOf(s)
+    await main.set('title', 'production', 'Live title')
+    const live = await s.send('PUT', `${V1}/document/${HOME}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
+    expect(live.status).toBe(200)
+    const { key } = await s.opened('Spring')
+    const spring = dialogOf(s, key)
+    expect(await spring.read()).toEqual({ title: { shared: 'Welcome', production: 'Live title' } })
+    await s.edit(HOME, { title: 'Spring' }, key)
+    expect(await spring.set('title', 'production', 'Spring live')).toEqual({
+      title: { shared: 'Spring', production: 'Spring live' },
+    })
+    expect(await main.read()).toEqual({ title: { shared: 'Welcome', production: 'Live title' } })
+    const diff = await s.send('GET', `${WORKSPACES}/${key}/changes/diff?page=${HOME}`)
+    expect(await diff.text()).toContain('Spring live')
+    await s.merge(key)
+    expect(await main.read()).toEqual({ title: { shared: 'Spring', production: 'Spring live' } })
+    const [change] = await s.changes()
+    const undone = await s.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${change?.id}/revert`,
+      {},
+    )
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(await main.read()).toEqual({ title: { shared: 'Welcome', production: 'Live title' } })
+  }, 30_000)
+
+  test('set in a workspace and in Main since, it is asked which to keep', async () => {
+    const s = await site()
+    const { key } = await s.opened('Spring')
+    const spring = dialogOf(s, key)
+    await spring.set('title', 'production', 'Spring live')
+    await dialogOf(s).set('title', 'production', 'Main live')
+    // Another environment's is no part of it.
+    await dialogOf(s).set('title', 'staging', 'Main staging')
+    const refused = await s.send('POST', `${WORKSPACES}/${key}/publish`, {})
+    expect(refused.status).toBe(409)
+    const check = (await (await s.send('GET', `${WORKSPACES}/${key}/publish`)).json()) as {
+      conflicts: Array<{ field: string }>
+    }
+    expect(check.conflicts.map((c) => c.field)).toEqual(['title|||production'])
+    const answered = await s.send('POST', `${WORKSPACES}/${key}/conflicts`, {
+      page: HOME,
+      answers: { 'title|||production': 'mine' },
+    })
+    expect(answered.status, await answered.clone().text()).toBe(200)
+    await s.merge(key, ['publishes-shared-draft'])
+    expect(await dialogOf(s).read()).toEqual({
+      title: { shared: 'Welcome', production: 'Spring live', staging: 'Main staging' },
+    })
+  }, 30_000)
+
+  test('which fields vary is asked of the workspace’s own copy of the type', async () => {
+    const s = await site()
+    const { key } = await s.opened('Its own type')
+    const held = await new WorkspaceRepository(s.h.server.db).byKey(key)
+    const types = new ContentTypeRepository(s.h.server.db, { workspace: held as Workspace })
+    const page = await types.byAlias('contentPage')
+    if (!page) throw new Error('no page type')
+    await types.save({
+      ...page,
+      properties: page.properties.map((p) => ({ ...p, variesByEnvironment: p.alias === 'intro' })),
+    })
+    const there = dialogOf(s, key)
+    expect(await there.set('intro', 'production', 'Live intro')).toEqual({
+      intro: { shared: 'Hello', production: 'Live intro' },
+    })
+    expect((await there.put('title', 'production', 'x')).status).toBe(400)
+    expect((await dialogOf(s).put('intro', 'production', 'x')).status).toBe(400)
+    expect(await dialogOf(s).read()).toEqual({ title: { shared: 'Welcome' } })
+  }, 30_000)
+
+  test('a workspace someone may not use, or that is not there, is refused', async () => {
+    const s = await site()
+    const { key } = await s.opened('Mine alone')
+    const other = await signInAsGroup(s.h, 'editor')
+    for (const [who, named, status] of [
+      [other, key, 404],
+      [s.h, crypto.randomUUID(), 404],
+    ] as const)
+      for (const [method, body] of [
+        ['GET', undefined],
+        ['PUT', { alias: 'title', environment: 'production', value: 'Mine' }],
+      ] as const) {
+        const answer = await who.call(`${VALUES}/${HOME}`, {
+          method,
+          headers: { 'content-type': 'application/json', 'crombolo-workspace': named },
+          ...(body ? { body: JSON.stringify(body) } : {}),
+        })
+        expect(answer.status, `${method} ${await answer.text()}`).toBe(status)
+      }
+    expect(await dialogOf(s).read()).toEqual({ title: { shared: 'Welcome' } })
   })
 
   test('the values an environment shows: its own over the shared, the others left out', () => {

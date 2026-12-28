@@ -8,6 +8,7 @@
 import { blockShownIn } from './block-exposure.ts'
 import { BLOCK_EDITORS, type Block, type BlockData, blockValueOf, readBlocks } from './blocks.ts'
 import { commerceValueMessages } from './commerce-values.ts'
+import { withAreasSettled } from './grid-areas.ts'
 
 const RICH_TEXT_EDITOR_ALIAS = 'Umbraco.RichText'
 const BLOCK_GRID_EDITOR_ALIAS = 'Umbraco.BlockGrid'
@@ -160,7 +161,10 @@ export function blockValueProblems(
   const isRichText = property.editorAlias === RICH_TEXT_EDITOR_ALIAS
   const config = property.config ?? {}
   const { min, max } = limitsOf(config)
-  const block = blockValueOf(property.editorAlias, value)
+  const block = blockValueOf(
+    property.editorAlias,
+    withAreasSettled(property.editorAlias, value, config),
+  )
   if (!block) return []
   const base = isRichText ? '.blocks' : ''
   const problems: ValueProblem[] = []

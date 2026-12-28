@@ -309,6 +309,7 @@ export async function siteReplaceCheck(
         restoring: restoringOf(check.check.plan),
         takesDown: takenDownIn(check.check.plan),
         ...(check.check.staysLive ? { staysLive: check.check.staysLive } : {}),
+        rulesLeft: check.check.rulesLeft ?? [],
         schema: await replaceSchema(db, config, resolved.carried),
       },
     }

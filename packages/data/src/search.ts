@@ -20,6 +20,7 @@ import { fromDbBool } from './dialect.ts'
 import { dictionaryWords } from './dictionary-words.ts'
 import { type Expression, now, rowLock, sql } from './query.ts'
 import {
+  type DatabaseBackofficeSearch,
   forgetSearchRemovals,
   isInDatabase,
   pendingSearchRemovals,
@@ -476,6 +477,28 @@ export class SearchIndex {
     return Number(pending?.n ?? 0)
   }
 
+  /** The key of every match, best first, for a list only some of which may be told (story 994). */
+  async matchingKeys(
+    index: SearchIndexDefinition,
+    term: string,
+    culture?: string,
+  ): Promise<string[]> {
+    const provider = searchProvidersOf(this.#db).backoffice
+    if (!isInDatabase(provider))
+      return everyKey((paging) => provider.query(index.name, term, { ...paging, culture }))
+    const hits = (provider as DatabaseBackofficeSearch).sqlMatches(term, culture)
+    if (!hits) return []
+    const rows = await this.#db.q
+      .selectFrom(hits.as('h'))
+      .innerJoin('node as n', 'n.id', 'h.node_id')
+      .select('n.unique_id as key')
+      .where('n.node_object_type', 'in', index.objectTypes)
+      .orderBy('h.score', 'desc')
+      .orderBy('n.id')
+      .execute()
+    return rows.map((row) => String(row.key))
+  }
+
   /** What Search indexes searches: every stored field of each matching item, best first. */
   async query(
     index: SearchIndexDefinition,
@@ -500,6 +523,26 @@ export class SearchIndex {
       items: found.items.filter((hit) => present.has(hit.key.toLowerCase())),
     }
   }
+}
+
+/** The most matches read of a provider that answers a page at a time. */
+const MOST_KEYS = 10_000
+const KEYS_AT_ONCE = 100
+
+/** The keys a paged search finds, all of its pages read one after the other. */
+export async function everyKey(
+  query: (paging: { skip: number; take: number }) => Promise<{
+    total: number
+    items: ReadonlyArray<{ key: string }>
+  }>,
+): Promise<string[]> {
+  const keys: string[] = []
+  for (let skip = 0; skip < MOST_KEYS; skip += KEYS_AT_ONCE) {
+    const { total, items } = await query({ skip, take: KEYS_AT_ONCE })
+    keys.push(...items.map((item) => item.key))
+    if (items.length === 0 || skip + KEYS_AT_ONCE >= total) break
+  }
+  return keys
 }
 
 const outsideName = (outside: { backoffice?: { name: string }; site?: { name: string } }) =>

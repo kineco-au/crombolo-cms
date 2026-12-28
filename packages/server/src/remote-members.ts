@@ -242,7 +242,10 @@ export function createMemberRoutes(options: MemberRouteOptions) {
     const there = await options.inWorkspace?.(request, principal)
     if (there instanceof Response) return there
     const ports = await options.ports()
-    if (!(await mayOpen(options.db, principal, key, { gone: true })))
+    if (
+      !hasSection(principal, 'pages') ||
+      !(await mayOpen(options.db, principal, key, { gone: true }))
+    )
       return problem(404, { code: 'not-found', title: 'There is no such page.' })
     if (method === 'GET') return Response.json(await pageAccess(ports, key, there))
     const level = options.levelRefusal()
