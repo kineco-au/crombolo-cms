@@ -29,3 +29,4 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 - **The languages a page has.** `culturesLacking` and `culturesOf` say, for the check and the fix alike, which of a page’s languages lack a value; a page in none yet counts in the default one. The check of pages already live uses the same rule.
 - **The fix** writes the default in each of those languages. A field that only starts to vary at the release is still one value, so it is written once and carried to each.
 - **Under a prepared release** (`packages/schema/src/sync.ts`) a renamed field’s new requirement, editor and language setting wait for the cut-over, which was so only where its name stayed.
+- **Runs.** On SQLite, the story’s own tests, every pair of operations (2,974 tests) and six integration files (65). On Postgres, the story’s own tests with those round them (277) and the pairs of types (670). All pass.

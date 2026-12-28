@@ -30,3 +30,4 @@ Found by the pairs of operations of `938`, 2026-12-29, on SQLite and Postgres. I
 - **Undone** (`packages/server/src/change-undo.ts`): `markForGood` finds what the change made of a type it made too, and all it made below that. The undo bins them as before and then deletes them, so its change keeps each whole and can be undone. The same goes for an undo put in a workspace.
 - **Decided here:** the items are deleted, not the undo refused, as a change that made both could then never be undone. Nothing the change did not make is deleted: another item of the type still refuses the undo.
 - **A type is told by its key,** so undoing a rename no longer counts as the type going.
+- **Runs.** On SQLite, the story’s own tests, every pair of operations (2,974 tests) and six integration files (65). On Postgres, the story’s own tests with those round them (277) and the pairs of types (670). All pass.

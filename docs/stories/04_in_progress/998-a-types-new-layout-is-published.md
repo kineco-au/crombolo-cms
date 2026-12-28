@@ -37,3 +37,4 @@ another tab or group, tabs and groups renamed, reordered or added empty, and com
 - **The pairs of 938.** The ones that waited for this story are off the list. In a type moved in the workspace while its fields were changed in Main, there is now a question to answer. The harness answers with the workspace’s
   file, so it now expects that file’s fields there, and not Main’s (`tests/support/operation-type-pairs.ts`).
 - **Left for 996:** a type’s file moved to another folder in Main.
+- **Runs.** On SQLite, the story’s own tests, every pair of operations (2,974 tests) and six integration files (65). On Postgres, the story’s own tests with those round them (277) and the pairs of types (670). All pass.
