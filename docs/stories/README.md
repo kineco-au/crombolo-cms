@@ -375,6 +375,7 @@ it.
 | `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | ready | — |
 | `1015` | A page copied or put back in Main is a change like any other (0.117.0) | should | S | ready | — |
 | `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | backlog | 957 |
+| `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | backlog | 956, 957 |
 
 ### Epic T — Types and templates
 

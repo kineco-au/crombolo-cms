@@ -61,7 +61,11 @@ const SECURITY = `${V1}/security/back-office`
 export const ADMIN = { username: 'admin@crombolo.local', password: 'test-password' }
 
 class Jar {
-  #cookies = new Map<string, string>()
+  #cookies: Map<string, string>
+
+  constructor(header = '') {
+    this.#cookies = parseCookies(header)
+  }
 
   absorb(response: Response): void {
     for (const header of response.headers.getSetCookie()) {
@@ -220,8 +224,21 @@ export async function signIn(
   server: ServerHandle,
   credentials: { username: string; password: string },
 ): Promise<Harness> {
-  const jar = new Jar()
+  const client = clientOf(server, new Jar())
+  const login = await client.call(`${SECURITY}/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(credentials),
+  })
+  if (login.status !== 200) throw new Error(`Test login failed with ${login.status}`)
+  return client
+}
 
+/** A client carrying a session its database already has, by the Cookie header another gave. */
+export const resumed = (server: ServerHandle, cookie: string): Harness =>
+  clientOf(server, new Jar(cookie))
+
+function clientOf(server: ServerHandle, jar: Jar): Harness {
   const send = async (path: string, init: RequestInit = {}): Promise<Response> => {
     const headers = new Headers(init.headers)
     if (jar.header) headers.set('cookie', jar.header)
@@ -265,13 +282,6 @@ export async function signIn(
       ? send(path, init)
       : watchChange(method, path, () => change(path, init, method))
   }
-
-  const login = await call(`${SECURITY}/login`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(credentials),
-  })
-  if (login.status !== 200) throw new Error(`Test login failed with ${login.status}`)
 
   const withBody = (method: string) => async (path: string, body: unknown) =>
     call(path, {
