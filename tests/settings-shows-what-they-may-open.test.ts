@@ -3,7 +3,7 @@
  * indexes, and an extension made in Created.
  */
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { SYSTEM_MEMBER_TYPE, UserGroupRepository } from '@crombolo/data'
+import { everyKey, SYSTEM_MEMBER_TYPE, UserGroupRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -269,8 +269,23 @@ describe(`what Settings shows of what somebody may not open (${dialectUnderTest}
       expect(answer.status, await answer.clone().text()).toBe(200)
       expect(answer.headers.get('crombolo-drafts')).toBe('1')
       const files = untar(new Uint8Array(await answer.arrayBuffer()))
-      const manifest = [...files.entries()].find(([path]) => path.endsWith('manifest.json'))
-      expect(JSON.parse(new TextDecoder().decode(manifest?.[1])).drafts).toEqual([draft])
+      const text = [...files].find(([path]) => path.includes(draft))?.[1]
+      expect(JSON.parse(new TextDecoder().decode(text)).variants).toMatchObject([
+        { name: 'Pelican draft', published: false },
+      ])
     }
   })
+})
+
+test('every page of a provider’s answer is read, and one that ends early ends it', async () => {
+  const held = Array.from({ length: 230 }, (_, n) => ({ key: `k${n}` }))
+  const asked: number[] = []
+  const query = (total: number) => async (paging: { skip: number; take: number }) => {
+    asked.push(paging.skip)
+    return { total, items: held.slice(paging.skip, paging.skip + paging.take) }
+  }
+  expect(await everyKey(query(230))).toEqual(held.map((item) => item.key))
+  expect(asked.splice(0)).toEqual([0, 100, 200])
+  expect(await everyKey(query(1000))).toHaveLength(230)
+  expect(asked).toEqual([0, 100, 200, 300])
 })

@@ -27,11 +27,12 @@ import {
   resolveDeliveryApiSettings,
   withCors,
 } from '@crombolo/api-delivery'
-import type { FileSystemPort } from '@crombolo/api-management'
 import {
   type ClientAddress,
   canReadDocument,
   createManagementApiRouter,
+  DRAFTS_IN_IT_HEADER,
+  type FileSystemPort,
   hasSection,
   type Principal,
   type ServerEvent,
@@ -6934,12 +6935,15 @@ export async function createServer(
       if (download && request.method === 'GET') {
         const built = await managementDeps.packages?.build(download[1] as string, {
           withMedia: url.searchParams.get('withMedia') === 'true',
+          person: principal,
         })
         if (!built) return new Response('Not Found', { status: 404 })
+        if ('refused' in built) return Response.json({ message: built.refused }, { status: 403 })
         return new Response(built.bytes, {
           headers: {
             'content-type': built.contentType,
             'content-disposition': `attachment; filename="${built.fileName}"`,
+            [DRAFTS_IN_IT_HEADER]: String(built.drafts),
           },
         })
       }

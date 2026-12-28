@@ -4,10 +4,11 @@
  * do of this folder's site. They need the Settings section.
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
-import { type Db, SEARCH_INDEXES, SearchIndex, searchIndexState } from '@crombolo/data'
+import { type Db, SEARCH_INDEXES, SearchIndex } from '@crombolo/data'
 import { recordAudit } from './adapters/audit.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { read, routeTable, write } from './route-table.ts'
+import { searchIndexStateFor } from './search-index-reach.ts'
 
 export const SEARCH_INDEX_ROUTES = 'search-indexes'
 
@@ -30,7 +31,9 @@ export function createSearchIndexRoutes(options: {
         SEARCH_INDEX_ROUTES,
         async ({ principal }) =>
           refusedTo(principal) ??
-          Response.json(await searchIndexState(db), { headers: { 'cache-control': 'no-store' } }),
+          Response.json(await searchIndexStateFor(db, principal), {
+            headers: { 'cache-control': 'no-store' },
+          }),
       ),
       // Nothing it writes is content, so a locked site allows it.
       write(

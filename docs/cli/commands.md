@@ -8744,6 +8744,7 @@ crombolo extension build "Brochure kit" --with-media --out ./brochure-kit.tgz
 - `out` (string)
 - `definition` (string)
 - `bytes` (integer)
+- `drafts` (integer)
 
 **Fails with:** `usage`, `internal`, `not_found`.
 

@@ -77,7 +77,12 @@ Someone with *Settings* can:
 - **tell any address when content changes**, by adding a webhook;
 - **turn an extension off**, and on again unless what it may do needs an administrator to grant it;
 - **finish a content import** that is waiting for someone;
-- **read the audit log:** who signed in, from where, and every change made.
+- **read the audit log:** who signed in, from where, and every change made;
+- **fill a search index again**, and look in one for what they could open anyway: a member needs *Members*, and a page or
+  media item its area, start folder and *Read* (story `994`);
+- **make an extension in *Created*, and download one that holds only what they could open anyway.** With a page, media item or Library item in it that they
+  may not open, it is not built, and the answer says how many there are. One with templates, styles, scripts or workflows needs *Code* too, and one with user groups *Users*. An
+  administrator may download any.
 
 *Settings* alone does not give:
 

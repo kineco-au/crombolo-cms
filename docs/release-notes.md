@@ -184,6 +184,15 @@ point at `docs/stories/`.
   *Upgrading:* look for groups whose level for pages or the Library reads *Custom*, with Publish and without Update or Create. Leave one as it is if its people only review. If they write too, give the group Update, and Create if
   they make pages, or the level *Edit and publish*. A script that saves and publishes in one request as somebody in such a group now gets a 403.
 
+- **Settings shows only what a person could open anyway (994).** Two of its screens gave more. *Search indexes* showed anyone with *Settings* the names and stored text of every page, media item and member, e-mail addresses included. An
+  extension made in *Created* could hold any page with those below it, media, Library items, templates, workflows and user groups, and anyone with *Settings* could download it. Search indexes now finds, counts and shows a member only
+  to somebody with *Members*, and a page or media item only to somebody who may open it. An extension with something in it the person may not open is not built, and the answer says how many. Templates, styles, scripts and workflows in
+  one need *Code*, and user groups *Users*. A download says how many of its items were never published. Fields marked sensitive were never in an index. **Affected:** sites with people who have *Settings* and aren't administrators. No migration and
+  no new command. `docs/permissions.md`, "What Settings reaches".
+
+  *Upgrading:* give a group with *Settings* the other areas its people need: *Members* to look members up in *Search indexes*, *Pages*, *Media* or the *Library* to package those, *Code* for an extension with templates, styles, scripts or
+  workflows, and *Users* for one with user groups. The same people may see a lower count in `crombolo index list` of another site. Filling an index again needs *Settings* alone, as before.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

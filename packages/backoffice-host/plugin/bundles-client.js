@@ -83,6 +83,12 @@ export const dropLeftData = (id) => json('/drop-left-data', { method: 'POST', bo
 export const createdDownloadUrl = (id, query = '') =>
   apiUrl('extensions', `/created/${encodeURIComponent(id)}/download${query}`)
 
+/** What a download says of the items in it that were never published; nothing for none. Pure. */
+export const draftsSaid = (drafts) =>
+  drafts > 0
+    ? `Downloaded. ${drafts === 1 ? '1 item in it was' : `${drafts} items in it were`} never published, and ${drafts === 1 ? 'is a draft' : 'are drafts'}.`
+    : ''
+
 /** The npm package a created bundle downloads as. */
 export const readCreatedPackage = (id) => json(`/created/${encodeURIComponent(id)}/package`)
 
