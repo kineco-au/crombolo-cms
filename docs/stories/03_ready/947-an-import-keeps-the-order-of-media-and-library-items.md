@@ -1,6 +1,6 @@
 # 947 — An import keeps the order of media and Library items
 
-**Epic:** K — Moving content · **Priority:** should · **Size:** S · **Release:** —
+**Epic:** K — Moving content · **Priority:** should · **Size:** S · **Release:** 0.117.0
 **Depends on:** —
 
 ## Story
@@ -16,7 +16,8 @@ the pass that follows a new order in the bundle leaves out every other kind. The
 **To see it:** two sites. Upload four files to one, export it whole, and import that into the other as a replace. The media of the second stand in another
 order among their siblings. Sorting the first's media and importing again changes nothing in the second.
 
-`836` changes the same file, so the two are best built together.
+**Decided** (2026-12-28): it is a fault, as `docs/content-transfer.md` says that order is the bundle's among the siblings it carries, of every kind. It is fixed in
+0.117.0, with `836`, which changes the same file.
 
 ## Acceptance criteria
 
