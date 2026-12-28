@@ -11,7 +11,7 @@ interface Field {
 type Fields = Map<string, Field>
 
 const lower = (culture: string | null) => culture?.toLowerCase() ?? ''
-const isLive = (state: string | undefined) =>
+export const isLive = (state: string | undefined) =>
   state === 'Published' || state === 'PublishedPendingChanges'
 
 /** An item's names and values by one key, in the languages `within` has and in none. */

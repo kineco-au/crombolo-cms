@@ -4,6 +4,7 @@
  * rather than written to Main. Every path that imports comes through here. `docs/workflows.md`,
  * "Imports go through the workflows".
  */
+
 import type { Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid } from '@crombolo/core'
 import {
@@ -13,6 +14,7 @@ import {
   type Workspace,
   WorkspaceRepository,
 } from '@crombolo/data'
+import type { AnswersGiven } from '@crombolo/transfer'
 import { ApprovalRefused } from './approvals.ts'
 import { codeFilesOf } from './change-code.ts'
 import type { ChangeTransfer, KeptEdit, StagedContent } from './change-transfer.ts'
@@ -39,12 +41,8 @@ export interface ImportToStage {
   publish: boolean
   /** The page its top-level pages go under. */
   under?: string | null
-  /** Pages its answers leave out. */
-  leave?: ReadonlySet<string>
-  /** Fields its answers keep as this site has them, by page: `alias` or `alias@culture`. */
-  keep?: ReadonlyMap<string, ReadonlySet<string>>
-  /** Items whose draft here its answers give up for the file's, or every one (story 981). */
-  take?: ReadonlySet<string> | 'all'
+  /** Story 979: what the import was answered. */
+  answers?: AnswersGiven
   /** The workspace by name or key; a new one named after the import when absent. */
   workspace?: string
   /** Opened to work in at once, rather than locked. */
@@ -293,9 +291,7 @@ export function createImportStaging(options: ImportStagingOptions) {
         asImport: {
           publish: input.publish,
           under: input.under ?? null,
-          leave: input.leave,
-          keep: input.keep,
-          take: input.take,
+          answers: input.answers,
           deleteFiles,
         },
         check: input.check === true,

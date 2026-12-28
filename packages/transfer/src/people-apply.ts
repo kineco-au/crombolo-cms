@@ -35,7 +35,7 @@ import {
   UserGroupRepository,
   UserRepository,
 } from '@crombolo/data'
-import type { NodeResolutions, Resolution } from './check.ts'
+import type { NodeResolutions, Resolution } from './answers.ts'
 import type {
   BundleExternalLogin,
   BundleGranular,

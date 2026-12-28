@@ -71,15 +71,16 @@ import {
   type TransferAction,
   TransferRunRepository,
 } from '@crombolo/data'
+import { propertyHandle, readAnswers } from './answers.ts'
 import {
   type CheckOptions,
   checkBundle,
   type NodePlan,
-  propertyHandle,
   shopTypesNamed,
   type TransferCheck,
   underOf,
 } from './check.ts'
+import { isLive } from './go-live.ts'
 import { fitSetMedia } from './media-fit.ts'
 import {
   BUNDLE_FOLDERS,
@@ -482,6 +483,7 @@ async function applyBundle(
     )
 
     // Pass two: the values, overlaid onto whatever is here.
+    const answersTo = readAnswers(options)
     const applied: NodePlan[] = [...folderPlans]
     /** Story 981: the bundle's drafts, written once what it has live beneath them is published. */
     const draftsOver: Array<() => Promise<unknown>> = []
@@ -491,7 +493,7 @@ async function applyBundle(
       // Nothing of the bundle's to write — every difference kept, or none at
       // all — so no new version either. A replace still clears what the bundle
       // does not carry.
-      if (plan?.action === 'unchanged' && !options.replace) {
+      if (plan?.action === 'unchanged' && (!options.replace || plan.keepsRest)) {
         applied.push(plan)
         continue
       }
@@ -502,9 +504,13 @@ async function applyBundle(
       // `missing-property` says. The values kept here are left out of the overlay,
       // so they stay as they are; the rest are the bundle's. One update, so one new version.
       const has = new Set(await repo.propertyAliases(node.key))
-      // A node answered keep-local as a whole keeps its names too, and a name
-      // changed only here since the last import stays.
-      const keepNames = plan?.resolution === 'keep-local'
+      // What an answer keeps stays, and a name changed only here since the last import.
+      const answers = answersTo(node.key, created.has(node.key) ? 'nowhere' : 'here')
+      const keepsField = (alias: string, culture: string | null) =>
+        !created.has(node.key) &&
+        (kept.has(propertyHandle(alias, culture)) || answers.field(alias, culture) === 'keep-local')
+      const keepsName = (culture: string | null) =>
+        !created.has(node.key) && answers.name(culture) === 'keep-local'
       const keptCultures = new Set(plan?.keepNames ?? [])
       /** Writes what the bundle has of the node over what is `here`. */
       const write = (said: BundleLive, here: Pick<DocumentAggregate, 'values' | 'variants'>) =>
@@ -513,35 +519,33 @@ async function applyBundle(
           contentTypeKey: current.contentTypeKey,
           parentKey: current.parentKey,
           values: overlay(
-            options.replace ? [] : here.values,
+            options.replace
+              ? here.values.filter((value) => keepsField(value.alias, value.culture))
+              : here.values,
             said.values.filter(
-              (value) =>
-                has.has(value.property) && !kept.has(propertyHandle(value.property, value.culture)),
+              (value) => has.has(value.property) && !keepsField(value.property, value.culture),
             ),
           ),
-          variants: keepNames
-            ? here.variants.map((v) => ({ culture: v.culture, segment: v.segment, name: v.name }))
-            : [
-                ...namedAs(node, said.variants).map((v) => ({
-                  ...v,
-                  name: keptCultures.has(v.culture ?? '')
-                    ? (nameIn(here.variants, v.culture) ?? v.name)
-                    : v.name,
-                })),
-                // Media is in a language by its name there: a replace takes away what it lacks,
-                // and the version written otherwise names each it keeps.
-                ...(node.kind === 'media'
-                  ? here.variants
-                      .filter(
-                        (c) => c.culture && !node.variants.some((v) => v.culture === c.culture),
-                      )
-                      .map((c) => ({
-                        culture: c.culture,
-                        segment: c.segment,
-                        name: options.replace ? '' : c.name,
-                      }))
-                  : []),
-              ],
+          variants: [
+            // A language kept as it is here, and not here, isn't added.
+            ...namedAs(node, said.variants).flatMap((v) => {
+              const mine = nameIn(here.variants, v.culture)
+              if (keptCultures.has(v.culture ?? ''))
+                return mine === undefined ? [] : [{ ...v, name: mine }]
+              return [{ ...v, name: keepsName(v.culture) && mine !== undefined ? mine : v.name }]
+            }),
+            // Media is in a language by its name there: a replace takes away what it lacks,
+            // and the version written otherwise names each it keeps.
+            ...(node.kind === 'media'
+              ? here.variants
+                  .filter((c) => c.culture && !node.variants.some((v) => v.culture === c.culture))
+                  .map((c) => ({
+                    culture: c.culture,
+                    segment: c.segment,
+                    name: options.replace && !keepsName(c.culture) ? '' : c.name,
+                  }))
+              : []),
+          ],
           keepNames: true,
         })
       if (node.live && plan?.liveFirst) {
@@ -601,12 +605,7 @@ async function applyBundle(
     // replace takes it everywhere (story 947).
     const carried = ordered.filter((node) => {
       const entry = planByKey.get(node.key)
-      return (
-        isOrdered(node.kind) &&
-        !entry?.keepOrder &&
-        entry?.action !== 'skip' &&
-        !(options.replace && entry?.resolution === 'keep-local')
-      )
+      return isOrdered(node.kind) && !entry?.keepOrder && entry?.action !== 'skip'
     })
     await putInOrder(
       carried,
@@ -668,7 +667,17 @@ async function applyBundle(
     }
     for (const { kind, parentKey, before } of ordersWere)
       await keep(orderPath(orderedUnder(kind, parentKey)), before, await childKeys(kind, parentKey))
-    for (const node of ordered) {
+    for (const each of ordered) {
+      // Story 979: of one kept, who may see it, its times and its earlier addresses stay as they are.
+      const node: BundleNode = planByKey.get(each.key)?.keepsRest
+        ? {
+            ...each,
+            access: undefined,
+            mediaAccess: undefined,
+            schedule: undefined,
+            redirects: undefined,
+          }
+        : each
       const ruleBefore = node.kind === 'document' ? await access.ruleOf(node.key) : null
       if (node.access) {
         const saved = await access.save({
@@ -707,7 +716,7 @@ async function applyBundle(
         if (JSON.stringify(was) !== JSON.stringify(now))
           await keep(`${MEDIA_ACCESS_PREFIX}${normaliseUuid(node.key)}`, was, now)
       }
-      if (node.kind === 'document' || node.kind === 'element')
+      if ((node.kind === 'document' || node.kind === 'element') && node === each)
         rules.schedules += await takeTimes(node, node.kind)
       const answered = new Set(
         node.redirects?.length
@@ -753,9 +762,17 @@ async function applyBundle(
     const publishFailures: Array<{ key: string; reason: string }> = []
     if (options.publish) {
       for (const node of ordered) {
-        const live = node.variants.filter((v) => v.published)
+        let live = node.variants.filter((v) => v.published)
         if (live.length === 0 || node.kind === 'media') continue
         const plan = planByKey.get(node.key)
+        if (plan?.keepsRest) {
+          const here =
+            plan.action === 'update' ? await repoFor(node.kind).byKey(node.key) : undefined
+          live = live.filter((v) =>
+            isLive(here?.variants.find((h) => h.culture === v.culture)?.state),
+          )
+          if (live.length === 0) continue
+        }
         if (plan?.draftStays || (node.live && !plan?.liveFirst)) continue
         const cultures = live.map((v) => v.culture).filter((c): c is string => c !== null)
         try {

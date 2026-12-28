@@ -136,6 +136,13 @@ point at `docs/stories/`.
   *Upgrading:* the next import puts back what an earlier one left at the top level this way, unless somebody has moved it since. Into a workspace, the file's places and orders are taken where no import straight to Main has written the item before:
   look over what the workspace moves before you publish it. Straight to Main those stay, and the import names them.
 
+- **An answer given to an import is kept (979).** *Keep this site’s* for everything, for a name or for a place wasn't read when an import went into a workspace, which took the file's side of all of it. Straight to Main it was read only where both sides had changed, so a page to be
+  kept still lost what only the file had changed. An answer now decides for a field, a name (`@name`), a place (`@parent`), a whole item or everything, both ways, in a replace too, with the narrower one winning. Each answer an import suggests lets
+  it go on, and one that names nothing in the file refuses it, by name. No migration and no new command. `docs/content-transfer.md`, "Resolutions".
+
+  *Upgrading:* `--resolve-all take-bundle` now takes the file's side of a field changed only on this site since the last import too, where it used to be left. Leave the flag out to keep those. `keep-local` for an item also keeps who may see it, its times, its place and
+  whether it is published. A script or a `resolutions.json` with a key or a property the file doesn't have is refused: take the answer out.
+
 ### Security
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the

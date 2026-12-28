@@ -102,13 +102,79 @@ for (const way of WAYS)
       expect(await s.names('plain', news)).toEqual(['Story'])
     })
 
-    test('a page kept whole stays unpublished, with the time it has', async () => {
+    test('a page kept whole stays unpublished', async () => {
       const s = await importingSite(way)
       const key = await s.make('plain', { name: 'Item', title: 'Text' })
       const file = await s.file()
       await s.unpublish(key)
       await s.take(file, { resolveAll: 'keep-local' }, true)
       expect(await s.live(key)).toEqual([])
+    })
+
+    test('one kept but for a field keeps who may see it, its times and that it is down', async () => {
+      const s = await importingSite(way)
+      const login = await s.make('plain', { name: 'Login' })
+      const pages = [
+        await s.make('plain', { name: 'Up', title: 'File' }),
+        await s.make('plain', { name: 'Down', title: 'File' }),
+      ]
+      const [up, down] = pages as [string, string]
+      for (const key of pages)
+        await s.access.put(key, {
+          loginNode: login,
+          errorNode: login,
+          memberGroups: ['Gold'],
+          memberUserNames: [],
+        })
+      await s.schedule(up, new Date('2031-01-01T00:00:00Z'))
+      const file = await s.file()
+      for (const key of pages) {
+        await s.access.remove(key)
+        await s.save(key, { title: 'Here' })
+        await s.publish(key)
+      }
+      const until = new Date('2032-02-02T00:00:00Z')
+      await s.schedule(up, until)
+      await s.unpublish(down)
+      await s.take(file, {
+        resolveAll: 'keep-local',
+        resolutions: Object.fromEntries(pages.map((key) => [key, { title: 'take-bundle' }])),
+      })
+      for (const key of pages) {
+        expect((await s.draft(key))?.title).toBe('File')
+        expect(await s.access.ruleOf(key)).toBeNull()
+      }
+      expect((await s.served(up))?.title).toBe('File')
+      expect(await s.live(down)).toEqual([])
+      expect(
+        (await s.times(up)).map((t) => new Date(t.unpublishTime as string).toISOString()),
+      ).toEqual([until.toISOString()])
+    })
+
+    test('a replace leaves what an answer keeps, or leaves out', async () => {
+      const s = await importingSite(way)
+      const keys: string[] = []
+      for (const name of ['Kept', 'Left', 'Field', 'Taken'])
+        keys.push(await s.make('plain', { name, title: 'File' }))
+      const [kept, left, field, taken] = keys as [string, string, string, string]
+      const file = await s.file()
+      for (const key of keys) {
+        await s.save(key, { title: 'Here', intro: 'Here' })
+        await s.publish(key)
+      }
+      await s.take(file, {
+        replace: 'replace',
+        resolutions: {
+          [kept]: { '*': 'keep-local' },
+          [left]: { '*': 'skip' },
+          [field]: { intro: 'keep-local' },
+        },
+      })
+      const here = { title: 'Here', intro: 'Here' }
+      expect(await s.draft(kept)).toEqual({ name: 'Kept', ...here })
+      expect(await s.draft(left)).toEqual({ name: 'Left', ...here })
+      expect(await s.draft(field)).toEqual({ name: 'Field', title: 'File', intro: 'Here' })
+      expect(await s.draft(taken)).toEqual({ name: 'Taken', title: 'File' })
     })
 
     test('an answer that names nothing in the file is refused by name', async () => {
@@ -157,5 +223,41 @@ describe(`what a check advises (story 979, ${dialectUnderTest})`, () => {
       resolution: 'keep-local',
     })
     expect((await check({ [story]: { '@parent': 'keep-local' } })).outstanding).toEqual([])
+  })
+
+  test('a value that points at nothing goes on with each answer advised', async () => {
+    const s = await importingSite('straight to Main')
+    const item = await s.make('plain', { name: 'Item', title: 'Text' })
+    const { set } = readBundle(await s.packageOf([item]), s.h.server.config.siteDir)
+    await s.save(item, { title: 'Here' })
+    const missing = crypto.randomUUID()
+    const pointing = {
+      manifest: {
+        ...set.manifest,
+        dependencies: {
+          ...set.manifest.dependencies,
+          expected: [{ key: missing, objectType: '', name: 'Gone', why: 'referenced by a value' }],
+        },
+      },
+      nodes: set.nodes.map((n) => ({
+        ...n,
+        values: n.values.map((v) => ({ ...v, references: [missing] })),
+      })),
+    }
+    const check = (resolutions: CheckOptions['resolutions'] = {}) =>
+      checkBundle(s.db, pointing, { resolutions })
+    const refused = (await check()).outstanding
+    expect(refused.map((f) => f.code).sort()).toEqual([
+      'local-edit',
+      'missing-dependency',
+      'unresolved-reference',
+    ])
+    const choices = choicesFor(refused.find((f) => f.code === 'unresolved-reference') as never)
+    expect(choices.map((c) => c.resolution)).toEqual(['take-bundle', 'skip'])
+    for (const { handle, resolution } of [
+      ...choices,
+      { handle: 'title', resolution: 'keep-local' as const },
+    ])
+      expect((await check({ [item]: { [handle]: resolution } })).outstanding).toEqual([])
   })
 })
