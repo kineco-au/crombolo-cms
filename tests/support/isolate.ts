@@ -50,9 +50,9 @@ async function settle(): Promise<void> {
   if (problems.length > 0)
     throw new Error(`\n${problems.join('\n\n')}\n(docs/testing.md, "Refusals and server errors")`)
 }
-// afterEach(settle)
+afterEach(settle)
 // What a file's own afterAll sent, or answered after its last test.
-// afterAll(settle)
+afterAll(settle)
 
 const STALE_SECONDS = 6 * 60 * 60
 
