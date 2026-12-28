@@ -1,0 +1,133 @@
+/**
+ * Story 938: sequences a seed found that broke a rule, in the fewest steps, each kept under a
+ * name. One that waits for a story is on the list in `operation-pairs-waiting.ts` too.
+ */
+import type { Tree } from './operation-site.ts'
+
+export interface Kept {
+  name: string
+  trees: readonly Tree[]
+  /** As `bun run test:sequences` prints them. */
+  steps: readonly string[]
+}
+
+const ALL: readonly Tree[] = ['pages', 'media', 'library']
+
+export const KEPT: readonly Kept[] = [
+  {
+    name: 'made where Main bins, then deletes',
+    trees: ALL,
+    steps: ['one workspace: make Below', 'Main: bin Below', 'Main: delete Below'],
+  },
+  {
+    name: 'made where Main bins, then moved out',
+    trees: ALL,
+    steps: ['one workspace: make Spare', 'Main: bin Spare', 'one workspace: move what step 1 made'],
+  },
+  {
+    name: 'made in what Main binned after it was moved',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: move Below', 'Main: bin Below', 'one workspace: make Below'],
+  },
+  {
+    name: 'made in a folder Main deletes',
+    trees: ['library'],
+    steps: ['one workspace: make Spare', 'Main: delete Spare'],
+  },
+  {
+    name: 'binned, then moved to where Main has it',
+    trees: ALL,
+    steps: ['Main: move Deep', 'one workspace: bin Deep', 'one workspace: move Deep'],
+  },
+  {
+    name: 'binned in both, then moved out',
+    trees: ALL,
+    steps: ['one workspace: bin Deep', 'Main: bin Deep', 'one workspace: move Deep'],
+  },
+  {
+    name: 'binned, moved out, then set to go live',
+    trees: ['pages', 'library'],
+    steps: ['one workspace: bin Deep', 'one workspace: move Deep', 'one workspace: publish Deep'],
+  },
+  {
+    name: 'binned in both, published and undone',
+    trees: ALL,
+    steps: [
+      'one workspace: bin Deep',
+      'Main: bin Deep',
+      'one workspace: go live',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'changed in the bin, then undone',
+    trees: ['pages'],
+    steps: ['Main: bin Item', 'Main: change Item', 'Main: undo step 2'],
+  },
+  {
+    name: 'moved into a folder in Main’s bin',
+    trees: ['library'],
+    steps: ['Main: bin Target', 'one workspace: move Newer'],
+  },
+  {
+    name: 'taken out of the bin, then binned again',
+    trees: ['pages', 'media'],
+    steps: ['Main: bin Deep', 'one workspace: move Deep', 'one workspace: bin Deep'],
+  },
+  {
+    name: 'imported into what a workspace made',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: make Below', 'Main: import what step 1 made'],
+  },
+  {
+    name: 'made in what a workspace made',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: make Below', 'Main: make what step 1 made'],
+  },
+  {
+    name: 'taken down and deleted, then undone',
+    trees: ['pages', 'library'],
+    steps: [
+      'one workspace: unpublish Newer',
+      'one workspace: delete Newer',
+      'one workspace: go live',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'moved each into the other',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: move Target', 'one workspace: move Spare'],
+  },
+  {
+    name: 'imported in a workspace over what is binned',
+    trees: ALL,
+    steps: ['Main: import Spare', 'Main: bin what step 1 made', 'one workspace: import Before'],
+  },
+  {
+    name: 'taken out of the bin, then set to go live',
+    trees: ['pages', 'library'],
+    steps: ['Main: bin Above', 'one workspace: move Never', 'one workspace: publish Never'],
+  },
+  {
+    name: 'taken out of the bin, then moved into',
+    trees: ['pages', 'media'],
+    steps: ['Main: bin Target', 'one workspace: move Target', 'one workspace: move Deep'],
+  },
+  {
+    name: 'put in order in Main’s bin',
+    trees: ['pages', 'media'],
+    steps: ['Main: bin Item', 'one workspace: sort Below'],
+  },
+  {
+    name: 'brought back where what it was in is gone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: make Below',
+      'one workspace: go live',
+      'Main: undo step 2',
+      'Main: delete Below',
+      'Main: undo step 3',
+    ],
+  },
+]

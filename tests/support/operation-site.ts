@@ -66,6 +66,8 @@ export type SequenceSite = OperationsSite & {
   bringBack: string
   /** What the workspace being worked in made. */
   madeThere: Set<string>
+  /** What was binned or deleted there by itself, so that undoing what it was in leaves it so. */
+  removedThere: Set<string>
   /** What each thing in the bin was in. */
   binnedFrom: Map<string, string | null>
   /** The imports made, which are undone by a command of their own. */
@@ -329,6 +331,7 @@ export async function sequenceSite(tree: Tree): Promise<SequenceSite> {
     workspaces: WORKSPACES,
     bringBack: `${BACKOFFICE}/crombolo/api/publishing/bring-back`,
     madeThere: new Set(),
+    removedThere: new Set(),
     binnedFrom: new Map(),
     imports,
     brings: () => start.brought,
@@ -365,7 +368,8 @@ export async function sequenceSite(tree: Tree): Promise<SequenceSite> {
         ...result.publishFailures.map((f) => JSON.stringify(f)),
       ]
       if (result.runId) imports.add(result.runId)
-      const done = result.runId !== undefined || staged !== undefined
+      // With nothing said it is all here already, so there was nothing to do.
+      const done = result.runId !== undefined || staged !== undefined || said.length === 0
       return {
         answer: Response.json(
           { message: said.join(' '), ...(staged ? { workspace: staged } : {}) },

@@ -4,9 +4,12 @@
  */
 
 export interface Waits {
-  story: number
+  /** Its number, or what is wrong where it has none yet. */
+  story: number | string
   fault: RegExp
   pairs: readonly string[]
+  /** Steps after which a longer sequence shows it too, as `tree in place: operation`. */
+  after?: RegExp
 }
 export interface Excepted {
   story: number
@@ -18,7 +21,104 @@ export interface Excepted {
 
 export const EXCEPTED: readonly Excepted[] = []
 
+const everywhere = (name: string, trees = ['pages', 'media', 'library']) =>
+  trees.map((tree) => `sequence ${name} (${tree})`)
+
 export const WAITING: readonly Waits[] = [
+  {
+    story: 'what a workspace makes in a page Main bins is lost there',
+    fault:
+      /^(damage: in-no-list: .* in the workspace|meant: (what|Imported) .* is (there, )?in the bin)/,
+    pairs: [
+      ...everywhere('made where Main bins, then deletes'),
+      ...everywhere('made where Main bins, then moved out'),
+      ...everywhere('made in what Main binned after it was moved', ['pages', 'media']),
+    ],
+    after: /: (bin|delete)$/,
+  },
+  {
+    story: 'a Library folder is deleted with what a workspace made in it',
+    fault: /^damage: parent-gone: library-item/,
+    pairs: everywhere('made in a folder Main deletes', ['library']),
+    after: /^library in Main: delete$/,
+  },
+  {
+    story: 'put back in a workspace to how Main has it, it stays as the workspace had it',
+    fault:
+      /^(meant: .* (is (in the bin|out of the bin|in .*, not )|serves nothing, not )|meant: done, though what it is in is not live|published: .*: binned is true, not false)/,
+    pairs: [
+      ...everywhere('binned in both, then moved out'),
+      ...everywhere('binned, moved out, then set to go live', ['pages', 'library']),
+      ...everywhere('binned, then moved to where Main has it'),
+      ...everywhere('taken out of the bin, then binned again', ['pages', 'media']),
+    ],
+    after: /in a workspace: bin$/,
+  },
+  {
+    story: 'Main puts what it makes or imports under what only a workspace has',
+    fault:
+      /^(meant: done, though it is gone: |damage: in-no-list: .*under something that can’t hold it)/,
+    pairs: [
+      ...everywhere('imported into what a workspace made', ['pages', 'media']),
+      ...everywhere('made in what a workspace made', ['pages', 'media']),
+    ],
+    after: /in Main: (make|import)$/,
+  },
+  {
+    story: 'an import staged in a workspace passes over the bin unsaid',
+    fault: /^meant: done, though what it brings is binned/,
+    pairs: everywhere('imported in a workspace over what is binned'),
+    after: /in a workspace: import$/,
+  },
+  {
+    story: 'what a workspace takes out of Main’s bin is taken as in it still',
+    fault: /^refused: (publish|move|make|copy) was refused: (There is no such page|.*recycle bin)/,
+    pairs: [
+      ...everywhere('taken out of the bin, then set to go live', ['pages', 'library']),
+      ...everywhere('taken out of the bin, then moved into', ['pages', 'media']),
+    ],
+    after: /: bin$/,
+  },
+  {
+    story: 'a workspace changes what is in Main’s bin, and can’t be published',
+    fault:
+      /^refused: publishing was refused: .*(is no longer in Main|was moved to is in the recycle bin)/,
+    pairs: [
+      ...everywhere('put in order in Main’s bin', ['pages', 'media']),
+      ...everywhere('moved into a folder in Main’s bin', ['library']),
+    ],
+    after: /: bin$/,
+  },
+  {
+    story: 'undoing a publish takes out of the bin what Main had binned itself',
+    fault: /^undone: .* is (out of the bin|in .*, not the top)/,
+    pairs: everywhere('binned in both, published and undone'),
+    after: /in a workspace: (bin|delete)$/,
+  },
+  {
+    story: 'undoing a publish makes a draft live, of a page taken down and deleted',
+    fault: /^undone: .* serves “/,
+    pairs: everywhere('taken down and deleted, then undone', ['pages', 'library']),
+    after: /in a workspace: delete$/,
+  },
+  {
+    story: 'a workspace moves two pages each into the other',
+    fault: /^meant: done, though it goes into itself/,
+    pairs: everywhere('moved each into the other', ['pages', 'media']),
+    after: /in a workspace: move$/,
+  },
+  {
+    story: 'what is changed in the bin can’t have that undone',
+    fault: /^refused: undoing it was refused: Something it changed was changed again since/,
+    pairs: everywhere('changed in the bin, then undone', ['pages']),
+    after: /in Main: bin$/,
+  },
+  {
+    story: 'an undo puts a page at the top where what it was in is gone, unsaid',
+    fault: /^undone: .* is in the top, not /,
+    pairs: everywhere('brought back where what it was in is gone', ['pages', 'media']),
+    after: /in Main: delete$/,
+  },
   {
     story: 1017,
     fault: /^undone: .* is in the top, not /,
@@ -34,7 +134,8 @@ export const WAITING: readonly Waits[] = [
   },
   {
     story: 1017,
-    fault: /^undone: Deep has /,
+    fault: /^undone: .* has “/,
+    after: /^(library|media) in Main: change$/,
     pairs: [
       'library in Main: leaf: change, then undo what it is in',
       'library in Main: leaf: undo, then publish',
@@ -48,6 +149,7 @@ export const WAITING: readonly Waits[] = [
   {
     story: 1017,
     fault: /^meant: a copy of .* is gone/,
+    after: /: (bin|undo)$/,
     pairs: [
       'pages in Main: bin, then copy',
       'pages in Main: bin, then copy what is below it',
@@ -57,12 +159,14 @@ export const WAITING: readonly Waits[] = [
   },
   {
     story: 1015,
-    fault: /^undone: in Above the order is /,
+    fault: /^undone: in .* the order is /,
+    after: /^pages in Main: bin$/,
     pairs: ['pages in Main: bin, then undo', 'sequence 934'],
   },
   {
     story: 984,
-    fault: /^(meant|published): Imported(: parent)? is (in the top|null)/,
+    fault: /^(meant|published): Imported(: parent)? is (in|null)/,
+    after: /in a workspace: import$/,
     pairs: [
       'library in a workspace: import, then make what it is in',
       'media in a workspace then in Main: import, then make',
@@ -98,6 +202,7 @@ export const WAITING: readonly Waits[] = [
   {
     story: 1014,
     fault: /^refused: publish was refused: An ancestor is not published/,
+    after: /^library in a workspace: publish$/,
     pairs: [
       'library in a workspace: leaf: change, then publish',
       'library in a workspace: leaf: publish, then change',
@@ -156,7 +261,8 @@ export const WAITING: readonly Waits[] = [
   {
     story: 1011,
     fault:
-      /^refused: undoing the publish was refused: Something it changed was changed again since/,
+      /^refused: undoing (the publish|it) was refused: Something it changed was changed again since/,
+    after: /: (bin|delete)$/,
     pairs: [
       'library in a workspace: leaf: bin, then move',
       'library in a workspace: leaf: bin, then delete',
@@ -177,6 +283,7 @@ export const WAITING: readonly Waits[] = [
   {
     story: 1011,
     fault: /^refused: publishing was refused: .*(is no longer in Main|recycle bin in Main)/,
+    after: /in a workspace: delete$/,
     pairs: [
       'library in a workspace: leaf: delete, then move',
       'library in a workspace: leaf: delete, then bin',
@@ -194,7 +301,8 @@ export const WAITING: readonly Waits[] = [
   },
   {
     story: 1012,
-    fault: /^meant: in \S+ the order is /,
+    fault: /^(meant|published): in .* the order is /,
+    after: /in a workspace: (make|copy|move|import)$/,
     pairs: [
       'pages in a workspace: make, then make',
       'pages in a workspace: make, then change',
@@ -272,6 +380,7 @@ export const WAITING: readonly Waits[] = [
   {
     story: 1010,
     fault: /^opened: .* serves members’ /,
+    after: /: copy$/,
     pairs: [
       'pages in a workspace: make, then copy what it is in',
       'pages in a workspace: change, then copy',
@@ -431,7 +540,9 @@ export const WAITING: readonly Waits[] = [
   },
   {
     story: 1016,
-    fault: /^(meant: Imported.* is gone|refused: import was refused: .* is already here)/,
+    fault:
+      /^(meant: Imported.* is gone|unasked: Imported|refused: import was refused: .* is (already|in the recycle bin) here)/,
+    after: /in a workspace: import$/,
     pairs: [
       'media in a workspace then in Main: import, then import',
       'pages in a workspace then in Main: import, then import',

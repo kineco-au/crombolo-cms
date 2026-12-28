@@ -97,6 +97,10 @@ export async function stateOf(s: OperationsSite, workspace = ''): Promise<State>
   return state
 }
 
+/** Two in one place are in the order they were made. */
+const placed = (order: number | null | undefined, id: number) =>
+  order === null || order === undefined ? undefined : order + id / 1e9
+
 async function readState(s: OperationsSite, workspace?: string): Promise<State> {
   const { db } = s
   const nodeState = s.h.server.schema.nodeState
@@ -123,6 +127,17 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
       : (
           await db.q
             .selectFrom('workspace_document')
+            .select('node_id')
+            .where('workspace_id', '=', id)
+            .execute()
+        ).map((row) => Number(row.node_id)),
+  )
+  const written = new Set(
+    id === undefined
+      ? []
+      : (
+          await db.q
+            .selectFrom('content_version')
             .select('node_id')
             .where('workspace_id', '=', id)
             .execute()
@@ -162,7 +177,11 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
     let served = live.get(node.key) ?? null
     let rule = rules.get(node.key) ?? null
     if (id !== undefined && repo && touched.has(node.id)) {
-      if (PUBLISHED.has(kind)) served = (await repo.workspaceLiveness(node.key))?.live ? text : null
+      if (PUBLISHED.has(kind)) {
+        const up = (await repo.workspaceLiveness(node.key))?.live
+        // One only touched is as Main has it (793).
+        served = up ? (served && !written.has(node.id) ? served : text) : null
+      }
       const set = await repo.workspaceAccess(node.key)
       if (set !== undefined)
         rule = set && [...set.memberGroups, ...set.memberUserNames].sort().join()
@@ -172,8 +191,7 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
       kind,
       ...text,
       parent: keys.get(node.parentId) ?? null,
-      // Two in one place are in the order they were made.
-      at: ORDERED.has(kind) ? node.sortOrder + node.id / 1e9 : 0,
+      at: ORDERED.has(kind) ? (placed(node.sortOrder, node.id) as number) : 0,
       binned: node.trashed,
       live: served,
       rule,
@@ -193,11 +211,12 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
       for (const each of branch)
         state.set(each, { ...(state.get(each) as Item), binned: true, live: null })
       state.set(item.key, { ...item, parent: null, binned: true, live: null })
-    } else if (kind === 'sort') state.set(item.key, { ...item, at: sortOrder ?? item.at })
+    } else if (kind === 'sort')
+      state.set(item.key, { ...item, at: placed(sortOrder, nodeId) ?? item.at })
     else if (kind === 'move') {
       const parent = keys.get(targetParentId ?? -1) ?? null
       const last = Math.max(-1, ...children(state, parent).map((i) => i.at)) + 1
-      const at = ORDERED.has(item.kind) ? (sortOrder ?? last) : 0
+      const at = ORDERED.has(item.kind) ? (placed(sortOrder, nodeId) ?? last) : 0
       if (item.binned)
         for (const each of branch) state.set(each, { ...(state.get(each) as Item), binned: false })
       state.set(item.key, { ...item, parent, at, binned: false })
@@ -380,7 +399,8 @@ function renamedBeside(should: State, is: State): State {
       (i) => i.key !== key && i.parent === now.parent && i.name === was.name,
     )
     const { name } = now
-    if (beside) next.set(key, { ...was, name, live: was.live && { ...was.live, name } })
+    // What was live may keep its name until it is published again.
+    if (beside) next.set(key, { ...was, name, live: was.live && now.live })
   }
   return next
 }
@@ -434,9 +454,12 @@ export function asPublished(
         if (!now) continue
       if (theirs && now?.binned && asked && chain(main, key).some((i) => here.get(i.key)?.binned))
         continue
+      // Taken out of Main's bin, it is a draft (919).
+      if (field === 'live' && theirs?.binned && !now?.live) continue
       // Live in one and changed in the other, it is live as it was changed.
       if (field === 'live' && (mine?.live || theirs?.live) && n === JSON.stringify(textOf(now)))
         continue
+      if (place && base?.binned && theirs?.binned && n === m) continue
       if (m !== t && m !== b && t !== b) {
         // One taken down in either stays down, and nothing is asked (793).
         if (field !== 'live') both = true
@@ -470,7 +493,10 @@ export function putBack(before: State, after: State, now: State): State {
     if (!was && left && is) {
       // What a change made goes to the bin, with what it made below it.
       const top = !left.parent || before.has(left.parent)
-      out.set(key, { ...is, binned: true, live: null, parent: top ? null : is.parent })
+      const into = is.parent === null ? undefined : is.parent
+      const goesBack = into && after.get(into)?.binned && before.get(into)?.binned === false
+      if (is.binned && !goesBack) out.set(key, is)
+      else out.set(key, { ...is, binned: true, live: null, parent: top ? null : is.parent })
       continue
     }
     if (!was) {
@@ -490,7 +516,7 @@ export function putBack(before: State, after: State, now: State): State {
     // Where it is goes back whole; one moved elsewhere since stays there.
     if (
       !same(was, left, ['parent', 'binned']) &&
-      (is.binned || same(left, is, ['parent', 'binned']))
+      (is.binned || was.binned || same(left, is, ['parent', 'binned']))
     )
       next = to(next, was, ['parent', 'binned'])
     // One taken out of a branch in the bin goes back to the bin by itself (935).
