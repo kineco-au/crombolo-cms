@@ -17,6 +17,7 @@
 import {
   type DocumentValue,
   editorAlias18,
+  normaliseUuid,
   ObjectTypes,
   shopPlacementAllowed,
   threeWay as threeWayOf,
@@ -50,6 +51,7 @@ import {
   isBundleFolder,
 } from './model.ts'
 import { referenceCandidates } from './references.ts'
+import { saidLive, saysWhatWasLive, type TakenDown, takenDownBy } from './take-down.ts'
 
 /** What a person can decide about a node the destination already has. */
 export type Resolution = 'take-bundle' | 'keep-local' | 'skip'
@@ -293,6 +295,8 @@ export interface CheckOptions {
    * one in the recycle bin here is taken back out of it rather than refused (story 476).
    */
   replace?: boolean
+  /** Story 836: take down what is live here and the file has unpublished, as a replace that publishes does. */
+  takeDown?: boolean
   /**
    * Story 494: the member groups a rule here may name, where another site holds the
    * members: its groups and its address, or that it did not answer. Absent, the site's own.
@@ -336,7 +340,17 @@ export interface NodePlan {
   restore?: boolean
   /** Its names, where a page here the bundle does not carry has one of them already (story 739). */
   names?: Named[]
+  /** Story 836: live here and unpublished in the file: taken down whole, or in these languages. */
+  takeDown?: { cultures: string[] | null }
 }
+
+/** What a plan takes down, by name. Pure. */
+export const takenDownIn = (plan: readonly NodePlan[]): TakenDown[] =>
+  plan.flatMap(({ key, name, kind, takeDown }) =>
+    takeDown && (kind === 'document' || kind === 'element')
+      ? [{ key, name, kind, cultures: takeDown.cultures }]
+      : [],
+  )
 
 /** The handle a node's name takes in findings and `--resolve`. */
 export const NAME_HANDLE = '@name'
@@ -358,6 +372,8 @@ export interface TransferCheck {
   outstanding: Finding[]
   plan: NodePlan[]
   counts: { create: number; update: number; unchanged: number; skip: number }
+  /** Story 836: live here and left so, as the file doesn't say what was live. */
+  staysLive?: TakenDown[]
 }
 
 const documentLink = (backOfficePath: string | undefined, key: string): string | null =>
@@ -1238,6 +1254,40 @@ export async function checkBundle(
       })
   }
 
+  const staysLive: TakenDown[] = []
+  if (options.takeDown) {
+    const planned = new Map(plan.map((entry) => [normaliseUuid(entry.key), entry]))
+    for (const down of await takenDownBy(db, saidLive(set.nodes))) {
+      const entry = planned.get(down.key)
+      if (!entry || entry.action === 'skip' || entry.resolution === 'keep-local') continue
+      if (!saysWhatWasLive(set.manifest)) {
+        staysLive.push(down)
+        continue
+      }
+      entry.takeDown = { cultures: down.cultures }
+      if (entry.action === 'unchanged') entry.action = 'update'
+      findings.push({
+        kind: 'auto',
+        code: 'taken-down',
+        subjectType: down.kind,
+        subjectKey: entry.key,
+        subjectName: entry.name,
+        propertyAlias: null,
+        culture: null,
+        message: `"${entry.name}" is live here${down.cultures ? ` in ${down.cultures.join(', ')}` : ''} and unpublished in the bundle: it is taken down`,
+        link: link(entry.key),
+      })
+    }
+    if (staysLive.length > 0)
+      findings.push(
+        bundleFinding(
+          'auto',
+          'live-not-said',
+          `this bundle is of drafts and doesn't say what was live, so ${firstFew(staysLive.map((page) => page.name))} may be unpublished where it was made and stay live here: export it again to take them down`,
+        ),
+      )
+  }
+
   const counts = { create: 0, update: 0, unchanged: 0, skip: 0 }
   for (const entry of plan) counts[entry.action] += 1
 
@@ -1314,5 +1364,6 @@ export async function checkBundle(
     outstanding: findings.filter((f) => f.kind === 'blocking' || f.kind === 'person'),
     plan,
     counts,
+    ...(staysLive.length > 0 ? { staysLive } : {}),
   }
 }

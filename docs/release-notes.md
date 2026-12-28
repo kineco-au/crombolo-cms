@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A replace takes down what its file has unpublished (836).** `crombolo site import --replace` and `--replace-all`, and `push` and `pull`, left a page live that had been unpublished
+  where the file was made. It is now taken down, or taken down in the languages unpublished there, and so is a Library item. Times set to publish or unpublish become the file's
+  too, and a Library item's now travel in it. The check before it counts and names what would come down: up to 20, or all with `-o json` (`takesDown`). `crombolo site
+  revert` publishes each again as it was, and puts back the times. A file of drafts from before 0.111.0 doesn't say what was live, so it takes nothing down and the
+  command says so. `site apply`, which replaces nothing, is as it was. No migration. `docs/content-transfer.md`, "Drafts, and what `--publish` means".
+
+  *Upgrading:* before you upgrade, look at any script that replaces a site. It will start to take pages down, and to clear times to publish or unpublish set only on the site it replaces.
+  Run `crombolo site import <file>` with no mode first to see which. A `push` from an earlier release's command line takes them down too, without naming them. A `push` to a site
+  on an earlier release still leaves them live, and says so.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

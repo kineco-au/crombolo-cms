@@ -392,6 +392,8 @@ skipped — and findings in three kinds:
 | `local-trashed` | blocking | the target is in the recycle bin here, and importing would revive it silently. Not raised by a replace for a node of the same type, which it takes back out of the bin (story `476`) |
 | `invalid-blocks` | blocking | the page would hold blocks a save refuses (story 456): one finding per problem, naming the page, the property and the path into its value, in Umbraco's words. Checked on what the page would hold once written — its values here with the bundle's laid over them — before anything is written ([`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are") |
 | `local-edit` | person | it is already here and one property differs; one finding per property (and culture) |
+| `taken-down` | auto | live here and unpublished in the file a replace is given: it is taken down, whole or in the languages named (story `836`) |
+| `live-not-said` | auto | the replace is given a file of drafts that doesn't say what was live, so what it names stays live here |
 | `name-collision` | auto for a page, person for the rest | a page takes a free name, "Team (1)", beside one here of its name that the bundle does not carry; two in the bundle keep theirs, and a replace keeps every name as the file has it (story 739). A media or Library item of a sibling's name asks a person |
 | `missing-blob` | person | the media file is not in this environment's store |
 | `unresolved-reference` | person | a value points at something that is neither here nor carried |
@@ -640,6 +642,23 @@ named, never dropped, a replace of the whole site included. A page down here sta
 page's schedule comes with its times, and this site keeps to them. A replace from a bundle of drafts
 of an earlier release is refused before anything is taken out: "It carries drafts, not what was
 live". An import written straight into Main is as above.
+
+**A replace takes down what its file has unpublished** (story `836`): a page, a Library item, or
+one language of either that is live here and not in the file. A language the file does not name
+counts as not live in it, and a mandatory one takes the whole page with it, as unpublishing does.
+It is done after the content and the rules are in and before anything is published, in the
+import's transaction, and only for what the check named (`taken-down`, `NodePlan.takeDown`).
+Pages beneath one taken down stay published as the file has them, and are not reached. One that
+is kept as it is here, or is left for approval, is not taken down. Nor is anything by an import
+that replaces nothing, or a replace with `publish: false`. A bundle of drafts from before 0.111.0 does
+not say what was live: it takes nothing down, and the check names what stays live (`live-not-said`,
+`TransferCheck.staysLive`).
+
+**Times to publish and unpublish** become the file's in a replace, with none where it has none, so
+nothing taken down goes live again by a time set here. A Library item's travel in the file from
+0.117.0 (`manifest.saysLibraryTimes`); a file from before leaves them, but for an item it takes
+down. The run records the times it found, and its revert puts back those still to come, unless
+they were changed since.
 
 `site apply --dry-run --publish` says which pages would be refused, before anything is
 written. It does this by **rehearsing** the import — running it with `--publish`
@@ -1207,6 +1226,12 @@ type under the same key is still refused, since the replace is about to retire i
 The check before a replace counts them (`summary.restoring`, by kind), and `crombolo site
 import` prints them. The run records each as `unrecycle`, so `site revert` puts it back
 in the bin, and reverting that revert takes it out again.
+
+**What the file has unpublished is taken down** (story `836`), with its times to publish: see
+[above](#drafts-and-what---publish-means). The check counts what is live here and would come down
+(`summary.takesDown`), and `crombolo site import`, `pull` and `push` print the count and up to 20 by name,
+with the languages where it is some of them; `-o json` has them all. A `push` to a hosted site asks it (`push-check`).
+One on a release before 0.117.0 leaves them live, and the command says so before it sends anything.
 
 **A page the file keeps is never left without its sign-in or no-access page** (story `816`). It is
 asked once the file's pages and their rules are in, so the file may give a page another; otherwise

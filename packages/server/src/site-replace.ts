@@ -28,7 +28,7 @@ import {
   watchAccessPages,
 } from '@crombolo/data'
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
-import type { BundleManifest, ContentSet } from '@crombolo/transfer'
+import type { BundleManifest, ContentSet, TakenDown } from '@crombolo/transfer'
 import {
   type CarriedSections,
   FOLDER_KEEPER,
@@ -250,6 +250,10 @@ export interface ReplaceSummary {
   filesRemoved: string[]
   /** What the file carries that is in the recycle bin here, by kind: taken back out (story 476). */
   restoring?: Record<string, number>
+  /** Story 836: what is live here and unpublished in the file, by name: taken down. */
+  takesDown: TakenDown[]
+  /** Story 836: live here and left so, as the file doesn't say what was live. */
+  staysLive?: TakenDown[]
   /** Story 424: the schema version the site would go from and to, and the types retired. */
   schema?: ReplaceSchema
 }
@@ -260,7 +264,7 @@ export async function replaceSummary(
   set: ContentSet,
   carriedPaths: ReadonlySet<string>,
   folders: ReadonlyArray<{ section: string; dir: string }>,
-): Promise<ReplaceSummary> {
+): Promise<Pick<ReplaceSummary, 'leaving' | 'filesRemoved'>> {
   const inFile = new Set(set.nodes.map((node) => node.key.toLowerCase()))
   const leaving: Record<string, number> = {}
   for (const { objectType, kind } of PRUNED_KINDS) {

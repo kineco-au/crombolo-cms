@@ -560,6 +560,43 @@ async function applyBundle(
         before: JSON.stringify(was),
         after: JSON.stringify(now),
       })
+    /**
+     * The times a node is to be published and unpublished at, as the bundle has them. A replace
+     * leaves none it lacks (story 836). Answers how many it carried.
+     */
+    const takeTimes = async (node: BundleNode, kind: 'document' | 'element'): Promise<number> => {
+      const pages = repoFor(kind)
+      const was = await pages.scheduleEntries(node.key)
+      const byCulture = new Map<
+        string | null,
+        { publishTime: Date | null; unpublishTime: Date | null }
+      >()
+      const says =
+        kind === 'document' ||
+        set.manifest.saysLibraryTimes ||
+        planByKey.get(node.key)?.takeDown !== undefined
+      if (options.replace && says)
+        for (const { culture } of was)
+          byCulture.set(culture, { publishTime: null, unpublishTime: null })
+      for (const entry of node.schedule ?? []) {
+        const at = byCulture.get(entry.culture) ?? { publishTime: null, unpublishTime: null }
+        if (entry.action === 'publish') at.publishTime = new Date(entry.date)
+        else at.unpublishTime = new Date(entry.date)
+        byCulture.set(entry.culture, at)
+      }
+      if (byCulture.size === 0) return 0
+      await pages.setSchedule(
+        node.key,
+        [...byCulture].map(([culture, times]) => ({ culture, ...times })),
+      )
+      const now = await pages.scheduleEntries(node.key)
+      const cleared = [...byCulture.keys()].filter((c) => !now.some((e) => e.culture === c))
+      await keep(`${SCHEDULE_PREFIX}${normaliseUuid(node.key)}`, was, [
+        ...now,
+        ...cleared.map((culture) => ({ culture, publishTime: null, unpublishTime: null })),
+      ])
+      return node.schedule?.length ?? 0
+    }
     for (const node of ordered) {
       const ruleBefore = node.kind === 'document' ? await access.ruleOf(node.key) : null
       if (node.access) {
@@ -591,28 +628,8 @@ async function applyBundle(
         })
         await mediaAccess.setCreator(node.key, carried.creator ?? null)
       }
-      if (node.schedule && node.schedule.length > 0 && node.kind === 'document') {
-        const byCulture = new Map<
-          string | null,
-          { publishTime: Date | null; unpublishTime: Date | null }
-        >()
-        for (const entry of node.schedule) {
-          const at = byCulture.get(entry.culture) ?? { publishTime: null, unpublishTime: null }
-          if (entry.action === 'publish') at.publishTime = new Date(entry.date)
-          else at.unpublishTime = new Date(entry.date)
-          byCulture.set(entry.culture, at)
-        }
-        await repoFor('document').setSchedule(
-          node.key,
-          [...byCulture].map(([culture, times]) => ({ culture, ...times })),
-        )
-        await keep(
-          `${SCHEDULE_PREFIX}${normaliseUuid(node.key)}`,
-          null,
-          await repoFor('document').scheduleEntries(node.key),
-        )
-        rules.schedules += node.schedule.length
-      }
+      if (node.kind === 'document' || node.kind === 'element')
+        rules.schedules += await takeTimes(node, node.kind)
       const answered = new Set(
         node.redirects?.length
           ? (await redirects.byDocument(node.key, { take: 1000 })).items.map((r) => r.pattern)
@@ -644,8 +661,15 @@ async function applyBundle(
       }
     }
 
+    // Story 836: what the bundle has unpublished comes down, and only what the check named.
+    for (const node of ordered) {
+      const down = planByKey.get(node.key)?.takeDown
+      if (down) await repoFor(node.kind).unpublish(node.key, down.cultures)
+    }
+
     // Publishing is last, and parents first: an unpublished ancestor makes a
-    // published descendant unreachable, so the repository refuses it.
+    // published descendant unreachable, so the repository refuses it. A replace that takes
+    // pages down has those beneath them as the bundle has them: published, and not reached.
     const published: string[] = []
     const publishFailures: Array<{ key: string; reason: string }> = []
     if (options.publish) {
@@ -654,7 +678,9 @@ async function applyBundle(
         if (live.length === 0 || node.kind === 'media') continue
         const cultures = live.map((v) => v.culture).filter((c): c is string => c !== null)
         try {
-          await repoFor(node.kind).publish(node.key, cultures.length > 0 ? cultures : null)
+          await repoFor(node.kind).publish(node.key, cultures.length > 0 ? cultures : null, {
+            beneathUnpublished: options.takeDown === true,
+          })
           published.push(node.key)
         } catch (error) {
           if (!(error instanceof PublishBlockedError)) throw error

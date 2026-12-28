@@ -3669,16 +3669,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           parentKey: doc.parentKey,
           contentTypeKey: doc.contentTypeKey,
           contentTypeAlias: doc.contentTypeAlias,
-          state: kind === 'document' ? await withRules(doc) : stateOf(doc),
+          state: isPublished(kind) ? await withRules(doc, kind) : stateOf(doc),
         }
     }
     return null
   }
 
   /** Story 604: a page's state in Shared with who may see it and when it goes live or down. */
-  async function withRules(doc: DocumentAggregate): Promise<ChangePageState> {
-    const access = await new PublicAccessRepository(db).ruleOf(doc.key)
-    const schedule = await repo('document').scheduleEntries(doc.key)
+  async function withRules(doc: DocumentAggregate, kind: PageKind): Promise<ChangePageState> {
+    const access =
+      kind === 'document' ? await new PublicAccessRepository(db).ruleOf(doc.key) : undefined
+    const schedule = await repo(kind).scheduleEntries(doc.key)
     return {
       ...stateOf(doc),
       ...(access ? { access } : {}),
@@ -4126,6 +4127,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       for (const key of new Set([...Object.keys(after.pages), ...Object.keys(base.pages)])) {
         let before = base.pages[key] ?? null
         let now = after.pages[key] ?? null
+        // Story 836: a file from before 0.117.0 doesn't say when its Library items go live or down.
+        if (before?.kind === 'element' && now && !set.manifest.saysLibraryTimes) {
+          const { schedule: _, ...state } = before.state
+          before = { ...before, state }
+        }
         // Story 604: a rule or a schedule one side has and the other lacks is said on both.
         if (before && now) {
           if (before.state.access || now.state.access)

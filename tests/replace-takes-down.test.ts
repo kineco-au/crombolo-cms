@@ -6,6 +6,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { contentImport, siteReplaceCheck } from '@crombolo/cli'
+import { typeTemplateKey } from '@crombolo/core'
 import {
   asMainWriter,
   type ContentKind,
@@ -121,10 +122,11 @@ async function site(config: Partial<CromboloConfig> = {}) {
     writing(async () => {
       const cultures = type === 'localised' || type === 'banner' ? ['en-US', 'fr-FR'] : [null]
       const kind = kindOf(type)
+      const typeKey = (await types.byAlias(type))?.key as string
       const { key } = await repo(kind).create({
         key: crypto.randomUUID(),
-        contentTypeKey: (await types.byAlias(type))?.key as string,
-        componentKey: null,
+        contentTypeKey: typeKey,
+        componentKey: kind === 'document' ? typeTemplateKey(typeKey) : null,
         parentKey,
         values: cultures.map((culture) => ({
           alias: 'title',
@@ -207,6 +209,13 @@ const HOUR = 60 * 60 * 1000
 const later = (hours: number) => new Date(Math.ceil(Date.now() / HOUR) * HOUR + hours * HOUR)
 
 describe(`a replace takes down what its file has unpublished (story 836, ${dialectUnderTest})`, () => {
+  /** The file's content as the import reads it. */
+  const read = async (bundle: string): Promise<ContentSet> => {
+    const dir = temp('unpacked')
+    await extractTarball(bundle, dir)
+    return loadBundle(dir).set as ContentSet
+  }
+
   for (const mode of ['replace', 'replace-all'] as const)
     test(`--${mode}: a page, one language of a page, and the same in the Library`, async () => {
       const s = await site()
@@ -238,25 +247,32 @@ describe(`a replace takes down what its file has unpublished (story 836, ${diale
     const file = await s.file()
     await s.up(section)
     await s.h.server.poll()
+    const found = async () => {
+      await s.h.server.jobs.runSearchIndexing()
+      const answer = await s.text('/umbraco/delivery/api/v2/search?term=Section')
+      return (JSON.parse(answer) as { items: Array<{ id: string }> }).items.map((i) => i.id)
+    }
     const item = `/umbraco/delivery/api/v2/content/item/${section}`
     const beneath = `/umbraco/delivery/api/v2/content/item/${child}`
     expect(await s.status('/section')).toBe(200)
-    expect(await s.status('/section/beneath')).toBe(200)
-    expect(await s.text('/sitemap.xml')).toContain('/section/beneath')
+    expect(await s.status('/beneath')).toBe(200)
+    expect(await s.text('/sitemap.xml')).toContain('/beneath')
     expect([await s.status(item), await s.status(beneath)]).toEqual([200, 200])
+    expect(await found()).toContain(section)
 
     const run = await s.replace(file)
     expect(await s.status('/section')).toBe(404)
-    expect(await s.status('/section/beneath')).toBe(404)
-    expect(await s.text('/sitemap.xml')).not.toContain('/section')
+    expect(await s.status('/beneath')).toBe(404)
+    expect(await s.text('/sitemap.xml')).not.toMatch(/section|beneath/)
     expect([await s.status(item), await s.status(beneath)]).toEqual([404, 404])
+    expect(await found()).not.toContain(section)
     // The page beneath it is as the file has it: published, and reached once its parent is.
     expect(await s.live(child)).toEqual(['whole'])
 
     await s.revert(run)
     expect(await s.status('/section')).toBe(200)
-    expect(await s.status('/section/beneath')).toBe(200)
-    expect(await s.text('/sitemap.xml')).toContain('/section/beneath')
+    expect(await s.status('/beneath')).toBe(200)
+    expect(await s.text('/sitemap.xml')).toContain('/beneath')
   })
 
   test('the check counts and names them first, and changes nothing', async () => {
@@ -350,6 +366,33 @@ describe(`a replace takes down what its file has unpublished (story 836, ${diale
     ])
   })
 
+  test('a file that does not say when its Library items go live or down leaves their times', async () => {
+    const s = await site()
+    const quote = await s.make('quote', 'Quote')
+    const set = await read(await s.file())
+    await s.at(quote, null, later(24))
+    const { saysLibraryTimes, ...unsaid } = set.manifest
+    expect(saysLibraryTimes).toBe(true)
+    const older = { ...set, manifest: unsaid }
+    const options = { replace: true, takeDown: true, publish: true, resolveAll: 'take-bundle' }
+    expect((await importBundle(s.db, older, options as never)).runId).toBeDefined()
+    expect(await s.times(quote)).toHaveLength(1)
+  })
+
+  test('times changed since the replace are left by its revert', async () => {
+    const s = await site()
+    const kept = await s.make('plain', 'Kept')
+    const file = await s.file()
+    await s.at(kept, null, later(24))
+    const run = await s.replace(file)
+    const since = later(48)
+    await s.at(kept, null, since)
+    await s.revert(run)
+    expect(await s.times(kept)).toEqual([
+      { culture: null, publishTime: null, unpublishTime: since.toISOString() },
+    ])
+  })
+
   test('a Library item’s times travel in the file', async () => {
     const s = await site()
     const quote = await s.make('quote', 'Quote')
@@ -374,13 +417,6 @@ describe(`a replace takes down what its file has unpublished (story 836, ${diale
     await s.revert(run)
     expect(await s.live(news)).toEqual(['whole'])
   })
-
-  /** The file's content as the import reads it. */
-  const read = async (bundle: string): Promise<ContentSet> => {
-    const dir = temp('unpacked')
-    await extractTarball(bundle, dir)
-    return loadBundle(dir).set as ContentSet
-  }
 
   test('a failure after it leaves the page live, and its times', async () => {
     const s = await site()

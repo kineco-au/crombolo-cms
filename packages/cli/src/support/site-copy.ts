@@ -57,6 +57,7 @@ import {
   findingsOf,
   printTransferFindings,
   sayHeldChanges,
+  sayTakesDown,
 } from './describe.ts'
 import { backupTaken } from './flags.ts'
 import { codeDetails } from './not-staged-now.ts'
@@ -409,9 +410,14 @@ export async function copySite(
         if (c.fromRemote) {
           if (Object.keys(c.recycles).length > 0)
             io.say(`  recycles ${counted(c.recycles)} on ${toLabel}`)
+          sayTakesDown(io, c)
           if (c.removesFiles.length > 0)
             io.say(`  removes  ${c.removesFiles.join(', ')} on ${toLabel}`)
         }
+        if (c.takesDown === undefined && c.sending.unpublished > 0)
+          io.warning(
+            `  ${toLabel} doesn't say what it would unpublish: before 0.117.0, what is unpublished in ${fromLabel} stays live there`,
+          )
       },
       confirm: async () => {
         await confirm(
@@ -542,6 +548,7 @@ export async function copySite(
         io.say(`  recycled ${counted(summary.leaving)} in ${toLabel}, not in ${fromLabel}`)
       if (Object.keys(summary.restoring ?? {}).length > 0)
         io.say(`  restores ${counted(summary.restoring ?? {})} in ${toLabel} from the recycle bin`)
+      sayTakesDown(io, summary)
       if (summary.filesRemoved.length > 0)
         io.say(`  removes  ${summary.filesRemoved.length} file(s) in ${toLabel}, kept for a revert`)
       if (flags['dry-run']) {

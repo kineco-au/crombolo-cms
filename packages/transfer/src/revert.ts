@@ -45,6 +45,7 @@ import {
   PublishBlockedError,
   putLimits,
   type RemovedTop,
+  SCHEDULE_PREFIX,
   type ServedLanguage,
   type TransferChange,
   type TransferRun,
@@ -446,6 +447,69 @@ async function* rulesPutBack(
   }
 }
 
+type Times = Array<{
+  culture: string | null
+  publishTime: string | null
+  unpublishTime: string | null
+}>
+
+/** The times still to come, each language's together, those with none left out. Pure. */
+const ahead = (times: Times, now: Date): Times => {
+  const waits = (at: string | null) => (at && new Date(at) > now ? at : null)
+  return times
+    .map(({ culture, publishTime, unpublishTime }) => ({
+      culture,
+      publishTime: waits(publishTime),
+      unpublishTime: waits(unpublishTime),
+    }))
+    .filter((each) => each.publishTime ?? each.unpublishTime)
+    .sort((a, b) => (a.culture ?? '').localeCompare(b.culture ?? ''))
+}
+
+/**
+ * Story 836: the times a run set or cleared, as it found them. One changed since stays, one
+ * that has passed is not set again, and a run from before 0.117.0 doesn't say what it found.
+ */
+async function timesPutBack(
+  tx: Db,
+  runId: string,
+  newRunId: string,
+  pagesOf: (key: string) => DocumentRepository | undefined,
+): Promise<void> {
+  const changes = new ChangeRepository(tx)
+  const at = new Date()
+  for (const item of await changes.itemsOf(runId, { pages: true })) {
+    if (!item.path.startsWith(SCHEDULE_PREFIX)) continue
+    const found = JSON.parse(item.before ?? 'null') as Times | null
+    const key = normaliseUuid(item.path.slice(SCHEDULE_PREFIX.length))
+    const pages = pagesOf(key)
+    if (!found || !pages) continue
+    const now = await pages.scheduleEntries(key)
+    const left = JSON.parse(item.after ?? '[]') as Times
+    if (JSON.stringify(ahead(now, at)) !== JSON.stringify(ahead(left, at))) continue
+    const back = ahead(found, at)
+    const cleared = now
+      .filter(({ culture }) => !back.some((each) => each.culture === culture))
+      .map(({ culture }) => ({ culture, publishTime: null, unpublishTime: null }))
+    if (back.length + cleared.length === 0) continue
+    await pages.setSchedule(
+      key,
+      [...back, ...cleared].map(({ culture, publishTime, unpublishTime }) => ({
+        culture,
+        publishTime: publishTime ? new Date(publishTime) : null,
+        unpublishTime: unpublishTime ? new Date(unpublishTime) : null,
+      })),
+    )
+    await changes.item(newRunId, {
+      path: item.path,
+      kind: 'page',
+      class: 'none',
+      before: JSON.stringify(now),
+      after: JSON.stringify([...back, ...cleared]),
+    })
+  }
+}
+
 /** What came out of the recycle bin with one the run moved there, as the run kept it. */
 type CameOut = Omit<TransferChange, 'id'> & { servedBefore: ServedLanguage[] }
 
@@ -831,7 +895,8 @@ export async function revertRun(
         // Out of the bin it is a draft already.
         if (held(change)) continue
         if (servesAgain(change)) {
-          await restoreServed(documents, change)
+          // Beneath a page that is down too: it is as it was, reached or not.
+          await restoreServed(documents, change, true)
           if (!restored.includes(change.nodeKey)) restored.push(change.nodeKey)
           continue
         }
@@ -876,6 +941,16 @@ export async function revertRun(
           after: item.before,
         })
       }
+
+      const timed = new Map(
+        todo
+          .filter((c) => c.action !== 'create' && c.action !== 'unrecycle')
+          .map((c) => [normaliseUuid(c.nodeKey), c.kind]),
+      )
+      await timesPutBack(tx, runId, newRunId, (key) => {
+        const kind = timed.get(key)
+        return kind === 'document' || kind === 'element' ? repo(kind) : undefined
+      })
 
       if (!options.limits)
         await putLimits(
