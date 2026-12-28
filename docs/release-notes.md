@@ -6,6 +6,9 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Crombolo's own tests can't pass by doing nothing (948).** A test now fails when a change it sent was refused and it never looked, or when the server
+  failed on any request, unless it says it is about that. Nothing changes on a site. No migration. `docs/testing.md`, "Refusals and server errors".
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.
