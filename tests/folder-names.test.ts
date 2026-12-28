@@ -6,7 +6,12 @@ import { ObjectTypes } from '@crombolo/core'
 import { ContentTypeRepository, DataTypeRepository, FolderRepository } from '@crombolo/data'
 import { templatesIn } from '@crombolo/render'
 import { loadSchemaDirectory } from '@crombolo/schema'
-import { folderNameFindings, schemaFilesIn, schemaPathOf } from '@crombolo/server'
+import {
+  folderNameFindings,
+  schemaFilesIn,
+  schemaPathOf,
+  syncSchemaDirectory,
+} from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
@@ -74,8 +79,9 @@ const temp = () => {
   return root
 }
 
-async function site(files: Record<string, string> = {}) {
-  const root = writeFiles(temp(), { 'schema/schema.ts': SCHEMA_TS, ...files })
+async function site(files: Record<string, string> = {}, dir = temp()) {
+  roots.push(dir)
+  const root = writeFiles(dir, { 'schema/schema.ts': SCHEMA_TS, ...files })
   const h = await signedInServer({
     config: {
       siteDir: root,
@@ -634,4 +640,47 @@ describe(`what is on a site already (${dialectUnderTest})`, () => {
       expect.stringContaining('components/content-types/a\\b/three.type.ts is passed over'),
     ])
   }, 120_000)
+})
+
+describe(`a folder renamed by its case alone, through the Management API (${dialectUnderTest})`, () => {
+  /** Where a disk that takes case for nothing is, if this computer has one here. */
+  const anyCase = () => {
+    for (const under of ['output', '.scaffolds']) {
+      const at = join(process.cwd(), under)
+      mkdirSync(at, { recursive: true })
+      const dir = mkdtempSync(join(at, 'Folder-Names-'))
+      if (existsSync(dir.toLowerCase().replace(at.toLowerCase(), at))) return dir
+      rmSync(dir, { recursive: true })
+    }
+  }
+  test('has its new name on disk, and keeps it at the next sync', async () => {
+    const s = await site(
+      {
+        'components/content-types/Shop/Old/offer.type.ts': page('offer'),
+        'components/content-types/Shop/Old/offer.tsx': view('Offer'),
+      },
+      anyCase(),
+    )
+    const tree = async (parent?: string) =>
+      (
+        await s.h.json<{ items: Array<{ id: string; name: string; isFolder: boolean }> }>(
+          `${V1}/tree/document-type/${parent ? `children?parentId=${parent}&` : 'root?'}skip=0&take=100`,
+        )
+      ).items.filter((one) => one.isFolder)
+    const shop = (await tree()).find((one) => one.name === 'Shop')?.id as string
+    const old = (await tree(shop)).find((one) => one.name === 'Old')?.id as string
+    await s.done(200, 'PUT', `${V1}/document-type/folder/${old}`, { name: 'old' })
+    await s.done(200, 'PUT', `${V1}/document-type/folder/${shop}`, { name: 'shop' })
+    const types = s.at('components/content-types')
+    expect(readdirSync(types)).toContain('shop')
+    expect(readdirSync(join(types, 'shop'))).toContain('old')
+    expect(readFileSync(join(types, 'shop/old/offer.type.ts'), 'utf8')).toContain('offer')
+    await syncSchemaDirectory(s.h.server.db, s.h.server.config, {
+      nodeId: 'test',
+      revision: s.h.server.config.schemaRevision,
+    })
+    expect((await tree(shop)).map((one) => one.name)).toEqual(['old'])
+    expect((await tree()).map((one) => one.name)).toContain('shop')
+    expect((await tree()).map((one) => one.name)).not.toContain('Shop')
+  })
 })
