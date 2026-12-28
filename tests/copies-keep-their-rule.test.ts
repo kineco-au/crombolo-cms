@@ -3,7 +3,14 @@
  * pages, media and pages made from a blueprint.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { DocumentRepository, MediaAccessRepository, PublicAccessRepository } from '@crombolo/data'
+import {
+  DocumentRepository,
+  MediaAccessRepository,
+  NodeRepository,
+  PublicAccessRepository,
+} from '@crombolo/data'
+import { exportBundle } from '@crombolo/transfer'
+import { saysBlueprint } from '../packages/backoffice-host/plugin/blueprint-of-page.js'
 import { dialectUnderTest } from './support/db.ts'
 import { ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
@@ -242,6 +249,62 @@ describe(`a copy keeps the rule of its page (story 1010, ${dialectUnderTest})`, 
         expect(await served(made)).toBe(401)
         if (workspace) return
       }
+  })
+
+  test('a blueprint is named where its sign-in page can’t go, and goes with it to another site', async () => {
+    const { members } = await branch()
+    const other = await live(s.fresh('Other sign in'))
+    await s.ok('PUT', `/document/${members}/public-access`, {
+      memberUserNames: [],
+      memberGroupNames: FRIENDS,
+      loginDocument: { id: other },
+      errorDocument: { id: other },
+    })
+    const name = s.fresh('Blueprint')
+    const from = { document: { id: members }, name, parent: null }
+    const key = s.keyOf(await s.ok('POST', '/document-blueprint/from-document', from))
+    await s.ok('DELETE', `/document/${members}/public-access`)
+    await s.refused(
+      JSON.stringify(`the blueprint "${name}". Delete that blueprint first.`).slice(1, -1),
+      'PUT',
+      `/document/${other}/move-to-recycle-bin`,
+    )
+    const { set } = await exportBundle(s.db, {
+      roots: [(await new NodeRepository(s.db).byKey(key)) as never],
+      asGiven: [key],
+      descendants: false,
+      snapshot: 'drafts',
+      blueprints: true,
+      withBlobs: false,
+      siteName: 'source',
+      nodeId: 'source',
+    })
+    expect(set.nodes.find((node) => node.key === key)?.access?.memberGroups).toEqual(FRIENDS)
+    await s.ok('DELETE', `/document-blueprint/${key}`)
+    await s.ok('PUT', `/document/${other}/move-to-recycle-bin`)
+  })
+
+  test('a page whose blueprint is gone is not made, as nothing says who it is for', async () => {
+    const answer = await s.h.call(`${V1}/document`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'crombolo-blueprint': crypto.randomUUID() },
+      body: JSON.stringify(s.body('document', s.fresh('From it'), open)),
+    })
+    expect(answer.status).toBe(400)
+    expect(await answer.text()).toContain('no longer there')
+  })
+
+  test('the back office says which blueprint a new page is started from', () => {
+    const at = (id: string) =>
+      `/umbraco/section/content/workspace/document/create/parent/document-root/null/${id}/blueprint/${id}/invariant`
+    const key = crypto.randomUUID()
+    const sent = (path: string, method: string, from: string) =>
+      saysBlueprint(new Request(`${ORIGIN}${V1}${path}`, { method }), from).headers.get(
+        'crombolo-blueprint',
+      )
+    expect(sent('/document', 'POST', at(key))).toBe(key)
+    expect(sent('/document/validate', 'POST', at(key))).toBeNull()
+    expect(sent('/document', 'POST', at(key).replace('/blueprint/', '/x/'))).toBeNull()
   })
 
   test('media, with who may see each', async () => {

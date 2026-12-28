@@ -186,6 +186,15 @@ point at `docs/stories/`.
   *Upgrading:* on a site that imports into workspaces, look through the pages and media that should be for members only, and set again who may see any that has lost it. A script that emptied a field or opened a page by
   leaving it out of the file no longer does: empty the field in the file, and open the page on the site.
 
+- **A copy of a members-only page is for those members (1010).** Copying a page left out who may see it. A copy made in a workspace went live with it, open to everyone, and nobody was told: so did a members-only page
+  below one that was copied, and one copied out from under a page it kept its limit from. In Main the copy was a draft, open to everyone once somebody published it. A page made from a blueprint of such a page was open too.
+  **Affected:** sites with members-only pages that people copy, or make blueprints of. A copy now keeps the limit of what it was copied from, in Main and in a workspace, and so does a page made from a blueprint made
+  after upgrading. Publishing it asks nothing more. To open it to more people, change who may see it on the copy. No migration and no new command. `docs/permissions.md`, "Who may see a copy".
+
+  *Upgrading:* copies already made stay as they are. To find them, look in the audit log for *Copy*, which names each page that was copied, and where one of those, or a page below it, is for members only, look for other pages of its
+  name (a copy beside it has a number after its name) and check who may see them. Do the same in open workspaces before you publish them. Blueprints made of members-only pages before upgrading don't know that they were:
+  delete them and make them again, and check the pages made from them. A script that starts pages from a blueprint through the Management API must send its key in the header `Crombolo-Blueprint`, or the page is open.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

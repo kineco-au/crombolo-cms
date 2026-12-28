@@ -21,6 +21,7 @@ import {
   IdInUse,
   maySharedFields,
   normaliseUuid,
+  ObjectTypes,
   SystemNodes,
 } from '@crombolo/core'
 import {
@@ -34,6 +35,7 @@ import {
   type DocumentRepositoryOptions,
   DomainRepository,
   InvalidParentError,
+  isOfType,
   keptBelow,
   keptLimits,
   type NameTaken,
@@ -98,6 +100,8 @@ export interface DocumentInput {
   parentKey: string | null
   values: DocumentValue[]
   variants: Array<{ culture: string | null; segment: string | null; name: string }>
+  /** Story 1010: the blueprint a new page starts from, whose rule on who may see it it keeps. */
+  copyOf?: string
 }
 
 /** Why an operation did nothing: the transport turns `kind` into its own answer. */
@@ -1209,6 +1213,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 
     async create(actor: Actor, input: DocumentInput): Promise<Result<{ key: string }>> {
       if (!(await permits(actor, 'create', input.parentKey ?? 'root'))) return forbidden()
+      const startless = await blueprintGone(input)
+      if (startless) return startless
       if (!languagesAllowed(actor, culturesSaved(input))) return forbidden()
       const covered = await draftOrCovered(actor, made(input))
       if (covered) return covered
@@ -1317,6 +1323,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         return forbidden()
       const lacking = await languageLacking(cultures)
       if (lacking) return lacking
+      const startless = await blueprintGone(input)
+      if (startless) return startless
       const covered = await coveredRefusal(actor, made(input))
       if (covered) return covered
       const deleted = await typeDeleted(actor, input.contentTypeKey)
@@ -2283,6 +2291,18 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 
     /** The repository these operations write through, for reads that go with them. */
     repository: repo,
+  }
+
+  /** Without its blueprint, nothing says who may see the page (story 1010). */
+  async function blueprintGone({ copyOf }: DocumentInput): Promise<Refusal | undefined> {
+    if (copyOf === undefined) return undefined
+    const node = await nodes.byKey(copyOf)
+    if (node && isOfType(node, ObjectTypes.DocumentBlueprint, workspace)) return undefined
+    return refuse(
+      'invalid',
+      400,
+      'The blueprint this page starts from is no longer there. Start the page again.',
+    )
   }
 
   async function isDocument(key: string): Promise<boolean> {

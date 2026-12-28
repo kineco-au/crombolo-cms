@@ -360,7 +360,7 @@ export const OPERATIONS: Record<string, Operation> = {
           parent: from.key === key ? to : copied.parent,
           binned: false,
           live: workspace ? own : null,
-          rule: null,
+          rule: from.rule,
           file: from.file,
         }
       }))
