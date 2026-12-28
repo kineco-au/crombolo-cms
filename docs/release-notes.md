@@ -46,6 +46,47 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A type left this way by an earlier release is still in Settings: delete it, or give it an alias, which writes its file. A type whose alias is one of
   those words, and has its file, stays as it is.
+- **An id in use is refused, and two faults with folders' names (1007).** Making something through the Management API with an id something else has answered with a server error, and a type or data
+  type sent with the id of another was saved over it. In a workspace a second page could be made with the id of one in Main. Each is now refused with *That id is already in use*, for
+  types, data types, folders, pages, media, Library items, blueprints, members, member groups, users, user groups, packages, webhooks and dictionary items. It doesn't say what has the id. A
+  deleted type's id still brings that type back. A workspace's item whose id something of another kind has taken in Main since can't be published, and the check says why.
+  `crombolo upgrade` now rewrites an import whose path has an apostrophe, as in *O'Brien*. A folder of types renamed only by its case through the Management API
+  keeps its new name on macOS and Windows. No migration and no new command. `docs/permissions.md`, "An id in use".
+
+  *Upgrading:* a script that sent `POST /document-type` or `POST /data-type` with the id of one there, to change it, is now refused: use `PUT`.
+
+- **Publishing on a large site no longer waits for the whole site (945).** Each publish waited while every page was read again, before it wrote and after, in case
+  an address had changed. It now asks the database whether one can, and waits only where a name, an address field or the product a page shows differs from
+  what is live. The same holds for several pages at once, a page with those below it, a scheduled publish and `crombolo content publish`. Old addresses redirect as before.
+  A publish that keeps every address is answered after 2 seconds at most, once saved, though the site may take longer to show it: on a site
+  that takes longer to read, reload the page if you still see the version before. First publishes, renames and moves wait as they did.
+  `docs/performance.md`, "What a change drops".
+
+- **A page renamed or moved in a workspace redirects from its old address (945).** Publishing the workspace, by hand, at its time or in a release, wrote no redirect,
+  so the old address stopped answering. It now redirects, as do those of the pages below it, in each language.
+
+  *Upgrading:* nothing to do. No migration. Pages renamed or moved by a workspace published before this release have no redirect: add one under
+  Settings where the old address is still in use.
+
+- **A folder of types may have any name (1004).** A member type in a folder with a space or an accent in its name was taken for deleted when a workspace that changed a type was published: it was gone
+  for a moment, or, if it had members, the publish was refused with *was removed from schema/ but 1 member(s) of it exist*, and nobody could publish a change to a type. A page type's template
+  in such a folder, or in one with a dot in its name, wasn't found, so its pages answered 404. Definitions, templates and what pages load from beside them now work in folders with spaces, accents, other scripts,
+  dots and marks. What a folder can't be called is said where you name it: `/ \ < > : " | ? *`, a dot first or last, a few names Windows keeps, and a name that differs from the folder beside it only by case or by how an accent
+  is written. `crombolo types check` and the log name a file that can't be read because of a folder's name, and a publish that changes types is refused, naming the file, rather than take a type it can't read for deleted. No migration.
+  `docs/schema-as-code.md`, "What a folder may be called".
+
+  *Upgrading:* nothing to do: a site that couldn't publish, or whose pages were not found, for this is right once it starts. A folder there already keeps its name. The one name to change is one
+  with a `\` or a `?` in it: run `crombolo types check` to find it, and rename the folder. Two folders of the same name side by side, which the Management API allowed, are no longer made; they were one on disk.
+
+### Security
+
+- **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
+  permissions of single pages, could get past the limit through the Management API. They could read what is outside it: drafts and published pages, their history,
+  notifications and public access, media, Library items and blueprints. They could also delete blueprints and their folders. Other changes, and publishing,
+  were refused. **Affected:** sites on PostgreSQL that limit people this way. Sites on SQLite are not, and nor was anybody who isn't signed in. An id is now
+  read in one form before anybody's rights are asked. No migration. `docs/permissions.md`, "How an id is read".
+
+  *Upgrading:* nothing to do. A script signed in as someone with only part of a tree, or with permissions set on single pages, now gets a 403 for an id that doesn't exist, where it got a 404.
 
 ## v0.116.0 — 2026-12-27
 

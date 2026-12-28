@@ -230,7 +230,12 @@ import {
   validatorFor,
   withLiveReload,
 } from '@crombolo/render'
-import { formComponentFiles, loadSchemaDirectory, type SyncReport } from '@crombolo/schema'
+import {
+  CONTENT_TYPES_DIR,
+  formComponentFiles,
+  loadSchemaDirectory,
+  type SyncReport,
+} from '@crombolo/schema'
 import { choicesFor } from '@crombolo/transfer'
 import type { Server } from 'bun'
 import { createNodeLookup } from './access.ts'
@@ -275,6 +280,7 @@ import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
 import { type AfterAsker, Afters, askingAfter, requestReference } from './after.ts'
 import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
+import { changesServed, notingChanges } from './answer-wait.ts'
 import { type AppFormsDeps, createAppForms } from './app-forms.ts'
 import { PAGE_TOOLS_SCRIPT, PAGE_TOOLS_SCRIPT_PATH } from './app-page-script.ts'
 import {
@@ -535,7 +541,13 @@ import {
   type TypeFilesOptions,
 } from './type-files.ts'
 import { changeKind, kindChoices } from './type-kind-change.ts'
-import { definitionRows, inWorkspaceTypes, typeTree, typeTreeAction } from './type-tree.ts'
+import {
+  definitionRows,
+  inWorkspaceTypes,
+  isRowKind,
+  typeTree,
+  typeTreeAction,
+} from './type-tree.ts'
 import { changeUrlOptions, urlSettingEditable } from './url-settings.ts'
 import { watchedPost } from './watched-post.ts'
 import { webhookFileLeftSays, webhookFilesLeft } from './webhook-files-moved.ts'
@@ -610,6 +622,7 @@ import {
 } from './intercepted.ts'
 import {
   builtIslandFile,
+  decodedParts,
   devServerIslandManifest,
   viteIslandManifest,
   viteIslandsAddress,
@@ -3152,6 +3165,10 @@ export async function createServer(
     allowLocalLogin: config.allowLocalLogin,
     audit: createAuditSink(db),
     clientAddress,
+    onRewritten: (from, to) => {
+      const peer = peers.get(from)
+      if (peer) peers.set(to, peer)
+    },
     onError: (error) => {
       const answered = busyResponse(error)
       if (answered) apiLog.warn('A write gave up waiting for another: {error}', { error })
@@ -3980,8 +3997,9 @@ export async function createServer(
       },
       async (span) => {
         // Story 559: a content lock it holds is bounded, and a wait it gives up answers busy.
+        const noted = { addressesKept: false, others: false }
         const answered = await inRequest(`${method} ${route}`, () =>
-          inWorkspaceSite(request, () => answer(request)),
+          notingChanges(noted, () => inWorkspaceSite(request, () => answer(request))),
         ).catch((error: unknown) => {
           const inTheWay =
             inTheWayResponse(error) ?? definitionsRefusedResponse(error) ?? lostTextResponse(error)
@@ -4003,8 +4021,7 @@ export async function createServer(
         const response = closed ? privateAnswer(answered) : answered
         // Readers are answered from the previous cache while it rebuilds (story
         // 175), so a change is in it before the request that made it is answered.
-        if (request.method !== 'GET' && request.method !== 'HEAD' && cache.stale)
-          await cache.fresh().catch(() => {})
+        if (request.method !== 'GET' && request.method !== 'HEAD') await changesServed(cache, noted)
         span.setAttribute('http.response.status_code', response.status)
         recordRequest((performance.now() - started) / 1000, {
           'http.request.method': method,
@@ -6683,6 +6700,10 @@ export async function createServer(
             by: principal.id,
             inWorkspace: workspace !== undefined,
           })
+          // Story 1004: a template moved is looked for where it is now.
+          const arranged = action === 'tree-move' || request.method === 'PUT'
+          if (result?.ok && arranged && !workspace && !isRowKind(body.of) && !isRowKind(body.kind))
+            await onViewsChange(CONTENT_TYPES_DIR)
           return result ? folderResponse(result) : new Response('Not Found', { status: 404 })
         })
       }
@@ -10792,8 +10813,10 @@ export async function createServer(
   }
 
   /** A file of the islands' browser code, or their manifest, by the mode the site is in. */
-  async function islandFile(path: string): Promise<Response> {
+  async function islandFile(address: string): Promise<Response> {
     const missing = () => new Response('Not Found', { status: 404 })
+    const parts = decodedParts(address)
+    if (!parts) return missing()
     const typed = (file: string, cache: string) =>
       new Response(Bun.file(file), {
         headers: {
@@ -10805,7 +10828,7 @@ export async function createServer(
           'cache-control': cache,
         },
       })
-    const [mode, ...rest] = path.split('/')
+    const [mode, ...rest] = parts
     if (mode === 'dev') {
       if (!config.development || !config.islands?.devServer || rest.join('/') !== 'manifest.json')
         return missing()

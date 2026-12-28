@@ -103,7 +103,12 @@ export * from './cron.ts'
 export * from './custom-tables.ts'
 export * from './database.ts'
 export * from './definition-folders.ts'
-export { DefinitionsRefused, MainMovedOn } from './definition-tree.ts'
+export {
+  DefinitionsRefused,
+  folderNameFindings,
+  MainMovedOn,
+  PASSED_OVER,
+} from './definition-tree.ts'
 export * from './diagnostics.ts'
 export * from './dictionary-file.ts'
 export * from './dictionary-transfer.ts'

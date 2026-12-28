@@ -53,6 +53,7 @@ import {
 } from '@crombolo/schema'
 import { listComponents } from './components.ts'
 import { type CromboloConfig, groupsManaged, VERSION } from './config.ts'
+import { folderNameFindings, PASSED_OVER } from './definition-tree.ts'
 import { logger } from './logging.ts'
 import { useSchemaStore } from './schema-store.ts'
 
@@ -173,6 +174,8 @@ export async function syncSchemaDirectory(
     const loaded = loadSchemaDirectory(config.schemaDir, {
       componentsDir: config.componentsDir,
     })
+    for (const file of folderNameFindings(config).passedOver)
+      logger('schema').warning('{file} {why}', { file, why: PASSED_OVER })
     const report = await syncSchema(
       db,
       loaded,

@@ -22,7 +22,7 @@ import {
 } from '@crombolo/schema'
 import { formActionReader } from './action-interceptions.ts'
 import { actionModuleKey, actionNames, isActionPath } from './action-modules.ts'
-import { folderPath } from './definition-folders.ts'
+import { nameFolder } from './definition-folders.ts'
 
 /** A site's definitions and components, Main's or a workspace's. */
 export interface FormsPlace {
@@ -156,6 +156,15 @@ function fileNamed(files: ReadonlyMap<string, string>, alias: string): string | 
   )
 }
 
+/** The folders of forms in one, by the files in them, for `nameFolder`. */
+const formFoldersIn = (files: ReadonlyMap<string, string>) => (folder: string) => {
+  const within = `${posix.join(FORMS_DIR, folder)}/`
+  return [...files.keys()].flatMap((path) => {
+    const [name, ...rest] = path.startsWith(within) ? path.slice(within.length).split('/') : []
+    return name && rest.length > 0 ? [name] : []
+  })
+}
+
 /** The file of a new form, or why there cannot be one. Writes nothing. */
 export function newSiteForm(place: FormsPlace, asked: NewFormAsked): NewFormResult {
   const name = asked.name.trim()
@@ -168,8 +177,9 @@ export function newSiteForm(place: FormsPlace, asked: NewFormAsked): NewFormResu
     )
   if (formNameTaken(alias))
     return refused('invalid', `${formNameTakenSays(alias)} Choose another name.`)
-  const folder = folderPath(asked.folder ?? '')
-  if (folder === undefined) return refused('invalid', 'That is not a name for a folder.')
+  const named = nameFolder(asked.folder ?? '', formFoldersIn(place.files))
+  if (!named.ok) return refused(named.status === 'conflict' ? 'conflict' : 'invalid', named.message)
+  const folder = named.path
   const present = fileNamed(place.files, alias)
   if (present) return refused('conflict', `There is already a form in components/${present}.`)
 
@@ -217,7 +227,7 @@ export function moduleOfAction(files: ReadonlyMap<string, string>, id: string): 
     ?.path.slice(join(ACTIONS_DIR, '/').length)
 }
 
-const FROM = /\bfrom\s*(['"])(\.[^'"\n]+)\1/g
+const FROM = /\bfrom\s*(['"])(\.(?:(?!\1)[^\n])+)\1/g
 
 /** The components that import a form's file, by path under `components/`: what draws it. */
 export const formUsers = (files: ReadonlyMap<string, string>, path: string): string[] =>

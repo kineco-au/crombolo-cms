@@ -484,8 +484,9 @@ library — then timed against its budgets. `CROMBOLO_BENCH_SIZE` picks Small
 (1,000 pages), Medium (25,000 pages in three cultures, the default) or Large
 (100,000 pages in three cultures). It measures the tree, cache memory and
 rebuild peak, the rebuild and the queries it costs a slice, warm and cold
-renders, renders during a rebuild, and renders through two minutes of
-publishing and through a burst. The sizes, budgets and the latest numbers on
+renders, renders during a rebuild, and publishes and renders through two minutes of
+publishing and through a burst. Every answer is checked: a publish that is refused
+is quick, and would pass for a fast one (story `945`). The sizes, budgets and the latest numbers on
 both engines are in [performance](performance.md), "Measured workloads".
 
 Every measurement is printed against its budget, and the run fails only past
@@ -498,8 +499,8 @@ commit (`--release`) runs Small and Medium on both dialects; Large runs weekly a
 size to the release run.
 
 Large takes long enough to need limits of its own. Generating it takes about an
-hour on Postgres and two and a half on SQLite, longer than a back office token's
-20 minutes, so the benchmark signs in again before it measures. The generation
+hour on Postgres and two and a half on SQLite, longer than a sign-in
+lasts, so the benchmark signs in again before it measures. The generation
 hook allows 2.5 hours and each test 30 minutes. SQLite's generation is
 synchronous underneath, so no timer fires during it, and the job's 180-minute
 `timeout-minutes` is what bounds a hung run.

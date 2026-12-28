@@ -9,6 +9,7 @@ import type { Expression, ExpressionBuilder, SqlBool } from 'kysely'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { heldWritesOf } from '../held-writes.ts'
+import { refusingIdInUse } from '../id-in-use.ts'
 import { sql } from '../query.ts'
 import { inChunks, type ReadAhead } from '../read-ahead.ts'
 import { fullTextHits, kindOf } from '../search-providers.ts'
@@ -279,11 +280,9 @@ export class NodeRepository {
       return node
     }
 
-    const made = await this.#db.q
-      .insertInto('node')
-      .values(row)
-      .returning(NODE_COLUMNS)
-      .executeTakeFirstOrThrow()
+    const made = await refusingIdInUse(() =>
+      this.#db.q.insertInto('node').values(row).returning(NODE_COLUMNS).executeTakeFirstOrThrow(),
+    )
     const created = mapNode(made)
 
     const path = pathOf(created.id)

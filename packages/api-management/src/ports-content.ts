@@ -186,13 +186,18 @@ export interface ElementPort {
   folderItems(keys: readonly string[]): Promise<ElementTreeItem[]>
 }
 
+/** A folder can't be given that name there, or go there: the message says why (story 1004). */
+export class FolderRefused extends Error {}
+
 export interface FolderPort {
   /** Name search over the tree's folders and items. */
   search(query: string, kind: TreeItemKind, paging: SkipTake): Promise<Page<TreeItem>>
   folder(key: string): Promise<{ key: string; name: string; parentKey: string | null } | undefined>
   createFolder(input: FolderInput): Promise<{ ok: true; key: string } | PortFailure>
+  /** Throws `FolderRefused` for a name it can't have. */
   renameFolder(key: string, name: string): Promise<boolean>
   deleteFolder(key: string): Promise<'deleted' | 'not-empty' | 'not-found'>
+  /** Throws `FolderRefused` where one of its name is there. */
   moveFolder(
     key: string,
     targetKey: string | null,
@@ -325,6 +330,8 @@ export interface DataTypePort extends TreePort {
     principal: Principal,
     /** Story 525: a new data type's folder on disk, as its create asked. */
     place?: NewTypePlace,
+    /** `isNew` refuses an id something else has (story 1007). */
+    how?: { isNew?: boolean },
   ): Promise<PortFailure | undefined>
   /** 'in-use' when a property type still uses it; 'in-workspace' as for a type (story 376); a failure as for a type. */
   remove(

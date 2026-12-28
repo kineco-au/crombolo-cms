@@ -272,7 +272,10 @@ class Planner {
         if (!target?.endsWith(FORM_EXTENSION) || !this.#forms.has(target)) continue
         const form = this.#forms.get(target) as SchemaForm
         if (page === this.#ownComponent(form)) continue
-        const body = source.replace(/^[ \t]*import\s[\s\S]*?from\s*['"][^'"\n]+['"];?[ \t]*$/gm, '')
+        const body = source.replace(
+          /^[ \t]*import\s[\s\S]*?from\s*(?:'[^'\n]+'|"[^"\n]+");?[ \t]*$/gm,
+          '',
+        )
         for (const { as } of names) {
           const uses = body.match(new RegExp(`\\b${as}\\b`, 'g'))?.length ?? 0
           const drawn = tags.filter((tag) => tag.empty && tag.attributes.get('form') === as).length
@@ -846,7 +849,7 @@ function drawnDirectly(
   }
   const now = specifierTo(file, formFile)
   out = out.replace(
-    /^[ \t]*import\s+(?:type\s+)?\{[^}]*\}\s*from\s*(['"])([^'"\n]+)\1;?[ \t]*$/gm,
+    /^[ \t]*import\s+(?:type\s+)?\{[^}]*\}\s*from\s*(['"])((?:(?!\1)[^\n])+)\1;?[ \t]*$/gm,
     (all, _quote, from: string) =>
       reached(file, from) === was ? `import { ${tag} } from ${quoted(now)}` : all,
   )
@@ -879,7 +882,7 @@ function elementText(
     ['redirectTo', 'goTo'],
   ]
   let out = source.replace(
-    /^[ \t]*import\s+(?:type\s+)?\{[^}]*\}\s*from\s*(['"])([^'"\n]+)\1;?[ \t]*$/gm,
+    /^[ \t]*import\s+(?:type\s+)?\{[^}]*\}\s*from\s*(['"])((?:(?!\1)[^\n])+)\1;?[ \t]*$/gm,
     (all, _quote, from: string) =>
       reached(file, from) === was ? `import { ${block} } from ${quoted(now)}` : all,
   )

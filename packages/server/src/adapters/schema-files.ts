@@ -28,7 +28,9 @@ import {
 import {
   builtInDefinitions,
   type ChangeClass,
+  CONTENT_TYPES_DIR,
   compositionType,
+  DATA_TYPES_DIR,
   type DefinedKind,
   type DefinitionChange,
   type DefinitionFileEdit,
@@ -40,6 +42,8 @@ import {
   hashSchemaSet,
   type LoadedSchema,
   loadSchemaDirectory,
+  MEDIA_TYPES_DIR,
+  MEMBER_TYPES_DIR,
   mayName,
   newDefinitionEdit,
   newDefinitionFile,
@@ -55,7 +59,7 @@ import {
   writeSetup,
 } from '@crombolo/schema'
 import { type CromboloConfig, contentFilesLocked } from '../config.ts'
-import { folderPath } from '../definition-folders.ts'
+import { folderPath, nameAsAsked } from '../definition-folders.ts'
 import {
   COMPONENTS_PREFIX,
   type DefinitionTree,
@@ -234,6 +238,14 @@ async function formCompositionProblems(
           `"${type.name}" is a form's type, so it can be made from a composition but not from "${compositionType(set, alias)?.name ?? alias}"`,
       ),
   )
+}
+
+/** The folder a kind's definitions are kept in, with their own folders. */
+export function definitionsRoot(files: SchemaFiles, kind: SchemaTypeKind | 'data'): string {
+  const { componentsDir = componentsDirOf(files), schemaDir } = files
+  if (kind === 'member') return join(schemaDir, MEMBER_TYPES_DIR)
+  const dirs = { document: CONTENT_TYPES_DIR, media: MEDIA_TYPES_DIR, data: DATA_TYPES_DIR }
+  return join(componentsDir, dirs[kind])
 }
 
 /** The definitions a workspace has, laid out as the site's are, for `use`. */
@@ -526,7 +538,8 @@ export function createSchemaFileWriter(
         logger('schema').error('Not rewriting the schema files: {detail}', { detail })
         return
       }
-      for (const change of definitionChanges(set)) {
+      const changes = definitionChanges(set)
+      for (const change of changes) {
         const now = load()
         const { kind: of, model } = change
         // One an earlier release left with no file waits for an alias it can have (story 1005).
@@ -540,6 +553,9 @@ export function createSchemaFileWriter(
             [newDefinitionEdit(now, loaded.dirs, change)].flatMap((e) => (e ? [e] : [])),
         )
       }
+      // Written into it by its new name, a folder renamed by its case alone may keep the old one.
+      for (const { kind: of, model } of changes)
+        if (model.folder) nameAsAsked(definitionsRoot(files, of), model.folder)
       await settle()
     },
 

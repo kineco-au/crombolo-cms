@@ -15,6 +15,7 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 - **A replace** follows the file’s places only where an earlier import recorded them (`check.ts`). On a copy made from a backup, pages stay where they are, unsaid.
 - **Staged,** a new order of pages alone says that nothing changed (`samePage` in `packages/server/src/change-transfer.ts`), and a page in the bin at the top level may be passed over unsaid (not settled by reading). `947` covers the order of media and Library items straight to Main.
 - An item that can’t be found when reordering is dropped unsaid, and a new media item where its type isn’t allowed isn’t reported.
+- **Staged under a media or Library folder,** an item lands at the top (`packages/server/src/change-transfer.ts`, about 3953, which looks up pages alone). Found by the pairs of `938`, 29 of them, which come off its waiting list with the fix.
 
 ## Acceptance criteria
 

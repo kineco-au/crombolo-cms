@@ -12,8 +12,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { quotedPath } from '@crombolo/core'
 
-const SPECIFIER = /((?:\bfrom|\bimport)\s*\(?\s*)(['"])(\.{1,2}\/[^'"\n]*)\2/g
+const SPECIFIER = /((?:\bfrom|\bimport)\s*\(?\s*)(['"])(\.{1,2}\/(?:(?!\2)[^\n])*)\2/g
 const ENDINGS = ['', '.ts', '.tsx'] as const
 
 const posix = (path: string) => path.split(sep).join('/')
@@ -59,7 +60,7 @@ export function followMoves(
     const target = ending === undefined ? named : (moves.get(`${named}${ending}`) as string)
     const written = ending ? target.slice(0, -ending.length) : target
     const next = posix(relative(dirname(now), written))
-    return `${lead}${quote}${next.startsWith('.') ? next : `./${next}`}${quote}`
+    return `${lead}${quotedPath(next.startsWith('.') ? next : `./${next}`, quote)}`
   })
 }
 

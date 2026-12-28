@@ -12,6 +12,7 @@ import {
   BLOCK_EDITORS,
   blockTypeKeys,
   blockValueProblems,
+  COMMERCE_PRODUCTS_EDITOR,
   type DocumentAggregate,
   type DocumentTreeItem,
   type DocumentValidationError,
@@ -46,6 +47,7 @@ import {
   sameValue,
   threeWay,
   toEditorValue,
+  URL_NAME_ALIAS,
   type ValidatedElementType,
   type ValueStorageTypeName,
   type VariantState,
@@ -58,6 +60,7 @@ import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { HeldWrites, heldWritesOf, holdingWrites } from '../held-writes.ts'
+import { refuseIdInUse } from '../id-in-use.ts'
 import { type KeptBases, keptBasesOf, keptFor } from '../kept-bases.ts'
 import { holdsValue, rowsAsTypesAre, sameStored, writtenRows } from '../language-carry.ts'
 import { type LockId, Locks } from '../locks.ts'
@@ -511,6 +514,8 @@ export interface WorkspacePageMerge {
    * an item Main has since: it merges as a change to Main's from a blank start.
    */
   twinNodeId?: number
+  /** Something of another kind has its key in Main, so it can't be published (story 1007). */
+  idInUse?: true
   level: number
   contentTypeKey: string
   parentKey: string | null
@@ -738,6 +743,40 @@ export function publishedValueRows<
     chosen.set(keyOf(row.propertyTypeId, row.languageId, row.segment, row.environment ?? null), row)
   }
   return [...chosen.values()]
+}
+
+/** A page about to be published, with what is saved to it first, if anything is. */
+export interface PublishingPage {
+  key: string
+  saving?: Pick<SaveDocumentInput, 'variants' | 'values'>
+}
+
+/** What a page's own part of its address is made from. */
+interface AddressParts {
+  name: string
+  /** By lowercase language; empty for a page in none. */
+  names: ReadonlyMap<string, string>
+  values: DocumentValue[]
+}
+
+/** Whether a property gives its page its part of an address: the field for it, or a product it owns (story 570). */
+const givesAddress = (property: PropertyTypeRow) =>
+  property.alias === URL_NAME_ALIAS ||
+  (property.editorAlias === COMMERCE_PRODUCTS_EDITOR &&
+    [true, 'true', 1, '1'].includes(property.config.ownsAddress as never))
+
+function sameAddressValues(a: readonly DocumentValue[], b: readonly DocumentValue[]): boolean {
+  const keyed = (values: readonly DocumentValue[]) =>
+    new Map(
+      values.map((v) => [
+        [v.alias, v.culture?.toLowerCase(), v.segment, v.environment].map((k) => k ?? '').join('|'),
+        v.value,
+      ]),
+    )
+  const [mine, theirs] = [keyed(a), keyed(b)]
+  return [...new Set([...mine.keys(), ...theirs.keys()])].every((key) =>
+    sameValue(mine.get(key), theirs.get(key)),
+  )
 }
 
 /** Which nodes `loadCurrent` reads: by key, by id, or by the file address a media item serves. */
@@ -2144,25 +2183,29 @@ export class DocumentRepository {
   async #mergePage(node: NodeRow, wd: WorkspaceDocumentRow): Promise<WorkspacePageMerge> {
     const workspace = this.#workspace as number
     // Story 436: Main's copy under the key this workspace made its own of, if Main has one.
-    const twinId = wd.created
+    const inMain = wd.created
       ? (
           await this.#read('key', 'twin', normaliseUuid(node.key), async (keys) => {
             const rows = await this.#db.q
               .selectFrom('node')
-              .select(['id', 'unique_id'])
+              .select(['id', 'unique_id', 'node_object_type'])
               .where('unique_id', 'in', keys)
               .where('workspace_id', 'is', null)
               .execute()
             return grouped(
               rows.map((row) => ({
                 id: Number(row.id),
+                objectType: normaliseUuid(String(row.node_object_type)),
                 key: normaliseUuid(String(row.unique_id)),
               })),
               (row) => row.key,
             )
           })
-        )?.find((row) => row.id !== node.id)?.id
+        )?.find((row) => row.id !== node.id)
       : undefined
+    // Of another kind it is no copy of this item, which can't go in under its key (story 1007).
+    const idInUse = inMain !== undefined && inMain.objectType !== this.objectType
+    const twinId = idInUse ? undefined : inMain?.id
     // Made here and nowhere else: every field the workspace's. With a twin, three ways from blank.
     const fresh = wd.created && twinId === undefined
     const theirsId = twinId ?? node.id
@@ -2448,6 +2491,7 @@ export class DocumentRepository {
       nodeId: node.id,
       made: fresh,
       ...(twinId !== undefined ? { twinNodeId: twinId } : {}),
+      ...(idInUse ? { idInUse } : {}),
       level: node.level,
       contentTypeKey: typeKey,
       parentKey: parent && parent.id !== SystemNodes.Root ? parent.key : null,
@@ -3444,14 +3488,15 @@ export class DocumentRepository {
     const head = await this.#workspaceHead(node.id)
     const eventId = head ? Number(head.id) : wd.publishedEventId
     if (eventId === null) return undefined
-    const event = (
-      await this.#db.q
+    const event = await this.#read('event', 'published-version', eventId, async (ids) => {
+      const found = await this.#db.q
         .selectFrom('content_version as cv')
         .innerJoin('document_version as dv', 'dv.id', 'cv.id')
-        .select(['cv.text', 'cv.version_date', 'cv.workspace_id'])
-        .where('cv.id', '=', eventId)
+        .select(['cv.id', 'cv.text', 'cv.version_date', 'cv.workspace_id'])
+        .where('cv.id', 'in', ids)
         .execute()
-    )[0]
+      return new Map(found.map((row) => [Number(row.id), row]))
+    })
     if (!event) return undefined
     const own = event.workspace_id !== null && Number(event.workspace_id) === workspace
     const contentTypeNodeId = (await this.#contentTypeNodeId(node.id)) as number
@@ -3460,18 +3505,37 @@ export class DocumentRepository {
     const rows = own
       ? await this.#workspaceView(node.id, eventId)
       : await this.#valueRowsAsOf(node.id, { eventId })
-    const typeRows = await this.#db.q
-      .selectFrom('content_type')
-      .select('alias')
-      .where('node_id', '=', await this.#readTypeNodeId(contentTypeNodeId))
-      .execute()
-    const cultures = await this.#db.q
-      .selectFrom('workspace_document_culture as wdc')
-      .innerJoin('language as l', 'l.id', 'wdc.language_id')
-      .select(['l.iso_code', 'wdc.name', 'wdc.published', 'wdc.base_published'])
-      .where('wdc.workspace_id', '=', workspace)
-      .where('wdc.node_id', '=', node.id)
-      .execute()
+    const readAlias = async () => {
+      const typeRows = await this.#db.q
+        .selectFrom('content_type')
+        .select('alias')
+        .where('node_id', '=', await this.#readTypeNodeId(contentTypeNodeId))
+        .execute()
+      return String(typeRows[0]?.alias ?? '')
+    }
+    const contentTypeAlias = await (this.#reads?.pages?.once(
+      `type-alias:${workspace}:${contentTypeNodeId}`,
+      readAlias,
+    ) ?? readAlias())
+    const cultures =
+      (await this.#read('id', 'languages-going-live', node.id, async (ids) =>
+        grouped(
+          await this.#db.q
+            .selectFrom('workspace_document_culture as wdc')
+            .innerJoin('language as l', 'l.id', 'wdc.language_id')
+            .select([
+              'wdc.node_id',
+              'l.iso_code',
+              'wdc.name',
+              'wdc.published',
+              'wdc.base_published',
+            ])
+            .where('wdc.workspace_id', '=', workspace)
+            .where('wdc.node_id', 'in', ids)
+            .execute(),
+          (row) => Number(row.node_id),
+        ),
+      )) ?? []
     const live = cultures.filter((c) => fromDbBool(c.published) || c.base_published === null)
     return {
       id: node.id,
@@ -3481,7 +3545,7 @@ export class DocumentRepository {
       path: node.path,
       sortOrder: node.sortOrder,
       name: String(event.text ?? node.text ?? ''),
-      contentTypeAlias: String(typeRows[0]?.alias ?? ''),
+      contentTypeAlias,
       createDate: node.createDate ?? new Date(),
       updateDate: DbDate.fromDb(event.version_date) ?? new Date(),
       cultures: live.map((c) => String(c.iso_code)),
@@ -3798,6 +3862,8 @@ export class DocumentRepository {
 
   /** Creates a document with its first save event. Under the content-tree lock so sibling sort orders cannot race. */
   async create(input: SaveDocumentInput): Promise<DocumentAggregate> {
+    if (this.#workspace !== undefined && !this.#held)
+      await refuseIdInUse(this.#db, input.key, { workspace: this.#workspace })
     const made = await this.#create(input, true)
     if (!made) throw new Error('Document could not be read back after creation.')
     return made
@@ -4467,6 +4533,236 @@ export class DocumentRepository {
         return options.answer === false ? undefined : repo.#load(node)
       }),
     )
+  }
+
+  /**
+   * What publishing these pages could do to their addresses (story 945): in `moves`, those live
+   * at one it could change; `arrives`, whether any goes live where it is not. Asked on the
+   * publish's own transaction, before it writes, so nothing is saved in between.
+   */
+  async addressChanges(
+    pages: readonly PublishingPage[],
+    cultures: readonly string[] | null,
+  ): Promise<{ moves: string[]; arrives: boolean }> {
+    const moves: string[] = []
+    let arrives = false
+    const sent = new Map(pages.map((page) => [normaliseUuid(page.key), page.saving]))
+    const targets = cultures?.length ? new Set(cultures.map((c) => c.toLowerCase())) : undefined
+    const goes = (culture: string) => targets?.has(culture.toLowerCase()) ?? true
+    for await (const page of this.#livePages([...sent.keys()])) {
+      if (!page.served) {
+        arrives = true
+        continue
+      }
+      const saving = sent.get(page.key)
+      const { served, draft } = page
+      const varies = served.names.size > 0
+      const languages = [
+        ...draft.names.keys(),
+        ...(saving?.variants ?? []).flatMap((v) => (v.culture ? [v.culture.toLowerCase()] : [])),
+      ]
+      if (varies && languages.some((c) => goes(c) && !served.names.has(c))) arrives = true
+      // Live as it was before its type began, or stopped, varying by language (story 628).
+      let changes = varies !== page.varies
+      if (varies) {
+        for (const [culture, name] of served.names)
+          if (goes(culture) && draft.names.get(culture) !== name) changes = true
+      } else if (served.name !== draft.name) changes = true
+      const inPlay = (value: DocumentValue) => !value.culture || goes(value.culture)
+      const now = served.values.filter(inPlay)
+      if (!sameAddressValues(now, draft.values.filter(inPlay))) changes = true
+      if (saving) {
+        for (const { culture, name } of saving.variants) {
+          if (!culture !== !varies) changes = true
+          else if (!culture) changes ||= name !== served.name
+          else if (goes(culture)) {
+            const live = served.names.get(culture.toLowerCase())
+            changes ||= live !== undefined && live !== name
+          }
+        }
+        const given = saving.values.filter(
+          (value) =>
+            page.aliases.has(value.alias) &&
+            (!value.culture ||
+              (goes(value.culture) && served.names.has(value.culture.toLowerCase()))),
+        )
+        if (!sameAddressValues(now, given)) changes = true
+      }
+      if (changes) moves.push(page.key)
+    }
+    return { moves, arrives }
+  }
+
+  /**
+   * Of the pages live in Main, those this workspace's publish could give another address (story
+   * 945), and whether it reorders the top level, which decides the home page.
+   */
+  async workspaceAddresses(): Promise<{ moves: string[]; topLevel: boolean }> {
+    const workspace = this.#workspace
+    if (workspace === undefined) return { moves: [], topLevel: false }
+    const moves = new Set<string>()
+    let topLevel = false
+    const pending = await this.#db.q
+      .selectFrom('workspace_pending as p')
+      .innerJoin('node as n', 'n.id', 'p.node_id')
+      .select(['n.unique_id', 'n.parent_id', 'p.kind'])
+      .where('p.workspace_id', '=', workspace)
+      .where('p.kind', 'in', ['move', 'sort'])
+      .where('n.node_object_type', '=', this.objectType)
+      .execute()
+    for (const row of pending)
+      if (row.kind === 'move') moves.add(normaliseUuid(String(row.unique_id)))
+      else if (Number(row.parent_id) === SystemNodes.Root) topLevel = true
+    const touched = (
+      await this.#db.q
+        .selectFrom('workspace_document as w')
+        .innerJoin('node as n', 'n.id', 'w.node_id')
+        .select(['n.id', 'n.unique_id'])
+        .where('w.workspace_id', '=', workspace)
+        .where('n.node_object_type', '=', this.objectType)
+        .execute()
+    ).map((row) => ({ id: Number(row.id), key: normaliseUuid(String(row.unique_id)) }))
+    const main = this.inWorkspace(undefined)
+    // A publish saves the page in Main with what it changed, so Main's own draft goes live with it.
+    for (const key of (
+      await main.addressChanges(
+        touched.map(({ key }) => ({ key })),
+        null,
+      )
+    ).moves)
+      moves.add(key)
+    for (const slice of inChunks(touched)) {
+      const pages = new ReadAhead()
+      pages.expect(
+        'id',
+        slice.map(({ id }) => id),
+      )
+      const reader = this.reading({ pages })
+      for await (const { key, node, served, aliases } of main.#livePages(
+        slice.map(({ key }) => key),
+      )) {
+        const wd = await reader.#workspaceDocument(node.id)
+        if (!served || moves.has(key) || !wd || !(await reader.#liveHere(node.id, wd))) continue
+        const row = await reader.#workspacePublishedRow(node, wd)
+        if (!row) continue
+        const names = new Map(row.cultures.map((c) => [c.toLowerCase(), row.names[c]]))
+        const stays = (value: DocumentValue) =>
+          !value.culture || names.has(value.culture.toLowerCase())
+        const same =
+          served.names.size > 0 === names.size > 0 &&
+          (names.size > 0
+            ? [...served.names].every(([c, name]) => !names.has(c) || names.get(c) === name)
+            : row.name === served.name) &&
+          sameAddressValues(
+            served.values.filter(stays),
+            row.values.filter(
+              (value) =>
+                aliases.has(value.alias) &&
+                (!value.culture || served.names.has(value.culture.toLowerCase())),
+            ),
+          )
+        if (!same) moves.add(key)
+      }
+    }
+    return { moves: [...moves], topLevel }
+  }
+
+  /**
+   * What gives each of these pages of Main its part of an address: as it is live, or undefined
+   * for one that is not, and as a publish now would make it.
+   */
+  async *#livePages(keys: readonly string[]): AsyncGenerator<{
+    key: string
+    node: NodeRow
+    varies: boolean
+    /** The properties an address is made of. */
+    aliases: ReadonlySet<string>
+    served: AddressParts | undefined
+    draft: AddressParts
+  }> {
+    const languages = await this.#languages()
+    for (const chunk of inChunks(keys)) {
+      const nodes = await this.#nodes.byKeys(chunk)
+      if (nodes.length === 0) continue
+      const pages = new ReadAhead()
+      const ids = nodes.map((node) => node.id)
+      pages.expect('id', ids)
+      const reader = this.reading({ pages })
+      const typesOf = new Map<number, PropertyTypeRow[]>()
+      for (const { id } of nodes) {
+        const type = await reader.#contentTypeNodeId(id)
+        typesOf.set(
+          id,
+          type === undefined
+            ? []
+            : (await reader.#propertyTypes(type)).filter((p) => !p.pending && givesAddress(p)),
+        )
+      }
+      const propertyIds = new Set([...typesOf.values()].flatMap((types) => types.map((p) => p.id)))
+      const history =
+        propertyIds.size > 0
+          ? await this.#valueHistoryFor(ids, undefined, [...propertyIds])
+          : new Map<number, ValueRow[]>()
+      const names = new Map<number, string>()
+      const events = new Map<number, number>()
+      for (const { id } of nodes) {
+        const event = await reader.#publishedEventId(id)
+        if (event !== undefined) events.set(id, event)
+      }
+      if (events.size > 0)
+        for (const row of await this.#db.q
+          .selectFrom('content_version')
+          .select(['node_id', 'text'])
+          .where('id', 'in', [...events.values()])
+          .execute())
+          names.set(Number(row.node_id), String(row.text ?? ''))
+      for (const node of nodes) {
+        const types = typesOf.get(node.id) ?? []
+        const rows = (await reader.#cultureRows(node.id)).filter((row) => row.name !== null)
+        const live = rows.filter((row) => fromDbBool(row.published))
+        const event = events.get(node.id)
+        const values = (shared: number, cultures: ReadonlyArray<readonly [unknown, number]>) =>
+          this.#valuesFromRows(
+            publishedValueRows(
+              history.get(node.id) ?? [],
+              shared,
+              cultures.map(([id, eventId]) => ({ languageId: Number(id), eventId })),
+            ),
+            types,
+            languages,
+          )
+        const iso = (row: (typeof rows)[number]) => String(row.iso_code).toLowerCase()
+        const text = names.get(node.id) ?? ''
+        const published = fromDbBool((await reader.#documentRow(node.id))?.published)
+        yield {
+          key: normaliseUuid(node.key),
+          node,
+          varies: await reader.#variesByCulture(node.id),
+          aliases: new Set(types.map((p) => p.alias)),
+          served:
+            published && event !== undefined
+              ? {
+                  name: text,
+                  names: new Map(
+                    live.map((row) => [iso(row), String(row.published_name ?? row.name ?? '')]),
+                  ),
+                  values: values(
+                    event,
+                    live.map((row) => [row.language_id, Number(row.published_event_id ?? 0)]),
+                  ),
+                }
+              : undefined,
+          draft: {
+            name: (await reader.#headEvent(node.id))?.name ?? node.text ?? '',
+            names: new Map(rows.map((row) => [iso(row), String(row.name)])),
+            values: values(
+              Number.POSITIVE_INFINITY,
+              live.map((row) => [row.language_id, Number.POSITIVE_INFINITY]),
+            ),
+          },
+        }
+      }
+    }
   }
 
   /**
@@ -9667,6 +9963,7 @@ export class DocumentRepository {
   async #valueHistoryFor(
     ids: readonly number[],
     schemaStateId?: number,
+    propertyTypeIds?: readonly number[],
   ): Promise<Map<number, ValueRow[]>> {
     const out = new Map<number, ValueRow[]>()
     if (ids.length === 0) return out
@@ -9690,6 +9987,9 @@ export class DocumentRepository {
       .where('workspace_id', 'is', null)
       .$if(schemaStateId !== undefined, (q) =>
         q.where('schema_state_id', '<=', schemaStateId as number),
+      )
+      .$if(propertyTypeIds !== undefined, (q) =>
+        q.where('property_type_id', 'in', propertyTypeIds as readonly number[]),
       )
       .orderBy('node_id')
       .orderBy('id')

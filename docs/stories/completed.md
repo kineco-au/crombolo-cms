@@ -338,6 +338,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `902` | Conflicts and exports of a workspace keep to what someone may open (0.116.0) | must | S | done | 893 |
 | `908` | A recorded change is given only to who may open it (0.116.0) | must | S | done | 902 |
 | `905` | The last lists that name what someone may not open (0.116.0) | must | M | done | 893, 894 |
+| `988` | An item’s id is read one way (0.117.0) | must | S | done | — |
 
 ### Epic J — Forms
 
@@ -614,6 +615,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `813` | Trees, token lists and shop pickers share what they repeat | could | M | done | 811 |
 | `815` | An action can be saved again after a dropped connection | should | S | done | 812 |
 | `948` | Tests can’t pass by doing nothing (0.117.0) | must | M | done | — |
+| `940` | A site’s content is checked for damage (0.117.0) | must | L | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -855,6 +857,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `933` | A field made again under another key keeps its values in every workspace (0.116.0) | must | S | done | 903, 928 |
 | `936` | A site's definitions are written in the same order every time (0.116.0) | must | S | done | — |
 | `1005` | A type that is refused is not left half made (0.117.0) | should | S | done | — |
+| `1004` | A folder of types may have any name (0.117.0) | must | M | done | — |
+| `1007` | Smaller faults found beside folders’ names and ids (0.117.0) | could | S | done | 1004 |
 
 
 ### Epic U — The Components tab

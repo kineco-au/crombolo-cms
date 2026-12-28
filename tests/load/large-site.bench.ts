@@ -18,13 +18,31 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { ComponentRepository, ContentTypeRepository, DocumentRepository } from '@crombolo/data'
+import { PublishedCache } from '@crombolo/render'
+import { createPublishedContentSource } from '@crombolo/server'
 import { dialectUnderTest } from '../support/db.ts'
 import { ADMIN, type Harness, ORIGIN, signedInServer, signIn, V1 } from '../support/harness.ts'
 
 /** Story 175, decision 1: the three sizes, and what each is held to. */
 const SIZES = {
-  small: { pages: 1_000, cultures: 1, media: 200, wide: 200, rebuild: 1_000, memory: 100 },
-  medium: { pages: 25_000, cultures: 3, media: 1_000, wide: 2_000, rebuild: 5_000, memory: 300 },
+  small: {
+    pages: 1_000,
+    cultures: 1,
+    media: 200,
+    wide: 200,
+    rebuild: 1_000,
+    memory: 100,
+    publish: 500,
+  },
+  medium: {
+    pages: 25_000,
+    cultures: 3,
+    media: 1_000,
+    wide: 2_000,
+    rebuild: 5_000,
+    memory: 300,
+    publish: 3_000,
+  },
   large: {
     pages: 100_000,
     cultures: 3,
@@ -32,6 +50,7 @@ const SIZES = {
     wide: 5_000,
     rebuild: 20_000,
     memory: 1_024,
+    publish: 4_000,
   },
 } as const
 const SIZE_NAME = (Bun.env.CROMBOLO_BENCH_SIZE ?? 'medium') as keyof typeof SIZES
@@ -67,6 +86,9 @@ const BUDGETS = {
   'cache memory (MB)': SIZE.memory,
   'rebuild peak (MB)': SIZE.memory * 2,
   'rebuild queries per slice': 12,
+  // Story 945: a publish that changes no address never waits for the whole site.
+  publish: SIZE.publish,
+  'publish in a burst': SIZE.publish,
   'renders while publishing': 20,
   'renders in a burst': 20,
   // Story 230: no visitor waits seconds for a rebuild, at any size.
@@ -113,6 +135,9 @@ const p95 = (samples: number[]) =>
     Math.min(samples.length - 1, Math.floor(samples.length * 0.95))
   ] ?? 0
 
+const slowest = (samples: number[]) =>
+  samples.reduce((most, sample) => Math.max(most, sample), 0).toFixed(0)
+
 async function time(times: number, run: (n: number) => Promise<unknown>): Promise<number> {
   const samples: number[] = []
   for (let n = 0; n < times; n++) {
@@ -138,13 +163,6 @@ const heapMb = () => {
 }
 
 let h: Harness
-/** A page as a visitor asks for it, which has to be there. */
-const render = async (page: Made | undefined) => {
-  const route = page?.route ?? '/'
-  const response = await h.server.fetch(new Request(`${ORIGIN}${route}`))
-  if (response.status !== 200) throw new Error(`${route} was answered ${response.status}`)
-  return response.text()
-}
 let root: string
 const made: Made[] = []
 let home: Made
@@ -254,8 +272,8 @@ beforeAll(async () => {
   console.log(
     `  generated ${made.length} pages in ${CULTURES.length} cultures and ${MEDIA} media on ${dialectUnderTest} in ${((performance.now() - started) / 1000).toFixed(0)} s`,
   )
-  // A back office token lasts 20 minutes, and generating Large takes longer than
-  // that on either dialect: sign in again, or the first measurements see 401.
+  // Generating Large can take longer than a sign-in lasts: sign in again, or the
+  // first measurements see 401.
   h = await signIn(h.server, ADMIN)
   // 2.5 hours: Postgres generates Large in about an hour. SQLite's generation is
   // synchronous underneath, so this timer cannot fire during it there; the job's
@@ -277,6 +295,16 @@ afterAll(async () => {
 })
 
 describe(`a large site (${dialectUnderTest})`, () => {
+  /** How long a visitor's page takes, which must be answered. */
+  const render = async (page: Made | undefined) => {
+    const started = performance.now()
+    const response = await h.server.fetch(new Request(`${ORIGIN}${page?.route ?? '/'}`))
+    await response.text()
+    const took = performance.now() - started
+    expect(response.status, page?.route).toBe(200)
+    return took
+  }
+
   test('the tree root', async () => {
     record(
       'tree root',
@@ -310,17 +338,25 @@ describe(`a large site (${dialectUnderTest})`, () => {
   })
 
   test("the published cache's memory, steady and at a rebuild's peak", async () => {
-    // Nothing of the generated site is cached yet: the generation's publishes dropped it.
-    const before = heapMb()
+    // The server has read the site by now, so this is a cache of its own, from before it is built.
     await h.server.cache.fresh()
+    const cache = new PublishedCache(
+      createPublishedContentSource(h.server.db, {
+        nodeState: h.server.schema.nodeState,
+        nodeId: h.server.config.nodeId,
+      }),
+    )
+    const before = heapMb()
+    await cache.fresh()
     const steady = heapMb() - before
+    expect(steady, 'the cache takes some memory').toBeGreaterThan(0)
     // The old snapshot stays live while the new one builds, so the peak holds both.
     let peak = 0
     const sampler = setInterval(() => {
       peak = Math.max(peak, process.memoryUsage().heapUsed / 1_048_576)
     }, 5)
-    h.server.cache.invalidate()
-    await h.server.cache.fresh()
+    cache.invalidate()
+    await cache.fresh()
     clearInterval(sampler)
     const rss = process.memoryUsage().rss / 1_048_576
     record('cache memory (MB)', steady, `process resident ${rss.toFixed(0)} MB`)
@@ -341,11 +377,14 @@ describe(`a large site (${dialectUnderTest})`, () => {
 
   test('a page render, once the cache is built', async () => {
     await h.server.cache.fresh()
-    await render(made[made.length - 1])
+    const first = await h.server.fetch(new Request(`${ORIGIN}${made[made.length - 1]?.route}`))
+    expect(first.status).toBe(200)
     record(
       'page render',
       await time(SAMPLES * 4, async (n) => {
-        await render(made[(n * 7919) % made.length])
+        const page = made[(n * 7919) % made.length]
+        const response = await h.server.fetch(new Request(`${ORIGIN}${page?.route ?? '/'}`))
+        await response.text()
       }),
     )
   })
@@ -353,7 +392,7 @@ describe(`a large site (${dialectUnderTest})`, () => {
   test('a page render while the cache rebuilds', async () => {
     await h.server.cache.fresh()
     // Warm, so the first render's compile is not counted as waiting on the rebuild.
-    await render(made[0])
+    await (await h.server.fetch(new Request(`${ORIGIN}${made[0]?.route ?? '/'}`))).text()
     h.server.cache.invalidate()
     const building = h.server.cache.fresh()
     let done = false
@@ -362,10 +401,7 @@ describe(`a large site (${dialectUnderTest})`, () => {
     })
     const samples: number[] = []
     for (let n = 0; !done || samples.length < 3; n++) {
-      const page = made[(n * 7919) % made.length]
-      const started = performance.now()
-      await render(page)
-      samples.push(performance.now() - started)
+      samples.push(await render(made[(n * 7919) % made.length]))
       if (samples.length > 200) break
     }
     await building
@@ -404,41 +440,40 @@ describe(`a large site (${dialectUnderTest})`, () => {
   })
 
   const publishBody = { publishSchedules: CULTURES.map((culture) => ({ culture })) }
-  const change = async (page: Made, what: string, body: unknown) => {
-    const response = await h.put(`${V1}/document/${page.key}/${what}`, body)
-    if (response.status !== 200)
-      throw new Error(`${what} was answered ${response.status}: ${await response.text()}`)
+  /** A change that must be made: one refused is quick, and would pass for a fast one. */
+  const change = async (page: Made, does: 'publish' | 'unpublish' | 'move', body: unknown) => {
+    const response = await h.put(`${V1}/document/${page.key}/${does}`, body)
+    const said = await response.text()
+    expect(response.status, `${does} of ${page.route}: ${said}`).toBe(200)
   }
-  const publish = (page: Made) => change(page, 'publish', publishBody)
+  const publishPage = (page: Made) => change(page, 'publish', publishBody)
   /** The first render after a change, which waits for whatever the change dropped to be rebuilt. */
-  const coldRender = async (change: (page: Made) => Promise<unknown>) => {
+  const coldRender = async (changing: (page: Made) => Promise<unknown>) => {
     const samples: number[] = []
     for (let n = 0; n < 5; n++) {
       await h.server.cache.fresh()
       const page = made[made.length - 1 - n] as Made
-      await change(page)
+      await changing(page)
       const other = made[(n * 104_729) % (made.length - 10)] ?? home
-      const started = performance.now()
-      await render(other)
-      samples.push(performance.now() - started)
+      samples.push(await render(other))
     }
     return p95(samples)
   }
 
   test('the first render after a publish, an unpublish and a move', async () => {
-    record('cold render after publish', await coldRender(publish))
+    record('cold render after publish', await coldRender(publishPage))
     record(
       'cold render after unpublish',
       await coldRender(async (page) => {
         await change(page, 'unpublish', { cultures: null })
-        await publish(page)
+        await publishPage(page)
       }),
     )
     record(
       'cold render after move',
       await coldRender(async (page) => {
         await change(page, 'move', { target: { id: deep.key } })
-        page.route = `${deep.route}p-${made.indexOf(page)}/`
+        page.route = `${deep.route}${page.route.split('/').at(-2)}/`
       }),
     )
   })
@@ -452,19 +487,19 @@ describe(`a large site (${dialectUnderTest})`, () => {
     let publishing = true
     const reading = (async () => {
       for (let n = 0; publishing; n++) {
-        const page = made[(n * 7919) % made.length]
-        const started = performance.now()
-        await render(page)
-        samples.push(performance.now() - started)
+        samples.push(await render(made[(n * 7919) % made.length]))
         // A visitor's request arrives over the network. Called directly, a warm
         // render resolves in microtasks alone, and the editor's timers never fire.
         await new Promise((resolve) => setImmediate(resolve))
       }
     })()
     const started = performance.now()
-    await publish()
+    try {
+      await publish()
+    } finally {
+      publishing = false
+    }
     const seconds = (performance.now() - started) / 1000
-    publishing = false
     await reading
     // A loop, not a spread: a fast run takes more samples than a call takes arguments.
     const max = samples.reduce((most, sample) => (sample > most ? sample : most), 0)
@@ -474,14 +509,17 @@ describe(`a large site (${dialectUnderTest})`, () => {
   test(
     'renders while an editor publishes every ten seconds',
     async () => {
+      const took: number[] = []
       const result = await readingWhile(async () => {
         const publishes = Math.max(1, Math.floor(SUSTAIN_SECONDS / 10))
         for (let n = 0; n < publishes; n++) {
-          const page = made[(n * 31) % made.length] as Made
-          await publish(page)
+          const started = performance.now()
+          await publishPage(made[(n * 31) % made.length] as Made)
+          took.push(performance.now() - started)
           await Bun.sleep(10_000)
         }
       })
+      record('publish', p95(took), `${took.length} publishes, the slowest ${slowest(took)} ms`)
       record(
         'renders while publishing',
         result.p95,
@@ -493,11 +531,16 @@ describe(`a large site (${dialectUnderTest})`, () => {
   )
 
   test(`renders during a burst of ${BURST} publishes`, async () => {
+    const took: number[] = []
+    const timed = async (page: Made) => {
+      const started = performance.now()
+      await publishPage(page)
+      took.push(performance.now() - started)
+    }
     const result = await readingWhile(async () => {
       const pending: Promise<unknown>[] = []
       for (let n = 0; n < BURST; n++) {
-        const page = made[2 + ((n * 13) % (made.length - 2))] as Made
-        pending.push(publish(page))
+        pending.push(timed(made[2 + ((n * 13) % (made.length - 2))] as Made))
         // About seventeen a second: a thousand in a minute.
         if (pending.length >= 17) {
           await Promise.all(pending.splice(0))
@@ -506,6 +549,7 @@ describe(`a large site (${dialectUnderTest})`, () => {
       }
       await Promise.all(pending)
     })
+    record('publish in a burst', p95(took), `the slowest ${slowest(took)} ms`)
     record(
       'renders in a burst',
       result.p95,

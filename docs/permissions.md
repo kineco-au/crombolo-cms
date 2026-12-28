@@ -389,6 +389,30 @@ story 890). For a request in a workspace:
 `authorize` asks it of every operation on pages, media, Library items and blueprints (`NodeLookup.inWorkspace`). The operations
 that write ask it again, which is what holds the command line and MCP.
 
+### How an id is read
+
+Story 988. PostgreSQL reads an id in upper case, in braces, or with its dashes left out, as the same id.
+
+- **Read once.** Every id the contract places in an address, a query or a body is put in the one form it is stored in before
+  anybody's rights are asked (`withStoredIds`, `packages/api-management/src/stored-ids.ts`), so what is asked about is what is read.
+  What is not an id is passed on as it came.
+- **Without a place, refused.** An item that can't be found is *forbidden* (403) to someone with only part of that tree, or with
+  permissions set on single pages, whether or not it exists. Someone given the whole tree is told it is *not found* (404).
+- **In a list of ids,** one that can't be found is left out and the rest are answered.
+
+### An id in use
+
+Story 1007. Anything made with an id something else has is refused, *That id is already in use. Use another, or leave it out*, with 400
+(409 for a user group, a webhook or a dictionary item in a workspace). Whoever asks gets the same words: they never say what holds
+the id, nor whether that person may see it. The insert itself is what finds it (`refusingIdInUse`), and `refuseIdInUse` asks first
+where no insert would fail, as a save writes over what is there (`packages/data/src/id-in-use.ts`).
+
+- **What is in the recycle bin** holds its id until it is deleted for good.
+- **A deleted type or data type** comes back when one of its kind is made with its id. Its id is refused for anything else while the type is kept.
+- **In a workspace,** an id that Main or that workspace has is refused. One only another workspace has is free, in Main too: two that make
+  the same item with one id have one item once both are published.
+- **Taken in Main since by something of another kind,** the workspace's item can't be published, and the check before it says its id is in use.
+
 ### What a workspace holds, and who is shown it
 
 Story 893:

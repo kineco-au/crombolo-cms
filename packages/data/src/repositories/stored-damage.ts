@@ -197,7 +197,16 @@ async function readTypes(db: Db): Promise<Types> {
 const MOVE = 'Move it to where it belongs.'
 const FROM_BACKUP = 'Restore it from a backup, or delete it.'
 
-const PLACES: Partial<Record<TreeRule, Pick<Found, 'kind' | 'problem' | 'todo' | 'repair'>>> = {
+type Said = Pick<Found, 'kind' | 'problem' | 'todo' | 'repair'>
+
+const WRONG_PLACE: Said = {
+  kind: 'wrong-place',
+  problem: 'Its place in the tree isn’t below what it is under.',
+  todo: '`crombolo content check --repair place` puts it right.',
+  repair: 'place',
+}
+
+const PLACES: Partial<Record<TreeRule, Said>> = {
   orphan: {
     kind: 'parent-gone',
     problem: 'What it was under is gone, so no list shows it.',
@@ -210,12 +219,8 @@ const PLACES: Partial<Record<TreeRule, Pick<Found, 'kind' | 'problem' | 'todo' |
     todo: MOVE,
     repair: null,
   },
-  path: {
-    kind: 'wrong-place',
-    problem: 'Its place in the tree isn’t below what it is under.',
-    todo: '`crombolo content check --repair place` puts it right.',
-    repair: 'place',
-  },
+  path: WRONG_PLACE,
+  level: WRONG_PLACE,
   'published-trashed': {
     kind: 'version-gone',
     problem: 'It is in the recycle bin, and marked as published.',
@@ -241,7 +246,6 @@ const PLACES: Partial<Record<TreeRule, Pick<Found, 'kind' | 'problem' | 'todo' |
     repair: null,
   },
 }
-PLACES.level = PLACES.path as NonNullable<typeof PLACES.path>
 
 type Check = (db: Db, slice: readonly SliceNode[], types: Types) => Promise<Found[]>
 

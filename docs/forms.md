@@ -46,6 +46,7 @@ and shows in a diff, and it goes in bundles, `push` and `pull` like any other fi
 - **An alias is unique across folders.** Of two files with one alias neither is a form, and
   the check names both.
 - **A new form goes in the folder it was made from.**
+- **It may have any name a folder can have** (`docs/schema-as-code.md`, "What a folder may be called").
 - **Only an empty folder can be deleted.**
 - **On a site that cannot change its files,** the tree and the editors say so, and offer no way
   to add, save or delete.

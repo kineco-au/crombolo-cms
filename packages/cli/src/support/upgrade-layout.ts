@@ -67,7 +67,7 @@ const TYPE_FOLDERS = new Set([
   MEMBER_TYPES_NOW,
   MEMBER_TYPES_BEFORE,
 ])
-const FOLDER_LINE = /^[ \t]*folder:[ \t]*(['"])([^'"\n]*)\1,?[ \t]*\r?\n/m
+const FOLDER_LINE = /^[ \t]*folder:[ \t]*(['"])((?:(?!\1)[^\n])*)\1,?[ \t]*\r?\n/m
 const SOURCE = /\.tsx?$/
 
 const posix = (path: string) => path.split(sep).join('/')

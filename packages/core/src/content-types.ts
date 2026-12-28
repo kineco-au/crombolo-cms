@@ -215,6 +215,9 @@ export const COMMERCE_CART_TYPE_KEY = SYSTEM_CONTENT_TYPE_KEYS.CommerceCart
  * that no page answers is a product's, by its handle. Made only with a shop.
  */
 export const PRODUCT_CATALOGUE_TYPE_ALIAS = 'productCatalogue'
+
+/** The property that names a page's part of its address, used instead of its name where it is filled in. */
+export const URL_NAME_ALIAS = 'umbracoUrlName'
 export const PRODUCT_CATALOGUE_TYPE_KEY = SYSTEM_CONTENT_TYPE_KEYS.ProductCatalogue
 /**
  * Stories 572 and 570: the Cart and a Product catalogue go where a page may, and any page

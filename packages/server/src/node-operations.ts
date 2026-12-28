@@ -53,6 +53,7 @@ import {
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
 import { createElementPort } from './adapters/elements.ts'
+import { noteChange } from './answer-wait.ts'
 import { type Approvals, approvalsGate, createApprovals, describeTime } from './approvals.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
 import {
@@ -351,7 +352,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     events: contentEvents,
     approvals: approvalsGate(approvals),
     redirects: tracker,
-    onChange: () => cache?.invalidate(),
+    onChange: (change) => {
+      cache?.invalidate()
+      noteChange(change?.addressesKept === true)
+    },
     afterDomains: (node, assignment) =>
       writeDomainsFor(db, options.config.siteDir, node, assignment),
     refusalReason,
@@ -658,6 +662,22 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       principal ? mayOpenPage(db, userActor(principal)) : async () => false,
     ),
   })
+  /** Story 945: the addresses publishing these workspaces could change, as they are now. */
+  const addressesBefore = async (workspaces: readonly Workspace[]) => {
+    if (tracker === NO_REDIRECT_TRACKING) return []
+    const moves = new Set<string>()
+    let topLevel = false
+    for (const { id } of workspaces) {
+      const found = await new DocumentRepository(db, {
+        ...repository,
+        workspace: id,
+      }).workspaceAddresses()
+      for (const key of found.moves) moves.add(key)
+      topLevel ||= found.topLevel
+    }
+    if (topLevel) return tracker.captureChildren(null)
+    return moves.size > 0 ? tracker.capture([...moves]) : []
+  }
   const merge: WorkspaceMerging = {
     async stateRefusals(workspaces, _plan, principal) {
       const list: readonly Workspace[] = Array.isArray(workspaces)
@@ -742,6 +762,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       // Story 493: a save made on disk while the site ran is a change of its own, not this merge's.
       await workspaceSchema?.reconcile()
       const files = filesFor(run.told === undefined ? principal : run.told)
+      const before = run.rehearse ? [] : await addressesBefore(list)
       const outcome = await runWorkspaceMerge(list, {
         ...(findings.size > 0 ? { findings } : {}),
         db,
@@ -794,6 +815,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       for (const w of list) await promoteStaged(options.mediaFiles.store, w.key)
       await sweepStaged(db, options.mediaFiles.store)
       cache?.invalidate()
+      await tracker.commit(before)
       return outcome
     },
     async settle(workspace) {

@@ -16,6 +16,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join, relative, sep } from 'node:path'
+import { holdsModules, isPathPart, sameFolderName } from '@crombolo/core'
 import { type Db, isPlainKey, WorkspaceFileRepository } from '@crombolo/data/store'
 import type { DefinitionSaid, SyncReport } from '@crombolo/schema'
 import {
@@ -111,6 +112,51 @@ export function componentDefinitionFiles(componentsDir: string): Map<string, str
   for (const dir of DEFINITION_DIRS) walk(join(componentsDir, dir))
   return out
 }
+
+/** The folders definitions and templates are in, with what each folder is called to a person. */
+const definitionRoots = (layout: Pick<DefinitionLayout, 'schemaDir' | 'componentsDir'>) => [
+  { dir: join(layout.schemaDir, MEMBER_TYPES_DIR), shown: `${SCHEMA_PREFIX}${MEMBER_TYPES_DIR}` },
+  ...DEFINITION_DIRS.map((dir) => ({
+    dir: join(layout.componentsDir, dir),
+    shown: `${COMPONENTS_PREFIX}${dir}`,
+  })),
+]
+
+/**
+ * What the names of folders do to a site's definitions and templates (story 1004): each file that is
+ * passed over, as its path can't be written as one place or its code can't be loaded from there, and
+ * each two folders side by side that are one on a computer that takes case, or how an accent is
+ * written, for nothing.
+ */
+export function folderNameFindings(layout: Pick<DefinitionLayout, 'schemaDir' | 'componentsDir'>): {
+  passedOver: string[]
+  alike: Array<[string, string]>
+} {
+  const passedOver: string[] = []
+  const alike: Array<[string, string]> = []
+  const walk = (at: string, shown: string, plain: boolean, loads: boolean) => {
+    if (!existsSync(at)) return
+    const folders: string[] = []
+    for (const entry of readdirSync(at, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
+      const named = plain && isPathPart(entry.name)
+      const path = `${shown}/${entry.name}`
+      if (entry.isDirectory()) {
+        const like = folders.find((one) => sameFolderName(one, entry.name))
+        if (like) alike.push([`${shown}/${like}`, path])
+        folders.push(entry.name)
+        walk(join(at, entry.name), path, named, loads && holdsModules(entry.name))
+      } else if ((!named && /\.tsx?$/.test(entry.name)) || (!loads && entry.name.endsWith('.tsx')))
+        passedOver.push(path)
+    }
+  }
+  for (const { dir, shown } of definitionRoots(layout)) walk(dir, shown, true, true)
+  return { passedOver: passedOver.sort(), alike }
+}
+
+/** What is said of a file that is passed over. */
+export const PASSED_OVER =
+  'is passed over: it, or a folder it is in, has \\ or ? in its name. Rename it'
 
 /** Definitions laid out in a folder of their own, loaded; `close` removes the folder. */
 export interface DefinitionTree {

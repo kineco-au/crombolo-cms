@@ -5,7 +5,7 @@
  * if set, otherwise the name is slugified — diacritics folded, lowercased, and
  * separated with hyphens.
  */
-export const URL_NAME_ALIAS = 'umbracoUrlName'
+export { URL_NAME_ALIAS } from '@crombolo/core'
 /** Extra comma-separated addresses a page also answers on. */
 export const URL_ALIAS_ALIAS = 'umbracoUrlAlias'
 /** A content picker: visiting the page sends the visitor to the picked one. */

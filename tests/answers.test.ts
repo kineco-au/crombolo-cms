@@ -50,9 +50,20 @@ function files(dir: string, out: string[] = []): string[] {
   return out
 }
 
+/** Docker's shared folder on macOS now and then says a file it has just listed isn't there. */
+function textOf(path: string, tries = 5): string {
+  try {
+    return readFileSync(path, 'utf8')
+  } catch (error) {
+    if (tries === 0) throw error
+    Bun.sleepSync(100)
+    return textOf(path, tries - 1)
+  }
+}
+
 const sources = files(join(ROOT, 'tests')).map((path) => ({
   file: relative(ROOT, path).split('\\').join('/'),
-  text: readFileSync(path, 'utf8'),
+  text: textOf(path),
 }))
 
 test('every test starts its servers from the harness, which watches them', () => {

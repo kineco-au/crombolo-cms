@@ -118,12 +118,14 @@ import {
   DefinitionsRefused,
   type DefinitionTree,
   definedKindOfKey,
+  folderNameFindings,
   isDefinitionKey,
   isMainOnlyKey,
   isMemberTypeKey,
   isWorkflowKey,
   MainMovedOn,
   openDefinitionTree,
+  PASSED_OVER,
   saidOf,
   shownProblems,
   unreadable,
@@ -1514,6 +1516,9 @@ export function createWorkspaceSchema(
     }
     let publish = false
     if (definitions.length > 0) {
+      // Story 1004: what is there but can't be read is never taken for deleted.
+      const unread = folderNameFindings(config).passedOver.find((file) => file.endsWith('.ts'))
+      if (unread) throw new FileMergeRefused(`${unread} ${PASSED_OVER}, then publish.`)
       const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
       plan.versioned = [settings, files.get(settings) ?? null]
       const report = await inTree(files, async (tree) => {
