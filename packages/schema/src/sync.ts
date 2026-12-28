@@ -582,6 +582,9 @@ export async function syncSchema(
               const typeKey = key
               const retired = existing ? await kind.repo.retiredProperties(existing.key) : []
               const liveByAlias = new Map((existing?.properties ?? []).map((p) => [p.alias, p]))
+              const liveByKey = new Map(
+                (existing?.properties ?? []).map((p) => [p.key.toLowerCase(), p]),
+              )
               const shippedProperties = shippedPropertyKeys(kind.name, t.alias)
 
               const containers: ContentTypeAggregate['containers'] = []
@@ -619,7 +622,7 @@ export async function syncSchema(
                 // Under a prepared state an existing property keeps its editor: the old
                 // nodes still edit it, and the converted values wait for the cut-over.
                 let dataTypeKey = dataTypeKeyByAlias.get(p.type) ?? ''
-                const liveProperty = liveByAlias.get(p.alias)
+                const liveProperty = liveByKey.get(key.toLowerCase()) ?? liveByAlias.get(p.alias)
                 if (
                   status === 'prepared' &&
                   liveProperty &&

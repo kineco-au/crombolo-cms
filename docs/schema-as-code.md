@@ -857,7 +857,9 @@ name always counts most ([`search.md`](search.md#site-search-for-visitors)).
 type that already has content, existing pages have no value for it. With a
 `default`, the pre-upgrade check can fill them in mechanically; without one,
 each page needs a person (`packaging-and-upgrades.md`). Declaring a default is
-how a schema author keeps their change from becoming someone else's task.
+how a schema author keeps their change from becoming someone else's task. A
+property that varies by language is filled in each language a page has and lacks
+a value in.
 
 ### `since` — the version an element goes live in
 

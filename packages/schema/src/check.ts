@@ -87,6 +87,8 @@ export interface AffectedProperty {
   typeAggregate: ContentTypeAggregate
   property: SchemaProperty
   live: PropertyTypeModel | undefined
+  /** The alias its values are under now: the one it had, for a property being renamed (story 976). */
+  heldAs: string
   /** Editor aliases when the property's editor changes. */
   editorChange?: { from: string; to: string; toStorage: ReturnType<typeof storageTypeFor> }
   /** True when the property is newly mandatory on a type with content — or still pending from an early fix. */
@@ -118,13 +120,18 @@ export async function affectedProperties(
       : await types.byAlias(t.alias, { includeRetired: true })
     if (!existing) continue
     for (const p of allProperties(t)) {
-      const live = existing.properties.find((x) => x.alias === p.alias)
+      const own = p.key?.toLowerCase()
+      const live =
+        existing.properties.find((x) => x.key.toLowerCase() === own) ??
+        existing.properties.find((x) => x.alias === p.alias)
       const incoming = !live?.mandatory || live.pending !== null
+      const found = live ?? (own ? byKey.get(own) : undefined)
       const entry: AffectedProperty = {
         type: t,
         typeAggregate: existing,
         property: p,
-        live: live ?? (p.key ? byKey.get(p.key.toLowerCase()) : undefined),
+        live: found,
+        heldAs: found?.alias ?? p.alias,
         newlyMandatory: p.mandatory && incoming,
         liveMandatory: p.mandatory && !incoming,
       }
@@ -163,6 +170,38 @@ export async function typeNodeIdsCarrying(db: Db, typeKey: string): Promise<numb
     .select('id')
     .execute()
   return rows.map((r) => Number(r.id))
+}
+
+const isEmpty = (value: unknown) => value === null || value === undefined || value === ''
+
+/**
+ * The languages an item lacks a required value in, of those it has; null for what every language
+ * shares. An item in no language yet has the site's own.
+ */
+export function culturesLacking(
+  values: ReadonlyArray<{ culture: string | null; value: unknown }>,
+  varies: boolean,
+  cultures: readonly string[],
+): Array<string | null> {
+  // Written before its language setting changes, it is carried to the new one (story 599).
+  const has = (culture: string | null) =>
+    values.some(
+      (v) => (v.culture === culture || (v.culture === null) === varies) && !isEmpty(v.value),
+    )
+  return (varies ? cultures : [null]).filter((culture) => !has(culture))
+}
+
+/** The languages each item has, by its node; the default one where it names none (story 976). */
+export async function culturesOf(
+  db: Db,
+  documents: ReadonlyArray<{ nodeId: number }>,
+): Promise<(nodeId: number) => readonly string[]> {
+  const [named, languages] = [
+    await new DocumentRepository(db).languagesOfNodes(documents.map((d) => d.nodeId)),
+    await new LanguageRepository(db).all(),
+  ]
+  const site = languages.filter((l) => l.isDefault).map((l) => l.isoCode)
+  return (nodeId) => named.get(nodeId) ?? site
 }
 
 function documentLink(backOfficePath: string, key: string): string {
@@ -254,8 +293,6 @@ export async function runCheck(
 
   const types = new ContentTypeRepository(db)
   const docs = new DocumentRepository(db)
-  const languages = await new LanguageRepository(db).all()
-  const cultures = languages.map((l) => l.isoCode)
   const ledger = await readLedger(db)
   const ledgered = new Set(ledger.filter((r) => r.kind === 'value').map((r) => r.name))
   const prepared = await latestPreparedState(db)
@@ -394,30 +431,24 @@ export async function runCheck(
   let breaking = false
   let dataRequiring = false
   for (const affected of await affectedProperties(db, loaded)) {
-    const { type: t, property: p, typeAggregate } = affected
+    const { type: t, property: p, typeAggregate, heldAs } = affected
     const carriers = await typeNodeIdsCarrying(db, typeAggregate.key)
     const documents = await docs.documentsOfTypes(carriers)
     const propertySubject = `${typeAggregate.key}:${p.alias}`
-    const perCulture = p.variesByCulture ? cultures : [null]
-    // Written before its language setting changes, it is carried to the new one (story 599).
-    const heldFor = (written: string | null, culture: string | null) =>
-      written === culture || (written === null) === p.variesByCulture
+    const cultures = p.variesByCulture && p.mandatory ? await culturesOf(db, documents) : () => []
+    const lacking = async (nodeId: number) =>
+      culturesLacking(
+        await docs.currentValuesByAlias(nodeId, [heldAs]),
+        p.variesByCulture,
+        cultures(nodeId),
+      )
 
     if (affected.newlyMandatory && documents.length > 0) {
       dataRequiring = true
       const supplied = p.default !== undefined || set[`${t.alias}.${p.alias}`] !== undefined
       let missing = 0
       for (const doc of documents) {
-        const values = await docs.currentValuesByAlias(doc.nodeId, [p.alias])
-        for (const culture of perCulture) {
-          const has = values.some(
-            (v) =>
-              heldFor(v.culture, culture) &&
-              v.value !== null &&
-              v.value !== undefined &&
-              v.value !== '',
-          )
-          if (has) continue
+        for (const culture of await lacking(doc.nodeId)) {
           missing += 1
           if (!supplied)
             findings.push({
@@ -452,18 +483,7 @@ export async function runCheck(
     if (affected.liveMandatory) {
       for (const doc of documents) {
         if (!doc.published) continue
-        const values = await docs.currentValuesByAlias(doc.nodeId, [p.alias])
-        for (const culture of perCulture) {
-          if (
-            values.some(
-              (v) =>
-                heldFor(v.culture, culture) &&
-                v.value !== null &&
-                v.value !== undefined &&
-                v.value !== '',
-            )
-          )
-            continue
+        for (const culture of await lacking(doc.nodeId)) {
           findings.push({
             kind: 'person',
             code: 'mandatory-unfilled',
@@ -500,7 +520,7 @@ export async function runCheck(
       const ran = ledgered.has(conversionLedgerName(t.alias, p.alias, from, to))
       let convertible = 0
       for (const doc of documents) {
-        for (const v of await docs.currentValuesByAlias(doc.nodeId, [p.alias])) {
+        for (const v of await docs.currentValuesByAlias(doc.nodeId, [heldAs])) {
           if (v.value === null || v.value === undefined) continue
           // After the fix ran, a value still at an older state was written by an old node since.
           const stale = ran && prepared !== undefined && v.schemaStateId < prepared.id

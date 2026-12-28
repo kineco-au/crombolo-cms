@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A required field can be renamed and released (976).** `crombolo types check`, `crombolo upgrade` and a production start looked for a required field by its new name only, so after a rename every page counted as having no value and the release was refused. The field is now found by its key and
+  keeps its values. A field that varies by language, made required, was asked for in every language of the site, and `--fix` skipped a page with a value in any of them, so it could never be released. Only the languages a page has are counted now, and the `default` or `--set` fills each that lacks a value.
+  A field renamed and made required, given another editor or varied by language in one release waits for the release to change, as one that keeps its name does. No migration and no new command. `docs/packaging-and-upgrades.md`, "Three kinds of finding".
+
+  *Upgrading:* nothing to do.
+
 - **A type's new layout is published with it (998).** A type arranged again in a workspace was published without its new arrangement: the order of its fields, a field moved to another tab or group, tabs and groups renamed, reordered
   or added empty, and comments edited in its file were all dropped, though the publish said it had worked. *Update from Main* and the next change from the command line dropped them too, and so did a workspace kept on two sites. Where Main hasn't changed the type, its file is now published exactly as the workspace has it.
   Where both changed it, what only one side changed is kept, comments too, and what both changed differently is a conflict to answer. That goes for page, block and media types and compositions. No migration and no new command. `docs/workspaces.md`, "Merging".

@@ -139,8 +139,8 @@ async function site(before: readonly Field[], pages: readonly Page[], after: rea
     fix: () => runFix(db, next, node, OPTIONS),
     upgrade: () => runUpgrade(db, next, node, { ...OPTIONS, policy: 'strict' }),
     /** What a page has once released: each field with its language and text. */
-    async has(name: string, state = S2) {
-      const doc = await new DocumentRepository(db, { nodeState: state }).byKey(
+    async has(name: string) {
+      const doc = await new DocumentRepository(db, { nodeState: S2 }).byKey(
         keys.get(name) as string,
       )
       return (doc?.values ?? [])
@@ -319,7 +319,7 @@ describe(`a required field is released (${dialectUnderTest}, story 976)`, () => 
     )
     const fixed = await fix()
     expect(told(fixed.check)).toEqual([])
-    expect(await has('Both', S1)).toEqual(['summary shared: To follow'])
+    expect(await has('Both')).toEqual(['summary shared: To follow'])
     expect((await upgrade()).action).toBe('upgraded')
     expect(await has('Home')).toEqual(['summary en-US: Welcome'])
     expect(await has('Both')).toEqual(['summary en-US: To follow', 'summary fr-FR: To follow'])

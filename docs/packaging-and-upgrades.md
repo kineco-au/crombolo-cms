@@ -252,6 +252,11 @@ A `default` in the schema file is what moves a finding from the second row to
 the first (`schema-as-code.md`). Each finding names the document, property
 and culture, the reason, and links to the document in the backoffice.
 
+A required property is looked for by its `key`, so one renamed keeps its values and needs
+nothing. One that varies by language needs a value in each language a page has, and in no
+other of the site's. A page in no language yet counts in the site's default one. A `default`
+fills each language that lacks a value and leaves the rest (story `976`).
+
 #### Fix early, because fixing is expand
 
 Some findings cannot be *reported*; they must be *made right*, and "made right"

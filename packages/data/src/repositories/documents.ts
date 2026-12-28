@@ -4029,6 +4029,25 @@ export class DocumentRepository {
     }))
   }
 
+  /** The languages each of these has, by its node; one in none is left out. Main's. */
+  async languagesOfNodes(nodeIds: readonly number[]): Promise<Map<number, string[]>> {
+    const out = new Map<number, string[]>()
+    for (const some of inChunks(nodeIds))
+      for (const row of await this.#db.q
+        .selectFrom('document_culture_variation as dcv')
+        .innerJoin('language as l', 'l.id', 'dcv.language_id')
+        .select(['dcv.node_id', 'l.iso_code'])
+        .where('dcv.node_id', 'in', some)
+        .where('dcv.available', '=', this.#db.dialect.boolValue(true) as boolean)
+        .orderBy('l.id')
+        .execute())
+        out.set(Number(row.node_id), [
+          ...(out.get(Number(row.node_id)) ?? []),
+          String(row.iso_code),
+        ])
+    return out
+  }
+
   /** A type's pages (by its node id), the most recently edited first: Main's, trashed ones excluded. */
   async recentDocumentsOfType(
     contentTypeNodeId: number,
