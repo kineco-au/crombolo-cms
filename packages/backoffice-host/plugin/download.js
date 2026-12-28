@@ -6,7 +6,10 @@
  */
 export async function downloadFile(url, fallbackName) {
   const response = await fetch(url, { credentials: 'include' })
-  if (response.status === 403) throw new Error('You do not have permission for that.')
+  if (response.status === 403) {
+    const said = await response.json().catch(() => undefined)
+    throw new Error(said?.message ?? 'You do not have permission for that.')
+  }
   if (!response.ok) throw new Error(`The download responded ${response.status}.`)
   const named = /filename="?([^";]+)"?/.exec(response.headers.get('content-disposition') ?? '')
   const objectUrl = URL.createObjectURL(await response.blob())
@@ -16,4 +19,5 @@ export async function downloadFile(url, fallbackName) {
   link.download = named?.[1] ?? fallbackName
   link.click()
   setTimeout(() => URL.revokeObjectURL(objectUrl), 0)
+  return response
 }

@@ -13,6 +13,11 @@ import {
   settled,
   workspaceHeaders,
 } from '../packages/backoffice-host/plugin/api.js'
+import {
+  readEnvironments,
+  readPageValues,
+  saveValue,
+} from '../packages/backoffice-host/plugin/environment-values.js'
 import { guardedFetch } from '../packages/backoffice-host/plugin/session-guard-model.js'
 import { callerOf as exportedCaller } from '../packages/backoffice-host/plugin/workspace-client.js'
 
@@ -116,6 +121,29 @@ describe('a call', () => {
       'other',
     ])
     expect(workspaceHeaders(undefined, 'live')).toEqual({})
+  })
+
+  test('for the values of an environment goes to the workspace, each keeping its own', async () => {
+    const sent = answering(json({ items: [] }))
+    await readEnvironments()
+    await readPageValues('home')
+    inWorkspace('abc')
+    await readEnvironments()
+    await readPageValues('home')
+    await readPageValues('home')
+    await saveValue('home', { alias: 'title', culture: null, segment: null }, 'production', 'x')
+    expect(
+      sent.map(({ url, init }) => [
+        url.split('environment-values')[1],
+        Reflect.get(init.headers ?? {}, 'Crombolo-Workspace'),
+      ]),
+    ).toEqual([
+      ['', undefined],
+      ['/home', undefined],
+      ['', undefined],
+      ['/home', 'abc'],
+      ['/home', 'abc'],
+    ])
   })
 
   test('answers {} for a 204, and for an answer that is not JSON unless it is strict', async () => {

@@ -492,6 +492,15 @@ a week later gets something that no longer matches the site. Building on demand
 cannot be stale, needs no blob storage, and works from any node. `packagePath`
 in the response is a derived filename rather than a real path.
 
+**Who may download one** (story `994`). Making a definition needs Settings. Building it asks what whoever downloads it could open anyway:
+
+- With a page, media item or Library item in it that they may not open, it is not built (`403`), and the answer says how many there are, not which. Those below a picked page or folder count too.
+- Templates, partial views, stylesheets, scripts and workflows in it need *Code*, as do the forms in a site bundle. User groups, those a workflow brings included, need *Users*.
+- Something it refers to and does not hold is listed as *An item you may not open* where that is so.
+- A page or Library item never published goes as it stands in draft, with `published: false` in its file. How many there are is in the download's `crombolo-drafts` header, and the Created view says it.
+
+An administrator may download any. `crombolo extension build` runs on the site's own server and builds any, saying how many drafts are in it.
+
 ## The nine operations
 
 | Operation | Answer |

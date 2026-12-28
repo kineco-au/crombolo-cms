@@ -36,6 +36,7 @@ export default class ExtensionBuild extends BaseCommand {
       { name: 'out', type: 'string', nullable: true },
       { name: 'definition', type: 'string' },
       { name: 'bytes', type: 'integer' },
+      { name: 'drafts', type: 'integer', description: 'items in it that were never published' },
     ],
     errors: ['not_found', 'usage'],
   } as const
@@ -55,17 +56,29 @@ export default class ExtensionBuild extends BaseCommand {
           'Settings > Bundles > Created lists them.',
         )
       const { definition, built } = found
+      if (built.drafts > 0)
+        this.say(`  drafts   ${built.drafts} item(s) in it were never published, and are drafts`)
       if (flags.check) {
         this.changedNothing = true
         this.say(
           `  bundle   ${definition.name}: ${built.fileName}, ${describeBytes(built.bytes.length)}`,
         )
-        return { out: null, definition: definition.name, bytes: built.bytes.length }
+        return {
+          out: null,
+          definition: definition.name,
+          bytes: built.bytes.length,
+          drafts: built.drafts,
+        }
       }
       const out = resolve(flags.out ?? built.fileName)
       await writeFile(out, built.bytes)
       this.say(`  wrote    ${here(out)} (${describeBytes(built.bytes.length)}), an extension`)
-      return { out: here(out), definition: definition.name, bytes: built.bytes.length }
+      return {
+        out: here(out),
+        definition: definition.name,
+        bytes: built.bytes.length,
+        drafts: built.drafts,
+      }
     } finally {
       await db.close()
     }

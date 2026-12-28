@@ -123,6 +123,13 @@ point at `docs/stories/`.
   *Upgrading:* a script that counts on `--publish` to put live what editors have drafted needs `crombolo content publish` after it, or `--resolve-all take-bundle` to take the file's in place of the drafts. A file made with `--drafts` before 0.111.0 doesn't
   say which pages have a newer draft, and is published as before: make it again.
 
+- **A value for one environment stays in its workspace (1009).** *Values per environment*, opened on a page with a workspace open, showed Main's values and saved to Main's page. It now shows and sets the
+  workspace's own, for the fields that vary there, and they are published, undone and compared with Main's as any other field is. The same was wrong in three smaller places, now right in a workspace too: how a page looks
+  in search results and when shared, a File's details and its *Open it* link, and the check of a page before it is saved, which used Main's version of the type. No migration and no new command.
+  `docs/environments.md`, "A property that varies by environment".
+
+  *Upgrading:* a value set this way with a workspace open is in Main already, as a change not yet published. Look for it in the history of pages whose fields vary by environment.
+
 ### Security
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
@@ -185,6 +192,30 @@ point at `docs/stories/`.
 
   *Upgrading:* on a site that imports into workspaces, look through the pages and media that should be for members only, and set again who may see any that has lost it. A script that emptied a field or opened a page by
   leaving it out of the file no longer does: empty the field in the file, and open the page on the site.
+
+- **Publishing writes nothing (993).** *Save and publish* asked only for Publish, and so did making a page and publishing it at once. So someone whose group could publish and not save could write a page or Library item and put it
+  live. Saving and publishing now asks for Update as well, and making and publishing for Create as well, in Main and in a workspace, from the back office, the Management API, the command line, an extension or an agent.
+  Publish alone still publishes, schedules and takes down what others saved, and those people have *Publish* in the back office where others have *Save and publish*. The levels *Edit and publish* and *Full
+  control* are as they were. **Affected:** sites with a group given permissions of its own. No migration and no new command. `docs/permissions.md`, "Publishing without writing".
+
+  *Upgrading:* look for groups whose level for pages or the Library reads *Custom*, with Publish and without Update or Create. Leave one as it is if its people only review. If they write too, give the group Update, and Create if
+  they make pages, or the level *Edit and publish*. A script that saves and publishes in one request as somebody in such a group now gets a 403.
+
+- **Settings shows only what a person could open anyway (994).** Two of its screens gave more. *Search indexes* showed anyone with *Settings* the names and stored text of every page, media item and member, e-mail addresses included. An
+  extension made in *Created* could hold any page with those below it, media, Library items, templates, workflows and user groups, and anyone with *Settings* could download it. Search indexes now finds, counts and shows a member only
+  to somebody with *Members*, and a page or media item only to somebody who may open it. An extension with something in it the person may not open is not built, and the answer says how many. Templates, styles, scripts and workflows in
+  one need *Code*, and user groups *Users*. A download says how many of its items were never published. Fields marked sensitive were never in an index. **Affected:** sites with people who have *Settings* and aren't administrators. No migration and
+  no new command. `docs/permissions.md`, "What Settings reaches".
+
+  *Upgrading:* give a group with *Settings* the other areas its people need: *Members* to look members up in *Search indexes*, *Pages*, *Media* or the *Library* to package those, *Code* for an extension with templates, styles, scripts or
+  workflows, and *Users* for one with user groups. The same people may see a lower count in `crombolo index list` of another site. Filling an index again needs *Settings* alone, as before.
+
+- **A search total counts only what the caller may open (995).** A search through the delivery API left out pages of a type it is set not to serve, but counted them in `total` and `counts`, so a total told of them and paging came up short.
+  Pages below one that isn't published were counted too, there and in the site's own search. None of these are counted now, for a caller with a key, a member or nobody signed in. Copying or moving a change to another workspace
+  named every page and item that came with it. One the person may not open is now counted and not named, in the question, the answer, a refusal and the audit log. **Affected:** sites that keep a type of page out of the
+  delivery API, and sites with workspaces whose people may open only part of the site. No migration and no new command. `docs/delivery-api.md`, "Search", and `docs/workspaces.md`, "Copying a change to another workspace".
+
+  *Upgrading:* nothing to do. A search total may be lower than it was. `crombolo workspace copy -o json` has a new `comesUnnamed`, how many more items came along.
 
 ## v0.116.0 — 2026-12-27
 

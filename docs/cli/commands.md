@@ -8745,6 +8745,7 @@ crombolo extension build "Brochure kit" --with-media --out ./brochure-kit.tgz
 - `out` (string)
 - `definition` (string)
 - `bytes` (integer)
+- `drafts` (integer)
 
 **Fails with:** `usage`, `internal`, `not_found`.
 
@@ -9710,6 +9711,7 @@ crombolo workspace copy "Spring sale" "Summer events" stylesheets/site.css --mov
 - `to` (string)
 - `moved` (boolean)
 - `comes` (array of string)
+- `comesUnnamed` (integer)
 - `replaced` (boolean)
 - `kept` (array of string)
 

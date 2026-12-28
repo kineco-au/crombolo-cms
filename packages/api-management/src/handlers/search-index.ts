@@ -11,7 +11,7 @@ import {
   SiteSearchUnavailable,
 } from '@crombolo/core'
 import type { SearchIndexInfo, SearchIndexPort } from '../ports.ts'
-import type { ManagementApiRouter } from '../router.ts'
+import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { paging } from './content-type.ts'
 
 const KEY = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
@@ -24,6 +24,9 @@ const toIndexResponse = (index: SearchIndexInfo) => ({
   documentCount: index.documentCount,
 })
 
+/** Whoever asked: the router lets nobody else this far. */
+const personOf = (ctx: RequestContext) => ctx.principal as NonNullable<RequestContext['principal']>
+
 const indexNotFound = (alias: string) =>
   problemResponse(notFound('Index Not Found', `There is no search index called “${alias}”`))
 
@@ -34,16 +37,16 @@ export function registerSearchIndexHandlers(
   router.handle('GetSearchIndexes', async (ctx) => {
     const page = paging(ctx)
     if (!page) return problemResponse(invalidSkipTake())
-    const indexes = await port.indexes()
+    const indexes = await port.indexes(personOf(ctx))
     return Response.json({
       total: indexes.length,
       items: indexes.slice(page.skip, page.skip + page.take).map(toIndexResponse),
     })
   })
 
-  router.handle('GetSearchIndexesByIndexAlias', async ({ params }) => {
-    const alias = params.indexAlias as string
-    const index = await port.index(alias)
+  router.handle('GetSearchIndexesByIndexAlias', async (ctx) => {
+    const alias = ctx.params.indexAlias as string
+    const index = await port.index(personOf(ctx), alias)
     return index ? Response.json(toIndexResponse(index)) : indexNotFound(alias)
   })
 
@@ -59,7 +62,7 @@ export function registerSearchIndexHandlers(
     const alias = String(body.indexAlias ?? '')
     const text = (value: unknown) => (typeof value === 'string' && value ? value : undefined)
     try {
-      const found = await port.search(alias, {
+      const found = await port.search(personOf(ctx), alias, {
         query: text(body.query) ?? '',
         culture: text(body.culture),
         ...page,
@@ -82,10 +85,10 @@ export function registerSearchIndexHandlers(
     }
   })
 
-  router.handle('GetSearchIndexesByIndexAliasDocumentByDocumentKey', async ({ params }) => {
-    const key = params.documentKey as string
+  router.handle('GetSearchIndexesByIndexAliasDocumentByDocumentKey', async (ctx) => {
+    const key = ctx.params.documentKey as string
     const documents = KEY.test(key)
-      ? await port.stored(params.indexAlias as string, key)
+      ? await port.stored(personOf(ctx), ctx.params.indexAlias as string, key)
       : undefined
     if (!documents) return problemResponse(notFound('The item could not be found in this index'))
     return Response.json({

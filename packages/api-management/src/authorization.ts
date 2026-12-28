@@ -347,9 +347,9 @@ const DOCUMENT_RULES: Record<string, readonly DocumentRule[]> = {
   PatchDocumentByIdPatch: [{ verbs: W.save, node: id }],
   PutDocumentByIdValidate: [{ verbs: [D.Update], node: id }],
   PostDocumentCreateAndPublish: [
-    { verbs: W.publish, node: { body: ['parent', 'id'] }, cultures: true },
+    { verbs: [...W.create, ...W.publish], node: { body: ['parent', 'id'] }, cultures: true },
   ],
-  PutDocumentByIdUpdateAndPublish: [{ verbs: W.publish, node: id, cultures: true }],
+  PutDocumentByIdUpdateAndPublish: [{ verbs: [...W.save, ...W.publish], node: id, cultures: true }],
   PutDocumentByIdPublish: [{ verbs: W.publish, node: id, cultures: true }],
   PutDocumentByIdPublishWithDescendants: [
     { verbs: W.publish, node: id, branch: true, cultures: true },

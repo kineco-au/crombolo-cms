@@ -1,5 +1,6 @@
 /** Settings → Search → Search indexes: the back office's two indexes and site search's. docs/search.md. */
 import type {
+  Principal,
   SearchIndexHealth,
   SearchIndexInfo,
   SearchIndexPort,
@@ -7,12 +8,17 @@ import type {
 import { ObjectTypes, type SearchKind, type StoredSearchDocument } from '@crombolo/core'
 import {
   type Db,
+  everyKey,
   kindOf,
+  NodeRepository,
   reloadSiteSearch,
   SearchIndex,
   searchIndexState,
   searchProvidersOf,
 } from '@crombolo/data'
+
+import { readableNodes, readsEverything } from '../openable.ts'
+import { documentsFor } from '../search-index-reach.ts'
 
 export const SITE_SEARCH_INDEX = 'SiteSearchIndex'
 
@@ -27,20 +33,23 @@ function healthOf(answering: boolean, pending: boolean, documents: number): Sear
 export function createSearchIndexPort(db: Db, onQueued?: () => void): SearchIndexPort {
   const search = new SearchIndex(db)
 
-  async function indexes(): Promise<SearchIndexInfo[]> {
+  async function indexes(person: Principal): Promise<SearchIndexInfo[]> {
     const { items, siteSearch } = await searchIndexState(db)
     const site = siteSearch.status
-    return [
-      ...items.map((index) => ({
+    const held: SearchIndexInfo[] = []
+    for (const index of items)
+      held.push({
         alias: index.name,
         provider: index.provider,
-        documentCount: index.documents ?? 0,
+        documentCount: await documentsFor(db, person, index.name, index.documents ?? 0),
         health: healthOf(index.answering, index.pending > 0, index.documents ?? 0),
-      })),
+      })
+    return [
+      ...held,
       {
         alias: SITE_SEARCH_INDEX,
         provider: siteSearch.provider,
-        documentCount: siteSearch.pages ?? 0,
+        documentCount: await documentsFor(db, person, 'site', siteSearch.pages ?? 0),
         health: healthOf(
           site !== 'down',
           site !== 'ready' || siteSearch.pending > 0,
@@ -110,9 +119,18 @@ export function createSearchIndexPort(db: Db, onQueued?: () => void): SearchInde
       : undefined
   }
 
+  /** Of these keys, in their order, those of what this person may open. */
+  async function theirs(person: Principal, keys: readonly string[]): Promise<string[]> {
+    const rows = await new NodeRepository(db).byKeys(keys)
+    const may = await readableNodes(db, person, rows)
+    const open = new Set(rows.flatMap((row) => (may.has(row.id) ? [row.key.toLowerCase()] : [])))
+    return keys.filter((key) => open.has(key.toLowerCase()))
+  }
+
   return {
     indexes,
-    index: async (alias) => (await indexes()).find((index) => same(index.alias, alias)),
+    index: async (person, alias) =>
+      (await indexes(person)).find((index) => same(index.alias, alias)),
     async rebuild(alias) {
       const index = SearchIndex.definition(alias)
       if (index) await search.rebuild(index)
@@ -121,9 +139,16 @@ export function createSearchIndexPort(db: Db, onQueued?: () => void): SearchInde
       onQueued?.()
       return true
     },
-    async search(alias, { query, culture, skip, take }) {
+    async search(person, alias, { query, culture, skip, take }) {
       const lower = culture?.toLowerCase()
       const index = SearchIndex.definition(alias)
+      if (index && !readsEverything(person)) {
+        const keys = await theirs(person, await search.matchingKeys(index, query, lower))
+        return {
+          total: keys.length,
+          documents: await described(keys.slice(skip, skip + take), lower),
+        }
+      }
       if (index) {
         const found = await search.query(index, query, { skip, take, culture: lower })
         const keys = found.items.map((hit) => hit.key)
@@ -131,15 +156,25 @@ export function createSearchIndexPort(db: Db, onQueued?: () => void): SearchInde
       }
       if (!same(alias, SITE_SEARCH_INDEX)) return undefined
       const site = searchProvidersOf(db).site
+      if (!readsEverything(person)) {
+        const keys = await theirs(
+          person,
+          await everyKey((paging) => site.query(query, { culture: lower ?? '', ...paging })),
+        )
+        return {
+          total: keys.length,
+          documents: await described(keys.slice(skip, skip + take), lower),
+        }
+      }
       const found = await site.query(query, { culture: lower ?? '', skip, take })
       const keys = found.items.map((hit) => hit.key)
       return { total: found.total, documents: await described(keys, lower) }
     },
-    async stored(alias, key) {
+    async stored(person, alias, key) {
       const index = SearchIndex.definition(alias)
       if (!index && !same(alias, SITE_SEARCH_INDEX)) return undefined
       const item = await itemFor(key)
-      if (!item) return undefined
+      if (!item || (await theirs(person, [item.key])).length === 0) return undefined
       const providers = searchProvidersOf(db)
       const covers = index ? index.objectTypes : [ObjectTypes.Document]
       const held: StoredSearchDocument[] = covers.some((type) => kindOf(type) === item.kind)

@@ -257,6 +257,12 @@ indexes and site search, whichever provider answers each:
 
 An unknown index answers `404`. All of it needs Settings. `crombolo index` does the same from the command line.
 
+**Who sees what** (story `994`). Settings opens the screen, and each person sees there only what they could open anyway: a
+member with *Members*, a page or media item with its area, inside their start folder and with *Read*. The rest is not found, not
+counted and has no stored fields. `crombolo index list` of another site counts the same way. An index's health is that of the whole index, and filling
+it again needs Settings alone. Site search itself, and what visitors find, is not changed by this. For somebody who may not open everything, a search
+of a service outside the database looks at its first 10,000 matches.
+
 ## SQLite and concurrent transactions
 
 The background indexer was the first long-running job that writes while

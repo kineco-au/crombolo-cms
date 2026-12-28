@@ -192,7 +192,7 @@ describe('who may', () => {
     const maker = holding([E.Read, E.Create, E.Update])
     const made = await operations.create(maker, menu('Main', 'main'))
     if (!made.ok) throw new Error(made.reason)
-    // Making and publishing at once is the Publish verb, as the back office has it.
+    // Making and publishing at once needs Publish as well as Create (story 993).
     expect(await operations.createAndPublish(maker, menu('Footer'), null)).toMatchObject({
       kind: 'forbidden',
     })
@@ -211,7 +211,8 @@ describe('who may', () => {
 
   test('the table is the one each write checks', () => {
     expect(ELEMENT_VERBS.copy).toEqual([E.Duplicate, E.Create])
-    expect(ELEMENT_VERBS.createAndPublish).toEqual([E.Publish])
+    expect(ELEMENT_VERBS.createAndPublish).toEqual([E.Create, E.Publish])
+    expect(ELEMENT_VERBS.saveAndPublish).toEqual([E.Update, E.Publish])
     expect(ELEMENT_VERBS.trashFolder).toEqual([E.Delete])
   })
 

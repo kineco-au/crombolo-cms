@@ -1053,6 +1053,23 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
    * A members-only page is left out, and not counted, for a caller who cannot
    * open it.
    */
+  /**
+   * The page types a search asks for: those asked, less any the API does not serve, so that they
+   * are not counted either (story 995). None named is every type; undefined, none it may have.
+   */
+  async function searchedTypes(r: ContentRequest, asked: string[]) {
+    if (
+      settings.allowedContentTypeAliases.length === 0 &&
+      settings.disallowedContentTypeAliases.length === 0
+    )
+      return asked
+    const published = (await r.source.contentIn(r.culture)).map((c) => c.contentType.alias)
+    const served = [...new Set(asked.length > 0 ? asked : published)].filter((alias) =>
+      isAllowedContentType(settings, alias),
+    )
+    return served.length > 0 ? served : undefined
+  }
+
   async function contentSearch(r: ContentRequest, url: URL, preview: boolean) {
     if (!ports.search) return bare(404)
     const skip = intParam(url, 'skip', 0)
@@ -1075,17 +1092,19 @@ export function createDeliveryApi(ports: DeliveryApiPorts): DeliveryApi {
       r.member?.approved && !r.member.lockedOut
         ? { username: r.member.userName, groups: r.member.groups }
         : undefined
+    const types = await searchedTypes(r, url.searchParams.getAll('contentType').filter(Boolean))
+    if (!types) return json({ total: 0, items: [] })
     let hits: Awaited<ReturnType<NonNullable<typeof ports.search>>>
     try {
       hits = await ports.search(term, {
         culture: r.culture ?? '',
-        types: url.searchParams.getAll('contentType').filter(Boolean),
+        types,
         ...(tagged.length > 0 ? { tags } : {}),
         ...(range ? { published: range } : {}),
         ...(counts.length > 0 ? { counts } : {}),
         skip,
         take: Math.min(take, 100),
-        access: branchAccess(r.rules, member),
+        access: await r.source.reachable(branchAccess(r.rules, member), r.culture),
         preview,
       })
     } catch (error) {

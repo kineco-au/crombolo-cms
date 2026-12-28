@@ -518,6 +518,13 @@ export function copyAsk(move, name, said) {
   const verb = move ? 'Move' : 'Copy'
   const lines = [
     ...(said.comes ?? []).map((item) => `${item} comes too.`),
+    ...(said.comesUnnamed > 0
+      ? [
+          said.comesUnnamed === 1
+            ? '1 item you may not open comes too.'
+            : `${said.comesUnnamed} items you may not open come too.`,
+        ]
+      : []),
     ...(said.replaces
       ? [`${said.to.name} already changed ${name}. Its change will be replaced.`]
       : []),
