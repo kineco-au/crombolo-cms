@@ -28,7 +28,7 @@ point at `docs/stories/`.
   for a moment, or, if it had members, the publish was refused with *was removed from schema/ but 1 member(s) of it exist*, and nobody could publish a change to a type. A page type's template
   in such a folder, or in one with a dot in its name, wasn't found, so its pages answered 404. Definitions, templates and what pages load from beside them now work in folders with spaces, accents, other scripts,
   dots and marks. What a folder can't be called is said where you name it: `/ \ < > : " | ? *`, a dot first or last, a few names Windows keeps, and a name that differs from the folder beside it only by case or by how an accent
-  is written. `crombolo types check` and the log name a file that can't be read because of a folder's name, and a publish is refused, naming it, rather than take its type for deleted. No migration.
+  is written. `crombolo types check` and the log name a file that can't be read because of a folder's name, and a publish that changes types is refused, naming the file, rather than take a type it can't read for deleted. No migration.
   `docs/schema-as-code.md`, "What a folder may be called".
 
   *Upgrading:* nothing to do: a site that couldn't publish, or whose pages were not found, for this is right once it starts. A folder there already keeps its name. The one name to change is one

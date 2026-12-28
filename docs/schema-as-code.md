@@ -222,10 +222,10 @@ named, in the tree, by the Management API or by `crombolo forms new --folder`, a
 - **The name of the folder beside it but for case, or for how an accent is written.** On macOS and Windows the two are one folder. A name
   is kept with its accents written one way, spaces around it taken off.
 
-**What is there already is read whatever it is called,** so no name stops a publish: only a hidden folder and
-`node_modules` are left out. Two marks still can't work. A `\` can't be written in a path, so nothing in
+**What is there already is read whatever it is called,** but for a hidden folder and
+`node_modules`. Two marks still can't work. A `\` can't be written in a path, so nothing in
 such a folder is read when a workspace is published, and a `?` keeps a template from being loaded. `crombolo types check` names each file passed over so, and the log does
-at each sync. A publish that changes types is refused, naming the file, rather than take its type for deleted. Renaming the
+at each sync. While a definition is under a `\`, a publish that changes types is refused, naming the file, rather than take its type for deleted. Renaming the
 folder puts it right. The check also names two folders that are one on some computers.
 
 Folders of actions, routes and middleware are part of an address or a name in code, and take letters, digits, `-` and `_` alone.
