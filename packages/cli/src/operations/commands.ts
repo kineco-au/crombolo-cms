@@ -137,6 +137,7 @@ import {
   isPackageName,
   newSeal,
   packageNameFor,
+  takenDownIn,
   writeBundle,
   writeBundlePackage,
 } from '@crombolo/transfer'
@@ -306,6 +307,8 @@ export async function siteReplaceCheck(
       summary: {
         ...summary,
         restoring: restoringOf(check.check.plan),
+        takesDown: takenDownIn(check.check.plan),
+        ...(check.check.staysLive ? { staysLive: check.check.staysLive } : {}),
         schema: await replaceSchema(db, config, resolved.carried),
       },
     }

@@ -7986,6 +7986,8 @@ crombolo site import site.tgz --workspace "Deploy" --keep-edits
 - `brings` (object)
 - `leaving` (object)
 - `restoring` (object)
+- `takesDown` (array of object)
+- `staysLive` (array of object)
 - `filesRemoved` (array of string)
 - `runId` (string)
 - `backup` (string)

@@ -6,6 +6,24 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A replace takes down what its file has unpublished (836).** `crombolo site import --replace` and `--replace-all`, and `push` and `pull`, left a page live that had been unpublished
+  where the file was made. It is now taken down, or taken down in the languages unpublished there, and so is a Library item. Times set to publish or unpublish become the file's
+  too, and a Library item's now travel in it. The check before it counts and names what would come down: up to 20, or all with `-o json` (`takesDown`). `crombolo site
+  revert` publishes each again as it was, and puts back the times. A file of drafts from before 0.111.0 doesn't say what was live, so it takes nothing down and the
+  command says so. `site apply`, which replaces nothing, is as it was. No migration. `docs/content-transfer.md`, "Drafts, and what `--publish` means".
+
+  *Upgrading:* before you upgrade, look at any script that replaces a site. It will start to take pages down, and to clear times to publish or unpublish set only on the site it replaces.
+  Run `crombolo site import <file>` with no mode first to see which. A `push` from an earlier release's command line takes them down too, without naming them. A `push` to a site
+  on an earlier release still leaves them live, and says so.
+
+- **An import keeps the order of media and Library items (947).** Copied to another site they stood in the order the import made them, and sorting them where they came from and importing
+  again changed nothing. They now follow the rule pages have: the file's order among those it carries, unless only this site moved one. A replace takes the file's order whoever moved one,
+  pages included, which it did not. `crombolo site revert` puts the order back, which it did not do for pages either. An order given to media or Library items in a workspace is now
+  undone with its publish, and goes to another site with it. Library folders are listed by name and have no order. An import into a workspace places what is new or moved, and
+  leaves the order of what is there. No migration. `docs/content-transfer.md`, "Three ways: what the last import applied".
+
+  *Upgrading:* the next replace of a site puts its media, Library items and pages in the file's order, also where they were sorted on that site alone.
+
 - **`crombolo content check` looks for damage in everything stored (940).** It listed only the pages and Library items whose blocks their next save would refuse. It now
   also finds what no longer agrees with itself: an item whose parent is gone, whose place in the tree is wrong or that no list shows; something marked as published
   with nothing to show; text kept under a key its field no longer has; a deleted type still in use; a field, sign-in page or schedule naming something gone; a media
@@ -6019,7 +6037,6 @@ Going back to 0.92 means restoring the backup and the TOML files.
   A CDN pointed straight at the store's root (`CROMBOLO_MEDIA_PUBLIC_URL`, or an S3 or
   Azure public address) must not serve that prefix.
 
-
 ## v0.83.0 — 2026-11-27
 
 ### Features
@@ -7291,7 +7308,6 @@ None.
   its key failed the save outright. Both now answer 400, naming the group, and change
   nothing. A sign-in provider's group sync still skips a group that is gone.
 
-
 ### Upgrade notes
 
 - **Back-office sign-ins through a provider now record who the person is at it (364).**
@@ -8260,7 +8276,6 @@ in it.
   half in `crombolo.config.ts` still works, with a warning at boot: replace it with an entry under
   `extensions`, `{ redirects: { grant: ['redirects.read', 'redirects.write'] } }`, and drop the
   import and its `bundles` line.
-
 
 ## v0.56.0 — 2026-11-08
 
@@ -10372,7 +10387,6 @@ parent, or place the page where it is allowed.
 v0.24.0 was tagged but never published: two of its release checks still
 expected a page save without the new revision. This is the first 0.24 release
 on npm, and everything below ships in it.
-
 
 - **An older copy of a page can no longer overwrite a newer one.** When someone
   else saved, published or rolled back a page after an editor opened it, that

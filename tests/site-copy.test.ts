@@ -497,6 +497,57 @@ describe('copying', () => {
     expect(await nameOn(stagingServer, home as string)).toBeUndefined()
   }, 120_000)
 
+  test('story 836: a push names what it unpublishes there, or says that the site can’t', async () => {
+    const w = world()
+    const {
+      side: live,
+      h: liveServer,
+      home,
+    } = await w.hostedAt('https://live.test', 'production', { home: true })
+    const { side: staging, h: stagingServer } = await w.hostedAt(
+      'https://staging.test',
+      'staging',
+      { second: true },
+    )
+    await copySite(io(), live, staging, {}, w.deps)
+    const isLive = async () => {
+      const staged = new DocumentRepository(stagingServer.server.db)
+      const markers = await staged.eventMarkers(home as string)
+      return (markers?.served ?? []).filter((served) => served.eventId !== null).length
+    }
+    expect(await isLive()).toBe(1)
+    await liveServer.put(`${V1}/document/${home}/unpublish`, { cultures: null })
+
+    // A site from before it: its answer lacks what would come down.
+    const older: CopyDeps = {
+      ...w.deps,
+      async connect(...args) {
+        const connected = await w.deps.connect(...args)
+        const post = connected.client.post.bind(connected.client)
+        connected.client.post = (async (path: string, body: unknown) => {
+          const { takesDown: _, ...answer } = (await post(path, body)) as Record<string, unknown>
+          return answer
+        }) as typeof connected.client.post
+        return connected
+      },
+    }
+    const unsaid = io()
+    await copySite(unsaid, live, staging, { 'dry-run': true }, older)
+    expect(unsaid.lines.join('\n')).toContain("doesn't say what it would unpublish")
+
+    const said = io()
+    const dry = await copySite(said, live, staging, { 'dry-run': true }, w.deps)
+    expect(dry.check?.takesDown).toEqual([
+      { key: home as string, kind: 'document', name: 'Home', cultures: null },
+    ])
+    expect(said.lines.join('\n')).toContain(
+      'unpublishes 1 page(s) or Library item(s), as the file has them:\n    Home',
+    )
+    expect(await isLive()).toBe(1)
+    await copySite(io(), live, staging, {}, w.deps)
+    expect(await isLive()).toBe(0)
+  }, 180_000)
+
   test('between two hosted sites, the temporary folder goes even when the copy fails', async () => {
     const w = world()
     const { side: live, h } = await w.hostedAt('https://live.test', 'production', { home: true })

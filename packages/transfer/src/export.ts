@@ -362,8 +362,8 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
       if (carried) node.mediaAccess = carried
       continue
     }
-    if (node.kind !== 'document') continue
-    const entry = await access.byNodeKey(node.key)
+    if (node.kind !== 'document' && node.kind !== 'element') continue
+    const entry = node.kind === 'document' ? await access.byNodeKey(node.key) : undefined
     if (entry)
       node.access = {
         loginNode: entry.loginNodeKey,
@@ -371,13 +371,14 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
         memberGroups: entry.memberGroupNames,
         memberUserNames: entry.memberUserNames,
       }
-    const schedule = await repoFor('document').schedules(node.key)
+    const schedule = await repoFor(node.kind).schedules(node.key)
     if (schedule.length > 0)
       node.schedule = schedule.map((s) => ({
         culture: s.culture,
         action: s.action === 'Release' ? ('publish' as const) : ('unpublish' as const),
         date: s.date.toISOString(),
       }))
+    if (node.kind !== 'document') continue
     const tracked = (await redirects.byDocument(node.key, { take: 1000 })).items.filter(
       (r) => r.source === 'tracked' && r.matchKind === 'exact',
     )
@@ -447,6 +448,9 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
         integrity: '',
         snapshot: options.snapshot,
         ...(options.snapshot === 'drafts' ? { saysLive: true as const } : {}),
+        ...(bundleNodes.some((node) => node.kind === 'element')
+          ? { saysLibraryTimes: true as const }
+          : {}),
         provenance: {
           siteName: options.siteName,
           schemaVersion: state.version,

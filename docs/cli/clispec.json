@@ -21051,6 +21051,22 @@
           "type": "object"
         },
         {
+          "name": "takesDown",
+          "type": "array",
+          "description": "the pages and Library items live here that the file has unpublished, with the languages where it is some of them",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "staysLive",
+          "type": "array",
+          "description": "those left live, as the file is of drafts and from a release that did not say what was live",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "filesRemoved",
           "type": "array",
           "items": {

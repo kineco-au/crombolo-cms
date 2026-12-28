@@ -30,6 +30,7 @@ points nobody named.
       bin, a backup and a restore, an upgrade, and each kind of background job.
 - [ ] Started again, the site answers, the work is finished or not begun, and the damage check of `940` finds nothing. A file without its item, or an item without its
       file, is damage.
+- [ ] A page renamed as the server stops still redirects from its old address (found by `942`: the redirect is written after the publish has committed).
 - [ ] The same with a second server running throughout, on Postgres.
 - [ ] What can’t be made whole by itself tells the person what to do, and `crombolo health` says so until it is done.
 - [ ] The tests are committed failing before any fix. Every fault found is fixed in 0.117.0, here or in a story of its own.
