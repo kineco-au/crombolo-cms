@@ -27,6 +27,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 1,
     why: "whether a new item's id is in use: Main's row and the row of the workspace it is made in, never another workspace's",
   },
+  'packages/data/src/repositories/stored-damage.ts': {
+    count: 1,
+    why: 'whether what a field names is there at all: any row will do, as one only a workspace has is not gone',
+  },
   'packages/data/src/schema/form-elements.ts': {
     count: 2,
     why: "the name of a Library element an entry came through: Main's only, workspace_id IS NULL; and a content type, never workspace-made",
