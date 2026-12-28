@@ -95,6 +95,15 @@ export const foldersOnDisk =
       .map((entry) => entry.name)
   }
 
+/** A folder under `root` as it is asked for, whatever it is called, else as `folderPath` reads it. */
+export function standingFolder(root: string, raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined
+  const beside = foldersOnDisk(root)
+  const parts = raw.split('/')
+  const there = parts.every((part, at) => beside(parts.slice(0, at).join('/')).includes(part))
+  return there ? raw : folderPath(raw)
+}
+
 /** Whether two paths are one folder, as names apart only by case are on some computers. */
 export function isSameFolder(a: string, b: string): boolean {
   if (!existsSync(a) || !existsSync(b)) return false
@@ -175,7 +184,7 @@ export async function renameFolder(
 ): Promise<FolderResult> {
   if (!options.writable) return READ_ONLY
   const root = rootOf(options.componentsDir, kind)
-  const from = folderPath(rawFrom)
+  const from = standingFolder(root, rawFrom)
   if (!from) return refused('invalid', 'That is not a name for a folder.')
   const named = nameFolder(rawTo, foldersOnDisk(root), from)
   if (!named.ok) return named
@@ -199,9 +208,10 @@ export async function deleteFolder(
   options: FolderOptions,
 ): Promise<FolderResult> {
   if (!options.writable) return READ_ONLY
-  const path = folderPath(raw)
+  const root = rootOf(options.componentsDir, kind)
+  const path = standingFolder(root, raw)
   if (!path) return { ok: false, status: 'invalid', message: 'That is not a name for a folder.' }
-  const target = join(rootOf(options.componentsDir, kind), path)
+  const target = join(root, path)
   if (!existsSync(target))
     return { ok: false, status: 'notFound', message: `There is no folder ${path}.` }
   if (readdirSync(target).some((name) => !name.startsWith('.')))

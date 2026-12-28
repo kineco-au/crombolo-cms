@@ -605,7 +605,15 @@ describe(`what is on a site already (${dialectUnderTest})`, () => {
       409,
       expect.stringContaining('Rename it'),
     ])
-    expect(await s.typeKey('news')).toBeDefined()
+    const news = await s.typeKey('news')
+    expect(news).toBeDefined()
+    await s.done(200, 'PUT', `${API}/types/tree-folders`, {
+      kind: 'pages',
+      from: 'a\\b',
+      to: 'a b',
+    })
+    expect((await s.publish(work)).status).toBe(200)
+    expect(await s.typeKey('news')).toBe(news)
   }, 60_000)
 
   test('`crombolo types check` says both, and two folders that are one on some computers', () => {

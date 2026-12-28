@@ -42,11 +42,11 @@ import {
   createFolder,
   deleteFolder,
   type FolderResult,
-  folderPath,
   foldersIn,
   foldersOnDisk,
   isSameFolder,
   nameFolder,
+  standingFolder,
 } from './definition-folders.ts'
 import {
   COMPONENTS_PREFIX,
@@ -389,7 +389,7 @@ export function renameTypeFolder(
       isRowKind(kind) ? rowBase(change.files, kind) : componentsDirOf(change.files),
       dir,
     )
-    const from = folderPath(rawFrom)
+    const from = standingFolder(root, rawFrom)
     if (!from) return refused('invalid', 'That is not a name for a folder.')
     const named = nameFolder(rawTo, foldersOnDisk(root), from)
     if (!named.ok) return named
