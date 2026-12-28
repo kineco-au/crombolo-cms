@@ -37,6 +37,7 @@ import {
   LanguageRepository,
   LEVELLED,
   type LimitsBack,
+  laterRuns,
   limitsBack,
   MediaAccessRepository,
   NodeRepository,
@@ -943,7 +944,6 @@ export async function undoInTheWay(
   says: string[]
 }> {
   const changes = new ChangeRepository(db)
-  const runs = new TransferRunRepository(db)
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db, { nodeState: undo.nodeState })
   const { id } = undo.change
@@ -975,13 +975,11 @@ export async function undoInTheWay(
   }
   for (const { path, changeId } of files)
     rows.push({ key: path, name: shownPath(path), by: await nameOf(changeId) })
-  const later = await runs.laterRunsTouching(id)
-  for (const changeId of later) {
-    const touched = new Set((await runs.changes(changeId)).map((c) => normaliseUuid(c.nodeKey)))
-    for (const page of [...undo.folders, ...undo.pages])
-      if (touched.has(page.key))
-        rows.push({ key: page.key, name: page.name, by: await nameOf(changeId) })
-  }
+  const touching = await laterRuns(db, id)
+  const later = new Set([...touching.values()].flatMap((runs) => [...runs]))
+  for (const page of [...undo.folders, ...undo.pages])
+    for (const changeId of touching.get(page.key) ?? [])
+      rows.push({ key: page.key, name: page.name, by: await nameOf(changeId) })
   const known = new Set(rows.map((r) => r.key))
   const says: string[] = []
   const { outstanding } = await checkRevert(db, id, { mayOpen, beside: besideRevert(undo) })

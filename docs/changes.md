@@ -400,7 +400,7 @@ A revert is a change of its own, and can itself be reverted. Its pages go back t
 the revert a run has (`revertRun`), which refuses where a page was edited since; its
 files go back to their text before the change, synced and written as a publish's are. It
 is refused where a later change, still applied, touched the same file or page, naming
-them; a later change since reverted no longer stands in the way. It is refused too where a file is not as the change left
+them; a later change since reverted no longer stands in the way, and neither does a change's own undo that was undone. It is refused too where a file is not as the change left
 it and no later change says why (story 895): one a deploy or a hand edited, or one an earlier release recorded in two changes that
 were open together, which names the other. A definition only laid out differently is the same. With `toWorkspace`, the
 work is reopened as a workspace holding the change's files and pages as it left them,
@@ -429,6 +429,21 @@ back under is gone, or the pages beside it were sorted since.
 A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
 good. The preview and the answer list it in `emptied`, and the preview's `items` say it becomes `empty`: a command line older
 than 0.116.0 prints that word as it is, and has none for a language in `notBack` (story `900`).
+
+### Undoing an undo (story 957)
+
+A run, its reverts, their reverts and so on are one family (`familyOf` in `@crombolo/data`). What the first of them did is either here or it isn't, turn about, so `settleStanding` says which stand each
+time one is undone, from the back office and the command line alike: every run that ends in the state the site is now in is `applied`, and every other `reverted`. However many times a change is undone and put back:
+
+- it is marked as standing exactly when its content is here, so another site's copy of it is skipped, or taken again, as it should be;
+- `crombolo site revert --last`, `start --bundle` and the next import act as if neither the undo nor the undo of that had been done. A revert keeps what the import had left for the next one to compare with
+  (`imported/<key>`), so that is put back as well;
+- what an undo took out of the recycle bin goes back there with all that is below it, and a page keeps its name, address and place;
+- the change names who undid it last.
+
+Members and users an import had made are deleted by its undo and don't come back, so a members or users file undone stays undone.
+
+A record an earlier release left wrong is put right the next time one of its family is undone.
 
 ### What was below it (story 931)
 

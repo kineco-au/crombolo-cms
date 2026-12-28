@@ -23,6 +23,7 @@ import {
   NodeRepository,
   type NodeSchemaState,
   PublicAccessRepository,
+  settleStanding,
   type TransferChange,
   TransferRunRepository,
   UserRepository,
@@ -582,7 +583,6 @@ export function createChangesApi(
         if (pages.length > 0) {
           const result = await revertRun(tx, id, {
             mayOpen: mayOpenPage(tx, userActor(principal)),
-            binsAgain: true,
             beside: besideRevert(undoing),
             drafts: new Set(drafts.map((page) => page.key)),
             limits: new Map(
@@ -609,7 +609,6 @@ export function createChangesApi(
             madeBy: principal.id,
             revertsId: id,
           })
-          await written.setStatus(id, 'reverted')
         }
 
         undo.change = reverting
@@ -660,8 +659,7 @@ export function createChangesApi(
         await unscheduleDrafts(new DocumentRepository(tx), undoing)
         await applied?.atEnd()
 
-        // A revert put back: the change it reverted stands again (story 472).
-        if (change.revertsId) await written.setStatus(change.revertsId, 'applied')
+        await settleStanding(tx, reverting)
         return reverting
       })
     } catch (error) {

@@ -17,6 +17,8 @@ import { markRestartPending } from './restart-pending.ts'
 /** Where a run keeps the code it replaced, and what it did to each file. */
 const CODE_RUN_DIR = 'code'
 const CODE_RECORD = 'code.json'
+/** The code a revert took out, for a revert of that (story 957). */
+const CODE_REVERTED_DIR = 'code-reverted'
 const DEPENDENCY_FILES = new Set(['package.json', 'bun.lock'])
 
 interface CodeRecord {
@@ -156,16 +158,28 @@ export interface CodeRevert {
   problems: string[]
 }
 
-/** Puts back the code a run replaced, removes what it added, and installs again. */
-export async function revertCode(config: CromboloConfig, runId: string): Promise<CodeRevert> {
+/**
+ * Puts back the code a run replaced, removes what it added, and installs again; or, `again`, puts
+ * back what that took out.
+ */
+export async function revertCode(
+  config: CromboloConfig,
+  runId: string,
+  again = false,
+): Promise<CodeRevert> {
   const result: CodeRevert = { restored: [], removed: [], installed: false, problems: [] }
   const record = codeRecord(config, runId)
   if (!record || record.files.length === 0) return result
   const keep = join(config.siteDir, RUN_BACKUP_DIR, runId, CODE_RUN_DIR)
   for (const file of record.files) {
     const target = join(config.siteDir, file.path)
-    if (file.action === 'overwrite') {
-      const kept = join(keep, file.path)
+    const taken = join(config.siteDir, RUN_BACKUP_DIR, runId, CODE_REVERTED_DIR, file.path)
+    if (!again && existsSync(target)) {
+      mkdirSync(dirname(taken), { recursive: true })
+      copyFileSync(target, taken)
+    }
+    if (again || file.action === 'overwrite') {
+      const kept = again ? taken : join(keep, file.path)
       if (!existsSync(kept)) continue
       mkdirSync(dirname(target), { recursive: true })
       copyFileSync(kept, target)
@@ -180,6 +194,9 @@ export async function revertCode(config: CromboloConfig, runId: string): Promise
     if (failed) result.problems.push(failed)
     else result.installed = true
   }
-  markRestartPending(config.siteDir, `run ${runId} reverted: its code put back`)
+  markRestartPending(
+    config.siteDir,
+    again ? `run ${runId} put back, and its code` : `run ${runId} reverted: its code put back`,
+  )
   return result
 }

@@ -60,6 +60,14 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do. No migration. Pages renamed or moved by a workspace published before this release have no redirect: add one under
   Settings where the old address is still in use.
 
+- **Undoing an undo leaves the site and its record right (957).** A change undone, put back and undone again was still marked as standing though its content was gone, so the same change from another
+  site was skipped. An import reverted and put back was still marked as reverted: `crombolo site revert --last` took the import before it, and `crombolo start --bundle` imported it again. A replace put back
+  left the old pages beside the new ones, some named *Home (1)*, and left the old files, types and dictionary in place. Now each is right however many times it goes back and forth, from the back
+  office and the command line. No migration and no new command. `docs/changes.md`, "Undoing an undo".
+
+  *Upgrading:* `crombolo site revert` of a revert now changes files too: templates, stylesheets, types, the dictionary, media files and code, as the import had them. A record left wrong by an earlier release
+  is put right the next time that change is undone or put back.
+
 ### Security
 
 - **An undo no longer shows visitors what was for members only (955).** Undoing a change could put a page's or a file's earlier content back live when the public access rule that had covered it was gone.

@@ -24,6 +24,7 @@ import {
   REMOVED_BELOW,
   type RemovedTop,
 } from './removed-below.ts'
+import { undoneLastBy } from './run-family.ts'
 import { keepServed, type PageMarkers } from './served-before.ts'
 import { isListedSiteFile, isSettingsFile, SiteFileRepository } from './site-files.ts'
 
@@ -85,6 +86,12 @@ export const ACCESS_PREFIX = 'access/'
  * `media-access/<key>`. One made any other way is in the media access file.
  */
 export const MEDIA_ACCESS_PREFIX = 'media-access/'
+
+/**
+ * Story 957: where a revert keeps what the last import had left for the next to compare with,
+ * before it and after: `imported/<key>`.
+ */
+export const IMPORTED_PREFIX = 'imported/'
 
 /**
  * Story 492: where an applied bundle's change keeps each file it wrote that a change does
@@ -1821,28 +1828,7 @@ export class ChangeRepository {
 
   /** Story 833: who undid a change, and when; null where nothing standing says. */
   async revertOf(id: string): Promise<{ id: string; by: string | null; at: Date } | null> {
-    const row = await this.#db.q
-      .selectFrom('content_transfer_run')
-      .select(['id', 'made_by', 'started_at'])
-      .where('reverts_run_id', '=', id)
-      .where('status', '=', 'applied')
-      .orderBy('started_at', 'desc')
-      .executeTakeFirst()
-    return row
-      ? {
-          id: String(row.id),
-          by: (row.made_by as string | null) ?? null,
-          at: DbDate.fromDb(row.started_at) ?? new Date(0),
-        }
-      : null
-  }
-
-  /** Marks a change reverted, as a run's revert does. */
-  async setStatus(id: string, status: 'applied' | 'reverted'): Promise<void> {
-    await this.#db.q
-      .updateTable('content_transfer_run')
-      .set({ status })
-      .where('id', '=', id)
-      .execute()
+    const run = await undoneLastBy(this.#db, id)
+    return run ? { id: run.id, by: run.madeBy, at: run.startedAt } : null
   }
 }

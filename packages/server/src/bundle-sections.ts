@@ -624,8 +624,14 @@ export interface RestoredFiles {
  * through the ledger, and the files come back from here. Nothing depends on the
  * site being a git checkout — these files are editable in the backoffice, so
  * assuming a repository would have been assuming somebody else's workflow.
+ *
+ * `again` puts back what reverting the run took out (story 957).
  */
-export function restoreSectionFiles(config: CromboloConfig, runId: string): RestoredFiles {
+export function restoreSectionFiles(
+  config: CromboloConfig,
+  runId: string,
+  again = false,
+): RestoredFiles {
   const dir = join(config.siteDir, RUN_BACKUP_DIR, runId)
   // A staged install swapped whole sections in; reverting swaps them back, and
   // keeps what it takes out beside them so the revert can itself be reverted.
@@ -636,10 +642,13 @@ export function restoreSectionFiles(config: CromboloConfig, runId: string): Rest
       const destination = destinationOf(config, section)
       if (!destination) continue
       const previous = join(dir, PREVIOUS_DIR, section)
-      const reverted = join(dir, 'reverted', section)
-      rmSync(reverted, { recursive: true, force: true })
-      moveContents(destination, reverted)
-      moveContents(previous, destination)
+      const reverted = join(dir, REVERTED_DIR, section)
+      const [from, to] = again ? [reverted, previous] : [previous, reverted]
+      // Swapped already, as before 0.117.0 a revert of a revert left the files: not emptied.
+      if (!holdsAny(from) && holdsAny(to)) continue
+      rmSync(to, { recursive: true, force: true })
+      moveContents(destination, to)
+      moveContents(from, destination)
       restored.push(destination)
     }
     return { restored, removed: [] }
@@ -662,6 +671,18 @@ export function restoreSectionFiles(config: CromboloConfig, runId: string): Rest
     const destination = destinationOf(config, section)
     if (!destination) continue
     const target = join(destination, withinSection(entry.path, section))
+    const taken = join(dir, REVERTED_FILES_DIR, entry.path)
+    if (again) {
+      if (entry.action === 'unchanged' || !existsSync(taken)) continue
+      mkdirSync(dirname(target), { recursive: true })
+      copyFileSync(taken, target)
+      restored.push(target)
+      continue
+    }
+    if (entry.action !== 'unchanged' && existsSync(target)) {
+      mkdirSync(dirname(taken), { recursive: true })
+      copyFileSync(target, taken)
+    }
 
     if (entry.action === 'overwrite') {
       const kept = join(dir, REPLACED_DIR, entry.path)
@@ -773,6 +794,10 @@ const SWAP_FILE = 'swap.json'
 const NEXT_DIR = 'next'
 const PREVIOUS_DIR = 'previous'
 const DICTIONARY_BEFORE = 'dictionary-before.udt'
+/** What a revert takes out, for a revert of that to put back (story 957). */
+const REVERTED_DIR = 'reverted'
+const REVERTED_FILES_DIR = 'reverted-files'
+const DICTIONARY_REVERTED = 'dictionary-reverted.udt'
 
 export interface StagedSections {
   /** The run's directory: staged files, then the swapped-out originals. */
@@ -787,6 +812,8 @@ export interface StagedSections {
    */
   besideSchema?: string
 }
+
+const holdsAny = (dir: string) => existsSync(dir) && readdirSync(dir).length > 0
 
 /**
  * Moves what a directory holds, not the directory: a site's folders can be
@@ -931,25 +958,36 @@ export const stagedWrites = (config: CromboloConfig, staged: StagedSections): Fi
   sectionWrites(config, staged.next)
 
 /** Story 789: the files reverting a run writes, before it does. */
-export function revertWrites(config: CromboloConfig, runId: string): FileWrite[] {
-  const dir = join(config.siteDir, RUN_BACKUP_DIR, runId)
+export function revertWrites(config: CromboloConfig, runId: string, again = false): FileWrite[] {
+  const dir = join(config.siteDir, RUN_BACKUP_DIR, runId, again ? REVERTED_DIR : PREVIOUS_DIR)
   return sectionWrites(
     config,
     Object.fromEntries(
-      swappedSections(config, runId).map((section) => [section, join(dir, PREVIOUS_DIR, section)]),
+      swappedSections(config, runId)
+        .filter((section) => !again || existsSync(join(dir, section)))
+        .map((section) => [section, join(dir, section)]),
     ),
   )
 }
 
-/** Keeps the dictionary as it was, for a revert to put back. */
-export function keepDictionary(dir: string, udt: string): void {
+/** Keeps the dictionary as it was, for a revert to put back; or as a revert found it. */
+export function keepDictionary(dir: string, udt: string, reverting = false): void {
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, DICTIONARY_BEFORE), udt)
+  writeFileSync(join(dir, reverting ? DICTIONARY_REVERTED : DICTIONARY_BEFORE), udt)
 }
 
-/** The dictionary a run kept, when it kept one. */
-export function keptDictionary(config: CromboloConfig, runId: string): string | undefined {
-  const file = join(config.siteDir, RUN_BACKUP_DIR, runId, DICTIONARY_BEFORE)
+/** The dictionary a run kept, when it kept one; or the one its revert took out. */
+export function keptDictionary(
+  config: CromboloConfig,
+  runId: string,
+  again = false,
+): string | undefined {
+  const file = join(
+    config.siteDir,
+    RUN_BACKUP_DIR,
+    runId,
+    again ? DICTIONARY_REVERTED : DICTIONARY_BEFORE,
+  )
   return existsSync(file) ? readFileSync(file, 'utf8') : undefined
 }
 

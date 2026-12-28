@@ -21,6 +21,7 @@ import {
   type Arrival,
   appendCacheInstruction,
   binnedIn,
+  type ChangeItem,
   ChangeRepository,
   type ComingBack,
   ContentAppliedRepository,
@@ -29,9 +30,12 @@ import {
   DocumentRepository,
   type Finding,
   FolderRepository,
+  IMPORTED_PREFIX,
+  isAsLeft,
   keptBinned,
   type LimitsBack,
   Locks,
+  laterRuns,
   limitsBack,
   MEDIA_ACCESS_PREFIX,
   type Named,
@@ -55,6 +59,7 @@ import {
   type RemovedTop,
   SCHEDULE_PREFIX,
   type ServedLanguage,
+  settleStanding,
   type TransferChange,
   type TransferRun,
   TransferRunRepository,
@@ -114,8 +119,6 @@ export interface RevertOptions {
   mayOpen?: ((key: string) => Promise<boolean>) | 'everyone'
   /** Pages that go to the recycle bin with it, an extension's root. */
   alongside?: readonly string[]
-  /** Story 833: a page it takes out of the bin is recorded so, and goes back there when this is reverted. */
-  binsAgain?: boolean
   /** Story 840: pages it made that are taken down and stay as drafts, not put in the recycle bin. */
   drafts?: ReadonlySet<string>
   /**
@@ -233,7 +236,7 @@ export async function checkRevert(
 
   // Reverting while a later run stands would quietly undo its work too.
   if (!options.force)
-    for (const later of await runs.laterRunsTouching(runId))
+    for (const later of new Set([...(await laterRuns(db, runId)).values()].flatMap((l) => [...l])))
       findings.push(
         runFinding(
           'blocking',
@@ -402,7 +405,10 @@ export async function checkRevert(
     // a decision rather than something to do quietly.
     const markers = await repo.eventMarkers(change.nodeKey)
     const movedOn =
-      change.eventId !== null && markers?.head !== undefined && markers.head > change.eventId
+      change.eventId !== null &&
+      markers?.head !== undefined &&
+      markers.head > change.eventId &&
+      !(await isAsLeft(db, change.nodeKey, markers.head, change.eventId))
     if (movedOn && resolution === undefined)
       findings.push({
         kind: 'person',
@@ -683,6 +689,30 @@ async function timesPutBack(
       before: JSON.stringify(now),
       after: JSON.stringify([...back, ...cleared]),
     })
+  }
+}
+
+/** Story 957: what came out of the recycle bin at its own place among those beside it, as the run kept it. */
+async function placesInOrder(
+  todo: readonly TransferChange[],
+  items: readonly ChangeItem[],
+  pagesOf: (kind: string) => DocumentRepository,
+): Promise<void> {
+  const kept = new Map(items.map(({ path, before }) => [path, before]))
+  const places: Array<{ kind: string; parentKey: string | null; key: string; sortOrder: number }> =
+    []
+  for (const { nodeKey, kind, action } of todo) {
+    const key = normaliseUuid(nodeKey)
+    const was = action === 'recycle' ? kept.get(`pages/${key}`) : undefined
+    const sortOrder = was ? (JSON.parse(was) as { sortOrder?: number }).sortOrder : undefined
+    const node = sortOrder === undefined ? undefined : await pagesOf(kind).nodes.byKey(key)
+    if (!node || node.trashed || sortOrder === undefined) continue
+    const parent = node.parentId > 0 ? await pagesOf(kind).nodes.byId(node.parentId) : undefined
+    places.push({ kind, parentKey: parent?.key ?? null, key, sortOrder })
+  }
+  for (const beside of Map.groupBy(places, (p) => `${p.kind}:${p.parentKey}`).values()) {
+    const [{ kind, parentKey }] = beside as [(typeof places)[number]]
+    await pagesOf(kind).sort(parentKey, beside)
   }
 }
 
@@ -1080,7 +1110,7 @@ export async function revertRun(
       const recordedAs = (change: { nodeKey: string; action: string }) =>
         recycled.includes(change.nodeKey)
           ? 'recycle'
-          : options.binsAgain && change.action === 'recycle'
+          : change.action === 'recycle'
             ? 'unrecycle'
             : 'update'
       for (const change of todo) {
@@ -1220,6 +1250,8 @@ export async function revertRun(
         return kind === 'document' || kind === 'element' ? repo(kind) : undefined
       })
 
+      const wasAt = await changesOf.itemsOf(runId, { pages: true })
+      if (!options.limits) await placesInOrder(todo, wasAt, repo)
       await ordersPutBack(tx, runId, newRunId, repo)
 
       if (!options.limits)
@@ -1309,11 +1341,20 @@ export async function revertRun(
           eventId: markers?.head ?? null,
         })
       }
+      // What came out of the bin beneath those goes back in with them.
+      for (const { nodeKey, kind, eventId } of below)
+        await runs.record({
+          runId: newRunId,
+          nodeKey,
+          kind,
+          action: 'unrecycle',
+          beforeEventId: eventId,
+          beforePublishedEventId: null,
+          eventId: (await repo(kind).eventMarkers(nodeKey))?.head ?? null,
+        })
       for (const [nodeKey, kind, action] of [
         ...goneFolders.map(({ key, kind }) => [key, kind, 'recycle'] as const),
-        ...backFolders.map(
-          ({ key, kind }) => [key, kind, options.binsAgain ? 'unrecycle' : 'update'] as const,
-        ),
+        ...backFolders.map(({ key, kind }) => [key, kind, 'unrecycle'] as const),
       ])
         await runs.record({
           runId: newRunId,
@@ -1325,7 +1366,26 @@ export async function revertRun(
           eventId: null,
         })
       // What the next import compares against goes back with the content.
-      await applied.revert(runId)
+      const imported = [
+        ...(await applied.revert(runId)),
+        ...(await applied.putBack(
+          wasAt.flatMap(({ path, before, after }) =>
+            path.startsWith(IMPORTED_PREFIX)
+              ? [{ key: path.slice(IMPORTED_PREFIX.length), before, after }]
+              : [],
+          ),
+        )),
+      ]
+      await changesOf.items(
+        newRunId,
+        imported.map(({ key, before, after }) => ({
+          path: `${IMPORTED_PREFIX}${key}`,
+          kind: 'page',
+          class: 'none',
+          before,
+          after,
+        })),
+      )
       // A folder keeps no parent of its own in the bin, so this run notes it.
       for (const { key, parent } of goneFolders)
         await applied.record(key, newRunId, {
@@ -1339,7 +1399,7 @@ export async function revertRun(
         newRunId,
         todo.length + goneFolders.length + backFolders.length + removed.length,
       )
-      await runs.setStatus(runId, 'reverted')
+      await settleStanding(tx, newRunId)
 
       await appendCacheInstruction(tx, {
         kind: 'content',
