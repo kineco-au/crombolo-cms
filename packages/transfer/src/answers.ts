@@ -16,25 +16,37 @@ export const isResolution = (value: string): value is Resolution =>
 
 /**
  * The answers for one node. `"*"` answers the whole node; `"<alias>"` or
- * `"<alias>@<culture>"` answers one property, and wins over `"*"` for it.
+ * `"<alias>@<culture>"` answers one property, and wins over `"*"` for it. `"<alias>@production"`
+ * answers its value for one environment (story 982).
  */
 export type NodeResolutions = Readonly<Record<string, Resolution>>
 
 /** The node itself, in a node's answers. */
 export const WHOLE_NODE = '*'
 
-/** How a property is named in a node's answers and in `--resolve`. */
-export const propertyHandle = (alias: string, culture: string | null | undefined): string =>
-  culture ? `${alias}@${culture}` : alias
+/** How a property is named in a node's answers and in `--resolve`: `alias[@environment][@culture]`. */
+export const propertyHandle = (
+  alias: string,
+  culture: string | null | undefined,
+  environment?: string | null,
+): string => [alias, environment, culture].filter(Boolean).join('@')
 
-/** The answer for one property: its own, its alias's across cultures, the node's, then everyone's. Pure. */
+/**
+ * The answer for one property: its own, its environment's across cultures, its culture's, its
+ * alias's, the node's, then everyone's. Pure.
+ */
 export function answerFor(
   answers: NodeResolutions | undefined,
   alias: string,
   culture: string | null | undefined,
   all: Resolution | undefined,
+  environment?: string | null,
 ): Resolution | undefined {
   return (
+    (environment
+      ? (answers?.[propertyHandle(alias, culture, environment)] ??
+        answers?.[propertyHandle(alias, null, environment)])
+      : undefined) ??
     (culture ? answers?.[propertyHandle(alias, culture)] : undefined) ??
     answers?.[alias] ??
     answers?.[WHOLE_NODE] ??
@@ -80,7 +92,11 @@ export interface ItemAnswers {
   keepsRest: boolean
   /** Some part of it has an answer of its own that takes the file's. */
   takesPart: boolean
-  field(alias: string, culture: string | null | undefined): Side | undefined
+  field(
+    alias: string,
+    culture: string | null | undefined,
+    environment?: string | null,
+  ): Side | undefined
   name(culture: string | null | undefined): Side | undefined
   /** Where it is, and its order among its siblings. */
   place(): Side | undefined
@@ -107,8 +123,11 @@ export function readAnswers(given: AnswersGiven): (key: string, found: Found) =>
       (asked === 'skip' && !(found === 'here' && takesPart)) ||
       (asked === 'keep-local' && found === 'bin')
     const whole = skips ? 'skip' : (sideOf(asked) as Resolution | undefined)
-    const answer = (handle: string, culture: string | null | undefined) =>
-      sideOf(answerFor(own, handle, culture, all))
+    const answer = (
+      handle: string,
+      culture: string | null | undefined,
+      environment?: string | null,
+    ) => sideOf(answerFor(own, handle, culture, all, environment))
     return {
       whole,
       skips,
@@ -124,6 +143,7 @@ export function readAnswers(given: AnswersGiven): (key: string, found: Found) =>
 /** What an answer can name in a node of the file. */
 export interface Answerable {
   key: string
+  /** Each property's alias, and `alias@environment` for each environment's value. */
   properties: ReadonlySet<string>
   /** Lower case. */
   cultures: ReadonlySet<string>
@@ -140,13 +160,13 @@ export function answersNamingNothing(
     if (!node) return [key]
     return Object.keys(answers).flatMap((handle) => {
       if (handle === WHOLE_NODE || handle === PARENT_HANDLE) return []
-      const at = handle.indexOf('@', 1)
-      const alias = at < 0 ? handle : handle.slice(0, at)
-      const culture = at < 0 ? undefined : handle.slice(at + 1).toLowerCase()
-      const named =
-        (alias === NAME_HANDLE || node.properties.has(alias)) &&
-        (culture === undefined || node.cultures.has(culture))
-      return named ? [] : [`${key}/${handle}`]
+      const names = (alias: string) => alias === NAME_HANDLE || node.properties.has(alias)
+      const at = handle.lastIndexOf('@')
+      const inLanguage =
+        at > 0 &&
+        names(handle.slice(0, at)) &&
+        node.cultures.has(handle.slice(at + 1).toLowerCase())
+      return names(handle) || inLanguage ? [] : [`${key}/${handle}`]
     })
   })
 }

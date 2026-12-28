@@ -457,6 +457,8 @@ the node (`"*"`), then `--resolve-all`. So `9a1f…=take-bundle` with
 mixed answer still writes **one** version holding each chosen value, and a revert
 undoes it whole. Keeping every property that differs writes nothing.
 
+- **A value for one environment** ([`environments.md`](environments.md)) is answered as `apiAddress@production` (story `982`). An answer for
+  `apiAddress` covers the shared value and each environment's that has no answer of its own.
 - **`@name`** answers a node's name, or `@name@da-DK` in one culture, and **`@parent`** where it is, with its order there.
 - **A node kept whole** (`keep-local`) keeps its place, who may see it, its times and earlier addresses, and whether it is
   published. With one property answered `take-bundle`, that property arrives, and is published where the node is live here. The same
@@ -478,8 +480,8 @@ undoes it whole. Keeping every property that differs writes nothing.
 }
 ```
 
-Each node maps `"*"` or a property handle (`alias`, or `alias@culture`) to an
-answer. The earlier flat shape, a node key straight to an answer, is refused with
+Each node maps `"*"` or a property handle (`alias`, `alias@culture`, `alias@production` for one
+environment's value, or `alias@production@culture`) to an answer. The earlier flat shape, a node key straight to an answer, is refused with
 a message saying what is wanted.
 
 `--save` writes `resolutions.json` beside the bundle, **by node key**, so the
@@ -630,7 +632,7 @@ does as it did: a workspace somebody has opened is refused, and one nobody has o
 ### Three ways: what the last import applied
 
 Each run records, per node, what it applied (story 163): the bundle's values by
-property, culture and segment, its names, its parent, and its order (the
+property, culture, segment and environment, its names, its parent, and its order (the
 bundle's, and the one the node had here afterwards). They live in
 `content_applied` (migration 049), written in the run's transaction, with the
 state each row replaced so that `site revert` puts it back too.
@@ -665,6 +667,9 @@ The next check compares each field three ways:
   bundle's, and a bundle that changes only an order changes it there. A place or an order somebody changed in Main since the last
   import is kept. An item in the recycle bin stays there and is named, unless this is a replace. Imported again into the
   same workspace, an order made there is kept, or is a conflict where the bundle has another.
+- **A value for each environment** is compared by itself (story `982`): an edit to production's is kept, or asked about as
+  `apiAddress@production`, whatever became of the shared one. A record from before 0.117.0 kept one value for such a property and
+  doesn't say whose, so it counts as no record of it. The next import that writes the node records each.
 - **No record:** without one (a node no import has written), names are taken. Straight to Main its place and order stay, and are named
   (`place-left`, `order-left`), unless it is answered `take-bundle`. Into a workspace they are the bundle's.
 - **A replace** puts every item where the bundle has it, in the bundle's order, whatever was imported before.

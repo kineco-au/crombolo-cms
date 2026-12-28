@@ -506,9 +506,10 @@ async function applyBundle(
       const has = new Set(await repo.propertyAliases(node.key))
       // What an answer keeps stays, and a name changed only here since the last import.
       const answers = answersTo(node.key, created.has(node.key) ? 'nowhere' : 'here')
-      const keepsField = (alias: string, culture: string | null) =>
+      const keepsField = (alias: string, culture: string | null, environment?: string | null) =>
         !created.has(node.key) &&
-        (kept.has(propertyHandle(alias, culture)) || answers.field(alias, culture) === 'keep-local')
+        (kept.has(propertyHandle(alias, culture, environment)) ||
+          answers.field(alias, culture, environment) === 'keep-local')
       const keepsName = (culture: string | null) =>
         !created.has(node.key) && answers.name(culture) === 'keep-local'
       const keptCultures = new Set(plan?.keepNames ?? [])
@@ -520,10 +521,19 @@ async function applyBundle(
           parentKey: current.parentKey,
           values: overlay(
             options.replace
-              ? here.values.filter((value) => keepsField(value.alias, value.culture))
+              ? // One for an environment stays unless it is sent empty (story 387).
+                here.values.flatMap((value) =>
+                  keepsField(value.alias, value.culture, value.environment)
+                    ? [value]
+                    : value.environment
+                      ? [{ ...value, value: null }]
+                      : [],
+                )
               : here.values,
             said.values.filter(
-              (value) => has.has(value.property) && !keepsField(value.property, value.culture),
+              (value) =>
+                has.has(value.property) &&
+                !keepsField(value.property, value.culture, value.environment),
             ),
           ),
           variants: [
@@ -833,8 +843,12 @@ async function applyBundle(
       if (!row) continue
       const state: AppliedState = {
         values: Object.fromEntries(
-          node.values.map((v) => [appliedValueKey(v.property, v.culture, v.segment), v.value]),
+          node.values.map((v) => [
+            appliedValueKey(v.property, v.culture, v.segment, v.environment),
+            v.value,
+          ]),
         ),
+        byEnvironment: true,
         names: Object.fromEntries(node.variants.map((v) => [v.culture ?? '', v.name])),
         parent: parentless.has(node.key) ? null : node.parent,
         bundleSortOrder: node.sortOrder,

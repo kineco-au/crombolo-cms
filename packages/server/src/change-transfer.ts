@@ -134,6 +134,7 @@ import {
   rulesLeftBy,
   type Side,
   saysNoRule,
+  type Takes,
   topLevelWords,
 } from '@crombolo/transfer'
 import { type ChangedActions, changedActions } from './action-modules.ts'
@@ -575,8 +576,8 @@ export function answeredState(
   answers: ItemAnswers,
   replace: boolean,
 ): ChangePageState {
-  const keeps = (v: { alias: string; culture: string | null }) =>
-    answers.field(v.alias, v.culture) === 'keep-local'
+  const keeps = (v: { alias: string; culture: string | null; environment?: string | null }) =>
+    answers.field(v.alias, v.culture, v.environment) === 'keep-local'
   const taken = file.values.filter((v) => !keeps(v))
   const carried = new Set(file.values.map(fieldOf))
   // What the file lacks is as it is here already, but for a replace.
@@ -4275,9 +4276,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const draft = await within.byKey(key)
         if (!draft || draft.isTrashed || (!draft.published && !publish)) continue
         if (draft.variants.every((v) => v.state === 'Published')) continue
-        const takes = (alias: string | undefined, culture: string | null) =>
-          (alias === undefined ? answers.name(culture) : answers.field(alias, culture)) ===
-          'take-bundle'
+        const takes: Takes = (alias, culture, environment) =>
+          (alias === undefined
+            ? answers.name(culture)
+            : answers.field(alias, culture, environment)) === 'take-bundle'
         if (!draftUnfinished(node, { draft, live: await within.byKeyLive(key) }, takes)) continue
         delete after.pages[key]
         draftsHere.push({ name: node.variants[0]?.name ?? key, live: draft.published })

@@ -18,6 +18,7 @@ import {
   type DocumentAggregate,
   type DocumentValue,
   editorAlias18,
+  forEnvironment,
   normaliseUuid,
   ObjectTypes,
   SystemNodes,
@@ -28,6 +29,7 @@ import {
 import {
   type AppliedState,
   type Arrival,
+  appliedReader,
   appliedValueKey,
   ContentAppliedRepository,
   ContentTypeRepository,
@@ -59,12 +61,13 @@ import {
   type Side,
   WHOLE_NODE,
 } from './answers.ts'
-import { draftStaysWords, draftUnfinished, liveAlready } from './go-live.ts'
+import { draftStaysWords, draftUnfinished, liveAlready, type Takes } from './go-live.ts'
 import { fitSetMedia } from './media-fit.ts'
 import {
   BUNDLE_FOLDERS,
   type BundleFolderKind,
   type BundleNode,
+  type BundleValue,
   type ContentSet,
   isBundleFolder,
 } from './model.ts'
@@ -798,8 +801,8 @@ export async function checkBundle(
     const resolution = answers.whole
     const here = existing !== undefined && !existing.trashed
     /** Whether an answer keeps a field as it is here, so nothing the bundle has of it is written. */
-    const keeps = (alias: string, culture: string | null) =>
-      here && answers.field(alias, culture) === 'keep-local'
+    const keeps = (v: BundleValue) =>
+      here && answers.field(v.property, v.culture, v.environment) === 'keep-local'
     if (isBundleFolder(node.kind)) {
       plan.push(await checkFolder(node, node.kind, name, existing, resolution))
       continue
@@ -849,7 +852,7 @@ export async function checkBundle(
     // editor is a value it would store in the wrong shape, so that one blocks.
     if (!typeMissing) {
       for (const value of node.values) {
-        if (keeps(value.property, value.culture)) continue
+        if (keeps(value)) continue
         const editor = editors.get(value.property)
         if (editor === undefined) {
           findings.push({
@@ -883,7 +886,7 @@ export async function checkBundle(
 
     // References inside values that resolve to nothing here and are not carried.
     const referenced = new Set<string>()
-    for (const value of node.values.filter((v) => !keeps(v.property, v.culture)))
+    for (const value of node.values.filter((v) => !keeps(v)))
       for (const key of value.references ?? referenceCandidates(value.value)) referenced.add(key)
     const outside = [...referenced].filter((key) => !carried.has(key))
     const accepted = resolutions[node.key]?.[WHOLE_NODE] === 'take-bundle'
@@ -1093,7 +1096,10 @@ export async function checkBundle(
         names: current.variants.map(({ culture, name }) => ({ culture, name })),
       })
     const currentByKey = new Map(
-      (current?.values ?? []).map((v) => [appliedValueKey(v.alias, v.culture, v.segment), v]),
+      (current?.values ?? []).map((v) => [
+        appliedValueKey(v.alias, v.culture, v.segment, v.environment),
+        v,
+      ]),
     )
     // An extension's own page takes the bundle's side of every difference (story 459), and
     // so does every node in a whole-site replace, however often the file was imported before.
@@ -1135,19 +1141,28 @@ export async function checkBundle(
             ? unanswered()
             : side
 
+    const remembered = appliedReader(base, [
+      ...(current?.values ?? []),
+      ...node.values.map((v) => ({ ...v, alias: v.property })),
+    ])
     for (const value of node.values) {
       if (!editors.has(value.property)) continue
-      const key = appliedValueKey(value.property, value.culture, value.segment)
+      const { culture, segment, environment } = value
+      const key = appliedValueKey(value.property, culture, segment, environment)
       const side = threeWay(
         currentByKey.get(key)?.value,
         value.value,
-        base ? { value: base.values[key] } : undefined,
+        remembered({ alias: value.property, culture, segment, environment }),
       )
       if (side === 'same') continue
       changing.add(value.property)
-      const handle = propertyHandle(value.property, value.culture)
-      const decision = decide(answers.field(value.property, value.culture), side, () =>
-        ask(value.property, value.culture, value.property),
+      const handle = propertyHandle(value.property, culture, environment)
+      const decision = decide(answers.field(value.property, culture, environment), side, () =>
+        ask(
+          propertyHandle(value.property, null, environment),
+          culture,
+          environment ? `${value.property} for ${environment}` : value.property,
+        ),
       )
       if (decision === 'keep') {
         keepLocal.push(handle)
@@ -1161,11 +1176,11 @@ export async function checkBundle(
     // A replace clears what the bundle lacks, but for what an answer keeps.
     if (options.replace) {
       const carries = new Set(
-        node.values.map((v) => appliedValueKey(v.property, v.culture, v.segment)),
+        node.values.map((v) => appliedValueKey(v.property, v.culture, v.segment, v.environment)),
       )
-      for (const [key, { alias, culture }] of currentByKey)
-        if (!carries.has(key) && answers.field(alias, culture) === 'keep-local')
-          keepLocal.push(propertyHandle(alias, culture))
+      for (const [key, { alias, culture, environment }] of currentByKey)
+        if (!carries.has(key) && answers.field(alias, culture, environment) === 'keep-local')
+          keepLocal.push(propertyHandle(alias, culture, environment))
     }
 
     // Names: a node no import has recorded takes the bundle's, as it always has.
@@ -1288,12 +1303,12 @@ export async function checkBundle(
     const goes =
       keepsRest && !(taking && current?.published)
         ? {}
-        : await goesLive(node, current, (alias, culture) =>
+        : await goesLive(node, current, (alias, culture, environment) =>
             alias === undefined
               ? !keepNames.includes(culture ?? '')
               : editors.has(alias) &&
-                answers.field(alias, culture) !== 'keep-local' &&
-                !keepLocal.includes(propertyHandle(alias, culture)),
+                answers.field(alias, culture, environment) !== 'keep-local' &&
+                !keepLocal.includes(propertyHandle(alias, culture, environment)),
           )
     if (goes.draftStays)
       out.push({
@@ -1332,7 +1347,7 @@ export async function checkBundle(
   async function goesLive(
     node: BundleNode,
     draft: DocumentAggregate | undefined,
-    takes: (alias: string | undefined, culture: string | null) => boolean,
+    takes: Takes,
   ): Promise<Pick<NodePlan, 'draftStays' | 'liveFirst'>> {
     if (!options.publish || !draft || node.kind === 'media') return {}
     if (!node.variants.some((v) => v.published)) return {}
@@ -1403,35 +1418,35 @@ export async function checkBundle(
     const type = await typeFor(node.contentType)
     if (!type) continue
     const keep = new Set(entry.keepLocal ?? [])
-    const handle = (alias: string, culture: string | null | undefined, segment?: string | null) =>
-      appliedValueKey(alias, culture ?? null, segment ?? null)
     const merged = new Map<string, DocumentValue>()
+    const put = (v: DocumentValue) =>
+      merged.set(appliedValueKey(v.alias, v.culture, v.segment, v.environment), v)
     if (entry.action === 'update')
-      for (const v of (await repoFor(node.kind).byKey(node.key))?.values ?? [])
-        merged.set(handle(v.alias, v.culture, v.segment), v)
-    for (const v of node.values) {
-      if (v.environment !== undefined || v.value === undefined) continue
-      if (keep.has(propertyHandle(v.property, v.culture))) continue
-      merged.set(handle(v.property, v.culture, v.segment), {
-        alias: v.property,
-        culture: v.culture,
-        segment: v.segment,
-        value: v.value,
-      })
-    }
-    const errors = await repoFor(node.kind).validate(
-      {
-        contentTypeKey: type.key,
-        values: [...merged.values()],
-        variants: node.variants.map((v) => ({
-          culture: v.culture,
-          segment: v.segment,
-          name: v.name,
-        })),
-      },
-      null,
-      'blocks',
-    )
+      for (const v of (await repoFor(node.kind).byKey(node.key))?.values ?? []) put(v)
+    for (const { property, references: _, editor: __, ...v } of node.values)
+      if (v.value !== undefined && !keep.has(propertyHandle(property, v.culture, v.environment)))
+        put({ ...v, alias: property })
+    const held = [...merged.values()]
+    const problems = async (environment: string | undefined) =>
+      repoFor(node.kind).validate(
+        {
+          contentTypeKey: type.key,
+          values: forEnvironment(held, environment),
+          variants: node.variants.map((v) => ({
+            culture: v.culture,
+            segment: v.segment,
+            name: v.name,
+          })),
+        },
+        null,
+        'blocks',
+      )
+    const errors = await problems(undefined)
+    const told = new Set(errors.map((error) => JSON.stringify(error)))
+    for (const environment of new Set(held.flatMap((v) => v.environment ?? [])))
+      for (const error of await problems(environment))
+        if (!told.has(JSON.stringify(error)))
+          errors.push({ ...error, alias: propertyHandle(error.alias, null, environment) })
     const name = node.variants[0]?.name ?? node.key
     for (const error of errors)
       findings.push({
@@ -1709,8 +1724,14 @@ async function inVain(
         key: node.key,
         // What the bundle lacks and is here, a replace would clear.
         properties: new Set([
-          ...node.values.map((v) => v.property),
-          ...(mine?.values.map((v) => v.alias) ?? []),
+          ...node.values.flatMap((v) => [
+            v.property,
+            propertyHandle(v.property, null, v.environment),
+          ]),
+          ...(mine?.values.flatMap((v) => [
+            v.alias,
+            propertyHandle(v.alias, null, v.environment),
+          ]) ?? []),
         ]),
         cultures: new Set(
           [...node.variants, ...node.values, ...(mine?.variants ?? []), ...(mine?.values ?? [])]

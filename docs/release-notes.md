@@ -143,6 +143,12 @@ point at `docs/stories/`.
   *Upgrading:* `--resolve-all take-bundle` now takes the file's side of a field changed only on this site since the last import too, where it used to be left. Leave the flag out to keep those. `keep-local` for an item also keeps who may see it, its times, its place and
   whether it is published. A script or a `resolutions.json` with a key or a property the file doesn't have is refused: take the answer out.
 
+- **Values for each environment survive export and import (982).** `crombolo content export` wrote one value for a field that has several, and applied back it became the shared one: production's address on every copy of the site. It now writes each, as `apiAddress@production`. An import takes one environment's
+  value for no other, so an edit to production's is kept, or asked about by itself, and `--resolve <key>/apiAddress@production=keep-local` answers for it. A replace straight to Main takes away an environment's value the file lacks, as it does any other. No migration and no new command. `docs/environments.md`.
+
+  *Upgrading:* content files exported before this release may hold an environment's value as the shared one. Export them again, or check each field that varies by environment before you apply them. The first import after upgrading may ask about such a field, as what was remembered
+  of it doesn't say which environment it was for.
+
 ### Security
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
