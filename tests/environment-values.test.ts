@@ -446,6 +446,55 @@ export const contentPage = pageType({
     expect(await s.fieldValue(HOME, 'title')).toBe('Welcome')
   })
 
+  test('turning it off in Main keeps the values an open workspace set', async () => {
+    const s = await site()
+    const { db } = s.h.server
+    const types = new ContentTypeRepository(db)
+    const page = await types.byAlias('contentPage')
+    if (!page) throw new Error('no page type')
+    const own = await s.opened('Its own type')
+    const plain = await s.opened('Main’s type')
+    const typeIn = `${V1}/document-type/${page.key}`
+    const now = (await (
+      await s.h.call(typeIn, { headers: { 'crombolo-workspace': own.key } })
+    ).json()) as object
+    const changed = { ...now, name: 'Page changed' }
+    const saved = await s.send('PUT', typeIn, changed, { 'crombolo-workspace': own.key })
+    expect(saved.status, await saved.clone().text()).toBe(200)
+    const liveIn = async (key: string) =>
+      (
+        (await (
+          await s.send('GET', `${VALUES}/${HOME}`, undefined, { 'crombolo-workspace': key })
+        ).json()) as { items: Array<{ overrides: Array<{ value: unknown }> }> }
+      ).items.flatMap((item) => item.overrides.map((o) => o.value))
+    for (const { key } of [own, plain]) {
+      const body = { alias: 'title', environment: 'production', value: 'Live there' }
+      const set = await s.send('PUT', `${VALUES}/${HOME}`, body, { 'crombolo-workspace': key })
+      expect(set.status, await set.clone().text()).toBe(200)
+      expect(await liveIn(key)).toEqual(['Live there'])
+    }
+    await types.save({
+      ...page,
+      properties: page.properties.map((p) =>
+        p.alias === 'title' ? { ...p, variesByEnvironment: false } : p,
+      ),
+    })
+    expect(await liveIn(own.key)).toEqual(['Live there'])
+    const rows = await db.q
+      .selectFrom('property_value')
+      .select('workspace_id')
+      .distinct()
+      .where('environment', '=', 'production')
+      .execute()
+    expect(rows).toHaveLength(2)
+    // What Main's field no longer has is no part of what a publish brings it.
+    await s.edit(HOME, { intro: 'From there' }, plain.key)
+    await s.merge(plain.key)
+    expect(await s.fieldValue(HOME, 'intro')).toBe('From there')
+    expect(await served(s.h)).not.toContain('Live there')
+    expect((await s.read(HOME)).values.filter((v) => v.alias === 'title')).toHaveLength(1)
+  })
+
   test('the values an environment shows: its own over the shared, the others left out', () => {
     const values = [
       { alias: 'title', culture: null, segment: null, value: 'Main' },
