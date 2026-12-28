@@ -12,12 +12,14 @@ import {
   collectJob,
   fileAddress,
   giveFile,
+  previewPage,
   readJob,
   readJobs,
 } from './translation-client.js'
 import {
   jobActions,
   jobHolds,
+  jobPreviews,
   jobState,
   opensWorkspace,
   serviceSays,
@@ -115,6 +117,20 @@ export default class CromboloTranslationsElement extends UmbLitElement {
     })
   }
 
+  async #preview(asked) {
+    // Opened by the click itself, or the browser blocks it.
+    const shown = window.open('', '_blank')
+    await this.#run(async () => {
+      try {
+        const { url } = await previewPage(asked)
+        if (shown) shown.location.replace(url)
+      } catch (error) {
+        shown?.close()
+        throw error
+      }
+    })
+  }
+
   #detail(job) {
     const may = jobActions(job)
     const waits = serviceSays(job, (iso) =>
@@ -129,6 +145,16 @@ export default class CromboloTranslationsElement extends UmbLitElement {
           (item) => html`<li>
             ${item.name}
             ${item.sourceChanged ? html`<uui-tag look="secondary">Changed since</uui-tag>` : nothing}
+            ${jobPreviews(job, item).map(
+              (one) => html`<button
+                type="button"
+                class="link"
+                aria-label="${one.label}: ${item.name}"
+                ?disabled=${this._busy}
+                @click=${() => this.#preview(one)}>
+                ${one.label}
+              </button>`,
+            )}
             ${
               item.problems.length
                 ? html`<ul>
@@ -282,7 +308,7 @@ export default class CromboloTranslationsElement extends UmbLitElement {
     .job span {
       color: var(--uui-color-text-alt);
     }
-    .state.link {
+    .link {
       padding: 0;
       border: 0;
       background: none;

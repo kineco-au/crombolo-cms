@@ -1317,7 +1317,7 @@ files. `users groups new` takes no `--profile`: a group is made in the site's fi
   deletes what is in the bin for good, media files included, asking first unless
   `--yes`; `--dry-run` lists it. An item's trash date is recorded from 0.16.0
   (migration 042); `--older-than` keeps one trashed before that, and says how
-  many it kept.
+  many it kept. What you may not open stays too, and is counted, not named (`hidden`, story 989).
 
 **Moving, copying, sorting and deleting** (story 165), through the same
 operations as the backoffice, as the person at the command line, or on a hosted site with
@@ -1326,7 +1326,7 @@ operations as the backoffice, as the person at the command line, or on a hosted 
 | Command | Does |
 | --- | --- |
 | `crombolo content move <page>… --to <page\|/>` | moves pages and their branches; `/` is the top level |
-| `crombolo content copy <page> --to <page\|/> [--descendants]` | a draft copy with a free name, and its branch with `--descendants` |
+| `crombolo content copy <page> --to <page\|/> [--descendants]` | a draft copy with a free name, and its branch with `--descendants`: refused, saying how many, if you may not read or copy one of its pages |
 | `crombolo content sort <parent\|/> <child>…` | the children named first, in that order; the rest keep theirs after them |
 | `crombolo content delete <page>…` | to the recycle bin; `recycle-bin empty` deletes for good |
 | `crombolo media move <item>… --to <folder\|/>` / `media delete <item>…` | the same for media |
@@ -1351,6 +1351,7 @@ and `update` with `--culture` change that language and leave the others as they 
 - **`content publish`, `unpublish`, `unschedule` and `bring-back`** without `--culture` act on every
   language too, so someone limited to some has to name one (story 887). `content rollback --publish`
   publishes the languages they name, and every one for anyone else.
+- **`content rollback`** is refused where it would change a field you may not, naming it, `--dry-run` too. The rest goes back alone (story 991).
 
 **What you may read** (stories 831, 863, 894, 905): signed in, these commands name only what you may open, in a site's own
 folder as on a hosted site. What is outside your start folders, or that your groups may not read, is *not found*

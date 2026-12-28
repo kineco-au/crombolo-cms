@@ -6,19 +6,17 @@
  * the asking site checks its own rights, and the change that last applied it here.
  * docs/remote-protocol.md, "What the live site has published".
  */
-import { hasSection, type Principal } from '@crombolo/api-management/domain'
+import { hasSection, mayChangeAt, type Principal } from '@crombolo/api-management/domain'
 import {
   DEFAULT_UPLOAD_SETTINGS,
   type DocumentAggregate,
   type DocumentTreeItem,
   fileAddress,
-  hasPathAccess,
   mediaFileOf,
   mediaFiles,
   mediaViewOf,
   normaliseUuid,
   ObjectTypes,
-  type StartNodes,
 } from '@crombolo/core'
 import {
   type AppliedChange,
@@ -161,8 +159,9 @@ export function createPublishedRoutes(options: PublishedRouteOptions) {
     return undefined
   }
 
-  const startOf = (principal: Principal, kind: Kind): StartNodes =>
-    kind === 'content' ? principal.startNodes.document : principal.startNodes.media
+  /** Whether they may open an item here, by its ancestors' keys then its own. */
+  const mayOpen = (principal: Principal, kind: Kind, chain: readonly string[]) =>
+    mayChangeAt(principal, kind === 'content' ? 'document' : 'media', chain, ['read'])
 
   const notFound = (kind: Kind) =>
     problem(404, {
@@ -284,19 +283,19 @@ export function createPublishedRoutes(options: PublishedRouteOptions) {
     const parent = parentKey ? await nodeOf(kind, parentKey) : undefined
     if (parentKey && !parent) return notFound(kind)
     const chain = parent ? [...(await chainOf(kind, parent)), parent.key] : []
+    if (parent && !mayOpen(principal, kind, chain)) return notFound(kind)
     const name = kind === 'media' ? url.searchParams.get('name')?.trim().toLowerCase() : undefined
     const made = kind === 'media' && url.searchParams.get('made') === 'there'
     const page =
       name || made
         ? await found(parent, name, made, skip, take)
         : await (await repo(kind)).children(parent?.key ?? null, skip, take)
-    const start = startOf(principal, kind)
     const rows = page.items.filter((row) => (row.workspaceId ?? null) === null && !row.trashed)
     const items = await liveItems(kind, rows)
     return Response.json({
       total: page.total,
       chain,
-      items: items.filter((item) => hasPathAccess(start, [...item.chain, item.key], false)),
+      items: items.filter((item) => mayOpen(principal, kind, [...item.chain, item.key])),
     })
   }
 
@@ -349,10 +348,9 @@ export function createPublishedRoutes(options: PublishedRouteOptions) {
     )
     const order = new Map(keys.map((k, i) => [k, i]))
     rows.sort((a, b) => (order.get(a.key) ?? 0) - (order.get(b.key) ?? 0))
-    const start = startOf(principal, kind)
     const items = await liveItems(kind, rows)
     return Response.json({
-      items: items.filter((item) => hasPathAccess(start, [...item.chain, item.key], false)),
+      items: items.filter((item) => mayOpen(principal, kind, [...item.chain, item.key])),
     })
   }
 
@@ -387,8 +385,7 @@ export function createPublishedRoutes(options: PublishedRouteOptions) {
     const node = await nodeOf('content', key ?? '')
     if (!node) return notFound('content')
     const chain = await chainOf('content', node)
-    if (!hasPathAccess(principal.startNodes.document, [...chain, node.key], false))
-      return notFound('content')
+    if (!mayOpen(principal, 'content', [...chain, node.key])) return notFound('content')
     const docs = await repo('content')
     const draft = await docs.byKey(node.key)
     if (!draft) return notFound('content')
@@ -462,8 +459,7 @@ export function createPublishedRoutes(options: PublishedRouteOptions) {
     const node = await nodeOf('media', key ?? '')
     if (!node) return notFound('media')
     const chain = await chainOf('media', node)
-    if (!hasPathAccess(principal.startNodes.media, [...chain, node.key], false))
-      return notFound('media')
+    if (!mayOpen(principal, 'media', [...chain, node.key])) return notFound('media')
     const doc = await (await repo('media')).byKey(node.key)
     if (!doc) return notFound('media')
     const lookup = schemaLookup(db)
@@ -517,8 +513,7 @@ export function createPublishedRoutes(options: PublishedRouteOptions) {
     const node = await nodeOf('media', key ?? '')
     if (!node) return notFound('media')
     const chain = await chainOf('media', node)
-    if (!hasPathAccess(principal.startNodes.media, [...chain, node.key], false))
-      return notFound('media')
+    if (!mayOpen(principal, 'media', [...chain, node.key])) return notFound('media')
     const doc = await (await repo('media')).byKey(node.key)
     const culture = url.searchParams.get('culture')
     const named = doc?.languages && culture

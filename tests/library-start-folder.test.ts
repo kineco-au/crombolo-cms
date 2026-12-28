@@ -143,7 +143,8 @@ describe('the Management API', () => {
     const { shelf, mine, other, theirs } = await site()
     expect((await shelf.call(`${V1}/element/${mine}`)).status).toBe(200)
     expect((await shelf.call(`${V1}/element/${other}`)).status).toBe(403)
-    expect((await shelf.call(`${V1}/element/batch?id=${mine}&id=${other}`)).status).toBe(403)
+    const batch = await shelf.call(`${V1}/element/batch?id=${mine}&id=${other}`)
+    expect(((await batch.json()) as { items: unknown[] }).items).toMatchObject([{ id: mine }])
     expect((await shelf.call(`${V1}/element/folder/${theirs}`)).status).toBe(403)
     expect(
       (await shelf.call(`${V1}/element-version?elementId=${other}&skip=0&take=10`)).status,

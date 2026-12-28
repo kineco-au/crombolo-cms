@@ -14,4 +14,7 @@ export const sendJobs = (order) => call('POST', 'jobs', order)
 export const cancelJob = (id) => call('POST', `${job(id)}/cancel`)
 export const collectJob = (id) => call('POST', `${job(id)}/collect`)
 export const giveFile = (id, file) => call('POST', `${job(id)}/file`, { file })
+const previewLinks = callerOf('preview-link')
+export const previewPage = ({ document, culture, workspace }) =>
+  previewLinks('', { method: 'POST', body: { document, culture, workspace } })
 export const fileAddress = (id) => apiUrl('translation', `/${job(id)}/file`)

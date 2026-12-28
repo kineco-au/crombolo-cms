@@ -31,7 +31,6 @@ import type { FileSystemPort } from '@crombolo/api-management'
 import {
   type ClientAddress,
   canReadDocument,
-  canReadDocumentAt,
   createManagementApiRouter,
   hasSection,
   type Principal,
@@ -441,6 +440,7 @@ import { noNodesPage } from './no-nodes.ts'
 import { NotImplementedLog } from './not-implemented.ts'
 import { overview, readOverviewQuery } from './overview.ts'
 import { historyRepository } from './page-history.ts'
+import { mayPreview, previewsOf } from './page-previews.ts'
 import { avatarUrls, isPersonPicture, squarePicture } from './person-pictures.ts'
 import { createPersonalDetails } from './personal-details.ts'
 import { createDeps, PREVIEW_COOKIE, resolveUserLinkSender, seesInbox } from './ports.ts'
@@ -969,6 +969,8 @@ export interface ServerHandle {
   }
   /** The back office's own API, below `${paths.pluginPath}/api/`, for `listRoutes` (story 543). */
   pluginApiRoutes: RouteTable<PluginApiCall>
+  /** The tables behind its prefixes whose routes take an item's id, by prefix (story 989). */
+  pluginApiTables: Readonly<Record<string, RouteTable<never>>>
   /** The remote protocol's routes, below `/crombolo/remote/v1/`, for `listRoutes` (story 543). */
   remoteRoutes: Remote['routes']
 }
@@ -2715,7 +2717,7 @@ export async function createServer(
               return undefined
             return {
               cache: await draftsHere(),
-              mayRead: (chain) => canReadDocumentAt(editor.principal, chain),
+              mayRead: await previewsOf(db, editor.principal, servingWorkspace()),
             }
           },
           protection: () => new PublicAccessRepository(db).allRules(servingWorkspace()?.id),
@@ -2742,9 +2744,9 @@ export async function createServer(
 
   const nodeLookup = createNodeLookup(db)
 
-  /** Whether `principal` may read a page, where Main has it or, named, a workspace (story 721). */
+  /** Whether `principal` may preview a page, where Main has it or, named, a workspace (story 721). */
   const mayReadDraft = (principal: Principal, key: string, workspace?: { id: number }) =>
-    canReadDocument(principal, key, workspace ? createNodeLookup(db, workspace.id) : nodeLookup)
+    mayPreview(db, principal, key, workspace)
 
   /**
    * A document's latest saved version, as preview shows it, in the published
@@ -3860,6 +3862,10 @@ export async function createServer(
     environment: () => config.environment,
     repository: { nodeState: core.schema.nodeState, nodeId: core.schema.nodeId },
     documents: () => core.operations.documents,
+    async mayOpen(principal, key) {
+      const found = (await nodeLookup.documents([key])).get(key)
+      return !!found && mayChangeAt(principal, 'document', found.chain, ['read'], found.trashed)
+    },
     readOnly: () => config.environmentValuesReadOnly || contentLocked(config),
     editedAt: () => (contentLocked(config) ? (config.contentEditedAt ?? null) : null),
     gate: pluginGate,
@@ -5485,8 +5491,18 @@ export async function createServer(
     if (standing?.stamp !== claims.stamp) return undefined
     const identity = await auth.identityOf(claims.user)
     if (!identity) return undefined
+    const principal = await principalFrom(identity)
+    const workspace = claims.workspace
+      ? await new WorkspaceRepository(db).byKey(claims.workspace)
+      : undefined
+    // One whose workspace has ended is told so where it is opened.
+    if (
+      (!claims.workspace || workspace?.state === 'open') &&
+      !(await mayReadDraft(principal, claims.document, workspace))
+    )
+      return undefined
     return {
-      principal: await principalFrom(identity),
+      principal,
       document: claims.document,
       culture: claims.culture,
       ...(claims.workspace ? { workspace: claims.workspace } : {}),
@@ -9761,7 +9777,7 @@ export async function createServer(
           return undefined
         const above = await drafts.ancestorsOf(page, culture)
         const chain = [page, ...above].reverse().map((one) => one.key)
-        return canReadDocumentAt(principal, chain) ? page.name : undefined
+        return (await previewsOf(db, principal, workspace))(chain) ? page.name : undefined
       }
       if (kind === 'page') {
         if (!(await mayReadDraft(principal, key, workspace))) return undefined
@@ -10371,6 +10387,16 @@ export async function createServer(
     const editor = preview ? await editorOf(request) : undefined
     const session = editor ? await members.visiting() : await members.session(request)
     const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
+    const link = preview && !editor ? await linkedPreview(request) : undefined
+    const linked =
+      link &&
+      sameWorkspaceKey(link.workspace, site?.workspace?.key) &&
+      normaliseUuid(link.document) === key
+    const reader = editor ?? (linked ? link.principal : undefined)
+    const read = page.made ? page.parent : key
+    const mayRead = reader && (!read || (await mayReadDraft(reader, read, site?.workspace)))
+    // Drawn for its visit, it is still for its members alone: anyone else gets the page's own answer.
+    if (!mayRead && (await members.decide(content, member)).status !== 'allowed') return undefined
     const shown = { content, culture }
     return asDeveloper(request, editor, shown, { host, pathname }, async (developer) =>
       renderer.renderModel(content, culture, {
@@ -10539,16 +10565,22 @@ export async function createServer(
       const editor = preview ? await editorOf(request) : undefined
       const session = editor ? await members.visiting() : await members.session(request)
       const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
-      const result = await renderer.renderModel(pages.on, pages.culture, {
-        ...(await pageRequest(request)),
-        order,
-        member,
-        ...(session ? { antiforgery: session.antiforgery } : {}),
-        search: siteSearchFor(db, cache, member),
-        site: siteServicesFor(member),
-        ...(preview ? { preview: true } : {}),
-        actions: { place: actionPlaceField(place.preview) },
-      })
+      const mayDraw =
+        editor || (await members.decide(pages.on, member)).status === 'allowed'
+          ? pages.on
+          : undefined
+      const result = mayDraw
+        ? await renderer.renderModel(mayDraw, pages.culture, {
+            ...(await pageRequest(request)),
+            order,
+            member,
+            ...(session ? { antiforgery: session.antiforgery } : {}),
+            search: siteSearchFor(db, cache, member),
+            site: siteServicesFor(member),
+            ...(preview ? { preview: true } : {}),
+            actions: { place: actionPlaceField(place.preview) },
+          })
+        : { status: 'closed' as const }
       if (result.status === 'ok') return answer(result.html)
       if (result.status === 'error' && !request.signal.aborted)
         renderLog.error("Template error while rendering a temporary order's page: {detail}", {
@@ -10958,6 +10990,19 @@ export async function createServer(
     memory: core.memory,
     workspaceHandover,
     pluginApiRoutes,
+    pluginApiTables: {
+      seo: seo.routes,
+      'media-access': mediaAccess.routes,
+      workspaces: workspacesApi.routes,
+      changes: changesApi.routes,
+      history: historyRoutes.routes,
+      'media-history': mediaHistoryRoutes,
+      'environment-values': environmentValuesApi.routes,
+      // These name their prefix themselves.
+      comments: commentRoutes,
+      translation: translationRoutes,
+      ...(livePublished ? { live: livePublished.routes } : {}),
+    },
     remoteRoutes: remote.routes,
     actions: core.currentActions,
     intercept: createIntercept({

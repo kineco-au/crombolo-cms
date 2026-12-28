@@ -4,17 +4,16 @@
  * restored from. Each answers as the signed-in person, through the operations the
  * back office's handlers use; CI is refused, since these act for a person.
  */
-import { hasSection, type Principal } from '@crombolo/api-management/domain'
+import { hasSection, mayChangeAt, type Principal } from '@crombolo/api-management/domain'
 import {
   type DocumentOperations,
   type ElementOperations,
   MEDIA_JOBS,
   type MediaOperations,
-  mayAt,
   type Refusal,
   userActor,
 } from '@crombolo/content'
-import { DocumentPermissions, hasPathAccess, ROOT_ACCESS } from '@crombolo/core'
+import { ROOT_ACCESS } from '@crombolo/core'
 import {
   type Db,
   DocumentRepository,
@@ -106,31 +105,28 @@ export function createUndoRoutes(options: UndoRouteOptions) {
   const noSection = (what: string) =>
     problem(403, { code: 'forbidden', title: `You may not ${what} here` })
 
-  /**
-   * Whether a page is one this person may read, or a Library item within their Library folder, where
-   * the request's place has it (stories 489, 890).
-   */
+  /** Whether a person may open a page or a Library item, or `act` on it, where the request's place has it. */
   async function maySee(
     principal: Principal,
     key: string,
     kind: 'document' | 'element',
+    act: 'read' | 'update' = 'read',
   ): Promise<boolean> {
-    const start = principal.startNodes[kind] ?? ROOT_ACCESS
-    if (start.root && kind === 'element') return true
     const nodes = new NodeRepository(db, { workspace: workspace() })
     const node = await nodes.byKey(key)
     if (!node) return false
     const place = (await nodePlaces(db, [node], workspace())).get(node.id)
-    if (!place) return false
-    return kind === 'document'
-      ? mayAt(principal, [DocumentPermissions.Read], place.chain, place.trashed)
-      : hasPathAccess(start, place.chain, place.trashed)
+    return !!place && mayChangeAt(principal, kind, place.chain, [act], place.trashed)
   }
 
-  /** Whether they may see what a version is of, a page or a Library item. */
-  async function maySeeVersion(principal: Principal, key: string): Promise<boolean> {
+  /** Whether they may see what a version is of, a page or a Library item, or `act` on it. */
+  async function maySeeVersion(
+    principal: Principal,
+    key: string,
+    act: 'read' | 'update' = 'read',
+  ): Promise<boolean> {
     const kind = await historyKindOf(db, key, workspace())
-    return kind !== undefined && maySee(principal, key, kind)
+    return kind !== undefined && maySee(principal, key, kind, act)
   }
 
   /** The recycle bin is its own place: theirs only who starts at the root, as a restore asks. */
@@ -286,6 +282,8 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     const version = await pageVersion(db, id)
     if (!version || !(await maySeeVersion(principal, version.page.key)))
       return notHere('There is no such version')
+    if (!(await maySeeVersion(principal, version.page.key, 'update')))
+      return problem(403, { code: 'forbidden', title: 'You may not change this page.' })
     const repo = new DocumentRepository(db, { workspace: workspace() })
     if (!(await repo.setPreventCleanup(id, keeping))) return notHere('There is no such version')
     return Response.json({ version: id, kept: keeping })

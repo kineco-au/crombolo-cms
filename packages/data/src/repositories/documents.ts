@@ -67,6 +67,7 @@ import { refuseIdInUse } from '../id-in-use.ts'
 import { type KeptBases, keptBasesOf, keptFor } from '../kept-bases.ts'
 import { holdsValue, rowsAsTypesAre, sameStored, writtenRows } from '../language-carry.ts'
 import { type LockId, Locks } from '../locks.ts'
+import { type NodePlace, pagesBelow } from '../node-places.ts'
 import {
   type Arrival,
   freeNames,
@@ -3192,7 +3193,7 @@ export class DocumentRepository {
 
   async versions(key: string): Promise<DocumentVersionSummary[]> {
     const node = await this.#nodes.byKey(key)
-    if (!node) return []
+    if (!node || !this.sees(node)) return []
     const rows =
       (await this.#read('id', 'versions', node.id, async (ids) =>
         grouped(
@@ -4978,6 +4979,22 @@ export class DocumentRepository {
     }
   }
 
+  /** The values a rollback replaces, and those it leaves in their place, in scope (story 991). */
+  async rollbackValues(
+    versionId: string,
+    scope: RollbackScope = {},
+  ): Promise<{ before: DocumentValue[]; after: DocumentValue[] }> {
+    const target = await this.#versionRow(Number(versionId))
+    if (!target || !this.#mayReadEvent(target.workspace_id)) return { before: [], after: [] }
+    const nodeId = Number(target.node_id)
+    const plan = await this.#rollbackRows(nodeId, Number(versionId), scope, target.workspace_id)
+    const typeId = await this.#contentTypeNodeId(nodeId)
+    const types = typeId ? await this.#propertyTypes(typeId, { retired: scope.exact === true }) : []
+    const languages = await this.#languages()
+    const valuesOf = (rows: readonly ValueRow[]) => this.#valuesFromRows(rows, types, languages)
+    return { before: valuesOf(plan.current), after: valuesOf(plan.target) }
+  }
+
   /** The languages whose names a whole rollback changes: each other keeps the name it has. */
   async namesRestored(versionId: string): Promise<Set<string>> {
     const target = await this.#versionRow(Number(versionId))
@@ -6165,6 +6182,17 @@ export class DocumentRepository {
       return newKey
     }
     return copyBranch(copied.get(source.key) as BranchToCopy, targetKey, options.key)
+  }
+
+  /** The pages below one that a copy of its branch takes, each with its place. */
+  async placesToCopy(key: string): Promise<Array<NodePlace & { key: string }>> {
+    const below = await pagesBelow(this.#db, key, this.#workspace)
+    const gone = new Set(
+      (await this.#nodes.byIds([...(await this.#deletedHere())])).map((node) =>
+        normaliseUuid(node.key),
+      ),
+    )
+    return below.filter(({ chain, trashed }) => !trashed && !chain.some((one) => gone.has(one)))
   }
 
   /** A page and the pages below it, by key, those the workspace deletes left out. */
@@ -9106,7 +9134,7 @@ export class DocumentRepository {
   /** The published version's values, or undefined when nothing is published. */
   async byKeyPublished(key: string): Promise<DocumentAggregate | undefined> {
     const node = await this.#nodes.byKey(key)
-    if (!node) return undefined
+    if (!node || !this.sees(node)) return undefined
     const draft = await this.#load(node)
     if (!draft?.published) return undefined
     const published = await this.#db.q
@@ -9412,7 +9440,7 @@ export class DocumentRepository {
   /** Where a trashed document was before the bin, when it was not at the root. */
   async originalParent(key: string): Promise<string | null | undefined> {
     const node = await this.#nodes.byKey(key)
-    if (!node) return undefined
+    if (!node || !this.sees(node)) return undefined
     const rows = await this.#db.q
       .selectFrom('document')
       .select('original_parent_id')

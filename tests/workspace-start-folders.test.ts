@@ -55,9 +55,7 @@ describe(`a start folder in a workspace (${dialectUnderTest})`, () => {
             sale,
           ),
         ])
-      // What a new page would hold is asked of the Content section alone, in Main too.
-      const open = ['GetDocumentBlueprintByIdScaffold']
-      expect(said.filter(([id, status]) => status !== 403 && !open.includes(id))).toEqual([])
+      expect(said.filter(([, status]) => status !== 403)).toEqual([])
       if (kind !== 'element' && kind !== 'document-blueprint')
         expect(
           await s.status(who, 'POST', `${V1}/${kind}`, s.body(kind, 'Under', theirs), sale),

@@ -231,9 +231,8 @@ export function createMediaAccess(deps: MediaAccessDeps) {
     if (!hasSection(principal, 'media')) return new Response('Forbidden', { status: 403 })
     const workspace = currentWorkspace()?.id
     const node = await new NodeRepository(db, { workspace }).byKey(key)
-    if (!node || !isOfType(node, ObjectTypes.Media, workspace))
+    if (!node || !isOfType(node, ObjectTypes.Media, workspace) || !(await mayView(principal, node)))
       return new Response('Not Found', { status: 404 })
-    if (!(await mayView(principal, node))) return new Response('Forbidden', { status: 403 })
 
     if (request.method === 'GET') return Response.json(await describe(key))
     if (request.method !== 'PUT' && request.method !== 'DELETE')

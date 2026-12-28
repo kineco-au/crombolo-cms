@@ -137,6 +137,38 @@ point at `docs/stories/`.
   *Upgrading:* if a change was undone or an import reverted on a site with members-only pages or media, look at who may see what it put back. The revert of an import made before this release still leaves
   the media rules that import set.
 
+- **Reading an item by its id asks what opening it asks (989).** Some routes behind the back office asked less than the back office does, so someone signed in to it could read
+  things they can't open: a published page, a page's or Library item's history, the values a page has for each environment, or a blueprint outside their folder. A few changes asked
+  less too: putting back or keeping an earlier version, restoring a page to a chosen place, and making a blueprint from a page. A members-only page changed
+  during a visit to a workspace's site could be shown in that visit to someone who isn't one of its members. **Affected:** sites whose people don't all have the same areas,
+  start folders and permissions. Nobody who isn't signed in to the back office, or let in to a workspace's site, could use any of this. Every route now asks the same, and
+  answers for something a person may not open as for something that isn't there. No migration and no new command. `docs/permissions.md`, "What reading an item by its id asks".
+
+  *Upgrading:* a group with *Site* and without *Pages* no longer reads or writes comments on pages, nor sees a page's history, access or published values, in the back office, from the command line or
+  through the remote protocol. Give it *Pages* if it should. A group with a start folder for blueprints is offered only those in it for a new page. `crombolo recycle-bin empty` leaves what you may not open
+  in the bin, and says how many. `crombolo content unschedule --descendants` is refused where such a page has times set.
+
+- **A draft or its preview asks for *Pages* (1003).** Someone with *Site* and *Read*, and without *Pages*, could preview pages that aren't published and make preview links to them, and read
+  who shares a page's copies and its analytics. The built-in *Translators* are such a group. E-mails about pages asked less still. All of these now need *Pages*. Translators keep what they need: while a page is in a
+  translation job that is waiting or in review, whoever it is shared with can preview that page, as it was sent and as it came back, from new *Preview* buttons in the job. That ends with the job,
+  for links already made too. **Affected:** sites with people who have *Site* and not *Pages*. No migration and no new command. `docs/translation.md`, "Previewing a page you were sent".
+
+  *Upgrading:* translators without *Pages* can no longer preview a page that isn't in an open job shared with them, or only sent to somebody else. Share the job with them, or give their group *Pages*. People without *Pages*
+  who follow a page get no more e-mails about it.
+
+- **A page copied with those below it holds only what the person may read (990).** The pages below were copied without asking, so someone could get a copy of a page kept from them, and the limit set on that page didn't
+  hold on the copy. **Affected:** sites that set permissions on single pages below one that others may copy. The copy is now refused if one of them may not be read or copied, saying how many. The same
+  holds for `crombolo content copy --descendants`. No migration and no new command. `docs/permissions.md`, "Copying a page with those below it".
+
+  *Upgrading:* someone kept from a page can no longer copy the branch it is in. They can copy a page alone. Copies made before keep the permissions they have: look for them if a page's limit matters.
+
+- **Going back to a version, and copying a change to another workspace, keep to the fields a person may change (991).** Someone who may not change a protected field could change it by restoring an
+  earlier version of the page. Copying or moving a change to another workspace asked only whether the page may be changed, and not about its languages, fields every language shares, protected fields, or taking it down,
+  moving or deleting it. **Affected:** sites with protected fields, and sites with workspaces whose people are limited in any of these. Both now ask what saving the same thing asks, and name the fields in the way. A field that
+  stays as it is is never in the way. No migration and no new command. `docs/permissions.md`, "Going back to a version, and copying a change".
+
+  *Upgrading:* someone who may not change a protected field can no longer restore a whole version where that field differs. They can restore the other fields.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

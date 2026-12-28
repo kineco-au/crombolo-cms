@@ -130,6 +130,7 @@ export async function maySeeMedia(
   workspace?: number,
 ): Promise<boolean> {
   if (!hasSection(principal, 'media')) return false
+  if (!fallbackPermissions(principal.groups).has(MediaPermissions.Read)) return false
   const place = (await nodePlaces(db, [node], workspace)).get(node.id)
   return (
     place !== undefined && hasPathAccess(principal.startNodes.media, place.chain, place.trashed)
@@ -156,7 +157,10 @@ export async function mediaNode(
       '`crombolo recycle-bin restore` brings it back.',
     )
   if (principal && !(await maySeeMedia(db, principal, node, workspace)))
-    throw new MediaLibraryError('forbidden', `You may not see "${ref}".`)
+    throw new MediaLibraryError(
+      'not_found',
+      describeRefFailure(ref, { ok: false, reason: 'not-found', at: ref, candidates: [] }),
+    )
   return node
 }
 
@@ -621,10 +625,16 @@ async function valuesSet(
   set: ReadonlyArray<readonly [string, string]>,
   culture: string | null,
   workspace: WorkspaceScope | undefined,
+  person: Principal | undefined,
 ): Promise<Array<[string, unknown]>> {
   const lookup = schemaLookup(db, workspace)
   const editors = await lookup.editorsOf('media', { key: normaliseUuid(doc.contentTypeKey) })
-  const { convert } = valueWriter(lookup, siteValueRefs(db, workspace?.id))
+  const { convert } = valueWriter(
+    lookup,
+    siteValueRefs(db, workspace?.id, undefined, (types, ref) =>
+      resolveWithin(db, person, types, ref, workspace?.id),
+    ),
+  )
   const out: Array<[string, unknown]> = []
   for (const [alias, text] of set) {
     const property = editors.get(alias)
@@ -730,7 +740,7 @@ export async function updateMedia(
     changed.push('focal')
   if (change.file) changed.push('file')
   if (change.set?.length) {
-    const set = await valuesSet(db, doc, change.set, culture, workspace)
+    const set = await valuesSet(db, doc, change.set, culture, workspace, mediaPrincipal(actor))
     for (const [alias, value] of set)
       if (!sameValue(propertyValue(values, alias), value)) {
         edited[alias] = value
