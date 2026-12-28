@@ -99,8 +99,8 @@ The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told 
   release, beside the load tests. `release:verify-ci` refuses a tag without both, unless the commit says `--skip-sequences`.
 
 **What it found.** The pairs: 322 failed when they were first tried, for `943`, `972`, `984`, `998` and `1010` to `1017`; those of the stories done since are off
-the list. The sequences: 20 more causes that no pair shows, in over 60,000 sequences, about 1,000 of them on Postgres. `1011` put two of them right, and 18 have no
-story yet: each is on the list in words.
+the list. The sequences: 20 more causes that no pair shows, in over 60,000 sequences, about 1,000 of them on Postgres. `1011` put two of them right, and `1021` to
+`1024` hold the other 18.
 
 **It isn't quiet yet.** Each fix lets sequences go further, and they find what lay behind it: once `1011` and `1012` were in, five minutes with new seeds found ten
 failures, the next five minutes seven, and the next seven more, in 10,458 sequences. Those last (seeds 1101192, 1102775, 1102903, 1105491, 1106215, 1107594 and
