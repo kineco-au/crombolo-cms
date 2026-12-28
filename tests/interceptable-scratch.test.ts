@@ -16,6 +16,7 @@ import {
   DocumentRepository,
   JobRepository,
   MemberRepository,
+  PublicAccessRepository,
   scratchRecords,
 } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
@@ -334,6 +335,29 @@ describe(`an action wrapped whole, off the live site (story 726, ${dialectUnderT
     expect(await make('Cottage')).toBe('Cottage (2)')
     expect(await make('Barn')).toBe('Barn')
     expect(await make('Barn')).toBe('Barn (1)')
+  }, 30_000)
+
+  test('a members-only page changed in a visit is still for its members (story 989)', async () => {
+    const s = await site()
+    const key = await s.opened('Spring sale')
+    const host = s.hostOf(key)
+    const tester = await onSite(s, key)
+    await new PublicAccessRepository(s.db).save({
+      nodeKey: s.cottage,
+      loginNodeKey: s.home,
+      errorNodeKey: s.home,
+      memberGroupNames: [],
+      memberUserNames: ['ada@example.test'],
+    })
+    const before = await (await tester.get(`${host}/cottage`)).text()
+    expect(before).toContain('<h1>Home</h1>')
+    await answered(
+      await act(tester.fetch, host, `${host}/`, 'shop.change', { key: s.cottage, price: '90' }),
+    )
+    expect(await s.rows()).toBe(1)
+    const after = await (await tester.get(`${host}/cottage`)).text()
+    expect(after).toContain('<h1>Home</h1>')
+    expect(after).not.toContain('Cottage')
   }, 30_000)
 
   test("from a workspace's site, a page change is the visit's alone, and listed", async () => {

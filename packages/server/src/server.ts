@@ -969,6 +969,8 @@ export interface ServerHandle {
   }
   /** The back office's own API, below `${paths.pluginPath}/api/`, for `listRoutes` (story 543). */
   pluginApiRoutes: RouteTable<PluginApiCall>
+  /** The tables behind its prefixes whose routes take an item's id, by prefix (story 989). */
+  pluginApiTables: Readonly<Record<string, RouteTable<never>>>
   /** The remote protocol's routes, below `/crombolo/remote/v1/`, for `listRoutes` (story 543). */
   remoteRoutes: Remote['routes']
 }
@@ -10958,6 +10960,19 @@ export async function createServer(
     memory: core.memory,
     workspaceHandover,
     pluginApiRoutes,
+    pluginApiTables: {
+      seo: seo.routes,
+      'media-access': mediaAccess.routes,
+      workspaces: workspacesApi.routes,
+      changes: changesApi.routes,
+      history: historyRoutes.routes,
+      'media-history': mediaHistoryRoutes,
+      'environment-values': environmentValuesApi.routes,
+      // These name their prefix themselves.
+      comments: commentRoutes,
+      translation: translationRoutes,
+      ...(livePublished ? { live: livePublished.routes } : {}),
+    },
     remoteRoutes: remote.routes,
     actions: core.currentActions,
     intercept: createIntercept({
