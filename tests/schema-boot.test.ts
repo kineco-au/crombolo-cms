@@ -10,13 +10,13 @@ import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { loadSchemaDirectory, typeKeyFor } from '@crombolo/schema'
-import { createServer, loadConfig, SchemaBootError } from '@crombolo/server'
+import { loadConfig, SchemaBootError } from '@crombolo/server'
 import {
   createSchemaFileWriter,
   schemaFiles,
 } from '../packages/server/src/adapters/schema-files.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { createServer, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []

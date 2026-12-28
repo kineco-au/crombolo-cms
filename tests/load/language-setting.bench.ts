@@ -15,13 +15,17 @@ test(`a property's language setting changed on ${PAGES} pages (${dialectUnderTes
   const h = await signedInServer({})
   const { db } = h.server
   for (const isoCode of LANGUAGES.slice(1))
-    await h.post(`${V1}/language`, {
-      isoCode,
-      name: isoCode,
-      isDefault: false,
-      isMandatory: false,
-      fallbackIsoCode: null,
-    })
+    expect(
+      (
+        await h.post(`${V1}/language`, {
+          isoCode,
+          name: isoCode,
+          isDefault: false,
+          isMandatory: false,
+          fallbackIsoCode: null,
+        })
+      ).status,
+    ).toBe(201)
   const dataType = (
     await db.q
       .selectFrom('data_type as d')

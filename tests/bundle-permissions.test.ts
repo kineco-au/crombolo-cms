@@ -18,6 +18,7 @@ import {
   permissionProblems,
   type ServerBundle,
 } from '@crombolo/server'
+import { expectServerError } from './support/answers.ts'
 import { siteDeclaring, stubBundlePackage } from './support/bundles.ts'
 import { dialectUnderTest, freshDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -232,6 +233,7 @@ describe(`a wired bundle (${dialectUnderTest})`, () => {
     expect(await aliases()).toBe(true)
     expect(h.server.disabledBundles()).toEqual([])
     // It may read redirects, and saving one is refused, naming the permission.
+    expectServerError('POST /notes')
     expect((await h.call('/notes', { method: 'POST' })).status).toBe(500)
 
     type Listing = {

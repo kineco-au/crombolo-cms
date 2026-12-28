@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { unresolvedStatusPages } from '@crombolo/server'
+import { expectServerError } from './support/answers.ts'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -309,6 +310,7 @@ describe('with status pages configured', () => {
 
   test('an unsafe redirect is a template error, not a redirect', async () => {
     await s.make('Unsafe', 'redirect|//evil.example')
+    expectServerError('GET /unsafe was')
     const response = await s.visit('/unsafe')
     expect(response.status).toBe(500)
     expect(response.headers.get('location')).toBeNull()
@@ -316,6 +318,7 @@ describe('with status pages configured', () => {
 
   test('a server error renders the error page with a reference and no details', async () => {
     await s.make('Broken page', 'throw|database password is hunter2')
+    expectServerError('GET /broken-page was')
     const response = await s.visit('/broken-page')
     expect(response.status).toBe(500)
     expect(control(response)).toBe('private, no-store')
@@ -362,6 +365,7 @@ describe('without status pages', () => {
 
   test('with details shown, a server error names its message and template line', async () => {
     await s.make('Broken', 'throw|kaboom')
+    expectServerError('GET /broken was')
     const response = await s.visit('/broken')
     expect(response.status).toBe(500)
     const html = await response.text()

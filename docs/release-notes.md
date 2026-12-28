@@ -24,6 +24,19 @@ point at `docs/stories/`.
 
   *Upgrading:* the next replace of a site puts its media, Library items and pages in the file's order, also where they were sorted on that site alone.
 
+- **Crombolo's own tests can't pass by doing nothing (948).** A test now fails when a change it sent was refused and it never looked, or when the server
+  failed on any request, unless it says it is about that. Nothing changes on a site. No migration. `docs/testing.md`, "Refusals and server errors".
+
+- **A type that can't be made is refused whole (1005).** A page, element, media or member type sent through the API with no alias, or one no file can be named for, such as
+  *has space*, answered with a server error and was left in the database with no file, its alias taken and the definitions' version raised. So was one renamed or copied to such
+  an alias. It is now refused before anything is saved, with the alias and why, in Main and in a workspace. Words that mean something in code, such as `class` or `package`,
+  are refused too, by `crombolo types rename` as well: they were taken, and gave a file nothing could import. A data type named with one gets another alias: *Class* is `dataTypeClass`.
+  When the file can't be written for any other reason, such as a full disk, the type isn't kept either. No migration and no new command.
+  `docs/schema-as-code.md`, "The backoffice writes files".
+
+  *Upgrading:* nothing to do. A type left this way by an earlier release is still in Settings: delete it, or give it an alias, which writes its file. A type whose alias is one of
+  those words, and has its file, stays as it is.
+
 - **A folder of types may have any name (1004).** A member type in a folder with a space or an accent in its name was taken for deleted when a workspace that changed a type was published: it was gone
   for a moment, or, if it had members, the publish was refused with *was removed from schema/ but 1 member(s) of it exist*, and nobody could publish a change to a type. A page type's template
   in such a folder, or in one with a dot in its name, wasn't found, so its pages answered 404. Definitions, templates and what pages load from beside them now work in folders with spaces, accents, other scripts,
@@ -6047,7 +6060,6 @@ Going back to 0.92 means restoring the backup and the TOML files.
   A CDN pointed straight at the store's root (`CROMBOLO_MEDIA_PUBLIC_URL`, or an S3 or
   Azure public address) must not serve that prefix.
 
-
 ## v0.83.0 — 2026-11-27
 
 ### Features
@@ -7319,7 +7331,6 @@ None.
   its key failed the save outright. Both now answer 400, naming the group, and change
   nothing. A sign-in provider's group sync still skips a group that is gone.
 
-
 ### Upgrade notes
 
 - **Back-office sign-ins through a provider now record who the person is at it (364).**
@@ -8288,7 +8299,6 @@ in it.
   half in `crombolo.config.ts` still works, with a warning at boot: replace it with an entry under
   `extensions`, `{ redirects: { grant: ['redirects.read', 'redirects.write'] } }`, and drop the
   import and its `bundles` line.
-
 
 ## v0.56.0 — 2026-11-08
 
@@ -10400,7 +10410,6 @@ parent, or place the page where it is allowed.
 v0.24.0 was tagged but never published: two of its release checks still
 expected a page save without the new revision. This is the first 0.24 release
 on npm, and everything below ships in it.
-
 
 - **An older copy of a page can no longer overwrite a newer one.** When someone
   else saved, published or rolled back a page after an editor opened it, that

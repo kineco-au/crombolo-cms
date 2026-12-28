@@ -18,7 +18,6 @@ import {
 import { MediaAccessRepository, SYSTEM_MEMBER_TYPE } from '@crombolo/data'
 import {
   type BundleRouteContext,
-  createServer,
   decodePng,
   encodePng,
   loadConfig,
@@ -42,7 +41,14 @@ import {
 import { siteDeclaring, stubBundlePackage } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { concat, contains, exifTiff, jpegWithExif, pngWithExif } from './support/exif.ts'
-import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  createServer,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  V1,
+} from './support/harness.ts'
 
 /**
  * A picture red only in its top-left corner, `block` pixels square, so which

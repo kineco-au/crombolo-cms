@@ -460,6 +460,38 @@ const desiredFor = (kind: DefinedKind, model: SchemaContentType | SchemaDataType
 // ── Printing ────────────────────────────────────────────────────────────────
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+
+/** The words a TypeScript module can't export a definition as. */
+const RESERVED_WORDS: ReadonlySet<string> = new Set(
+  (
+    'arguments await break case catch class const continue debugger default delete do else enum eval ' +
+    'export extends false finally for function if implements import in instanceof interface let new null ' +
+    'package private protected public return static super switch this throw true try typeof var void ' +
+    'while with yield'
+  ).split(' '),
+)
+
+/** What a definition's own file may import to make it, which it can't also be called. */
+const helpersOf = (kind: SchemaTypeKind | 'data'): readonly string[] =>
+  kind === 'document'
+    ? (['page', 'block', 'composition', 'form'] as const).map((k) => DEFINITION_HELPERS[k])
+    : [DEFINITION_HELPERS[kind]]
+
+/**
+ * Why `alias` can't be a definition's, which its file is called and exports; undefined where it
+ * can. A save asks it before anything is kept, and the file's writer asks it again.
+ */
+export function definitionAliasProblem(
+  kind: SchemaTypeKind | 'data',
+  alias: string,
+): string | undefined {
+  const rule = 'letters, digits and _, starting with a letter'
+  if (alias === '') return `A type needs an alias: ${rule}.`
+  if (!IDENTIFIER.test(alias)) return `"${alias}" can't be an alias. Use ${rule}.`
+  if (RESERVED_WORDS.has(alias) || helpersOf(kind).includes(alias))
+    return `"${alias}" can't be an alias, because it already means something in code. Choose another.`
+  return undefined
+}
 const keyText = (key: string) => (IDENTIFIER.test(key) ? key : quoted(key))
 
 /** A string as the formatter writes it: in double quotes when that saves escaping an apostrophe. */

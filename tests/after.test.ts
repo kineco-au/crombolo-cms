@@ -21,6 +21,7 @@ import { emailScope } from '@crombolo/render'
 import { siteStatus } from '@crombolo/server'
 import { Afters, type AftersOptions, askingAfter } from '../packages/server/src/after.ts'
 import { SENDS_OWNER } from '../packages/server/src/held-sends.ts'
+import { expectServerError } from './support/answers.ts'
 import { componentRoutes } from './support/component-routes.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -627,6 +628,7 @@ describe("a site's", () => {
   })
 
   test('failure is logged with the reference the visitor was given, and no query', async () => {
+    expectServerError('GET /api/fails')
     const answer = await s.visit('/api/fails?token=secret', {
       headers: { accept: 'application/json' },
     })
@@ -656,6 +658,7 @@ describe("a site's", () => {
 
   test('template may not call it, though a middleware is round it', async () => {
     ;(globalThis as { __afterInTemplate?: boolean }).__afterInTemplate = true
+    expectServerError('was called in a template')
     const page = await s.visit('/', { headers: { 'cache-control': 'no-cache' } })
     expect(page.status).toBe(500)
     await page.text()

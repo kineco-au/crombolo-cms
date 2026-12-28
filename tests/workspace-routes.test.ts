@@ -16,6 +16,7 @@ import {
 
 import { ANTIFORGERY_HEADER } from '@crombolo/render'
 import { STAGED_READ_ONLY } from '../packages/server/src/workspaces.ts'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { ORIGIN, V1 } from './support/harness.ts'
 import {
@@ -251,6 +252,8 @@ describe(`a workspace's routes (story 769, ${dialectUnderTest})`, () => {
     expect([moved.status, moved.headers.get('location')]).toEqual([307, '/there'])
     const missing = await there.fetch('/api/outcomes/none')
     expect([missing.status, await missing.json()]).toMatchObject([404, { detail: 'No such kind.' }])
+    expectServerError('outcomes/broken was')
+    expectServerError('outcomes/odd was')
     for (const kind of ['broken', 'odd'])
       expect((await there.fetch(`/api/outcomes/${kind}`)).status).toBe(500)
     expect((await there.fetch('/api/echo')).status).toBe(405)

@@ -14,6 +14,7 @@ import { fromNextMiddleware, type Middleware, NextResponse } from '@crombolo/cro
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { redirect } from '@crombolo/render'
 import { isSitePath, matches } from '@crombolo/server'
+import { expectServerError } from './support/answers.ts'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -308,6 +309,7 @@ describe('the request stage', () => {
   })
 
   test("a rewrite into crombolo's own endpoints is refused", async () => {
+    expectServerError('GET /to-backoffice was')
     const refused = await visit('/to-backoffice')
     expect(refused.status).toBe(500)
     expect(refused.headers.get('cache-control')).toBe('private, no-store')
@@ -359,12 +361,14 @@ describe('the page stage', () => {
   })
 
   test('may not rewrite: which page renders is already decided', async () => {
+    expectServerError('GET /contact was')
     expect((await visit('/contact')).status).toBe(500)
   })
 })
 
 describe('errors and the time limit', () => {
   test('a middleware that throws answers the error page with a reference', async () => {
+    expectServerError('GET /boom was')
     const response = await visit('/boom')
     expect(response.status).toBe(500)
     const html = await response.text()
@@ -374,6 +378,7 @@ describe('errors and the time limit', () => {
   })
 
   test("one that overruns the chain's limit fails; crombolo's own rendering does not count", async () => {
+    expectServerError('GET /slow-middleware was')
     expect((await visit('/slow-middleware')).status).toBe(500)
     const slow = await visit('/slow')
     expect(slow.status).toBe(200)
