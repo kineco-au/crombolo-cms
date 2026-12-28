@@ -461,6 +461,7 @@ crombolo schema purge --older-than <older-than> [--backup-taken]
 **Output** (bounded, with `-o json`):
 
 - `purged` (array of string)
+- `kept` (array of object)
 - `backup` (string)
 - `changed` (boolean)
 
@@ -1006,6 +1007,7 @@ crombolo types purge --older-than <older-than> [--backup-taken]
 **Output** (bounded, with `-o json`):
 
 - `purged` (array of string)
+- `kept` (array of object)
 - `backup` (string)
 - `changed` (boolean)
 

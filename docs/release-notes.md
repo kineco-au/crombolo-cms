@@ -6,6 +6,29 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Purging types leaves what a workspace still uses (974).** `crombolo types purge` deleted a field removed in Main with all its text, though an open workspace's own copy of the type still had it: the field was emptied there.
+  It is now kept, and the command names it with the workspace. It goes at the next purge once that workspace is published without it or discarded. Turning off *varies by environment* on a field in Main also deleted
+  what open workspaces had set for each environment, and emptied the whole field in a workspace with its own copy of the type; so did *varies by segment*. Neither happens now. No migration and no new command. `docs/schema-as-code.md`, "What uses a type".
+
+  *Upgrading:* nothing to do. A script that reads `crombolo types purge -o json` finds what was kept in the new `kept`.
+
+- **A type others are built from can't be deleted from under them (972).** Deleting a type in the back office was refused only while items were made of it. One that other types are composed of was deleted, and with it the
+  text of its fields on every page, live and in history. So was a block type pages have blocks of. Deleting one that is allowed beneath another, or that a block list offers, left definitions that couldn't be read, and then no
+  workspace could be saved. Each is now refused, for page, block, media and member types, in Main and in a workspace, saying what uses it: a few by name, then how many more. What the person may not open is only said to be there.
+  The back office, the Management API and `crombolo types remove` give the same answer. The name of a block type that is gone can't be taken by another kind of type while anything stored has a block of it. No migration and no
+  new command. `docs/schema-as-code.md`, "What uses a type".
+
+  *Upgrading:* a script that deletes types through the Management API gets 409 where it got 200 for a type in use: change or delete what uses it first. `crombolo types remove` now also refuses a block type
+  pages have blocks of. `--retire` retires it and keeps them.
+
+- **Blocks in a grid's areas stay there (973).** A page names the area a block is in by a key. A sync gave areas made in the back office other keys, and so did renaming the area, its block type or
+  its data type, and deploying to another site. The site then showed the blocks out of place, the editor emptied the area, and the next save kept that. An area now keeps its key: its file says a `key`
+  where it isn't the one made from its names, and a sync in development writes it there. Pages that already hold a lost key get their blocks back where the area can be told. `crombolo content check` names
+  the others (`area-gone`), and the editor keeps their blocks and says how many there are. No migration. `docs/schema-as-code.md`, "A grid's areas".
+
+  *Upgrading:* nothing to do on a site that runs. The first sync in development may add `key` lines to data types with grids: commit them, as a new site is made from the files alone. A page saved since its
+  area was emptied has lost those blocks: go back to an earlier version of it. Run `crombolo content check` once after upgrading.
+
 - **A replace takes down what its file has unpublished (836).** `crombolo site import --replace` and `--replace-all`, and `push` and `pull`, left a page live that had been unpublished
   where the file was made. It is now taken down, or taken down in the languages unpublished there, and so is a Library item. Times set to publish or unpublish become the file's
   too, and a Library item's now travel in it. The check before it counts and names what would come down: up to 20, or all with `-o json` (`takesDown`). `crombolo site

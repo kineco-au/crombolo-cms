@@ -23,6 +23,7 @@ import {
   systemFieldViolation,
   type TreeItem,
   typeTemplateKey,
+  unauthorized,
 } from '@crombolo/core'
 import {
   type ContentTypeKind,
@@ -632,25 +633,24 @@ export function registerContentTypeHandlers(
         }),
       )
     const force = ctx.url.searchParams.get('force') === 'true' && ctx.principal?.isAdmin === true
-    const removed = await port.remove(ctx.params.id as string, { force, by: ctx.principal?.id })
+    const person = ctx.principal
+    if (!person) return problemResponse(unauthorized())
+    const removed = await port.remove(ctx.params.id as string, { force, person })
+    if (removed === 'in-workspace') return inWorkspace(noun)
     if (typeof removed === 'object')
       return problemResponse(
-        problemDetails({
-          title: `Could not delete the ${noun}`,
-          status: removed.status ?? 400,
-          detail: removed.reason,
-        }),
-      )
-    if (removed === 'in-workspace') return inWorkspace(noun)
-    if (removed === 'in-use')
-      return problemResponse(
-        problemDetails({
-          title: `This ${noun} is in use`,
-          status: 409,
-          detail:
-            'Items are made of it, here, in a workspace or in the recycle bin. Delete them, or give them another type, first.',
-          operationStatus: 'InUse',
-        }),
+        'inUse' in removed
+          ? problemDetails({
+              title: `This ${noun} is in use`,
+              status: 409,
+              detail: removed.inUse,
+              operationStatus: 'InUse',
+            })
+          : problemDetails({
+              title: `Could not delete the ${noun}`,
+              status: removed.status ?? 400,
+              detail: removed.reason,
+            }),
       )
     if (!removed) return problemResponse(notFound(`The ${noun} could not be found`))
     ctx.notifications.push({

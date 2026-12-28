@@ -41,6 +41,10 @@ export const propertyKeyFor = (
   shipped: ReadonlyMap<string, string> = new Map(),
 ): string => shipped.get(alias) ?? derivedKey(typeKey, alias)
 
+/** A block grid's area's key with no key line: from its data type's key and its block's alias. */
+export const areaKeyFor = (dataTypeKey: string, element: string, alias: string): string =>
+  derivedKey(dataTypeKey, element, alias)
+
 /** The shipped property keys of a built-in content type, by alias; none for anything else. */
 export function shippedPropertyKeys(
   kind: SchemaTypeKind,

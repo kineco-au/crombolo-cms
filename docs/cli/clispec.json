@@ -19593,6 +19593,14 @@
           }
         },
         {
+          "name": "kept",
+          "type": "array",
+          "description": "each property kept, and the open workspaces that still have it",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "backup",
           "type": "string",
           "nullable": true
@@ -26183,6 +26191,14 @@
           "type": "array",
           "items": {
             "type": "string"
+          }
+        },
+        {
+          "name": "kept",
+          "type": "array",
+          "description": "each property kept, and the open workspaces that still have it",
+          "items": {
+            "type": "object"
           }
         },
         {

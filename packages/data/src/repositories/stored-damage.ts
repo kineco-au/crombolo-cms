@@ -4,12 +4,16 @@
  * saves meanwhile is not taken for damage. docs/diagnostics.md, "Checking the content".
  */
 import {
+  areasGone,
   BLOCK_EDITORS,
+  BLOCK_GRID_EDITOR_ALIAS,
+  type BlockFieldOf,
   FILE_VALUE_EDITORS,
   fileAddress,
   keyFromReference,
   normaliseUuid,
   ObjectTypes,
+  withAreasSettled,
 } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { fromDbBool } from '../dialect.ts'
@@ -32,6 +36,7 @@ export const DAMAGE_KINDS = [
   'version-gone',
   'field-key',
   'type-gone',
+  'area-gone',
   'reference-gone',
   'sign-in-page-gone',
   'schedule-gone',
@@ -128,6 +133,8 @@ interface Property {
   alias: string
   live: boolean
   storage: string
+  editorAlias: string
+  config: Record<string, unknown>
 }
 
 /** The site's types, read once: they are few beside its items. */
@@ -137,6 +144,8 @@ interface Types {
   property(id: number): Property | undefined
   /** Whether a type of this key is there, in Main or a workspace. */
   has(key: string): boolean
+  /** A field of Main's type of this key. */
+  fieldOf: BlockFieldOf
 }
 
 async function readTypes(db: Db): Promise<Types> {
@@ -144,12 +153,13 @@ async function readTypes(db: Db): Promise<Types> {
     db.q
       .selectFrom('content_type as ct')
       .innerJoin('node as n', 'n.id', 'ct.node_id')
-      .select(['n.unique_id', 'ct.origin_key'])
+      .select(['n.id', 'n.unique_id', 'ct.origin_key'])
       .execute(),
     db.q
       .selectFrom('property_type as p')
       .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
       .select(['p.id', 'p.alias', 'p.content_type_id', 'p.retired_at', 'd.db_type'])
+      .select(['d.editor_alias', 'd.config'])
       .execute(),
     db.q
       .selectFrom('content_type_composition')
@@ -167,14 +177,21 @@ async function readTypes(db: Db): Promise<Types> {
     alias: row.retired_at === null ? String(row.alias) : propertyAliasOf(row),
     live: row.retired_at === null,
     storage: String(row.db_type),
+    editorAlias: String(row.editor_alias),
+    config: row.editor_alias === BLOCK_GRID_EDITOR_ALIAS ? recordOf(parsed(row.config)) : {},
   }))
+  const idOf = new Map(types.map((row) => [normaliseUuid(String(row.unique_id)), Number(row.id)]))
   const byId = new Map(all.map((p) => [p.id, p]))
   const own = grouped(all, (p) => p.typeId)
   const above = grouped(compositions, (row) => Number(row.child))
   const offers = new Map<number, ReadonlyMap<string, Property[]>>()
-  return {
+  const out: Types = {
     has: (key) => keys.has(key),
     property: (id) => byId.get(id),
+    fieldOf(typeKey, alias) {
+      const id = idOf.get(typeKey.toLowerCase())
+      return id === undefined ? undefined : out.offered(id).get(alias)?.[0]
+    },
     offered(typeId) {
       const held = offers.get(typeId)
       if (held) return held
@@ -187,11 +204,12 @@ async function readTypes(db: Db): Promise<Types> {
         for (const { parent } of above.get(id) ?? []) visit(Number(parent))
       }
       visit(typeId)
-      const out = grouped(live, (p) => p.alias)
-      offers.set(typeId, out)
-      return out
+      const offer = grouped(live, (p) => p.alias)
+      offers.set(typeId, offer)
+      return offer
     },
   }
+  return out
 }
 
 const MOVE = 'Move it to where it belongs.'
@@ -533,7 +551,20 @@ export function namedInValue(
   return into
 }
 
-/** What the drafts' own fields name that is nowhere: items picked and linked to, and blocks' types. */
+/** How many blocks are in areas, of any grid in a value, that its grid has not. */
+function blocksLost(
+  row: { property: number; editor_alias: string; text_value: unknown; varchar_value: unknown },
+  types: Types,
+): number {
+  const editor = String(row.editor_alias)
+  const { config } = types.property(Number(row.property)) ?? {}
+  const value = row.text_value ?? row.varchar_value
+  if (!config || !BLOCK_EDITORS.has(editor) || !/areas/.test(String(value))) return 0
+  const settled = withAreasSettled(editor, value, config, types.fieldOf)
+  return areasGone(editor, settled, config, types.fieldOf).reduce((n, { blocks }) => n + blocks, 0)
+}
+
+/** What the drafts' own fields name that is nowhere: items picked and linked to, and blocks' types and areas. */
 const references =
   (options: DamageOptions): Check =>
   async (db, slice, types) => {
@@ -545,7 +576,7 @@ const references =
       .innerJoin('property_type as p', 'p.id', 'v.property_type_id')
       .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
       .leftJoin('language as l', 'l.id', 'v.language_id')
-      .select(['n.id', 'p.alias', 'd.editor_alias', 'l.iso_code'])
+      .select(['n.id', 'p.id as property', 'p.alias', 'd.editor_alias', 'l.iso_code'])
       .select(['v.varchar_value', 'v.text_value'])
       .where('v.is_current', '=', db.dialect.boolValue(true) as boolean)
       .where('v.workspace_id', 'is', null)
@@ -587,6 +618,15 @@ const references =
               'type-gone',
               `The field “${row.alias}” has a block of a type that is gone (${key}).`,
               'Bring the type back, or take the block out.',
+            ),
+          ),
+        ...[blocksLost(row, types)]
+          .filter((n) => n > 0)
+          .map((blocks) =>
+            say(
+              'area-gone',
+              `The field “${row.alias}” has ${both(blocks, 'a block', 'blocks')} in areas its grid no longer has.`,
+              'Give the area in the grid’s file its earlier key again, or go back to an earlier version of the grid. Until then the editor leaves them where they are.',
             ),
           ),
       ]

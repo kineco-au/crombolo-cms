@@ -122,6 +122,8 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   - **Signing in here** goes to `login` below the back office's own path, wherever that is.
   - **A block editor's minimum counts once something is added** (story 630), as in Umbraco 19 and on
     the server. A grid area's counts always.
+  - **A grid block keeps what is in an area its grid no longer has** (story 973), and says how many blocks are there.
+    Umbraco empties the area.
   - **A section's layout from a manifest:** `sectionLayout`, which Settings'
     landing page uses (see "Settings" below).
   - **What the theme reaches** (story 237): the header's hairline, its

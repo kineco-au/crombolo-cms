@@ -444,6 +444,7 @@ Story 893:
 
 What someone may not open is not named to them where it is in use (stories 894 and 905), and is still counted, so nothing in use looks unused:
 
+- **What uses a type being deleted:** *Something you may not open uses it*, with no count (story 972).
 - **Used by,** for a page, media item or Library item, in Main and in a workspace: `total` counts all that uses it, and each one
   they may not open stands in the list as *An item you may not open*, after those they may. The same list is shown before
   something is deleted, and before a recycle bin is emptied.

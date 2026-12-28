@@ -55,7 +55,9 @@ let s: OperationsSite
 beforeAll(async () => {
   s = await operationsSite()
 })
-afterAll(() => s.close())
+// `without` retires types by force, as `--force-retire-types` does, and their items are kept.
+const forced = new Set<string>()
+afterAll(() => s.close(({ kind, item }) => kind === 'type-gone' && forced.has(item.name)))
 
 const pathOf = (what: Definition) => (what === 'data' ? 'data-type' : KINDS[what].path)
 const aliasOf = (name: string) => name.toLowerCase().replaceAll(' ', '')
@@ -173,6 +175,7 @@ async function sync() {
 }
 /** Takes a definition's file away and syncs; what puts it back is given. */
 async function without(what: Definition, name: string) {
+  forced.add(name)
   const folder = join(s.root, FOLDER[what])
   const found = readdirSync(folder, { recursive: true })
     .map(String)

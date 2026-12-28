@@ -12,9 +12,10 @@ import { BaseCommand } from '../base.ts'
 import { workspaceHere, workspaceUnopened } from './in-workspace.ts'
 import { siteConfig } from './site.ts'
 
-/** A site's settings; where its files are a workspace's, `main` is the site itself. */
+/** A site's settings; where its files are a workspace's, `main` is the site itself and `workspace` the one. */
 export interface TypesConfig extends CromboloConfig {
   main?: CromboloConfig
+  workspace?: Workspace
 }
 
 /** Where a file of the workspace's is in the site. */
@@ -82,7 +83,7 @@ export abstract class TypesCommand extends BaseCommand {
       if (!workspace) return main
       const made = laidOut(main, await workspaceChangedOverMain(db, main, workspace))
       this.#root = made.root
-      return made.config
+      return { ...made.config, workspace }
     } finally {
       await db.close()
     }
