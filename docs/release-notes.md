@@ -102,6 +102,14 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do: a site that couldn't publish, or whose pages were not found, for this is right once it starts. A folder there already keeps its name. The one name to change is one
   with a `\` or a `?` in it: run `crombolo types check` to find it, and rename the folder. Two folders of the same name side by side, which the Management API allowed, are no longer made; they were one on disk.
 
+- **An import never publishes an unfinished draft (981).** `crombolo site apply --publish` published every page its file has live by its draft here, so an edit somebody hadn't finished went live with it, even one the import had just
+  said it kept. Now such a page or Library item stays as it is live, its draft is kept, and the check and the answer name it. An import into a workspace leaves it out, and names it too. A draft that is only what the file has is published
+  as before. From a file made with `--drafts`, `--publish` and a replace put live what was live where the file was made, and leave its newer draft a draft: they published the draft. No migration and no new command.
+  `docs/content-transfer.md`, "Drafts, and what `--publish` means".
+
+  *Upgrading:* a script that counts on `--publish` to put live what editors have drafted needs `crombolo content publish` after it, or `--resolve-all take-bundle` to take the file's in place of the drafts. A file made with `--drafts` before 0.111.0 doesn't
+  say which pages have a newer draft, and is published as before: make it again.
+
 ### Security
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the

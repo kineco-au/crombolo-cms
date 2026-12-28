@@ -402,6 +402,7 @@ skipped — and findings in three kinds:
 | `invalid-blocks` | blocking | the page would hold blocks a save refuses (story 456): one finding per problem, naming the page, the property and the path into its value, in Umbraco's words. Checked on what the page would hold once written — its values here with the bundle's laid over them — before anything is written ([`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are") |
 | `local-edit` | person | it is already here and one property differs; one finding per property (and culture) |
 | `taken-down` | auto | live here and unpublished in the file a replace is given: it is taken down, whole or in the languages named (story `836`) |
+| `draft-stays` | auto | with `--publish`, a page or Library item that isn't published, as a newer draft here would go live with it (story `981`) |
 | `rule-left` | auto | a replace leaves who may see this page or media item as it is here, as the file doesn't say (story `978`) |
 | `live-not-said` | auto | the replace is given a file of drafts that doesn't say what was live, so what it names stays live here |
 | `name-collision` | auto for a page, person for the rest | a page takes a free name, "Team (1)", beside one here of its name that the bundle does not carry; two in the bundle keep theirs, and a replace keeps every name as the file has it (story 739). A media or Library item of a sibling's name asks a person |
@@ -651,6 +652,21 @@ draft here. Publishing runs last and parents first, because an unpublished
 ancestor makes a published descendant unreachable and the repository refuses it.
 A refusal is reported per node rather than failing the run.
 
+**A draft nobody has finished is never published by an import** (story `981`), here or at the source:
+
+- **Here.** Publishing takes a page's whole draft. So a page or Library item whose draft here has something
+  that is neither live here nor in the file, and that the import doesn't replace, is not published: what is live
+  stays as it is, or it stays down, the draft is kept with what the file brought in it, and the check and the
+  answer name it (`draft-stays`, `NodePlan.draftStays`). An edit the import keeps counts, and so does a field the
+  file doesn't mention. A draft that is only what the file has is published. A replace takes the file's place for
+  all of it, so nothing here holds it back.
+- **At the source.** A file made with `--drafts` says what is live beside a newer draft (`node.live`). With `--publish`
+  or a replace, what was live there is published here first, and the draft is written over it as a draft
+  (`NodePlan.liveFirst`). Without `--publish` only the draft arrives. A file from before 0.111.0 doesn't say which of its pages
+  have a newer draft (`manifest.saysLive`), so those are still published as they are in it: make the file again.
+
+`packages/transfer/src/go-live.ts` decides it for an import into Main and one into a workspace.
+
 **An import staged into a workspace** (stories 695, 793) has no drafts to leave: a page live at the
 source goes live with the workspace, `--publish` or not, and one that was not arrives down and is
 named, never dropped, a replace of the whole site included. A page down here stays down unless
@@ -658,6 +674,11 @@ named, never dropped, a replace of the whole site included. A page down here sta
 page's schedule comes with its times, and this site keeps to them. A replace from a bundle of drafts
 of an earlier release is refused before anything is taken out: "It carries drafts, not what was
 live". An import written straight into Main is as above.
+
+A page with an unfinished draft in Main is left out of the workspace altogether (story `981`), and named in its notes: publishing the
+workspace would take the draft live too. The import says so also where nothing else is left to stage. Import it again once the draft is
+published or dropped, or answer with the file's (`--resolve-all take-bundle`, or `--resolve <page>=take-bundle`), which gives up
+what the draft has in the fields the file holds.
 
 **What the file doesn't mention stays, staged as straight to Main** (story `978`): fields, languages and times
 to publish or unpublish, of pages, media and Library items. A language that is live here and not in the file stays live.

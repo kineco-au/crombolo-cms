@@ -15,6 +15,7 @@
  * - **auto** — what the import will do, reported so it is not a surprise.
  */
 import {
+  type DocumentAggregate,
   type DocumentValue,
   editorAlias18,
   normaliseUuid,
@@ -44,6 +45,7 @@ import {
   SYSTEM_CONTENT_TYPES,
   systemContentTypeAggregate,
 } from '@crombolo/data'
+import { draftStaysWords, draftUnfinished, liveAlready } from './go-live.ts'
 import { fitSetMedia } from './media-fit.ts'
 import {
   BUNDLE_FOLDERS,
@@ -299,6 +301,8 @@ export interface CheckOptions {
    * one in the recycle bin here is taken back out of it rather than refused (story 476).
    */
   replace?: boolean
+  /** Publish what the bundle says was live at the source. Without it, everything lands as a draft. */
+  publish?: boolean
   /** Story 836: take down what is live here and the file has unpublished, as a replace that publishes does. */
   takeDown?: boolean
   /**
@@ -346,6 +350,10 @@ export interface NodePlan {
   names?: Named[]
   /** Story 836: live here and unpublished in the file: taken down whole, or in these languages. */
   takeDown?: { cultures: string[] | null }
+  /** Story 981: with `publish`, not published: a draft here would go live with it. */
+  draftStays?: boolean
+  /** Story 981: with `publish`, what the file has live is published first, and its draft put over it. */
+  liveFirst?: boolean
 }
 
 /** What a plan takes down, by name. Pure. */
@@ -919,6 +927,7 @@ export async function checkBundle(
         action: 'create',
         changing: node.values.map((v) => v.property),
         resolution,
+        ...(options.publish && node.live ? { liveFirst: true } : {}),
       })
       findings.push({
         kind: 'auto',
@@ -1137,7 +1146,25 @@ export async function checkBundle(
         link: link(node.key),
       })
 
-    const changes = taking || asked > 0 || reorder
+    const goes = await goesLive(node, current, (alias, culture) =>
+      alias === undefined
+        ? resolution !== 'keep-local' && !keepNames.includes(culture ?? '')
+        : editors.has(alias) && !keepLocal.includes(propertyHandle(alias, culture)),
+    )
+    if (goes.draftStays)
+      out.push({
+        kind: 'auto',
+        code: 'draft-stays',
+        subjectType: node.kind === 'element' ? 'element' : 'document',
+        subjectKey: node.key,
+        subjectName: name,
+        propertyAlias: null,
+        culture: null,
+        message: draftStaysWords(name, current?.published === true),
+        link: link(node.key),
+      })
+
+    const changes = taking || asked > 0 || reorder || goes.liveFirst === true
     return {
       plan: {
         key: node.key,
@@ -1151,9 +1178,26 @@ export async function checkBundle(
         ...(moveTo !== undefined ? { moveTo } : {}),
         ...(reorder ? { reorder } : {}),
         ...(keepOrder ? { keepOrder } : {}),
+        ...goes,
       },
       findings: out,
     }
+  }
+
+  /** Story 981: how an item that is here is published, where the import publishes it. */
+  async function goesLive(
+    node: BundleNode,
+    draft: DocumentAggregate | undefined,
+    takes: (alias: string | undefined, culture: string | null) => boolean,
+  ): Promise<Pick<NodePlan, 'draftStays' | 'liveFirst'>> {
+    if (!options.publish || !draft || node.kind === 'media') return {}
+    if (!node.variants.some((v) => v.published)) return {}
+    const settled = draft.variants.every((v) => v.state === 'Published')
+    if (settled && !node.live) return {}
+    const here = { draft, live: await repoFor(node.kind).byKeyLive(node.key) }
+    if (!options.replace && draftUnfinished(node, here, takes)) return { draftStays: true }
+    const whole = options.replace === true
+    return node.live && !liveAlready(node, here, takes, whole) ? { liveFirst: true } : {}
   }
 
   // Story 739: a replace keeps what the file holds, and two pages of one name in it stay so.

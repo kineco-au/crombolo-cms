@@ -107,6 +107,8 @@ import {
   type ContentSet,
   type CoveredPages,
   checkedBlob,
+  draftStaysWords,
+  draftUnfinished,
   earlierAddressesOf,
   isBundleFolder,
   type LoadedBundle,
@@ -272,6 +274,8 @@ export type SiteStageOutcome =
       actions: ChangedActions[]
       /** What the bundle carries that this does not stage, by its path in the bundle. */
       leftOut: string[]
+      /** Story 981: how many items an import left for a draft of them in Main. */
+      draftsLeft: number
       /** Story 680: the member types it carries, by name, which a change never stages. */
       memberTypes: string[]
       /** Story 674: the workflows it carries, by name, which are set in Main and never staged. */
@@ -3865,6 +3869,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         leave?: ReadonlySet<string>
         /** Fields the import's answers keep as this site has them, by page: `alias` or `alias@culture`. */
         keep?: ReadonlyMap<string, ReadonlySet<string>>
+        /** Items whose draft here the import's answers give up for the file's, or every one. */
+        take?: ReadonlySet<string> | 'all'
         /** Story 837: the files it deletes. */
         deleteFiles?: readonly FileToDelete[]
       }
@@ -4094,6 +4100,31 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       )
     }
 
+    // Story 981: a draft in Main would go live with what the file changes of its page.
+    const draftsHere: Array<{ name: string; live: boolean }> = []
+    if (input.asImport && !input.prune)
+      for (const node of set.nodes) {
+        const key = normaliseUuid(node.key)
+        if (!isPublishedNode(node) || !after.pages[key]?.state.published || !base.pages[key])
+          continue
+        if (unknown) continue
+        const { publish, take, keep } = input.asImport
+        const within = repo(node.kind as PageKind)
+        const draft = await within.byKey(key)
+        if (!draft || draft.isTrashed || (!draft.published && !publish)) continue
+        if (draft.variants.every((v) => v.state === 'Published')) continue
+        const takes = (alias: string | undefined, culture: string | null) => {
+          const kept = keep?.get(key)
+          return (
+            (take === 'all' || take?.has(key) === true) &&
+            !(alias && (kept?.has(alias) || kept?.has(`${alias}@${culture ?? ''}`)))
+          )
+        }
+        if (!draftUnfinished(node, { draft, live: await within.byKeyLive(key) }, takes)) continue
+        delete after.pages[key]
+        draftsHere.push({ name: node.variants[0]?.name ?? key, live: draft.published })
+      }
+
     // Story 695: a field an import's answers keep is this site's. Story 793: it takes a page
     // down only as a replace, and brings one back only as a replace or with `publish`.
     const free =
@@ -4300,6 +4331,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       files: change.files.map((f) => ({ path: f.path, class: f.class })),
       actions: changedActions(change.files),
       leftOut,
+      draftsLeft: draftsHere.length,
       memberTypes: [...memberTypes].sort(),
       workflows: [...workflows].sort(),
       ...(weighed
@@ -4314,6 +4346,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           )
         : []
     const leftAsHere: ChangeConflict[] = [
+      ...draftsHere.map(({ name, live }) => ({
+        change: change.key,
+        item: `"${name}"`,
+        says: draftStaysWords(name, live),
+      })),
       ...rulesLeft.map((left) => ({
         change: change.key,
         item: `"${left.name}"`,

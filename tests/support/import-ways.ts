@@ -286,7 +286,10 @@ export async function importingSite(way: Way) {
     times: (key: string) => of(key).scheduleEntries(key),
     draft: async (key: string) => read((await of(key).byKey(key)) ?? null),
     /** What visitors are given of it, or null. */
-    served: async (key: string) => read((await of(key).byKeyPublished(key)) ?? null),
+    served: async (key: string) => {
+      const [page, named] = [await of(key).byKeyPublished(key), await of(key).byKeyLive(key)]
+      return read(page && named ? { ...page, variants: named.variants } : null)
+    },
     live: async (key: string) =>
       ((await of(key).eventMarkers(key))?.served ?? []).flatMap((s) =>
         s.eventId === null ? [] : [s.culture ?? 'whole'],
