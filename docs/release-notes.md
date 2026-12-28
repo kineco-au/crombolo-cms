@@ -150,7 +150,7 @@ point at `docs/stories/`.
 
 - **A draft or its preview asks for *Pages* (1003).** Someone with *Site* and *Read*, and without *Pages*, could preview pages that aren't published and make preview links to them, and read
   who shares a page's copies and its analytics. The built-in *Translators* are such a group. E-mails about pages asked less still. All of these now need *Pages*. Translators keep what they need: while a page is in a
-  translation job that is waiting or in review, whoever it is shared with can preview that page, as it was sent and as it came back, from new *Preview* buttons in the job. That ends with the job,
+  translation job that is waiting or in review, whoever it is shared with can preview that page, its draft as it is now and the translation that came back, from new *Preview* buttons in the job. That ends with the job,
   for links already made too. **Affected:** sites with people who have *Site* and not *Pages*. No migration and no new command. `docs/translation.md`, "Previewing a page you were sent".
 
   *Upgrading:* translators without *Pages* can no longer preview a page that isn't in an open job shared with them, or only sent to somebody else. Share the job with them, or give their group *Pages*. People without *Pages*
