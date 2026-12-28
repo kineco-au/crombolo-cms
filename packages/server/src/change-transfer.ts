@@ -532,13 +532,13 @@ export function placedIn(
 /** Story 458: the kind of a change bundle sent back to where a staged change was made. */
 export const SENT_BACK = 'send-back'
 
-/** Media and blueprints are neither live nor down. */
 const TOP_LEVEL = {
   document: 'The top level',
   media: 'The top level of Media',
   element: 'The top level of the Library',
 } as const
 
+/** Media and blueprints are neither live nor down. */
 const isPublished = (kind: PageKind): boolean => kind === 'document' || kind === 'element'
 
 const isPublishedNode = (node: BundleNode) => node.kind === 'document' || node.kind === 'element'
