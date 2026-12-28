@@ -18,8 +18,10 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import {
+  ContentTypeRepository,
   type Db,
   type Finding,
+  itemsWithBlocksOf,
   Locks,
   type NodeSchemaState,
   now,
@@ -32,6 +34,7 @@ import {
   loadSchemaDirectory,
   nextSchemaVersion,
   parseSettingsFile,
+  type SchemaSet,
   type SchemaUpgradedFrom,
   type SchemaUrls,
   type SyncReport,
@@ -314,13 +317,42 @@ export function createSchemaTransfer(
     return out
   }
 
+  /** Block types a set takes out while items have blocks of them (story 972), counted alone. */
+  async function blocksLeft(set: SchemaSet): Promise<Finding[]> {
+    const before = withDefinitionTree(definitionsWith({}), layout, (tree) => tree.loaded.set)
+    const types = new ContentTypeRepository(db)
+    const out: Finding[] = []
+    for (const { alias, key, isElement } of before.contentTypes) {
+      if (!isElement || set.contentTypes.some((t) => t.alias === alias || (key && t.key === key)))
+        continue
+      const held = await types.byAlias(alias)
+      const count = held ? (await itemsWithBlocksOf(db, held.key)).length : 0
+      if (!held || count === 0) continue
+      out.push({
+        kind: 'blocking',
+        code: 'type-removed-with-content',
+        subjectType: 'document-type',
+        subjectKey: held.key,
+        subjectName: alias,
+        propertyAlias: null,
+        culture: null,
+        message: `Element type "${alias}" was removed but ${count} ${count === 1 ? 'item has' : 'items have'} blocks of it`,
+        link: null,
+      })
+    }
+    return out
+  }
+
   /**
    * The upload's files laid over a copy of `schema/`, checked as a deploy would
    * check them. A change needs a new version, so the version is raised as far as
    * the change needs, as the back office raises it for a type it saves, and
    * `settings` is the file to write with it.
    */
-  async function check(files: SchemaWrites): Promise<{
+  async function check(
+    files: SchemaWrites,
+    withBlocks = false,
+  ): Promise<{
     problems: string[]
     findings: Finding[]
     settings?: { path: string; text: string }
@@ -359,7 +391,10 @@ export function createSchemaTransfer(
     const provisional = nextSchemaVersion(current.version, 'additive')
     const first = await run(provisional)
     const next = nextSchemaVersion(current.version, first.classification)
-    const findings = next === provisional ? first.findings : (await run(next)).findings
+    const findings = [
+      ...(next === provisional ? first.findings : (await run(next)).findings),
+      ...(withBlocks ? await blocksLeft(set) : []),
+    ]
     const settings = settingsAt(next)
     return {
       problems: [],
@@ -647,7 +682,7 @@ export function createSchemaTransfer(
             'in-workspace',
           )
       }
-      const { problems, findings, settings } = await check(edits)
+      const { problems, findings, settings } = await check(edits, true)
       if (problems.length > 0)
         return refused(400, 'The site would not accept it.', problems.slice(0, 50), 'problems')
       const stopping = findings.filter(

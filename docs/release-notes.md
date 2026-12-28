@@ -6,6 +6,15 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A type others are built from can't be deleted from under them (972).** Deleting a type in the back office was refused only while items were made of it. One that other types are composed of was deleted, and with it the
+  text of its fields on every page, live and in history. So was a block type pages have blocks of. Deleting one that is allowed beneath another, or that a block list offers, left definitions that couldn't be read, and then no
+  workspace could be saved. Each is now refused, for page, block, media and member types, in Main and in a workspace, saying what uses it: a few by name, then how many more. What the person may not open is only said to be there.
+  The back office, the Management API and `crombolo types remove` give the same answer. The name of a block type that is gone can't be taken by another kind of type while anything stored has a block of it. No migration and no
+  new command. `docs/schema-as-code.md`, "What uses a type".
+
+  *Upgrading:* a script that deletes types through the Management API gets 409 where it got 200 for a type in use: change or delete what uses it first. `crombolo types remove` now also refuses a block type
+  pages have blocks of. `--retire` retires it and keeps them.
+
 - **Blocks in a grid's areas stay there (973).** A page names the area a block is in by a key. A sync gave areas made in the back office other keys, and so did renaming the area, its block type or
   its data type, and deploying to another site. The site then showed the blocks out of place, the editor emptied the area, and the next save kept that. An area now keeps its key: its file says a `key`
   where it isn't the one made from its names, and a sync in development writes it there. Pages that already hold a lost key get their blocks back where the area can be told. `crombolo content check` names

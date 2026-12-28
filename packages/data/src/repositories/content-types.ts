@@ -53,6 +53,7 @@ import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
 import { carryLanguageSetting, carryTypeLanguage, holdingItems } from './language-setting.ts'
 import { NodeRepository } from './nodes.ts'
 import { dropUnneededDataTypes } from './retired.ts'
+import { anyBlockOf } from './type-uses.ts'
 
 const SHOP_PAGE_TYPES = new Set<string>([COMMERCE_CART_TYPE_KEY, PRODUCT_CATALOGUE_TYPE_KEY])
 
@@ -192,7 +193,7 @@ interface ListedType {
   seo: unknown
 }
 
-/** A type's name is another's that was deleted, and items are still made of that one. */
+/** A type's name is another's that was deleted, and items or blocks are still made of that one. */
 export class AliasOfDeletedType extends Error {
   constructor(alias: string) {
     super(`The alias '${alias}' is already in use.`)
@@ -1777,13 +1778,9 @@ export class ContentTypeRepository {
     for (const row of rows) {
       const key = normaliseUuid(String(row.unique_id))
       // Blocks hold a type's key in their own value.
-      const block = await this.#db.q
-        .selectFrom('property_value')
-        .select('id')
-        .where((eb) => eb(eb.fn<string>('lower', ['text_value']), 'like', `%${key}%`))
-        .limit(1)
-        .execute()
-      const type = block.length > 0 ? undefined : await this.retiredByAlias(String(row.alias))
+      const type = (await anyBlockOf(this.#db, key))
+        ? undefined
+        : await this.retiredByAlias(String(row.alias))
       if (type) out.push({ key, alias: String(row.alias), kind: type.kind })
     }
     return out
@@ -2097,17 +2094,17 @@ export class ContentTypeRepository {
     const kind = (Object.keys(CONTENT_TYPE_OBJECT_TYPES) as ContentTypeKind[]).find(
       (k) => CONTENT_TYPE_OBJECT_TYPES[k].item === normaliseUuid(String(row?.node_object_type)),
     )
-    return row && kind
-      ? {
-          key: normaliseUuid(String(row.unique_id)),
-          kind,
-          isElement: fromDbBool(row.is_element),
-          used: fromDbBool(row.used),
-        }
-      : undefined
+    if (!row || !kind) return undefined
+    const key = normaliseUuid(String(row.unique_id))
+    return {
+      key,
+      kind,
+      isElement: fromDbBool(row.is_element),
+      used: fromDbBool(row.used) || (await anyBlockOf(this.#db, key)),
+    }
   }
 
-  /** Lets go of an alias a deleted type has, for another to take; refused while items are made of it. */
+  /** Lets go of an alias a deleted type has, for another to take; refused while items or blocks are made of it. */
   async #freeAlias(alias: string, forKey: string): Promise<void> {
     const held = await this.retiredByAlias(alias)
     if (!held || held.key === normaliseUuid(forKey)) return

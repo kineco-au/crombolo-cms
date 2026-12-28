@@ -1309,12 +1309,19 @@ at a workspace's publish, or with its file at a sync.
 - **What uses a data type** is a type's field, a form's included, or its collection (`typesUsing`); each keeps it from being
   deleted, and a sync without its file is refused. A workspace has its own copy of each data type: one retired in
   Main can still be picked and used there, and a type there that names it has to let it go before the workspace is published.
+- **What uses a type** keeps it from being deleted (story 972). One check (`typeUses` in `packages/server/src/type-uses.ts`) answers
+  the back office, the Management API (409, `InUse`) and `crombolo types remove`: the types composed of it or allowing it beneath
+  them, the data types that offer it as a block or let it be picked, an open workspace's own among them; the items made of it, those in the recycle
+  bin too; and the items with a block of it in what is edited or published now. The refusal names five of each and counts the rest. Of what the person asking may not
+  open it says only that something uses the type. A block in an old version alone doesn't keep the type.
+  In a workspace it is asked of the workspace's own view. `crombolo types remove --retire` passes over items, never definitions. With `--to` the hosted site
+  counts the items and doesn't name them. A sync, a deploy and a publish still go by the items made of a type alone.
 - A type a sync or a publish removes is retired, items or none. `types purge` deletes it once nothing is made
   of it and no value, block or workspace needs it.
 - **One made again is the one there was.** A type made with a retired one's alias, or a data type with its
   name, takes the retired one's key, so its items, blocks and values come back with it, as a sync does by alias.
-  A type of another kind may take the alias once nothing is made of the retired one; until then the
-  alias is in use. Undoing the delete brings it back too.
+  A type of another kind may take the alias once nothing is made of the retired one and nothing stored, old versions
+  included, has a block of it; until then the alias is in use. Undoing the delete brings it back too.
 
 ### Only a node at the current state may write
 

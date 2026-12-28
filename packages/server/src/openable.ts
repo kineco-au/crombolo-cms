@@ -40,7 +40,11 @@ export const HIDDEN_PAGE = 'A page you may not open'
 export const HIDDEN_ITEM = 'An item you may not open'
 
 /** Of these workspaces, those a person may not use. */
-async function closedTo(db: Db, person: Principal, ids: readonly number[]): Promise<Set<number>> {
+export async function closedTo(
+  db: Db,
+  person: Principal,
+  ids: readonly number[],
+): Promise<Set<number>> {
   const all = ids.length > 0 ? await new WorkspaceRepository(db).byIds(ids) : []
   const closed = all.filter((one) => !isWorkspaceMember(one, person.id, person.groupKeys ?? []))
   return new Set(closed.map((one) => one.id))

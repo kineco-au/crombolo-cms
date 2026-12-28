@@ -279,8 +279,8 @@ wrote it.
   Main's answer (`types-as-placed.ts`).
 - **A type written from the command line with `--workspace` is there at once** (story `912`): the workspace's
   types are built with it, so a page of it can be made next, and definitions that would not build are refused.
-- **What is in use is not deleted there,** 409, as in Main: a type while the workspace holds an item of it,
-  its own or Main's, leaving out those it deletes too; a data type while a type there names it (story `892`).
+- **What is in use is not deleted there,** 409, as in Main: a type while anything there uses it (story `972`):
+  an item of it or with a block of it, its own or Main's, leaving out those it deletes too, or a definition that names it; a data type while a type there names it (story `892`).
   What uses a data type, what a type composes and where it may go are read there as well.
 - **What uses an item is asked there too** (story `891`): *Used by*, and what is said before a page, media
   item or Library item is binned or deleted, name the pages and items the workspace made or changed, as it

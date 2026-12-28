@@ -6,9 +6,11 @@ import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from '
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
-import { loadSchemaDirectory } from '@crombolo/schema'
-import { syncSchemaDirectory } from '@crombolo/server'
+import { exportSchemaSet, loadSchemaDirectory } from '@crombolo/schema'
+import { syncSchemaDirectory, typeUses, usesSaid, usesTold } from '@crombolo/server'
+import { someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
 import { makeType, PAGE, property, type TypeKind } from './support/workspace-definition-tries.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
@@ -196,8 +198,46 @@ describe(`a block type pages have blocks of (${dialectUnderTest})`, () => {
     await s.ok('PUT', `/document/${page.key}/publish`, { publishSchedules: [{ culture: null }] })
     await s.ok('DELETE', `/document-type/${block}`)
   })
+})
 
-  test('keeps its name from another once it is taken out of the files', async () => {
+describe(`what someone may not open (${dialectUnderTest})`, () => {
+  test('is only said to be there: neither its name nor how many', async () => {
+    const block = await makeType(s, BLOCK)
+    const { list, page } = await withBlocks(block)
+    await offeredNoMore(list)
+    const shared = await makeType(s, PAGE)
+    const here = await s.opened(s.fresh('Kept to a few'))
+    const user = await makeType(s, PAGE, here, { ...composedOf(PAGE, shared), properties: [] })
+    const set = await exportSchemaSet(s.db, '1.0.0')
+    const told = async (key: string, person = someone({ sections: ['settings'] })) => {
+      const { alias } = await s.read<{ alias: string }>(`/document-type/${key}`)
+      return usesTold(s.db, person, await typeUses(s.db, { key, alias, kind: 'document' }, set))
+    }
+    const only = 'Something you may not open uses it. Change or delete what uses it first.'
+    expect(await told(block)).toBe(only)
+    expect(await told(block, someone())).toContain(`"${page.name}" has blocks of it`)
+    expect(await told(shared)).toBe(only)
+    const { id } = (await s.h.json<{ id: string }>(`${V1}/user/current`)) as { id: string }
+    expect(await told(shared, { ...someone({ id }), isAdmin: true })).toContain(
+      `"${await nameOf(PAGE, user, here)}" in the workspace`,
+    )
+  })
+
+  test('and of many, a few are named and the rest counted', () => {
+    const uses = Array.from({ length: 8 }, (_, i) => ({
+      how: 'made' as const,
+      name: `P${i}`,
+      item: i,
+    }))
+    expect(usesSaid(uses)).toBe(
+      '"P0", "P1", "P2", "P3", "P4" and 3 more are made of it. Change or delete what uses it first.',
+    )
+  })
+})
+
+/** Last on this site: its files are given a later version than the server runs. */
+describe(`the name of a block type pages have blocks of (${dialectUnderTest})`, () => {
+  test('is kept from another once it is taken out of the files', async () => {
     const block = await makeType(s, BLOCK)
     const { alias } = await s.read<{ alias: string }>(`/document-type/${block}`)
     const { list, page } = await withBlocks(block)
@@ -237,7 +277,7 @@ test('the command line gives the answer the back office does', async () => {
     expect(detail).toContain(name)
     const refused = cli(folder, ['types', 'remove', alias, '-o', 'json'])
     expect(refused.code).not.toBe(0)
-    expect(refused.out).toContain(JSON.stringify(detail).slice(1, -1))
+    expect(refused.out + refused.err).toContain(JSON.stringify(detail).slice(1, -1))
     // Retiring keeps items, and never what a type is composed of.
     expect(cli(folder, ['types', 'remove', alias, '--retire']).code).not.toBe(0)
   } finally {
