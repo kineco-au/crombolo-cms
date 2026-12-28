@@ -102,57 +102,37 @@ export async function itemsWithBlocksOf(
   return rows.map((row) => ({ id: Number(row.id), name: String(row.text ?? '') }))
 }
 
-export interface WorkspaceTypeUse {
-  how: 'allowed child' | 'composition' | 'block'
+export interface WorkspaceComposition {
   name: string
   workspace: { id: number; name: string }
 }
 
-/** What open workspaces' own types and data types name of a type of Main's. */
-export async function workspaceTypesUsing(db: Db, typeKey: string): Promise<WorkspaceTypeUse[]> {
+/** The types of open workspaces' own that are composed of a type of Main's. */
+export async function workspaceTypesComposedOf(
+  db: Db,
+  typeKey: string,
+): Promise<WorkspaceComposition[]> {
   const key = normaliseUuid(typeKey)
-  const ids = db.q
-    .selectFrom('content_type as t')
-    .innerJoin('node as tn', 'tn.id', 't.node_id')
-    .select('t.node_id')
-    .where((eb) => eb.or([eb('tn.unique_id', '=', key), eb('t.origin_key', '=', key)]))
-  const types = () =>
-    db.q
-      .selectFrom('content_type as ct')
-      .innerJoin('node as n', 'n.id', 'ct.node_id')
-      .innerJoin('workspace as w', 'w.id', 'ct.workspace_id')
-      .select(['n.text', 'w.id', 'w.name'])
-      .where('w.state', '=', 'open')
-      .where('ct.retired_at', 'is', null)
-      .where((eb) => eb.or([eb('ct.origin_key', 'is', null), eb('ct.origin_key', '!=', key)]))
-      .orderBy('n.text')
-  const composed = await types()
+  const rows = await db.q
+    .selectFrom('content_type as ct')
+    .innerJoin('node as n', 'n.id', 'ct.node_id')
+    .innerJoin('workspace as w', 'w.id', 'ct.workspace_id')
     .innerJoin('content_type_composition as c', 'c.child_content_type_id', 'ct.node_id')
-    .where('c.parent_content_type_id', 'in', ids)
-    .execute()
-  const beneath = await types()
-    .innerJoin('content_type_allowed_child as a', 'a.content_type_id', 'ct.node_id')
-    .where('a.allowed_content_type_id', 'in', ids)
-    .execute()
-  const offering = await db.q
-    .selectFrom('data_type as d')
-    .innerJoin('node as n', 'n.id', 'd.node_id')
-    .innerJoin('workspace as w', 'w.id', 'd.workspace_id')
     .select(['n.text', 'w.id', 'w.name'])
     .where('w.state', '=', 'open')
-    .where('d.retired_at', 'is', null)
-    .where((eb) => eb(eb.fn<string>('lower', ['d.config']), 'like', `%${key}%`))
+    .where('ct.retired_at', 'is', null)
+    .where((eb) => eb.or([eb('ct.origin_key', 'is', null), eb('ct.origin_key', '!=', key)]))
+    .where('c.parent_content_type_id', 'in', (eb) =>
+      eb
+        .selectFrom('content_type as t')
+        .innerJoin('node as tn', 'tn.id', 't.node_id')
+        .select('t.node_id')
+        .where((of) => of.or([of('tn.unique_id', '=', key), of('t.origin_key', '=', key)])),
+    )
     .orderBy('n.text')
     .execute()
-  const uses = (how: WorkspaceTypeUse['how'], rows: typeof offering): WorkspaceTypeUse[] =>
-    rows.map((row) => ({
-      how,
-      name: String(row.text ?? ''),
-      workspace: { id: Number(row.id), name: String(row.name) },
-    }))
-  return [
-    ...uses('composition', composed),
-    ...uses('allowed child', beneath),
-    ...uses('block', offering),
-  ]
+  return rows.map((row) => ({
+    name: String(row.text ?? ''),
+    workspace: { id: Number(row.id), name: String(row.name) },
+  }))
 }

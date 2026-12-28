@@ -9,7 +9,7 @@ import {
   type Db,
   itemsWithBlocksOf,
   type WorkspaceScope,
-  workspaceTypesUsing,
+  workspaceTypesComposedOf,
 } from '@crombolo/data'
 import { type SchemaSet, type Use, usesOf } from '@crombolo/schema'
 import { closedTo, namesJoined, openable } from './openable.ts'
@@ -90,12 +90,11 @@ export async function typeUses(
   set: SchemaSet,
   options: { workspace?: WorkspaceScope; leaving?: ReadonlySet<string> } = {},
 ): Promise<TypeUse[]> {
-  const elsewhere = type.key && !options.workspace ? await workspaceTypesUsing(db, type.key) : []
+  const elsewhere =
+    type.key && !options.workspace ? await workspaceTypesComposedOf(db, type.key) : []
   return [
     ...definitionsUsing(set, type),
-    ...elsewhere.map(
-      ({ how, name, workspace }): TypeUse => ({ how: HOW[how] as How, name, workspace }),
-    ),
+    ...elsewhere.map((use): TypeUse => ({ how: 'composed', ...use })),
     ...(await typeContent(db, type, options)),
   ]
 }

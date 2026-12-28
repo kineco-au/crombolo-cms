@@ -1311,7 +1311,7 @@ at a workspace's publish, or with its file at a sync.
   Main can still be picked and used there, and a type there that names it has to let it go before the workspace is published.
 - **What uses a type** keeps it from being deleted (story 972). One check (`typeUses` in `packages/server/src/type-uses.ts`) answers
   the back office, the Management API (409, `InUse`) and `crombolo types remove`: the types composed of it or allowing it beneath
-  them, the data types that offer it as a block or let it be picked, an open workspace's own among them; the items made of it, those in the recycle
+  them, the data types that offer it as a block or let it be picked; an open workspace's own types composed of it; the items made of it, those in the recycle
   bin too; and the items with a block of it in what is edited or published now. The refusal names five of each and counts the rest. Of what the person asking may not
   open it says only that something uses the type. A block in an old version alone doesn't keep the type.
   In a workspace it is asked of the workspace's own view. `crombolo types remove --retire` passes over items, never definitions. With `--to` the hosted site
