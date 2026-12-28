@@ -395,12 +395,12 @@ locked where the code is locked. The stories record decisions to settle before e
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `932` | A type file is imported from the back office | should | M | ready | 923 |
 | `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | ready | — |
-| `976` | A required field can be renamed and released (0.117.0) | must | S | ready | — |
+| `976` | A required field can be renamed and released (0.117.0) | must | S | in progress | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
-| `998` | A type’s new layout is published (0.117.0) | must | M | ready | — |
-| `1008` | A type deleted or moved goes whole (0.117.0) | should | S | ready | 1005 |
-| `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | ready | 972 |
+| `998` | A type’s new layout is published (0.117.0) | must | M | in progress | — |
+| `1008` | A type deleted or moved goes whole (0.117.0) | should | S | in progress | 1005 |
+| `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | in progress | 972 |
 
 ### Epic U — The Components tab
 
