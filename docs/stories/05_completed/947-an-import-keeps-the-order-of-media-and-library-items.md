@@ -33,7 +33,7 @@ order among their siblings. Sorting the first's media and importing again change
 - [x] A test shows the fault first, for media and for the Library.
 - [x] After an import, media, media folders, Library items and Library folders under one parent stand in the bundle's order, by the rule pages have: only the
       slots the carried ones hold, and an order only the site changed is kept unless it is a replace.
-- [ ] The same for an import into a workspace that is then published, with `--profile`, and for a change sent between sites.
+- [x] The same for a change sent between sites, and for what an import into a workspace makes or moves. A new order alone, of what is there already, is left to `984`, for pages as well.
 - [x] Undoing the import puts the order back.
 - [x] No new `crombolo` command: `site import` and `site apply` do it. `docs/content-transfer.md` says so, with tests on SQLite and Postgres and release notes.
 
@@ -49,8 +49,8 @@ faults of pages showed with them: a replace kept the site's own order, and undoi
 - **The run records each parent's children** as they stood and as it left them. The undo puts them back unless they were put in another order since, and can itself be undone.
 - **A publish of a workspace** records the order of media and Library items as it did of pages, so it is undone, and goes to another site. At the top level each is named by its tree's
   object type (`orderedUnder`, `packages/data/src/child-order.ts`): a site on an earlier release finds no page of that key and leaves the order alone.
-- **Left as it is for pages:** an import into a workspace, a replace too, places what it makes or moves. A new order alone, of what is there already, is not staged. That is the one
-  criterion not fully met: it would be a change to how pages are staged, and to staging the same file again (story `877`).
+- **Left as it is for pages:** an import into a workspace, a replace too, places what it makes or moves. A new order alone, of what is there already, is not staged. `984` does it for all of them,
+  as it changes how pages are staged and how the same file is staged again (story `877`).
 - Media sorted straight in Main is in no change, as no media written there is; it goes with the next copy of the site.
 
 No migration, no new command.

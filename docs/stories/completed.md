@@ -240,6 +240,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `278` | A site can be written from the public package | should | S | done | — |
 | `279` | The Umbraco importer leaves the CMS | should | M | done | 278 |
 | `393` | A bundle's user groups arrive as they were | should | M | done | 071, 385 |
+| `836` | A replace takes down what its file has unpublished (0.117.0) | must | S | done | — |
 
 ### Epic I — Hardening
 
@@ -402,6 +403,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `651` | A replace moves a page where the bundle's types allow it | must | S | done | 613 |
 | `837` | An import into a workspace deletes the files it names (0.114.0) | should | M | done | — |
 | `937` | An import into something in the recycle bin is refused (0.116.0) | should | XS | done | `930` |
+| `947` | An import keeps the order of media and Library items (0.117.0) | should | S | done | — |
 
 ### Epic L — Routing
 

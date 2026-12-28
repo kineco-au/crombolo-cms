@@ -150,7 +150,6 @@ requests, only server-side and build-time front ends can call it.
 | # | Story | Priority | Size | State | Depends on |
 |---|---|---|---|---|---|
 | `073` | Import a WordPress site | should | L | on hold | 141, 142 |
-| `836` | A replace takes down what its file has unpublished (0.117.0) | must | S | in progress | — |
 
 ### Epic I — Hardening
 
@@ -166,7 +165,7 @@ requests, only server-side and build-time front ends can call it.
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `942` | The riskiest code is read through (0.117.0) | must | L | in progress | — |
-| `988` | An item’s id is read one way (0.117.0) | must | S | ready | — |
+| `988` | An item’s id is read one way (0.117.0) | must | S | in progress | — |
 | `989` | Reading an item by its id asks what opening it asks (0.117.0) | must | M | ready | — |
 | `990` | A copied branch holds only what the person may read (0.117.0) | must | S | ready | — |
 | `991` | Going back to a version keeps to the fields a person may change (0.117.0) | should | S | ready | — |
@@ -190,7 +189,6 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
-| `947` | An import keeps the order of media and Library items (0.117.0) | should | S | in progress | — |
 | `978` | A staged import changes only what its file holds (0.117.0) | must | M | ready | — |
 | `979` | An answer given to an import is kept (0.117.0) | must | M | ready | — |
 | `980` | A staged import keeps people’s edits, as the check says (0.117.0) | must | M | ready | 979 |
@@ -409,7 +407,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
 | `998` | A type’s new layout is published (0.117.0) | must | M | ready | — |
-| `1004` | A folder of types may have any name (0.117.0) | must | M | ready | — |
+| `1004` | A folder of types may have any name (0.117.0) | must | M | in progress | — |
 
 ### Epic U — The Components tab
 

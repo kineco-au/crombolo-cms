@@ -23,4 +23,5 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 - [ ] One that an earlier release put at the top level this way goes to its place at the next import, unless somebody moved it since.
 - [ ] After a replace, places and orders are the file’s, whatever was imported before.
 - [ ] Staged and straight to Main give the same tree, order and bin, and name the same things.
+- [ ] A file that changes only the order of what is there already changes it in a workspace too, for pages, media and Library items, here and with `--profile`. Staged again, an order made in the workspace since is kept or named, as other edits are.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
