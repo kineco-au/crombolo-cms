@@ -98,7 +98,7 @@ The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told 
 - **In CI** the pairs run on SQLite on every push, and on Postgres for a release (`CROMBOLO_TEST_PAIRS`). The `sequences` job runs ten minutes on each database for a
   release, beside the load tests. `release:verify-ci` refuses a tag without both, unless the commit says `--skip-sequences`.
 
-**What it found.** The pairs: 322 fail, on SQLite and Postgres alike, for `943`, `972`, `984`, `998` and `1010` to `1017`. The sequences: 12 more causes that no pair
-shows, in some 45,000 sequences.
+**What it found.** The pairs: 322 fail, on SQLite and Postgres alike, for `943`, `972`, `984`, `998` and `1010` to `1017`. The sequences: 14 more causes that no pair
+shows, in some 60,000 sequences, about 1,000 of them on Postgres.
 
 **How long it takes.** @TIME@

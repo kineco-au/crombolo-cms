@@ -28,7 +28,7 @@ export const WAITING: readonly Waits[] = [
   {
     story: 'what a workspace makes in a page Main bins is lost there',
     fault:
-      /^(damage: in-no-list: .* in the workspace|meant: (what|Imported) .* is (there, )?in the bin)/,
+      /^(damage: in-no-list: .* in the workspace|meant: (what|Imported) .* is (there|(there, )?in the bin)$)/,
     pairs: [
       ...everywhere('made where Main bins, then deletes'),
       ...everywhere('made where Main bins, then moved out'),
@@ -106,6 +106,12 @@ export const WAITING: readonly Waits[] = [
       ...everywhere('binned by itself in what is then moved out', ['pages', 'media']),
     ],
     after: /in a workspace: bin$/,
+  },
+  {
+    story: 'undoing the undo of a binned folder leaves it, unsaid, once something is put in it',
+    fault: /^undone: .* is (out of the bin|in .*, not the top)/,
+    pairs: everywhere('put in a folder, whose binning is undone twice', ['library']),
+    after: /^library in Main: undo$/,
   },
   {
     story: 'undoing a publish makes a draft live, of a page taken down and deleted',

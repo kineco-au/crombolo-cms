@@ -104,6 +104,11 @@ export const KEPT: readonly Kept[] = [
     steps: ['one workspace: bin Above', 'one workspace: bin Before', 'one workspace: move Above'],
   },
   {
+    name: 'put in a folder, whose binning is undone twice',
+    trees: ['library'],
+    steps: ['Main: bin Before', 'Main: undo step 1', 'Main: make Before', 'Main: undo step 2'],
+  },
+  {
     name: 'taken down and deleted, then undone',
     trees: ['pages', 'library'],
     steps: [
