@@ -27,7 +27,7 @@ class Answers {
   sent: Sent[] = []
   errors: Fault[] = []
   expected: Expected[] = []
-  /** Requests a server has yet to answer, but for those of a server that is closing. */
+  /** Requests and changes yet to be answered, but for those of a server that is closing. */
   readonly waiting = new Map<Promise<unknown>, { closing: boolean }>()
   readonly logDirs = new Set<string>()
 }
@@ -58,7 +58,21 @@ function caller(): string {
 }
 
 /** Keeps the answer to a change a test sent, until the test is settled or looks at it. */
-export async function watchChange(
+export function watchChange(
+  method: string,
+  path: string,
+  send: () => Promise<Response>,
+): Promise<Response> {
+  // Waited for whole: it may be more than one request, and is noted only once answered.
+  const answering = noteChange(method, path, send)
+  const { waiting } = answers()
+  waiting.set(answering, { closing: false })
+  const over = () => waiting.delete(answering)
+  answering.then(over, over)
+  return answering
+}
+
+async function noteChange(
   method: string,
   path: string,
   send: () => Promise<Response>,
