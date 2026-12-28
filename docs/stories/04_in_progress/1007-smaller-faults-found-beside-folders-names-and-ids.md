@@ -47,3 +47,6 @@ On SQLite, before any fix:
 - **A folder's case:** after the files are written, each definition's folder is given its name as the database has it (`nameAsAsked`, `packages/server/src/definition-folders.ts`). It goes by
   another name in between, as a folder shared into a container from macOS does nothing when asked in one step. The tree's own rename does the same.
 - No migration, no new command.
+
+**Runs, 2026-12-29.** SQLite: 60 affected files, 1,007 pass and 1 fail, the review list in `tests/keys-per-workspace.test.ts`, which has the new query now and passes; then 15 more, 226 pass.
+Postgres: the four test files of this story and `keys-per-workspace`, 51 pass. No full suite and no browser tests.
