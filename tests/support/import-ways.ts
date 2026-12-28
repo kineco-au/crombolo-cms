@@ -1,0 +1,295 @@
+/**
+ * A site whose own earlier file is given back to it, written straight to Main or staged and
+ * published at once, so that the two can be held to one answer (stories 978, 981).
+ */
+import { expect } from 'bun:test'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { contentImport, importStager, siteReplaceCheck } from '@crombolo/cli'
+import { typeTemplateKey } from '@crombolo/core'
+import {
+  asMainWriter,
+  type ContentKind,
+  ContentTypeRepository,
+  DocumentRepository,
+  MediaAccessRepository,
+  PublicAccessRepository,
+} from '@crombolo/data'
+import { type CromboloConfig, exportSite } from '@crombolo/server'
+import { type Harness, signedInServer } from './harness.ts'
+import { SCHEMA_TS, writeFiles } from './schema-files.ts'
+
+export const WAYS = ['straight to Main', 'staged and published'] as const
+export type Way = (typeof WAYS)[number]
+
+export const EN = 'en-US'
+export const FR = 'fr-FR'
+
+const from = "from '@crombolo/crombolo/schema'"
+const fields = (varies: boolean) =>
+  `{
+    title: { type: textstring, name: 'Title'${varies ? ', variesByCulture: true' : ''} },
+    intro: { type: textstring, name: 'Intro'${varies ? ', variesByCulture: true' : ''} },
+  }`
+const FILES = {
+  'schema/schema.ts': SCHEMA_TS,
+  'schema/languages.ts': `import { language } ${from}
+
+export const enUS = language({ iso: 'en-US', name: 'English', default: true })
+
+export const frFR = language({ iso: 'fr-FR', name: 'French' })
+`,
+  'components/content-types/plain.type.ts': `import { pageType, textstring } ${from}
+
+export const plain = pageType({
+  name: 'Plain',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [plain]
+  },
+  properties: ${fields(false)},
+})
+`,
+  'components/content-types/plain.tsx': 'export default () => <main />\n',
+  'components/content-types/localised.type.ts': `import { pageType, textstring } ${from}
+
+export const localised = pageType({
+  name: 'Localised',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: ${fields(true)},
+})
+`,
+  'components/content-types/localised.tsx': 'export default () => <main />\n',
+  'components/content-types/quote.type.ts': `import { blockType, textstring } ${from}
+
+export const quote = blockType({
+  name: 'Quote',
+  allowInLibrary: true,
+  properties: ${fields(false)},
+})
+`,
+  'components/content-types/banner.type.ts': `import { blockType, textstring } ${from}
+
+export const banner = blockType({
+  name: 'Banner',
+  allowInLibrary: true,
+  variesByCulture: true,
+  properties: ${fields(true)},
+})
+`,
+  'components/media-types/photo.type.ts': `import { mediaType, textstring } ${from}
+
+export const photo = mediaType({
+  name: 'Photo',
+  allowAtRoot: true,
+  properties: ${fields(false)},
+})
+`,
+  'components/media-types/poster.type.ts': `import { mediaType, textstring } ${from}
+
+export const poster = mediaType({
+  name: 'Poster',
+  allowAtRoot: true,
+  variesByCulture: true,
+  properties: ${fields(true)},
+})
+`,
+}
+
+const KIND_OF = {
+  plain: 'document',
+  localised: 'document',
+  quote: 'element',
+  banner: 'element',
+  photo: 'media',
+  poster: 'media',
+} as const satisfies Record<string, ContentKind>
+export type TypeAlias = keyof typeof KIND_OF
+const varies = (type: TypeAlias) => ['localised', 'banner', 'poster'].includes(type)
+
+type Fields = Partial<Record<'name' | 'title' | 'intro', string>>
+
+const open: Harness[] = []
+const dirs: string[] = []
+
+/** Closes the sites and takes away their folders. */
+export async function closeSites() {
+  while (open.length > 0)
+    await open
+      .pop()
+      ?.db.close()
+      .catch(() => {})
+  while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
+}
+
+export async function importingSite(way: Way) {
+  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+  const temp = (name: string) => {
+    const dir = mkdtempSync(join(process.cwd(), 'output', `${name}-`))
+    dirs.push(dir)
+    return dir
+  }
+  const root = temp('import-ways')
+  for (const dir of ['css', 'scripts', 'media']) mkdirSync(join(root, dir), { recursive: true })
+  writeFiles(root, FILES)
+  const staged = way === 'staged and published'
+  const h = await signedInServer({
+    server: { asBefore669: true },
+    config: {
+      siteDir: root,
+      schemaDir: join(root, 'schema'),
+      componentsDir: join(root, 'components'),
+      mediaDir: join(root, 'media'),
+      sqliteFile: join(root, 'site.sqlite'),
+      ...(staged ? { workspaces: true, mainWorkspaceOnly: true } : {}),
+    } as Partial<CromboloConfig>,
+  })
+  open.push(h)
+  const db = h.server.db
+  const repo = (kind: ContentKind) =>
+    new DocumentRepository(db, { kind, nodeState: h.server.schema.nodeState })
+  const writing = <T>(work: () => Promise<T>) =>
+    asMainWriter({ goesAhead: true, silent: true, since: new Date() }, work)
+  const made = new Map<string, TypeAlias>()
+  const of = (key: string) => repo(KIND_OF[made.get(key) as TypeAlias])
+
+  /** What an item holds: its fields, those in a language as `title@fr-FR`. */
+  const read = (
+    page: { variants: Array<{ culture: string | null; name: string }>; values: unknown[] } | null,
+  ): Record<string, unknown> | null =>
+    page && {
+      ...Object.fromEntries(
+        page.variants.map((v) => [`name${v.culture ? `@${v.culture}` : ''}`, v.name]),
+      ),
+      ...Object.fromEntries(
+        (page.values as Array<{ alias: string; culture: string | null; value: unknown }>)
+          .filter((v) => (v.value ?? '') !== '')
+          .map((v) => [`${v.alias}${v.culture ? `@${v.culture}` : ''}`, v.value]),
+      ),
+    }
+
+  /** Saves fields over what is there, in a language where the item is in any. */
+  const save = (key: string, given: Fields, culture: string | null = null) =>
+    writing(async () => {
+      const now = await of(key).byKey(key)
+      if (!now) throw new Error(`Nothing has the key ${key}`)
+      const { name, ...values } = given
+      const at = now.variants.find((v) => v.culture === culture)
+      await of(key).update({
+        key,
+        contentTypeKey: now.contentTypeKey,
+        parentKey: now.parentKey,
+        values: [
+          ...now.values.filter((v) => v.culture !== culture || !(v.alias in values)),
+          ...Object.entries(values).map(([alias, value]) => ({
+            alias,
+            culture,
+            segment: null,
+            value,
+          })),
+        ],
+        variants: [
+          ...now.variants
+            .filter((v) => v !== at)
+            .map((v) => ({ culture: v.culture, segment: v.segment, name: v.name })),
+          { culture, segment: null, name: name ?? at?.name ?? 'Unnamed' },
+        ],
+      })
+    })
+  const publish = (key: string, cultures: string[] | null = null) =>
+    writing(() => of(key).publish(key, cultures))
+
+  /** Makes an item, in English where its type is in languages, and publishes it unless told not to. */
+  const make = async (
+    type: TypeAlias,
+    { name, ...values }: Fields & { name: string },
+    options: { draft?: boolean } = {},
+  ) => {
+    const kind = KIND_OF[type]
+    const types = new ContentTypeRepository(db, kind === 'media' ? { kind: 'media' } : {})
+    const typeKey = (await types.byAlias(type))?.key as string
+    const culture = varies(type) ? EN : null
+    const { key } = await writing(() =>
+      repo(kind).create({
+        key: crypto.randomUUID(),
+        contentTypeKey: typeKey,
+        componentKey: kind === 'document' ? typeTemplateKey(typeKey) : null,
+        parentKey: null,
+        values: Object.entries(values).map(([alias, value]) => ({
+          alias,
+          culture,
+          segment: null,
+          value,
+        })),
+        variants: [{ culture, segment: null, name }],
+      }),
+    )
+    made.set(key, type)
+    if (kind !== 'media' && !options.draft) await publish(key)
+    return key
+  }
+
+  const file = async (options: { drafts?: boolean } = {}) => {
+    const out = join(temp('import-file'), 'site.tgz')
+    await exportSite(db, h.server.config, { out, ...options })
+    return out
+  }
+
+  /** Imports the file the way this site takes one, publishing what it has live. */
+  const take = async (
+    bundle: string,
+    options: Partial<Parameters<typeof contentImport>[1]> = {},
+  ) => {
+    const stager = importStager(h.server.config, { server: h.server, toMain: true })
+    try {
+      const result = await contentImport(h.server.config, {
+        bundle,
+        publish: true,
+        ...(options.replace ? {} : { resolveAll: 'take-bundle' as const }),
+        backupTaken: true,
+        stage: stager.stage,
+        server: h.server,
+        ...options,
+      })
+      expect(result.problems).toEqual([])
+      if (staged) {
+        expect(result.staged?.notSent).toBeUndefined()
+        expect(result.staged?.publishedToMain?.changeId).toBeTruthy()
+      } else {
+        expect(result.check.outstanding).toEqual([])
+        expect(result.runId).toBeTruthy()
+      }
+      return result
+    } finally {
+      await stager.close()
+      await h.server.poll()
+    }
+  }
+
+  return {
+    h,
+    db,
+    make,
+    save,
+    publish,
+    file,
+    take,
+    unpublish: (key: string, cultures: string[] | null = null) =>
+      writing(() => of(key).unpublish(key, cultures)),
+    schedule: (key: string, unpublishTime: Date, culture: string | null = null) =>
+      writing(() => of(key).setSchedule(key, [{ culture, publishTime: null, unpublishTime }])),
+    times: (key: string) => of(key).scheduleEntries(key),
+    draft: async (key: string) => read((await of(key).byKey(key)) ?? null),
+    /** What visitors are given of it, or null. */
+    served: async (key: string) => read((await of(key).byKeyPublished(key)) ?? null),
+    live: async (key: string) =>
+      ((await of(key).eventMarkers(key))?.served ?? []).flatMap((s) =>
+        s.eventId === null ? [] : [s.culture ?? 'whole'],
+      ),
+    access: new PublicAccessRepository(db),
+    mediaAccess: new MediaAccessRepository(db),
+    replaceCheck: async (bundle: string) =>
+      (await siteReplaceCheck(h.server.config, { bundle, replace: 'replace' })).summary,
+  }
+}
