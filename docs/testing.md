@@ -1618,6 +1618,8 @@ harness's own calls, which is held to server errors but not to refusals.
 | `tests/type-refused-whole.test.ts` | leaves no data type | a data type's file cannot be written, to see that none is left |
 | `tests/type-refused-whole.test.ts` | leaves nothing in the store a site keeps its schema in | the schema store refuses a file, to see that no type is left |
 | `tests/type-refused-whole.test.ts` | leaves no type in a workspace | a workspace's file cannot be written, to see that no type is left |
+| `tests/type-moved-whole.test.ts` | leaves a … | the schema store fails, or a file is where a folder would go, to see nothing deleted or moved |
+| `tests/type-moved-whole.test.ts` | leaves a workspace’s … | a workspace's files cannot be written, to see its type kept |
 
 ## One database only
 

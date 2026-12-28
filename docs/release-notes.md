@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A type is deleted or moved whole, or not at all (1008).** Deleting or moving a page, block, media or member type, a data type or a folder of them changed the database first and the files after. Where the disk or the schema store failed between, the two differed, and the next sync went by the files. Now neither changes, in Main or in a workspace, and the answer says why. A save that fails this way says why too.
+- **A type moved through the Management API takes its template with it (1008).** Moving a type, or renaming or moving a folder of them, left the template in the old folder. It now goes along, with everything else in a folder, as it does in Settings. A move onto a file that is already there is refused. Content files that import a type moved in Settings now follow it as well.
+  No migration and no new command. `docs/schema-as-code.md`, "The backoffice writes files".
+
+  *Upgrading:* a template an earlier move left behind still draws its type, as it is found by its name. Move it beside its type by hand if you want it there.
+
 - **A type deleted in a workspace can be made again there (1013).** Making a page, block or media type again by the name of one just deleted in the workspace was a server error. It is now that type again, as it is in Main, and one made as another kind takes the name. A data type made again was not found by its name there.
   Publishing a media type made again as a page type, or a sync of files that say so, was a server error too. No migration and no new command. `docs/workspaces.md`, "Types and data types".
 - **Undoing a change never leaves a page without its type (1013).** Undoing a change that made a type and pages of it deleted the type and left the pages in the recycle bin, where they could be restored with no type. Pages, Library items and media the change made of that type are now deleted for good with it,

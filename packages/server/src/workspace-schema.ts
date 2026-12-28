@@ -87,7 +87,7 @@ import {
   removedActionsInUse,
 } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
-import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
+import { keepingFiles, WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import {
   applyDictionaryLines,
   dictionaryRefusals,
@@ -1771,7 +1771,8 @@ export function createWorkspaceSchema(
     writeFiles: (workspace: WorkspaceScope, files: ReadonlyArray<[string, string | null]>) =>
       rebuilt(workspace, async (tx) => {
         const store = new WorkspaceFileRepository(tx)
-        for (const [key, text] of files) await store.write(workspace.id, key, text, 'none')
+        for (const [key, text] of files)
+          await keepingFiles(() => store.write(workspace.id, key, text, 'none'))
         return true
       }),
 
