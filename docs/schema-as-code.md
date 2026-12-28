@@ -213,6 +213,27 @@ schema/user-groups/editors.ts                  a user group
   `package`, nor the call that makes a definition of its kind, such as `pageType`.
 - **The components folder** is `components` beside `schema/`, or `CROMBOLO_COMPONENTS_DIR`.
 
+### What a folder may be called (story 1004)
+
+A folder of types, forms or workflows may have any name a folder can have: spaces, accents, other scripts, dots inside it
+and most marks. One rule says what it can't (`folderNameProblem`, `packages/core/src/folder-names.ts`), asked where a folder is
+named, in the tree, by the Management API or by `crombolo forms new --folder`, and answered with why:
+
+- **`/ \ < > : " | ? *` and hidden characters,** which end a path, or which Windows doesn't take.
+- **A dot first or last,** a name Windows keeps for itself, such as *con*, and *node_modules*.
+- **Longer than 255 bytes.**
+- **The name of the folder beside it but for case, or for how an accent is written.** On macOS and Windows the two are one folder. A name
+  is kept with its accents written one way, spaces around it taken off. A folder can be renamed by its case alone, in the tree or by the
+  Management API, and has the new name on disk there too (story 1007).
+
+**What is there already is read whatever it is called,** but for a hidden folder and
+`node_modules`. Two marks still can't work. A `\` can't be written in a path, so nothing in
+such a folder is read when a workspace is published, and a `?` keeps a template from being loaded. `crombolo types check` names each file passed over so, and the log does
+at each sync. While a definition is under a `\`, a publish that changes types is refused, naming the file, rather than take its type for deleted. Renaming the
+folder puts it right. The check also names two folders that are one on some computers.
+
+Folders of actions, routes and middleware are part of an address or a name in code, and take letters, digits, `-` and `_` alone.
+
 ### One tree, in the folders on disk (stories 500, 522)
 
 Components (the tab once called Structure) lists page types, block types,
@@ -230,7 +251,7 @@ content tree and its header, where the kind is written beside its name
   it and its folders, in the tree's order, with name, kind and folder; a row opens its
   type. With nothing chosen the main area is empty.
 - **A folder in the tree is one folder on disk,** of `components/content-types/`, named
-  as it was typed, and holds any kind. Making, renaming and deleting it does that to the
+  as it was typed ([What a folder may be called](#what-a-folder-may-be-called-story-1004)), and holds any kind. Making, renaming and deleting it does that to the
   folder; one with anything in it is not deleted.
 - **"New content type" asks for the kind first** (story 523), on Content types and on
   each folder: the back office's create dialog, with Page type, Block type and

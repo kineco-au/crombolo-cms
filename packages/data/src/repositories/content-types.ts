@@ -39,6 +39,7 @@ import type { ExpressionBuilder } from 'kysely'
 import { appendCacheInstruction } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { ownNode, refuseIdInUse } from '../id-in-use.ts'
 import { pendingUntil } from '../pending.ts'
 import { grouped, inChunks, ReadAhead } from '../read-ahead.ts'
 import { currentSchemaState, type NodeSchemaState } from '../schema-state.ts'
@@ -131,6 +132,8 @@ export interface SaveContentTypeOptions {
   sinceStateId?: number
   /** Story 928: takes a property another type still has, as one the caller knows that type gives up. */
   takesProperties?: boolean
+  /** Refuses an id something has, but for a deleted type's, which comes back (story 1007). */
+  isNew?: boolean
 }
 
 /** A property removed from its type and kept, with its values, for revival. */
@@ -1194,6 +1197,14 @@ export class ContentTypeRepository {
     aggregate: ContentTypeAggregate,
     options: SaveContentTypeOptions = {},
   ): Promise<ContentTypeAggregate> {
+    if (options.isNew)
+      await refuseIdInUse(this.#db, aggregate.key, {
+        workspace: this.#workspace?.id,
+        revives: [
+          CONTENT_TYPE_OBJECT_TYPES[this.#kind].item,
+          WORKSPACE_TYPE_OBJECT_TYPES[this.#kind],
+        ],
+      })
     if (this.#workspace) return this.#saveCopy(aggregate, options)
     if (this.#copiesOf !== undefined) return this.#write(aggregate, options)
     return holdingItems(this.#db, [{ type: aggregate, properties: aggregate.properties }], () =>
@@ -1210,7 +1221,7 @@ export class ContentTypeRepository {
       const repo = this.#within(tx)
       const bool = (value: boolean) => tx.dialect.boolValue(value)
       const now = DbDate.toDb(new Date())
-      const existing = await repo.nodes.byKey(aggregate.key)
+      const existing = ownNode(await repo.nodes.byKey(aggregate.key), [this.#objectType])
       if (!this.#copiesOf) await repo.#freeAlias(aggregate.alias, aggregate.key)
       if (existing) await repo.#keepSensitive(aggregate.key, aggregate)
       const parentId = aggregate.parentKey

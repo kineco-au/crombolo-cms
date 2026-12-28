@@ -153,8 +153,9 @@ export function workspaceDictionaryPort(db: Db, workspaceId: number): Dictionary
     },
     async create(item): Promise<DictionaryWriteStatus> {
       const items = await load()
-      if (items.some((i) => same(i.key, item.key))) return 'DuplicateItemKey'
-      if (items.some((i) => i.name.toLowerCase() === item.name.toLowerCase())) return 'DuplicateKey'
+      if (items.some((i) => same(i.key, item.key))) return 'DuplicateKey'
+      if (items.some((i) => i.name.toLowerCase() === item.name.toLowerCase()))
+        return 'DuplicateItemKey'
       if (item.parentKey && !items.some((i) => same(i.key, item.parentKey))) return 'ParentNotFound'
       await save([...items, item])
       return 'Success'
@@ -164,7 +165,7 @@ export function workspaceDictionaryPort(db: Db, workspaceId: number): Dictionary
       const at = items.findIndex((i) => same(i.key, key))
       if (at < 0) return 'NotFound'
       if (items.some((i, n) => n !== at && i.name.toLowerCase() === change.name.toLowerCase()))
-        return 'DuplicateKey'
+        return 'DuplicateItemKey'
       items[at] = { ...(items[at] as DictionaryItemModel), ...change }
       await save(items)
       return 'Success'

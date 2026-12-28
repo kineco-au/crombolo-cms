@@ -59,6 +59,18 @@ export function normaliseUuid(value: string): string {
   return value.toLowerCase()
 }
 
+const WRITTEN_UUID = /^(?:\{(?:[0-9a-f]{4}-?){7}[0-9a-f]{4}\}|(?:[0-9a-f]{4}-?){7}[0-9a-f]{4})$/i
+
+/**
+ * The stored form of a uuid from outside, in any way Postgres reads one: upper case, in braces,
+ * its dashes left out or after any four digits. Undefined for anything else (story 988).
+ */
+export function storedUuid(value: string): string | undefined {
+  if (!WRITTEN_UUID.test(value)) return undefined
+  const hex = value.replace(/[{}-]/g, '').toLowerCase()
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
 export function uuidEquals(a: string | null | undefined, b: string | null | undefined): boolean {
   if (!a || !b) return false
   return a.toLowerCase() === b.toLowerCase()

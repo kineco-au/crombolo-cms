@@ -17,6 +17,7 @@ import { pictureChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { freeHandle, leaveHandle } from '../handles.ts'
+import { refusingIdInUse } from '../id-in-use.ts'
 import { FolderRepository } from './folders.ts'
 import { mapNode, type NodeRow } from './nodes.ts'
 
@@ -438,27 +439,29 @@ export class UserRepository {
       const now = DbDate.toDb(new Date())
       const bool = (v: boolean) => tx.dialect.boolValue(v) as boolean | number
       const insert = async (handle: string | null) => {
-        const rows = await tx.q
-          .insertInto('user_account')
-          .values({
-            key: normaliseUuid(input.key),
-            user_name: input.name,
-            login: input.userName,
-            handle,
-            email: input.email,
-            security_stamp: crypto.randomUUID(),
-            language: input.languageIsoCode,
-            kind: input.kind === 'Api' ? 1 : 0,
-            is_locked_out: bool(false),
-            is_approved: bool(!input.invited),
-            failed_login_attempts: 0,
-            invited_date: input.invited ? now : null,
-            create_date: now,
-            update_date: now,
-          })
-          .onConflict((oc) => oc.column('handle').doNothing())
-          .returning('id')
-          .execute()
+        const rows = await refusingIdInUse(() =>
+          tx.q
+            .insertInto('user_account')
+            .values({
+              key: normaliseUuid(input.key),
+              user_name: input.name,
+              login: input.userName,
+              handle,
+              email: input.email,
+              security_stamp: crypto.randomUUID(),
+              language: input.languageIsoCode,
+              kind: input.kind === 'Api' ? 1 : 0,
+              is_locked_out: bool(false),
+              is_approved: bool(!input.invited),
+              failed_login_attempts: 0,
+              invited_date: input.invited ? now : null,
+              create_date: now,
+              update_date: now,
+            })
+            .onConflict((oc) => oc.column('handle').doNothing())
+            .returning('id')
+            .execute(),
+        )
         return rows.length > 0
       }
       if (input.kind === 'Api') await insert(null)

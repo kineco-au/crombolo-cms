@@ -102,6 +102,7 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
       fromRequest(key, body),
       ctx.principal as NonNullable<typeof ctx.principal>,
       newTypePlace(body),
+      { isNew: true },
     )
     if (refused) return refusedSave(refused)
     ctx.notifications.push({ message: 'Data type created', category: 'Data Type', type: 'Success' })

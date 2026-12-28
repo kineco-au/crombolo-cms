@@ -68,7 +68,7 @@ const KIND_OF: Record<string, ChangeKind> = {
 }
 
 const UUIDS = /\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b/gi
-const RELATIVE_IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*['"](\.{1,2}\/[^'"]+)['"]/g
+const RELATIVE_IMPORT = /(?:\bfrom|\bimport)\s*\(?\s*(['"])(\.{1,2}\/(?:(?!\1)[^\n])+)\1/g
 const KEY_IN_FILE = /^key\s*=\s*"([0-9a-fA-F-]{36})"/m
 
 /** Every key a page's values name, as written with dashes, lower case. Pure. */
@@ -87,7 +87,7 @@ export function keysIn(values: unknown): string[] {
 export function importsOf(key: string, text: string | null): string[] {
   const out: string[] = []
   for (const match of (text ?? '').matchAll(RELATIVE_IMPORT)) {
-    const joined = posix.normalize(posix.join(posix.dirname(key), match[1] as string))
+    const joined = posix.normalize(posix.join(posix.dirname(key), match[2] as string))
     out.push(joined)
     if (!/\.[a-z]+$/i.test(joined)) out.push(`${joined}.ts`, `${joined}.tsx`)
   }

@@ -6,6 +6,7 @@
 import {
   DROPPED_AREAS,
   droppedArea,
+  IdInUse,
   invalidSkipTake,
   notFound,
   paged,
@@ -156,6 +157,7 @@ export function userStatusResponse(status: UserStatus): Response | undefined {
 const GROUP_PROBLEMS: Partial<Record<UserGroupStatus, [number, string, string]>> = {
   NotFound: [404, 'The user group could not be found', 'The user group could not be found.'],
   UserNotFound: [404, 'User key not found', 'The user key was not found.'],
+  DuplicateKey: [409, 'The id is in use', new IdInUse().message],
   DuplicateAlias: [409, 'Duplicate alias', 'A user group already exists with the specified alias.'],
   CanNotUpdateAliasIsSystemUserGroup: [
     400,

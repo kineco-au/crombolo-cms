@@ -1,14 +1,14 @@
 /** What a site's own code says of its forms (story 751): who imports a file, and each `<Form>`. */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, posix, relative, resolve, sep } from 'node:path'
-import { INPUT_WORDS } from '@crombolo/core'
+import { INPUT_WORDS, quotedPath } from '@crombolo/core'
 import type { CromboloConfig } from '@crombolo/server'
 
 const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/
 const STYLES = /\.(css|scss|sass|less|pcss)$/
 const SKIP = new Set(['node_modules', '.git', '.crombolo', '.cache', 'output', 'dist', 'build'])
-const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])([^'"\n]+)\2/g
-const IMPORT = /^[ \t]*import\s+([\s\S]*?)\s*from\s*(['"])([^'"\n]+)\2;?[ \t]*$/gm
+const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])((?:(?!\2)[^\n])+)\2/g
+const IMPORT = /^[ \t]*import\s+([\s\S]*?)\s*from\s*(['"])((?:(?!\2)[^\n])+)\2;?[ \t]*$/gm
 
 /** A site's files by their path from it, `components/` its own folder whatever that is called. */
 export type SiteFiles = Map<string, string>
@@ -90,7 +90,7 @@ export function movedText(
     const now = moved(target)
     return now === target && self === file
       ? all
-      : `${lead}${quote}${specifierTo(self, now)}${quote}`
+      : `${lead}${quotedPath(specifierTo(self, now), quote)}`
   })
 }
 

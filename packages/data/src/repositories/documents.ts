@@ -63,6 +63,7 @@ import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { HeldWrites, heldWritesOf, holdingWrites } from '../held-writes.ts'
+import { refuseIdInUse } from '../id-in-use.ts'
 import { type KeptBases, keptBasesOf, keptFor } from '../kept-bases.ts'
 import { holdsValue, rowsAsTypesAre, sameStored, writtenRows } from '../language-carry.ts'
 import { type LockId, Locks } from '../locks.ts'
@@ -517,6 +518,8 @@ export interface WorkspacePageMerge {
    * an item Main has since: it merges as a change to Main's from a blank start.
    */
   twinNodeId?: number
+  /** Something of another kind has its key in Main, so it can't be published (story 1007). */
+  idInUse?: true
   level: number
   contentTypeKey: string
   parentKey: string | null
@@ -2183,25 +2186,29 @@ export class DocumentRepository {
   async #mergePage(node: NodeRow, wd: WorkspaceDocumentRow): Promise<WorkspacePageMerge> {
     const workspace = this.#workspace as number
     // Story 436: Main's copy under the key this workspace made its own of, if Main has one.
-    const twinId = wd.created
+    const inMain = wd.created
       ? (
           await this.#read('key', 'twin', normaliseUuid(node.key), async (keys) => {
             const rows = await this.#db.q
               .selectFrom('node')
-              .select(['id', 'unique_id'])
+              .select(['id', 'unique_id', 'node_object_type'])
               .where('unique_id', 'in', keys)
               .where('workspace_id', 'is', null)
               .execute()
             return grouped(
               rows.map((row) => ({
                 id: Number(row.id),
+                objectType: normaliseUuid(String(row.node_object_type)),
                 key: normaliseUuid(String(row.unique_id)),
               })),
               (row) => row.key,
             )
           })
-        )?.find((row) => row.id !== node.id)?.id
+        )?.find((row) => row.id !== node.id)
       : undefined
+    // Of another kind it is no copy of this item, which can't go in under its key (story 1007).
+    const idInUse = inMain !== undefined && inMain.objectType !== this.objectType
+    const twinId = idInUse ? undefined : inMain?.id
     // Made here and nowhere else: every field the workspace's. With a twin, three ways from blank.
     const fresh = wd.created && twinId === undefined
     const theirsId = twinId ?? node.id
@@ -2487,6 +2494,7 @@ export class DocumentRepository {
       nodeId: node.id,
       made: fresh,
       ...(twinId !== undefined ? { twinNodeId: twinId } : {}),
+      ...(idInUse ? { idInUse } : {}),
       level: node.level,
       contentTypeKey: typeKey,
       parentKey: parent && parent.id !== SystemNodes.Root ? parent.key : null,
@@ -3857,6 +3865,8 @@ export class DocumentRepository {
 
   /** Creates a document with its first save event. Under the content-tree lock so sibling sort orders cannot race. */
   async create(input: SaveDocumentInput): Promise<DocumentAggregate> {
+    if (this.#workspace !== undefined && !this.#held)
+      await refuseIdInUse(this.#db, input.key, { workspace: this.#workspace })
     const made = await this.#create(input, true)
     if (!made) throw new Error('Document could not be read back after creation.')
     return made

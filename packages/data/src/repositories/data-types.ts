@@ -13,6 +13,7 @@ import {
 import { type ExpressionBuilder, sql } from 'kysely'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { ownNode, refuseIdInUse } from '../id-in-use.ts'
 import type { CoreTables } from '../tables.gen.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
 import { ContentTypeRepository } from './content-types.ts'
@@ -557,7 +558,17 @@ export class DataTypeRepository {
     }
   }
 
-  async save(given: DataTypeModel, userId?: number): Promise<DataTypeModel> {
+  /** `isNew` refuses an id something has, but for a deleted data type's, which comes back. */
+  async save(
+    given: DataTypeModel,
+    userId?: number,
+    options: { isNew?: boolean } = {},
+  ): Promise<DataTypeModel> {
+    if (options.isNew)
+      await refuseIdInUse(this.#db, given.key, {
+        workspace: this.#workspace?.id,
+        revives: [ObjectTypes.DataType, ObjectTypes.WorkspaceDataType],
+      })
     const model = await this.#keepingAreas(given)
     if (this.#workspace) {
       const workspace = this.#workspace
@@ -586,7 +597,11 @@ export class DataTypeRepository {
   ): Promise<DataTypeModel> {
     return this.#db.transaction(async (tx) => {
       const repo = new DataTypeRepository(tx)
-      const existing = await repo.nodes.byKey(model.key)
+      const objectType = copy ? ObjectTypes.WorkspaceDataType : ObjectTypes.DataType
+      const existing = ownNode(await repo.nodes.byKey(model.key), [
+        ObjectTypes.DataType,
+        ObjectTypes.WorkspaceDataType,
+      ])
       const held = currentDataType({
         editor: model.editorAlias,
         editorUi: model.editorUiAlias ?? null,
@@ -614,7 +629,7 @@ export class DataTypeRepository {
         const node = await repo.nodes.create({
           key: model.key,
           parentId,
-          objectType: copy ? ObjectTypes.WorkspaceDataType : ObjectTypes.DataType,
+          objectType,
           text: model.name,
           userId,
         })

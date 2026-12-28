@@ -17,6 +17,7 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import { isPathPart } from '@crombolo/core'
 import {
   ContentTypeRepository,
   type Db,
@@ -75,13 +76,12 @@ const SET_UP = new Set(['user-groups'])
 const MEMBER_TYPES = 'member-types'
 const TOP = ['schema.ts', 'languages.ts']
 
-const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-
 /** Where a file belongs in `schema/`, or undefined when the layout has no place for it. */
 export function schemaPathOf(path: string): string | undefined {
   const parts = path.replaceAll('\\', '/').split('/').filter(Boolean)
   if (parts[0] === 'schema') parts.shift()
-  if (parts.length === 0 || !parts.every((part) => SEGMENT.test(part))) return undefined
+  if (parts.length === 0 || !parts.every((part) => isPathPart(part) && !part.startsWith('.')))
+    return undefined
   const name = parts.at(-1) as string
   if (parts.length === 1) return TOP.includes(name) ? name : undefined
   const [folder = ''] = parts
@@ -95,7 +95,7 @@ export function schemaFilesIn(dir: string): Map<string, string> {
   const walk = (at: string) => {
     if (!existsSync(at)) return
     for (const entry of readdirSync(at, { withFileTypes: true })) {
-      if (entry.name.startsWith('.')) continue
+      if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
       const path = join(at, entry.name)
       if (entry.isDirectory()) walk(path)
       else {

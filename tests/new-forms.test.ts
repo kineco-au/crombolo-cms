@@ -447,7 +447,7 @@ describe('New form', () => {
       400,
       'written for the type "trader"',
     ],
-    ['a folder outside', { folder: '../actions' }, 400, 'not a name for a folder'],
+    ['a folder outside', { folder: '../actions' }, 400, "can't start or end with a dot"],
   ])('is refused with %s', async (_, asked, status, message) => {
     const { make } = await site()
     const refused = await make({ ...ASKED, ...asked })

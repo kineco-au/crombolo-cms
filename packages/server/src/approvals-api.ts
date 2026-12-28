@@ -36,7 +36,7 @@ import {
   workflowVersion,
 } from '@crombolo/schema'
 import { ApprovalRefused, type Approvals } from './approvals.ts'
-import { folderOf, folderPath, foldersIn } from './definition-folders.ts'
+import { folderOf, foldersIn, foldersOnDisk, nameFolder } from './definition-folders.ts'
 import { definitionSource, saveDefinitionSource } from './definition-source.ts'
 import { any, type Gate, type Params, read, routeTable, write } from './route-table.ts'
 import { createWorkflowsSwitch, type TurnOff } from './workflows-switch.ts'
@@ -483,9 +483,10 @@ async function designWorkflow(
     )
   const loaded = loadedOf(ctx)
   // It stays in its folder (story 289); a new one goes in the folder it was made in.
-  const dir = here
-    ? dirname(here)
-    : join(ctx.componentsDir, WORKFLOWS_DIR, folderPath(b.folder) ?? '')
+  const root = join(ctx.componentsDir, WORKFLOWS_DIR)
+  const named = nameFolder(here ? '' : (b.folder ?? ''), foldersOnDisk(root))
+  if (!named.ok) return json({ ok: false, message: named.message }, 400)
+  const dir = here ? dirname(here) : join(root, named.path)
   const target = join(dir, `${given.alias}.ts`)
   const shown = `components/${relative(ctx.componentsDir, target).split(sep).join('/')}`
   const places = setupPlacesOf(loaded)

@@ -16,6 +16,7 @@ import type { ElementAuthor, ElementPort } from '@crombolo/api-management/domain
 import { branchKeys, type ElementStore, type LibraryStood, publishesNow } from '@crombolo/content'
 import {
   type ElementTreeItem,
+  IdInUse,
   MENU_ALIAS_PROPERTY,
   normaliseUuid,
   ObjectTypes,
@@ -151,7 +152,7 @@ export function createElementPort(
   const failure = (error: unknown) => {
     if (error instanceof WriteRejectedError)
       return { ok: false as const, reason: error.message, status: 409 }
-    if (error instanceof InvalidParentError)
+    if (error instanceof InvalidParentError || error instanceof IdInUse)
       return { ok: false as const, reason: error.message, status: 400 }
     if (error instanceof PublishBlockedError) return { ok: false as const, reason: error.message }
     if (error instanceof TemporaryFileMissingError)
