@@ -344,6 +344,7 @@ export const WAITING: readonly Waits[] = [
     story: 998,
     fault: /^(published|unasked): field (extra|renamed) (is|was) /,
     pairs: [
+      'types in a workspace: composition: move, then delete',
       'types in a workspace then in Main: page: move, then remove',
       'types in a workspace then in Main: page: move, then rename',
       'types in a workspace then in Main: page: move, then delete',
