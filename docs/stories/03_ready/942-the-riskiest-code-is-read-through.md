@@ -25,6 +25,15 @@ report. The last security scan was at 0.104.0 and read workspace permissions onl
 
 **A security scan** of what changed since 0.91.0 goes with it, by the `security-scan` skill, with the fourth area read once for both.
 
+## Plan
+
+1. **Six readings at once,** one for each area. The security scan shares the fourth area. About 278,000 lines were added since 0.91.0, tests
+   included, so it reads in full what takes input from outside, and the rest by what changed.
+2. **Each finding checked a second time** in the code, then shown by a failing test.
+3. **The maintainer is told the count** before the fixes start. Security findings aren't pushed before their fixes.
+
+It comes first in 0.117.0, with `945`, as it finds faults and needs nothing else.
+
 ## Acceptance criteria
 
 - [ ] Each area is read in full, and what was read is listed, so that the next reading knows where to start.

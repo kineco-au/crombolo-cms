@@ -24,6 +24,16 @@ it on. `892` and `938` try their operations on a site with the settings it start
 | Schema files, against types made in the back office | where a type's definition comes from |
 | All of these at once | what only their combination does |
 
+**Decided** (2026-12-28): each operation alone runs on every set-up on every push, and the pairs on the two set-ups on release builds only. Those pairs are about
+5,200 more tests, about 45 minutes of work on SQLite and over 3 hours on Postgres before they are split across jobs.
+
+## Plan
+
+1. **One list of set-ups,** each saying how a site is given it and what it refuses, with why. `938`'s tests read it; a test holds the settings of
+   `crombolo.config.ts` against it.
+2. **Each operation alone on every set-up,** committed failing, then what fails is grouped by cause and fixed.
+3. **The pairs on the two set-ups,** and the random sequences given a set-up by their seed.
+
 ## Acceptance criteria
 
 - [ ] `938`'s operations, pairs and rules run on each set-up. What a set-up refuses is on a list with the reason a person is given, and a refusal not on
@@ -32,5 +42,5 @@ it on. `892` and `938` try their operations on a site with the settings it start
       sequences pick a set-up from their seed.
 - [ ] A setting added to `crombolo.config.ts` that changes what may be done has a set-up, or is on a list with why not. A test fails otherwise.
 - [ ] The tests are committed failing before any fix. Every fault found is fixed in 0.117.0, here or in a story of its own.
-- [ ] They run on SQLite on every push and on Postgres on release builds, with the time they add measured and written here.
+- [ ] Each operation alone runs on SQLite on every push. The pairs, and all of it on Postgres, run on release builds only, with the time they add measured and written here.
 - [ ] No new `crombolo` command: nothing a site does changes. `docs/testing.md` says how a set-up is added.

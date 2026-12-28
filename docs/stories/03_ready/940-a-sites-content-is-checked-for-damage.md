@@ -26,13 +26,23 @@ Neither asks whether what is stored agrees with itself.
 - A media item whose file isn't in the store.
 - A workspace holding a change to something neither it nor Main has.
 
-**To decide when it is planned:** whether it is `crombolo content check` with more to say, or a command of its own; and which of these it may repair.
-A repair is asked for by name, shown first, and can be undone.
+**Decided** (2026-12-28):
+
+- It is `crombolo content check` with more to say, so that there is one place to ask. A script that runs it may be told of more, which the release notes say.
+- It repairs only what has one right answer, such as an item's place in the tree: asked for by name, shown first, with a backup taken before. The rest is
+  explained and left alone.
+
+## Plan
+
+1. **A check for each kind,** reading in slices, each with a test that causes the damage first. What `content check` finds today is one kind among them.
+2. **The command and its answer:** each finding with its kind, the item, what is wrong and what to do; `--profile`, `-o json` and the exit code it has now (20).
+3. **The repairs,** once every kind is found: which has one right answer is listed here then.
+4. **The tests of `892`, `926` and `938`** run it when they finish; a site of 100,000 items is timed.
 
 ## Acceptance criteria
 
 - [ ] Each kind above is found, with a test that puts the damage there first and shows nothing said of a sound site.
-- [ ] It changes nothing unless a repair is asked for. What it can't repair, it says what to do about.
+- [ ] It changes nothing unless a repair is asked for by name, which is shown first and takes a backup. What it can't repair, it says what to do about.
 - [ ] A `crombolo` command does it, in a site's folder and with `--profile`, with `-o json` and an exit code for damage found. Someone limited to a folder
       is told only of what they may open.
 - [ ] It reads a site of 100,000 items without holding all of them in memory or stopping writes, with the time measured and written here.
