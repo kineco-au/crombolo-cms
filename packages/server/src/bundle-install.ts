@@ -561,6 +561,7 @@ export async function transferOptions(
       allowMissingBlobs: input.allowMissingBlobs ?? pending?.allowMissingBlobs ?? false,
       hasBlob: async (key: string) => Boolean(await store.get(key)),
       backOfficePath: config.backOfficePath,
+      publish: input.publish ?? Boolean(input.replace),
       ...(input.replace ? { replace: true, takeDown: input.publish ?? true } : {}),
       ...typesAfter(config, bundle.carried, input),
       ...(await memberGroupsElsewhere(config)),
@@ -748,19 +749,25 @@ export async function coveredInBundle(
 
 /**
  * Story 695: what an import's answers keep as Main has it, as staging honours them: whole items
- * kept or left out, and fields kept, by page.
+ * kept or left out, and fields kept, by page. Story 981: and those that take the file's whole.
  */
-export function leftByAnswers(options: CheckOptions): Pick<ImportToStage, 'leave' | 'keep'> {
+export function leftByAnswers(
+  options: CheckOptions,
+): Pick<ImportToStage, 'leave' | 'keep' | 'take'> {
   const leave = new Set<string>()
+  const take = new Set<string>()
   const keep = new Map<string, Set<string>>()
   for (const [key, answers] of Object.entries(options.resolutions ?? {}))
     for (const [handle, answer] of Object.entries(answers)) {
-      if (answer === 'take-bundle') continue
+      if (answer === 'take-bundle') {
+        if (handle === WHOLE_NODE) take.add(normaliseUuid(key))
+        continue
+      }
       if (handle === WHOLE_NODE) leave.add(normaliseUuid(key))
       else if (answer === 'keep-local')
         keep.set(normaliseUuid(key), (keep.get(normaliseUuid(key)) ?? new Set()).add(handle))
     }
-  return { leave, keep }
+  return { leave, keep, take: options.resolveAll === 'take-bundle' ? 'all' : take }
 }
 
 /** Story 669: covered pages written to Main without approval, on the record. */
@@ -984,6 +991,8 @@ export interface ContentImportResult {
    * staging it would change nothing. Absent when it was written, or refused.
    */
   staged?: StagedImport | null
+  /** Story 978: what is left as it is here, where staging it changed nothing. */
+  notes?: string[]
   /** Story 695: what a workflow covers in it, as the check names it. */
   covered?: CoveredPage[]
   /** Story 837: what became of the files it named to be deleted. */
@@ -1244,6 +1253,7 @@ async function installBundleContentAs(
       return {
         ...refuse([]),
         staged: staged?.workspace ? staged : null,
+        ...(staged && !staged.workspace && staged.notes ? { notes: staged.notes } : {}),
         ...(staged?.deletes ? { deletes: staged.deletes } : {}),
         ...(staged?.edits ? { edits: staged.edits } : {}),
         covered: coveredAll,

@@ -277,7 +277,7 @@ export default class SiteApply extends BaseCommand {
         request: result.staged?.request ?? null,
         notSent: result.staged?.notSent,
         notStaged: result.staged?.notStaged,
-        notes: result.staged?.notes,
+        notes: result.staged?.notes ?? result.notes,
         publishedToMain: result.staged?.publishedToMain,
         edits: result.edits,
       })
@@ -291,7 +291,7 @@ export default class SiteApply extends BaseCommand {
         published: 0,
         saved: null,
         remote: null,
-        ...stagedResult(result.staged),
+        ...stagedResult(result.staged, result.notes),
         ...keepingResult(result.edits),
         deletes: result.deletes ?? null,
       }

@@ -460,16 +460,18 @@ A push to a protected environment needs the protected-push permission (403
 
 **Checking a push first** (`push-check`, optional). `POST
 <api>/environments/{id}/pushes/check` takes `{ "nodes": [keys], "files":
-[paths], "live": { key: [languages] } }`: the file's node keys, the bundle paths
+[paths], "live": { key: [languages] }, "saysNoRule": { key: kind } }`: the file's node keys, the bundle paths
 of the sections it carries, and the languages each of its pages and Library
 items is live in: `[null]` for one that has no languages, `[]` for one that is
-unpublished. Nothing is uploaded, and nothing is written. The answer says what
+unpublished. `saysNoRule` has the pages (`document`) and media items (`media`) the file
+carries without saying who may see them. Nothing is uploaded, and nothing is written. The answer says what
 the push would do here:
 
 ```json
 { "environment": "production", "recycles": { "document": 3, "media": 1 },
   "removesFiles": ["styles/old.css"], "keepsPeople": true,
-  "takesDown": [{ "key": "…", "kind": "document", "name": "News", "cultures": ["fr-FR"] }] }
+  "takesDown": [{ "key": "…", "kind": "document", "name": "News", "cultures": ["fr-FR"] }],
+  "rulesLeft": [{ "key": "…", "kind": "document", "name": "Club" }] }
 ```
 
 `takesDown` names what is live here and unpublished in the file, which the push
@@ -477,6 +479,10 @@ takes down (story 836): whole where `cultures` is null, else in those languages.
 The name is the key for one the caller may not open. It is left out where the
 request has no `live`, and by a remote from before 0.117.0, which leaves such
 pages live; a client says so before it sends.
+
+`rulesLeft` names what the push leaves for the people it is for here, as the file doesn't
+say who may see it (story 978). It is left out where the request has no `saysNoRule`, and by a
+remote from before 0.117.0. The name is the key here too for one the caller may not open.
 
 `removesFiles` is named by section, never by the remote's own paths. It needs
 the same permissions as the push. A client without it can only describe what

@@ -60,6 +60,8 @@ import {
   PLAIN_BUNDLE_FORMAT_VERSION,
   type Resolution,
   revertRun,
+  rulesLeftBy,
+  type SaidAccess,
   type SaidLive,
   takenDownBy,
 } from '@crombolo/transfer'
@@ -1581,7 +1583,7 @@ export function createRemote(options: RemoteOptions): Remote {
           notSent: result.staged?.notSent ?? null,
           publishedToMain: result.staged?.publishedToMain ?? null,
           notStaged: result.staged?.notStaged ?? [],
-          notes: result.staged?.notes ?? [],
+          notes: result.staged?.notes ?? result.notes ?? [],
           ...(result.deletes ? { deletes: result.deletes } : {}),
           ...(result.edits ? { edits: result.edits } : {}),
           covered: result.covered ?? [],
@@ -2167,6 +2169,7 @@ export function createRemote(options: RemoteOptions): Remote {
       nodes?: unknown
       files?: unknown
       live?: unknown
+      saysNoRule?: unknown
     }
     const strings = (value: unknown) =>
       Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : []
@@ -2201,15 +2204,26 @@ export function createRemote(options: RemoteOptions): Remote {
           ? [{ key, live: live.filter((c) => c === null || typeof c === 'string') }]
           : [],
     )
-    const takesDown = await Promise.all(
-      (await takenDownBy(db, said)).map(async (page) =>
-        (await mayOpen(db, principal, page.key)) ? page : { ...page, name: page.key },
-      ),
-    )
+    const named = <T extends { key: string; name: string }>(items: T[]) =>
+      Promise.all(
+        items.map(async (item) =>
+          (await mayOpen(db, principal, item.key)) ? item : { ...item, name: item.key },
+        ),
+      )
+    const takesDown = await named(await takenDownBy(db, said))
+    const unsaid =
+      typeof body.saysNoRule === 'object' &&
+      body.saysNoRule !== null &&
+      !Array.isArray(body.saysNoRule)
+        ? Object.entries(body.saysNoRule).flatMap(([key, kind]): SaidAccess[] =>
+            kind === 'document' || kind === 'media' ? [{ key, kind }] : [],
+          )
+        : undefined
     return Response.json({
       environment: settings.environment,
       recycles: summary.leaving,
       ...(says ? { takesDown } : {}),
+      ...(unsaid ? { rulesLeft: await named(await rulesLeftBy(db, unsaid)) } : {}),
       removesFiles: summary.filesRemoved.map(relative).sort(),
       keepsPeople: true,
     })

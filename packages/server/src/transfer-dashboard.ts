@@ -254,8 +254,14 @@ async function transferAction(
         request: result.staged?.request ?? null,
         notSent: result.staged?.notSent ?? null,
         notStaged: result.staged?.notStaged ?? [],
-        notes: result.staged?.notes ?? [],
-        ...(result.staged ? {} : { message: 'Nothing to import: this site has it already.' }),
+        notes: result.staged?.notes ?? result.notes ?? [],
+        ...(result.staged
+          ? {}
+          : {
+              message: result.notes?.length
+                ? 'Nothing else to import.'
+                : 'Nothing to import: this site has it already.',
+            }),
       })
     if (result.runId) ctx.onApplied()
     const names = new Map(result.check.plan.map((entry) => [entry.key, entry.name] as const))

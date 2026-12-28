@@ -291,13 +291,15 @@ describe(`an undo never opens what was for members only (${dialectUnderTest}, st
         nodes: set.nodes.map((n) => ({
           ...n,
           values: replacement?.values ?? [],
-          mediaAccess: {},
+          mediaAccess: {
+            rule: { publicRead: true, groups: [], newRead: null, newWrite: null },
+          },
         })),
       } as ContentSet,
       { resolveAll: 'take-bundle' },
     )
     expect(runId, JSON.stringify(check.findings)).toBeDefined()
-    expect(await access.byNodeKey(picture.key)).toBeUndefined()
+    expect((await access.byNodeKey(picture.key))?.publicRead).toBe(true)
     // Its group renamed since is the same group.
     const renamed = s.fresh('Renamed')
     const groups = await s.read<{ items: Array<{ id: string; name: string }> }>(
@@ -313,7 +315,7 @@ describe(`an undo never opens what was for members only (${dialectUnderTest}, st
     expect(await mayRead(picture.src)).toBe(false)
     // Put back, it is as the import left it.
     expect((await revertRun(s.db, done.runId as string, { nodeId: 'test' })).runId).toBeDefined()
-    expect(await access.byNodeKey(picture.key)).toBeUndefined()
+    expect((await access.byNodeKey(picture.key))?.publicRead).toBe(true)
   })
 
   test('a time to publish is not set again where the rule above is gone', async () => {
