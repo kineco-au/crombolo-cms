@@ -110,6 +110,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
+| `987` | A user group arrives with the places it works in (0.117.0) | should | S | ready | — |
 
 ### Epic E — Cross-cutting
 
@@ -181,6 +182,15 @@ requests, only server-side and build-time front ends can call it.
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
 | `947` | An import keeps the order of media and Library items (0.117.0) | should | S | in progress | — |
+| `978` | A staged import changes only what its file holds (0.117.0) | must | M | ready | — |
+| `979` | An answer given to an import is kept (0.117.0) | must | M | ready | — |
+| `980` | A staged import keeps people’s edits, as the check says (0.117.0) | must | M | ready | 979 |
+| `981` | An import never publishes an unfinished draft (0.117.0) | must | S | ready | — |
+| `982` | Values for each environment survive export and import (0.117.0) | must | S | ready | — |
+| `983` | Content files hold all of a block and of a media folder (0.117.0) | must | M | ready | — |
+| `984` | What is imported lands where the file has it (0.117.0) | must | M | ready | 947 |
+| `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | ready | 836, 957 |
+| `986` | A change sent to another site brings all of it (0.117.0) | should | S | ready | — |
 
 ### Epic L — Routing
 
