@@ -16,7 +16,6 @@ import {
 import { loadSchemaDirectory, siteFormsIn } from '@crombolo/schema'
 import {
   buildBundleFromDirectory,
-  createServer,
   describeBootFailure,
   FormsBeforeError,
   type FormsBeforeHeld,
@@ -28,6 +27,7 @@ import { formComponentScaffold } from '../packages/cli/src/support/upgrade-forms
 import { packChange, unpackChange } from '../packages/server/src/remote-changes.ts'
 import { undoFormTypes } from './support/db.ts'
 import { queueHandlerRun } from './support/handler-runs.ts'
+import { createServer } from './support/harness.ts'
 import { cli, type LocalSite, localSite, withSiteDb } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 

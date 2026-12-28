@@ -37,13 +37,17 @@ test(`what a plan takes from ${PAGES} pages (${dialectUnderTest})`, async () => 
   const h = await signedInServer({})
   const { db } = h.server
   for (const isoCode of LANGUAGES.slice(1))
-    await h.post(`${V1}/language`, {
-      isoCode,
-      name: isoCode,
-      isDefault: false,
-      isMandatory: false,
-      fallbackIsoCode: null,
-    })
+    expect(
+      (
+        await h.post(`${V1}/language`, {
+          isoCode,
+          name: isoCode,
+          isDefault: false,
+          isMandatory: false,
+          fallbackIsoCode: null,
+        })
+      ).status,
+    ).toBe(201)
   const dataType = async (editor: string) =>
     (
       await db.q

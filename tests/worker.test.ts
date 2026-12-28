@@ -10,7 +10,6 @@ import { join } from 'node:path'
 import { DbDate, JobRepository } from '@crombolo/data'
 import {
   type CromboloConfig,
-  createServer,
   createWorker,
   createWorkerWatch,
   loadConfig,
@@ -19,7 +18,7 @@ import {
   type WorkerHandle,
 } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
+import { BACKOFFICE, createServer, type Harness, signedInServer } from './support/harness.ts'
 
 const dirs: string[] = []
 const open: Array<{ close(): Promise<void> }> = []

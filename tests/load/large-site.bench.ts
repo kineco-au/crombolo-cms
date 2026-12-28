@@ -138,6 +138,13 @@ const heapMb = () => {
 }
 
 let h: Harness
+/** A page as a visitor asks for it, which has to be there. */
+const render = async (page: Made | undefined) => {
+  const route = page?.route ?? '/'
+  const response = await h.server.fetch(new Request(`${ORIGIN}${route}`))
+  if (response.status !== 200) throw new Error(`${route} was answered ${response.status}`)
+  return response.text()
+}
 let root: string
 const made: Made[] = []
 let home: Made
@@ -334,14 +341,11 @@ describe(`a large site (${dialectUnderTest})`, () => {
 
   test('a page render, once the cache is built', async () => {
     await h.server.cache.fresh()
-    const first = await h.server.fetch(new Request(`${ORIGIN}${made[made.length - 1]?.route}`))
-    expect(first.status).toBe(200)
+    await render(made[made.length - 1])
     record(
       'page render',
       await time(SAMPLES * 4, async (n) => {
-        const page = made[(n * 7919) % made.length]
-        const response = await h.server.fetch(new Request(`${ORIGIN}${page?.route ?? '/'}`))
-        await response.text()
+        await render(made[(n * 7919) % made.length])
       }),
     )
   })
@@ -349,7 +353,7 @@ describe(`a large site (${dialectUnderTest})`, () => {
   test('a page render while the cache rebuilds', async () => {
     await h.server.cache.fresh()
     // Warm, so the first render's compile is not counted as waiting on the rebuild.
-    await (await h.server.fetch(new Request(`${ORIGIN}${made[0]?.route ?? '/'}`))).text()
+    await render(made[0])
     h.server.cache.invalidate()
     const building = h.server.cache.fresh()
     let done = false
@@ -360,7 +364,7 @@ describe(`a large site (${dialectUnderTest})`, () => {
     for (let n = 0; !done || samples.length < 3; n++) {
       const page = made[(n * 7919) % made.length]
       const started = performance.now()
-      await (await h.server.fetch(new Request(`${ORIGIN}${page?.route ?? '/'}`))).text()
+      await render(page)
       samples.push(performance.now() - started)
       if (samples.length > 200) break
     }
@@ -400,6 +404,12 @@ describe(`a large site (${dialectUnderTest})`, () => {
   })
 
   const publishBody = { publishSchedules: CULTURES.map((culture) => ({ culture })) }
+  const change = async (page: Made, what: string, body: unknown) => {
+    const response = await h.put(`${V1}/document/${page.key}/${what}`, body)
+    if (response.status !== 200)
+      throw new Error(`${what} was answered ${response.status}: ${await response.text()}`)
+  }
+  const publish = (page: Made) => change(page, 'publish', publishBody)
   /** The first render after a change, which waits for whatever the change dropped to be rebuilt. */
   const coldRender = async (change: (page: Made) => Promise<unknown>) => {
     const samples: number[] = []
@@ -409,29 +419,27 @@ describe(`a large site (${dialectUnderTest})`, () => {
       await change(page)
       const other = made[(n * 104_729) % (made.length - 10)] ?? home
       const started = performance.now()
-      await (await h.server.fetch(new Request(`${ORIGIN}${other.route}`))).text()
+      await render(other)
       samples.push(performance.now() - started)
     }
     return p95(samples)
   }
 
   test('the first render after a publish, an unpublish and a move', async () => {
-    record(
-      'cold render after publish',
-      await coldRender((page) => h.put(`${V1}/document/${page.key}/publish`, publishBody)),
-    )
+    record('cold render after publish', await coldRender(publish))
     record(
       'cold render after unpublish',
       await coldRender(async (page) => {
-        await h.put(`${V1}/document/${page.key}/unpublish`, { cultures: null })
-        await h.put(`${V1}/document/${page.key}/publish`, publishBody)
+        await change(page, 'unpublish', { cultures: null })
+        await publish(page)
       }),
     )
     record(
       'cold render after move',
-      await coldRender((page) =>
-        h.put(`${V1}/document/${page.key}/move`, { target: { id: deep.key } }),
-      ),
+      await coldRender(async (page) => {
+        await change(page, 'move', { target: { id: deep.key } })
+        page.route = `${deep.route}p-${made.indexOf(page)}/`
+      }),
     )
   })
 
@@ -446,7 +454,7 @@ describe(`a large site (${dialectUnderTest})`, () => {
       for (let n = 0; publishing; n++) {
         const page = made[(n * 7919) % made.length]
         const started = performance.now()
-        await (await h.server.fetch(new Request(`${ORIGIN}${page?.route ?? '/'}`))).text()
+        await render(page)
         samples.push(performance.now() - started)
         // A visitor's request arrives over the network. Called directly, a warm
         // render resolves in microtasks alone, and the editor's timers never fire.
@@ -470,7 +478,7 @@ describe(`a large site (${dialectUnderTest})`, () => {
         const publishes = Math.max(1, Math.floor(SUSTAIN_SECONDS / 10))
         for (let n = 0; n < publishes; n++) {
           const page = made[(n * 31) % made.length] as Made
-          await h.put(`${V1}/document/${page.key}/publish`, publishBody)
+          await publish(page)
           await Bun.sleep(10_000)
         }
       })
@@ -489,7 +497,7 @@ describe(`a large site (${dialectUnderTest})`, () => {
       const pending: Promise<unknown>[] = []
       for (let n = 0; n < BURST; n++) {
         const page = made[2 + ((n * 13) % (made.length - 2))] as Made
-        pending.push(h.put(`${V1}/document/${page.key}/publish`, publishBody))
+        pending.push(publish(page))
         // About seventeen a second: a thousand in a minute.
         if (pending.length >= 17) {
           await Promise.all(pending.splice(0))

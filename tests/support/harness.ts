@@ -15,12 +15,13 @@ import { MANAGEMENT_API_PATH, managementApiPath, RemotePermissions } from '@crom
 import { UserGroupRepository } from '@crombolo/data'
 import {
   type CromboloConfig,
-  createServer,
+  createServer as createSiteServer,
   DEFAULTS,
   loadConfig,
   type ServerHandle,
   type ServerOptions,
 } from '@crombolo/server'
+import { watchChange, watchServer } from './answers.ts'
 import { migratedSqlite, resetPostgresSchema } from './db.ts'
 
 /**
@@ -124,6 +125,17 @@ function siteFolders(config: Partial<CromboloConfig> = {}): Partial<CromboloConf
   }
 }
 
+/**
+ * The server as the product starts it, watched for errors (story 948). A test starts one from
+ * here, never from `@crombolo/server`: `tests/answers.test.ts` holds it to that.
+ */
+export async function createServer(
+  config?: CromboloConfig,
+  options?: ServerOptions,
+): Promise<ServerHandle> {
+  return watchServer(await createSiteServer(config, options))
+}
+
 /** A server nobody has signed in to: for what a visitor, or a site with no administrator, sees. */
 export async function bootServer(options: HarnessOptions = {}): Promise<ServerHandle> {
   if (!options.keepDatabase) await resetPostgresSchema()
@@ -224,8 +236,7 @@ export async function signIn(
    * was based on, read just before when the test did not say. A test about
    * revisions sends its own `If-Match`, or `x-test-no-if-match` to send none.
    */
-  const call = async (path: string, init: RequestInit = {}): Promise<Response> => {
-    const method = (init.method ?? 'GET').toUpperCase()
+  const change = async (path: string, init: RequestInit, method: string): Promise<Response> => {
     const page = DOCUMENT_SAVE.exec(path.split('?')[0] ?? '')
     const headers = new Headers(init.headers)
     if (headers.has('x-test-no-if-match')) {
@@ -246,6 +257,13 @@ export async function signIn(
       return send(path, { ...init, headers })
     }
     return send(path, init)
+  }
+  /** A change refused fails the test unless it looks at the answer (story 948). */
+  const call = async (path: string, init: RequestInit = {}): Promise<Response> => {
+    const method = (init.method ?? 'GET').toUpperCase()
+    return method === 'GET' || method === 'HEAD'
+      ? send(path, init)
+      : watchChange(method, path, () => change(path, init, method))
   }
 
   const login = await call(`${SECURITY}/login`, {

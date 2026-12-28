@@ -27,6 +27,7 @@ import { BUILTIN_DATA_TYPES, builtInContentTypeSchema, builtInMediaTypeSchema } 
 import { canonicalContentType, canonicalMediaType } from './canonical.ts'
 import { aliasConfig } from './config-references.ts'
 import { type DefinitionChange, definitionEdits } from './definition-edit.ts'
+import { definitionAliasProblem } from './definition-write.ts'
 import type { LoadedSchema } from './load.ts'
 import type {
   SchemaContentType,
@@ -192,7 +193,9 @@ export function aliasFromName(name: string): string {
       i === 0 ? w.charAt(0).toLowerCase() + w.slice(1) : w.charAt(0).toUpperCase() + w.slice(1),
     )
     .join('')
-  return /^[A-Za-z]/.test(camel) ? camel : `dataType${camel}`
+  if (!camel) return 'unnamedDataType'
+  if (/^[A-Za-z]/.test(camel) && !definitionAliasProblem('data', camel)) return camel
+  return `dataType${camel.charAt(0).toUpperCase()}${camel.slice(1)}`
 }
 
 /** A built-in needs no file unless the site changed its editor or configuration. */

@@ -290,7 +290,7 @@ export function busy() {
         ),
       }, { audience: 'backoffice' }),
       route('note', {
-        POST: answer(async (_r, { bundle }) => bundle.database.insertInto('note').values({ id: crypto.randomUUID(), text: 'secret value' }).execute()),
+        POST: answer(async (_r, { bundle }) => bundle.database.insertInto('note').values({ id: crypto.randomUUID(), text: 'secret value' }).execute().then(() => 'kept')),
       }, { audience: 'backoffice' }),
       route('away', { GET: answer((_r, { bundle }) => bundle.fetch.fetch('https://elsewhere.example/x')) }, { audience: 'backoffice' }),
     ],
@@ -351,8 +351,10 @@ describe(`through its own process (${dialectUnderTest})`, () => {
     const route = (path: string) => `${BACKOFFICE}/crombolo/api/bundle/busy/${path}`
     await h.call(route('read'))
     await h.call(route('read'))
-    await h.post(route('write'), {})
-    await h.post(route('note'), {})
+    for (const path of ['write', 'note'])
+      expect(await h.json<{ ok: boolean }>(route(path), { method: 'POST' })).toMatchObject({
+        ok: true,
+      })
     expect((await h.json<{ ok: boolean }>(route('away'))).ok).toBe(false)
 
     const base = `${BACKOFFICE}/crombolo/api/extensions/installed/busy/activity`

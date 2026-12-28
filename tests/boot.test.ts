@@ -7,7 +7,7 @@ import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { DEFAULT_BACKOFFICE_PATH as BACKOFFICE } from '@crombolo/core'
-import { createServer } from '@crombolo/server'
+import { createServer } from './support/harness.ts'
 
 const server = await createServer()
 const { fetch: handler, paths } = server

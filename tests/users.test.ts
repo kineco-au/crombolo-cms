@@ -20,6 +20,7 @@ import {
   mediaStoreFor,
   type UserLinkSender,
 } from '@crombolo/server'
+import { expectServerError } from './support/answers.ts'
 import { BACKOFFICE, type Harness, signedInServer, signIn, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -562,6 +563,7 @@ describe('users', () => {
     expect(
       (await h.json<{ canInviteUsers: boolean }>(`${V1}/user/configuration`)).canInviteUsers,
     ).toBe(false)
+    expectServerError('user/invite was answered 500')
     const invite = await h.post(`${V1}/user/invite`, {
       email: 'guest@example.com',
       userName: 'guest@example.com',
