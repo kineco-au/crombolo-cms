@@ -6,6 +6,7 @@
 import { expect, signIn, test } from '../fixtures.ts'
 import { BLOCK_KEYS } from './site.ts'
 import {
+  API,
   addressOf,
   blockData,
   blockField,
@@ -108,4 +109,53 @@ test('a block placed in an area that allows it, the area offering nothing else, 
   await expect
     .poll(() => rendered(page, url, 'layout'))
     .toEqual(['blockColumns left:In the left area blockCard'])
+})
+
+test('blocks in an area the grid no longer has are said, and a save leaves them', async ({
+  page,
+}) => {
+  await signIn(page)
+  const columns = blockData(BLOCK_KEYS.columns, {})
+  const quotes = ['Kept', 'In no area'].map((text) => blockData(BLOCK_KEYS.quote, { text }))
+  const contentData = [columns, ...quotes]
+  const gone = 'b10c4560-0456-4000-8000-0000000000af'
+  const item = (block?: { key: string }) => ({
+    contentKey: block?.key,
+    settingsKey: null,
+    columnSpan: 6,
+    rowSpan: 1,
+    areas: [],
+  })
+  const layout = {
+    layout: {
+      'Umbraco.BlockGrid': [
+        {
+          ...item(columns),
+          columnSpan: 12,
+          areas: [
+            { key: BLOCK_KEYS.left, items: [item(quotes[0])] },
+            { key: gone, items: [item(quotes[1])] },
+          ],
+        },
+      ],
+    },
+    contentData,
+    settingsData: [],
+    expose: contentData.map((c) => ({ contentKey: c.key, culture: null, segment: null })),
+  }
+  const made = await blocksPage(page, { cards: cards('Card'), layout })
+  await edit(page, made.key)
+  const row = property(page, 'layout').locator('umb-block-grid-entry').first()
+  await expect(row).toContainText('Kept')
+
+  await saveAndPublish(page)
+  const stored = (await storedValue(page, made.key, 'layout')) as typeof layout
+  expect(
+    stored.layout['Umbraco.BlockGrid'][0]?.areas.find((a) => a.key === gone)?.items,
+  ).toHaveLength(1)
+  await expect(row).toContainText('1 block is in an area that is gone')
+  // Nothing else on the site is to find it damaged.
+  expect((await page.request.put(`${API}/document/${made.key}/move-to-recycle-bin`)).ok()).toBe(
+    true,
+  )
 })
