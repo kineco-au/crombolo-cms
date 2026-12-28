@@ -28,7 +28,7 @@ types still does, as they say which member fields are sensitive: an administrato
 - [x] A page type made in a workspace is given its template there, by either way of making one (`POST /template` answers *There is no page type* today), so a new kind of page takes one publish. (Built by 892 for `POST /template`.)
 - [x] Main takes directly, whatever the setting or a workflow says: making, renaming, moving and deleting folders, and moving a type in its tree. Who may do each is unchanged, and it is recorded.
 - [x] A folder that is not empty is not a way past the rule: one that would take items with it, to the bin or for good, is refused as those items are.
-- [ ] The back office offers each action only where it is taken, and says nothing that sends a person to a place that refuses.
+- [x] The back office offers each action only where it is taken, and says nothing that sends a person to a place that refuses. (Its browser tests passed in CI run 52128963788 on the release commit.)
 - [x] The same from the command line, here and with `--profile`, and for an extension and an agent. No new command.
 - [x] The docs list which place takes what, with tests on SQLite and Postgres and release notes.
 

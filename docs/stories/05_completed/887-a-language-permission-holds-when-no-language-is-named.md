@@ -31,7 +31,7 @@ Two more, in the same check:
 - [x] The refusal says to name a language, on the command line with `--culture`.
 - [x] Someone limited to some languages saves a page in the back office whose blocks hold others', and changes none of them.
 - [x] A shared field can't be written by calling it a language's.
-- [ ] No new command. Tests on SQLite and Postgres, and release notes under `### Security`.
+- [x] No new command. Tests on SQLite and Postgres, and release notes under `### Security`. (Postgres: CI run 52128963788 on the release commit, all four Postgres jobs green.)
 
 ## Implementation
 
