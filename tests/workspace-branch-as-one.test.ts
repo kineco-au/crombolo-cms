@@ -220,14 +220,14 @@ describe(`one branch, changed more than once in a workspace (${dialectUnderTest}
         using(tree, async (t) => {
           await t.remove('item')
           for (const name of ['item', 'below']) {
-            for (const answer of [
-              t.send.move(name, 'target'),
-              t.send.bin(name),
-              t.send.remove(name),
-              t.send.move('target', name),
-              t.s.send('POST', `/${of}`, t.s.body(of, 'Made', t.key(name)), t.here),
-            ])
-              expect([400, 404]).toContain((await answer).status)
+            const answers = [
+              await t.send.move(name, 'target'),
+              await t.send.bin(name),
+              await t.send.remove(name),
+              await t.send.move('target', name),
+              await t.s.send('POST', `/${of}`, t.s.body(of, 'Made', t.key(name)), t.here),
+            ]
+            for (const { status } of answers) expect([400, 404]).toContain(status)
           }
           await t.thereAndBack()
         }))

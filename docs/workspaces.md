@@ -29,8 +29,9 @@ which.
   draft, so a page is not published there ([What goes live](#what-goes-live-story-793)). A page
   made in one is found in it and nowhere else.
 - **Moves, reorders and deletes of Main pages** are recorded as pending and done at
-  publish. The workspace's tree does not show them yet. A page made in the workspace moves
-  and goes for real.
+  publish. What the workspace deletes is gone from it at once ([How it is stored](#how-it-is-stored)).
+  Its tree does not show moves, orders and moves to the recycle bin yet. A page made in the
+  workspace moves and goes for real.
 - **Types and data types,** content and media types alike (`376`): a copy of the
   site's schema files, each it has not changed following Main's (story 558), and the
   workspace's own rows built from it (below).
@@ -151,6 +152,14 @@ wrote it.
   latest of a kind stands for the page. A Main page deleted with a workspace's page
   beneath it leaves that page at the top of the tree, marked `orphaned` for the publish
   until it is moved, the top level included.
+- **What a workspace deletes of Main's is gone from it at once** (story `1011`), with all below it: from its trees, lists
+  and search, and a read, a change, a move or anything made in it answers 404 or 400. `goneIn` (`workspace-gone.ts` in
+  `@crombolo/data`) says what that is, and every read of nodes in a workspace asks it (`NodeRepository`). What was moved
+  out of a branch before the branch was deleted stays, and is in the tree once published. The deletion is still listed
+  under Changes, where undoing it brings all of it back. What is moved to the recycle bin is shown until the publish, as
+  a workspace has no bin of its own to take it out of.
+- **Parts of one branch moved, changed, binned and deleted** in one workspace publish in the order they were done, and
+  are undone as one: [Changed more than once by one publish](changes.md#changed-more-than-once-by-one-publish-story-1011).
 - **What is made, copied or moved there goes last** (story `1012`), after all it stands beside in the workspace:
   Main's, its own, and those it is to sort or move there (`nextPlace` in `nodes.ts`). At the publish it goes after all
   that is there in Main by then (`placeMade` in `child-order.ts`), so what Main made meanwhile comes before it, and two
@@ -2170,7 +2179,8 @@ transaction that does it, so a host follows workspaces without polling the list.
 
 ## Known gaps
 
-- Back-office search and the list view read Main's.
+- The list view reads Main's. Search in the back office leaves out what the workspace deleted and finds what it made
+  (story `1011`), but looks for a changed page by the name it has in Main.
 - A workspace's own version older than an *Update from Main* (story 679) is read over the
   workspace's current base, so what it rolls back to carries Main's changes the update took in.
 - Site search on a workspace's site reads Main's index.

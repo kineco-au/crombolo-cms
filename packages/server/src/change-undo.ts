@@ -436,6 +436,17 @@ export async function readUndo(
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db, { nodeState })
   const access = new PublicAccessRepository(db)
+  const returning = new Set([
+    ...rows.flatMap((row) => (row.action === 'recycle' ? [normaliseUuid(row.nodeKey)] : [])),
+    ...belowIn(all).keys(),
+    ...binnedIn(all).keys(),
+  ])
+  /** Where one in the bin goes back to: where the change found it, or else where the bin took it from. */
+  const cameFrom = async (repo: DocumentRepository, key: string, was: RemovedTop | undefined) => {
+    const at = was && !was.isTrashed ? was.parentKey && normaliseUuid(was.parentKey) : undefined
+    if (at === null || (at && (returning.has(at) || (await nodes.byKey(at))))) return at
+    return (await repo.originalParent(key)) ?? null
+  }
   let pages: UndoPage[] = []
   for (const row of rows) {
     if (!KINDS.has(row.kind) || row.action === 'skip') continue
@@ -452,6 +463,12 @@ export async function readUndo(
       place !== null &&
       (place.parentKey !== placed?.parentKey ||
         (place.trashed === true) !== (placed?.trashed === true))
+    // It went to the bin below something the change made, which stays there.
+    const besideOthers =
+      node?.trashed === true &&
+      was !== undefined &&
+      !was.isTrashed &&
+      (await parentKeyOf(nodes, node)) !== (was.parentKey && normaliseUuid(was.parentKey))
     const rule = rules.get(key)
     const changes = rule !== undefined && rule.before !== rule.after
     const ruleNow = changes && node ? JSON.stringify(await access.ruleOf(key)) : undefined
@@ -463,10 +480,10 @@ export async function readUndo(
       name: node?.text ?? (was ? nameOfDocument(was) : key),
       node,
       doc,
-      ...(row.action === 'recycle' && (!node || inBinItself(node))
+      ...(row.action === 'recycle' && (!node || inBinItself(node) || besideOthers)
         ? {
             backTo: {
-              parentKey: (node ? await repo.originalParent(key) : was?.parentKey) ?? null,
+              parentKey: (node ? await cameFrom(repo, key, was) : was?.parentKey) ?? null,
               ...(was && !was.isTrashed ? { sortOrder: was.sortOrder } : {}),
             },
           }
@@ -508,7 +525,7 @@ export async function readUndo(
   const own = new Set(pages.map((p) => p.key))
   const binned = binnedIn(all)
   const fromBin = pages.flatMap(({ key, kind, node, backTo }) =>
-    node && inBinItself(node) && backTo ? [{ key, kind, node }] : [],
+    node?.trashed && backTo ? [{ key, kind, node }] : [],
   )
   const out = await comesOut(db, documents, change.id, fromBin, binned, own)
   const { back, left } = await whatComesBack(

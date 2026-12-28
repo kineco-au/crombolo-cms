@@ -104,6 +104,7 @@ import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
+import { goneIn } from './workspace-gone.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
@@ -1147,8 +1148,9 @@ export class DocumentRepository {
     return this.sees(node) || node.objectType === KINDS[this.kind].container
   }
 
-  /** Whether a node is one this repository may see: Main's, or its workspace's own. */
+  /** Whether a node is one this repository may see: Main's, or its workspace's own, and not deleted there. */
   sees(node: NodeRow): boolean {
+    if (node.gone) return false
     if (node.objectType === this.objectType) return true
     return (
       this.#workspace !== undefined &&
@@ -6215,9 +6217,11 @@ export class DocumentRepository {
           sorting = await allPlaces(tx, this.#workspace, parentId, this.objectType, sorting)
         const nodes = await new NodeRepository(tx).byKeys(sorting.map((s) => s.key))
         const byKey = new Map(nodes.map((n) => [n.key, n]))
+        const gone = await goneIn(tx, this.#workspace)
         for (const item of sorting) {
           const node = byKey.get(normaliseUuid(item.key))
-          if (!node || node.parentId !== parentId || !this.sees(node)) return 'notFound'
+          if (!node || node.parentId !== parentId || !this.sees(node) || gone?.has(node))
+            return 'notFound'
         }
         const placed = new HeldWrites(tx)
         const waiting: Array<{ node: NodeRow; sortOrder: number }> = []

@@ -91,6 +91,30 @@ function shared(kind: ContentKind, Kind: string): Try[] {
         } else expect((await t.one(key))?.name).not.toEndWith('changed')
       },
     },
+    ...(kind === 'document-blueprint'
+      ? []
+      : [
+          {
+            operations: [`GetItem${Kind}Search`],
+            says: 'is found by its name',
+            async run(s: OperationsSite, origin: Origin) {
+              const t = await two(s, kind)
+              const name = s.fresh('Sought')
+              const key = await s.item(kind, origin, t.here, null, name)
+              const found = async (workspace?: string) =>
+                (
+                  await s.read<{ items: Array<{ id: string }> }>(
+                    `/item/${kind}/search?query=${encodeURIComponent(name)}&skip=0&take=100`,
+                    workspace,
+                  )
+                ).items.some((i) => i.id === key)
+              expect(await found(t.here)).toBe(true)
+              expect([await found(), await found(t.other)]).toEqual(
+                origin === 'made' ? [false, false] : [true, true],
+              )
+            },
+          },
+        ]),
     {
       operations: [`GetTree${Kind}Siblings`, `GetTree${Kind}Ancestors`],
       says: 'has its siblings and what is above it',
@@ -182,8 +206,8 @@ function removals(
         const without = was.filter((i) => i.key !== key && i.key !== below)
         if (origin === 'made')
           for (const each of [key, below]) if (each) await gone(s, each, t.here)
-        // A page of Main's stays in the tree until the publish; a blueprint does not.
-        const stays = origin !== 'made' && kind !== 'document-blueprint'
+        // One of Main's in the bin at the publish is shown until then; one deleted is not.
+        const stays = origin !== 'made' && bins
         expect(await t.look(t.here)).toEqual(stays ? was : without)
         if (origin !== 'made') expect(await t.waiting(key)).toEqual([bins ? 'trash' : 'delete'])
         await s.publish(t.here)
