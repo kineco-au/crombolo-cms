@@ -19,6 +19,8 @@ Moving a type or a data type in its tree moves its file, and Main takes that at 
 
 Renaming a folder that has types in it should be the same, by reading only.
 
+**Found while `998` was built, 2026-12-29:** a type moved to another folder in the workspace, while its fields were changed in Main, stops the publish with a conflict on its file. Answered with the workspace's side, Main's change to the fields is gone.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.
@@ -27,4 +29,5 @@ Renaming a folder that has types in it should be the same, by reading only.
 - [ ] A type moved in Main and changed in a workspace is published where Main has it, with the workspace’s change.
 - [ ] The same when a workspace is updated from Main, sent for approval, scheduled, in a release, staged on another site, and undone.
 - [ ] A publish that finds something the workspace changed gone from where it was says so. It never answers that there is nothing to do and closes the workspace.
+- [ ] A type moved on one side and changed on the other is both, with nothing asked, whichever side moved it.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.

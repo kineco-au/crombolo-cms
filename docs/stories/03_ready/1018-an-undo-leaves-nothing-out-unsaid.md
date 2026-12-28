@@ -21,6 +21,8 @@ Found by reading while `955`, `956` and `957` were built, 2026-12-29, and by the
 
 **Found while `1011` was built, 2026-12-29,** by reading, not reproduced: Main has an item in the bin, and a workspace moves it into a page that the same publish deletes. Undoing that publish may bring the item back as a draft at the top level instead of in the bin.
 
+**Seen while `1013` was built, 2026-12-29:** a change that made a blueprint is undone, then that undo is undone. It is refused, *Something it changed was changed again since*, as the deletion of the blueprint isn't kept (`packages/transfer/src/revert.ts`, about 1300).
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.
@@ -29,4 +31,5 @@ Found by reading while `955`, `956` and `957` were built, 2026-12-29, and by the
 - [ ] Any number of imports are undone, newest first, and the next import’s check acts as if they had not been made.
 - [ ] A version listed can be shown and kept.
 - [ ] An item that was in the bin before a publish is in the bin again once it is undone, whatever the publish did with it.
+- [ ] A blueprint an undo deleted comes back when that undo is undone.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.

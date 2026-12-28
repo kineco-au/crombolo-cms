@@ -405,6 +405,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `998` | A type’s new layout is published (0.117.0) | must | M | in progress | — |
 | `1008` | A type deleted or moved goes whole (0.117.0) | should | S | in progress | 1005 |
 | `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | in progress | 972 |
+| `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | ready | — |
 
 ### Epic U — The Components tab
 
