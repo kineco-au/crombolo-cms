@@ -3,7 +3,12 @@
  * kept and answered apart from the shared one and from the others.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { type AppliedState, ContentAppliedRepository } from '@crombolo/data'
+import {
+  type AppliedState,
+  ContentAppliedRepository,
+  ExtensionItemRepository,
+} from '@crombolo/data'
+import { upgradeChanges } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import {
   closeSites,
@@ -24,6 +29,15 @@ const FILE = {
   'address@production': 'Live',
   'address@staging': 'Test',
 }
+
+/** What 0.116.0 remembered of it: one value for the field, whichever came last. */
+const BEFORE = {
+  values: { 'address||': 'Live' },
+  names: { '': 'Item' },
+  parent: null,
+  bundleSortOrder: 0,
+  sortOrder: 0,
+} as AppliedState
 
 /** An item with a shared address and one for each environment, and a file of it. */
 async function addressed(way: Way, type: TypeAlias = 'plain') {
@@ -123,19 +137,34 @@ describe(`values for each environment since the last import (story 982, ${dialec
 
   test('what an earlier release remembered is not taken for the shared value', async () => {
     const { s, key, set, file } = await addressed('straight to Main')
-    const old = {
-      values: { 'address||': 'Live' },
-      names: { '': 'Item' },
-      parent: null,
-      bundleSortOrder: 0,
-      sortOrder: 0,
-    } as AppliedState
     const { runId } = await s.take(file)
-    // As 0.116.0 wrote it: one value for the field, whichever came last.
     const applied = new ContentAppliedRepository(s.db)
-    await applied.record(key, runId as string, old)
+    await applied.record(key, runId as string, BEFORE)
     await set('Live')
     const asked = await s.asks(file)
     expect(asked.map((f) => f.propertyAlias)).toEqual(['address'])
+  })
+
+  test('an extension’s upgrade says a page is changed where one environment’s value is', async () => {
+    const { s, key, set, file } = await addressed('straight to Main')
+    const { runId } = await s.take(file)
+    const owner = { id: 'acme-part', name: 'Part', packageName: '@acme/part' }
+    await new ExtensionItemRepository(s.db).record(owner, [{ kind: 'page', key }], ['page'])
+    const changed = async () =>
+      (
+        await upgradeChanges(s.db, s.h.server.config, {
+          id: owner.id,
+          name: owner.name,
+          version: '1.0.0',
+          contentDir: undefined,
+        })
+      ).pages.map((page) => page.key)
+    expect(await changed()).toEqual([])
+    await set('Here', 'production')
+    expect(await changed()).toEqual([key])
+    await set('Live', 'production')
+    expect(await changed()).toEqual([])
+    await new ContentAppliedRepository(s.db).record(key, runId as string, BEFORE)
+    expect(await changed()).toEqual([])
   })
 })
