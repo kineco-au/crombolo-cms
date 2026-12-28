@@ -407,29 +407,6 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 972,
-    fault:
-      /^(meant: done, though others are built from it|refused: another workspace can’t make a type: )/,
-    pairs: [
-      'types in a workspace then in Main: composition: undo, then delete',
-      'types in Main then in a workspace: composition: remove, then delete',
-      'types in Main then in a workspace: composition: add again, then delete',
-      'types in Main then in a workspace: composition: rename, then delete',
-      'types in Main then in a workspace: composition: move, then delete',
-      'types in Main then in a workspace: composition: undo, then delete',
-      'types in Main: composition: remove, then delete',
-      'types in Main: composition: add again, then delete',
-      'types in Main: composition: rename, then delete',
-      'types in Main: composition: move, then delete',
-      'types in Main: composition: undo, then delete',
-      'types in a workspace: composition: remove, then delete',
-      'types in a workspace: composition: add again, then delete',
-      'types in a workspace: composition: rename, then delete',
-      'types in a workspace: composition: move, then delete',
-      'types in a workspace: composition: undo, then delete',
-    ],
-  },
-  {
     story: 1016,
     fault: /^(meant: Imported.* is gone|refused: import was refused: .* is already here)/,
     pairs: [
