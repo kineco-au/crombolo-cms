@@ -13,7 +13,7 @@ import {
   type CommerceRef,
   PRODUCT_CATALOGUE_TYPE_KEY,
 } from '@crombolo/core'
-import { CommerceHandleRepository, ContentTypeRepository } from '@crombolo/data'
+import { CommerceHandleRepository, ContentTypeRepository, RedirectRepository } from '@crombolo/data'
 import { PRODUCTS_PER_SITEMAP } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
@@ -245,6 +245,29 @@ describe(`a page for every product (${dialectUnderTest})`, () => {
     const second = (await s.text('/sitemap-products-2.xml')).html
     expect(second.match(/<url>/g)?.length).toBe(offered)
   }, 180_000)
+
+  test('a page given another product redirects from the address of the one it had (945)', async () => {
+    const s = await catalogueSite()
+    await s.index.readAll()
+    const holding = (handle: string) => [
+      {
+        alias: 'product',
+        culture: null,
+        segment: null,
+        value: [{ handle, id: `sample:product:${handle}` }],
+      },
+    ]
+    const catalogue = await s.catalogue('Shop')
+    const key = await s.publish(s.pageType, 'Ours', catalogue, holding('ceramic-mug'))
+    const done = await s.h.put(`${V1}/document/${key}/update-and-publish`, {
+      values: holding('glass-carafe'),
+      variants: [{ culture: null, segment: null, name: 'Ours' }],
+      culturesToPublish: [null],
+    })
+    expect(done.status, await done.clone().text()).toBe(200)
+    const rules = await new RedirectRepository(s.h.server.db).all()
+    expect([...new Set(rules.map((rule) => rule.pattern))]).toEqual(['/shop/ceramic-mug'])
+  }, 60_000)
 
   test('a renamed product and a moved catalogue are redirected', async () => {
     const s = await catalogueSite()
