@@ -1,0 +1,25 @@
+# 1020 — Member types can be changed where a change was reported served
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.117.0
+**Depends on:** —
+
+## Story
+
+As an administrator, I want to change member types on a site whose host reports what is live, so that they aren’t fixed for good.
+
+## Context
+
+Reported by people who host Crombolo, 2026-12-29, from a site on 0.116.0. The cause is confirmed in the code; the fault is not yet reproduced here.
+
+Once a host has reported a change as served (`395`), every write of a type through the Management API without a workspace is refused, 409, *Build this in a workspace*. `isSchemaWrite` in `packages/server/src/served-schema.ts` names member types among them. No workspace holds a member type (`540`), and `906` settled that they are changed in Main, so nobody can make, change, copy, import, move or delete one there, administrators included.
+
+The refusal says that types “go to the live site with a release here”, which supposes how the site publishes.
+
+## Acceptance criteria
+
+- [ ] A test shows each fault first, committed failing.
+- [ ] With a change reported served, a member type is made, renamed, copied, imported, imported over, moved and deleted in Main, with `CROMBOLO_MAIN_WORKSPACE_ONLY` on and off. Where a workflow covers types, an administrator’s reason is still asked.
+- [ ] A page, block or media type, a data type, a template, a component, a stylesheet and a script are still refused in Main there.
+- [ ] Everything else the rule matches is looked through: what no workspace can hold isn’t sent to one. A test asks it of every operation the rule matches.
+- [ ] The refusal says *are changed in a workspace here: open one to change them*.
+- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.

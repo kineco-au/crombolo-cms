@@ -362,6 +362,7 @@ it.
 | `1015` | A page copied or put back in Main is a change like any other (0.117.0) | should | S | ready | — |
 | `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | ready | 957 |
 | `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | ready | 956, 957 |
+| `1020` | Member types can be changed where a change was reported served (0.117.0) | must | S | ready | — |
 
 ### Epic T — Types and templates
 
