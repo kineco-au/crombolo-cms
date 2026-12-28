@@ -369,6 +369,7 @@ it.
 | `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | ready | — |
 | `999` | A file is never written over a change nobody saw (0.117.0) | must | M | ready | 971 |
 | `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | ready | — |
+| `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
 
 ### Epic T — Types and templates
 
@@ -408,6 +409,8 @@ locked where the code is locked. The stories record decisions to settle before e
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
 | `998` | A type’s new layout is published (0.117.0) | must | M | ready | — |
 | `1004` | A folder of types may have any name (0.117.0) | must | M | in progress | — |
+| `1005` | A type that is refused is not left half made (0.117.0) | should | S | in progress | — |
+| `1007` | Smaller faults found beside folders’ names and ids (0.117.0) | could | S | backlog | 1004 |
 
 ### Epic U — The Components tab
 
