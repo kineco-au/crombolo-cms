@@ -5,7 +5,7 @@
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { SHOP_TEMPLATE_ALIASES } from '@crombolo/core'
+import { holdsModules, SHOP_TEMPLATE_ALIASES } from '@crombolo/core'
 
 /** The folder each kind of template is kept under: a form's component under `forms/` (story 096). */
 export const TEMPLATE_DIRS = { type: 'content-types', form: 'forms' } as const
@@ -13,7 +13,9 @@ export const TEMPLATE_DIRS = { type: 'content-types', form: 'forms' } as const
 export type TemplateKind = keyof typeof TEMPLATE_DIRS
 
 const NAME = /^([A-Za-z0-9_-]+)\.tsx$/
-const FOLDER = /^[A-Za-z0-9_-]+$/
+/** Any folder but a hidden one, or one of packages: what it may be called is asked where it is named (story 1004). */
+const isRead = (folder: string) =>
+  holdsModules(folder) && !folder.startsWith('.') && folder !== 'node_modules'
 
 /** Stories 570, 738: a catalogue's product template and a cart's order are named by their folder too. */
 const typeNamed = (folder: string | undefined, name: string) =>
@@ -36,8 +38,7 @@ export function templateTypeOf(path: string): string | undefined {
   const parts = path.split('/')
   const file = parts.pop() as string
   const [root, ...folders] = parts
-  if (root !== TEMPLATE_DIRS.type || !folders.every((folder) => FOLDER.test(folder)))
-    return undefined
+  if (root !== TEMPLATE_DIRS.type || !folders.every(isRead)) return undefined
   const name = NAME.exec(file)?.[1]
   return name === undefined ? undefined : typeNamed(parts.at(-1), name)
 }
@@ -61,7 +62,7 @@ function allTemplates(componentsDir: string, kind: TemplateKind): Map<string, st
     )
     for (const entry of entries) {
       if (entry.isDirectory()) {
-        if (FOLDER.test(entry.name)) walk(join(dir, entry.name), `${alias}/${entry.name}`)
+        if (isRead(entry.name)) walk(join(dir, entry.name), `${alias}/${entry.name}`)
         continue
       }
       const name = NAME.exec(entry.name)?.[1]

@@ -30,6 +30,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
+import { quotedPath } from '@crombolo/core'
 
 export interface SnapshotLimits {
   /** How long a stat gate's answer is trusted before another render re-checks. */
@@ -686,7 +687,7 @@ export class ViewSnapshots {
 }
 
 const CODE = /\.[jt]sx?$/
-const TYPE_IMPORT = /(\bfrom\s*|\bimport\s*)(['"])(\.\.\/[^'"\n]+\.type(?:\.ts)?)\2/g
+const TYPE_IMPORT = /(\bfrom\s*|\bimport\s*)(['"])(\.\.\/(?:(?!\2)[^\n])+\.type(?:\.ts)?)\2/g
 
 /**
  * A module with each type it imports from outside the components, as a member type is, named by
@@ -699,7 +700,7 @@ function withTypesOutside(key: string, bytes: Uint8Array, componentsDir: string)
   const moved = source.replace(TYPE_IMPORT, (whole, from: string, quote: string, spec: string) => {
     const file = resolve(root, dirname(key), spec)
     return relative(root, file).startsWith('..')
-      ? `${from}${quote}${file.split(sep).join('/')}${quote}`
+      ? `${from}${quotedPath(file.split(sep).join('/'), quote)}`
       : whole
   })
   return moved === source ? bytes : Buffer.from(moved)

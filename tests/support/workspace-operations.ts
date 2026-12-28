@@ -437,9 +437,9 @@ export async function operationsSite(options: OperationsOptions = {}) {
       expect(await now()).toEqual(before)
       return done
     },
-    /** Looks at what the tests left before it closes (story 940). */
-    async close() {
-      const left = await expectUndamaged(h).catch((error: unknown) => error)
+    /** Looks at what the tests left before it closes (story 940); `but` is what they did on purpose. */
+    async close(but?: Parameters<typeof expectUndamaged>[1]) {
+      const left = await expectUndamaged(h, but).catch((error: unknown) => error)
       await h.db.close().catch(() => {})
       rmSync(root, { recursive: true, force: true })
       if (left) throw left

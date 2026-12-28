@@ -6,6 +6,29 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Purging types leaves what a workspace still uses (974).** `crombolo types purge` deleted a field removed in Main with all its text, though an open workspace's own copy of the type still had it: the field was emptied there.
+  It is now kept, and the command names it with the workspace. It goes at the next purge once that workspace is published without it or discarded. Turning off *varies by environment* on a field in Main also deleted
+  what open workspaces had set for each environment, and emptied the whole field in a workspace with its own copy of the type; so did *varies by segment*. Neither happens now. No migration and no new command. `docs/schema-as-code.md`, "What uses a type".
+
+  *Upgrading:* nothing to do. A script that reads `crombolo types purge -o json` finds what was kept in the new `kept`.
+
+- **A type others are built from can't be deleted from under them (972).** Deleting a type in the back office was refused only while items were made of it. One that other types are composed of was deleted, and with it the
+  text of its fields on every page, live and in history. So was a block type pages have blocks of. Deleting one that is allowed beneath another, or that a block list offers, left definitions that couldn't be read, and then no
+  workspace could be saved. Each is now refused, for page, block, media and member types, in Main and in a workspace, saying what uses it: a few by name, then how many more. What the person may not open is only said to be there.
+  The back office, the Management API and `crombolo types remove` give the same answer. The name of a block type that is gone can't be taken by another kind of type while anything stored has a block of it. No migration and no
+  new command. `docs/schema-as-code.md`, "What uses a type".
+
+  *Upgrading:* a script that deletes types through the Management API gets 409 where it got 200 for a type in use: change or delete what uses it first. `crombolo types remove` now also refuses a block type
+  pages have blocks of. `--retire` retires it and keeps them.
+
+- **Blocks in a grid's areas stay there (973).** A page names the area a block is in by a key. A sync gave areas made in the back office other keys, and so did renaming the area, its block type or
+  its data type, and deploying to another site. The site then showed the blocks out of place, the editor emptied the area, and the next save kept that. An area now keeps its key: its file says a `key`
+  where it isn't the one made from its names, and a sync in development writes it there. Pages that already hold a lost key get their blocks back where the area can be told. `crombolo content check` names
+  the others (`area-gone`), and the editor keeps their blocks and says how many there are. No migration. `docs/schema-as-code.md`, "A grid's areas".
+
+  *Upgrading:* nothing to do on a site that runs. The first sync in development may add `key` lines to data types with grids: commit them, as a new site is made from the files alone. A page saved since its
+  area was emptied has lost those blocks: go back to an earlier version of it. Run `crombolo content check` once after upgrading.
+
 - **A replace takes down what its file has unpublished (836).** `crombolo site import --replace` and `--replace-all`, and `push` and `pull`, left a page live that had been unpublished
   where the file was made. It is now taken down, or taken down in the languages unpublished there, and so is a Library item. Times set to publish or unpublish become the file's
   too, and a Library item's now travel in it. The check before it counts and names what would come down: up to 20, or all with `-o json` (`takesDown`). `crombolo site
@@ -47,6 +70,15 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do. A type left this way by an earlier release is still in Settings: delete it, or give it an alias, which writes its file. A type whose alias is one of
   those words, and has its file, stays as it is.
 
+- **An id in use is refused, and two faults with folders' names (1007).** Making something through the Management API with an id something else has answered with a server error, and a type or data
+  type sent with the id of another was saved over it. In a workspace a second page could be made with the id of one in Main. Each is now refused with *That id is already in use*, for
+  types, data types, folders, pages, media, Library items, blueprints, members, member groups, users, user groups, packages, webhooks and dictionary items. It doesn't say what has the id. A
+  deleted type's id still brings that type back. A workspace's item whose id something of another kind has taken in Main since can't be published, and the check says why.
+  `crombolo upgrade` now rewrites an import whose path has an apostrophe, as in *O'Brien*. A folder of types renamed only by its case through the Management API
+  keeps its new name on macOS and Windows. No migration and no new command. `docs/permissions.md`, "An id in use".
+
+  *Upgrading:* a script that sent `POST /document-type` or `POST /data-type` with the id of one there, to change it, is now refused: use `PUT`.
+
 - **Publishing on a large site no longer waits for the whole site (945).** Each publish waited while every page was read again, before it wrote and after, in case
   an address had changed. It now asks the database whether one can, and waits only where a name, an address field or the product a page shows differs from
   what is live. The same holds for several pages at once, a page with those below it, a scheduled publish and `crombolo content publish`. Old addresses redirect as before.
@@ -59,6 +91,16 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. No migration. Pages renamed or moved by a workspace published before this release have no redirect: add one under
   Settings where the old address is still in use.
+
+- **A folder of types may have any name (1004).** A member type in a folder with a space or an accent in its name was taken for deleted when a workspace that changed a type was published: it was gone
+  for a moment, or, if it had members, the publish was refused with *was removed from schema/ but 1 member(s) of it exist*, and nobody could publish a change to a type. A page type's template
+  in such a folder, or in one with a dot in its name, wasn't found, so its pages answered 404. Definitions, templates and what pages load from beside them now work in folders with spaces, accents, other scripts,
+  dots and marks. What a folder can't be called is said where you name it: `/ \ < > : " | ? *`, a dot first or last, a few names Windows keeps, and a name that differs from the folder beside it only by case or by how an accent
+  is written. `crombolo types check` and the log name a file that can't be read because of a folder's name, and a publish that changes types is refused, naming the file, rather than take a type it can't read for deleted. No migration.
+  `docs/schema-as-code.md`, "What a folder may be called".
+
+  *Upgrading:* nothing to do: a site that couldn't publish, or whose pages were not found, for this is right once it starts. A folder there already keeps its name. The one name to change is one
+  with a `\` or a `?` in it: run `crombolo types check` to find it, and rename the folder. Two folders of the same name side by side, which the Management API allowed, are no longer made; they were one on disk.
 
 - **Undoing an undo leaves the site and its record right (957).** A change undone, put back and undone again was still marked as standing though its content was gone, so the same change from another
   site was skipped. An import reverted and put back was still marked as reverted: `crombolo site revert --last` took the import before it, and `crombolo start --bundle` imported it again. A replace put back
@@ -75,6 +117,14 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do. A person who saves a page somebody else has just published may see two changes in the list where there was one.
 
 ### Security
+
+- **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
+  permissions of single pages, could get past the limit through the Management API. They could read what is outside it: drafts and published pages, their history,
+  notifications and public access, media, Library items and blueprints. They could also delete blueprints and their folders. Other changes, and publishing,
+  were refused. **Affected:** sites on PostgreSQL that limit people this way. Sites on SQLite are not, and nor was anybody who isn't signed in. An id is now
+  read in one form before anybody's rights are asked. No migration. `docs/permissions.md`, "How an id is read".
+
+  *Upgrading:* nothing to do. A script signed in as someone with only part of a tree, or with permissions set on single pages, now gets a 403 for an id that doesn't exist, where it got a 404.
 
 - **An undo no longer shows visitors what was for members only (955).** Undoing a change could put a page's or a file's earlier content back live when the public access rule that had covered it was gone.
   - Such an undo is now refused before anything changes, and says which page it is and what to put back first. It goes through once that is done. This holds in Main and in a workspace, in the back

@@ -9,6 +9,7 @@
 import {
   type DocumentAggregate,
   type DocumentValue,
+  IdInUse,
   isNamed,
   type MediaSaved,
   maySharedFields,
@@ -322,7 +323,8 @@ class MediaRefusedError extends Error {
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof MediaRefusedError) return error.refusal
   if (error instanceof WriteRejectedError) return refuse('conflict', 409, error.message)
-  if (error instanceof InvalidParentError) return refuse('invalid', 400, error.message)
+  if (error instanceof InvalidParentError || error instanceof IdInUse)
+    return refuse('invalid', 400, error.message)
   if (error instanceof UnknownPropertyError || error instanceof UnknownLanguageError)
     return refuse('invalid', 400, error.message)
   const reason = extra?.(error)

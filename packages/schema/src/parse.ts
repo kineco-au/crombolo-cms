@@ -115,6 +115,7 @@ export const BLOCK_KEYS = [
 ] as const
 
 export const AREA_KEYS = [
+  'key',
   'alias',
   'column-span',
   'row-span',
@@ -176,6 +177,7 @@ function parseBlocks(r: Reader, t: Table, path: string): SchemaBlock[] | undefin
                   })
                 : undefined
               return {
+                key: r.str(a, 'key', where),
                 alias: r.str(a, 'alias', where, true) ?? '',
                 columnSpan: r.num(a, 'column-span', where),
                 rowSpan: r.num(a, 'row-span', where),

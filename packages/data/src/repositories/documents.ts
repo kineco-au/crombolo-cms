@@ -23,6 +23,8 @@ import {
   fileAddress,
   fileIconFor,
   variesByCulture as flagVariesByCulture,
+  variesByEnvironment as flagVariesByEnvironment,
+  hasGridWithin,
   isEmptyValue,
   isFileType,
   isNamed,
@@ -52,6 +54,7 @@ import {
   type ValueStorageTypeName,
   type VariantState,
   variationFlags,
+  withAreasSettled,
   withBlocksExposed,
   withSharedFieldsNamed,
 } from '@crombolo/core'
@@ -60,6 +63,7 @@ import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { HeldWrites, heldWritesOf, holdingWrites } from '../held-writes.ts'
+import { refuseIdInUse } from '../id-in-use.ts'
 import { type KeptBases, keptBasesOf, keptFor } from '../kept-bases.ts'
 import { holdsValue, rowsAsTypesAre, sameStored, writtenRows } from '../language-carry.ts'
 import { type LockId, Locks } from '../locks.ts'
@@ -110,6 +114,7 @@ interface PropertyTypeRow {
   alias: string
   name: string
   variesByCulture: boolean
+  variesByEnvironment: boolean
   storage: ValueStorageTypeName
   editorAlias: string
   /** The data type's configuration, for converters that depend on it. */
@@ -513,6 +518,8 @@ export interface WorkspacePageMerge {
    * an item Main has since: it merges as a change to Main's from a blank start.
    */
   twinNodeId?: number
+  /** Something of another kind has its key in Main, so it can't be published (story 1007). */
+  idInUse?: true
   level: number
   contentTypeKey: string
   parentKey: string | null
@@ -1574,10 +1581,9 @@ export class DocumentRepository {
     if (!row || !head) return undefined
     const propertyTypes = await this.#propertyTypes(Number(row.content_type_id))
     const languages = await this.#languages()
-    const values = this.#valuesFromRows(
-      await this.#workspaceView(node.id),
+    const values = await this.#gridsWithinSettled(
       propertyTypes,
-      languages,
+      this.#valuesFromRows(await this.#workspaceView(node.id), propertyTypes, languages),
     )
     const createDate = node.createDate ?? new Date()
     const updateDate = DbDate.fromDb(head.version_date) ?? createDate
@@ -2180,25 +2186,29 @@ export class DocumentRepository {
   async #mergePage(node: NodeRow, wd: WorkspaceDocumentRow): Promise<WorkspacePageMerge> {
     const workspace = this.#workspace as number
     // Story 436: Main's copy under the key this workspace made its own of, if Main has one.
-    const twinId = wd.created
+    const inMain = wd.created
       ? (
           await this.#read('key', 'twin', normaliseUuid(node.key), async (keys) => {
             const rows = await this.#db.q
               .selectFrom('node')
-              .select(['id', 'unique_id'])
+              .select(['id', 'unique_id', 'node_object_type'])
               .where('unique_id', 'in', keys)
               .where('workspace_id', 'is', null)
               .execute()
             return grouped(
               rows.map((row) => ({
                 id: Number(row.id),
+                objectType: normaliseUuid(String(row.node_object_type)),
                 key: normaliseUuid(String(row.unique_id)),
               })),
               (row) => row.key,
             )
           })
-        )?.find((row) => row.id !== node.id)?.id
+        )?.find((row) => row.id !== node.id)
       : undefined
+    // Of another kind it is no copy of this item, which can't go in under its key (story 1007).
+    const idInUse = inMain !== undefined && inMain.objectType !== this.objectType
+    const twinId = idInUse ? undefined : inMain?.id
     // Made here and nowhere else: every field the workspace's. With a twin, three ways from blank.
     const fresh = wd.created && twinId === undefined
     const theirsId = twinId ?? node.id
@@ -2484,6 +2494,7 @@ export class DocumentRepository {
       nodeId: node.id,
       made: fresh,
       ...(twinId !== undefined ? { twinNodeId: twinId } : {}),
+      ...(idInUse ? { idInUse } : {}),
       level: node.level,
       contentTypeKey: typeKey,
       parentKey: parent && parent.id !== SystemNodes.Root ? parent.key : null,
@@ -3854,6 +3865,8 @@ export class DocumentRepository {
 
   /** Creates a document with its first save event. Under the content-tree lock so sibling sort orders cannot race. */
   async create(input: SaveDocumentInput): Promise<DocumentAggregate> {
+    if (this.#workspace !== undefined && !this.#held)
+      await refuseIdInUse(this.#db, input.key, { workspace: this.#workspace })
     const made = await this.#create(input, true)
     if (!made) throw new Error('Document could not be read back after creation.')
     return made
@@ -8163,7 +8176,7 @@ export class DocumentRepository {
       .leftJoin('schema_state as ss', 'ss.id', 'p.since_state_id')
       // A workspace's copy of a property reads and writes Main's values while
       // they are stored the same way; a changed storage reads empty (story 376). One that
-      // varies by language where Main's does not is read across (story 599).
+      // varies otherwise than Main's is read across (stories 599 and 974).
       .leftJoin('property_type as sp', 'sp.unique_id', 'p.origin_key')
       .leftJoin('data_type as sd', 'sd.node_id', 'sp.data_type_id')
       .select([
@@ -8200,18 +8213,25 @@ export class DocumentRepository {
     const rows = options.everyOne
       ? all
       : all.filter((row) => row.retired_at === null || !live.has(row.alias))
+    const shares = (row: (typeof rows)[number]) =>
+      row.shared_id !== null &&
+      row.shared_id !== undefined &&
+      String(row.shared_db_type) === String(row.db_type)
+    const apart = await this.#holdingTheirOwn(
+      rows
+        .filter(
+          (row) =>
+            shares(row) && withoutCulture(row.shared_variations) !== withoutCulture(row.variations),
+        )
+        .map((row) => Number(row.id)),
+    )
     return rows.map((row) => ({
-      id:
-        row.shared_id !== null &&
-        row.shared_id !== undefined &&
-        String(row.shared_db_type) === String(row.db_type) &&
-        withoutCulture(row.shared_variations) === withoutCulture(row.variations)
-          ? Number(row.shared_id)
-          : Number(row.id),
+      id: shares(row) && !apart.has(Number(row.id)) ? Number(row.shared_id) : Number(row.id),
       ...(row.shared_id ? { standsFor: Number(row.shared_id) } : {}),
       alias: String(row.alias),
       name: String(row.name),
       variesByCulture: flagVariesByCulture(Number(row.variations)),
+      variesByEnvironment: flagVariesByEnvironment(Number(row.variations)),
       storage: String(row.db_type) as ValueStorageTypeName,
       editorAlias: String(row.editor_alias),
       config: parseConfig(row.config),
@@ -8229,6 +8249,18 @@ export class DocumentRepository {
         this.#nodeState,
       ),
     }))
+  }
+
+  /** Of a workspace's copies that vary otherwise than Main's, those an earlier release gave values of their own. */
+  async #holdingTheirOwn(ids: readonly number[]): Promise<ReadonlySet<number>> {
+    if (ids.length === 0) return new Set()
+    const rows = await this.#db.q
+      .selectFrom('property_value')
+      .select('property_type_id')
+      .distinct()
+      .where('property_type_id', 'in', [...ids])
+      .execute()
+    return new Set(rows.map((row) => Number(row.property_type_id)))
   }
 
   /**
@@ -8428,7 +8460,30 @@ export class DocumentRepository {
       asOf.eventId === undefined && asOf.schemaStateId === undefined
         ? await this.#visibleValueRows(nodeId)
         : await this.#valueRowsAsOf(nodeId, asOf)
-    return this.#valuesFromRows(rows, propertyTypes, languages, options)
+    return this.#gridsWithinSettled(
+      propertyTypes,
+      this.#valuesFromRows(rows, propertyTypes, languages, options),
+    )
+  }
+
+  /** The same for a grid that is a field of a block, whose settings its element type has. */
+  async #gridsWithinSettled(
+    propertyTypes: readonly PropertyTypeRow[],
+    values: DocumentValue[],
+  ): Promise<DocumentValue[]> {
+    const within = values.filter((v) => hasGridWithin(v.editorAlias ?? '', v.value))
+    if (within.length === 0) return values
+    const elementType = await this.#elementTypesFor(propertyTypes, within)
+    return values.map((v) =>
+      within.includes(v)
+        ? {
+            ...v,
+            value: withAreasSettled(v.editorAlias ?? '', v.value, v.config ?? {}, (type, alias) =>
+              elementType(type)?.properties.find((p) => p.alias === alias),
+            ),
+          }
+        : v,
+    )
   }
 
   #valuesFromRows(
@@ -8447,7 +8502,7 @@ export class DocumentRepository {
     })
     for (const row of rows) {
       const propertyType = byId.get(row.propertyTypeId)
-      if (!propertyType) continue
+      if (!propertyType || (row.environment && !propertyType.variesByEnvironment)) continue
       const raw = (row.raw as Record<string, unknown>)[STORAGE_COLUMN[propertyType.storage]]
       const value = this.#fromStorage(raw, propertyType.storage)
       if (value === null) continue
@@ -8456,7 +8511,12 @@ export class DocumentRepository {
         culture: row.languageId === null ? null : (isoById.get(row.languageId) ?? null),
         segment: row.segment,
         ...(row.environment ? { environment: row.environment } : {}),
-        value: toEditorValue(propertyType.editorAlias, value),
+        // Story 973: under the keys its grid's areas have now.
+        value: withAreasSettled(
+          propertyType.editorAlias,
+          toEditorValue(propertyType.editorAlias, value),
+          propertyType.config,
+        ),
         editorAlias: propertyType.editorAlias,
         config: propertyType.config,
       })
@@ -8697,6 +8757,7 @@ export class DocumentRepository {
           alias: String(r.alias),
           name: String(r.alias),
           variesByCulture: flagVariesByCulture(Number(r.variations)),
+          variesByEnvironment: true,
           storage: String(r.db_type) as ValueStorageTypeName,
           editorAlias: String(r.editor_alias),
           config: {},

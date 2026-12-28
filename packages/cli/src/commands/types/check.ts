@@ -1,5 +1,11 @@
 import { loadValueMigrations, validateSchemaSet } from '@crombolo/schema'
-import { checkTypes, extensionFieldFindings, schemaFilesIn } from '@crombolo/server'
+import {
+  checkTypes,
+  extensionFieldFindings,
+  folderNameFindings,
+  PASSED_OVER,
+  schemaFilesIn,
+} from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { findingsOf, type ProblemOut, problemsOf } from '../../support/describe.ts'
@@ -96,6 +102,13 @@ export default class TypesCheck extends BaseCommand {
       [...loaded.problems, ...extensions.problems, ...validateSchemaSet(loaded.set)],
       config.schemaDir,
     )
+    const names = folderNameFindings(config)
+    for (const file of names.passedOver) {
+      const text = `${file} ${PASSED_OVER}.`
+      result.problems.push({ text, message: text })
+    }
+    for (const [one, other] of names.alike)
+      this.say(`  note     ${one} and ${other} are one folder on macOS and Windows`)
     if (result.problems.length > 0) {
       this.say(`${result.problems.length} problem(s):`)
       for (const problem of result.problems) this.say(`  ${problem.text}`)

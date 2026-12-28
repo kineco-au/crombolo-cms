@@ -55,6 +55,7 @@ export interface ManagementApiOptions {
   allowLocalLogin?: boolean
   audit?: RouterOptions['audit']
   clientAddress?: RouterOptions['clientAddress']
+  onRewritten?: RouterOptions['onRewritten']
   onError?: RouterOptions['onError']
   onContentChange?: RouterOptions['onContentChange']
   scope?: RouterOptions['scope']
@@ -69,6 +70,7 @@ export function createManagementApiRouter(options: ManagementApiOptions = {}): M
     allowLocalLogin: options.allowLocalLogin,
     audit: options.audit,
     clientAddress: options.clientAddress,
+    onRewritten: options.onRewritten,
     onError: options.onError,
     onContentChange: options.onContentChange,
     scope: options.scope,

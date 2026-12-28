@@ -103,7 +103,12 @@ export * from './cron.ts'
 export * from './custom-tables.ts'
 export * from './database.ts'
 export * from './definition-folders.ts'
-export { DefinitionsRefused, MainMovedOn } from './definition-tree.ts'
+export {
+  DefinitionsRefused,
+  folderNameFindings,
+  MainMovedOn,
+  PASSED_OVER,
+} from './definition-tree.ts'
 export * from './diagnostics.ts'
 export * from './dictionary-file.ts'
 export * from './dictionary-transfer.ts'
@@ -423,6 +428,7 @@ export * from './trusted-signers-admin.ts'
 export * from './two-factor.ts'
 export * from './type-template-rename.ts'
 export { readingWorkspaceFiles } from './type-tree.ts'
+export * from './type-uses.ts'
 export * from './udt.ts'
 export * from './undo.ts'
 export * from './upgrade-holding.ts'

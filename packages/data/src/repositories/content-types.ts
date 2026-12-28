@@ -39,6 +39,7 @@ import type { ExpressionBuilder } from 'kysely'
 import { appendCacheInstruction } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { ownNode, refuseIdInUse } from '../id-in-use.ts'
 import { pendingUntil } from '../pending.ts'
 import { grouped, inChunks, ReadAhead } from '../read-ahead.ts'
 import { currentSchemaState, type NodeSchemaState } from '../schema-state.ts'
@@ -53,6 +54,7 @@ import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
 import { carryLanguageSetting, carryTypeLanguage, holdingItems } from './language-setting.ts'
 import { NodeRepository } from './nodes.ts'
 import { dropUnneededDataTypes } from './retired.ts'
+import { anyBlockOf } from './type-uses.ts'
 
 const SHOP_PAGE_TYPES = new Set<string>([COMMERCE_CART_TYPE_KEY, PRODUCT_CATALOGUE_TYPE_KEY])
 
@@ -130,6 +132,8 @@ export interface SaveContentTypeOptions {
   sinceStateId?: number
   /** Story 928: takes a property another type still has, as one the caller knows that type gives up. */
   takesProperties?: boolean
+  /** Refuses an id something has, but for a deleted type's, which comes back (story 1007). */
+  isNew?: boolean
 }
 
 /** A property removed from its type and kept, with its values, for revival. */
@@ -192,7 +196,7 @@ interface ListedType {
   seo: unknown
 }
 
-/** A type's name is another's that was deleted, and items are still made of that one. */
+/** A type's name is another's that was deleted, and items or blocks are still made of that one. */
 export class AliasOfDeletedType extends Error {
   constructor(alias: string) {
     super(`The alias '${alias}' is already in use.`)
@@ -204,6 +208,13 @@ export class PropertyOnAnotherType extends Error {
   constructor(property: string, type: string) {
     super(`"${property}" is on "${type}". Take it off there first.`)
   }
+}
+
+/** A property Main has retired, and the open workspaces, by name, whose own type still has it. */
+export interface RetiredInWorkspaces {
+  type: string
+  alias: string
+  workspaces: string[]
 }
 
 /** The alias a removed property had, before another of its type took the name (`heldAlias`). */
@@ -1186,6 +1197,14 @@ export class ContentTypeRepository {
     aggregate: ContentTypeAggregate,
     options: SaveContentTypeOptions = {},
   ): Promise<ContentTypeAggregate> {
+    if (options.isNew)
+      await refuseIdInUse(this.#db, aggregate.key, {
+        workspace: this.#workspace?.id,
+        revives: [
+          CONTENT_TYPE_OBJECT_TYPES[this.#kind].item,
+          WORKSPACE_TYPE_OBJECT_TYPES[this.#kind],
+        ],
+      })
     if (this.#workspace) return this.#saveCopy(aggregate, options)
     if (this.#copiesOf !== undefined) return this.#write(aggregate, options)
     return holdingItems(this.#db, [{ type: aggregate, properties: aggregate.properties }], () =>
@@ -1202,7 +1221,7 @@ export class ContentTypeRepository {
       const repo = this.#within(tx)
       const bool = (value: boolean) => tx.dialect.boolValue(value)
       const now = DbDate.toDb(new Date())
-      const existing = await repo.nodes.byKey(aggregate.key)
+      const existing = ownNode(await repo.nodes.byKey(aggregate.key), [this.#objectType])
       if (!this.#copiesOf) await repo.#freeAlias(aggregate.alias, aggregate.key)
       if (existing) await repo.#keepSensitive(aggregate.key, aggregate)
       const parentId = aggregate.parentKey
@@ -1454,7 +1473,7 @@ export class ContentTypeRepository {
             .where('id', '=', id)
             .execute()
           aliases.set(id, property.alias)
-          // Story 387: turned off, each environment's own value goes; the shared one stays.
+          // Story 387: turned off, each environment's own value goes; the shared one stays, and a workspace's.
           if (
             property.variesByEnvironment === false &&
             (Number(found[0].variations) & ENVIRONMENT_VARIATION) !== 0
@@ -1463,6 +1482,7 @@ export class ContentTypeRepository {
               .deleteFrom('property_value')
               .where('property_type_id', '=', id)
               .where('environment', 'is not', null)
+              .where('workspace_id', 'is', null)
               .execute()
           const varied = variesByCulture(Number(found[0].variations))
           if (varied !== property.variesByCulture && !this.#copiesOf)
@@ -1695,10 +1715,45 @@ export class ContentTypeRepository {
     }))
   }
 
-  /** Whether any document of this type exists, trashed or not — the deletion-safety check. */
+  /** Properties retired before `olderThan` that open workspaces' own copies still have (story 974). */
+  async retiredInWorkspaces(olderThan: Date): Promise<RetiredInWorkspaces[]> {
+    return [...(await this.#stillInWorkspaces(olderThan)).values()]
+  }
+
+  /** The same by the id of Main's property. */
+  async #stillInWorkspaces(olderThan: Date): Promise<Map<number, RetiredInWorkspaces>> {
+    const rows = await this.#db.q
+      .selectFrom('property_type as p')
+      .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+      .innerJoin('property_type as own', 'own.origin_key', 'p.unique_id')
+      .innerJoin('content_type as copy', 'copy.node_id', 'own.content_type_id')
+      .innerJoin('workspace as w', 'w.id', 'copy.workspace_id')
+      .select(['p.id', 'p.alias', 'ct.alias as type_alias', 'w.name'])
+      .where('ct.workspace_id', 'is', null)
+      .where('p.retired_at', '<', DbDate.toDb(olderThan))
+      .where('own.retired_at', 'is', null)
+      .where('copy.retired_at', 'is', null)
+      .where('w.state', '=', 'open')
+      .orderBy('p.id')
+      .orderBy('w.name')
+      .execute()
+    const out = new Map<number, RetiredInWorkspaces>()
+    for (const row of rows) {
+      const held = out.get(Number(row.id)) ?? {
+        type: String(row.type_alias),
+        alias: propertyAliasOf(row),
+        workspaces: [],
+      }
+      if (!held.workspaces.includes(String(row.name))) held.workspaces.push(String(row.name))
+      out.set(Number(row.id), held)
+    }
+    return out
+  }
+
   /**
    * Deletes property types retired before `olderThan`, with every value they
-   * ever held. The contract step; nothing else in the system deletes values.
+   * ever held, but for those an open workspace still has. The contract step;
+   * nothing else in the system deletes values.
    */
   async purgeRetired(
     olderThan: Date,
@@ -1714,8 +1769,10 @@ export class ContentTypeRepository {
       .execute()
     const purged: Array<{ type: string; alias: string; dataType?: true }> = []
     await this.#db.transaction(async (tx) => {
+      const still = await new ContentTypeRepository(tx).#stillInWorkspaces(olderThan)
       for (const row of rows) {
         const id = Number(row.id)
+        if (still.has(id)) continue
         if (keepsSensitiveFields()) {
           const held = await tx.q
             .selectFrom('member_property_type')
@@ -1777,13 +1834,9 @@ export class ContentTypeRepository {
     for (const row of rows) {
       const key = normaliseUuid(String(row.unique_id))
       // Blocks hold a type's key in their own value.
-      const block = await this.#db.q
-        .selectFrom('property_value')
-        .select('id')
-        .where((eb) => eb(eb.fn<string>('lower', ['text_value']), 'like', `%${key}%`))
-        .limit(1)
-        .execute()
-      const type = block.length > 0 ? undefined : await this.retiredByAlias(String(row.alias))
+      const type = (await anyBlockOf(this.#db, key))
+        ? undefined
+        : await this.retiredByAlias(String(row.alias))
       if (type) out.push({ key, alias: String(row.alias), kind: type.kind })
     }
     return out
@@ -2097,17 +2150,17 @@ export class ContentTypeRepository {
     const kind = (Object.keys(CONTENT_TYPE_OBJECT_TYPES) as ContentTypeKind[]).find(
       (k) => CONTENT_TYPE_OBJECT_TYPES[k].item === normaliseUuid(String(row?.node_object_type)),
     )
-    return row && kind
-      ? {
-          key: normaliseUuid(String(row.unique_id)),
-          kind,
-          isElement: fromDbBool(row.is_element),
-          used: fromDbBool(row.used),
-        }
-      : undefined
+    if (!row || !kind) return undefined
+    const key = normaliseUuid(String(row.unique_id))
+    return {
+      key,
+      kind,
+      isElement: fromDbBool(row.is_element),
+      used: fromDbBool(row.used) || (await anyBlockOf(this.#db, key)),
+    }
   }
 
-  /** Lets go of an alias a deleted type has, for another to take; refused while items are made of it. */
+  /** Lets go of an alias a deleted type has, for another to take; refused while items or blocks are made of it. */
   async #freeAlias(alias: string, forKey: string): Promise<void> {
     const held = await this.retiredByAlias(alias)
     if (!held || held.key === normaliseUuid(forKey)) return

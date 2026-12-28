@@ -6,6 +6,7 @@
 import {
   type ContentTypeAggregate,
   derivedKey,
+  IdInUse,
   ObjectTypes,
   type PropertyTypeModel,
   type StoredFormField,
@@ -46,10 +47,17 @@ import {
   writeEnvironments,
   writeUrlOptions,
 } from '@crombolo/data'
-import { compileBlocks } from './blocks.ts'
+import { areaKeyIn, compileBlocks } from './blocks.ts'
 import { BUILTIN_DATA_TYPES, storageTypeFor } from './builtin.ts'
 import { type ReferenceKind, resolveConfig } from './config-references.ts'
-import { dataTypeKeyFor, propertyKeyFor, shippedPropertyKeys, typeKeyFor } from './keys.ts'
+import {
+  areaKeyFor,
+  dataTypeKeyFor,
+  isDerived,
+  propertyKeyFor,
+  shippedPropertyKeys,
+  typeKeyFor,
+} from './keys.ts'
 import { hashSchemaSet, type LoadedSchema, storedByEarlier } from './load.ts'
 import {
   allProperties,
@@ -106,6 +114,8 @@ export interface AssignedKey {
   typeAlias: string
   /** Undefined for the type itself. */
   propertyAlias?: string
+  /** A block grid's area, by where its block and it are in the data type's file (story 973). */
+  area?: { block: number; area: number }
   key: string
   /** True when the key belongs to a retired property that was revived by alias. */
   revived: boolean
@@ -307,12 +317,7 @@ export async function syncSchema(
           )
           const folderKey = (repo: FolderRepository, folder: string | undefined) =>
             folder && !workspace
-              ? repo.ensurePath(
-                  folder
-                    .split('/')
-                    .map((s) => s.trim())
-                    .filter(Boolean),
-                )
+              ? repo.ensurePath(folder.split('/').filter(Boolean))
               : Promise.resolve(null)
           const types = new ContentTypeRepository(tx, workspace ? { workspace } : {})
           const languages = new LanguageRepository(tx)
@@ -424,23 +429,49 @@ export async function syncSchema(
               })
             // Blocks as tables and types by alias, compiled to the keys the editor reads.
             let config = d.config
-            if (d.blocks)
-              config = {
-                ...config,
-                ...compileBlocks(key, d.blocks, (alias) => typeByAlias(alias, 'element')).config,
-              }
+            if (d.blocks) {
+              const compiled = compileBlocks(
+                key,
+                d.blocks,
+                (alias) => typeByAlias(alias, 'element'),
+                {
+                  config: Object.fromEntries(
+                    (existing?.values ?? []).map(({ alias, value }) => [alias, value]),
+                  ),
+                  first: status === 'prepared',
+                },
+              ).config
+              config = { ...config, ...compiled }
+              for (const [block, { element, areas }] of d.blocks.entries())
+                for (const [area, a] of (areas ?? []).entries()) {
+                  const given = areaKeyIn(compiled, block, area)
+                  if (!a.key && given && !isDerived(given, areaKeyFor(key, element, a.alias)))
+                    report.assignedKeys.push({
+                      file: loaded.files.get(`data-type:${d.alias}`) ?? '',
+                      typeAlias: d.alias,
+                      area: { block, area },
+                      key: given,
+                      revived: false,
+                    })
+                }
+            }
             config = resolveConfig(d.editor, config, typeByAlias).config
-            await dataTypes.save({
-              key,
-              alias: d.alias,
-              name: d.name,
-              editorAlias: d.editor,
-              editorUiAlias:
-                d.editorUi ?? (builtin?.editor === d.editor ? builtin.editorUi : undefined) ?? null,
-              dbType: existing?.dbType ?? storageTypeFor(d.editor),
-              values: Object.entries(config).map(([alias, value]) => ({ alias, value })),
-              parentKey: existing?.parentKey ?? (await folderKey(dataTypeFolders, d.folder)),
-            })
+            const parentKey = existing?.parentKey ?? (await folderKey(dataTypeFolders, d.folder))
+            await keptOwnId(d.alias, () =>
+              dataTypes.save({
+                key,
+                alias: d.alias,
+                name: d.name,
+                editorAlias: d.editor,
+                editorUiAlias:
+                  d.editorUi ??
+                  (builtin?.editor === d.editor ? builtin.editorUi : undefined) ??
+                  null,
+                dbType: existing?.dbType ?? storageTypeFor(d.editor),
+                values: Object.entries(config).map(([alias, value]) => ({ alias, value })),
+                parentKey,
+              }),
+            )
             if (existing) report.updated.dataTypes += 1
             else report.created.dataTypes += 1
           }
@@ -763,7 +794,8 @@ export async function syncSchema(
                   )
                 claimed.set(key.toLowerCase(), `${type.alias}.${alias}`)
               }
-            for (const { aggregate } of aggregates) await kind.repo.save(aggregate, saving)
+            for (const { aggregate } of aggregates)
+              await keptOwnId(aggregate.alias, () => kind.repo.save(aggregate, saving))
             for (const { type, aggregate } of aggregates) {
               if (type.allowChildren.length === 0) continue
               await kind.repo.save(
@@ -899,6 +931,18 @@ export async function syncSchema(
         return emptySyncReport('refused', { reason: error.message, sensitive: error })
       throw error
     })
+}
+
+/** Runs a definition's save, refused by its alias where something that isn't one has its id. */
+async function keptOwnId<T>(alias: string, save: () => Promise<T>): Promise<T> {
+  try {
+    return await save()
+  } catch (error) {
+    if (!(error instanceof IdInUse)) throw error
+    throw new SchemaSyncRefused(
+      `"${alias}": its id is already in use by something else. Give it another key.`,
+    )
+  }
 }
 
 export class SchemaSyncRefused extends Error {

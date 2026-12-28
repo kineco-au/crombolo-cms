@@ -14,7 +14,13 @@ import {
 import { composedProperties } from './compositions.ts'
 import { mapReferences, type ReferenceKind } from './config-references.ts'
 import { definitionAliasProblem } from './definition-write.ts'
-import { dataTypeKeyFor, propertyKeyFor, shippedPropertyKeys, typeKeyFor } from './keys.ts'
+import {
+  areaKeyFor,
+  dataTypeKeyFor,
+  propertyKeyFor,
+  shippedPropertyKeys,
+  typeKeyFor,
+} from './keys.ts'
 import {
   allProperties,
   type SchemaContentType,
@@ -184,8 +190,17 @@ export function renameType(
         if (b.element !== from && b.settings !== from) return b
         named = true
         references.push({ in: `data type "${d.alias}"`, how: 'block' })
+        // An area's key would follow the block's new alias, and pages name it by the one it has.
+        const areas =
+          b.element === from
+            ? b.areas?.map((a) => ({
+                ...a,
+                key: a.key ?? areaKeyFor(d.key ?? dataTypeKeyFor(d.alias), from, a.alias),
+              }))
+            : b.areas
         return {
           ...b,
+          ...(areas ? { areas } : {}),
           element: b.element === from ? to : b.element,
           settings: b.settings === from ? to : b.settings,
         }

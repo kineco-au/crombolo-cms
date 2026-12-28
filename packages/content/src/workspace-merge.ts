@@ -393,6 +393,14 @@ export function planWorkspaceMerge(
   )
   for (const plan of planned) {
     const { page } = plan
+    if (page.idInUse)
+      findings.push({
+        id: `id-in-use:${page.key}`,
+        key: page.key,
+        name: plan.name,
+        says: `"${plan.name}" can't be published, because its id is already in use by something else in Main. Make it again, and delete this one.`,
+        blocking: true,
+      })
     if (plan.publish && draftPublished(page, plan.publish.cultures))
       findings.push({
         id: `${SHARED_DRAFT}:${page.key}`,

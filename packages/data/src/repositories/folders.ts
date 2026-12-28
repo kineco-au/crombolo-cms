@@ -254,6 +254,23 @@ export class FolderRepository {
     return key
   }
 
+  /** Whether there is a folder at `A/B/C`. */
+  async hasPath(names: readonly string[]): Promise<boolean> {
+    let parentId: number = SystemNodes.Root
+    for (const name of names) {
+      const found = await this.#db.q
+        .selectFrom('node')
+        .select('id')
+        .where('parent_id', '=', parentId)
+        .where('node_object_type', '=', this.#objectType)
+        .where('text', '=', name)
+        .executeTakeFirst()
+      if (!found) return false
+      parentId = Number(found.id)
+    }
+    return names.length > 0
+  }
+
   /** The folder names above a node, outermost first. */
   async pathOf(nodeKey: string): Promise<string[]> {
     const ancestors = await this.#nodes.ancestors(nodeKey)

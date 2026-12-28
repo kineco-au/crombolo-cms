@@ -1,6 +1,8 @@
 /** The site's own files as its code imports them (story 768): what each reaches, and what uses it. */
+
 import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
+import { quotedPath } from '@crombolo/core'
 import type { CromboloConfig } from '@crombolo/server'
 import { type SiteFiles, siteFiles, specifierTo } from '../upgrade-forms/code.ts'
 import { edited, importsOf, readModule, type SiteModule } from './module.ts'
@@ -106,7 +108,9 @@ export class SiteCode {
       const named = module
         ? importsOf(module)
         : [
-            ...(this.files.get(file) ?? '').matchAll(/(?:from|import)\s*\(?\s*(['"])([^'"\n]+)\1/g),
+            ...(this.files.get(file) ?? '').matchAll(
+              /(?:from|import)\s*\(?\s*(['"])((?:(?!\1)[^\n])+)\1/g,
+            ),
           ].map(([, , specifier]) => ({ specifier: specifier as string, typeOnly: false }))
       found = named.map(({ specifier, typeOnly }) => ({
         specifier,
@@ -162,7 +166,7 @@ export class SiteCode {
         if (to === target && self === file) return []
         const { start, end, text } = module.tokens[token] as SiteModule['tokens'][number]
         const quote = text[0] as string
-        return [{ start, end, text: `${quote}${specifierTo(self, to)}${quote}` }]
+        return [{ start, end, text: quotedPath(specifierTo(self, to), quote) }]
       }),
     )
   }

@@ -111,7 +111,7 @@ export function handlerText(
     if (alias !== type.alias)
       out = out.replace(
         new RegExp(
-          `(import\\s+type\\s*\\{[^}]*?)\\b${alias}\\b([^}]*\\}\\s*from\\s*['"][^'"]*${type.alias}\\.type\\.ts['"])`,
+          `(import\\s+type\\s*\\{[^}]*?)\\b${alias}\\b([^}]*\\}\\s*from\\s*(['"])(?:(?!\\3)[^\\n])*${type.alias}\\.type\\.ts\\3)`,
         ),
         `$1${type.alias} as ${alias}$2`,
       )
@@ -205,7 +205,7 @@ export function configWithJobs(source: string, name: string, module: string): st
       : `${source.slice(0, at)}\n  jobs: { ${name} },${rest}`
   } else return undefined
   const line = `import * as ${name} from ${quoted(module)}\n`
-  const imports = [...out.matchAll(/^import\s[\s\S]*?['"][^'"\n]+['"];?[ \t]*\n/gm)]
+  const imports = [...out.matchAll(/^import\s[\s\S]*?(?:'[^'\n]+'|"[^"\n]+");?[ \t]*\n/gm)]
   const last = imports.at(-1)
   return last
     ? out.slice(0, last.index + last[0].length) + line + out.slice(last.index + last[0].length)

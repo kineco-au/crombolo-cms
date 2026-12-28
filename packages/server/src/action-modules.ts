@@ -107,7 +107,7 @@ export interface ActionUse {
   shown: string
 }
 
-const IMPORT = /\bimport\s+(?!type\b)([\w$*{}\s,]+?)\s+from\s*(['"])([^'"]+)\2/g
+const IMPORT = /\bimport\s+(?!type\b)([\w$*{}\s,]+?)\s+from\s*(['"])((?:(?!\2)[^\n])+)\2/g
 
 /** The source with comments blanked, lines kept, so an import in a comment is not read. */
 export const withoutComments = (source: string) =>

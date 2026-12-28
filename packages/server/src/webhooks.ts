@@ -6,6 +6,7 @@
 
 import { eventNameProblem, type RaisedWebhookEvent } from '@crombolo/api-management/domain'
 import type { InterceptPlace } from '@crombolo/common'
+import { IdInUse } from '@crombolo/core'
 import {
   currentEvent,
   type Db,
@@ -896,8 +897,7 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     },
     async create(definition) {
       const key = definition.key.toLowerCase()
-      if (await storedOne(key))
-        return { ok: false, status: 409, reason: 'A webhook with that key exists.' }
+      if (await storedOne(key)) return { ok: false, status: 409, reason: new IdInUse().message }
       return store({ ...definition, key })
     },
     async update(key, definition) {

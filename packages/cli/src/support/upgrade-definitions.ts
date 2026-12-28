@@ -15,7 +15,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import { MEMBER_TYPES_MESSAGE, OLD_LAYOUT_MESSAGE } from '@crombolo/core'
+import { MEMBER_TYPES_MESSAGE, OLD_LAYOUT_MESSAGE, quotedPath } from '@crombolo/core'
 import { type CoreTables, connect, queryFor } from '@crombolo/data'
 import {
   builtInDefinitions,
@@ -157,18 +157,18 @@ export function takeTemplateLines(text: string): { text: string; lines?: Templat
 export function movedImports(source: string, from: string, to: string): string {
   if (dirname(from) === dirname(to)) return source
   return source.replace(
-    /(\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)(['"])(\.\.?\/[^'"]+)\2/g,
+    /(\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)(['"])(\.\.?\/(?:(?!\2)[^\n])+)\2/g,
     (_all, lead: string, quote: string, spec: string) => {
       let next = relative(dirname(to), resolve(dirname(from), spec))
         .split(sep)
         .join('/')
       if (!next.startsWith('.')) next = `./${next}`
-      return `${lead}${quote}${next}${quote}`
+      return `${lead}${quotedPath(next, quote)}`
     },
   )
 }
 
-const IMPORT_STATEMENT = /^import[\s\S]*?\bfrom\s+['"][^'"]+['"];?[ \t]*$/gm
+const IMPORT_STATEMENT = /^import[\s\S]*?\bfrom\s+(?:'[^'\n]+'|"[^"\n]+");?[ \t]*$/gm
 
 /**
  * A template typed from its type, beside it (story 499): the type imported, and
@@ -188,9 +188,9 @@ export function typedTemplate(
   const lines = source.split('\n')
   let inImport = false
   for (const [index, line] of lines.entries()) {
-    if (/^import\b/.test(line)) inImport = !/from\s+['"][^'"]+['"];?\s*$/.test(line)
+    if (/^import\b/.test(line)) inImport = !/from\s+(?:'[^'\n]+'|"[^"\n]+");?\s*$/.test(line)
     else if (inImport) {
-      if (/from\s+['"][^'"]+['"];?\s*$/.test(line)) inImport = false
+      if (/from\s+(?:'[^'\n]+'|"[^"\n]+");?\s*$/.test(line)) inImport = false
     } else {
       const next = line
         .replace(new RegExp(`\\b${props}<([^<>]*)>`, 'g'), (_all, inner: string) => {
@@ -209,7 +209,7 @@ export function typedTemplate(
     const uses = text.match(new RegExp(`\\b${gone}\\b`, 'g'))?.length ?? 0
     if (uses !== 1) continue
     text = text.replace(
-      /^import type \{([^}]*)\} from (['"][^'"]+['"]);?\n/gm,
+      /^import type \{([^}]*)\} from ((?:'[^'\n]+'|"[^"\n]+"));?\n/gm,
       (all, names: string, from: string) => {
         const list = names
           .split(',')
@@ -579,7 +579,9 @@ export function planConversion(
       const moved = movedImports(source, file, to)
       const typed = typedTemplate(moved, alias, element ? 'block' : 'page')
       const reExport =
-        /^\s*(\/\*[\s\S]*?\*\/\s*)?export \{ default \} from ['"][^'"]+['"]\s*$/.test(source)
+        /^\s*(\/\*[\s\S]*?\*\/\s*)?export \{ default \} from (?:'[^'\n]+'|"[^"\n]+")\s*$/.test(
+          source,
+        )
       if (typed === undefined && !reExport) report.untyped.push(relative(dirs.siteDir, to))
       templates[alias] = typed ?? moved
       if (to !== file) removes.add(file)
@@ -594,7 +596,7 @@ export function planConversion(
       let spec = relative(dirname(to), shared).split(sep).join('/')
       if (!spec.startsWith('.')) spec = `./${spec}`
       templates[alias] =
-        `/** Shared with ${aliases.filter((a) => a !== alias).join(', ')}: see ${spec}. */\nexport { default } from '${spec}'\n`
+        `/** Shared with ${aliases.filter((a) => a !== alias).join(', ')}: see ${spec}. */\nexport { default } from ${quotedPath(spec, `'`)}\n`
     }
   }
   for (const file of others) {

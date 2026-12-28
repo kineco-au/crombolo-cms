@@ -6,7 +6,7 @@
 import { existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { MOVE_ROUTES, routesProperty } from '@crombolo/core'
+import { MOVE_ROUTES, quotedPath, routesProperty } from '@crombolo/core'
 import {
   type CheckedRoutes,
   type CromboloConfig,
@@ -624,7 +624,10 @@ class Planner {
           names.push(name)
           moves[route] = { route: this.#path(route), file: to, name }
         }
-      writes.set(to, `export { ${names.join(', ')} } from '${specifierTo(to, now(held.file))}'\n`)
+      writes.set(
+        to,
+        `export { ${names.join(', ')} } from ${quotedPath(specifierTo(to, now(held.file)), `'`)}\n`,
+      )
     }
     for (const [to, those] of placed) {
       const { text, names } = this.#moduleOf(to, those, now)
@@ -706,7 +709,7 @@ class Planner {
         const [as = ''] = item.path as string[]
         const [name, specifier] = this.#bindingOf(as)
         names.set(route, as)
-        return `export { ${name === as ? as : `${name} as ${as}`} } from '${specifier}'`
+        return `export { ${name === as ? as : `${name} as ${as}`} } from ${quotedPath(specifier, "'")}`
       }
       for (const name of namesUsed(module, from, to, imported)) uses.add(name)
       const start = tokens[from]?.start as number

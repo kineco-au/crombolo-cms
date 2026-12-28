@@ -77,7 +77,7 @@ function contentReferences(config: CromboloConfig, rename: Rename): SiteReferenc
 /** The content files whose type is `alias`: those importing it from its file. */
 function contentOfType(config: CromboloConfig, kind: SchemaTypeKind, alias: string): string[] {
   const imports = new RegExp(
-    `import\\s*\\{[^}]*\\b${alias}\\b[^}]*\\}\\s*from\\s*['"][^'"]*/${alias}\\.type\\.ts['"]`,
+    `import\\s*\\{[^}]*\\b${alias}\\b[^}]*\\}\\s*from\\s*(['"])(?:(?!\\1)[^\\n])*/${alias}\\.type\\.ts\\1`,
   )
   return CONTENT_DIRS.flatMap(({ dir, noun, kinds }) => {
     if (!(kinds as readonly string[]).includes(kind)) return []

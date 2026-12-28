@@ -283,6 +283,7 @@ export type UserGroupStatus =
   | 'Unauthorized'
   | 'Forbidden'
   | 'DuplicateAlias'
+  | 'DuplicateKey'
   | 'DuplicateName'
   | 'MissingName'
   | 'NameTooLong'

@@ -1,0 +1,24 @@
+# 1015 — A page copied or put back in Main is a change like any other
+
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.117.0
+**Depends on:** —
+
+## Story
+
+As an editor, I want a copy, or an earlier version put back, listed among the changes, so that I can undo it.
+
+## Context
+
+Found by the pairs of operations of `938`, 2026-12-29, on SQLite and Postgres. Its pairs are on the waiting list in `tests/support/operation-pairs-waiting.ts` and come off it with the fix.
+
+- **Copied** in Main, a page is in no change (`SAVES` in `packages/server/src/content-events.ts` lacks `copied`; by reading, `rolledBack` too).
+- **Binned by hand in Main and undone,** a page goes last among its siblings, though `docs/changes.md` says it goes back to its place (`content-events.ts`, about 253). One of the sequences of `934` fails on it.
+
+## Acceptance criteria
+
+- [ ] A test shows each fault first, committed failing.
+- [ ] A copy, with those below it, and a version put back are each a change that names who made it and can be undone, for pages, media and Library items.
+- [ ] A test fails for any write to an item of Main that is in no change.
+- [ ] What was binned by hand goes back to its place when that is undone.
+- [ ] Its pairs are off the waiting list of `938`, and pass.
+- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.

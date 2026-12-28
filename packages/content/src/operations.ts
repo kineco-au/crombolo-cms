@@ -16,7 +16,7 @@ import type {
   DocumentValue,
   RollbackPlan,
 } from '@crombolo/core'
-import { maySharedFields, normaliseUuid, SystemNodes } from '@crombolo/core'
+import { IdInUse, maySharedFields, normaliseUuid, SystemNodes } from '@crombolo/core'
 import {
   AccessPageError,
   AuditLog,
@@ -425,7 +425,8 @@ class AddressesMove extends Error {
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof CheckedOnly) return { ok: true } as never
   if (error instanceof WriteRejectedError) return refuse('conflict', 409, error.message)
-  if (error instanceof InvalidParentError) return refuse('invalid', 400, error.message)
+  if (error instanceof InvalidParentError || error instanceof IdInUse)
+    return refuse('invalid', 400, error.message)
   if (error instanceof PublishBlockedError)
     return {
       ...refuse('blocked', 400, error.message),

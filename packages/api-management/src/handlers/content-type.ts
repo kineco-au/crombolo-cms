@@ -23,11 +23,13 @@ import {
   systemFieldViolation,
   type TreeItem,
   typeTemplateKey,
+  unauthorized,
 } from '@crombolo/core'
 import {
   type ContentTypeKind,
   type ContentTypePort,
   type FolderPort,
+  FolderRefused,
   newTypePlace,
   type SkipTake,
 } from '../ports-content.ts'
@@ -373,6 +375,16 @@ export function toContentTypeItem(aggregate: ContentTypeAggregate) {
 /** The four folder operations, identical for content types and data types. */
 const SHOP_TYPES = new Set<string>([COMMERCE_CART_TYPE_KEY, PRODUCT_CATALOGUE_TYPE_KEY])
 
+/** A folder's change, or why it can't have that name there. */
+async function folderChange<T>(title: string, change: () => Promise<T>): Promise<T | Response> {
+  try {
+    return await change()
+  } catch (error) {
+    if (!(error instanceof FolderRefused)) throw error
+    return problemResponse(problemDetails({ title, status: 400, detail: error.message }))
+  }
+}
+
 export function registerFolderHandlers(
   router: ManagementApiRouter,
   area: 'DocumentType' | 'MediaType' | 'MemberType' | 'DataType' | 'DocumentBlueprint' | 'Element',
@@ -428,7 +440,10 @@ export function registerFolderHandlers(
   })
   router.handle(`Put${area}FolderById`, async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
-    const ok = await folders.renameFolder(ctx.params.id as string, String(body.name ?? ''))
+    const ok = await folderChange('Could not rename the folder', () =>
+      folders.renameFolder(ctx.params.id as string, String(body.name ?? '')),
+    )
+    if (ok instanceof Response) return ok
     if (!ok) return problemResponse(notFound('The folder could not be found'))
     return new Response(null, { status: 200 })
   })
@@ -449,7 +464,10 @@ export function registerFolderHandlers(
   if (area !== 'Element' && inContract(`Put${area}FolderByIdMove`))
     router.handle(`Put${area}FolderByIdMove`, async (ctx) => {
       const body = (await ctx.request.json()) as Record<string, unknown>
-      const result = await folders.moveFolder(ctx.params.id as string, refOf(body.target))
+      const result = await folderChange('Could not move the folder', () =>
+        folders.moveFolder(ctx.params.id as string, refOf(body.target)),
+      )
+      if (result instanceof Response) return result
       if (result === 'not-found') return problemResponse(notFound('The folder could not be found'))
       if (result === 'target-not-found')
         return problemResponse(notFound('The target folder could not be found'))
@@ -615,25 +633,24 @@ export function registerContentTypeHandlers(
         }),
       )
     const force = ctx.url.searchParams.get('force') === 'true' && ctx.principal?.isAdmin === true
-    const removed = await port.remove(ctx.params.id as string, { force, by: ctx.principal?.id })
+    const person = ctx.principal
+    if (!person) return problemResponse(unauthorized())
+    const removed = await port.remove(ctx.params.id as string, { force, person })
+    if (removed === 'in-workspace') return inWorkspace(noun)
     if (typeof removed === 'object')
       return problemResponse(
-        problemDetails({
-          title: `Could not delete the ${noun}`,
-          status: removed.status ?? 400,
-          detail: removed.reason,
-        }),
-      )
-    if (removed === 'in-workspace') return inWorkspace(noun)
-    if (removed === 'in-use')
-      return problemResponse(
-        problemDetails({
-          title: `This ${noun} is in use`,
-          status: 409,
-          detail:
-            'Items are made of it, here, in a workspace or in the recycle bin. Delete them, or give them another type, first.',
-          operationStatus: 'InUse',
-        }),
+        'inUse' in removed
+          ? problemDetails({
+              title: `This ${noun} is in use`,
+              status: 409,
+              detail: removed.inUse,
+              operationStatus: 'InUse',
+            })
+          : problemDetails({
+              title: `Could not delete the ${noun}`,
+              status: removed.status ?? 400,
+              detail: removed.reason,
+            }),
       )
     if (!removed) return problemResponse(notFound(`The ${noun} could not be found`))
     ctx.notifications.push({

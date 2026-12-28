@@ -4,7 +4,7 @@
  * (story 520), read from disk, and its types. A folder made, renamed or deleted is that one folder; a type
  * moved takes its definition and its template, and the imports follow.
  */
-import { existsSync, readdirSync, rmdirSync } from 'node:fs'
+import { existsSync, readdirSync, renameSync, rmdirSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
 import {
@@ -42,8 +42,11 @@ import {
   createFolder,
   deleteFolder,
   type FolderResult,
-  folderPath,
   foldersIn,
+  foldersOnDisk,
+  isSameFolder,
+  nameFolder,
+  standingFolder,
 } from './definition-folders.ts'
 import {
   COMPONENTS_PREFIX,
@@ -334,8 +337,9 @@ export function moveRowType(
     const file = load(change.files).files.get(definitionFileKey(kind, String(alias)))
     if (!file || relative(root, file).startsWith('..'))
       return refused('notFound', 'There is nothing to move.')
-    const folder = folderPath(rawFolder)
-    if (folder === undefined) return refused('invalid', 'That is not a name for a folder.')
+    const named = nameFolder(rawFolder, foldersOnDisk(root))
+    if (!named.ok) return named
+    const folder = named.path
     const to = join(root, folder, file.slice(dirname(file).length + 1))
     if (to === file) return { ok: true, path: folder }
     if (existsSync(to))
@@ -353,8 +357,9 @@ export function moveType(change: TypeTreeChange, alias: unknown, rawFolder: unkn
     const file = loaded.files.get(String(alias))
     const place = file && isDefinitionFile(file) ? placeOf(loaded, componentsDir, file) : undefined
     if (!file || !place) return refused('notFound', 'There is nothing to move.')
-    const folder = folderPath(rawFolder)
-    if (folder === undefined) return refused('invalid', 'That is not a name for a folder.')
+    const named = nameFolder(rawFolder, foldersOnDisk(join(componentsDir, CONTENT_TYPES_DIR)))
+    if (!named.ok) return named
+    const folder = named.path
     if (folder === place.folder) return { ok: true, path: folder }
     const target = join(componentsDir, CONTENT_TYPES_DIR, folder)
     const template = join(dirname(file), `${String(alias)}.tsx`)
@@ -380,26 +385,33 @@ export function renameTypeFolder(
 ) {
   const dir = isRowKind(kind) ? ROW_DIRS[kind] : CONTENT_TYPES_DIR
   return change.db.locks.withLock(Locks.Schema, async (): Promise<FolderResult> => {
-    const from = folderPath(rawFrom)
-    const to = folderPath(rawTo)
-    if (!from || !to) return refused('invalid', 'That is not a name for a folder.')
     const root = join(
       isRowKind(kind) ? rowBase(change.files, kind) : componentsDirOf(change.files),
       dir,
     )
+    const from = standingFolder(root, rawFrom)
+    if (!from) return refused('invalid', 'That is not a name for a folder.')
+    const named = nameFolder(rawTo, foldersOnDisk(root), from)
+    if (!named.ok) return named
+    const to = named.path
+    if (!to) return refused('invalid', 'Give the folder a name.')
     if (!existsSync(join(root, from))) return refused('notFound', `There is no folder ${from}.`)
     if (to === from || to.startsWith(`${from}/`))
       return refused('invalid', 'A folder cannot go inside itself.')
-    if (existsSync(join(root, to))) return refused('conflict', `There is already a folder ${to}.`)
+    const same = isSameFolder(join(root, from), join(root, to))
+    if (existsSync(join(root, to)) && !same)
+      return refused('conflict', `There is already a folder ${to}.`)
     const moves = movesUnder(join(root, from), join(root, to))
     const files = await moved(change, moves)
+    // One folder by both names, where a computer takes case for nothing: its files stayed, and it is renamed.
+    if (same) renameSync(join(root, from), join(root, to))
     const emptied = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true }))
         if (entry.isDirectory()) emptied(join(dir, entry.name))
       if (readdirSync(dir).length === 0) rmdirSync(dir)
     }
-    emptied(join(root, from))
-    if (moves.size === 0)
+    if (!same) emptied(join(root, from))
+    if (moves.size === 0 && !same)
       await createFolder(isRowKind(kind) ? ROW_DIRS[kind] : kind, to, {
         componentsDir: dirname(root),
         writable: true,
