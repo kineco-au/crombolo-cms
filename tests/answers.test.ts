@@ -9,12 +9,15 @@ import { join, relative } from 'node:path'
 const ROOT = join(import.meta.dir, '..')
 
 test('what a test leaves unsaid fails it, and what it says does not', async () => {
-  const run = Bun.spawn(['bun', 'test', './tests/support/answers-cases.ts', '--timeout', '20000'], {
-    cwd: ROOT,
-    stdout: 'pipe',
-    stderr: 'pipe',
-    env: { ...process.env, CI: '', GITHUB_ACTIONS: '' },
-  })
+  const run = Bun.spawn(
+    ['bun', 'test', './tests/fixtures/answers-cases.ts', '--timeout', '20000'],
+    {
+      cwd: ROOT,
+      stdout: 'pipe',
+      stderr: 'pipe',
+      env: { ...process.env, CI: '', GITHUB_ACTIONS: '' },
+    },
+  )
   const [out, err] = await Promise.all([
     new Response(run.stdout).text(),
     new Response(run.stderr).text(),
@@ -29,7 +32,7 @@ test('what a test leaves unsaid fails it, and what it says does not', async () =
 
   // Each says which call, how it was answered and where it was sent from.
   expect(output).toMatch(/DELETE \S+\/document\/\S+948 was refused with 404, and the test never/)
-  expect(output).toMatch(/sent from tests\/support\/answers-cases\.ts:\d+/)
+  expect(output).toMatch(/sent from tests\/fixtures\/answers-cases\.ts:\d+/)
   // A server error says what was logged, or thrown.
   expect(output).toContain('GET / was answered 500')
   expect(output).toMatch(/logged:\n[^\n]*the oven is out/)
@@ -78,14 +81,15 @@ test('every test about a server error is listed in docs/testing.md, with why', (
   }
   const found = new Set<string>()
   for (const { file, text } of sources) {
-    if (['tests/answers.test.ts', 'tests/support/answers-cases.ts'].includes(file)) continue
+    if (['tests/answers.test.ts', 'tests/fixtures/answers-cases.ts'].includes(file)) continue
     for (const { index } of text.matchAll(/\bexpectServerError\(/g)) {
       if (file === 'tests/support/answers.ts') continue
       const before = text.slice(0, index)
       const title = [
         ...before.matchAll(/^\s*(?:test|it)(?:\.\w+\([^\n]*\))?\(\s*(['"`])((?:(?!\1).)+)\1/gm),
       ].at(-1)?.[2]
-      found.add(`${file} | ${title ?? 'outside a test'}`)
+      // A title made as it runs is listed by its start.
+      found.add(`${file} | ${title?.replace(/ *\$\{.*/, ' …') ?? 'outside a test'}`)
     }
   }
   expect([...found].sort(), 'docs/testing.md: a row for each, and none for a test gone').toEqual(

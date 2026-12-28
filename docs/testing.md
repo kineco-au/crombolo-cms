@@ -1539,6 +1539,52 @@ harness's own calls, which is held to server errors but not to refusals.
 
 | File | Test | Why |
 | --- | --- | --- |
+| `tests/large-change.test.ts` | a merge that fails at its end leaves Main, its records and the workspace as they were | the database fails part-way on purpose, to see nothing left of the merge |
+| `tests/islands.test.ts` | a function as a prop is a template error naming it | what a page may not give an island fails the page |
+| `tests/developer-preview.test.ts` | of a template that throws carries the script, and its report what threw | a page's template throws, to see its report |
+| `tests/users.test.ts` | invitations: without a way to send them, nobody can be invited | an invitation that cannot be sent is answered 500, as Umbraco's API answers it |
+| `tests/telemetry.test.ts` | a page’s request, render and statements are one trace, and its log lines carry it | a page's template throws, to see its log line under the request's trace |
+| `tests/after.test.ts` | failure is logged with the reference the visitor was given, and no query | the site's route throws, to see the reference it is logged under |
+| `tests/after.test.ts` | template may not call it, though a middleware is round it | a mistake in the site's code, which fails the page |
+| `tests/live-reload.test.ts` | a template error shows the code around its line and the components rendering | a page's template throws, to see the error page |
+| `tests/live-reload.test.ts` | with live reload off, pages carry nothing and the stream is not there | a page's template throws, to see the error page without its details |
+| `tests/extension-isolation.test.ts` | T14: one that throws, hangs or exits fails its call, the site keeps serving, and it is started again | the extension throws, exits and hangs, and calls fail until it is started again |
+| `tests/workspace-middleware.test.ts` | answers outright, rewrites, redirects, and may call next() twice | mistakes in the site's middleware, which fail the request |
+| `tests/workspace-middleware.test.ts` | streams bodies both ways, read by it or not | the middleware uses up a body and passes it on, which fails as it does on the live site |
+| `tests/workspace-middleware.test.ts` | one that throws, overruns or stops its process answers the error page | the site's middleware fails in each way it can, to see the error page |
+| `tests/workspace-middleware.test.ts` | runs its last good set, and with none answers the error page naming the file | the site's middleware cannot be loaded, to see the error page |
+| `tests/workspace-middleware.test.ts` | one that could not be brought up to date with Main answers nothing until it is | the database refuses once on purpose, to see nothing answered without the middleware |
+| `tests/middleware.test.ts` | a rewrite into crombolo's own endpoints is refused | a mistake in the site's middleware, which fails the request |
+| `tests/middleware.test.ts` | may not rewrite: which page renders is already decided | a mistake in the site's middleware, which fails the request |
+| `tests/middleware.test.ts` | a middleware that throws answers the error page with a reference | the site's middleware throws, to see the error page |
+| `tests/middleware.test.ts` | one that overruns the chain's limit fails; crombolo's own rendering does not count | the site's middleware overruns its time, to see it stopped |
+| `tests/bundle-permissions.test.ts` | runs on first boot, approved by the site's code; disabled, its routes and screens are off until enabled | the extension's route asks for what it was not permitted and does not catch the refusal |
+| `tests/workspace-routes.test.ts` | take a body whatever its type, and pass their answer on as it was sent | the site's routes throw, and answer with what is not an answer |
+| `tests/email.test.ts` | nobody can be invited, and the refusal says what to configure | an invitation that cannot be sent is answered 500, as Umbraco's API answers it |
+| `tests/email.test.ts` | a provider that refuses leaves the user created rather than failing the request | an invitation that cannot be sent is answered 500, as Umbraco's API answers it |
+| `tests/site-sends.test.ts` | does not leave when it refuses, throws or runs out of time | the site's action throws, to see that nothing is sent |
+| `tests/site-sends.test.ts` | a route’s leaves once it answers, and not when it refuses, fails or overruns | the site's route throws, to see that nothing is sent |
+| `tests/site-sends.test.ts` | is listed and not sent, by … | the site's action throws, to see that nothing is sent off the live site |
+| `tests/page-logic.test.tsx` | an unsafe redirect is a template error, not a redirect | a mistake in the site's code, which fails the page |
+| `tests/page-logic.test.tsx` | a server error renders the error page with a reference and no details | a page's template throws, to see the error page |
+| `tests/page-logic.test.tsx` | with details shown, a server error names its message and template line | a page's template throws, to see the error page |
+| `tests/site-staging-again.test.ts` | one that fails halfway leaves the workspace as it was | what is staged is stopped part-way on purpose, to see that nothing is left of it |
+| `tests/post-activity.test.ts` | refused, says which fields and why; one that threw, what | the site's action throws, to see what its report says |
+| `tests/site-backoffice.test.ts` | a route runs as the signed-in user, and its queries know them; a page’s know nobody | the site's own route throws, to see the reference it is answered with |
+| `tests/server-actions.test.ts` | a function from anywhere but components/actions/ fails the render, naming the folder | a mistake in the site's code, which fails the page |
+| `tests/custom-tables-site.test.ts` | a listing that is not a module of functions refuses the boot, and a failing query is named | the site's own query fails, to see it named |
+| `tests/media-import-hosted.test.ts` | a site that cannot write the file down says so, and it is not passed over | the server's temporary folder is taken away, to see the command say the file was not taken |
+| `tests/async-rendering.test.ts` | a page past the time limit fails as a template error naming it, and its signal aborts | a page overruns its time, to see it stopped |
+| `tests/site-forms-served.test.ts` | one that cannot be read fails the pages that draw it, and no other | a mistake in the site's code, which fails the page that draws the form |
+| `tests/component-middleware.test.ts` | one that throws or overruns answers the error page, and lets nobody past | the site's middleware throws and overruns, to see nobody let past |
+| `tests/component-middleware.test.ts` | files that could not be loaded are never passed over | the site's middleware cannot be loaded, to see nobody let past |
+| `tests/blueprint-folders.test.ts` | a merge that fails makes no folder, and goes through once it can | a merge is stopped part-way on purpose, to see nothing left of it |
+| `tests/developer-logs.test.ts` | has Crombolo’s errors of it, though it could not be drawn | a page's template throws, to see its report |
+| `tests/extension-functions.test.ts` | does not run where the action refused, or threw; it does where it answered | the site's action throws, to see that nothing is sent |
+| `tests/form-posts.test.ts` | one accepted and then refused, thrown or sent nowhere safe is taken back, its file too | the site's action throws or redirects somewhere unsafe, to see its entry taken back |
+| `tests/form-posts.test.ts` | an action written for one type is refused on a form of another, drawn, posted and checked | a mistake in the site's code, which fails the page and the post |
+| `tests/form-posts.test.ts` | a form’s action given to a form written by hand, or to an island, fails the page | a mistake in the site's code, which fails the page |
+| `tests/form-posts.test.ts` | is run by … | the site's action throws, to see that nothing of its post is kept off the live site |
 
 ## One database only
 

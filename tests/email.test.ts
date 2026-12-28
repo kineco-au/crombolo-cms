@@ -31,6 +31,7 @@ import {
   validateMessage,
 } from '@crombolo/server'
 import { configureLogging } from '../packages/server/src/logging.ts'
+import { expectServerError } from './support/answers.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -895,6 +896,7 @@ describe('what a site without e-mail will not offer', () => {
     expect(
       (await h.json<{ canInviteUsers: boolean }>(`${V1}/user/configuration`)).canInviteUsers,
     ).toBe(false)
+    expectServerError('user/invite was answered 500')
     const invite = await h.post(`${V1}/user/invite`, {
       email: 'guest@example.com',
       userName: 'guest@example.com',
@@ -985,6 +987,7 @@ describe('what a site with e-mail does', () => {
     const key = invite.headers.get('umb-generated-resource') as string
     expect((await h.json<{ state: string }>(`${V1}/user/${key}`)).state).toBe('Invited')
     // Resending is where the failure becomes visible.
+    expectServerError('user/invite/resend was answered 500')
     const resent = await h.post(`${V1}/user/invite/resend`, { user: { id: key } })
     expect(resent.status).toBe(500)
     expect(((await resent.json()) as { operationStatus: string }).operationStatus).toBe(

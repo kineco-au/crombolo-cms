@@ -19,6 +19,7 @@ import {
 import { REMOTE_API_PATH } from '@crombolo/server'
 import type { EmailPort } from '../packages/server/src/email.ts'
 import { holds, MOST_TEXT, POSTS_KEPT, postsOf } from '../packages/server/src/post-activity.ts'
+import { expectServerError } from './support/answers.ts'
 import { commandBeside } from './support/command.ts'
 import {
   BACKOFFICE,
@@ -303,6 +304,7 @@ describe('a post in a preview', () => {
   test('refused, says which fields and why; one that threw, what', async () => {
     await join_(h, { name: '' })
     await join_(h, { name: 'Nobody' })
+    expectServerError('club.fail was')
     await send(h, 'club.fail', {}, { json: true })
     await send(h, 'club.away', {})
     await send(h, 'club.later', { note: 'x'.repeat(MOST_TEXT + 40) }, { json: true })
@@ -332,7 +334,8 @@ describe('a post in a preview', () => {
       apiKey: 'k-555555',
       settings: `{"theme":"dark","password":"another secret"}`,
     })
-    await send(h, 'club.echo', { password: SECRET, note: SECRET.toUpperCase() }, { json: true })
+    const fields = { password: SECRET, note: SECRET.toUpperCase() }
+    expect((await send(h, 'club.echo', fields, { json: true })).status).toBe(422)
     const [echo, register] = await read(h)
     expect(register?.sent).toEqual([
       { name: 'email', values: ['ada@example.com'] },

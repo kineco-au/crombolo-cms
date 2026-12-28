@@ -116,9 +116,10 @@ function loggedSince(since: number): string {
         }
         if (event['@l'] !== 'Error' && event['@l'] !== 'Fatal') continue
         if (Date.parse(String(event['@t'])) < since) continue
-        const said = String(event['@mt']).replace(/\{(\w+)\}/g, (hole, name) =>
-          event[name] === undefined ? hole : String(event[name]),
-        )
+        // An `error` property is what the log keeps as `@x`.
+        const said = String(event['@mt'])
+          .replace(/:? ?\{error\}/, event['@x'] ? '' : '$&')
+          .replace(/\{(\w+)\}/g, (hole, name) => String(event[name] ?? hole))
         lines.push(`${event.SourceContext}: ${said}${event['@x'] ? `\n${event['@x']}` : ''}`)
       }
   return lines.length > 0 ? `\nlogged:\n${lines.slice(-5).join('\n')}` : '\nnothing was logged'

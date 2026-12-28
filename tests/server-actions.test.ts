@@ -27,6 +27,7 @@ import {
   returnPath,
   serverImportRefusal,
 } from '@crombolo/server'
+import { expectServerError } from './support/answers.ts'
 import { resetPostgresSchema } from './support/db.ts'
 import { createServer, type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -299,6 +300,7 @@ describe('a form posting to an action', () => {
 }
 `,
     })
+    expectServerError("is not one of the site's server actions")
     const { response, html } = await visit()
     expect(response.status).toBe(500)
     expect(html).not.toContain('/crombolo/actions/')

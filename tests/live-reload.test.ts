@@ -27,6 +27,7 @@ import {
   type ServerHandle,
   typesOf,
 } from '@crombolo/server'
+import { expectServerError } from './support/answers.ts'
 import { bootServer, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
 
@@ -385,6 +386,7 @@ describe('on a real site', () => {
   })
 
   test('a template error shows the code around its line and the components rendering', async () => {
+    expectServerError('the card broke')
     const broken = await visit(h.server, '/broken/')
     expect(broken.status).toBe(500)
     const html = await broken.text()
@@ -436,6 +438,7 @@ export const note = pageType({ name: 'Note' })
     expect(await home.text()).not.toContain(LIVE_RELOAD_SCRIPT_PATH)
     expect((await visit(off, LIVE_EVENTS_PATH)).status).toBe(404)
     expect((await visit(off, LIVE_RELOAD_SCRIPT_PATH)).status).toBe(404)
+    expectServerError('the card broke')
     const broken = await (await visit(off, '/broken/')).text()
     expect(broken).not.toContain('class="code"')
     expect(broken).not.toContain('While rendering')

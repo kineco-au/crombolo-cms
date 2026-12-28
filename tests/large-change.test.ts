@@ -10,6 +10,7 @@ import { ContentTypeRepository, DocumentRepository, ReadAhead } from '@crombolo/
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { orCutOff } from '../packages/cli/src/support/work-site.ts'
 import { movesChange } from '../packages/server/src/change-requests.ts'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 import { countingQueries } from './support/query-count.ts'
@@ -300,6 +301,7 @@ describe(`a change of many pages (${dialectUnderTest})`, () => {
         throw new Error('the connection was lost')
       },
     })
+    expectServerError('the connection was lost')
     await expect(merging).rejects.toThrow('the connection was lost')
     expect(await rows()).toEqual(before)
     await s.merged(key)

@@ -5,9 +5,15 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expectServerError } from './answers.ts'
-import { createPage, type TreeSite, treeOps, treeSite, writeTreeSite } from './content-tree.ts'
-import { ORIGIN, V1 } from './harness.ts'
+import { expectServerError } from '../support/answers.ts'
+import {
+  createPage,
+  type TreeSite,
+  treeOps,
+  treeSite,
+  writeTreeSite,
+} from '../support/content-tree.ts'
+import { ORIGIN, V1 } from '../support/harness.ts'
 
 const NOBODY = '00000000-0000-4000-8000-000000000948'
 const root = writeTreeSite()

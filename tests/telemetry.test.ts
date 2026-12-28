@@ -23,6 +23,7 @@ import {
   telemetryStatus,
   traceIdOf,
 } from '@crombolo/server'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -249,6 +250,7 @@ describe(`telemetry (${dialectUnderTest})`, () => {
     // A job's run is a span of its own.
     await h.server.jobs.runWebhooks()
     // A failing page logs under its request's trace, and its log line holds no value.
+    expectServerError('GET /broken')
     expect((await h.server.fetch(new Request(`${ORIGIN}/broken`))).status).toBe(500)
     await flushTelemetry()
     expect(spansIn().some((s) => s.name === 'job webhooks')).toBe(true)

@@ -12,6 +12,7 @@ import { join } from 'node:path'
 import { discoverBundles } from '@crombolo/backoffice-host'
 import { extensionSqlProblem } from '@crombolo/server'
 import { ExtensionProcess } from '../packages/server/src/extension-process.ts'
+import { expectServerError } from './support/answers.ts'
 import { siteDeclaring } from './support/bundles.ts'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
 
@@ -195,6 +196,9 @@ describe('an extension in its own process', () => {
 
   test('T14: one that throws, hangs or exits fails its call, the site keeps serving, and it is started again', async () => {
     const { h, get } = await probeSite()
+    expectServerError('probe/throw was')
+    expectServerError('probe/exit was')
+    expectServerError(/probe\/(hang|pid) was/)
     expect((await get('throw')).status).toBe(500)
     const before = ((await get('pid')).body as { pid: number }).pid
 

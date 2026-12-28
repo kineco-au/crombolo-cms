@@ -27,6 +27,7 @@ import {
 } from '@crombolo/data'
 import type { QueryCaller, SiteServices } from '@crombolo/render'
 import { bootstrapDatabase, loadConfig, siteStatus, VERSION } from '@crombolo/server'
+import { expectServerError } from './support/answers.ts'
 import { siteDeclaring } from './support/bundles.ts'
 import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest, resetPostgresSchema } from './support/db.ts'
@@ -162,6 +163,7 @@ describe(`the site's own tables and named queries (${dialectUnderTest})`, () => 
       },
     })
     open.push(h)
+    expectServerError('site().queries.species.broken failed')
     const response = await h.call('/broken')
     expect(response.status).toBe(500)
   })

@@ -81,6 +81,12 @@ const timed = async (run: () => Promise<unknown>) => {
   return performance.now() - started
 }
 
+const home = async () => {
+  const response = await h.call('/')
+  expect(response.status).toBe(200)
+  return response.text()
+}
+
 const heapMb = () => {
   Bun.gc(true)
   return process.memoryUsage().heapUsed / 1024 / 1024
@@ -142,18 +148,20 @@ describe(`a library of ${LIBRARY.toLocaleString('en')} media items (${dialectUnd
       ],
       variants: [{ culture: null, segment: null, name: 'Home' }],
     })
+    expect(created.status).toBe(201)
     const key = created.headers.get('umb-generated-resource') as string
-    await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })
+    const published = await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })
+    expect(published.status).toBe(200)
 
     const heapBefore = heapMb()
     h.server.cache.invalidate()
     record('snapshot build', await timed(() => h.server.cache.fresh()))
     h.server.cache.media?.clear()
-    record('first page render', await timed(() => h.call('/').then((r) => r.text())))
-    const html = await (await h.call('/')).text()
+    record('first page render', await timed(home))
+    const html = await home()
     for (const sample of library.samples) expect(html).toContain(sample.url)
     const renders: number[] = []
-    for (let n = 0; n < 20; n++) renders.push(await timed(() => h.call('/').then((r) => r.text())))
+    for (let n = 0; n < 20; n++) renders.push(await timed(home))
     record('page render', renders.sort((a, b) => a - b)[18] ?? 0)
     record(
       'file served',
@@ -284,7 +292,7 @@ describe(`a library of ${LIBRARY.toLocaleString('en')} media items (${dialectUnd
   }, 1_800_000)
 
   test(`${UPLOADS.toLocaleString('en')} uploads while pages are served rebuild no page snapshot`, async () => {
-    await h.call('/')
+    await home()
     const built = h.server.cache.served()?.builtAt
     let serving = true
     const pages = (async () => {
@@ -304,7 +312,8 @@ describe(`a library of ${LIBRARY.toLocaleString('en')} media items (${dialectUnd
       const form = new FormData()
       form.set('Id', id)
       form.set('File', new File([png], `upload-${n}.png`))
-      await h.call(`${V1}/temporary-file`, { method: 'POST', body: form })
+      const uploaded = await h.call(`${V1}/temporary-file`, { method: 'POST', body: form })
+      expect(uploaded.status).toBe(201)
       const made = await h.post(`${V1}/media`, {
         mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
         parent: { id: library.folder.key },

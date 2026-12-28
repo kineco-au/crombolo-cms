@@ -186,7 +186,8 @@ test('the changed files run first are unit test files, each once', () => {
 test('no helper makes a hook as it loads: it would run for the first file of a process alone', () => {
   const support = join(ROOT, 'tests', 'support')
   const hooked = readdirSync(support, { recursive: true, encoding: 'utf8' })
-    .filter((file) => /\.tsx?$/.test(file))
+    // The preload's own run for every file.
+    .filter((file) => /\.tsx?$/.test(file) && file !== 'isolate.ts')
     .filter((file) =>
       /^(before|after)(Each|All)\(/m.test(readFileSync(join(support, file), 'utf8')),
     )

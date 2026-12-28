@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { createHash } from 'node:crypto'
 import { createWorkspaceMiddleware } from '../packages/server/src/workspace-middleware.ts'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { marks, middlewareSite } from './support/workspace-middleware.ts'
@@ -174,6 +175,8 @@ export const ${stage} = defineMiddleware({ name: '${stage}', stage: '${stage}' }
       expect.stringContaining('Home'),
     ])
     expect(await (await s.there.fetch('/twice')).text()).toBe('200 404 true')
+    expectServerError('GET /away was')
+    expectServerError('GET /odd was')
     expect((await s.there.fetch('/away')).status).toBe(500)
     expect(await (await s.there.fetch('/caught')).text()).toContain(
       'A rewrite cannot go to /umbraco',
@@ -215,6 +218,7 @@ export const ${stage} = defineMiddleware({ name: '${stage}', stage: '${stage}' }
       }
     const replaced = await s.there.fetch('/api/echo?how=replaced', { method: 'POST', body: whole })
     expect(await replaced.text()).toBe('replaced')
+    expectServerError('echo?how=read was')
     // As on the live site: a body the middleware used up is not there for what follows.
     expect((await s.there.fetch('/api/echo?how=read', { method: 'POST', body: 'x' })).status).toBe(
       500,
@@ -256,6 +260,11 @@ export const ${stage} = defineMiddleware({ name: '${stage}', stage: '${stage}' }
     )
     // The process has just started: its start is not the middleware's time.
     expect((await s.there.fetch('/')).status).toBe(200)
+    expectServerError('GET /throws was')
+    expectServerError('GET /slow was')
+    expectServerError('GET /stops was')
+    expectServerError('GET /stops-after was')
+    expectServerError('GET /hangs was')
     const failed = async (path: string) => {
       const answer = await s.there.fetch(path)
       const text = await answer.text()
@@ -300,6 +309,7 @@ export const ${stage} = defineMiddleware({ name: '${stage}', stage: '${stage}' }
     )
     expect(ranOf(await there.fetch('/'))).toBe('Good')
     s.h.server.workspaceProcesses?.stop(key)
+    expectServerError('components/middleware/mark.ts')
     const answer = await there.fetch('/')
     const text = await answer.text()
     expect(answer.status).toBe(500)
@@ -321,6 +331,7 @@ export const ${stage} = defineMiddleware({ name: '${stage}', stage: '${stage}' }
       new Error('The database is busy.'),
     )
     try {
+      expectServerError('could not be brought up to date')
       const answer = await there.fetch('/')
       expect(answer.status).toBe(500)
       expect(await answer.text()).not.toContain('<main>Home')

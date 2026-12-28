@@ -14,6 +14,7 @@ import {
 } from '@crombolo/common'
 import { AuditLog, ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import { checkComponents, signActionForm } from '@crombolo/server'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
@@ -413,6 +414,7 @@ describe(`a form on a page (story 741, ${dialectUnderTest})`, () => {
     const path = 'components/forms/suggestions.tsx'
     writeFiles(root, { [path]: FILES[path].replace("name: 'Suggestions', ", '') })
     await h.server.snapshots.refresh()
+    expectServerError('A form has a `name`')
     expect((await visit()).status).toBe(500)
     writeFiles(root, {
       'components/content-types/formsPage.tsx': FILES[

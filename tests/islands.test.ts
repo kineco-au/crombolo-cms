@@ -22,6 +22,7 @@ import {
   withIslandTags,
 } from '@crombolo/render'
 import { buildIslands, type CromboloConfig, checkComponents } from '@crombolo/server'
+import { expectServerError } from './support/answers.ts'
 import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -394,6 +395,7 @@ describe('islands on a page', () => {
       'content-types/contentPage.tsx': `import Counter from '../shared/counter.tsx'\nexport default () => <Counter start={1} onDone={() => 1} />\n`,
       'shared/counter.tsx': COUNTER,
     })
+    expectServerError('props.onDone is a function')
     const response = await visit('/')
     expect(response.status).toBe(500)
     expect(await response.text()).toContain('props.onDone is a function')

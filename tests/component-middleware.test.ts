@@ -23,6 +23,7 @@ import {
   type TurnedOff,
   turnedOff,
 } from '../packages/server/src/site-middleware.ts'
+import { expectServerError } from './support/answers.ts'
 import { resetPostgresSchema } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -275,6 +276,8 @@ export const guard = definePageMiddleware({ name: 'Guard' }, async (_r, next) =>
       { 'components/middleware/guard.ts': throwing("throw new Error('lost')") },
       { middlewareTimeoutMs: 100 },
     )
+    expectServerError('Error: lost')
+    expectServerError("longer than the middleware chain's time limit")
     const failed = async () => {
       const answer = await s.visit()
       expect(answer.status).toBe(500)
@@ -297,6 +300,7 @@ export const guard = definePageMiddleware({ name: 'Guard' }, async (_r, next) =>
       { componentsSnapshot: { maxFiles: 1 } },
     )
     expect(s.h.server.snapshots.status().hash).toBeUndefined()
+    expectServerError('could not be loaded')
     expect((await s.visit()).status).toBe(500)
   })
 
