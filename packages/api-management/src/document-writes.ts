@@ -125,6 +125,10 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'GetDocumentByIdPreviewUrl',
   'GetItemDocument',
   'GetItemDocumentAncestors',
+  // Story 1011: what it made is found, and what it deleted is not.
+  'GetItemDocumentSearch',
+  'GetItemMediaSearch',
+  'GetItemElementSearch',
   // Story 1009: checked before a save, against the workspace's own type.
   'PostDocumentValidate',
   'PutDocumentByIdValidate',

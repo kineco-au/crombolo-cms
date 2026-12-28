@@ -502,6 +502,25 @@ Restored by hand, a branch is all drafts (story `919`).
 
 A change recorded before 0.116.0 names none of those below. They come out as drafts, and `left` says so.
 
+#### Changed more than once by one publish (story 1011)
+
+A workspace can edit, move, bin and delete parts of one branch, and its publish does those one after the other. Its change keeps each item
+as Main had it before the first of them, whatever was done to it on the way. `TakenFromMain` (`workspace-merge-taken.ts` in `@crombolo/content`)
+reads all the publish may take away before it writes anything, and once it is done records what became of each:
+
+| It ended | Its change has |
+| --- | --- |
+| deleted by itself, or in the bin by itself | a `recycle` row and its own item, at the place it had in Main |
+| deleted with something above it | an item with the class `below` |
+| in the bin below another that went there | an item with the class `binned` |
+| in the bin as before, elsewhere in it | an `update` row and its place |
+| out of the bin again, moved out of what went there | an `update` row and its place: it is a draft in Main, as after a restore |
+
+So the undo puts each back where Main had it, under what it was below, with what it served and its members-only rule. One that went to the bin
+below something the workspace made comes out alone, and what was made stays in the bin. Where the page it was in is gone for good and isn't coming
+back, it goes to the top level. The order of what is below an item in the bin is kept as any other order is. Undone in a workspace, one made again
+takes its place too (`madeInPlace` in `change-undo.ts`): where that is between others, the workspace holds an order for all of them.
+
 #### Who may see what comes back
 
 What an undo brings back is open to nobody it was closed to before. Each item a change removes, the top one and those below, is kept with its

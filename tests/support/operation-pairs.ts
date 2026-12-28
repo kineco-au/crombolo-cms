@@ -348,8 +348,8 @@ export async function step(
     const expected = doing.meant(aim, after, made)
     const either = mayBe(expected)
     const meant = either ? expected.may : expected
-    // A workspace still shows what it is to move or delete, until it is published (docs/workspaces.md).
-    const stillThere = inWorkspace && isRefused(meant) && /\b(gone|in the bin)$/.test(meant.refused)
+    // A workspace still shows what it has moved to the bin, until it is published (docs/workspaces.md).
+    const stillThere = inWorkspace && isRefused(meant) && /\bin the bin$/.test(meant.refused)
     if (whole.done && isRefused(meant) && stillThere) return finish()
     if (whole.done && isRefused(meant))
       faults.push(
