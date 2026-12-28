@@ -170,6 +170,7 @@ requests, only server-side and build-time front ends can call it.
 | `994` | What Settings lets somebody read (0.117.0) | should | S | in progress | — |
 | `995` | A search total counts only what the caller may open (0.117.0) | could | S | in progress | — |
 | `1010` | A copy of a members-only page isn’t opened to everyone (0.117.0) | must | S | in progress | — |
+| `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | backlog | 993, 994, 995 |
 
 ### Epic J — Forms
 
