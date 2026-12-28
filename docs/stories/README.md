@@ -365,6 +365,7 @@ it.
 | `969` | A scheduled release publishes at its time (0.117.0) | must | S | ready | — |
 | `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | ready | — |
 | `971` | What was agreed to is what is published (0.117.0) | should | S | ready | 967 |
+| `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | ready | — |
 
 ### Epic T — Types and templates
 
@@ -401,6 +402,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | ready | — |
 | `976` | A required field can be renamed and released (0.117.0) | must | S | ready | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
+| `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
 
 ### Epic U — The Components tab
 
