@@ -1,0 +1,603 @@
+/**
+ * Story 938: every pair of operations: one, then another on the same item, on what it is in or on
+ * what is below it, in Main, in a workspace that is then published, and across the two.
+ */
+import { describe, expect, test } from 'bun:test'
+import { settleAnswers } from './answers.ts'
+import { dialectUnderTest } from './db.ts'
+import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
+import {
+  asMeant,
+  asPublished,
+  asServed,
+  asUndone,
+  below,
+  breaks,
+  children,
+  closedText,
+  differs,
+  type Fault,
+  type Item,
+  type ItemKind,
+  opened,
+  PUBLISHED,
+  putBack,
+  quiet,
+  reasonOf,
+  type State,
+  servedBy,
+  stateOf,
+  type UndoSaid,
+  wholeOrRefused,
+} from './operation-rules.ts'
+import {
+  changesOf,
+  closeChanges,
+  noteBinned,
+  reverted,
+  type SequenceSite,
+  sequenceSite,
+  type Tree,
+} from './operation-site.ts'
+import {
+  type Aim,
+  goesTo,
+  isRefused,
+  mayBe,
+  OPERATIONS,
+  type Operation,
+  type Place,
+  written,
+} from './operations.ts'
+import { expectUndamaged } from './undamaged.ts'
+import { ACCEPT } from './workspace-operations.ts'
+
+export const PLACES = [
+  'in Main',
+  'in a workspace',
+  'in a workspace then in Main',
+  'in Main then in a workspace',
+] as const
+export type Where = (typeof PLACES)[number]
+export const ON = ['it', 'what it is in', 'what is below it'] as const
+export type On = (typeof ON)[number]
+/** What the first is done to: something with items in it, or something with none. */
+export type Subject = 'branch' | 'leaf'
+export const SUBJECTS: Readonly<Record<Tree, readonly Subject[]>> = {
+  pages: ['branch'],
+  media: ['branch', 'leaf'],
+  library: ['branch', 'leaf'],
+}
+
+export interface Pair {
+  tree: Tree
+  where: Where
+  subject: Subject
+  first: string
+  then: string
+  on: On
+}
+
+const op = (name: string) => OPERATIONS[name] as Operation
+export const nameOf = ({ subject, first, then, on }: Omit<Pair, 'tree' | 'where'>) =>
+  `${subject === 'leaf' ? 'leaf: ' : ''}${first}, then ${then}${on === 'it' ? '' : ` ${on}`}`
+export const idOf = (pair: Pair) => `${pair.tree} ${pair.where}: ${nameOf(pair)}`
+
+const kindOf = (tree: Tree, what: 'branch' | 'leaf'): ItemKind =>
+  tree === 'pages'
+    ? 'document'
+    : tree === 'media'
+      ? 'media'
+      : what === 'branch'
+        ? 'folder'
+        : 'element'
+
+const placesOf = (where: Where): readonly [Place, Place] =>
+  where === 'in Main'
+    ? ['Main', 'Main']
+    : where === 'in a workspace'
+      ? ['a workspace', 'a workspace']
+      : where === 'in a workspace then in Main'
+        ? ['a workspace', 'Main']
+        : ['Main', 'a workspace']
+
+const NO_MEDIA = 'media changed by hand in Main makes no change to undo (docs/changes.md)'
+/** Why Main has nothing to undo of an operation; one deleted for good waits for story 943. */
+function notRecorded(tree: Tree, operation: string): string | undefined {
+  if (tree === 'pages' || operation === 'import' || operation === 'delete') return undefined
+  if (tree === 'media') return NO_MEDIA
+  return operation === 'bin' || operation === 'undo'
+    ? undefined
+    : 'of the Library, Main records what is deleted (930, docs/changes.md)'
+}
+
+/** Why a pair isn't tried; undefined for one that is. */
+export function whyNot({ tree, where, subject, first, then, on }: Pair): string | undefined {
+  const kind = kindOf(tree, subject)
+  const [one, two] = placesOf(where)
+  const across = one !== two
+  if (across && on !== 'it') return 'across places both are done to the same item'
+  if (subject === 'leaf' && on === 'what is below it') return 'nothing is below it'
+  const makes = op(first).makes === true
+  const not = op(first).not?.(kind, one, true)
+  if (not) return not
+  if (tree === 'library' && first === 'make' && on === 'what is below it')
+    return 'nothing is below a Library item'
+  const target: ItemKind =
+    tree !== 'library'
+      ? kind
+      : on === 'what it is in'
+        ? 'folder'
+        : on === 'what is below it'
+          ? makes
+            ? 'element'
+            : 'folder'
+          : makes && !across && first === 'make'
+            ? 'element'
+            : kind
+  const and = op(then).not?.(target, two, false)
+  if (and) return and
+  if (tree === 'media' && subject === 'leaf') {
+    const into = on === 'it' && [first, then].find((each) => each === 'make' || each === 'import')
+    if (into || first === 'make' || first === 'import') return 'a picture holds nothing'
+  }
+  if (then === 'undo' && two === 'Main' && !across && on === 'it') {
+    const unrecorded = notRecorded(tree, first)
+    if (unrecorded) return unrecorded
+  } else if ((then === 'undo' && two === 'Main') || (first === 'undo' && one === 'Main'))
+    if (tree === 'media') return NO_MEDIA
+  if (two === 'a workspace' && first === 'move' && then === 'sort' && !across && on === 'it')
+    return 'until it is published it is shown, and put in order, where Main has it'
+  if (two === 'a workspace' && first === 'move' && !across && on === 'what it is in')
+    if (then === 'copy') return 'what is to be moved there is there once it is published'
+  if (tree === 'library' && subject === 'branch' && first === 'import' && one === 'a workspace')
+    if (on !== 'what it is in' || across)
+      return 'the folders an import brings are made by the publish (616)'
+  if (
+    /restore|undo/.test(first) &&
+    then === 'undo' &&
+    on === 'what is below it' &&
+    tree === 'library'
+  )
+    return 'what is below it is in the bin with it, so nothing was done to it'
+  if (makes && !across && then === 'restore' && on !== 'what it is in')
+    return 'what was just made is not in the bin'
+  if (makes && then === 'undo' && on === 'what is below it' && two === 'Main')
+    return 'it was made by the change that made what it is in'
+  return undefined
+}
+
+export function pairs(tree: Tree, where: Where): Pair[] {
+  const names = Object.keys(OPERATIONS)
+  return SUBJECTS[tree].flatMap((subject) =>
+    names.flatMap((first) =>
+      ON.flatMap((on) => names.map((then) => ({ tree, where, subject, first, then, on }))),
+    ),
+  )
+}
+
+/** One run: the site, what each place is like, and what broke. */
+export interface Run {
+  s: SequenceSite
+  /** The workspace being worked in, once it is open. */
+  workspace?: string
+  faults: Fault[]
+  /** What was done and what came of it, for a failure to show. */
+  steps: string[]
+  closed: ReadonlySet<string>
+  /** Main as the workspace opened. */
+  began: State
+}
+
+const OTHERS = (s: SequenceSite, state: State) =>
+  new Map(
+    [...state].filter(
+      ([key]) => key === s.keys.theirs || s.labels.get(key) === 'what the other workspace made',
+    ),
+  )
+
+/** What an item of a workspace is once its change is undone there: as Main has it, or gone. */
+function undoneThere(now: State, main: State, key: string, made: ReadonlySet<string>): State {
+  const next = new Map(now)
+  if (made.has(key)) {
+    for (const each of [key, ...below(now, key)]) next.delete(each)
+    return next
+  }
+  const was = main.get(key)
+  if (!was) return next
+  const is = now.get(key)
+  // One going with what it is in goes with it still.
+  const goesAlong = is
+    ? is.binned && is.parent !== null
+    : was.parent !== null && !now.has(was.parent)
+  if (goesAlong) {
+    if (is) next.set(key, { ...is, name: was.name, title: was.title, rule: was.rule })
+    return next
+  }
+  next.set(key, was)
+  if (!is || is.binned)
+    for (const each of below(main, key)) {
+      const own = now.get(each)
+      const item = main.get(each) as Item
+      next.set(each, own ? { ...own, binned: item.binned, live: item.live } : item)
+    }
+  return next
+}
+
+export interface Step {
+  operation: string
+  key: string
+  kind: ItemKind
+  /** In the workspace, or in Main. */
+  inWorkspace: boolean
+  /** The change an undo puts back, with the site as it found and left it. */
+  undoes?: { change: string | undefined; before: State; after: State }
+}
+
+/** Does one operation and holds it to every rule there is before anything is published. */
+export async function step(run: Run, { operation, key, kind, inWorkspace, undoes }: Step) {
+  const { s, faults } = run
+  const { labels } = s
+  const name = labels.get(key) ?? key
+  const doing = op(operation)
+  let workspace = inWorkspace ? run.workspace : undefined
+  const main = await stateOf(s)
+  const others = OTHERS(s, await stateOf(s, s.other))
+  const now = workspace ? await stateOf(s, workspace) : main
+  const recorded = await changesOf(s)
+  const say = (says: string) =>
+    run.steps.push(`${inWorkspace ? 'in the workspace' : 'in Main'}, ${operation} ${name}: ${says}`)
+  if (operation === 'undo' && !inWorkspace && !undoes?.change) {
+    say('nothing was recorded to undo')
+    if (undoes && differs(labels, undoes.before, undoes.after).length === 0)
+      return { made: undefined, before: now, after: now, change: undefined }
+    faults.push({ rule: 'undone', says: 'no change was recorded, so there is nothing to undo' })
+    return { made: undefined, before: now, after: now, change: undefined }
+  }
+  const aim: Aim = {
+    s,
+    key,
+    kind,
+    now,
+    ...(inWorkspace ? { workspace: workspace ?? 'to be opened' } : {}),
+    ...(undoes?.change ? { change: undoes.change } : {}),
+  }
+  const { answer, made } = await doing.run(aim)
+  const copy = answer.clone()
+  if (inWorkspace && operation === 'import' && answer.ok) {
+    run.workspace = ((await copy.clone().json()) as { workspace: string }).workspace
+    workspace = run.workspace
+  }
+  const place = () => stateOf(s, workspace)
+  const whole = await wholeOrRefused(answer, labels, now, place)
+  faults.push(...whole.faults)
+  const after = await place()
+  if (inWorkspace) {
+    if (made) for (const each of [made, ...below(after, made)]) s.madeThere.add(each)
+    faults.push(...quiet(labels, 'Main', main, await stateOf(s)))
+  }
+  faults.push(...quiet(labels, 'another workspace', others, OTHERS(s, await stateOf(s, s.other))))
+  await closeChanges(s)
+  say(whole.done ? 'done' : `refused: ${whole.reason}`)
+
+  const finish = async () => {
+    if (!inWorkspace) noteBinned(s, now, after)
+    const change = (await changesOf(s)).find((each) => !recorded.includes(each))
+    return { made, before: now, after, change }
+  }
+  if (operation === 'undo') {
+    const should = undoes
+      ? putBack(undoes.before, undoes.after, now)
+      : undoneThere(now, main, key, s.madeThere)
+    if (whole.done) {
+      const said = undoes
+        ? ((await copy.json()) as UndoSaid)
+        : { notBack: [], left: [], drafts: [] }
+      faults.push(...asUndone(labels, should, after, said))
+    } else if (undoes ? !movedOn(undoes, now) : differs(labels, should, now).length > 0)
+      faults.push({ rule: 'refused', says: `undoing it was refused: ${whole.reason}` })
+  } else {
+    const expected = doing.meant(aim, after, made)
+    const either = mayBe(expected)
+    const meant = either ? expected.may : expected
+    // A workspace still shows what it is to move or delete, until it is published (docs/workspaces.md).
+    const stillThere = inWorkspace && isRefused(meant) && /\b(gone|in the bin)$/.test(meant.refused)
+    if (whole.done && isRefused(meant) && stillThere) return finish()
+    if (whole.done && isRefused(meant))
+      faults.push(
+        ...breaks('meant', [
+          `done, though ${meant.refused}: ${differs(labels, now, after).join('; ') || 'nothing changed'}`,
+        ]),
+      )
+    else if (whole.done)
+      faults.push(...asMeant(labels, ...toCome(meant as State, after, inWorkspace ? main : after)))
+    else if (!either && !isRefused(meant) && whole.faults.length === 0)
+      faults.push({ rule: 'refused', says: `${operation} was refused: ${whole.reason}` })
+  }
+  return finish()
+}
+
+/** Both states with what a workspace is to move last where it goes: it is put there at the publish. */
+function toCome(meant: State, after: State, main: State): [State, State] {
+  const moved = [...after.values()]
+    .filter(({ key, parent }) => main.has(key) && main.get(key)?.parent !== parent)
+    .map(({ key }) => key)
+  const late = (state: State) =>
+    new Map(
+      [...state].map(([key, item]) => {
+        const n = moved.indexOf(key)
+        return [key, n < 0 ? item : { ...item, at: 1e9 + n }]
+      }),
+    )
+  return [late(meant), late(after)]
+}
+
+/**
+ * Whether something a change touched is not as it left it, or where it goes back to is gone or in
+ * the bin, so that its undo may be refused.
+ */
+function movedOn({ before, after }: { before: State; after: State }, now: State): boolean {
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const [was, left, is] = [before, after, now].map((state) => JSON.stringify(state.get(key)))
+    if (was === left) continue
+    if (left !== is) return true
+    const into = before.get(key)?.parent
+    if (into && after.has(into) && !after.get(into)?.binned && now.get(into)?.binned !== false)
+      return true
+  }
+  return false
+}
+
+/** What visitors get, held to what Main has live and to what only members could open. */
+export async function visited(run: Run, main: State): Promise<void> {
+  if (run.s.tree !== 'pages') return
+  const served = await servedBy(run.s, new Set([...run.s.labels.keys(), ...main.keys()]))
+  run.faults.push(
+    ...asServed(run.s.labels, main, served),
+    ...opened(run.closed, served, run.s.labels),
+  )
+}
+
+interface Preview {
+  findings: Array<{ id: string }>
+  conflicts: Array<{ key: string; field: string }>
+  toAccept: Array<{ accept: string }>
+}
+
+/** Publishes the workspace, going ahead with all it asks about, then undoes that. */
+export async function publish(run: Run, alone: boolean): Promise<void> {
+  const { s, faults, workspace } = run
+  const at = `${s.workspaces}/${workspace}`
+  const main = await stateOf(s)
+  const here = new Map(await stateOf(s, workspace))
+  const others = OTHERS(s, await stateOf(s, s.other))
+  const view = async () => (await (await s.send('GET', `${at}/publish`)).json()) as Preview
+  let plan = await view()
+  const asked = [...plan.findings.map((f) => f.id), ...plan.conflicts.map((c) => c.field)]
+  for (const { key, field } of plan.conflicts)
+    await reasonOf(
+      await s.send('POST', `${at}/conflicts`, { page: key, answers: { [field]: 'mine' } }),
+    )
+  if (plan.conflicts.length > 0) plan = await view()
+  const accept = [
+    ...ACCEPT,
+    ...plan.findings.map((f) => f.id),
+    ...plan.toAccept.map((a) => a.accept),
+  ]
+  const answer = await s.send('POST', `${at}/publish`, { accept })
+  const whole = await wholeOrRefused(answer, s.labels, main, () => stateOf(s))
+  faults.push(...whole.faults)
+  run.steps.push(
+    `publish: ${whole.done ? 'done' : `refused: ${whole.reason}`}${asked.length > 0 ? ` (asked: ${asked.join(', ')})` : ''}`,
+  )
+  await closeChanges(s)
+  faults.push(...quiet(s.labels, 'another workspace', others, OTHERS(s, await stateOf(s, s.other))))
+  if (!whole.done) {
+    if (alone && whole.faults.length === 0)
+      faults.push({ rule: 'refused', says: `publishing was refused: ${whole.reason}` })
+    return
+  }
+  const after = await stateOf(s)
+  // The publish makes the folders an import brought, and puts what was in them there (616).
+  for (const { key, name, parent } of s.staged ? s.brings('folder') : []) {
+    const made = after.get(key)
+    if (parent) here.set(key, { ...(here.get(key) as Item), parent })
+    else if (made) here.set(key, { ...made, name, parent: s.staged ?? null, binned: false })
+  }
+  faults.push(...asPublished(s.labels, { began: run.began, here, main }, after, asked.length > 0))
+  await visited(run, after)
+  if (!alone || differs(s.labels, main, after).length === 0) return
+  const [change] = await changesOf(s)
+  const undone = await reverted(s, change as string)
+  const copy = undone.clone()
+  const back = await wholeOrRefused(undone, s.labels, after, () => stateOf(s))
+  run.steps.push(`undo the publish: ${back.done ? 'done' : `refused: ${back.reason}`}`)
+  faults.push(...back.faults)
+  if (!back.done) {
+    if (back.faults.length === 0)
+      faults.push({ rule: 'refused', says: `undoing the publish was refused: ${back.reason}` })
+    return
+  }
+  const said = (await copy.json()) as UndoSaid
+  const now = await stateOf(s)
+  faults.push(...asUndone(s.labels, putBack(main, after, after), now, said))
+  await visited(run, now)
+}
+
+export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: string[] }> {
+  const s = await sequenceSite(pair.tree)
+  const { tree, first, then, on, subject } = pair
+  const [one, two] = placesOf(pair.where)
+  const across = one !== two
+  const kind = kindOf(tree, subject)
+  const focus = subject === 'leaf' ? s.keys.deep : s.keys.item
+  const home = subject === 'leaf' ? s.keys.below : s.keys.above
+  const under = s.keys.below
+  const start = await stateOf(s)
+  const run: Run = { s, faults: [], steps: [], closed: closedText(start), began: start }
+  try {
+    const makes = op(first).makes === true
+    const ofFirst = !across && on === 'it'
+    /** What the second will be done to, as far as it is there yet. */
+    const second: string | undefined = across
+      ? focus
+      : on === 'it'
+        ? makes
+          ? undefined
+          : focus
+        : on === 'what is below it'
+          ? makes
+            ? undefined
+            : under
+          : first === 'make' || first === 'import'
+            ? focus
+            : first === 'copy' || first === 'move'
+              ? goesTo(s, start, focus)
+              : home
+    const kindAt = (key: string) => start.get(key)?.kind as ItemKind
+    const earlier = new Map<string, Step['undoes']>()
+
+    const edited = async (its: ItemKind, key: string, workspace?: string) => {
+      const answer = await written(s, its, key, s.fresh('Earlier'), workspace)
+      if (!answer.ok) throw new Error(`${key} was not changed: ${await reasonOf(answer)}`)
+    }
+
+    /** What an operation needs before the pair begins, made in Main. */
+    const prepare = async (operation: string, key: string, place: Place, isFirst: boolean) => {
+      const its = kindAt(key)
+      if (operation === 'publish' && PUBLISHED.has(its)) {
+        if (place === 'Main') await s.change(its as never, key, s.fresh('Draft'))
+        else await s.ok('PUT', `/${its}/${key}/unpublish`, { cultures: null })
+      }
+      if (operation === 'restore' && (isFirst || !(first === 'bin' && key === focus))) {
+        const before = await stateOf(s)
+        const path = its === 'folder' ? 'element/folder' : its
+        await s.ok('PUT', `/${path}/${key}/move-to-recycle-bin`)
+        noteBinned(s, before, await stateOf(s))
+      }
+      if (operation === 'undo' && place === 'Main' && (isFirst || !ofFirst)) {
+        const before = await stateOf(s)
+        const had = await changesOf(s)
+        if (tree === 'library') {
+          const path = its === 'folder' ? 'element/folder' : its
+          await s.ok('PUT', `/${path}/${key}/move-to-recycle-bin`)
+          noteBinned(s, before, await stateOf(s))
+        } else await edited(its, key)
+        const change = (await changesOf(s)).find((each) => !had.includes(each))
+        earlier.set(key, { change, before, after: await stateOf(s) })
+      }
+      await closeChanges(s)
+    }
+    await prepare(first, focus, one, true)
+    if (second && !(second === focus && then === first && then !== 'undo'))
+      await prepare(then, second, two, false)
+
+    if (one === 'a workspace' || two === 'a workspace') {
+      run.began = await stateOf(s)
+      if (first !== 'import' || one === 'Main') run.workspace = await s.opened('Here')
+    }
+    if (first === 'undo' && one === 'a workspace') await edited(kindAt(focus), focus, run.workspace)
+    if (then === 'undo' && two === 'a workspace' && second && (second !== focus || across))
+      if (run.workspace && kindAt(second) !== 'folder')
+        await edited(kindAt(second), second, run.workspace)
+
+    const did = await step(run, {
+      operation: first,
+      key: focus,
+      kind,
+      inWorkspace: one === 'a workspace',
+      ...(first === 'undo' && one === 'Main' ? { undoes: earlier.get(focus) } : {}),
+    })
+    // What the workspace does next, it does to Main as it is now.
+    if (one === 'Main' && two === 'a workspace') run.began = await stateOf(s)
+    let key: string | undefined = focus
+    if (!across) {
+      const { made, after } = did
+      if (on === 'it') key = made ?? focus
+      else if (on === 'what is below it') key = made ? children(after, made)[0]?.key : under
+      else key = second
+    }
+    if (key) {
+      const state = await stateOf(s, two === 'a workspace' ? run.workspace : undefined)
+      const its = state.get(key)?.kind ?? start.get(key)?.kind ?? kind
+      await step(run, {
+        operation: then,
+        key,
+        kind: its,
+        inWorkspace: two === 'a workspace',
+        ...(then === 'undo' && two === 'Main'
+          ? {
+              undoes: ofFirst
+                ? { change: did.change, before: did.before, after: did.after }
+                : earlier.get(key),
+            }
+          : {}),
+      })
+    } else run.steps.push(`${then}: there is nothing ${on} to do it to`)
+    if (run.workspace) await publish(run, !across)
+    else await visited(run, await stateOf(s))
+  } finally {
+    await expectUndamaged(s.h).catch((error: Error) => {
+      const [, ...says] = error.message.split('\n')
+      run.faults.push(...breaks('damage', says.length > 0 ? says : [error.message]))
+    })
+    run.faults.push(...breaks('server error', await settleAnswers()))
+    await s.close().catch(() => {})
+  }
+  return { steps: run.steps, faults: plain(run, s) }
+}
+
+/** The faults without keys, each once. */
+function plain(run: Run, s: SequenceSite): Fault[] {
+  const seen = new Set<string>()
+  return run.faults.flatMap(({ rule, says }) => {
+    let text = says
+    for (const [key, label] of s.labels) text = text.replaceAll(key, `<${label}>`)
+    text = text.trim()
+    const id = `${rule}: ${text}`
+    if (seen.has(id)) return []
+    seen.add(id)
+    return [{ rule, says: text }]
+  })
+}
+
+/**
+ * Holds what broke to the lists: a pair that waits for a story must fail as that story says, and
+ * one that no longer does fails here, so that the fix takes it off.
+ */
+export function settled(id: string, faults: readonly Fault[]): string[] {
+  const said = faults
+    .map(({ rule, says }) => `${rule}: ${says}`)
+    .filter((says) => !EXCEPTED.some((e) => e.fault.test(says) && (!e.pairs || e.pairs.test(id))))
+  const waits = WAITING.filter((w) => w.pairs.includes(id))
+  return [
+    ...said.filter((says) => !waits.some((w) => w.fault.test(says))),
+    ...waits.flatMap((w) =>
+      said.some((says) => w.fault.test(says))
+        ? []
+        : [`it no longer fails as story ${w.story} says: take it off the list`],
+    ),
+  ]
+}
+
+/** The sequences kept by name, in `operation-sequences.test.ts`. */
+export const SEQUENCES = ['934', '935', '937'].map((story) => `sequence ${story}`)
+
+const SAY = Bun.env.CROMBOLO_PAIRS === 'say'
+const ONLY = Bun.env.CROMBOLO_PAIRS_ONLY ? new RegExp(Bun.env.CROMBOLO_PAIRS_ONLY) : undefined
+
+/** A file's pairs, a test each. */
+export function tryPairs(tree: Tree, where: Where): void {
+  describe(`${tree} ${where} (${dialectUnderTest}, story 938)`, () => {
+    for (const pair of pairs(tree, where)) {
+      const id = idOf(pair)
+      if (whyNot(pair) || (ONLY && !ONLY.test(id))) continue
+      test(nameOf(pair), async () => {
+        const { faults, steps } = await tried(pair)
+        if (SAY) console.log(`PAIR ${JSON.stringify({ id, steps, faults })}`)
+        const left = settled(id, faults)
+        expect(left.length === 0 ? '' : [...steps, ...left].join('\n')).toBe('')
+      })
+    }
+  })
+}

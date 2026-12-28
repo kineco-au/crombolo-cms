@@ -1,0 +1,558 @@
+/**
+ * Story 938: what people do to pages, media and the Library, one list: how each is done, what it
+ * needs first, what it is meant to change, and where it isn't tried. Pairs and sequences read it.
+ */
+import {
+  below,
+  chain,
+  children,
+  type Item,
+  type ItemKind,
+  PUBLISHED,
+  type State,
+} from './operation-rules.ts'
+import { reverted, type SequenceSite } from './operation-site.ts'
+import type { ContentKind } from './workspace-operations.ts'
+
+export type Place = 'Main' | 'a workspace'
+
+/** What an operation is about to be done to. */
+export interface Aim {
+  s: SequenceSite
+  /** The item, and what it is in; both may be gone. */
+  key: string
+  kind: ItemKind
+  workspace?: string
+  /** Main or the workspace as it stands. */
+  now: State
+  /** The change an undo puts back. */
+  change?: string
+}
+
+export interface Done {
+  answer: Response
+  /** What it made, top first, where the operation makes something. */
+  made?: string
+}
+
+/** The site as the operation should leave it, or why it is refused. */
+export type Meant = State | { refused: string } | { may: State }
+export const isRefused = (meant: Meant): meant is { refused: string } => 'refused' in meant
+/** What it may do as well be refused as do: things are done to what is in the bin, to no harm. */
+export const mayBe = (meant: Meant): meant is { may: State } => 'may' in meant
+const inBin = (item: Item, meant: State): Meant => (item.binned ? { may: meant } : meant)
+
+export interface Operation {
+  /** What the API calls it, for each kind it has. */
+  operations: readonly string[]
+  says: string
+  /** Whether what is done next is done to what it made. */
+  makes?: boolean
+  /** Why it isn't tried on a kind, in a place. */
+  not?(kind: ItemKind, place: Place, first: boolean): string | undefined
+  run(aim: Aim): Promise<Done>
+  /** `made` is what it made, once done. */
+  meant(aim: Aim, after: State, made?: string): Meant
+}
+
+const GONE = 'it is gone'
+const IN_BIN = 'it is in the bin'
+const id = (key: string | null) => (key ? { id: key } : null)
+const at = (kind: ItemKind) => (kind === 'folder' ? 'element/folder' : kind)
+
+/** A copy of a state to change. */
+const changing = (state: State) => new Map(state)
+const change = (state: Map<string, Item>, key: string, more: Partial<Item>) =>
+  state.set(key, { ...(state.get(key) as Item), ...more })
+const last = (state: State, parent: string | null) =>
+  Math.max(0, ...children(state, parent).map((i) => i.at)) + 1
+
+/** Saves an item under another name, which is its text too where it has one. */
+export async function written(
+  s: SequenceSite,
+  kind: ItemKind,
+  key: string,
+  name: string,
+  workspace?: string,
+): Promise<Response> {
+  if (kind === 'folder') return s.send('PUT', `/element/folder/${key}`, { name }, workspace)
+  const read = await s.send('GET', `/${kind}/${key}`, undefined, workspace)
+  const { values, variants } = s.body(kind, name) as unknown as Record<string, unknown>
+  const now = read.ok ? ((await read.json()) as object) : s.body(kind, name)
+  const next = { ...now, variants, ...(kind === 'media' ? {} : { values }) }
+  return s.send('PUT', `/${kind}/${key}`, next, workspace)
+}
+
+/** Sets an item to go live with its workspace; a refusal is told in the answer, not its status. */
+async function broughtBack(s: SequenceSite, key: string, workspace: string): Promise<Response> {
+  const answer = await s.send('POST', s.bringBack, { page: key }, workspace)
+  if (!answer.ok) return answer
+  const said = (await answer.json()) as { outcome: string; reasons?: string[] }
+  return Response.json(
+    { ...said, message: said.reasons?.join(' ') },
+    { status: said.outcome === 'done' ? 200 : 409 },
+  )
+}
+
+/** Where a move or a copy goes: the site's place for it, or the other where it is there already. */
+export function goesTo(s: SequenceSite, now: State, key: string): string {
+  const { target, spare } = s.keys
+  const inTarget = key === target || now.get(key)?.parent === target
+  return (inTarget ? spare : target) as string
+}
+
+function without(now: State, key: string): State {
+  const next = changing(now)
+  for (const each of [key, ...below(now, key)]) next.delete(each)
+  return next
+}
+
+/** It and all below it in the bin, and out of what is live. */
+function binnedAs(now: State, key: string, made: ReadonlySet<string>): State {
+  const next = changing(now)
+  const branch = below(now, key)
+  // What a workspace made has no bin of its own to go to: it goes.
+  if (made.has(key)) for (const each of [key, ...branch]) next.delete(each)
+  else {
+    for (const each of branch) change(next, each, { binned: true, live: null })
+    change(next, key, { binned: true, live: null, parent: null })
+  }
+  return next
+}
+
+const NOT_PUBLISHED = 'media and folders are not published'
+const MAINS_FOLDERS = 'the Library’s folders are Main’s (390)'
+const MAINS_BIN = 'the recycle bin is Main’s (390)'
+
+const text = (kind: ItemKind, name: string) => ({
+  name,
+  title: PUBLISHED.has(kind) ? name : null,
+})
+
+/** The new items of a state under one, matched to what they should be by their text. */
+function matched(
+  after: State,
+  from: State,
+  source: string,
+  top: string,
+  as: (item: Item, copy: Item) => Item,
+): Item[] {
+  const out: Item[] = []
+  const walk = (of: string, copy: string) => {
+    const [item, made] = [from.get(of), after.get(copy)]
+    if (!item || !made) return
+    out.push(as(item, made))
+    const [should, are] = [children(from, of), children(after, copy)]
+    should.forEach((child, n) => {
+      const found = are.find((a) => a.title === child.title && a.name === child.name) ?? are[n]
+      if (found) walk(child.key, found.key)
+      else out.push({ ...child, key: `a copy of ${child.name}`, parent: copy, live: null })
+    })
+  }
+  walk(source, top)
+  return out
+}
+
+const makeIn = (kind: ItemKind): ContentKind =>
+  kind === 'folder' || kind === 'element' ? 'element' : (kind as ContentKind)
+
+export const OPERATIONS: Record<string, Operation> = {
+  make: {
+    operations: ['PostDocument', 'PostMedia', 'PostElement'],
+    says: 'make one in it',
+    makes: true,
+    not: (kind) => (kind === 'element' ? 'nothing is below a Library item' : undefined),
+    async run({ s, key, kind, workspace }) {
+      const name = s.fresh('Made')
+      const answer = await s.send(
+        'POST',
+        `/${makeIn(kind)}`,
+        s.body(makeIn(kind), name, key),
+        workspace,
+      )
+      if (answer.status >= 300) return { answer }
+      const made = s.keyOf(answer)
+      s.label(made, 'what was made')
+      if (kind !== 'folder') {
+        const under = await s.make(makeIn(kind), s.fresh('Under it'), made, workspace)
+        s.label(under, 'what was made under it')
+      }
+      return { answer, made }
+    },
+    meant({ key, kind, workspace, now }, after, made) {
+      const into = now.get(key)
+      if (!into) return { refused: GONE }
+      if (into.binned) return { refused: IN_BIN }
+      const next = changing(now)
+      if (!made) return next
+      const kindMade = kind === 'folder' ? 'element' : kind
+      const add = (item: Item | undefined, parent: string, word: string) => {
+        if (!item) return
+        const name = item.name.startsWith(word) ? item.name : `${word}…`
+        const own = text(kindMade, name)
+        const live = workspace && PUBLISHED.has(kindMade) ? own : null
+        next.set(item.key, {
+          ...item,
+          ...own,
+          kind: kindMade,
+          parent,
+          at: kindMade === 'element' ? 0 : last(next, parent),
+          binned: false,
+          live,
+          rule: null,
+          file: null,
+        })
+      }
+      add(after.get(made) ?? ({ key: made, name: 'Made' } as Item), key, 'Made')
+      if (kind !== 'folder') add(children(after, made)[0], made, 'Under it')
+      return next
+    },
+  },
+  change: {
+    operations: [
+      'PutDocumentById',
+      'PatchDocumentByIdPatch',
+      'PutMediaById',
+      'PutElementById',
+      'PutElementFolderById',
+    ],
+    says: 'change it',
+    not: (kind, place) =>
+      kind === 'folder' && place === 'a workspace' ? MAINS_FOLDERS : undefined,
+    run: async ({ s, key, kind, workspace }) => ({
+      answer: await written(s, kind, key, s.fresh('Changed'), workspace),
+    }),
+    meant({ key, kind, workspace, now }, after) {
+      const item = now.get(key)
+      if (!item) return { refused: GONE }
+      const is = after.get(key)?.name ?? ''
+      const own = text(kind, is.startsWith('Changed') ? is : 'Changed…')
+      const next = changing(now)
+      change(next, key, { ...own, ...(workspace && item.live ? { live: own } : {}) })
+      return inBin(item, next)
+    },
+  },
+  publish: {
+    operations: [
+      'PutDocumentByIdPublish',
+      'PutDocumentByIdUpdateAndPublish',
+      'PutElementByIdPublish',
+      'PutElementByIdUpdateAndPublish',
+    ],
+    says: 'publish it',
+    not: (kind) => (PUBLISHED.has(kind) ? undefined : NOT_PUBLISHED),
+    async run({ s, key, kind, workspace }) {
+      // In a workspace an item that is down is set to go live with it (793).
+      if (workspace) return { answer: await broughtBack(s, key, workspace) }
+      return {
+        answer: await s.send('PUT', `/${kind}/${key}/publish`, {
+          publishSchedules: [{ culture: null }],
+        }),
+      }
+    },
+    meant({ key, kind, now, workspace }) {
+      const item = now.get(key)
+      if (!item) return { refused: GONE }
+      if (item.binned) return { refused: IN_BIN }
+      const above = chain(now, key).slice(1)
+      if (kind === 'document' && above.some((i) => !i.live))
+        return { refused: 'what it is in is not live' }
+      if (workspace && item.live) return now
+      const next = changing(now)
+      change(next, key, { live: { name: item.name, title: item.title } })
+      return next
+    },
+  },
+  unpublish: {
+    operations: ['PutDocumentByIdUnpublish', 'PutElementByIdUnpublish'],
+    says: 'take it down',
+    not: (kind) => (PUBLISHED.has(kind) ? undefined : NOT_PUBLISHED),
+    run: async ({ s, key, kind, workspace }) => ({
+      answer: await s.send('PUT', `/${kind}/${key}/unpublish`, { cultures: null }, workspace),
+    }),
+    meant({ s, key, now, workspace }) {
+      const item = now.get(key)
+      if (!item) return { refused: GONE }
+      if (workspace && s.madeThere.has(key) && !item.live) return { may: now }
+      if (workspace && s.madeThere.has(key))
+        return { refused: 'it goes live with its workspace (793)' }
+      const next = changing(now)
+      change(next, key, { live: null })
+      return inBin(item, next)
+    },
+  },
+  move: {
+    operations: [
+      'PutDocumentByIdMove',
+      'PutMediaByIdMove',
+      'PutElementByIdMove',
+      'PutElementFolderByIdMove',
+    ],
+    says: 'move it',
+    not: (kind, place) =>
+      kind === 'folder' && place === 'a workspace' ? MAINS_FOLDERS : undefined,
+    run: async ({ s, key, kind, workspace, now }) => ({
+      answer: await s.send(
+        'PUT',
+        `/${at(kind)}/${key}/move`,
+        { target: id(goesTo(s, now, key)) },
+        workspace,
+      ),
+    }),
+    meant({ s, key, now }) {
+      const item = now.get(key)
+      if (!item) return { refused: GONE }
+      const to = goesTo(s, now, key)
+      const into = now.get(to)
+      if (!into) return { refused: 'where it goes is gone' }
+      if (into.binned) return { refused: 'where it goes is in the bin' }
+      if (to === key || below(now, key).includes(to)) return { refused: 'it goes into itself' }
+      const next = changing(now)
+      // Out of the bin it is a draft, as a restore leaves it (919).
+      if (item.binned)
+        for (const each of [key, ...below(now, key)])
+          change(next, each, { binned: false, live: null })
+      change(next, key, {
+        parent: to,
+        at: item.kind === 'document' || item.kind === 'media' ? last(now, to) : 0,
+      })
+      return next
+    },
+  },
+  copy: {
+    operations: ['PostDocumentByIdCopy', 'PostElementByIdCopy'],
+    says: 'copy it',
+    makes: true,
+    not: (kind) =>
+      kind === 'media' || kind === 'folder' ? 'media and folders are not copied' : undefined,
+    async run({ s, key, kind, workspace, now }) {
+      const answer = await s.send(
+        'POST',
+        `/${kind}/${key}/copy`,
+        {
+          target: id(goesTo(s, now, key)),
+          ...(kind === 'document' ? { relateToOriginal: false, includeDescendants: true } : {}),
+        },
+        workspace,
+      )
+      if (answer.status >= 300) return { answer }
+      const made = s.keyOf(answer)
+      s.label(made, 'the copy')
+      return { answer, made }
+    },
+    meant({ s, key, now, workspace }, after, made) {
+      const item = now.get(key)
+      if (!item) return { refused: GONE }
+      const to = goesTo(s, now, key)
+      const into = now.get(to)
+      if (!into) return { refused: 'where it goes is gone' }
+      if (into.binned) return { refused: 'where it goes is in the bin' }
+      const next = changing(now)
+      if (!made) return next
+      for (const copy of matched(after, now, key, made, (from, copied) => {
+        // A copy beside one of its name takes a free one.
+        const name = copied.name.replace(/ \(\d+\)$/, '') === from.name ? copied.name : from.name
+        const own = { name, title: from.title }
+        return {
+          ...copied,
+          ...own,
+          at: from.key === key && from.kind === 'document' ? last(now, to) : copied.at,
+          parent: from.key === key ? to : copied.parent,
+          binned: false,
+          live: workspace ? own : null,
+          rule: null,
+          file: from.file,
+        }
+      }))
+        next.set(copy.key, copy)
+      return inBin(item, next)
+    },
+  },
+  sort: {
+    operations: [
+      'PutDocumentSort',
+      'PutDocumentByIdSortChildren',
+      'PutDocumentRootSortChildren',
+      'PutMediaSort',
+      'PutMediaByIdSortChildren',
+      'PutMediaRootSortChildren',
+    ],
+    says: 'put it in another place in the order',
+    not: (kind) =>
+      kind === 'element' || kind === 'folder' ? 'the Library is listed by name' : undefined,
+    run: async ({ s, key, kind, workspace, now }) => ({
+      answer: await s.send(
+        'PUT',
+        `/${kind}/sort`,
+        {
+          parent: id(now.get(key)?.parent ?? null),
+          sorting: otherOrder(now, key).map((each, sortOrder) => ({ id: each, sortOrder })),
+        },
+        workspace,
+      ),
+    }),
+    meant({ key, now }) {
+      const item = now.get(key)
+      if (!item) return { refused: GONE }
+      const next = changing(now)
+      otherOrder(now, key).forEach((each, n) => {
+        change(next, each, { at: n })
+      })
+      return inBin(item, next)
+    },
+  },
+  bin: {
+    operations: [
+      'PutDocumentByIdMoveToRecycleBin',
+      'PutMediaByIdMoveToRecycleBin',
+      'PutElementByIdMoveToRecycleBin',
+      'PutElementFolderByIdMoveToRecycleBin',
+    ],
+    says: 'bin it',
+    not: (kind, place) =>
+      kind === 'folder' && place === 'a workspace' ? MAINS_FOLDERS : undefined,
+    run: async ({ s, key, kind, workspace }) => ({
+      answer: await s.send('PUT', `/${at(kind)}/${key}/move-to-recycle-bin`, undefined, workspace),
+    }),
+    meant({ s, key, now, workspace }, after) {
+      const item = now.get(key)
+      if (!item) return { refused: GONE }
+      // One inside what is in the bin already may be put in it by itself.
+      if (item.binned && after.get(key)?.parent !== null) return { may: now }
+      return binnedAs(now, key, workspace ? s.madeThere : new Set())
+    },
+  },
+  restore: {
+    operations: [
+      'PutRecycleBinDocumentByIdRestore',
+      'PutRecycleBinMediaByIdRestore',
+      'PutRecycleBinElementByIdRestore',
+      'PutRecycleBinElementFolderByIdRestore',
+    ],
+    says: 'restore it',
+    not: (_, place) => (place === 'a workspace' ? MAINS_BIN : undefined),
+    run: async ({ s, key, kind, now }) => {
+      const from = s.binnedFrom.get(key)
+      return {
+        answer: await s.send('PUT', `/recycle-bin/${at(kind)}/${key}/restore`, {
+          target: id(from === undefined ? (now.get(key)?.parent ?? null) : from),
+        }),
+      }
+    },
+    meant({ s, key, now }) {
+      const item = now.get(key)
+      if (!item) return { refused: GONE }
+      if (!item.binned) return { refused: 'it is not in the bin' }
+      const from = s.binnedFrom.get(key)
+      const to = from === undefined ? item.parent : from
+      const into = to === null ? undefined : now.get(to)
+      if (to !== null && !into) return { refused: 'where it was is gone' }
+      if (into?.binned) return { refused: 'where it was is in the bin' }
+      const next = changing(now)
+      for (const each of [key, ...below(now, key)])
+        change(next, each, { binned: false, live: null })
+      change(next, key, {
+        parent: to,
+        at: item.kind === 'document' || item.kind === 'media' ? last(now, to) : 0,
+      })
+      return next
+    },
+  },
+  delete: {
+    operations: [
+      'DeleteDocumentById',
+      'DeleteRecycleBinDocumentById',
+      'DeleteRecycleBinDocument',
+      'DeleteMediaById',
+      'DeleteRecycleBinMediaById',
+      'DeleteRecycleBinMedia',
+      'DeleteElementById',
+      'DeleteRecycleBinElementById',
+      'DeleteRecycleBinElement',
+      'DeleteElementFolderById',
+      'DeleteRecycleBinElementFolderById',
+    ],
+    says: 'delete it for good',
+    not: (kind, place) =>
+      kind === 'folder' && place === 'a workspace' ? MAINS_FOLDERS : undefined,
+    run: async ({ s, key, kind, workspace, now }) => ({
+      answer: await s.send(
+        'DELETE',
+        now.get(key)?.binned && !workspace
+          ? `/recycle-bin/${at(kind)}/${key}`
+          : `/${at(kind)}/${key}`,
+        undefined,
+        workspace,
+      ),
+    }),
+    meant({ key, kind, now, workspace }) {
+      const item = now.get(key)
+      if (!item) return { refused: GONE }
+      if (workspace && item.binned) return { may: without(now, key) }
+      if (kind === 'folder' && !item.binned && below(now, key).length > 0)
+        return { refused: 'it is not empty' }
+      return without(now, key)
+    },
+  },
+  undo: {
+    operations: [],
+    says: 'undo what was done to it',
+    not: (kind, place) =>
+      kind === 'folder' && place === 'a workspace' ? MAINS_FOLDERS : undefined,
+    async run({ s, key, workspace, change: undone }) {
+      if (workspace)
+        return {
+          answer: await s.send('DELETE', `${s.workspaces}/${workspace}/changes`, { page: key }),
+        }
+      return { answer: await reverted(s, undone as string) }
+    },
+    // What it puts back is worked out from the change itself: `putBack`.
+    meant: ({ now }) => now,
+  },
+  import: {
+    operations: [],
+    says: 'import into it',
+    makes: true,
+    not: (kind, place, first) =>
+      kind === 'element'
+        ? 'nothing is below a Library item'
+        : place === 'a workspace' && !first
+          ? 'an import is staged in a workspace of its own (695)'
+          : undefined,
+    run: ({ s, key, kind, workspace }) => s.importInto(kind, key, workspace),
+    meant({ s, key, kind, now, workspace }, after) {
+      const into = now.get(key)
+      if (!into) return { refused: GONE }
+      if (into.binned) return { refused: IN_BIN }
+      const next = changing(now)
+      const brought = s.brings(kind)
+      brought.forEach(({ key: each, name, parent }, n) => {
+        const was = now.get(each)
+        const own = text(kind === 'folder' && n > 0 ? 'element' : kind, name)
+        // The Library's folders are made by the publish (616).
+        if (was || (workspace && kind === 'folder' && n === 0)) return
+        next.set(each, {
+          key: each,
+          kind: kind === 'folder' && n > 0 ? 'element' : kind,
+          ...own,
+          parent: workspace && kind === 'folder' ? null : (parent ?? key),
+          at: after.get(each)?.at ?? 0,
+          binned: false,
+          live: workspace ? (after.get(each)?.live ?? null) : null,
+          rule: null,
+          file: null,
+        })
+      })
+      return next
+    },
+  },
+}
+
+/** What it is beside, with it moved to the front, or to the end where it is there already. */
+function otherOrder(now: State, key: string): string[] {
+  const item = now.get(key)
+  if (!item) return [key]
+  const beside = children(now, item.parent).map((i) => i.key)
+  const rest = beside.filter((each) => each !== key)
+  return beside[0] === key ? [...rest, key] : [key, ...rest]
+}
