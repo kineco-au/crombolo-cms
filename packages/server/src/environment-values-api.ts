@@ -38,6 +38,8 @@ export function createEnvironmentValuesApi(
     environment: () => string
     repository: DocumentRepositoryOptions
     documents: () => DocumentOperations
+    /** Whether a person may open the page. */
+    mayOpen(principal: Principal, key: string): Promise<boolean>
     /** The values can only arrive by a change here (`environmentValues.readOnly`, or locked content). */
     readOnly: () => boolean
     /** Where content is edited, on a locked site that names it (story 412). */
@@ -135,7 +137,8 @@ export function createEnvironmentValuesApi(
     if (!UUID.test(key)) return refused('There is no such page.', 404)
     if (request.method === 'GET') {
       // A page not saved yet has none: the editor asks as it opens one.
-      return json({ items: (await valuesOf(normaliseUuid(key))) ?? [] })
+      const open = await options.mayOpen(principal, normaliseUuid(key))
+      return json({ items: (open && (await valuesOf(normaliseUuid(key)))) || [] })
     }
     if (request.method !== 'PUT') return new Response(null, { status: 405 })
     if (options.readOnly()) {
@@ -154,7 +157,8 @@ export function createEnvironmentValuesApi(
     if (!alias || !/^[a-z][a-z0-9-]{0,63}$/.test(environment))
       return refused('Name the property and the environment.', 400)
     const page = await new DocumentRepository(db, options.repository).byKey(normaliseUuid(key))
-    if (!page) return refused('There is no such page.', 404)
+    if (!page || !(await options.mayOpen(principal, page.key)))
+      return refused('There is no such page.', 404)
     const type = await new ContentTypeRepository(db).byKey(page.contentTypeKey)
     if (!type?.properties.some((p) => p.alias === alias && p.variesByEnvironment))
       return refused(`"${alias}" does not vary by environment.`, 400)

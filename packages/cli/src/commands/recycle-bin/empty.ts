@@ -53,6 +53,7 @@ export default class RecycleBinEmpty extends BaseCommand {
         },
       },
       { name: 'kept', type: 'integer', description: 'trashed too recently, or at an unknown time' },
+      { name: 'hidden', type: 'integer', description: 'ones you may not open, which stay' },
       { name: 'changed', type: 'boolean' },
     ],
     errors: ['confirmation_required', 'refused'],
@@ -65,24 +66,25 @@ export default class RecycleBinEmpty extends BaseCommand {
     )
     const site = await contentSite(this, flags)
     this.auditedElsewhere = site.hosted !== undefined
-    const list = ({ items, kept }: BinPlan) => {
+    const list = ({ items, kept, hidden }: BinPlan) => {
       for (const item of items)
         this.say(
           `  ${flags['dry-run'] ? 'would delete' : 'deletes'}  ${item.kind.padEnd(7)} ${item.name}`,
         )
       if (kept > 0)
         this.say(`  keeps    ${kept} item(s) trashed too recently, or before the date was recorded`)
+      if (hidden > 0) this.say(`  keeps    ${hidden} item(s) you may not open`)
     }
     const deleted = (gone: BinEmptied) => this.say(`  deleted  ${gone.deleted.length} item(s)`)
-    const { items, kept } = await saying(
-      site.planEmptyBin({ kinds, olderThan: flags['older-than'] }),
-      list,
-      list,
-    )
+    const {
+      items,
+      kept,
+      hidden = 0,
+    } = await saying(site.planEmptyBin({ kinds, olderThan: flags['older-than'] }), list, list)
     if (items.length === 0) this.say('  The recycle bin has nothing to delete.')
     if (items.length === 0 || flags['dry-run']) {
       this.changedNothing = true
-      return { items, kept, changed: false }
+      return { items, kept, hidden, changed: false }
     }
     if (!flags.yes)
       await confirm(`  Delete ${items.length} item(s) and everything below them, for good? [y/N]`, {
@@ -93,6 +95,6 @@ export default class RecycleBinEmpty extends BaseCommand {
       deleted,
       deleted,
     )
-    return { items, kept, changed: true }
+    return { items, kept, hidden, changed: true }
   }
 }

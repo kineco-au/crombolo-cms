@@ -27,7 +27,7 @@ pull or change carries them to another site.
 
 ## Who may do what
 
-Anyone with Content who may read the page, and who is in the workspace, can read its
+Anyone who may open the page (*Site*, *Pages* and *Read* on it), and who is in the workspace, can read its
 comments, write, answer, resolve and reopen. An author edits and deletes their own; an
 administrator deletes any. What a deleted user wrote stays, under the name they had. A whole thread can be deleted by the person who wrote all of it,
 or an administrator. CI is refused: a comment is a person's.

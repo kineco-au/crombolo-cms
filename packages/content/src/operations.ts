@@ -1870,6 +1870,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       targetKey: string | null | undefined,
     ): Promise<Result> {
       if (!(await permits(actor, 'restore', 'bin'))) return forbidden()
+      if (targetKey !== undefined && !(await permits(actor, 'intoTarget', targetKey ?? 'root')))
+        return forbidden()
       // Back where it was needs no type rule, as a restore with no target does: an
       // extension's root is placed under a parent whatever that parent allows (story 459).
       const original = await repo.originalParent(key)

@@ -126,7 +126,7 @@ describe(`what may not be opened (${dialectUnderTest})`, () => {
       expect(said).not.toContain('Salaries')
       expect(said).not.toContain(secret)
       expect(said).toContain('1 page below it that you may not open')
-      expect(answer.status).toBe(422)
+      expect(answer.status).toBe(409)
     }
     const all = await site.done<{ pages: unknown[] }>('content-changes/unschedule', {
       ref: '/Timed',
@@ -185,7 +185,7 @@ describe(`what may not be opened (${dialectUnderTest})`, () => {
       granular: [{ key: secret, permission: D.Permissions, context: 'Document' }],
     } as never)
     const no = await site.ask('POST', 'recycle-bin/plan-empty', { kinds: ['content'] }, reader)
-    expect(no.status).toBe(422)
+    expect(no.status).toBe(409)
     expect(await no.text()).not.toContain('Payroll')
   })
 

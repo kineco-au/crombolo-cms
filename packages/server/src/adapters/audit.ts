@@ -84,9 +84,9 @@ export function createAuditHistory(db: Db, retentionDays: number): AuditHistoryP
   const audit = new AuditLog(db)
   let started: Date | undefined
   return {
-    async forItem(key) {
+    async forItem(key, kinds) {
       const { items } = await audit.query({ entityKey: key }, { skip: 0, take: 10_000 })
-      return items
+      return items.filter(({ entityType }) => entityType !== null && kinds.includes(entityType))
     },
     async startedAt() {
       started ??= await audit.startedAt()

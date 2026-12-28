@@ -140,8 +140,10 @@ export interface SearchIndexInfo {
 
 /** An item's entries in the audit log, for its Info tab. docs/audit-log.md. */
 export interface AuditHistoryPort {
+  /** Those of an item of one of these kinds, as the log names them. */
   forItem(
     key: string,
+    kinds: readonly string[],
   ): Promise<
     Array<{ userKey: string | null; occurredAt: Date; action: string; detail: string | null }>
   >

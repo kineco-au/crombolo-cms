@@ -89,6 +89,17 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A script signed in as someone with only part of a tree, or with permissions set on single pages, now gets a 403 for an id that doesn't exist, where it got a 404.
 
+- **Reading an item by its id asks what opening it asks (989).** Some routes behind the back office asked less than the back office does, so someone signed in to it could read
+  things they can't open: a published page, a page's or Library item's history, the values a page has for each environment, or a blueprint outside their folder. A few changes asked
+  less too: putting back or keeping an earlier version, restoring a page to a chosen place, and making a blueprint from a page. A members-only page changed
+  during a visit to a workspace's site could be shown in that visit to someone who isn't one of its members. **Affected:** sites whose people don't all have the same areas,
+  start folders and permissions. Nobody who isn't signed in to the back office, or let in to a workspace's site, could use any of this. Every route now asks the same, and
+  answers for something a person may not open as for something that isn't there. No migration and no new command. `docs/permissions.md`, "What reading an item by its id asks".
+
+  *Upgrading:* a group with *Site* and without *Pages* no longer reads or writes comments on pages, nor sees a page's history, access or published values, in the back office, from the command line or
+  through the remote protocol. Give it *Pages* if it should. A group with a start folder for blueprints is offered only those in it for a new page. `crombolo recycle-bin empty` leaves what you may not open
+  in the bin, and says how many. `crombolo content unschedule --descendants` is refused where such a page has times set.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

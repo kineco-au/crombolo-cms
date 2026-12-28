@@ -163,7 +163,6 @@ describe(`an id, however it is written (${dialectUnderTest})`, () => {
       'GetCollectionMedia',
       'PostMedia',
       'GetElementById',
-      'GetElementBatch',
       'GetElementFolderById',
       'GetDocumentBlueprintById',
       'PutDocumentBlueprintById',

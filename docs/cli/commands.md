@@ -7524,6 +7524,7 @@ crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--older-th
   - `kind` (string)
   - `trashedAt` (string)
 - `kept` (integer)
+- `hidden` (integer)
 - `changed` (boolean)
 
 **Fails with:** `usage`, `internal`, `confirmation_required`, `refused`.

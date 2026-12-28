@@ -1317,7 +1317,7 @@ files. `users groups new` takes no `--profile`: a group is made in the site's fi
   deletes what is in the bin for good, media files included, asking first unless
   `--yes`; `--dry-run` lists it. An item's trash date is recorded from 0.16.0
   (migration 042); `--older-than` keeps one trashed before that, and says how
-  many it kept.
+  many it kept. What you may not open stays too, and is counted, not named (`hidden`, story 989).
 
 **Moving, copying, sorting and deleting** (story 165), through the same
 operations as the backoffice, as the person at the command line, or on a hosted site with

@@ -72,6 +72,7 @@ import {
   MAIN_WORKSPACE_KEY,
   mainWriter,
   type NodePlace,
+  type NodeRefResolution,
   NodeRepository,
   type NodeSchemaState,
   nodePlaces,
@@ -2986,6 +2987,15 @@ export function createWorkspacesApi(
     return json({ undone })
   }
 
+  /** Why a page's name finds nothing it changed; a key of nothing is as one it has not changed (story 989). */
+  const notChanged = (page: string, found: Extract<NodeRefResolution, { ok: false }>) =>
+    refused(
+      UUID.test(page)
+        ? 'The workspace has not changed that page.'
+        : describeRefFailure(page, found),
+      404,
+    )
+
   const undoPage = async (
     found: Workspace,
     principal: Principal,
@@ -3002,7 +3012,7 @@ export function createWorkspacesApi(
     }
     // Paths name pages; a key names a page, a media item or a Library item.
     const resolved = await resolveNamed(db, principal, [ObjectTypes.Document], ref, found.id)
-    if (!resolved.ok) return refused(describeRefFailure(ref, resolved), 404)
+    if (!resolved.ok) return notChanged(ref, resolved)
     const node = resolved.node
     const kind = node.objectType ? KIND_OF[node.objectType] : undefined
     const key = normaliseUuid(node.key)
@@ -3099,7 +3109,7 @@ export function createWorkspacesApi(
     const path = typeof asked.path === 'string' ? asked.path.trim() : ''
     if (page) {
       const resolved = await resolveNamed(db, principal, [ObjectTypes.Document], page, found.id)
-      if (!resolved.ok) return refused(describeRefFailure(page, resolved), 404)
+      if (!resolved.ok) return notChanged(page, resolved)
       const node = resolved.node
       const kind = node.objectType ? KIND_OF[node.objectType] : undefined
       const key = normaliseUuid(node.key)
@@ -3310,7 +3320,7 @@ export function createWorkspacesApi(
     const path = typeof asked.path === 'string' ? asked.path.trim() : ''
     if (page) {
       const resolved = await resolveNamed(db, principal, [ObjectTypes.Document], page, found.id)
-      if (!resolved.ok) return refused(describeRefFailure(page, resolved), 404)
+      if (!resolved.ok) return notChanged(page, resolved)
       const node = resolved.node
       const kind = node.objectType ? KIND_OF[node.objectType] : undefined
       const key = normaliseUuid(node.key)
@@ -3907,6 +3917,8 @@ export function createWorkspacesApi(
         const node = await new NodeRepository(db).byKey(normaliseUuid(page))
         if (!node || node.objectType !== ObjectTypes.Document) return json({ direct: false })
         const chain = (await chainsOf(db, [node.id])).get(node.id) ?? []
+        if (!mayChangeAt(principal, 'document', chain, ['read'], node.trashed))
+          return json({ direct: false })
         const direct =
           options.workspaceOnly?.() === true &&
           !principal.ci &&
@@ -5094,6 +5106,8 @@ export function createWorkspacesApi(
         if (!stands || !node || !kind) return refused('The workspace has no such page.', 404)
         // A covering workflow's approval stands in for the right, as it does where it is done.
         const chain = (await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []
+        if (!mayChangeAt(principal, kind, chain, ['read'], node.trashed))
+          return refused('The workspace has no such page.', 404)
         const may = async (act: 'publish' | 'unpublish') =>
           usable &&
           found.state === 'open' &&

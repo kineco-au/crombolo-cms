@@ -3862,6 +3862,10 @@ export async function createServer(
     environment: () => config.environment,
     repository: { nodeState: core.schema.nodeState, nodeId: core.schema.nodeId },
     documents: () => core.operations.documents,
+    async mayOpen(principal, key) {
+      const found = (await nodeLookup.documents([key])).get(key)
+      return !!found && mayChangeAt(principal, 'document', found.chain, ['read'], found.trashed)
+    },
     readOnly: () => config.environmentValuesReadOnly || contentLocked(config),
     editedAt: () => (contentLocked(config) ? (config.contentEditedAt ?? null) : null),
     gate: pluginGate,
@@ -10373,6 +10377,16 @@ export async function createServer(
     const editor = preview ? await editorOf(request) : undefined
     const session = editor ? await members.visiting() : await members.session(request)
     const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
+    const link = preview && !editor ? await linkedPreview(request) : undefined
+    const linked =
+      link &&
+      sameWorkspaceKey(link.workspace, site?.workspace?.key) &&
+      normaliseUuid(link.document) === key
+    const reader = editor ?? (linked ? link.principal : undefined)
+    const read = page.made ? page.parent : key
+    const mayRead = reader && (!read || (await mayReadDraft(reader, read, site?.workspace)))
+    // Drawn for its visit, it is still for its members alone: anyone else gets the page's own answer.
+    if (!mayRead && (await members.decide(content, member)).status !== 'allowed') return undefined
     const shown = { content, culture }
     return asDeveloper(request, editor, shown, { host, pathname }, async (developer) =>
       renderer.renderModel(content, culture, {
@@ -10541,16 +10555,22 @@ export async function createServer(
       const editor = preview ? await editorOf(request) : undefined
       const session = editor ? await members.visiting() : await members.session(request)
       const member = session?.member ?? (editor ? await previewMember(request, editor) : undefined)
-      const result = await renderer.renderModel(pages.on, pages.culture, {
-        ...(await pageRequest(request)),
-        order,
-        member,
-        ...(session ? { antiforgery: session.antiforgery } : {}),
-        search: siteSearchFor(db, cache, member),
-        site: siteServicesFor(member),
-        ...(preview ? { preview: true } : {}),
-        actions: { place: actionPlaceField(place.preview) },
-      })
+      const mayDraw =
+        editor || (await members.decide(pages.on, member)).status === 'allowed'
+          ? pages.on
+          : undefined
+      const result = mayDraw
+        ? await renderer.renderModel(mayDraw, pages.culture, {
+            ...(await pageRequest(request)),
+            order,
+            member,
+            ...(session ? { antiforgery: session.antiforgery } : {}),
+            search: siteSearchFor(db, cache, member),
+            site: siteServicesFor(member),
+            ...(preview ? { preview: true } : {}),
+            actions: { place: actionPlaceField(place.preview) },
+          })
+        : { status: 'closed' as const }
       if (result.status === 'ok') return answer(result.html)
       if (result.status === 'error' && !request.signal.aborted)
         renderLog.error("Template error while rendering a temporary order's page: {detail}", {

@@ -389,6 +389,28 @@ story 890). For a request in a workspace:
 `authorize` asks it of every operation on pages, media, Library items and blueprints (`NodeLookup.inWorkspace`). The operations
 that write ask it again, which is what holds the command line and MCP.
 
+### What reading an item by its id asks
+
+Story 989. Every route that takes an item's id, or a version's, asks what opening the item in the back office asks: its area
+(*Site* and *Pages* for a page, *Library* for a Library item or blueprint, *Media* for media), the person's start folder, and
+*Read* where the item stands. This holds for the Management API, the back office's own routes and the remote protocol, so for
+the command line with `--profile` and MCP. No command was added for it.
+
+- **One that may not be read is answered as one that isn't there,** with the same status and the same words. Under the Management
+  API's contract that is 403 for someone with only part of the tree, as in "How an id is read". A list leaves it out.
+- **An id is read as the kind asked for:** a page's id given where a Library item's is expected is not found.
+- **Changing by a version's number** asks for the change: *Keep this version* asks *Update*, and restoring an item from the recycle
+  bin to a chosen place asks *Create* there. Making a blueprint from a page asks *Read* on the page.
+- **A blueprint** outside someone's start folder for blueprints is neither offered for a new page nor read for one. A group given
+  no folder for blueprints still starts pages from any.
+- **What can't be named is counted:** clearing the times of a page and those below is refused with how many pages are in the way, and
+  emptying the recycle bin leaves what the person may not open in it, and says how many (`hidden`).
+- **A members-only page** is drawn from a visit's temporary store, or round a temporary order, only for a member who may see it, or for
+  someone previewing who may read it.
+
+`tests/ids-ask-what-opening-asks.test.ts` asks every route as somebody without the area, outside the start folder and without *Read*.
+A new route that takes an id is walked there, or says in the test why not; otherwise the test fails.
+
 ### How an id is read
 
 Story 988. PostgreSQL reads an id in upper case, in braces, or with its dashes left out, as the same id.

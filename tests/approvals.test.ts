@@ -417,7 +417,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
       const created = await people.admin.post(`${V1}/user-group`, {
         name: alias,
         alias,
-        sections: ['Umb.Section.Content'],
+        sections: ['Umb.Section.Content', 'Crombolo.Section.Pages'],
         languages: [],
         hasAccessToAllLanguages: true,
         documentRootAccess: startNode === null,
@@ -437,7 +437,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
     const elsewhere = await group('elsewhere', mine, ['Umb.Document.Read', 'Umb.Document.Update'])
     const readers = await group('readers', null, ['Umb.Document.Read'])
     // Story 692: what the Info tab reads of the workflow covering it.
-    expect((await elsewhere.call(`${API}/covering/${theirs}`)).status).toBe(403)
+    expect((await elsewhere.call(`${API}/covering/${theirs}`)).status).toBe(404)
     expect((await readers.call(`${API}/covering/${theirs}`)).status).toBe(200)
     expect((await elsewhere.call(`${API}/covering/${mine}`)).status).toBe(200)
     const covering = await readers.json<{

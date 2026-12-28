@@ -1291,8 +1291,9 @@ policies:
   the whole Library, as Media's does. A group given the Library with no folder has all of it, when made
   and on upgrade (migration 135). A picker whose data type ignores start nodes still sees it all.
 - **Blueprints** are in the Library, and need it. A group sees and changes those in its start folder
-  and below alone (`start_blueprint_id`); one with none works with no blueprint, nor makes one from a
-  page, though anyone who makes pages may start one from any blueprint.
+  and below alone (`start_blueprint_id`), and starts pages from those alone (story 989); one with none
+  works with no blueprint, nor makes one from a page, though anyone in it who makes pages may start one
+  from any blueprint.
 - **Fields every language shares** (`changes_shared_fields`): on a type that varies by language, someone
   none of whose groups changes them has what they send for those fields put back to what was stored, and
   may still save and publish their own languages. Inside blocks too.

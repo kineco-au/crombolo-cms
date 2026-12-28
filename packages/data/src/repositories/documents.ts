@@ -3189,7 +3189,7 @@ export class DocumentRepository {
 
   async versions(key: string): Promise<DocumentVersionSummary[]> {
     const node = await this.#nodes.byKey(key)
-    if (!node) return []
+    if (!node || !this.sees(node)) return []
     const rows =
       (await this.#read('id', 'versions', node.id, async (ids) =>
         grouped(
@@ -9055,7 +9055,7 @@ export class DocumentRepository {
   /** The published version's values, or undefined when nothing is published. */
   async byKeyPublished(key: string): Promise<DocumentAggregate | undefined> {
     const node = await this.#nodes.byKey(key)
-    if (!node) return undefined
+    if (!node || !this.sees(node)) return undefined
     const draft = await this.#load(node)
     if (!draft?.published) return undefined
     const published = await this.#db.q
@@ -9361,7 +9361,7 @@ export class DocumentRepository {
   /** Where a trashed document was before the bin, when it was not at the root. */
   async originalParent(key: string): Promise<string | null | undefined> {
     const node = await this.#nodes.byKey(key)
-    if (!node) return undefined
+    if (!node || !this.sees(node)) return undefined
     const rows = await this.#db.q
       .selectFrom('document')
       .select('original_parent_id')
