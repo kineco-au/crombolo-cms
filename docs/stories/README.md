@@ -342,6 +342,11 @@ it.
 | `957` | Undoing an undo leaves the record right (0.117.0) | must | M | ready | — |
 | `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | ready | — |
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | ready | 955 |
+| `967` | Workspaces published together keep each other’s work (0.117.0) | must | M | ready | — |
+| `968` | Clearing out idle workspaces leaves the ones in use (0.117.0) | must | S | ready | — |
+| `969` | A scheduled release publishes at its time (0.117.0) | must | S | ready | — |
+| `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | ready | — |
+| `971` | What was agreed to is what is published (0.117.0) | should | S | ready | 967 |
 
 ### Epic T — Types and templates
 
@@ -372,6 +377,12 @@ locked where the code is locked. The stories record decisions to settle before e
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `932` | A type file is imported from the back office | should | M | ready | 923 |
+| `972` | A type others are built from can’t be deleted from under them (0.117.0) | must | S | ready | — |
+| `973` | Blocks inside areas survive a sync (0.117.0) | must | M | ready | — |
+| `974` | Purging types leaves what a workspace still uses (0.117.0) | must | S | ready | — |
+| `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | ready | — |
+| `976` | A required field can be renamed and released (0.117.0) | must | S | ready | — |
+| `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
 
 ### Epic U — The Components tab
 
