@@ -3,8 +3,8 @@
  * published at once, so that the two can be held to one answer (stories 978, 981).
  */
 import { expect } from 'bun:test'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { contentImport, importStager, siteReplaceCheck } from '@crombolo/cli'
 import { typeTemplateKey } from '@crombolo/core'
 import {
@@ -13,9 +13,12 @@ import {
   ContentTypeRepository,
   DocumentRepository,
   MediaAccessRepository,
+  NodeRepository,
+  type NodeRow,
   PublicAccessRepository,
 } from '@crombolo/data'
-import { type CromboloConfig, exportSite } from '@crombolo/server'
+import { type CromboloConfig, exportSite, VERSION } from '@crombolo/server'
+import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
 import { type Harness, signedInServer } from './harness.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
@@ -204,7 +207,7 @@ export async function importingSite(way: Way) {
   const make = async (
     type: TypeAlias,
     { name, ...values }: Fields & { name: string },
-    options: { draft?: boolean } = {},
+    options: { draft?: boolean; parent?: string } = {},
   ) => {
     const kind = KIND_OF[type]
     const types = new ContentTypeRepository(db, kind === 'media' ? { kind: 'media' } : {})
@@ -215,7 +218,7 @@ export async function importingSite(way: Way) {
         key: crypto.randomUUID(),
         contentTypeKey: typeKey,
         componentKey: kind === 'document' ? typeTemplateKey(typeKey) : null,
-        parentKey: null,
+        parentKey: options.parent ?? null,
         values: Object.entries(values).map(([alias, value]) => ({
           alias,
           culture,
@@ -270,10 +273,58 @@ export async function importingSite(way: Way) {
     }
   }
 
+  /** A package of some items by key, without what is above or below them unless it is named too. */
+  const packageOf = async (keys: string[]) => {
+    const nodes = await new NodeRepository(db).byKeys(keys)
+    const { set } = await exportBundle(db, {
+      roots: keys.map((key) => nodes.find((node) => node.key === key) as NodeRow),
+      asGiven: keys,
+      descendants: false,
+      snapshot: 'published',
+      blueprints: false,
+      withBlobs: false,
+      siteName: 'source',
+      nodeId: 'source',
+    })
+    const dir = temp('import-package')
+    for (const file of writeBundlePackage(writeBundle(set, undefined, []), {
+      name: '@acme/part',
+      version: '1.0.0',
+      id: 'acme-part',
+      label: 'Part',
+      peerRange: `^${VERSION}`,
+      bundleType: 'site',
+      private: true,
+    })) {
+      const path = join(dir, file.path)
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, file.bytes ?? (file.text as string))
+    }
+    return dir
+  }
+
   return {
     h,
     db,
     make,
+    packageOf,
+    /** Moves an item with nothing kept of it, as an import before 0.117.0 misplaced one. */
+    misplace: (key: string, parent: string | null) =>
+      writing(async () => expect(await of(key).move(key, parent)).toBe('moved')),
+    bin: (key: string) =>
+      writing(async () => expect(await of(key).moveToRecycleBin(key)).toBe(true)),
+    sort: (type: TypeAlias, parent: string | null, keys: string[]) =>
+      writing(async () =>
+        expect(
+          await repo(KIND_OF[type]).sort(
+            parent,
+            keys.map((key, sortOrder) => ({ key, sortOrder })),
+          ),
+        ).toBe('sorted'),
+      ),
+    /** The names below a parent, in the order they are shown. */
+    names: async (type: TypeAlias, parent: string | null) =>
+      (await repo(KIND_OF[type]).children(parent, 0, 100)).items.map((item) => item.text),
     save,
     publish,
     file,
