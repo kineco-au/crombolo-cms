@@ -1585,6 +1585,10 @@ harness's own calls, which is held to server errors but not to refusals.
 | `tests/form-posts.test.ts` | an action written for one type is refused on a form of another, drawn, posted and checked | a mistake in the site's code, which fails the page and the post |
 | `tests/form-posts.test.ts` | a form’s action given to a form written by hand, or to an island, fails the page | a mistake in the site's code, which fails the page |
 | `tests/form-posts.test.ts` | is run by … | the site's action throws, to see that nothing of its post is kept off the live site |
+| `tests/type-refused-whole.test.ts` | leaves no … | a type's file cannot be written, to see that no type is left |
+| `tests/type-refused-whole.test.ts` | leaves no data type | a data type's file cannot be written, to see that none is left |
+| `tests/type-refused-whole.test.ts` | leaves nothing in the store a site keeps its schema in | the schema store refuses a file, to see that no type is left |
+| `tests/type-refused-whole.test.ts` | leaves no type in a workspace | a workspace's file cannot be written, to see that no type is left |
 
 ## One database only
 

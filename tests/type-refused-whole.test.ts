@@ -243,6 +243,17 @@ describe('a data type, whose alias is made from its name', () => {
     })
 })
 
+test('a data type called "Class" in a workspace has a file that can be read and imported', async () => {
+  const s = await site()
+  const space = await s.workspace()
+  const response = await s.send('POST', 'data-type', { ...DATA, name: 'Class' }, space)
+  expect(response.status, await response.clone().text()).toBe(201)
+  const { rows } = await s.kept()
+  expect(rows.filter((row) => row.includes('components/data-types/'))).toEqual([
+    expect.stringContaining('components/data-types/dataTypeClass.type.ts'),
+  ])
+})
+
 const DATA = {
   name: 'Stopped',
   editorAlias: 'Umbraco.TextBox',
@@ -292,7 +303,7 @@ describe('a file that can’t be written', () => {
     expect(said).toContain('already there')
   })
 
-  test('nor the store it is kept in, for a site that has one', async () => {
+  test('leaves nothing in the store a site keeps its schema in', async () => {
     let down = false
     const kept = new Map<string, string>([['schema.ts', SCHEMA_TS]])
     const cache = mkdtempSync(join(process.cwd(), 'output', 'type-refused-store-'))
@@ -384,6 +395,16 @@ describe('a type an earlier release left with no file', () => {
     })
     expect(moved.status, await moved.clone().text()).toBe(200)
     expect(existsSync(join(s.root, PAGE.dir, 'Shop', 'pattern.type.ts'))).toBe(true)
+  })
+
+  test('is named by no other type until it has one', async () => {
+    const s = await site()
+    const { key } = await s.left(PAGE, 'has space')
+    const before = await s.kept()
+    const compositions = [{ documentType: { id: key }, compositionType: 'Composition' }]
+    const response = await s.make(PAGE, 'composed', { compositions })
+    expect(await s.kept()).toEqual(before)
+    await refusedNaming(response, 'has space')
   })
 
   test('a data type can be deleted, or saved and then has a file', async () => {

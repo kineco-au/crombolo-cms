@@ -27,6 +27,16 @@ point at `docs/stories/`.
 - **Crombolo's own tests can't pass by doing nothing (948).** A test now fails when a change it sent was refused and it never looked, or when the server
   failed on any request, unless it says it is about that. Nothing changes on a site. No migration. `docs/testing.md`, "Refusals and server errors".
 
+- **A type that can't be made is refused whole (1005).** A page, element, media or member type sent through the API with no alias, or one no file can be named for, such as
+  *has space*, answered with a server error and was left in the database with no file, its alias taken and the definitions' version raised. So was one renamed or copied to such
+  an alias. It is now refused before anything is saved, with the alias and why, in Main and in a workspace. Words that mean something in code, such as `class` or `package`,
+  are refused too, by `crombolo types rename` as well: they were taken, and gave a file nothing could import. A data type named with one gets another alias: *Class* is `dataTypeClass`.
+  When the file can't be written for any other reason, such as a full disk, the type isn't kept either. No migration and no new command.
+  `docs/schema-as-code.md`, "The backoffice writes files".
+
+  *Upgrading:* nothing to do. A type left this way by an earlier release is still in Settings: delete it, or give it an alias, which writes its file. A type whose alias is one of
+  those words, and has its file, stays as it is.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.
