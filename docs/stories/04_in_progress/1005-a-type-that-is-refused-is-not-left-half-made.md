@@ -44,3 +44,10 @@ Found by `948`, 2026-12-28, whose tests fail on it: `tests/every-change-has-a-pl
 - **An alias a type has already** is not asked about on a site that keeps no files, so one like `long-kept` can still be saved there. Nor is one like `package` that has its file.
 - **Moving a type or folder** leaves out a type left with no file, and logs it.
 - **Not covered:** deleting a type, and moving one or a folder, still change the database before the files.
+
+## The runs, 2026-12-28
+
+- SQLite: 230 files that touch types, definitions, workspaces, templates, transfer and upgrades, 3,414 passed and none failed, `every-change-has-a-place` among them. The tests 836 and 947 brought are in it and none
+  passes over a refusal. With the last tests added, `type-refused-whole`, `types-rename` and `answers`: 88 passed.
+- Postgres: 14 files, `type-refused-whole` among them, 334 passed.
+- Not run: the whole suite, the browser suite, the integration files and the load tests, which are run at the end of the release.
