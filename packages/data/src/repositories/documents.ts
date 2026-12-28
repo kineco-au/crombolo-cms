@@ -64,6 +64,7 @@ import { refuseIdInUse } from '../id-in-use.ts'
 import { type KeptBases, keptBasesOf, keptFor } from '../kept-bases.ts'
 import { holdsValue, rowsAsTypesAre, sameStored, writtenRows } from '../language-carry.ts'
 import { type LockId, Locks } from '../locks.ts'
+import { type NodePlace, pagesBelow } from '../node-places.ts'
 import {
   type Arrival,
   freeNames,
@@ -6162,6 +6163,17 @@ export class DocumentRepository {
       return newKey
     }
     return copyBranch(copied.get(source.key) as BranchToCopy, targetKey, options.key)
+  }
+
+  /** The pages below one that a copy of its branch takes, each with its place. */
+  async placesToCopy(key: string): Promise<Array<NodePlace & { key: string }>> {
+    const below = await pagesBelow(this.#db, key, this.#workspace)
+    const gone = new Set(
+      (await this.#nodes.byIds([...(await this.#deletedHere())])).map((node) =>
+        normaliseUuid(node.key),
+      ),
+    )
+    return below.filter(({ chain, trashed }) => !trashed && !chain.some((one) => gone.has(one)))
   }
 
   /** A page and the pages below it, by key, those the workspace deletes left out. */

@@ -16,7 +16,13 @@ import type {
   DocumentValue,
   RollbackPlan,
 } from '@crombolo/core'
-import { IdInUse, maySharedFields, normaliseUuid, SystemNodes } from '@crombolo/core'
+import {
+  DocumentPermissions,
+  IdInUse,
+  maySharedFields,
+  normaliseUuid,
+  SystemNodes,
+} from '@crombolo/core'
 import {
   AccessPageError,
   AuditLog,
@@ -586,6 +592,20 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!approved) return false
     }
     return true
+  }
+
+  /** How many pages below one this actor may not read or copy (story 990). */
+  const notTheirsToCopy = async (actor: Actor, key: string): Promise<number> => {
+    if (actor.kind !== 'user') return 0
+    let count = 0
+    for (const { key: each, chain, trashed } of await repo.placesToCopy(key)) {
+      const asked = [...WRITE_VERBS.copy, DocumentPermissions.Read]
+      const theirs =
+        mayAt(actor.principal, asked, chain, trashed) &&
+        (workspace === undefined || (await permits(actor, 'copy', each)))
+      if (!theirs) count++
+    }
+    return count
   }
 
   /** Story 816: pages that may not go or come back, naming those this actor may open. */
@@ -1930,6 +1950,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'intoTarget', targetKey ?? 'root'))) return forbidden()
       if (!(await isDocument(key)))
         return refuse('notFound', 404, 'The document or target could not be found.')
+      if (copyOptions.includeDescendants) {
+        const inTheWay = await notTheirsToCopy(actor, key)
+        if (inTheWay > 0)
+          return refuse(
+            'forbidden',
+            403,
+            `You may not copy ${inTheWay} ${inTheWay === 1 ? 'page' : 'pages'} below it, so nothing was copied. Copy the page alone, or the pages below it that you may.`,
+          )
+      }
       // Only the top page is placed anew: the pages below it keep the parents they had.
       const misplaced = await misplacedAt(actor, key, targetKey)
       if (misplaced) return refuse('invalid', 400, misplaced)

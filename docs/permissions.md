@@ -411,6 +411,12 @@ the command line with `--profile` and MCP. No command was added for it.
 `tests/ids-ask-what-opening-asks.test.ts` asks every route as somebody without the area, outside the start folder and without *Read*.
 A new route that takes an id is walked there, or says in the test why not; otherwise the test fails.
 
+### Copying a page with those below it
+
+Story 990. A copy is a new page, and a permission set on the original doesn't hold on it. So *Duplicate* with the pages below asks *Read* and *Duplicate* of each,
+and is refused if one lacks either, saying how many and not which. Nothing is copied. In a workspace the pages are those it has there, where it has them. The same holds for
+`crombolo content copy --descendants`, its `--dry-run`, and MCP. The page alone is copied as before. Only pages are copied with what is below them. No command was added.
+
 ### Drafts and previews
 
 Story 1003. A page's draft, its preview, a preview link, the Delivery API's preview with an editor's token, Page tools, sharing, analytics and the live

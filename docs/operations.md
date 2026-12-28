@@ -1326,7 +1326,7 @@ operations as the backoffice, as the person at the command line, or on a hosted 
 | Command | Does |
 | --- | --- |
 | `crombolo content move <page>… --to <page\|/>` | moves pages and their branches; `/` is the top level |
-| `crombolo content copy <page> --to <page\|/> [--descendants]` | a draft copy with a free name, and its branch with `--descendants` |
+| `crombolo content copy <page> --to <page\|/> [--descendants]` | a draft copy with a free name, and its branch with `--descendants`: refused, saying how many, if you may not read or copy one of its pages |
 | `crombolo content sort <parent\|/> <child>…` | the children named first, in that order; the rest keep theirs after them |
 | `crombolo content delete <page>…` | to the recycle bin; `recycle-bin empty` deletes for good |
 | `crombolo media move <item>… --to <folder\|/>` / `media delete <item>…` | the same for media |

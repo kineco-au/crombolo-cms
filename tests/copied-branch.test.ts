@@ -76,18 +76,18 @@ describe(`a branch copied (${dialectUnderTest})`, () => {
     )
     return { status: answer.status, said: await answer.text() }
   }
-  const says = (answer: { status: number; said: string }, words: string) => {
+  const says = (answer: { status: number; said: string }, words: string, status = 403) => {
     expect(answer.said).not.toContain('Salaries')
     expect(answer.said).not.toContain('Bonuses')
     expect(answer.said).not.toContain(secret)
     expect(answer.said).toContain(words)
-    expect(answer.status).toBe(403)
+    expect(answer.status).toBe(status)
   }
 
   test('with pages they may not read: refused with how many, and nothing is copied', async () => {
     const { h } = await kept({ [secret]: [D.Duplicate] })
     const before = await pages()
-    says(await copy(h, true), '2 pages below it')
+    says(await copy(h, true), '2 pages below it, so nothing was copied')
     expect(await pages()).toBe(before)
     // The page alone is theirs to copy.
     expect((await copy(h, false)).status).toBe(201)
@@ -100,13 +100,13 @@ describe(`a branch copied (${dialectUnderTest})`, () => {
       .where('text', '=', 'Bonuses')
       .executeTakeFirstOrThrow()
     const { h } = await kept({ [String(bonuses.unique_id)]: [D.Read] })
-    says(await copy(h, true), '1 page below it')
+    says(await copy(h, true), '1 page below it, so nothing was copied')
   })
 
   test('from the command line, a dry run too', async () => {
     const { token } = await kept({ [secret]: [D.Permissions] })
-    says(await command(token, { dryRun: true }), '2 pages below it')
-    says(await command(token), '2 pages below it')
+    says(await command(token, { dryRun: true }), '2 pages below it, so nothing was copied', 409)
+    says(await command(token), '2 pages below it, so nothing was copied', 409)
   })
 
   test('in a workspace, by the pages it has there', async () => {
@@ -114,7 +114,7 @@ describe(`a branch copied (${dialectUnderTest})`, () => {
     const made = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Copies' })
     expect(made.status, await made.clone().text()).toBe(201)
     const { key } = (await made.json()) as { key: string }
-    says(await copy(h, true, key), '2 pages below it')
+    says(await copy(h, true, key), '2 pages below it, so nothing was copied')
   })
 
   test('by whoever may read and duplicate them all, it is copied whole', async () => {

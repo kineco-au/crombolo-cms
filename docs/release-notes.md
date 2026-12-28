@@ -108,6 +108,12 @@ point at `docs/stories/`.
   *Upgrading:* translators without *Pages* can no longer preview a page that isn't in an open job shared with them, or only sent to somebody else. Share the job with them, or give their group *Pages*. People without *Pages*
   who follow a page get no more e-mails about it.
 
+- **A page copied with those below it holds only what the person may read (990).** The pages below were copied without asking, so someone could get a copy of a page kept from them, and the limit set on that page didn't
+  hold on the copy. **Affected:** sites that set permissions on single pages below one that others may copy. The copy is now refused if one of them may not be read or copied, saying how many. The same
+  holds for `crombolo content copy --descendants`. No migration and no new command. `docs/permissions.md`, "Copying a page with those below it".
+
+  *Upgrading:* someone kept from a page can no longer copy the branch it is in. They can copy a page alone. Copies made before keep the permissions they have: look for them if a page's limit matters.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.
