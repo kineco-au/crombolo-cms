@@ -235,7 +235,11 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
   if (!is || is.binned !== binned || (was.live && !is.live))
     for (const each of below(main, key)) {
       const between = chain(main, each).slice(0, -chain(main, key).length)
-      if (between.some((i) => s.removedThere.has(i.key))) continue
+      if (between.some((i) => s.removedThere.has(i.key))) {
+        const still = after.get(each)
+        if (still && !next.has(each)) next.set(each, still)
+        continue
+      }
       const own = now.get(each)
       const item = main.get(each) as Item
       const goes = binned || item.binned

@@ -85,6 +85,25 @@ export const KEPT: readonly Kept[] = [
     steps: ['one workspace: make Below', 'Main: make what step 1 made'],
   },
   {
+    name: 'moved out of what is taken down, then set to go live',
+    trees: ['pages'],
+    steps: [
+      'one workspace: unpublish Item',
+      'one workspace: move Down',
+      'one workspace: publish Down',
+    ],
+  },
+  {
+    name: 'binned by itself in what is then deleted',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: bin Item', 'one workspace: bin Deep', 'one workspace: delete Item'],
+  },
+  {
+    name: 'binned by itself in what is then moved out',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: bin Above', 'one workspace: bin Before', 'one workspace: move Above'],
+  },
+  {
     name: 'taken down and deleted, then undone',
     trees: ['pages', 'library'],
     steps: [

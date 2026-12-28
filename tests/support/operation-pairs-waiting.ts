@@ -71,13 +71,15 @@ export const WAITING: readonly Waits[] = [
     after: /in a workspace: import$/,
   },
   {
-    story: 'what a workspace takes out of Main’s bin is taken as in it still',
-    fault: /^refused: (publish|move|make|copy) was refused: (There is no such page|.*recycle bin)/,
+    story: 'what a workspace moves is judged by where Main has it, not by where it goes',
+    fault:
+      /^refused: (publish|move|make|copy) was refused: (There is no such page|.*recycle bin|An ancestor is not published)/,
     pairs: [
       ...everywhere('taken out of the bin, then set to go live', ['pages', 'library']),
       ...everywhere('taken out of the bin, then moved into', ['pages', 'media']),
+      ...everywhere('moved out of what is taken down, then set to go live', ['pages']),
     ],
-    after: /: bin$/,
+    after: /in a workspace: move$/,
   },
   {
     story: 'a workspace changes what is in Main’s bin, and can’t be published',
@@ -94,6 +96,16 @@ export const WAITING: readonly Waits[] = [
     fault: /^undone: .* is (out of the bin|in .*, not the top)/,
     pairs: everywhere('binned in both, published and undone'),
     after: /in a workspace: (bin|delete)$/,
+  },
+  {
+    story: 'what a workspace bins by itself goes with what it was in',
+    fault:
+      /^published: .*: (parent is ".*", not null|binned is false, not true|(text|binned|rule|file) is gone, not )/,
+    pairs: [
+      ...everywhere('binned by itself in what is then deleted', ['pages', 'media']),
+      ...everywhere('binned by itself in what is then moved out', ['pages', 'media']),
+    ],
+    after: /in a workspace: bin$/,
   },
   {
     story: 'undoing a publish makes a draft live, of a page taken down and deleted',
@@ -298,6 +310,12 @@ export const WAITING: readonly Waits[] = [
       'media in a workspace: leaf: delete, then move',
       'media in a workspace: leaf: delete, then bin',
     ],
+  },
+  {
+    story: 1011,
+    fault: /^published: .*, not gone/,
+    pairs: [],
+    after: /in a workspace: delete$/,
   },
   {
     story: 1012,

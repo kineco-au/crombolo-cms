@@ -74,7 +74,7 @@ const ORDERED: ReadonlySet<ItemKind> = new Set(['document', 'media'])
 const titleOf = (values: ReadonlyArray<{ alias: string; value: unknown }>) =>
   values.find((v) => v.alias === 'title')?.value ?? null
 
-const readings = new WeakMap<Db, Map<string, { written: string; state: State }>>()
+const readings = new WeakMap<Db, Map<string, { written: string; read: unknown }>>()
 
 /** What tells one reading of a site from the next: the rows written so far, and its media files. */
 async function writtenTo(s: OperationsSite): Promise<string | undefined> {
@@ -85,17 +85,25 @@ async function writtenTo(s: OperationsSite): Promise<string | undefined> {
   return `${row?.n} ${files.sort().join()}`
 }
 
-/** Main as it is stored, or a workspace as it will be once published: its moves, orders and removals made. */
-export async function stateOf(s: OperationsSite, workspace = ''): Promise<State> {
+/** What `read` gives, read once for as long as nothing is written. */
+export async function readOnce<T>(
+  s: OperationsSite,
+  what: string,
+  read: () => Promise<T>,
+): Promise<T> {
   const written = await writtenTo(s)
-  const kept = readings.get(s.db) ?? new Map<string, { written: string; state: State }>()
+  const kept = readings.get(s.db) ?? new Map<string, { written: string; read: unknown }>()
   readings.set(s.db, kept)
-  const last = kept.get(workspace)
-  if (last && last.written === written) return last.state
-  const state = await readState(s, workspace || undefined)
-  if (written !== undefined) kept.set(workspace, { written, state })
-  return state
+  const last = kept.get(what)
+  if (last && last.written === written) return last.read as T
+  const now = await read()
+  if (written !== undefined) kept.set(what, { written, read: now })
+  return now
 }
+
+/** Main as it is stored, or a workspace as it will be once published: its moves, orders and removals made. */
+export const stateOf = (s: OperationsSite, workspace?: string): Promise<State> =>
+  readOnce(s, `state ${workspace}`, () => readState(s, workspace))
 
 /** Two in one place are in the order they were made. */
 const placed = (order: number | null | undefined, id: number) =>
