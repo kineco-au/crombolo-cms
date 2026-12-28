@@ -93,6 +93,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
 | `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
 | `941` | A release is tried by others before it is out (0.117.0) | must | M | ready | — |
+| `954` | A lived-in site is upgraded (0.117.0) | must | M | backlog | 940 |
 
 ### Epic C — The backoffice, end to end
 
@@ -277,6 +278,9 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `776` | The command line's tests share a start | should | M | in progress | — |
 | `940` | A site’s content is checked for damage (0.117.0) | must | L | ready | — |
 | `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | ready | — |
+| `948` | Tests can’t pass by doing nothing (0.117.0) | must | M | ready | — |
+| `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
+| `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | backlog | 940 |
 
 ### Epic S — Workspaces and changes
 
@@ -323,6 +327,9 @@ it.
 | `939` | Operations are tried on sites set up as real ones are (0.117.0) | must | M | backlog | 938 |
 | `946` | Languages are settings of the whole site (0.118.0) | should | L | ready | — |
 | `943` | Media deleted by hand can be undone (0.117.0) | should | M | ready | — |
+| `949` | Both databases end the same (0.117.0) | must | S | backlog | 938 |
+| `950` | A site comes back the same (0.117.0) | must | S | backlog | 938, 940 |
+| `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
 
 ### Epic T — Types and templates
 
