@@ -1,8 +1,9 @@
 /** A type deleted and made again by its name in a workspace, and one undone with its items (story 1013). */
 import { beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, DataTypeRepository, WorkspaceRepository } from '@crombolo/data'
+import { loadSchemaDirectory, runCheck, syncSchema } from '@crombolo/schema'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { CHANGES, changesOf, closeChanges } from './support/operation-site.ts'
 import { property } from './support/workspace-definition-tries.ts'
@@ -138,10 +139,35 @@ describe(`a type deleted and made again (${dialectUnderTest}, story 1013)`, () =
         await remove(s, from, first, work)
         const made = await make(s, to, 'again', 'fresh', work)
         expect(await fieldsOf(s, to, made, work)).toEqual(['fresh'])
+        // Its rows are built again from its files, as Main's are when it is published.
+        await make(s, 'page', 'another', 'field')
+        await s.ok('POST', `${WORKSPACES}/${work}/update`, {})
+        expect(await fieldsOf(s, to, made, work)).toEqual(['fresh'])
         await s.publishing(work)
         expect(await inMain(s, 'again')).toBe(1)
         expect(await fieldsOf(s, to, (await listed(s, to)) as string)).toEqual(['fresh'])
       }))
+
+  test('a release that turns a media type into a page type is refused with a reason', () =>
+    on(async (s) => {
+      await make(s, 'media', 'again', 'old')
+      const { schemaDir, componentsDir, nodeId } = s.h.server.config
+      const text = readFileSync(fileOf(s, 'media', 'again'), 'utf8')
+      rmSync(fileOf(s, 'media', 'again'))
+      const page = text.replaceAll('mediaType', 'pageType').replace(/ {2}key: .*\n/, '')
+      writeFileSync(fileOf(s, 'page', 'again'), page)
+      const loaded = loadSchemaDirectory(schemaDir, { componentsDir })
+      expect(loaded.problems).toEqual([])
+      const node = { nodeId, version: '9.0.0', revision: '1' }
+      const { outstanding } = await runCheck(s.db, loaded, node, { mode: 'production' })
+      expect(outstanding.map((f) => f.message).join()).toContain(
+        '"again" is a media type on the site and another kind of type in the files',
+      )
+      const synced = await syncSchema(s.db, loaded, node, { mode: 'development' })
+      expect(synced.action).toBe('applied')
+      expect(synced.retiredTypes).toEqual(['again'])
+      expect(await listed(s, 'page')).toBeDefined()
+    }))
 
   test('one whose page went with it is that type again, as it is in Main', () =>
     on(async (s) => {
@@ -210,7 +236,7 @@ describe(`a change that made a type and pages of it, undone (${dialectUnderTest}
   const served = async (s: OperationsSite, key: string) =>
     (await s.send('GET', `/document/${key}/published`)).status
   /** Publishes a workspace that made a type, a page of it and one below that, and one of another type beneath. */
-  const published = async (s: OperationsSite) => {
+  const published = async (s: OperationsSite, more = true) => {
     const work = await s.opened()
     const shape = bodyOf('page', 'brief', 'words')
     const beneath = [{ documentType: { id: shape.id }, sortOrder: 0 }]
@@ -224,9 +250,11 @@ describe(`a change that made a type and pages of it, undone (${dialectUnderTest}
     const top = await add(type, 'words', null)
     const below = await add(type, 'words', top)
     const other = await add(s.pageType, 'title', null)
-    const blueprint = s.keyOf(
-      await s.ok('POST', '/document-blueprint', (await pageOf(s, type, 'words')).body, work),
-    )
+    const blueprint = more
+      ? s.keyOf(
+          await s.ok('POST', '/document-blueprint', (await pageOf(s, type, 'words')).body, work),
+        )
+      : undefined
     await s.publishing(work)
     await closeChanges(s)
     return { type, top, below, other, blueprint, change: (await changesOf(s))[0] as string }
@@ -245,13 +273,13 @@ describe(`a change that made a type and pages of it, undone (${dialectUnderTest}
       ])
       await s.ok('POST', `${CHANGES}/${change}/revert`, {})
       expect(await inMain(s, 'brief')).toBe(0)
-      expect(await rows(s, [top, below, blueprint])).toBe(0)
+      expect(await rows(s, [top, below, blueprint as string])).toBe(0)
       expect(await rows(s, [other])).toBe(1)
     }))
 
   test('undoing that undo brings the type and its pages back, live as they were', () =>
     on(async (s) => {
-      const { top, below, other, change } = await published(s)
+      const { top, below, other, change } = await published(s, false)
       await s.ok('POST', `${CHANGES}/${change}/revert`, {})
       await closeChanges(s)
       const undo = (await changesOf(s))[0] as string

@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A type deleted in a workspace can be made again there (1013).** Making a page, block or media type again by the name of one just deleted in the workspace was a server error. It is now that type again, as it is in Main, and one made as another kind takes the name. A data type made again was not found by its name there.
+  Publishing a media type made again as a page type, or a sync of files that say so, was a server error too. No migration and no new command. `docs/workspaces.md`, "Types and data types".
+- **Undoing a change never leaves a page without its type (1013).** Undoing a change that made a type and pages of it deleted the type and left the pages in the recycle bin, where they could be restored with no type. Pages, Library items and media the change made of that type are now deleted for good with it,
+  and the undo says *Removed* for each before it is made. Undoing that undo brings the type and its pages back as they were. `docs/changes.md`, "What a revert leaves".
+
+  *Upgrading:* nothing to do. `crombolo content check` names pages an earlier undo left without a type (`type-gone`).
+
 - **A required field can be renamed and released (976).** `crombolo types check`, `crombolo upgrade` and a production start looked for a required field by its new name only, so after a rename every page counted as having no value and the release was refused. The field is now found by its key and
   keeps its values. A field that varies by language, made required, was asked for in every language of the site, and `--fix` skipped a page with a value in any of them, so it could never be released. Only the languages a page has are counted now, and the `default` or `--set` fills each that lacks a value.
   A field renamed and made required, given another editor or varied by language in one release waits for the release to change, as one that keeps its name does. No migration and no new command. `docs/packaging-and-upgrades.md`, "Three kinds of finding".

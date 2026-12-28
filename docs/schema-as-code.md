@@ -1323,6 +1323,9 @@ at a workspace's publish, or with its file at a sync.
   Its key answers 404, unless items are made of the type: their editor reads it.
 - Nothing new is made of a deleted type: a page, Library item, media item or member of it is refused,
   400, by name (`deletedRefusal`).
+- **A name can go from one kind of type to another in one sync** (story `1013`): the media type goes before the page type of
+  its name is made. A release can't do it while servers of the release before still run, so `types check` and `upgrade`
+  refuse it and say to remove the first in a release of its own.
 - **A data type whose file is gone at a sync or a publish is retired** (`data_type.retired_at`), its settings
   kept, and the sync names it under *retired data types*; not one that is built in, or that a type uses. One deleted in the
   back office goes for good at once, unless a property names it, a removed one too, since that property's

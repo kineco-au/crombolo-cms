@@ -133,6 +133,8 @@ interface UndoPage {
   wasInBin: boolean
   /** Made by the change, and left as a draft for someone who may not delete it (story 840). */
   staysDraft: boolean
+  /** Its type goes too, or that of what it is in, so it is deleted for good (story 1013). */
+  forGood?: true
   /** Deleted for good, and made again as the change kept it. */
   remake?: RemovedItem
   /** It went with what was above it (story 931): the item the change deleted, where it comes back. */
@@ -196,17 +198,52 @@ async function parentKeyOf(nodes: NodeRepository, node: NodeRow): Promise<string
 
 const inBinItself = (node: NodeRow) => node.trashed && node.parentId <= 0
 
-/** The types a change made that undoing it takes away again, by alias. */
+/** The types a change made that undoing it takes away again, by key or, with none in the file, by alias. */
 function typesTaken(files: readonly ChangeItem[]): Set<string> {
   const typeIn = (path: string, text: string | null) => {
     const said = text === null ? undefined : saidOfText(path, text)
-    return said?.what === 'type' ? [said.value.alias] : []
+    return said?.what === 'type' ? [said.value] : []
   }
   const definitions = files.filter((f) => isDefinitionKey(f.path))
-  const kept = new Set(definitions.flatMap((f) => typeIn(f.path, f.before)))
-  return new Set(
-    definitions.flatMap((f) => typeIn(f.path, f.after)).filter((alias) => !kept.has(alias)),
+  const kept = new Set(
+    definitions
+      .flatMap((f) => typeIn(f.path, f.before))
+      .flatMap(({ key, alias }) => (key ? [normaliseUuid(key), alias] : [alias])),
   )
+  return new Set(
+    definitions
+      .flatMap((f) => typeIn(f.path, f.after))
+      .filter(({ key, alias }) => !kept.has(alias) && !(key && kept.has(normaliseUuid(key))))
+      .map(({ key, alias }) => (key ? normaliseUuid(key) : alias)),
+  )
+}
+
+/** Story 1013: marks what the change made of a type it made too, and all it made below that. */
+async function markForGood(
+  db: Db,
+  { pages, files }: Pick<ChangeUndo, 'pages' | 'files'>,
+): Promise<void> {
+  const taken = typesTaken(files)
+  if (taken.size === 0) return
+  const made = pages.filter((p) => p.row.action === 'create' && p.node && p.doc)
+  const goes = new Set<string>()
+  for (const { kind, node, doc } of made) {
+    const types = new ContentTypeRepository(db, { kind: kind === 'media' ? 'media' : 'document' })
+    const key = normaliseUuid((doc as DocumentAggregate).contentTypeKey)
+    if (taken.has(key) || taken.has((await types.byKey(key))?.alias ?? ''))
+      goes.add(String((node as NodeRow).id))
+  }
+  for (const page of made)
+    if ((page.node as NodeRow).path.split(',').some((id) => goes.has(id))) page.forGood = true
+}
+
+/** Deletes them, once the undo has put them in the recycle bin: its change keeps each whole. */
+export async function deleteForGood(tx: Db, undo: ChangeUndo): Promise<void> {
+  const documents = new DocumentRepository(tx, { nodeState: undo.nodeState })
+  for (const { key, kind, forGood } of undo.pages) {
+    const node = forGood ? await documents.nodes.byKey(key) : undefined
+    if (node) await documents.ofKind(kind).delete(key, { accessChecked: true })
+  }
 }
 
 /**
@@ -216,7 +253,7 @@ function typesTaken(files: readonly ChangeItem[]): Set<string> {
  */
 async function markDrafts(
   db: Db,
-  undo: Pick<ChangeUndo, 'pages' | 'files'>,
+  undo: Pick<ChangeUndo, 'pages'>,
   principal: Principal,
 ): Promise<void> {
   if (principal.isAdmin) return
@@ -237,13 +274,8 @@ async function markDrafts(
     mayChangeAt(principal, page.kind as 'document' | 'element', chainOf(page), [act])
   const undeletable = made.filter((page) => !may(page, 'delete'))
   if (undeletable.length === 0) return
-  const taken = typesTaken(undo.files)
-  const types = new ContentTypeRepository(db)
   const goes = new Set(undo.pages.filter((p) => p.wasInBin).map((p) => p.key))
-  for (const page of made) {
-    const type = taken.size > 0 && page.doc && (await types.byKey(page.doc.contentTypeKey))
-    if (!may(page, 'unpublish') || (type && taken.has(type.alias))) goes.add(page.key)
-  }
+  for (const page of made) if (!may(page, 'unpublish') || page.forGood) goes.add(page.key)
   for (const page of undeletable) {
     const chain = new Set(chainOf(page))
     if ([...chain].some((key) => goes.has(key))) continue
@@ -550,7 +582,8 @@ export async function readUndo(
     levels.set(page.key, at)
     return at
   }
-  await markDrafts(db, { pages, files }, principal)
+  await markForGood(db, { pages, files })
+  await markDrafts(db, { pages }, principal)
   await sayLimits(db, change.id, pages, left)
   for (const { key, name, accessLeft } of pages)
     if (accessLeft) left.push({ key, name, why: 'ruleChanged' })
@@ -609,7 +642,7 @@ export function undoItems(undo: ChangeUndo): UndoItem[] {
       const { key, kind, name, node, row, remake } = page
       if (!node && !remake) return []
       const goes = row.action === 'create' || page.wasInBin
-      if (goes && node?.trashed) return []
+      if (goes && node?.trashed && !page.forGood) return []
       // Story 931: counted with the item it was below.
       if (page.wentWith?.top) return []
       const below = counts.get(key)
@@ -623,7 +656,7 @@ export function undoItems(undo: ChangeUndo): UndoItem[] {
             page.staysDraft || backAsDraft(page)
               ? 'unpublished'
               : goes
-                ? kind === 'blueprint'
+                ? kind === 'blueprint' || page.forGood
                   ? 'removed'
                   : 'bin'
                 : 'back',
@@ -1372,9 +1405,10 @@ export async function undoInWorkspace(
     const own = new DocumentRepository(db, { nodeState: undo.nodeState }).inWorkspace(opened.id)
     const going = undo.pages.filter((p) => goesAway(p) && !p.staysDraft)
     for (const page of going) {
-      if (!page.node || page.node.trashed) continue
+      if (!page.node || (page.node.trashed && !page.forGood)) continue
       const repo = own.ofKind(page.kind)
-      if (page.kind === 'blueprint') await repo.delete(page.key, { accessChecked: true })
+      if (page.kind === 'blueprint' || page.forGood)
+        await repo.delete(page.key, { accessChecked: true })
       else await repo.moveToRecycleBin(page.key, { accessChecked: true })
     }
     if (undo.files.some((f) => isDefinitionKey(f.path)))

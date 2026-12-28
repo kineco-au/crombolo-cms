@@ -238,6 +238,9 @@ wrote it.
   Main's, with the class of the change (`none`, `additive`, `data-requiring`,
   `breaking`). It is checked against the workspace's own definitions (story 344's
   check), and refused where the site's schema files are read-only.
+- **A type deleted there can be made again by its name** (story `1013`), as in Main: it is that type again,
+  with the fields it is given now. Where it is made as another kind, the deleted one lets go of the name, unless items or
+  blocks are still made of it, which is refused.
 - **With the header,** the type and data-type operations listed in `WORKSPACE_OPERATIONS`
   work in the workspace: copying, importing and giving a page type its template among them
   (stories `892`, `906`). Folders and moving a type in its tree are Main's (`WORKSPACE_REFUSALS`,

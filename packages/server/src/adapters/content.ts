@@ -461,9 +461,11 @@ export function createContentTypePort(
 
   /** Whether an alias is another's: a deleted type with nothing made of it lets its own go. */
   const aliasTaken = async (alias: string, exceptKey?: string) => {
-    if (!(await repo.aliasExists(alias, exceptKey))) return false
-    const held = workspace ? undefined : await repo.retiredByAlias(alias)
-    return !held || held.used
+    const exists = await repo.aliasExists(alias, exceptKey)
+    if (!exists && !workspace) return false
+    const held = exists && workspace ? undefined : await repo.retiredByAlias(alias)
+    if (!held) return exists
+    return held.used && held.key !== normaliseUuid(exceptKey ?? '')
   }
   /** Story 903: one made again by a deleted type's alias is that type, its items with it. */
   const madeAgain = async (aggregate: ContentTypeAggregate): Promise<ContentTypeAggregate> => {

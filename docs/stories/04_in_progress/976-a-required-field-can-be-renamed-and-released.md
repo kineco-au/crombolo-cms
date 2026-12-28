@@ -24,7 +24,7 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 
 ## Implementation
 
-- **What the tests showed.** `tests/required-field-released.test.ts`, committed failing: all 11 failed on SQLite. A renamed field had “no value” on a page that had one, with a default `--fix` wrote the default for it, and a field by language was counted 6 times where 2 values were missing, German among them, which no page was in.
+- **What the tests showed.** `tests/required-field-released.test.ts`, committed failing: all 11 failed on SQLite. A renamed field had “no value” on a page that had one, with a default `--fix` reported filling it, and a field by language was counted 6 times where 2 values were missing, German among them, which no page was in.
 - **Found by its key.** `affectedProperties` in `packages/schema/src/check.ts` looks for the property by its key and then its name, and answers the name its values are under now (`heldAs`), which the check and the fix both read by. Two fields that swap names keep each its own text.
 - **The languages a page has.** `culturesLacking` and `culturesOf` say, for the check and the fix alike, which of a page’s languages lack a value; a page in none yet counts in the default one. The check of pages already live uses the same rule.
 - **The fix** writes the default in each of those languages. A field that only starts to vary at the release is still one value, so it is written once and carried to each.

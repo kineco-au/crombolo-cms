@@ -348,14 +348,4 @@ export const WAITING: readonly Waits[] = [
       'pages in a workspace then in Main: import, then import',
     ],
   },
-  {
-    story: 1013,
-    fault: /^damage: +type-gone/,
-    pairs: ['types in Main: unused: make again, then undo'],
-  },
-  {
-    story: 1013,
-    fault: /^server error: /,
-    pairs: ['types in a workspace: unused: delete, then make again'],
-  },
 ]

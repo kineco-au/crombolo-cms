@@ -37,6 +37,7 @@ import {
   besideRevert,
   type ChangeUndo,
   cannotHold,
+  deleteForGood,
   draftsLeft,
   languagesEmptied,
   type NotBack,
@@ -612,6 +613,7 @@ export function createChangesApi(
         }
 
         undo.change = reverting
+        await deleteForGood(tx, undoing)
         // Then its files, each as it was before the change.
         if (items.length > 0 && schema && going) {
           await filesInTheWay(
