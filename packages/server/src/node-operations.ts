@@ -37,7 +37,7 @@ import {
   type WorkspaceMergeOutcome,
   workspaceAuditSink,
 } from '@crombolo/content'
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, reached } from '@crombolo/core'
 import {
   appendCacheInstruction,
   ChangeRepository,
@@ -804,6 +804,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       })
       if (!outcome.ok) return { ...outcome, plan: await saidTo(outcome.plan, principal) }
       if (outcome.rehearsed) return outcome
+      await reached('publish:committed')
       // Story 676: who let its staged changes through where they were made, unless approved here.
       const carried = list.flatMap((w) => w.stagedChanges ?? []).flatMap((c) => c.approvals ?? [])
       if (carried.length > 0 && outcome.changeId && !run.approved) {

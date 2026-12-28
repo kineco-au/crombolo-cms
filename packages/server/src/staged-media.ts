@@ -3,7 +3,7 @@
  * until the merge puts it live (docs/changes.md, "A change's media").
  */
 import { mayChangeAt, type Principal } from '@crombolo/api-management/domain'
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, reached } from '@crombolo/core'
 import { type Db, MediaAccessRepository, WorkspaceRepository } from '@crombolo/data'
 import type { MediaStore } from './media-store.ts'
 
@@ -86,6 +86,7 @@ export async function promoteStaged(store: MediaStore, workspaceKey: string): Pr
     const file = await store.get(stagedKey(workspaceKey, key))
     if (file) await store.put(key, new Uint8Array(await file.bytes()))
     await store.delete(stagedKey(workspaceKey, key))
+    await reached('publish:media-file-live')
   }
 }
 
