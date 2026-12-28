@@ -32,6 +32,8 @@ Found by the pairs of operations of `938`, 2026-12-29, on SQLite and Postgres. I
 **At the publish,** `placeMade` (`packages/data/src/child-order.ts`) puts what the workspace made after all that is there in Main by then, in the order it has. One stays where it is only if somebody put it before one of
 Main’s, which the order they gave says. A sort in a workspace that names one it made is kept with all that is below the parent (`allPlaces`), or the publish could not tell a chosen place from an old one.
 
+**One to be moved away** is left out of the order given where it was, unless it is named: the order was applied where it had gone. Found by `1011`; “one to be moved away takes no part in an order given where it was” showed it.
+
 **Made before the upgrade,** in a workspace still open: it has place 0, or that of another. It shows there as it did and goes last at the publish. No migration, as nothing tells which places were chosen. What is
 live already is left.
 

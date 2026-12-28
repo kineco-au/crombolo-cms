@@ -74,6 +74,25 @@ async function placesGiven(
   return new Map(rows.map((row) => [Number(row.node_id), Number(row.sort_order)]))
 }
 
+/** Main's items below a parent that a workspace is to move elsewhere. */
+async function movedAway(
+  db: Db,
+  workspace: number,
+  parentId: number,
+  objectType: string,
+): Promise<Set<number>> {
+  const rows = await db.q
+    .selectFrom('workspace_pending as p')
+    .innerJoin('node as n', 'n.id', 'p.node_id')
+    .select('p.node_id')
+    .where('p.workspace_id', '=', workspace)
+    .where('p.kind', '=', 'move')
+    .where('n.parent_id', '=', parentId)
+    .where('n.node_object_type', '=', objectType)
+    .execute()
+  return new Set(rows.map((row) => Number(row.node_id)))
+}
+
 /**
  * Before what a workspace made joins Main's: each goes after all that is below its parent, in the
  * order they have, but for one the workspace put before some of Main's. One an earlier release made
@@ -131,11 +150,14 @@ export async function allPlaces(
     workspace,
   )
   const here = new Set(items.map((node) => node.key))
+  // One it is to move away has its place where it goes.
+  const away = await movedAway(db, workspace, parentId, objectType)
   if (items.every((node) => at.has(node.key)) || [...at.keys()].some((key) => !here.has(key)))
     return sorting
   const given = await placesGiven(db, workspace, parentId, objectType)
   const placeOf = (node: NodeRow) => at.get(node.key) ?? given.get(node.id) ?? node.sortOrder
   return items
+    .filter((node) => at.has(node.key) || !away.has(node.id))
     .sort((a, b) => placeOf(a) - placeOf(b) || a.id - b.id)
     .map(({ key }, sortOrder) => ({ key, sortOrder }))
 }

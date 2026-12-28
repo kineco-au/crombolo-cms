@@ -518,7 +518,8 @@ reads all the publish may take away before it writes anything, and once it is do
 
 So the undo puts each back where Main had it, under what it was below, with what it served and its members-only rule. One that went to the bin
 below something the workspace made comes out alone, and what was made stays in the bin. Where the page it was in is gone for good and isn't coming
-back, it goes to the top level. The order of what is below an item in the bin is kept as any other order is.
+back, it goes to the top level. The order of what is below an item in the bin is kept as any other order is. Undone in a workspace, one made again
+takes its place too (`madeInPlace` in `change-undo.ts`): where that is between others, the workspace holds an order for all of them.
 
 #### Who may see what comes back
 

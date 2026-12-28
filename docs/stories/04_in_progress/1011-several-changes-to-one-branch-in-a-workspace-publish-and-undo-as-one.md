@@ -45,4 +45,6 @@ The undo (`readUndo` in `change-undo.ts`) puts one in the bin back where the cha
 
 **The order of what is below an item in the bin** was kept as empty, so its undo left the order the workspace gave. “bin, then sort what is below it” showed that once its first fault was fixed.
 
+**Undone in a workspace,** a page made again went last, since `1012`, wherever it had stood. `madeInPlace` in `change-undo.ts` puts it where it was. “undone in a workspace and published, one deleted from between others is between them” showed it.
+
 **One pair of `1010` came off its list too** (“delete, then copy”), as what is deleted can’t be copied. The pairs no longer pass by a delete that is still shown (`stillThere` in `tests/support/operation-pairs.ts`).
