@@ -128,6 +128,14 @@ Approving, rejecting, deleting and adding entries needs their sensitive answers 
 one each has both. *See personal details* (`tables:personal`) is a toggle beside Custom tables. Pages and the Library may be
 given a different level below a place, on **Exceptions**.
 
+### Publishing without writing
+
+Publish puts live what was last saved. It writes nothing, so somebody with Publish and not Update or Create reviews and
+publishes what others wrote (story `993`): one page, or one with those below it, now or at a time. *Save and publish* writes
+too, so it asks for Update as well, and making a page and publishing it at once asks for Create as well. The same goes for
+Library items, in Main and in a workspace, from the back office, the Management API, the command line (`--publish` on `crombolo content new` and
+`crombolo content update`), an extension or an agent. In the back office such a person has *Publish* where others have *Save and publish*.
+
 ## Permissions
 
 Each by the plain name the command line takes (`crombolo users groups permissions`),
@@ -139,7 +147,7 @@ the verb a group stores, and what it allows.
 | `pages:create` | `Umb.Document.Create` | Create pages, and move one into a page |
 | `pages:update` | `Umb.Document.Update` | Change pages |
 | `pages:delete` | `Umb.Document.Delete` | Delete pages, and empty the recycle bin |
-| `pages:publish` | `Umb.Document.Publish` | Publish pages, and schedule them |
+| `pages:publish` | `Umb.Document.Publish` | Publish pages as they were last saved, and schedule them |
 | `pages:unpublish` | `Umb.Document.Unpublish` | Unpublish pages |
 | `pages:move` | `Umb.Document.Move` | Move pages, and restore them from the recycle bin |
 | `pages:duplicate` | `Umb.Document.Duplicate` | Copy pages |
@@ -156,7 +164,7 @@ the verb a group stores, and what it allows.
 | `library:delete` | `Umb.Element.Delete` | Delete Library items and folders |
 | `library:move` | `Umb.Element.Move` | Move Library items and folders |
 | `library:duplicate` | `Umb.Element.Duplicate` | Copy Library items |
-| `library:publish` | `Umb.Element.Publish` | Publish Library items |
+| `library:publish` | `Umb.Element.Publish` | Publish Library items as they were last saved, and schedule them |
 | `library:unpublish` | `Umb.Element.Unpublish` | Unpublish Library items |
 | `library:rollback` | `Umb.Element.Rollback` | Put back a Library item's earlier version |
 | `media:read` | `Crombolo.Media.Read` | See media |

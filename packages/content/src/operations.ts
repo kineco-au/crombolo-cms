@@ -1310,7 +1310,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       input: DocumentInput,
       cultures: string[] | null,
     ): Promise<Result<{ key: string }>> {
-      if (!(await permits(actor, 'publish', input.parentKey ?? 'root'))) return forbidden()
+      for (const kind of ['create', 'publish'] as const)
+        if (!(await permits(actor, kind, input.parentKey ?? 'root'))) return forbidden()
       const inWhole = await wholeRefusal(null, 'publish')
       if (inWhole) return inWhole
       if (!languagesAllowed(actor, cultures) || !languagesAllowed(actor, culturesSaved(input)))
@@ -1380,7 +1381,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const existing = await repo.byKey(key)
       if (!existing) return refuse('notFound', 404, NOT_FOUND)
       const { said, whole: input, write } = await savedInTheirs(repo, actor, key, sent, existing)
-      if (!(await permits(actor, 'publish', key))) return forbidden()
+      for (const kind of ['save', 'publish'] as const)
+        if (!(await permits(actor, kind, key))) return forbidden()
       const inWhole = await wholeRefusal(key, 'publish')
       if (inWhole) return inWhole
       if (!languagesAllowed(actor, culturesSaved(said))) return forbidden()

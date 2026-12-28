@@ -176,6 +176,14 @@ point at `docs/stories/`.
 
   *Upgrading:* someone who may not change a protected field can no longer restore a whole version where that field differs. They can restore the other fields.
 
+- **Publishing writes nothing (993).** *Save and publish* asked only for Publish, and so did making a page and publishing it at once. So someone whose group could publish and not save could write a page or Library item and put it
+  live. Saving and publishing now asks for Update as well, and making and publishing for Create as well, in Main and in a workspace, from the back office, the Management API, the command line, an extension or an agent.
+  Publish alone still publishes, schedules and takes down what others saved, and those people have *Publish* in the back office where others have *Save and publish*. The levels *Edit and publish* and *Full
+  control* are as they were. **Affected:** sites with a group given permissions of its own. No migration and no new command. `docs/permissions.md`, "Publishing without writing".
+
+  *Upgrading:* look for groups whose level for pages or the Library reads *Custom*, with Publish and without Update or Create. Leave one as it is if its people only review. If they write too, give the group Update, and Create if
+  they make pages, or the level *Edit and publish*. A script that saves and publishes in one request as somebody in such a group now gets a 403.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

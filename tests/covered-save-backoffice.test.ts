@@ -103,6 +103,13 @@ describe('which buttons show (story 716)', () => {
     ])
   })
 
+  test('somebody who may not save keeps Publish unless no publish is theirs (story 993)', () => {
+    const covered = { covered: true, saveInMain: false, into: false }
+    expect(shown(UNCOVERED, 'publish-alone')).toBe(true)
+    expect(shown({ ...covered, publish: 'skip' }, 'publish-alone')).toBe(true)
+    expect(shown({ ...covered, publish: 'none' }, 'publish-alone')).toBe(false)
+  })
+
   test('the page is asked of by its key, or one being made by its parent and type', () => {
     expect(askedOf({ isNew: false, unique: 'p' })).toEqual({ page: 'p' })
     expect(askedOf({ isNew: true, unique: 'p', parent: 'up', type: 't', name: 'New' })).toEqual({
