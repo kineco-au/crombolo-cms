@@ -5,6 +5,7 @@ import { currentSchemaState, DocumentRepository, NodeRepository } from '@crombol
 import { CommandRefusal } from '../command-refusal.ts'
 import type { CommandSite, ContentAsked } from './asked.ts'
 import { kindOf } from './pages.ts'
+import { reachOf } from './reach.ts'
 
 export type BinKind = 'content' | 'media'
 
@@ -25,6 +26,8 @@ export interface BinPlan {
   items: BinItem[]
   /** How many were trashed too recently, or at an unknown time. */
   kept: number
+  /** How many whoever asks may not open, which stay. */
+  hidden: number
 }
 
 /** Whether whoever asks may empty a kind's bin: theirs only who starts at the top of its tree. */
@@ -71,7 +74,7 @@ export const planEmptyBin = (
     const state = await currentSchemaState(db)
     const cutoff =
       input.olderThan === undefined ? undefined : Date.now() - input.olderThan * 86_400_000
-    const plan: BinPlan = { items: [], kept: 0 }
+    const plan: BinPlan = { items: [], kept: 0, hidden: 0 }
     for (const kind of input.kinds) {
       const repo = new DocumentRepository(db, {
         kind: kind === 'media' ? 'media' : 'document',
@@ -80,7 +83,12 @@ export const planEmptyBin = (
       })
       const roots = await repo.trashedRoots()
       const dates = await repo.trashedDates(roots.map((node) => node.id))
+      const open = await reachOf(db, asked.person).among(roots)
       for (const node of roots) {
+        if (!open.has(node.id)) {
+          plan.hidden += 1
+          continue
+        }
         const trashedAt = dates.get(node.id)
         if (cutoff !== undefined && (!trashedAt || trashedAt.getTime() > cutoff)) {
           plan.kept += 1

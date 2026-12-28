@@ -3,7 +3,8 @@
  * `<plugin>/api/environment-values`: which environment this copy of the site is and
  * which the schema names; a page's properties that vary by environment, each with
  * its shared value and every environment's own; and one environment's value set or
- * cleared, saved as any edit of the page is. docs/environments.md.
+ * cleared, saved as any edit of the page is, in the workspace the request works in.
+ * docs/environments.md.
  */
 import type { Principal } from '@crombolo/api-management/domain'
 import { type DocumentOperations, userActor } from '@crombolo/content'
@@ -14,6 +15,7 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   readEnvironments,
+  type WorkspaceScope,
 } from '@crombolo/data'
 import { any, type Gate, read, routeTable } from './route-table.ts'
 import { editedAtDetail } from './workspaces.ts'
@@ -38,6 +40,10 @@ export function createEnvironmentValuesApi(
     environment: () => string
     repository: DocumentRepositoryOptions
     documents: () => DocumentOperations
+    /** The workspace the request works in; undefined for Main. */
+    workspace: () => WorkspaceScope | undefined
+    /** Whether a person may open the page. */
+    mayOpen(principal: Principal, key: string): Promise<boolean>
     /** The values can only arrive by a change here (`environmentValues.readOnly`, or locked content). */
     readOnly: () => boolean
     /** Where content is edited, on a locked site that names it (story 412). */
@@ -46,11 +52,15 @@ export function createEnvironmentValuesApi(
     gate?: Gate
   },
 ) {
+  const pages = () =>
+    new DocumentRepository(db, { ...options.repository, workspace: options.workspace()?.id })
+  const types = () => new ContentTypeRepository(db, { workspace: options.workspace() })
+
   /** The properties of a page that vary by environment, with each of their values. */
   async function valuesOf(key: string): Promise<EnvironmentValues[] | undefined> {
-    const page = await new DocumentRepository(db, options.repository).byKey(key)
+    const page = await pages().byKey(key)
     if (!page) return undefined
-    const type = await new ContentTypeRepository(db).byKey(page.contentTypeKey)
+    const type = await types().byKey(page.contentTypeKey)
     const names = new Set(await readEnvironments(db))
     const varying = (type?.properties ?? []).filter((p) => p.variesByEnvironment)
     const out: EnvironmentValues[] = []
@@ -135,7 +145,8 @@ export function createEnvironmentValuesApi(
     if (!UUID.test(key)) return refused('There is no such page.', 404)
     if (request.method === 'GET') {
       // A page not saved yet has none: the editor asks as it opens one.
-      return json({ items: (await valuesOf(normaliseUuid(key))) ?? [] })
+      const open = await options.mayOpen(principal, normaliseUuid(key))
+      return json({ items: (open && (await valuesOf(normaliseUuid(key)))) || [] })
     }
     if (request.method !== 'PUT') return new Response(null, { status: 405 })
     if (options.readOnly()) {
@@ -153,9 +164,10 @@ export function createEnvironmentValuesApi(
     const segment = typeof asked.segment === 'string' ? asked.segment : null
     if (!alias || !/^[a-z][a-z0-9-]{0,63}$/.test(environment))
       return refused('Name the property and the environment.', 400)
-    const page = await new DocumentRepository(db, options.repository).byKey(normaliseUuid(key))
-    if (!page) return refused('There is no such page.', 404)
-    const type = await new ContentTypeRepository(db).byKey(page.contentTypeKey)
+    const page = await pages().byKey(normaliseUuid(key))
+    if (!page || !(await options.mayOpen(principal, page.key)))
+      return refused('There is no such page.', 404)
+    const type = await types().byKey(page.contentTypeKey)
     if (!type?.properties.some((p) => p.alias === alias && p.variesByEnvironment))
       return refused(`"${alias}" does not vary by environment.`, 400)
     const same = (v: DocumentValue) =>

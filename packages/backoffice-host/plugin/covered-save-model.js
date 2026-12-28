@@ -66,7 +66,8 @@ export const UNCOVERED = Object.freeze({
  * Whether the bar shows what `match` names, for the page's answer: `split` (Save with a plain
  * click, an administrator's), `menu` (Save that only opens its menu), `publish` (*Publish
  * without approval*), `umbraco-publish` (Umbraco's own *Save and publish*, kept unless the page is
- * covered and no publish is this person's), `into` (*Save into workspace*, where there is
+ * covered and no publish is this person's), `publish-alone` (story 993, *Publish* for somebody who
+ * may not save, unless no publish is theirs), `into` (*Save into workspace*, where there is
  * a workspace to offer), story 777, `offered` (*Save as new workspace* beside Umbraco's own click,
  * on an item nothing covers) and, story 720, `without` (*Save without approval*, an administrator's
  * on an item of a kind that has no draft). Pure.
@@ -82,6 +83,8 @@ export function shown(answer, match) {
       return a.covered === true && (a.publish === 'skip' || a.publish === 'reason')
     case 'umbraco-publish':
       return a.covered !== true || a.publish === 'keep'
+    case 'publish-alone':
+      return a.covered !== true || a.publish !== 'none'
     case 'into':
       return (a.covered === true || a.offered === true) && a.into === true
     case 'offered':
@@ -200,7 +203,12 @@ export function coveredSaveManifests(apis) {
     api,
     element: apis.element,
     meta: { label, ...look, mode, inner: overwrites, ...more },
-    conditions: [inDocument, notTrashed, when(match)],
+    conditions: [
+      inDocument,
+      notTrashed,
+      ...(match === 'publish' ? [mayDocument('Umb.Document.Update', 'Umb.Document.Publish')] : []),
+      when(match),
+    ],
   })
   const item = (alias, label, forWorkspaceActions, weight, meta, conditions = []) => ({
     type: 'workspaceActionMenuItem',

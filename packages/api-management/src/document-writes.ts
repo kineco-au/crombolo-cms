@@ -124,10 +124,14 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   // Story 721: a preview asked for in a workspace shows the workspace's draft.
   'GetDocumentByIdPreviewUrl',
   'GetItemDocument',
+  'GetItemDocumentAncestors',
   // Story 1011: what it made is found, and what it deleted is not.
   'GetItemDocumentSearch',
   'GetItemMediaSearch',
   'GetItemElementSearch',
+  // Story 1009: checked before a save, against the workspace's own type.
+  'PostDocumentValidate',
+  'PutDocumentByIdValidate',
   'GetTreeDocumentRoot',
   'GetTreeDocumentChildren',
   'GetTreeDocumentAncestors',

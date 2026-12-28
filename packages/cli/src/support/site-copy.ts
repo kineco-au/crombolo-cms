@@ -57,6 +57,7 @@ import {
   findingsOf,
   printTransferFindings,
   sayHeldChanges,
+  sayRulesLeft,
   sayTakesDown,
 } from './describe.ts'
 import { backupTaken } from './flags.ts'
@@ -411,6 +412,7 @@ export async function copySite(
           if (Object.keys(c.recycles).length > 0)
             io.say(`  recycles ${counted(c.recycles)} on ${toLabel}`)
           sayTakesDown(io, c)
+          sayRulesLeft(io, c)
           if (c.removesFiles.length > 0)
             io.say(`  removes  ${c.removesFiles.join(', ')} on ${toLabel}`)
         }
@@ -549,6 +551,7 @@ export async function copySite(
       if (Object.keys(summary.restoring ?? {}).length > 0)
         io.say(`  restores ${counted(summary.restoring ?? {})} in ${toLabel} from the recycle bin`)
       sayTakesDown(io, summary)
+      sayRulesLeft(io, summary)
       if (summary.filesRemoved.length > 0)
         io.say(`  removes  ${summary.filesRemoved.length} file(s) in ${toLabel}, kept for a revert`)
       if (flags['dry-run']) {

@@ -203,6 +203,8 @@ export interface CultureView {
   childrenOf: Map<number, PublishedContent[]>
   roots: PublishedContent[]
   parentIdOf: Map<number, number>
+  /** Pages this culture does not serve that have published ones right below, which nobody reaches. */
+  cutOffBelow: Set<number>
   /** Each root's settings page, by the root's id (story 058). */
   settings: Map<number, PublishedContent>
   /** Every page of a settings type in this view, by lowercase key. */
@@ -778,6 +780,22 @@ export class PublishedCache {
     return out
   }
 
+  /**
+   * `access` for a search in a culture: a page below one that is not published there is closed to
+   * everybody, as it is to a visit, so a total does not count it (story 995).
+   */
+  async reachable(
+    access: { denied: readonly number[]; allowed: readonly number[] },
+    culture?: string | null,
+  ): Promise<{ denied: number[]; allowed: number[] }> {
+    const view = this.#view(await this.snapshot(), culture)
+    return {
+      denied: [...access.denied, ...(view?.cutOffBelow ?? [])],
+      // A rule on a page nobody reaches would open what is below it again.
+      allowed: access.allowed.filter((id) => view?.byId.has(id)),
+    }
+  }
+
   /** A menu by its alias, in a culture; undefined when none is published under it (story 141). */
   async menu(alias: string, culture?: string | null): Promise<Menu | undefined> {
     const snapshot = await this.snapshot()
@@ -1187,6 +1205,7 @@ export class PublishedCache {
         childrenOf: new Map(),
         roots: [],
         parentIdOf: new Map(),
+        cutOffBelow: new Set(),
         settings: new Map(),
         settingsKeys: new Set(),
       }
@@ -1227,7 +1246,10 @@ export class PublishedCache {
           continue
         }
         const route = routeOf(node)
-        if (route === undefined) continue
+        if (route === undefined) {
+          if (!segmentOf.has(node.parentId)) view.cutOffBelow.add(node.parentId)
+          continue
+        }
         const domainRoute = domainRouteOf(node)
         const variant = node.cultures.length > 0
         const url = domainRoute

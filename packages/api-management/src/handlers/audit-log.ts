@@ -64,6 +64,7 @@ export async function auditLogResponse(
   ctx: RequestContext,
   source: VersionSource,
   history: AuditHistoryPort | undefined,
+  kinds: readonly string[],
 ): Promise<Response> {
   const page = paging(ctx)
   if (!page) return problemResponse(invalidSkipTake())
@@ -83,7 +84,7 @@ export async function auditLogResponse(
       logType: VERSION_TYPE[v.kind ?? 'save'],
       comment: null,
     }))
-  for (const entry of (await history?.forItem(key)) ?? [])
+  for (const entry of (await history?.forItem(key, kinds)) ?? [])
     lines.push({
       user: entry.userKey,
       timestamp: entry.occurredAt,
@@ -122,12 +123,19 @@ export function registerAuditLogHandlers(
 ): void {
   const { documents, media, elements, blueprints } = sources
   if (documents)
-    router.handle('GetDocumentByIdAuditLog', (ctx) => auditLogResponse(ctx, documents, history))
-  if (media) router.handle('GetMediaByIdAuditLog', (ctx) => auditLogResponse(ctx, media, history))
+    router.handle('GetDocumentByIdAuditLog', (ctx) =>
+      auditLogResponse(ctx, documents, history, ['Document']),
+    )
+  if (media)
+    router.handle('GetMediaByIdAuditLog', (ctx) =>
+      auditLogResponse(ctx, media, history, ['Media', 'MediaAccess']),
+    )
   if (elements)
-    router.handle('GetElementByIdAuditLog', (ctx) => auditLogResponse(ctx, elements, history))
+    router.handle('GetElementByIdAuditLog', (ctx) =>
+      auditLogResponse(ctx, elements, history, ['Element', 'ElementFolder']),
+    )
   if (blueprints)
     router.handle('GetDocumentBlueprintByIdAuditLog', (ctx) =>
-      auditLogResponse(ctx, blueprints, history),
+      auditLogResponse(ctx, blueprints, history, ['DocumentBlueprint']),
     )
 }

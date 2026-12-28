@@ -77,7 +77,12 @@ Someone with *Settings* can:
 - **tell any address when content changes**, by adding a webhook;
 - **turn an extension off**, and on again unless what it may do needs an administrator to grant it;
 - **finish a content import** that is waiting for someone;
-- **read the audit log:** who signed in, from where, and every change made.
+- **read the audit log:** who signed in, from where, and every change made;
+- **fill a search index again**, and look in one for what they could open anyway: a member needs *Members*, and a page or
+  media item its area, start folder and *Read* (story `994`);
+- **make an extension in *Created*, and download one that holds only what they could open anyway.** With a page, media item or Library item in it that they
+  may not open, it is not built, and the answer says how many there are. One with templates, styles, scripts or workflows needs *Code* too, and one with user groups *Users*. An
+  administrator may download any.
 
 *Settings* alone does not give:
 
@@ -128,6 +133,14 @@ Approving, rejecting, deleting and adding entries needs their sensitive answers 
 one each has both. *See personal details* (`tables:personal`) is a toggle beside Custom tables. Pages and the Library may be
 given a different level below a place, on **Exceptions**.
 
+### Publishing without writing
+
+Publish puts live what was last saved. It writes nothing, so somebody with Publish and not Update or Create reviews and
+publishes what others wrote (story `993`): one page, or one with those below it, now or at a time. *Save and publish* writes
+too, so it asks for Update as well, and making a page and publishing it at once asks for Create as well. The same goes for
+Library items, in Main and in a workspace, from the back office, the Management API, the command line (`--publish` on `crombolo content new` and
+`crombolo content update`), an extension or an agent. In the back office such a person has *Publish* where others have *Save and publish*.
+
 ## Permissions
 
 Each by the plain name the command line takes (`crombolo users groups permissions`),
@@ -139,7 +152,7 @@ the verb a group stores, and what it allows.
 | `pages:create` | `Umb.Document.Create` | Create pages, and move one into a page |
 | `pages:update` | `Umb.Document.Update` | Change pages |
 | `pages:delete` | `Umb.Document.Delete` | Delete pages, and empty the recycle bin |
-| `pages:publish` | `Umb.Document.Publish` | Publish pages, and schedule them |
+| `pages:publish` | `Umb.Document.Publish` | Publish pages as they were last saved, and schedule them |
 | `pages:unpublish` | `Umb.Document.Unpublish` | Unpublish pages |
 | `pages:move` | `Umb.Document.Move` | Move pages, and restore them from the recycle bin |
 | `pages:duplicate` | `Umb.Document.Duplicate` | Copy pages |
@@ -156,7 +169,7 @@ the verb a group stores, and what it allows.
 | `library:delete` | `Umb.Element.Delete` | Delete Library items and folders |
 | `library:move` | `Umb.Element.Move` | Move Library items and folders |
 | `library:duplicate` | `Umb.Element.Duplicate` | Copy Library items |
-| `library:publish` | `Umb.Element.Publish` | Publish Library items |
+| `library:publish` | `Umb.Element.Publish` | Publish Library items as they were last saved, and schedule them |
 | `library:unpublish` | `Umb.Element.Unpublish` | Unpublish Library items |
 | `library:rollback` | `Umb.Element.Rollback` | Put back a Library item's earlier version |
 | `media:read` | `Crombolo.Media.Read` | See media |
@@ -388,6 +401,55 @@ story 890). For a request in a workspace:
 
 `authorize` asks it of every operation on pages, media, Library items and blueprints (`NodeLookup.inWorkspace`). The operations
 that write ask it again, which is what holds the command line and MCP.
+
+### What reading an item by its id asks
+
+Story 989. Every route that takes an item's id, or a version's, asks what opening the item in the back office asks: its area
+(*Site* and *Pages* for a page, *Library* for a Library item or blueprint, *Media* for media), the person's start folder, and
+*Read* where the item stands. This holds for the Management API, the back office's own routes and the remote protocol, so for
+the command line with `--profile` and MCP. No command was added for it.
+
+- **One that may not be read is answered as one that isn't there,** with the same status and the same words. Under the Management
+  API's contract that is 403 for someone with only part of the tree, as in "How an id is read". A list leaves it out.
+- **An id is read as the kind asked for:** a page's id given where a Library item's is expected is not found.
+- **Changing by a version's number** asks for the change: *Keep this version* asks *Update*, and restoring an item from the recycle
+  bin to a chosen place asks *Create* there. Making a blueprint from a page asks *Read* on the page.
+- **A blueprint** outside someone's start folder for blueprints is neither offered for a new page nor read for one. A group given
+  no folder for blueprints still starts pages from any.
+- **What can't be named is counted:** clearing the times of a page and those below is refused with how many pages are in the way, and
+  emptying the recycle bin leaves what the person may not open in it, and says how many (`hidden`).
+- **A members-only page** is drawn from a visit's temporary store, or round a temporary order, only for a member who may see it, or for
+  someone previewing who may read it.
+
+`tests/ids-ask-what-opening-asks.test.ts` asks every route as somebody without the area, outside the start folder and without *Read*.
+A new route that takes an id is walked there, or says in the test why not; otherwise the test fails.
+
+### Copying a page with those below it
+
+Story 990. A copy is a new page, and a permission set on the original doesn't hold on it. So *Duplicate* with the pages below asks *Read* and *Duplicate* of each,
+and is refused if one lacks either, saying how many and not which. Nothing is copied. In a workspace the pages are those it has there, where it has them. The same holds for
+`crombolo content copy --descendants`, its `--dry-run`, and MCP. The page alone is copied as before. Only pages are copied with what is below them. No command was added.
+
+### Going back to a version, and copying a change
+
+Story 991. Both ask what saving the same thing would, and only of what differs: a field that stays as it is is never in the way.
+
+- **Going back to a version,** and the plan of it, is refused where it would change a field the person may not (*Change a page's protected values*, or its own
+  permission), naming each. Languages and fields every language shares are asked as before. The rest goes back without them: choose the fields in the
+  history, or name them with `crombolo content rollback --property`.
+- **Copying or moving a change to another workspace** is compared with the item as that workspace has it: the languages it changes, the fields every language shares, protected
+  fields, and *Move*, *Delete*, *Publish*, *Unpublish* or *Public access* where the change is one of those. It is asked where the item is in Main and in that workspace.
+  A page only the first workspace made asks *Create* where it goes, and the fields and languages it has, as making it does.
+
+No command was added.
+
+### Drafts and previews
+
+Story 1003. A page's draft, its preview, a preview link, the Delivery API's preview with an editor's token, Page tools, sharing, analytics and the live
+site's pages ask what opening the page asks, *Pages* included (`canReadDocumentAt`). E-mails about a page go only to people who may open it.
+
+**One exception:** somebody without *Pages* may preview a page while it is in an open translation job shared with them or a group of theirs
+([`translation.md`](translation.md), "Previewing a page you were sent"). The built-in *Translators* have no *Pages*. No command was added.
 
 ### How an id is read
 

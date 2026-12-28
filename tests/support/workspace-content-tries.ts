@@ -116,7 +116,11 @@ function shared(kind: ContentKind, Kind: string): Try[] {
           },
         ]),
     {
-      operations: [`GetTree${Kind}Siblings`, `GetTree${Kind}Ancestors`],
+      operations: [
+        `GetTree${Kind}Siblings`,
+        `GetTree${Kind}Ancestors`,
+        ...(kind === 'document' ? ['GetItemDocumentAncestors'] : []),
+      ],
       says: 'has its siblings and what is above it',
       async run(s, origin) {
         const t = await two(s, kind)
@@ -144,6 +148,12 @@ function shared(kind: ContentKind, Kind: string): Try[] {
             t.here,
           )
           expect(above.map((i) => i.id)).toEqual([key])
+          if (kind !== 'document') continue
+          const [item] = await s.read<Array<{ ancestors: Array<{ id: string }> }>>(
+            `/item/document/ancestors?id=${child}`,
+            t.here,
+          )
+          expect(item?.ancestors.map((i) => i.id)).toEqual([key])
         }
       },
     },

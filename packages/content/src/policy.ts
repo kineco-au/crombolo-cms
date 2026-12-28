@@ -53,8 +53,8 @@ export const ELEMENT_VERBS = {
   read: [E.Read],
   create: [E.Create],
   save: [E.Update],
-  createAndPublish: [E.Publish],
-  saveAndPublish: [E.Publish],
+  createAndPublish: [E.Create, E.Publish],
+  saveAndPublish: [E.Update, E.Publish],
   publish: [E.Publish],
   unpublish: [E.Unpublish],
   trash: [E.Delete],
@@ -371,26 +371,45 @@ export const writesEveryProperty = (principal: ContentPrincipal): boolean =>
   )
 
 /**
- * The first property a save would change that the user's groups may not write
- * (`Umb.Document.PropertyValue.Write`, per property type), or undefined. A value
- * sent back as it was is not a change; one left out that was stored is. Pure.
+ * The properties a save would change that the user's groups may not write
+ * (`Umb.Document.PropertyValue.Write`, per property type). A value sent back as it
+ * was is not a change; one left out that was stored is. Pure.
  */
-export function deniedPropertyWrite<P extends { alias: string; key: string }>(
+export function deniedPropertyWrites<P extends { alias: string; key: string }>(
   principal: Pick<ContentPrincipal, 'groups'>,
   properties: readonly P[],
   before: readonly PropertyValueRef[],
   after: readonly PropertyValueRef[],
-): P | undefined {
+): P[] {
   const old = valuesByAlias(before)
   const next = valuesByAlias(after)
-  for (const property of properties) {
+  return properties.filter((property) => {
     const alias = property.alias.toLowerCase()
     const a = old.get(alias) ?? new Map<string, string>()
     const b = next.get(alias) ?? new Map<string, string>()
     const changed = a.size !== b.size || [...a].some(([where, value]) => b.get(where) !== value)
-    if (!changed) continue
-    if (!propertyValuePermissions(principal.groups, property.key).has(D.PropertyValueWrite))
-      return property
-  }
-  return undefined
+    return (
+      changed && !propertyValuePermissions(principal.groups, property.key).has(D.PropertyValueWrite)
+    )
+  })
 }
+
+/** The first of `deniedPropertyWrites`, or undefined. Pure. */
+export const deniedPropertyWrite = <P extends { alias: string; key: string }>(
+  principal: Pick<ContentPrincipal, 'groups'>,
+  properties: readonly P[],
+  before: readonly PropertyValueRef[],
+  after: readonly PropertyValueRef[],
+): P | undefined => deniedPropertyWrites(principal, properties, before, after)[0]
+
+/** Values with each environment's own kept apart from the shared one, to be compared. Pure. */
+export const environmentsApart = <
+  V extends { segment?: string | null; environment?: string | null },
+>(
+  values: readonly V[],
+): V[] =>
+  values.map((v) => (v.environment ? { ...v, segment: `${v.segment ?? ''}|${v.environment}` } : v))
+
+/** Fields named to whoever may not change them. Pure. */
+export const fieldsNamed = (fields: ReadonlyArray<{ alias: string; name: string }>): string =>
+  new Intl.ListFormat('en-GB').format(fields.map(({ alias, name }) => `"${name}" (${alias})`))

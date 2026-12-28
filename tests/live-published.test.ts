@@ -132,7 +132,7 @@ const person = (more: Partial<Principal> = {}): Principal =>
   ({
     id: 'a0000000-0000-4000-8000-000000000546',
     name: 'Ada',
-    allowedSections: ['Umb.Section.Content', 'Umb.Section.Media'],
+    allowedSections: ['Umb.Section.Content', 'Crombolo.Section.Pages', 'Umb.Section.Media'],
     groupKeys: [],
     groups: [grant([DocumentPermissions.Read, MediaPermissions.Read])],
     startNodes: { document: ROOT_ACCESS, media: ROOT_ACCESS, element: ROOT_ACCESS },
@@ -163,6 +163,8 @@ describe('who may browse a live item', () => {
     })
     expect(mayBrowseLive(denied, 'content', [top, below], item)).toBe(false)
     expect(mayBrowseLive(denied, 'content', [], top)).toBe(true)
+    const withoutPages = person({ allowedSections: ['Umb.Section.Content', 'Umb.Section.Media'] })
+    expect(mayBrowseLive(withoutPages, 'content', [top, below], item)).toBe(false)
   })
 
   test('media needs the Media section and its read', () => {

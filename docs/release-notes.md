@@ -128,6 +128,21 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A person who saves a page somebody else has just published may see two changes in the list where there was one.
 
+- **An import never publishes an unfinished draft (981).** `crombolo site apply --publish` published every page its file has live by its draft here, so an edit somebody hadn't finished went live with it, even one the import had just
+  said it kept. Now such a page or Library item stays as it is live, its draft is kept, and the check and the answer name it. An import into a workspace leaves it out, and names it too. A draft that is only what the file has is published
+  as before. From a file made with `--drafts`, `--publish` and a replace put live what was live where the file was made, and leave its newer draft a draft: they published the draft. No migration and no new command.
+  `docs/content-transfer.md`, "Drafts, and what `--publish` means".
+
+  *Upgrading:* a script that counts on `--publish` to put live what editors have drafted needs `crombolo content publish` after it, or `--resolve-all take-bundle` to take the file's in place of the drafts. A file made with `--drafts` before 0.111.0 doesn't
+  say which pages have a newer draft, and is published as before: make it again.
+
+- **A value for one environment stays in its workspace (1009).** *Values per environment*, opened on a page with a workspace open, showed Main's values and saved to Main's page. It now shows and sets the
+  workspace's own, for the fields that vary there, and they are published, undone and compared with Main's as any other field is. The same was wrong in three smaller places, now right in a workspace too: how a page looks
+  in search results and when shared, a File's details and its *Open it* link, and the check of a page before it is saved, which used Main's version of the type. No migration and no new command.
+  `docs/environments.md`, "A property that varies by environment".
+
+  *Upgrading:* a value set this way with a workspace open is in Main already, as a change not yet published. Look for it in the history of pages whose fields vary by environment.
+
 ### Security
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
@@ -149,6 +164,71 @@ point at `docs/stories/`.
 
   *Upgrading:* if a change was undone or an import reverted on a site with members-only pages or media, look at who may see what it put back. The revert of an import made before this release still leaves
   the media rules that import set.
+
+- **Reading an item by its id asks what opening it asks (989).** Some routes behind the back office asked less than the back office does, so someone signed in to it could read
+  things they can't open: a published page, a page's or Library item's history, the values a page has for each environment, or a blueprint outside their folder. A few changes asked
+  less too: putting back or keeping an earlier version, restoring a page to a chosen place, and making a blueprint from a page. A members-only page changed
+  during a visit to a workspace's site could be shown in that visit to someone who isn't one of its members. **Affected:** sites whose people don't all have the same areas,
+  start folders and permissions. Nobody who isn't signed in to the back office, or let in to a workspace's site, could use any of this. Every route now asks the same, and
+  answers for something a person may not open as for something that isn't there. No migration and no new command. `docs/permissions.md`, "What reading an item by its id asks".
+
+  *Upgrading:* a group with *Site* and without *Pages* no longer reads or writes comments on pages, nor sees a page's history, access or published values, in the back office, from the command line or
+  through the remote protocol. Give it *Pages* if it should. A group with a start folder for blueprints is offered only those in it for a new page. `crombolo recycle-bin empty` leaves what you may not open
+  in the bin, and says how many. `crombolo content unschedule --descendants` is refused where such a page has times set.
+
+- **A draft or its preview asks for *Pages* (1003).** Someone with *Site* and *Read*, and without *Pages*, could preview pages that aren't published and make preview links to them, and read
+  who shares a page's copies and its analytics. The built-in *Translators* are such a group. E-mails about pages asked less still. All of these now need *Pages*. Translators keep what they need: while a page is in a
+  translation job that is waiting or in review, whoever it is shared with can preview that page, its draft as it is now and the translation that came back, from new *Preview* buttons in the job. That ends with the job,
+  for links already made too. **Affected:** sites with people who have *Site* and not *Pages*. No migration and no new command. `docs/translation.md`, "Previewing a page you were sent".
+
+  *Upgrading:* translators without *Pages* can no longer preview a page that isn't in an open job shared with them, or only sent to somebody else. Share the job with them, or give their group *Pages*. People without *Pages*
+  who follow a page get no more e-mails about it.
+
+- **A page copied with those below it holds only what the person may read (990).** The pages below were copied without asking, so someone could get a copy of a page kept from them, and the limit set on that page didn't
+  hold on the copy. **Affected:** sites that set permissions on single pages below one that others may copy. The copy is now refused if one of them may not be read or copied, saying how many. The same
+  holds for `crombolo content copy --descendants`. No migration and no new command. `docs/permissions.md`, "Copying a page with those below it".
+
+  *Upgrading:* someone kept from a page can no longer copy the branch it is in. They can copy a page alone. Copies made before keep the permissions they have: look for them if a page's limit matters.
+
+- **Going back to a version, and copying a change to another workspace, keep to the fields a person may change (991).** Someone who may not change a protected field could change it by restoring an
+  earlier version of the page. Copying or moving a change to another workspace asked only whether the page may be changed, and not about its languages, fields every language shares, protected fields, or taking it down,
+  moving or deleting it. **Affected:** sites with protected fields, and sites with workspaces whose people are limited in any of these. Both now ask what saving the same thing asks, and name the fields in the way. A field that
+  stays as it is is never in the way. No migration and no new command. `docs/permissions.md`, "Going back to a version, and copying a change".
+
+  *Upgrading:* someone who may not change a protected field can no longer restore a whole version where that field differs. They can restore the other fields.
+
+- **An import into a workspace leaves what its file doesn't mention (978).** A site file or a folder of content files that said nothing of who may see a page took the limit off when it was
+  published from a workspace: a members-only page became public. It also emptied fields, cleared times to publish or unpublish, and emptied languages that the file lacks. With `crombolo site apply --to-main` nobody was asked.
+  Content files never say who may see a page. **Affected:** sites where an import goes into a workspace: where Main is changed only from one, where a workflow covers what is imported, or with
+  `--delete-file` or `--keep-edits`. An import straight to Main was right for pages, but could take the limit off a media item whose file names only the member who made it. All of it now stays as it is. A replace leaves who may see a page or a media item
+  too, staged or not, and names each: in the check before it, its answer, the workspace's notes, and as `rulesLeft` with `-o json`. No migration and no new command. `docs/content-transfer.md`, "Pages' rules".
+
+  *Upgrading:* on a site that imports into workspaces, look through the pages and media that should be for members only, and set again who may see any that has lost it. A script that emptied a field or opened a page by
+  leaving it out of the file no longer does: empty the field in the file, and open the page on the site.
+
+- **Publishing writes nothing (993).** *Save and publish* asked only for Publish, and so did making a page and publishing it at once. So someone whose group could publish and not save could write a page or Library item and put it
+  live. Saving and publishing now asks for Update as well, and making and publishing for Create as well, in Main and in a workspace, from the back office, the Management API, the command line, an extension or an agent.
+  Publish alone still publishes, schedules and takes down what others saved, and those people have *Publish* in the back office where others have *Save and publish*. The levels *Edit and publish* and *Full
+  control* are as they were. **Affected:** sites with a group given permissions of its own. No migration and no new command. `docs/permissions.md`, "Publishing without writing".
+
+  *Upgrading:* look for groups whose level for pages or the Library reads *Custom*, with Publish and without Update or Create. Leave one as it is if its people only review. If they write too, give the group Update, and Create if
+  they make pages, or the level *Edit and publish*. A script that saves and publishes in one request as somebody in such a group now gets a 403.
+
+- **Settings shows only what a person could open anyway (994).** Two of its screens gave more. *Search indexes* showed anyone with *Settings* the names and stored text of every page, media item and member, e-mail addresses included. An
+  extension made in *Created* could hold any page with those below it, media, Library items, templates, workflows and user groups, and anyone with *Settings* could download it. Search indexes now finds, counts and shows a member only
+  to somebody with *Members*, and a page or media item only to somebody who may open it. An extension with something in it the person may not open is not built, and the answer says how many. Templates, styles, scripts and workflows in
+  one need *Code*, and user groups *Users*. A download says how many of its items were never published. Fields marked sensitive were never in an index. **Affected:** sites with people who have *Settings* and aren't administrators. No migration and
+  no new command. `docs/permissions.md`, "What Settings reaches".
+
+  *Upgrading:* give a group with *Settings* the other areas its people need: *Members* to look members up in *Search indexes*, *Pages*, *Media* or the *Library* to package those, *Code* for an extension with templates, styles, scripts or
+  workflows, and *Users* for one with user groups. The same people may see a lower count in `crombolo index list` of another site. Filling an index again needs *Settings* alone, as before.
+
+- **A search total counts only what the caller may open (995).** A search through the delivery API left out pages of a type it is set not to serve, but counted them in `total` and `counts`, so a total told of them and paging came up short.
+  Pages below one that isn't published were counted too, there and in the site's own search. None of these are counted now, for a caller with a key, a member or nobody signed in. Copying or moving a change to another workspace
+  named every page and item that came with it. One the person may not open is now counted and not named, in the question, the answer, a refusal and the audit log. **Affected:** sites that keep a type of page out of the
+  delivery API, and sites with workspaces whose people may open only part of the site. No migration and no new command. `docs/delivery-api.md`, "Search", and `docs/workspaces.md`, "Copying a change to another workspace".
+
+  *Upgrading:* nothing to do. A search total may be lower than it was. `crombolo workspace copy -o json` has a new `comesUnnamed`, how many more items came along.
 
 ## v0.116.0 — 2026-12-27
 

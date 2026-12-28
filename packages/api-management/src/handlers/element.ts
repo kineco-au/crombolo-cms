@@ -19,12 +19,14 @@ import type { ElementOperations } from '@crombolo/content'
 import { SCHEDULE_SAID, scheduleDid } from '@crombolo/content/rules'
 import type { DocumentAggregate, ElementTreeItem } from '@crombolo/core'
 import {
+  hasPathAccess,
   invalidSkipTake,
   notFound,
   problemDetails,
   problemResponse,
   ROOT_ACCESS,
 } from '@crombolo/core'
+import { startOf } from '../authorization.ts'
 import type { ElementPort, PortFailure, ReferencePort } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, paging, refOf, registerFolderHandlers } from './content-type.ts'
@@ -299,7 +301,7 @@ export function registerElementHandlers(
     const items = []
     const ids = new Set(ctx.url.searchParams.getAll('id'))
     const { principal, nodes } = ctx
-    // Story 988: one with no place was not refused with the rest, so only who has it all is told.
+    // Stories 988, 989: one with no place, or outside their folder, is left out as one not there.
     const placed =
       principal && nodes && !principal.startNodes.element.root
         ? await (
@@ -307,7 +309,13 @@ export function registerElementHandlers(
           ).elements([...ids])
         : undefined
     for (const id of ids) {
-      if (placed && !placed.has(id.toLowerCase())) continue
+      const place = placed?.get(id.toLowerCase())
+      if (
+        placed &&
+        principal &&
+        !(place && hasPathAccess(startOf(principal, 'element'), place.chain, place.trashed))
+      )
+        continue
       const element = await port.byKey(id)
       if (element) items.push(toElementResponse((await port.forEditor?.(element)) ?? element))
     }
@@ -531,7 +539,10 @@ export function registerElementHandlers(
     'GetRecycleBinElementFolderByIdOriginalParent',
   ])
     handle(operation, async (ctx) => {
-      const parent = await port.originalParent(ctx.params.id as string)
+      const parent = await port.originalParent(
+        ctx.params.id as string,
+        operation === 'GetRecycleBinElementFolderByIdOriginalParent',
+      )
       if (parent === undefined) return problemResponse(notFound('The item could not be found'))
       return Response.json(parent ? { id: parent } : null)
     })

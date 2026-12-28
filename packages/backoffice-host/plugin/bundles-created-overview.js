@@ -14,7 +14,12 @@ import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { umbConfirmModal } from '@umbraco-cms/backoffice/modal'
 import { UmbPackageRepository } from '@umbraco-cms/backoffice/package'
-import { createdDownloadUrl, readCreatedPackage, saveCreatedPackage } from './bundles-client.js'
+import {
+  createdDownloadUrl,
+  draftsSaid,
+  readCreatedPackage,
+  saveCreatedPackage,
+} from './bundles-client.js'
 import { downloadFile } from './download.js'
 
 const TAKE = 10
@@ -34,6 +39,7 @@ export default class CromboloBundlesCreatedOverviewElement extends UmbLitElement
     _downloading: { state: true },
     _withMedia: { state: true },
     _problem: { state: true },
+    _said: { state: true },
   }
 
   #repository = new UmbPackageRepository(this)
@@ -48,6 +54,7 @@ export default class CromboloBundlesCreatedOverviewElement extends UmbLitElement
     this._editing = ''
     this._draft = { name: '', version: '' }
     this._problem = ''
+    this._said = ''
   }
 
   connectedCallback() {
@@ -148,17 +155,25 @@ export default class CromboloBundlesCreatedOverviewElement extends UmbLitElement
   #toggleDownload(item) {
     this._downloading = this._downloading === item.unique ? '' : item.unique
     this._withMedia = false
+    this._problem = ''
+    this._said = ''
   }
 
   /** The package, with its media files only when ticked: off by default (story 195). */
   async #download(item) {
     const query = this._withMedia ? '?withMedia=true' : ''
     const pkg = this._packages[item.unique]
-    await downloadFile(
-      createdDownloadUrl(item.unique, query),
-      pkg ? `${pkg.name}-${pkg.version}.tgz` : 'bundle.tgz',
-    )
-    this._downloading = ''
+    this._problem = ''
+    try {
+      const response = await downloadFile(
+        createdDownloadUrl(item.unique, query),
+        pkg ? `${pkg.name}-${pkg.version}.tgz` : 'bundle.tgz',
+      )
+      this._said = draftsSaid(Number(response.headers.get('crombolo-drafts') ?? 0))
+      if (!this._said) this._downloading = ''
+    } catch (error) {
+      this._problem = error.message
+    }
   }
 
   #renderDownload(item) {
@@ -172,6 +187,8 @@ export default class CromboloBundlesCreatedOverviewElement extends UmbLitElement
         <p>
           Without them, installing the bundle brings its media items without their files.
         </p>
+        ${this._problem ? html`<p class="problem" role="alert">${this._problem}</p>` : nothing}
+        ${this._said ? html`<p role="status">${this._said}</p>` : nothing}
         <uui-button look="primary" label="Download" @click=${() => this.#download(item)}></uui-button>
         <uui-button label="Cancel" @click=${() => (this._downloading = '')}></uui-button>
       </div>

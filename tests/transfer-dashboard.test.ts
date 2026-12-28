@@ -386,6 +386,11 @@ describe(`an encrypted import from the dashboard (${dialectUnderTest})`, () => {
 describe(`a page a workflow covers, at an import from the dashboard (${dialectUnderTest}, stories 669, 695)`, () => {
   const covered = async (body: Record<string, unknown>) => {
     const site = await conflicted(undefined, true)
+    // A kept title that is only a draft would hold the page back (story 981).
+    const live = await site.h.put(`${V1}/document/${site.key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
+    expect(live.status, await live.clone().text()).toBe(200)
     await site.act('answer', { nodeKey: site.key, handle: 'title', resolution: 'keep-local' })
     await site.act('answer', { nodeKey: site.key, handle: 'summary', resolution: 'take-bundle' })
     const saved = await site.h.put(`${API}/approvals/workflows/pageCheck`, {

@@ -7,13 +7,12 @@
  * The graph rules are `@crombolo/core`'s; the record is `ApprovalRepository`'s.
  */
 
-import type { Principal } from '@crombolo/api-management/domain'
+import { mayChangeAt, type Principal } from '@crombolo/api-management/domain'
 import type { ApprovalsGate, ContentPrincipal } from '@crombolo/content'
 import {
   approvalsNeeded,
   DocumentPermissions,
   descendantStages,
-  hasPathAccess,
   normaliseUuid,
   permissionsForPath,
   type SchemaWorkflow,
@@ -433,19 +432,6 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
       permissionsForPath(principal.groups, facts.chain).has(
         action === 'publish' ? DocumentPermissions.Publish : DocumentPermissions.Unpublish,
       ))
-
-  /**
-   * Refuses, with a 403, a caller who cannot reach the page through their start
-   * nodes or lacks a verb on it: asking about a page needs what opening it does.
-   */
-  const assertMayReach = (principal: Principal, facts: PageFacts, verbs: readonly string[]) => {
-    const granted = permissionsForPath(principal.groups, facts.chain)
-    if (
-      !hasPathAccess(principal.startNodes.document, facts.chain, facts.trashed) ||
-      !verbs.every((verb) => granted.has(verb))
-    )
-      throw new ApprovalRefused('You do not have access to this page.', 403)
-  }
 
   const covers = (workflow: SchemaWorkflow | undefined, action: ApprovalAction) =>
     workflow !== undefined && (action === 'publish' || workflow.unpublish)
@@ -954,8 +940,8 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
 
     async coveringPage(principal, key) {
       const facts = await page(key)
-      if (!facts) throw new ApprovalRefused('The page could not be found.', 404)
-      assertMayReach(principal, facts, [DocumentPermissions.Read])
+      if (!facts || !mayChangeAt(principal, 'document', facts.chain, ['read'], facts.trashed))
+        throw new ApprovalRefused('The page could not be found.', 404)
       const workflow = await covering(facts)
       return workflow ? [workflow] : []
     },
