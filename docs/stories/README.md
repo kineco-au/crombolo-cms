@@ -94,6 +94,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
 | `941` | A release is tried by others before it is out (0.117.0) | must | M | ready | — |
 | `954` | A lived-in site is upgraded (0.117.0) | must | M | backlog | 940 |
+| `966` | An upgrade that stops leaves the servers right (0.117.0) | must | M | ready | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -281,6 +282,12 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `948` | Tests can’t pass by doing nothing (0.117.0) | must | M | in progress | — |
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
 | `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | backlog | 940 |
+| `960` | A published change keeps its media files (0.117.0) | must | M | ready | — |
+| `961` | Emptying the media bin takes only what is in it (0.117.0) | must | S | ready | — |
+| `962` | A scheduled time is kept until it is done (0.117.0) | must | S | ready | — |
+| `963` | An upload is safe while it is being saved (0.117.0) | should | S | ready | — |
+| `964` | A job runs once, where it can (0.117.0) | must | M | ready | — |
+| `965` | A translation interrupted is tried again (0.117.0) | should | S | ready | — |
 
 ### Epic S — Workspaces and changes
 
@@ -330,6 +337,11 @@ it.
 | `949` | Both databases end the same (0.117.0) | must | S | backlog | 938 |
 | `950` | A site comes back the same (0.117.0) | must | S | backlog | 938, 940 |
 | `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
+| `955` | An undo never opens what was for members only (0.117.0) | must | S | ready | — |
+| `956` | Two changes to one page can be undone one after the other (0.117.0) | must | M | ready | — |
+| `957` | Undoing an undo leaves the record right (0.117.0) | must | M | ready | — |
+| `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | ready | — |
+| `959` | An undo and its versions say what they leave (0.117.0) | should | S | ready | 955 |
 
 ### Epic T — Types and templates
 
