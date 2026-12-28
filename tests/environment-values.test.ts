@@ -9,7 +9,12 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { forEnvironment, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ContentTypeRepository, readEnvironments } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  DocumentRepository,
+  readEnvironments,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import { describeFileChange } from '@crombolo/schema'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
 import { rowsFor } from '../packages/backoffice-host/plugin/environment-values.js'
@@ -461,16 +466,24 @@ export const contentPage = pageType({
     const changed = { ...now, name: 'Page changed' }
     const saved = await s.send('PUT', typeIn, changed, { 'crombolo-workspace': own.key })
     expect(saved.status, await saved.clone().text()).toBe(200)
+    const store = new WorkspaceRepository(db)
+    // As `content update --workspace … --set title@production=…` saves it.
+    const pagesIn = async (key: string) =>
+      new DocumentRepository(db, {
+        nodeState: s.h.server.schema.nodeState,
+        workspace: (await store.byKey(key))?.id as number,
+      })
     const liveIn = async (key: string) =>
-      (
-        (await (
-          await s.send('GET', `${VALUES}/${HOME}`, undefined, { 'crombolo-workspace': key })
-        ).json()) as { items: Array<{ overrides: Array<{ value: unknown }> }> }
-      ).items.flatMap((item) => item.overrides.map((o) => o.value))
+      (await (await pagesIn(key)).byKey(HOME))?.values
+        .filter((v) => v.environment === 'production')
+        .map((v) => v.value)
     for (const { key } of [own, plain]) {
-      const body = { alias: 'title', environment: 'production', value: 'Live there' }
-      const set = await s.send('PUT', `${VALUES}/${HOME}`, body, { 'crombolo-workspace': key })
-      expect(set.status, await set.clone().text()).toBe(200)
+      const pages = await pagesIn(key)
+      const held = await pages.byKey(HOME)
+      if (!held) throw new Error('no Home')
+      const live = { alias: 'title', culture: null, segment: null, value: 'Live there' }
+      const values = [...held.values, { ...live, environment: 'production' }]
+      await pages.update({ ...held, values, userId: 1 })
       expect(await liveIn(key)).toEqual(['Live there'])
     }
     await types.save({
@@ -480,19 +493,19 @@ export const contentPage = pageType({
       ),
     })
     expect(await liveIn(own.key)).toEqual(['Live there'])
-    const rows = await db.q
-      .selectFrom('property_value')
-      .select('workspace_id')
-      .distinct()
-      .where('environment', '=', 'production')
-      .execute()
-    expect(rows).toHaveLength(2)
+    expect(await liveIn(plain.key)).toEqual([])
+    for (const { key } of [own, plain])
+      expect(await s.fieldValue(HOME, 'title', key)).toBe('Welcome')
     // What Main's field no longer has is no part of what a publish brings it.
     await s.edit(HOME, { intro: 'From there' }, plain.key)
     await s.merge(plain.key)
     expect(await s.fieldValue(HOME, 'intro')).toBe('From there')
-    expect(await served(s.h)).not.toContain('Live there')
-    expect((await s.read(HOME)).values.filter((v) => v.alias === 'title')).toHaveLength(1)
+    const inMain = new DocumentRepository(db, { nodeState: s.h.server.schema.nodeState })
+    expect(
+      (await inMain.byKey(HOME))?.values
+        .filter((v) => v.alias === 'title')
+        .map((v) => [v.environment, v.value]),
+    ).toEqual([[undefined, 'Welcome']])
   })
 
   test('the values an environment shows: its own over the shared, the others left out', () => {

@@ -232,7 +232,8 @@ wrote it.
 - **Pages read through it.** A page's type resolves to the workspace's copy where it has
   one, and a copied property reads and writes the Main property's values while they
   are stored the same way, so Main's values show through and a publish maps nothing. A
-  property whose storage changed reads empty there, as its class says.
+  property whose storage changed reads empty there, as its class says; one that varies otherwise than Main's,
+  by segment or environment too, still reads and writes Main's (story `974`).
 - **A save writes the copy of its file,** canonically, as Main's back office writes
   Main's, with the class of the change (`none`, `additive`, `data-requiring`,
   `breaking`). It is checked against the workspace's own definitions (story 344's

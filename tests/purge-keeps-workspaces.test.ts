@@ -89,6 +89,20 @@ describe(`a field Main removed (${dialectUnderTest})`, () => {
   })
 })
 
+test(`a field Main gives a value per segment keeps its text in a workspace (${dialectUnderTest})`, async () => {
+  const { type, page, untouched, workspace } = await removedInMain(s, s.fresh('Segments'))
+  const there = await s.read<Type>(`/document-type/${type}`, workspace)
+  await s.ok('PUT', `/document-type/${type}`, there)
+  expect(await words(s, page, workspace)).toBe('Written there')
+  const types = new ContentTypeRepository(s.db)
+  const main = await types.byKey(type)
+  if (!main) throw new Error('no type')
+  const properties = main.properties.map((p) => ({ ...p, variesBySegment: true }))
+  await types.save({ ...main, variesBySegment: true, properties })
+  expect(await words(s, page, workspace)).toBe('Written there')
+  expect(await words(s, untouched, workspace)).toBe('Main')
+})
+
 test('`crombolo types purge` names the field and the workspace', async () => {
   const folder = localSite('purge-keeps')
   const site = await operationsSite({ folder })

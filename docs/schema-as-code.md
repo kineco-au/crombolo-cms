@@ -1318,6 +1318,9 @@ at a workspace's publish, or with its file at a sync.
   counts the items and doesn't name them. A sync, a deploy and a publish still go by the items made of a type alone.
 - A type a sync or a publish removes is retired, items or none. `types purge` deletes it once nothing is made
   of it and no value, block or workspace needs it.
+- **A purge keeps a removed field an open workspace's own type still has** (story 974), with every value, since the workspace reads and
+  writes them there, and names the field and the workspace. It goes at the next purge after that workspace is published without it or discarded.
+  *Varies by environment* turned off in Main deletes Main's own values for environments, and no workspace's.
 - **One made again is the one there was.** A type made with a retired one's alias, or a data type with its
   name, takes the retired one's key, so its items, blocks and values come back with it, as a sync does by alias.
   A type of another kind may take the alias once nothing is made of the retired one and nothing stored, old versions

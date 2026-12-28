@@ -23,6 +23,7 @@ import {
   fileAddress,
   fileIconFor,
   variesByCulture as flagVariesByCulture,
+  variesByEnvironment as flagVariesByEnvironment,
   hasGridWithin,
   isEmptyValue,
   isFileType,
@@ -112,6 +113,7 @@ interface PropertyTypeRow {
   alias: string
   name: string
   variesByCulture: boolean
+  variesByEnvironment: boolean
   storage: ValueStorageTypeName
   editorAlias: string
   /** The data type's configuration, for converters that depend on it. */
@@ -8164,7 +8166,7 @@ export class DocumentRepository {
       .leftJoin('schema_state as ss', 'ss.id', 'p.since_state_id')
       // A workspace's copy of a property reads and writes Main's values while
       // they are stored the same way; a changed storage reads empty (story 376). One that
-      // varies by language where Main's does not is read across (story 599).
+      // varies otherwise than Main's is read across (stories 599 and 974).
       .leftJoin('property_type as sp', 'sp.unique_id', 'p.origin_key')
       .leftJoin('data_type as sd', 'sd.node_id', 'sp.data_type_id')
       .select([
@@ -8201,18 +8203,25 @@ export class DocumentRepository {
     const rows = options.everyOne
       ? all
       : all.filter((row) => row.retired_at === null || !live.has(row.alias))
+    const shares = (row: (typeof rows)[number]) =>
+      row.shared_id !== null &&
+      row.shared_id !== undefined &&
+      String(row.shared_db_type) === String(row.db_type)
+    const apart = await this.#holdingTheirOwn(
+      rows
+        .filter(
+          (row) =>
+            shares(row) && withoutCulture(row.shared_variations) !== withoutCulture(row.variations),
+        )
+        .map((row) => Number(row.id)),
+    )
     return rows.map((row) => ({
-      id:
-        row.shared_id !== null &&
-        row.shared_id !== undefined &&
-        String(row.shared_db_type) === String(row.db_type) &&
-        withoutCulture(row.shared_variations) === withoutCulture(row.variations)
-          ? Number(row.shared_id)
-          : Number(row.id),
+      id: shares(row) && !apart.has(Number(row.id)) ? Number(row.shared_id) : Number(row.id),
       ...(row.shared_id ? { standsFor: Number(row.shared_id) } : {}),
       alias: String(row.alias),
       name: String(row.name),
       variesByCulture: flagVariesByCulture(Number(row.variations)),
+      variesByEnvironment: flagVariesByEnvironment(Number(row.variations)),
       storage: String(row.db_type) as ValueStorageTypeName,
       editorAlias: String(row.editor_alias),
       config: parseConfig(row.config),
@@ -8230,6 +8239,18 @@ export class DocumentRepository {
         this.#nodeState,
       ),
     }))
+  }
+
+  /** Of a workspace's copies that vary otherwise than Main's, those an earlier release gave values of their own. */
+  async #holdingTheirOwn(ids: readonly number[]): Promise<ReadonlySet<number>> {
+    if (ids.length === 0) return new Set()
+    const rows = await this.#db.q
+      .selectFrom('property_value')
+      .select('property_type_id')
+      .distinct()
+      .where('property_type_id', 'in', [...ids])
+      .execute()
+    return new Set(rows.map((row) => Number(row.property_type_id)))
   }
 
   /**
@@ -8471,7 +8492,7 @@ export class DocumentRepository {
     })
     for (const row of rows) {
       const propertyType = byId.get(row.propertyTypeId)
-      if (!propertyType) continue
+      if (!propertyType || (row.environment && !propertyType.variesByEnvironment)) continue
       const raw = (row.raw as Record<string, unknown>)[STORAGE_COLUMN[propertyType.storage]]
       const value = this.#fromStorage(raw, propertyType.storage)
       if (value === null) continue
@@ -8726,6 +8747,7 @@ export class DocumentRepository {
           alias: String(r.alias),
           name: String(r.alias),
           variesByCulture: flagVariesByCulture(Number(r.variations)),
+          variesByEnvironment: true,
           storage: String(r.db_type) as ValueStorageTypeName,
           editorAlias: String(r.editor_alias),
           config: {},

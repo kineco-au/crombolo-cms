@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Purging types leaves what a workspace still uses (974).** `crombolo types purge` deleted a field removed in Main with all its text, though an open workspace's own copy of the type still had it: the field was emptied there.
+  It is now kept, and the command names it with the workspace. It goes at the next purge once that workspace is published without it or discarded. Turning off *varies by environment* on a field in Main also deleted
+  what open workspaces had set for each environment, and emptied the whole field in a workspace with its own copy of the type; so did *varies by segment*. Neither happens now. No migration and no new command. `docs/schema-as-code.md`, "What uses a type".
+
+  *Upgrading:* nothing to do. A script that reads `crombolo types purge -o json` finds what was kept in the new `kept`.
+
 - **A type others are built from can't be deleted from under them (972).** Deleting a type in the back office was refused only while items were made of it. One that other types are composed of was deleted, and with it the
   text of its fields on every page, live and in history. So was a block type pages have blocks of. Deleting one that is allowed beneath another, or that a block list offers, left definitions that couldn't be read, and then no
   workspace could be saved. Each is now refused, for page, block, media and member types, in Main and in a workspace, saying what uses it: a few by name, then how many more. What the person may not open is only said to be there.
