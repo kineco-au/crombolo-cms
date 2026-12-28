@@ -2,13 +2,15 @@
  * Story 938: what operations done one after another are judged by. A site is read as Main, a
  * workspace and a visitor have it, and each rule says in words what breaks it.
  */
-import { existsSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
 import {
+  type Db,
   DocumentRepository,
   NodeRepository,
   PublicAccessRepository,
+  ReadAhead,
   WorkspaceRepository,
 } from '@crombolo/data'
 import { ORIGIN } from './harness.ts'
@@ -72,8 +74,30 @@ const ORDERED: ReadonlySet<ItemKind> = new Set(['document', 'media'])
 const titleOf = (values: ReadonlyArray<{ alias: string; value: unknown }>) =>
   values.find((v) => v.alias === 'title')?.value ?? null
 
+const readings = new WeakMap<Db, Map<string, { written: string; state: State }>>()
+
+/** What tells one reading of a site from the next: the rows written so far, and its media files. */
+async function writtenTo(s: OperationsSite): Promise<string | undefined> {
+  if (s.db.dialect.name !== 'sqlite') return undefined
+  const [row] = await s.db.query<{ n: number }>('SELECT total_changes() AS n')
+  const media = join(s.root, 'media')
+  const files = existsSync(media) ? readdirSync(media, { recursive: true }).map(String) : []
+  return `${row?.n} ${files.sort().join()}`
+}
+
 /** Main as it is stored, or a workspace as it will be once published: its moves, orders and removals made. */
-export async function stateOf(s: OperationsSite, workspace?: string): Promise<State> {
+export async function stateOf(s: OperationsSite, workspace = ''): Promise<State> {
+  const written = await writtenTo(s)
+  const kept = readings.get(s.db) ?? new Map<string, { written: string; state: State }>()
+  readings.set(s.db, kept)
+  const last = kept.get(workspace)
+  if (last && last.written === written) return last.state
+  const state = await readState(s, workspace || undefined)
+  if (written !== undefined) kept.set(workspace, { written, state })
+  return state
+}
+
+async function readState(s: OperationsSite, workspace?: string): Promise<State> {
   const { db } = s
   const nodeState = s.h.server.schema.nodeState
   const id = workspace ? (await new WorkspaceRepository(db).byKey(workspace))?.id : undefined
@@ -105,7 +129,17 @@ export async function stateOf(s: OperationsSite, workspace?: string): Promise<St
         ).map((row) => Number(row.node_id)),
   )
   const main = new DocumentRepository(db, { nodeState })
-  const here = id === undefined ? main : main.inWorkspace(id)
+  // Read together, as each is read alone otherwise.
+  const pages = new ReadAhead()
+  pages.expect(
+    'id',
+    found.map((node) => node.id),
+  )
+  pages.expect(
+    'key',
+    found.map((node) => node.key),
+  )
+  const here = (id === undefined ? main : main.inWorkspace(id)).reading({ pages })
   const live = new Map<string, Text>()
   for (const kind of ['document', 'element'] as const)
     for (const { key, name, values } of await main.ofKind(kind).loadPublished())
