@@ -21085,6 +21085,14 @@
           }
         },
         {
+          "name": "rulesLeft",
+          "type": "array",
+          "description": "the pages and media items that stay for the people they are for here, as the file doesn't say who may see them",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "filesRemoved",
           "type": "array",
           "items": {

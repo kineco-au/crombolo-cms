@@ -24,7 +24,9 @@ import {
 import {
   type BundleBlob,
   loadBundle,
+  type RuleLeft,
   saidLive,
+  saysNoRule,
   saysWhatWasLive,
   type TakenDown,
 } from '@crombolo/transfer'
@@ -222,6 +224,8 @@ export interface PushCheck {
   keepsPeople: boolean
   /** Story 836: live there and unpublished in the file. Absent where the remote doesn't say. */
   takesDown?: TakenDown[]
+  /** Story 978: what stays for the people it is for there. Absent where the remote doesn't say. */
+  rulesLeft?: RuleLeft[]
   /** Whether the remote answered it, or it is only what this side is sending. */
   fromRemote: boolean
   sending: {
@@ -379,6 +383,9 @@ async function sendPush(
               ...(saysWhatWasLive(manifest)
                 ? { live: Object.fromEntries(said.map(({ key, live }) => [key, live])) }
                 : {}),
+              saysNoRule: Object.fromEntries(
+                saysNoRule(loaded.set?.nodes ?? []).map(({ key, kind }) => [key, kind]),
+              ),
             },
           )),
           fromRemote: true,

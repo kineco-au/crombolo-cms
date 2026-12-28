@@ -115,6 +115,14 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A person who saves a page somebody else has just published may see two changes in the list where there was one.
 
+- **An import never publishes an unfinished draft (981).** `crombolo site apply --publish` published every page its file has live by its draft here, so an edit somebody hadn't finished went live with it, even one the import had just
+  said it kept. Now such a page or Library item stays as it is live, its draft is kept, and the check and the answer name it. An import into a workspace leaves it out, and names it too. A draft that is only what the file has is published
+  as before. From a file made with `--drafts`, `--publish` and a replace put live what was live where the file was made, and leave its newer draft a draft: they published the draft. No migration and no new command.
+  `docs/content-transfer.md`, "Drafts, and what `--publish` means".
+
+  *Upgrading:* a script that counts on `--publish` to put live what editors have drafted needs `crombolo content publish` after it, or `--resolve-all take-bundle` to take the file's in place of the drafts. A file made with `--drafts` before 0.111.0 doesn't
+  say which pages have a newer draft, and is published as before: make it again.
+
 - **A value for one environment stays in its workspace (1009).** *Values per environment*, opened on a page with a workspace open, showed Main's values and saved to Main's page. It now shows and sets the
   workspace's own, for the fields that vary there, and they are published, undone and compared with Main's as any other field is. The same was wrong in three smaller places, now right in a workspace too: how a page looks
   in search results and when shared, a File's details and its *Open it* link, and the check of a page before it is saved, which used Main's version of the type. No migration and no new command.
@@ -157,7 +165,7 @@ point at `docs/stories/`.
 
 - **A draft or its preview asks for *Pages* (1003).** Someone with *Site* and *Read*, and without *Pages*, could preview pages that aren't published and make preview links to them, and read
   who shares a page's copies and its analytics. The built-in *Translators* are such a group. E-mails about pages asked less still. All of these now need *Pages*. Translators keep what they need: while a page is in a
-  translation job that is waiting or in review, whoever it is shared with can preview that page, as it was sent and as it came back, from new *Preview* buttons in the job. That ends with the job,
+  translation job that is waiting or in review, whoever it is shared with can preview that page, its draft as it is now and the translation that came back, from new *Preview* buttons in the job. That ends with the job,
   for links already made too. **Affected:** sites with people who have *Site* and not *Pages*. No migration and no new command. `docs/translation.md`, "Previewing a page you were sent".
 
   *Upgrading:* translators without *Pages* can no longer preview a page that isn't in an open job shared with them, or only sent to somebody else. Share the job with them, or give their group *Pages*. People without *Pages*
@@ -175,6 +183,15 @@ point at `docs/stories/`.
   stays as it is is never in the way. No migration and no new command. `docs/permissions.md`, "Going back to a version, and copying a change".
 
   *Upgrading:* someone who may not change a protected field can no longer restore a whole version where that field differs. They can restore the other fields.
+
+- **An import into a workspace leaves what its file doesn't mention (978).** A site file or a folder of content files that said nothing of who may see a page took the limit off when it was
+  published from a workspace: a members-only page became public. It also emptied fields, cleared times to publish or unpublish, and emptied languages that the file lacks. With `crombolo site apply --to-main` nobody was asked.
+  Content files never say who may see a page. **Affected:** sites where an import goes into a workspace: where Main is changed only from one, where a workflow covers what is imported, or with
+  `--delete-file` or `--keep-edits`. An import straight to Main was right for pages, but could take the limit off a media item whose file names only the member who made it. All of it now stays as it is. A replace leaves who may see a page or a media item
+  too, staged or not, and names each: in the check before it, its answer, the workspace's notes, and as `rulesLeft` with `-o json`. No migration and no new command. `docs/content-transfer.md`, "Pages' rules".
+
+  *Upgrading:* on a site that imports into workspaces, look through the pages and media that should be for members only, and set again who may see any that has lost it. A script that emptied a field or opened a page by
+  leaving it out of the file no longer does: empty the field in the file, and open the page on the site.
 
 - **Publishing writes nothing (993).** *Save and publish* asked only for Publish, and so did making a page and publishing it at once. So someone whose group could publish and not save could write a page or Library item and put it
   live. Saving and publishing now asks for Update as well, and making and publishing for Create as well, in Main and in a workspace, from the back office, the Management API, the command line, an extension or an agent.

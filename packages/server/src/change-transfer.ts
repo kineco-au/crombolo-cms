@@ -107,11 +107,16 @@ import {
   type ContentSet,
   type CoveredPages,
   checkedBlob,
+  draftStaysWords,
+  draftUnfinished,
   earlierAddressesOf,
   isBundleFolder,
   type LoadedBundle,
   loadedAgain,
   type PageSchedule,
+  ruleLeftWords,
+  rulesLeftBy,
+  saysNoRule,
 } from '@crombolo/transfer'
 import { type ChangedActions, changedActions } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
@@ -269,6 +274,8 @@ export type SiteStageOutcome =
       actions: ChangedActions[]
       /** What the bundle carries that this does not stage, by its path in the bundle. */
       leftOut: string[]
+      /** Story 981: how many items an import left for a draft of them in Main. */
+      draftsLeft: number
       /** Story 680: the member types it carries, by name, which a change never stages. */
       memberTypes: string[]
       /** Story 674: the workflows it carries, by name, which are set in Main and never staged. */
@@ -496,6 +503,42 @@ const samePage = (a: SitePage, b: SitePage) =>
   [...liveIn(a.state)].sort().join() === [...liveIn(b.state)].sort().join() &&
   JSON.stringify([...fieldsOf(a.state)].sort()) === JSON.stringify([...fieldsOf(b.state)].sort()) &&
   JSON.stringify(timesOf(a.state)) === JSON.stringify(timesOf(b.state))
+
+/**
+ * Story 978: a page as Main has it and as an import's file does, with what the file doesn't mention
+ * left as it is here: who may see it, and but for a replace its times, fields and languages. Pure.
+ */
+function unsaidAsHere(before: SitePage, now: SitePage, replace: boolean): [SitePage, SitePage] {
+  const here = { ...before.state }
+  const said = { ...now.state }
+  if (!said.access) delete here.access
+  if (!replace) {
+    const carried = new Set(said.values.map(fieldOf))
+    said.values = [...said.values, ...here.values.filter((v) => !carried.has(fieldOf(v)))]
+    if (!said.schedule?.length) delete here.schedule
+    else {
+      const timed = new Set(said.schedule.map((s) => s.culture))
+      said.schedule = [
+        ...said.schedule,
+        ...(here.schedule ?? []).filter((s) => !timed.has(s.culture)),
+      ]
+    }
+    const missing = Object.keys(here.names ?? {}).filter((c) => said.names?.[c] === undefined)
+    if (missing.length > 0) {
+      const [up, there] = [liveIn(said), liveIn(here)]
+      said.names = { ...here.names, ...said.names }
+      said.name = Object.values(said.names)[0] ?? said.name
+      const languages = Object.keys(said.names)
+      const live = languages.filter((c) => (missing.includes(c) ? there : up).has(c.toLowerCase()))
+      delete said.live
+      if (said.published && live.length < languages.length) said.live = live
+    }
+  }
+  return [
+    { ...before, state: here },
+    { ...now, state: said },
+  ]
+}
 
 /** A page's times that are set, in order, so one schedule reads as another says it. */
 export const timesOf = (state: ChangePageState) =>
@@ -3826,6 +3869,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         leave?: ReadonlySet<string>
         /** Fields the import's answers keep as this site has them, by page: `alias` or `alias@culture`. */
         keep?: ReadonlyMap<string, ReadonlySet<string>>
+        /** Items whose draft here the import's answers give up for the file's, or every one. */
+        take?: ReadonlySet<string> | 'all'
         /** Story 837: the files it deletes. */
         deleteFiles?: readonly FileToDelete[]
       }
@@ -4055,6 +4100,31 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       )
     }
 
+    // Story 981: a draft in Main would go live with what the file changes of its page.
+    const draftsHere: Array<{ name: string; live: boolean }> = []
+    if (input.asImport && !input.prune)
+      for (const node of set.nodes) {
+        const key = normaliseUuid(node.key)
+        if (!isPublishedNode(node) || !after.pages[key]?.state.published || !base.pages[key])
+          continue
+        if (unknown) continue
+        const { publish, take, keep } = input.asImport
+        const within = repo(node.kind as PageKind)
+        const draft = await within.byKey(key)
+        if (!draft || draft.isTrashed || (!draft.published && !publish)) continue
+        if (draft.variants.every((v) => v.state === 'Published')) continue
+        const takes = (alias: string | undefined, culture: string | null) => {
+          const kept = keep?.get(key)
+          return (
+            (take === 'all' || take?.has(key) === true) &&
+            !(alias && (kept?.has(alias) || kept?.has(`${alias}@${culture ?? ''}`)))
+          )
+        }
+        if (!draftUnfinished(node, { draft, live: await within.byKeyLive(key) }, takes)) continue
+        delete after.pages[key]
+        draftsHere.push({ name: node.variants[0]?.name ?? key, live: draft.published })
+      }
+
     // Story 695: a field an import's answers keep is this site's. Story 793: it takes a page
     // down only as a replace, and brings one back only as a replace or with `publish`.
     const free =
@@ -4147,6 +4217,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           const { schedule: _, ...state } = before.state
           before = { ...before, state }
         }
+        if (before && now && input.asImport)
+          [before, now] = unsaidAsHere(before, now, input.prune === true)
         // Story 604: a rule or a schedule one side has and the other lacks is said on both.
         if (before && now) {
           if (before.state.access || now.state.access)
@@ -4259,13 +4331,31 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       files: change.files.map((f) => ({ path: f.path, class: f.class })),
       actions: changedActions(change.files),
       leftOut,
+      draftsLeft: draftsHere.length,
       memberTypes: [...memberTypes].sort(),
       workflows: [...workflows].sort(),
       ...(weighed
         ? { deletes: { deleted: weighed.deleted, kept: weighed.kept, gone: weighed.gone } }
         : {}),
     }
+    const rulesLeft =
+      input.asImport && input.prune
+        ? await rulesLeftBy(
+            db,
+            saysNoRule(set.nodes.filter((n) => !input.asImport?.leave?.has(normaliseUuid(n.key)))),
+          )
+        : []
     const leftAsHere: ChangeConflict[] = [
+      ...draftsHere.map(({ name, live }) => ({
+        change: change.key,
+        item: `"${name}"`,
+        says: draftStaysWords(name, live),
+      })),
+      ...rulesLeft.map((left) => ({
+        change: change.key,
+        item: `"${left.name}"`,
+        says: ruleLeftWords(left),
+      })),
       ...(versionSays ? [{ change: change.key, item: SITE_SETTINGS_FILE, says: versionSays }] : []),
       ...(memberTypes.size > 0
         ? [

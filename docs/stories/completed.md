@@ -409,6 +409,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `837` | An import into a workspace deletes the files it names (0.114.0) | should | M | done | — |
 | `937` | An import into something in the recycle bin is refused (0.116.0) | should | XS | done | `930` |
 | `947` | An import keeps the order of media and Library items (0.117.0) | should | S | done | — |
+| `978` | A staged import changes only what its file holds (0.117.0) | must | M | done | — |
+| `981` | An import never publishes an unfinished draft (0.117.0) | must | S | done | — |
 
 ### Epic L — Routing
 

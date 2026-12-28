@@ -124,6 +124,15 @@ change, and what files added later get), its own `readPolicy` and
 applied after every node exists, and the creator is kept as a key, which is
 that member wherever one has it. An older bundle without it changes nothing.
 
+**A rule the file doesn't mention stays** (story `978`). A site file leaves out a rule that isn't there and
+content files never hold one, so silence is not taken for *open to everyone*: an import, staged or straight to
+Main, never takes off who may see a page or a media item. A replace doesn't either, as opening a page is the
+worse mistake. It names each one it leaves (`rule-left`, `TransferCheck.rulesLeft`), in the check before it,
+its answer and the notes of its workspace. To open one, take its rule off on this site. Only a change says that a rule was
+taken off: one sent between sites, or `changes stage`, which measures from what the source had before.
+`packages/transfer/src/rules-left.ts` finds them for all of these. A media item's own setting that opens it to everyone is no
+limit, and is taken back where the file has other settings for the item.
+
 ### People
 
 A site file never carries people (story 478): no `people/`, and its manifest no people block.
@@ -393,6 +402,8 @@ skipped — and findings in three kinds:
 | `invalid-blocks` | blocking | the page would hold blocks a save refuses (story 456): one finding per problem, naming the page, the property and the path into its value, in Umbraco's words. Checked on what the page would hold once written — its values here with the bundle's laid over them — before anything is written ([`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are") |
 | `local-edit` | person | it is already here and one property differs; one finding per property (and culture) |
 | `taken-down` | auto | live here and unpublished in the file a replace is given: it is taken down, whole or in the languages named (story `836`) |
+| `draft-stays` | auto | with `--publish`, a page or Library item that isn't published, as a newer draft here would go live with it (story `981`) |
+| `rule-left` | auto | a replace leaves who may see this page or media item as it is here, as the file doesn't say (story `978`) |
 | `live-not-said` | auto | the replace is given a file of drafts that doesn't say what was live, so what it names stays live here |
 | `name-collision` | auto for a page, person for the rest | a page takes a free name, "Team (1)", beside one here of its name that the bundle does not carry; two in the bundle keep theirs, and a replace keeps every name as the file has it (story 739). A media or Library item of a sibling's name asks a person |
 | `missing-blob` | person | the media file is not in this environment's store |
@@ -641,6 +652,21 @@ draft here. Publishing runs last and parents first, because an unpublished
 ancestor makes a published descendant unreachable and the repository refuses it.
 A refusal is reported per node rather than failing the run.
 
+**A draft nobody has finished is never published by an import** (story `981`), here or at the source:
+
+- **Here.** Publishing takes a page's whole draft. So a page or Library item whose draft here has something
+  that is neither live here nor in the file, and that the import doesn't replace, is not published: what is live
+  stays as it is, or it stays down, the draft is kept with what the file brought in it, and the check and the
+  answer name it (`draft-stays`, `NodePlan.draftStays`). An edit the import keeps counts, and so does a field the
+  file doesn't mention. A draft that is only what the file has is published. A replace takes the file's place for
+  all of it, so nothing here holds it back.
+- **At the source.** A file made with `--drafts` says what is live beside a newer draft (`node.live`). With `--publish`
+  or a replace, what was live there is published here first, and the draft is written over it as a draft
+  (`NodePlan.liveFirst`). Without `--publish` only the draft arrives. A file from before 0.111.0 doesn't say which of its pages
+  have a newer draft (`manifest.saysLive`), so those are still published as they are in it: make the file again.
+
+`packages/transfer/src/go-live.ts` decides it for an import into Main and one into a workspace.
+
 **An import staged into a workspace** (stories 695, 793) has no drafts to leave: a page live at the
 source goes live with the workspace, `--publish` or not, and one that was not arrives down and is
 named, never dropped, a replace of the whole site included. A page down here stays down unless
@@ -648,6 +674,15 @@ named, never dropped, a replace of the whole site included. A page down here sta
 page's schedule comes with its times, and this site keeps to them. A replace from a bundle of drafts
 of an earlier release is refused before anything is taken out: "It carries drafts, not what was
 live". An import written straight into Main is as above.
+
+A page with an unfinished draft in Main is left out of the workspace altogether (story `981`), and named in its notes: publishing the
+workspace would take the draft live too. The import says so also where nothing else is left to stage. Import it again once the draft is
+published or dropped, or answer with the file's (`--resolve-all take-bundle`, or `--resolve <page>=take-bundle`), which gives up
+what the draft has in the fields the file holds.
+
+**What the file doesn't mention stays, staged as straight to Main** (story `978`): fields, languages and times
+to publish or unpublish, of pages, media and Library items. A language that is live here and not in the file stays live.
+A replace clears them, but for [who may see a page](#pages-rules).
 
 **A replace takes down what its file has unpublished** (story `836`): a page, a Library item, or
 one language of either that is live here and not in the file. A language the file does not name
@@ -1242,7 +1277,7 @@ in the bin, and reverting that revert takes it out again.
 **What the file has unpublished is taken down** (story `836`), with its times to publish: see
 [above](#drafts-and-what---publish-means). The check counts what is live here and would come down
 (`summary.takesDown`), and `crombolo site import`, `pull` and `push` print the count and up to 20 by name,
-with the languages where it is some of them; `-o json` has them all. A `push` to a hosted site asks it (`push-check`).
+with the languages where it is some of them; `-o json` has them all. What stays for the people it is for is printed the same way (`rulesLeft`, story `978`). A `push` to a hosted site asks it (`push-check`).
 One on a release before 0.117.0 leaves them live, and the command says so before it sends anything.
 
 **A page the file keeps is never left without its sign-in or no-access page** (story `816`). It is

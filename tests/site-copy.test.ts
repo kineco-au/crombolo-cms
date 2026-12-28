@@ -10,7 +10,12 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ChangeRepository, currentSchemaState, DocumentRepository } from '@crombolo/data'
+import {
+  ChangeRepository,
+  currentSchemaState,
+  DocumentRepository,
+  PublicAccessRepository,
+} from '@crombolo/data'
 import {
   bootstrapDatabase,
   type CromboloConfig,
@@ -546,6 +551,25 @@ describe('copying', () => {
     expect(await isLive()).toBe(1)
     await copySite(io(), live, staging, {}, w.deps)
     expect(await isLive()).toBe(0)
+  }, 180_000)
+
+  test('a push names what stays for members only there, and leaves it so (story 978)', async () => {
+    const w = world()
+    const { side: live, home } = await w.hostedAt('https://live.test', 'production', { home: true })
+    const { side: staging, h } = await w.hostedAt('https://staging.test', 'staging', {
+      second: true,
+    })
+    await copySite(io(), live, staging, {}, w.deps)
+    const key = home as string
+    const access = new PublicAccessRepository(h.server.db)
+    const rule = { loginNode: key, errorNode: key, memberGroups: ['Gold'], memberUserNames: [] }
+    await access.put(key, rule)
+    const said = io()
+    const dry = await copySite(said, live, staging, { 'dry-run': true }, w.deps)
+    expect(dry.check?.rulesLeft).toEqual([{ key, kind: 'document', name: 'Home' }])
+    expect(said.lines.join('\n')).toContain('protects 1 page(s) or media item(s) as here')
+    await copySite(io(), live, staging, {}, w.deps)
+    expect(await access.ruleOf(key)).toEqual(rule)
   }, 180_000)
 
   test('between two hosted sites, the temporary folder goes even when the copy fails', async () => {

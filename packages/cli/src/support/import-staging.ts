@@ -151,6 +151,9 @@ function sayKept(io: Io, edits: KeepingEdits): void {
   for (const { name } of edits.backToMain) io.say(`  as Main  ${name}`)
 }
 
+const nothingToImport = (notes: readonly string[] = []) =>
+  notes.length > 0 ? '  Nothing else to import.' : '  Nothing to import: this site has it already.'
+
 /** Story 877: what `--keep-edits` would do, in the words `changes stage` says it in. */
 export function sayWouldKeep(
   io: Io,
@@ -160,7 +163,7 @@ export function sayWouldKeep(
   for (const note of staging.notes) io.warning(`  ${note}`)
   const { into } = staging
   if (into === null) {
-    io.say('  Nothing to import: this site has it already.')
+    io.say(nothingToImport(staging.notes))
     return
   }
   const would = staging.replaced
@@ -281,7 +284,7 @@ export function sayStaged(io: Io, staged: StagedAnswer): void {
     }
   }
   if (!staged.workspace) {
-    io.say('  Nothing to import: this site has it already.')
+    io.say(nothingToImport(staged.notes))
     return
   }
   const name = staged.workspace.name
@@ -304,12 +307,16 @@ export function sayStaged(io: Io, staged: StagedAnswer): void {
 }
 
 /** As `-o json` gives them. */
-export const stagedResult = (staged: StagedAnswer | null | undefined) => ({
+export const stagedResult = (
+  staged: StagedAnswer | null | undefined,
+  /** Where nothing was staged. */
+  notes: string[] = [],
+) => ({
   workspace: staged?.workspace ?? null,
   request: staged?.request ?? null,
   notSent: staged?.notSent ?? null,
   publishedToMain: staged?.publishedToMain ?? null,
-  notes: staged?.notes ?? [],
+  notes: staged?.notes ?? notes,
 })
 
 /**
