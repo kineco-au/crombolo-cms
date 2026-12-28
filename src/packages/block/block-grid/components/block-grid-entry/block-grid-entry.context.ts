@@ -44,6 +44,14 @@ export class UmbBlockGridEntryContext
 	readonly columnSpanOptions = this._blockType.asObservablePart((x) => x?.columnSpanOptions ?? []);
 	readonly areaTypeGridColumns = this._blockType.asObservablePart((x) => x?.areaGridColumns);
 	readonly areas = this._blockType.asObservablePart((x) => (x ? (x.areas ?? []) : undefined));
+	/** How many blocks are in areas the block type no longer has: they are kept as they are, and said. */
+	readonly blocksInNoArea = mergeObservables([this.areas, this.layoutAreas], ([areas, layoutAreas]) =>
+		areas
+			? (layoutAreas ?? [])
+					.filter((held) => !areas.some((area) => area.key === held.key))
+					.reduce((count, held) => count + (held.items?.length ?? 0), 0)
+			: 0,
+	);
 	readonly minMaxRowSpan = this._blockType.asObservablePart((x) =>
 		x ? [x.rowMinSpan ?? 1, x.rowMaxSpan ?? 1] : undefined,
 	);
@@ -216,25 +224,6 @@ export class UmbBlockGridEntryContext
 
 	#gotEntriesAndManager() {
 		if (!this._entries || !this._manager) return;
-
-		// Secure areas fits options:
-		this.observe(
-			observeMultiple([this.areas, this.layoutAreas]),
-			([areas, layoutAreas]) => {
-				if (!areas || !layoutAreas) return;
-				const areasAreIdentical =
-					areas.length === layoutAreas.length && areas.every((area) => layoutAreas.some((y) => y.key === area.key));
-				if (areasAreIdentical === false) {
-					const layoutValue = this._layout.getValue();
-					if (!layoutValue) return;
-					this._layout.setValue({
-						...layoutValue,
-						areas: layoutAreas.map((x) => (areas.find((y) => y.key === x.key) ? x : { key: x.key, items: [] })),
-					});
-				}
-			},
-			'observeAreaValidation',
-		);
 
 		// Secure columnSpan fits options:
 		this.observe(

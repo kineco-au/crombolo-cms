@@ -3005,6 +3005,8 @@ export default {
 		areasConfigurationsHelp:
 			"To enable the nesting of blocks within this block, define one or more areas. Areas follow the layout defined by their own grid column configuration. The 'column span' and 'row span' for each area can be adjusted by using the scale-handler box in the bottom right hand corner of the selected area.",
 		invalidDropPosition: '<strong>%0%</strong> is not allowed at this spot.',
+		blockInNoArea: '1 block is in an area that is gone',
+		blocksInNoArea: '%0% blocks are in areas that are gone',
 		defaultLayoutStylesheet: 'Default layout stylesheet',
 		confirmPasteDisallowedNestedBlockHeadline: 'Disallowed content was rejected',
 		confirmPasteDisallowedNestedBlockMessage:

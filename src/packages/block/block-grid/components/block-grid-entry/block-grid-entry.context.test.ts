@@ -2,7 +2,7 @@ import type { UmbBlockGridLayoutModel, UmbBlockGridTypeModel } from '../../types
 import { UmbBlockGridEntryContext } from './block-grid-entry.context.js';
 import { expect, fixture, html } from '@open-wc/testing';
 import { customElement } from '@umbraco-cms/backoffice/external/lit';
-import { of } from '@umbraco-cms/backoffice/external/rxjs';
+import { firstValueFrom, of } from '@umbraco-cms/backoffice/external/rxjs';
 import { UmbControllerHostElementMixin, type UmbControllerHostElement } from '@umbraco-cms/backoffice/controller-api';
 import { UmbBooleanState, UmbNumberState } from '@umbraco-cms/backoffice/observable-api';
 
@@ -138,23 +138,24 @@ describe('UmbBlockGridEntryContext', () => {
 			expect(context.getLayoutAreas()).to.deep.equal([{ key: 'area-a', items: [areaItem] }]);
 		});
 
-		it('empties the areas the loaded block type does not define', () => {
+		it('keeps the items of areas the loaded block type does not define, and counts them', async () => {
 			context.setLayout(layoutWithAreas('area-a', 'area-b'));
 
 			context.setBlockType({ areas: [areaConfig('area-a')] });
 
 			expect(context.getLayoutAreas()).to.deep.equal([
 				{ key: 'area-a', items: [areaItem] },
-				{ key: 'area-b', items: [] },
+				{ key: 'area-b', items: [areaItem] },
 			]);
+			expect(await firstValueFrom(context.blocksInNoArea)).to.equal(1);
 		});
 
-		it('empties every area when the loaded block type has no areas configured', () => {
+		it('keeps every area when the loaded block type has no areas configured', () => {
 			context.setLayout(layoutWithAreas('area-a'));
 
 			context.setBlockType({});
 
-			expect(context.getLayoutAreas()).to.deep.equal([{ key: 'area-a', items: [] }]);
+			expect(context.getLayoutAreas()).to.deep.equal([{ key: 'area-a', items: [areaItem] }]);
 		});
 	});
 });

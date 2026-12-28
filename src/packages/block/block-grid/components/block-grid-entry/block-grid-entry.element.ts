@@ -169,6 +169,9 @@ export class UmbBlockGridEntryElement extends UmbLitElement implements UmbProper
 	// eslint-disable-next-line @typescript-eslint/naming-convention
 	_invalidLocation?: boolean;
 
+	@state()
+	private _blocksInNoArea = 0;
+
 	// 'content-invalid' attribute is used for styling purpose.
 	@property({ type: Boolean, attribute: 'content-invalid', reflect: true })
 	// eslint-disable-next-line @typescript-eslint/naming-convention
@@ -217,6 +220,7 @@ export class UmbBlockGridEntryElement extends UmbLitElement implements UmbProper
 			null,
 		);
 		this.observe(this.#context.canScale, (canScale) => (this._canScale = canScale), null);
+		this.observe(this.#context.blocksInNoArea, (count) => (this._blocksInNoArea = count ?? 0), null);
 		this.observe(this.#context.isAllowed, (isAllowed) => (this._invalidLocation = !isAllowed), null);
 		this.observe(
 			this.#context.blockType,
@@ -599,6 +603,16 @@ export class UmbBlockGridEntryElement extends UmbLitElement implements UmbProper
 						`,
 					)}
 					${when(
+						this._blocksInNoArea > 0,
+						() => html`
+							<uui-tag id="blocksInNoArea" color="danger">
+								<umb-localize
+									key=${this._blocksInNoArea === 1 ? 'blockEditor_blockInNoArea' : 'blockEditor_blocksInNoArea'}
+									.args=${[this._blocksInNoArea]}></umb-localize>
+							</uui-tag>
+						`,
+					)}
+					${when(
 						this._canScale,
 						() => html`
 							<umb-block-scale-handler @mousedown=${(e: MouseEvent) => this.#context.scaleManager.onScaleMouseDown(e)}>
@@ -748,6 +762,13 @@ export class UmbBlockGridEntryElement extends UmbLitElement implements UmbProper
 			#invalidLocation {
 				position: absolute;
 				top: -1em;
+				left: var(--uui-size-space-2);
+				z-index: 2;
+			}
+
+			#blocksInNoArea {
+				position: absolute;
+				bottom: -1em;
 				left: var(--uui-size-space-2);
 				z-index: 2;
 			}
