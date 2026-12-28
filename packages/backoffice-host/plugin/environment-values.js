@@ -4,10 +4,10 @@
  * actions: a dialog with the shared value and each environment's own, the current one
  * marked, and the warning that none of it is secret. The field keeps the shared value.
  */
-import { callerOf } from './api.js'
+import { callerOf, WORKSPACE_HEADER, workspaceHeaders } from './api.js'
 
-const read = callerOf('environment-values', { strict: true })
-const save = callerOf('environment-values')
+const read = callerOf('environment-values', { workspace: true, strict: true })
+const save = callerOf('environment-values', { workspace: true })
 
 export const ENVIRONMENT_VALUES_CONDITION = 'Crombolo.Condition.VariesByEnvironment'
 export const ENVIRONMENT_VALUES_ACTION = 'Crombolo.PropertyAction.EnvironmentValues'
@@ -18,20 +18,28 @@ export const NOT_SECRET =
 
 /** The site's environments: which this is, which the schema names, and whether its values are read only. */
 export const readEnvironments = () =>
-  read().catch(() => ({ current: '', names: [], readOnly: true }))
+  read('', { headers: { [WORKSPACE_HEADER]: undefined } }).catch(() => ({
+    current: '',
+    names: [],
+    readOnly: true,
+  }))
 
 const pages = new Map()
 
+/** A page as the tab's workspace has it, or Main. */
+const heldAs = (key) => `${workspaceHeaders()[WORKSPACE_HEADER] ?? ''}|${key}`
+
 /** A page's properties that vary by environment, once per page until it is saved again. */
 export function readPageValues(key, fresh = false) {
-  if (fresh || !pages.has(key))
+  const held = heldAs(key)
+  if (fresh || !pages.has(held))
     pages.set(
-      key,
+      held,
       read(`/${encodeURIComponent(key)}`)
         .then((body) => body.items ?? [])
         .catch(() => []),
     )
-  return pages.get(key)
+  return pages.get(held)
 }
 
 /** Sets one environment's value, or clears it with an empty one. */
@@ -46,7 +54,7 @@ export async function saveValue(key, item, environment, value) {
       value: value === '' ? null : value,
     },
   })
-  pages.set(key, Promise.resolve(body.items ?? []))
+  pages.set(heldAs(key), Promise.resolve(body.items ?? []))
   return body.items ?? []
 }
 

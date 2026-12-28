@@ -54,6 +54,7 @@ type Answer = {
   message?: string
   refusals?: string[]
   comes?: string[]
+  comesUnnamed?: number
   replaces?: boolean
   replaced?: boolean
   kept?: string[]
@@ -350,6 +351,98 @@ describe(`what a change needs comes along (${dialectUnderTest})`, () => {
     expect((await s.readType(type, summer.key))?.name).toBe('Article')
     expect((await s.changes(summer.key)).map((c) => c.key)).toEqual([news])
     expect((await s.store.files(summer.id)).has(ARTICLE_FILE)).toBe(true)
+  })
+
+  test('what comes with it is named to who may open it, and counted otherwise', async () => {
+    const s = await site()
+    const sale = await s.opened('Spring sale')
+    const summer = await s.opened('Summer events')
+    const parent = await s.page('Hush', 'Quiet', sale.key)
+    const news = await s.page('News', 'Hello', sale.key, undefined, parent)
+    const groups = new UserGroupRepository(s.db)
+    const writers = await groups.byAlias('writer')
+    if (!writers) throw new Error('no writer group')
+    await groups.save({
+      ...writers,
+      permissions: Object.values(DocumentPermissions),
+      granular: [
+        {
+          key: parent,
+          permission: DocumentPermissions.Create,
+          context: 'Document',
+        },
+        {
+          key: parent,
+          permission: DocumentPermissions.Update,
+          context: 'Document',
+        },
+        ...Object.values(DocumentPermissions).map((permission) => ({
+          key: news,
+          permission,
+          context: 'Document',
+        })),
+      ],
+    })
+    const writer = await signInAsGroup(s.h, 'writer')
+    for (const { key } of [sale, summer])
+      expect(
+        (await s.send('POST', `${WORKSPACES}/${key}/groups`, { groupKey: writers.key })).status,
+      ).toBeLessThan(300)
+
+    const theirs = await s.answer(
+      await s.copy(sale.key, { to: summer.key, page: news, check: true }),
+    )
+    expect(theirs).toMatchObject({ comes: ['Hush'], comesUnnamed: 0 })
+
+    const check = await s.copy(sale.key, { to: summer.key, page: news, check: true }, writer)
+    const checked = await check.text()
+    expect(check.status, checked).toBe(200)
+    expect(checked).not.toContain('Hush')
+    expect(JSON.parse(checked)).toMatchObject({ comes: [], comesUnnamed: 1 })
+    const asked = await s.copy(sale.key, { to: summer.key, page: news }, writer)
+    const refused = await asked.text()
+    expect(asked.status).toBe(409)
+    expect(refused).not.toContain('Hush')
+    expect(JSON.parse(refused).refusals).toEqual(['1 item you may not open comes too.'])
+    const copied = await s.copy(sale.key, { to: summer.key, page: news, confirm: true }, writer)
+    const said = await copied.text()
+    expect(copied.status, said).toBe(200)
+    expect(said).not.toContain('Hush')
+    const entries = await s.db.q
+      .selectFrom('audit_entry')
+      .select('detail')
+      .where('entity_type', '=', 'Workspace')
+      .where('action', '=', 'Copy')
+      .execute()
+    expect(entries.map((e) => e.detail).sort()).toEqual([
+      'Copied "News" from "Spring sale", with 1 item you may not open',
+      'Copied "News" to "Summer events", with 1 item you may not open',
+    ])
+  })
+
+  test('nor does a refusal name what comes with it', async () => {
+    const s = await site()
+    const sale = await s.opened('Spring sale')
+    const summer = await s.opened('Summer events')
+    const parent = await s.page('Hush', 'Quiet', sale.key)
+    const news = await s.page('News', 'Hello', sale.key, undefined, parent)
+    const groups = new UserGroupRepository(s.db)
+    const writers = await groups.byAlias('writer')
+    if (!writers) throw new Error('no writer group')
+    await groups.save({
+      ...writers,
+      permissions: Object.values(DocumentPermissions),
+      startNodes: { ...writers.startNodes, document: { root: false, key: news } },
+    })
+    const writer = await signInAsGroup(s.h, 'writer')
+    for (const { key } of [sale, summer])
+      expect(
+        (await s.send('POST', `${WORKSPACES}/${key}/groups`, { groupKey: writers.key })).status,
+      ).toBeLessThan(300)
+    const refused = await s.copy(sale.key, { to: summer.key, page: news }, writer)
+    const said = await refused.text()
+    expect(refused.status, said).toBe(403)
+    expect(said).not.toContain('Hush')
   })
 })
 

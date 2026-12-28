@@ -16,7 +16,7 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_PROPERTY_DATASET_CONTEXT } from '@umbraco-cms/backoffice/property'
 import { UmbFormControlMixin } from '@umbraco-cms/backoffice/validation'
-import { apiUrl } from './api.js'
+import { apiUrl, WORKSPACE_HEADER, workspaceHeaders } from './api.js'
 import {
   bodyProblem,
   editingName,
@@ -30,9 +30,12 @@ import {
   sizeText,
 } from './file-kinds.js'
 
-/** Where the server keeps what this editor shows of a File. */
-export const fileItemUrl = (key, part) =>
-  apiUrl('file-item', `/${encodeURIComponent(key)}${part ? `/${part}` : ''}`)
+/** Where the server keeps what this editor shows of a File, in the tab's workspace. */
+export const fileItemUrl = (key, part) => {
+  const workspace = workspaceHeaders()[WORKSPACE_HEADER]
+  const query = workspace ? `?workspace=${encodeURIComponent(workspace)}` : ''
+  return apiUrl('file-item', `/${encodeURIComponent(key)}${part ? `/${part}` : ''}${query}`)
+}
 
 /** The code editor's language for each kind it edits. */
 export const CODE_LANGUAGE = { json: 'json', xml: 'xml', html: 'html', svg: 'xml' }

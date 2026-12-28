@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Several changes to one branch in a workspace publish and undo as one (1011).** Undoing a publish that had moved, changed and then deleted parts of one branch didn't give Main back what it had. A page came back with the workspace's
+  text, or where the workspace had moved it. Below a branch moved into a page that was then deleted, nothing was live again and **its members-only rule was gone**. Other such undos were refused with *Something it changed was changed again since*, though nothing was.
+  Each item is now kept as Main had it before the publish, and the undo puts it back with its place, order, address and rule. What a workspace deletes is also gone from its tree, lists and search at once, and can't be
+  changed there; it was still shown, and moving it made the publish fail. What it moves to the recycle bin is shown until the publish, as before. No migration and no new command. `docs/changes.md`, "Changed more than once by one publish".
+
+  *Upgrading:* a publish made before the upgrade kept what it kept, so its undo is as it was: after undoing one that moved and deleted parts of one members-only branch, check who may see it. An open workspace
+  that deleted something and then moved it now deletes it, and the publish asks about that as about any deletion. A script that reads or changes through the Management API what a workspace has deleted there gets 404.
+
+- **What is made in a workspace goes last (1012).** A page, media item or Library item made, copied or moved in a workspace was put first among the others, and stayed there once it was live: a new page came first in the menu.
+  It now goes last, as it does in Main, and after anything Main made meanwhile. An order chosen in the workspace is kept. No migration and no new command. `docs/workspaces.md`, "How it is stored".
+
+  *Upgrading:* what open workspaces made before the upgrade shows where it did there, and goes last when the workspace is published, unless somebody had put it before one of Main's. What is live already stays where it is: sort it where it stands first.
+
 - **Purging types leaves what a workspace still uses (974).** `crombolo types purge` deleted a field removed in Main with all its text, though an open workspace's own copy of the type still had it: the field was emptied there.
   It is now kept, and the command names it with the workspace. It goes at the next purge once that workspace is published without it or discarded. Turning off *varies by environment* on a field in Main also deleted
   what open workspaces had set for each environment, and emptied the whole field in a workspace with its own copy of the type; so did *varies by segment*. Neither happens now. No migration and no new command. `docs/schema-as-code.md`, "What uses a type".
@@ -123,6 +136,13 @@ point at `docs/stories/`.
   *Upgrading:* a script that counts on `--publish` to put live what editors have drafted needs `crombolo content publish` after it, or `--resolve-all take-bundle` to take the file's in place of the drafts. A file made with `--drafts` before 0.111.0 doesn't
   say which pages have a newer draft, and is published as before: make it again.
 
+- **A value for one environment stays in its workspace (1009).** *Values per environment*, opened on a page with a workspace open, showed Main's values and saved to Main's page. It now shows and sets the
+  workspace's own, for the fields that vary there, and they are published, undone and compared with Main's as any other field is. The same was wrong in three smaller places, now right in a workspace too: how a page looks
+  in search results and when shared, a File's details and its *Open it* link, and the check of a page before it is saved, which used Main's version of the type. No migration and no new command.
+  `docs/environments.md`, "A property that varies by environment".
+
+  *Upgrading:* a value set this way with a workspace open is in Main already, as a change not yet published. Look for it in the history of pages whose fields vary by environment.
+
 - **A package that waits in a workspace can be imported straight to Main (1016).** The import took what the workspace holds for something Main has. Pages were refused as already here, without a word of the workspace, and media were said to be
   imported while nothing was in Main. The same package now goes to Main, whether it waits in one workspace or several, for pages, media and Library items, on this site and with `--profile`. A workspace that holds it publishes afterwards as a change to
   what Main has. Importing straight to Main into an item only a workspace has is refused, naming the workspace. No migration and no new command. `docs/content-transfer.md`, "What only a workspace has".
@@ -211,6 +231,30 @@ point at `docs/stories/`.
 
   *Upgrading:* on a site that imports into workspaces, look through the pages and media that should be for members only, and set again who may see any that has lost it. A script that emptied a field or opened a page by
   leaving it out of the file no longer does: empty the field in the file, and open the page on the site.
+
+- **Publishing writes nothing (993).** *Save and publish* asked only for Publish, and so did making a page and publishing it at once. So someone whose group could publish and not save could write a page or Library item and put it
+  live. Saving and publishing now asks for Update as well, and making and publishing for Create as well, in Main and in a workspace, from the back office, the Management API, the command line, an extension or an agent.
+  Publish alone still publishes, schedules and takes down what others saved, and those people have *Publish* in the back office where others have *Save and publish*. The levels *Edit and publish* and *Full
+  control* are as they were. **Affected:** sites with a group given permissions of its own. No migration and no new command. `docs/permissions.md`, "Publishing without writing".
+
+  *Upgrading:* look for groups whose level for pages or the Library reads *Custom*, with Publish and without Update or Create. Leave one as it is if its people only review. If they write too, give the group Update, and Create if
+  they make pages, or the level *Edit and publish*. A script that saves and publishes in one request as somebody in such a group now gets a 403.
+
+- **Settings shows only what a person could open anyway (994).** Two of its screens gave more. *Search indexes* showed anyone with *Settings* the names and stored text of every page, media item and member, e-mail addresses included. An
+  extension made in *Created* could hold any page with those below it, media, Library items, templates, workflows and user groups, and anyone with *Settings* could download it. Search indexes now finds, counts and shows a member only
+  to somebody with *Members*, and a page or media item only to somebody who may open it. An extension with something in it the person may not open is not built, and the answer says how many. Templates, styles, scripts and workflows in
+  one need *Code*, and user groups *Users*. A download says how many of its items were never published. Fields marked sensitive were never in an index. **Affected:** sites with people who have *Settings* and aren't administrators. No migration and
+  no new command. `docs/permissions.md`, "What Settings reaches".
+
+  *Upgrading:* give a group with *Settings* the other areas its people need: *Members* to look members up in *Search indexes*, *Pages*, *Media* or the *Library* to package those, *Code* for an extension with templates, styles, scripts or
+  workflows, and *Users* for one with user groups. The same people may see a lower count in `crombolo index list` of another site. Filling an index again needs *Settings* alone, as before.
+
+- **A search total counts only what the caller may open (995).** A search through the delivery API left out pages of a type it is set not to serve, but counted them in `total` and `counts`, so a total told of them and paging came up short.
+  Pages below one that isn't published were counted too, there and in the site's own search. None of these are counted now, for a caller with a key, a member or nobody signed in. Copying or moving a change to another workspace
+  named every page and item that came with it. One the person may not open is now counted and not named, in the question, the answer, a refusal and the audit log. **Affected:** sites that keep a type of page out of the
+  delivery API, and sites with workspaces whose people may open only part of the site. No migration and no new command. `docs/delivery-api.md`, "Search", and `docs/workspaces.md`, "Copying a change to another workspace".
+
+  *Upgrading:* nothing to do. A search total may be lower than it was. `crombolo workspace copy -o json` has a new `comesUnnamed`, how many more items came along.
 
 - **A copy of a members-only page is for those members (1010).** Copying a page left out who may see it. A copy made in a workspace went live with it, open to everyone, and nobody was told: so did a members-only page
   below one that was copied, and one copied out from under a page it kept its limit from. In Main the copy was a draft, open to everyone once somebody published it. A page made from a blueprint of such a page was open too.

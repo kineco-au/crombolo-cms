@@ -27,11 +27,12 @@ import {
   resolveDeliveryApiSettings,
   withCors,
 } from '@crombolo/api-delivery'
-import type { FileSystemPort } from '@crombolo/api-management'
 import {
   type ClientAddress,
   canReadDocument,
   createManagementApiRouter,
+  DRAFTS_IN_IT_HEADER,
+  type FileSystemPort,
   hasSection,
   type Principal,
   type ServerEvent,
@@ -2795,7 +2796,7 @@ export async function createServer(
     config,
     cache,
     isProtected: async (content) => (await members.decide(content, undefined)).status !== 'allowed',
-    draft: draftModel,
+    draft: (key, culture, principal) => draftModel(key, culture, principal, currentWorkspace()),
     hasTemplate: (type) => renderer.templateOf(type) !== undefined,
     gate: pluginGate,
     // Declared further down, with the workspace scope.
@@ -3861,9 +3862,11 @@ export async function createServer(
   const environmentValuesApi = createEnvironmentValuesApi(db, {
     environment: () => config.environment,
     repository: { nodeState: core.schema.nodeState, nodeId: core.schema.nodeId },
-    documents: () => core.operations.documents,
+    documents: () => inWorkspaces(core.operations.documents, core.operations.documentsIn),
+    workspace: () => currentWorkspace(),
     async mayOpen(principal, key) {
-      const found = (await nodeLookup.documents([key])).get(key)
+      const nodes = createNodeLookup(db, currentWorkspace()?.id)
+      const found = (await nodes.documents([key])).get(key)
       return !!found && mayChangeAt(principal, 'document', found.chain, ['read'], found.trashed)
     },
     readOnly: () => config.environmentValuesReadOnly || contentLocked(config),
@@ -6242,7 +6245,7 @@ export async function createServer(
    * agents read; `body` answers its last saved bytes, for the upload's preview.
    */
   async function fileItemDetails(key: string, part: string | undefined, principal: Principal) {
-    const draft = await draftModel(key, null, principal)
+    const draft = await draftModel(key, null, principal, currentWorkspace())
     const unkept = { 'cache-control': PRIVATE_NO_STORE }
     // A File not saved yet has no address and nothing to say, which is not an error.
     if (!draft && part === undefined)
@@ -6430,7 +6433,11 @@ export async function createServer(
     if (pathname.startsWith(`${seoPath}/`)) {
       const principal = await authenticate(request)
       if (!principal) return new Response('Unauthorized', { status: 401 })
-      const response = await seo.handle(request, pathname.slice(seoPath.length), principal)
+      const rest = pathname.slice(seoPath.length)
+      const answer = () => seo.handle(request, rest, principal)
+      const response = await (rest === '/preview'
+        ? inWorkspaceNamed(request, principal, true, answer)
+        : answer())
       if (response) return response
     }
     return undefined
@@ -6455,7 +6462,15 @@ export async function createServer(
       if (request.method !== 'GET') return new Response('Method Not Allowed', { status: 405 })
       const [key, part] = pathname.slice(fileItemPath.length + 1).split('/')
       if (!key || !UUID_PATTERN.test(key)) return new Response('Not Found', { status: 404 })
-      return fileItemDetails(key, part, principal)
+      // Named in the address too, as a link carries no header.
+      const named = new URL(request.url).searchParams.get('workspace') || workspaceHeaderOf(request)
+      return inWorkspaceNamed(
+        request,
+        principal,
+        true,
+        () => fileItemDetails(key, part, principal),
+        named,
+      )
     }
     return undefined
   }
@@ -6920,12 +6935,15 @@ export async function createServer(
       if (download && request.method === 'GET') {
         const built = await managementDeps.packages?.build(download[1] as string, {
           withMedia: url.searchParams.get('withMedia') === 'true',
+          person: principal,
         })
         if (!built) return new Response('Not Found', { status: 404 })
+        if ('refused' in built) return Response.json({ message: built.refused }, { status: 403 })
         return new Response(built.bytes, {
           headers: {
             'content-type': built.contentType,
             'content-disposition': `attachment; filename="${built.fileName}"`,
+            [DRAFTS_IN_IT_HEADER]: String(built.drafts),
           },
         })
       }
@@ -7755,8 +7773,8 @@ export async function createServer(
     principal: Principal,
     reading: boolean,
     answer: () => Promise<Response | undefined>,
+    named = workspaceHeaderOf(request),
   ): Promise<Response | undefined> => {
-    const named = workspaceHeaderOf(request)
     if (!named) return answer()
     const said = (status: number, message: string) => Response.json({ message }, { status })
     if (!workspacesOn(config)) return said(400, 'Workspaces are not turned on for this site.')
@@ -7768,6 +7786,7 @@ export async function createServer(
     const writes = request.method !== 'GET' && !reading
     if (writes && found.sent) return said(409, sentReadOnly(found))
     if (writes && found.stagedReadOnly) return said(409, STAGED_WHOLE)
+    await workspaceSchema.follow(found)
     return runInWorkspace(found, answer)
   }
   // Story 846: a media item's History tab, by the item's key.
@@ -7827,10 +7846,12 @@ export async function createServer(
           { message: 'Values per environment are for people who look after content.' },
           { status: 403 },
         )
-      return environmentValuesApi.handle(
-        request,
-        principal,
-        pathname.slice(environmentValuesPath.length),
+      return inWorkspaceNamed(request, principal, false, () =>
+        environmentValuesApi.handle(
+          request,
+          principal,
+          pathname.slice(environmentValuesPath.length),
+        ),
       )
     }
     return undefined

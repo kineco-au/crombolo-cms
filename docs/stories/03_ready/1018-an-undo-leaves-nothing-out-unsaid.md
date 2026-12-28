@@ -19,6 +19,8 @@ Found by reading while `955`, `956` and `957` were built, 2026-12-29, and by the
 - **A version made in a workspace** is listed there and can’t be shown or kept (`pageVersion` in `packages/server/src/undo.ts`).
 - `docs/changes.md`, “Reverting”, names a command that isn’t there, `crombolo content revert`.
 
+**Found while `1011` was built, 2026-12-29,** by reading, not reproduced: Main has an item in the bin, and a workspace moves it into a page that the same publish deletes. Undoing that publish may bring the item back as a draft at the top level instead of in the bin.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.
@@ -26,4 +28,5 @@ Found by reading while `955`, `956` and `957` were built, 2026-12-29, and by the
 - [ ] Opened in a workspace, a change brings each kind of thing it changed, or says which it can’t.
 - [ ] Any number of imports are undone, newest first, and the next import’s check acts as if they had not been made.
 - [ ] A version listed can be shown and kept.
+- [ ] An item that was in the bin before a publish is in the bin again once it is undone, whatever the publish did with it.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.

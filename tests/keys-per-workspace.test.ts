@@ -125,7 +125,7 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: 'members are never workspace-made',
   },
   'packages/data/src/repositories/nodes.ts': {
-    count: 8,
+    count: 7,
     why: 'byKey and byKeys rank by scope; children and siblings hide Main copies; types by key',
   },
   'packages/data/src/repositories/public-access.ts': { count: 2, why: "Main's first" },

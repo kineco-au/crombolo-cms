@@ -6,6 +6,7 @@
  * own (story 788): the workspace is scheduled.
  */
 import { COVERED_SAVE_WORDS } from './covered-save-model.js'
+import { PUBLISH_ALONE_ACTIONS } from './publish-alone.js'
 
 export const LIVE_CONDITION = 'Crombolo.Condition.LiveInWorkspace'
 
@@ -53,12 +54,15 @@ export const MAIN_ALONE = [
   'Umb.EntityCreateOptionAction.MemberType.Default',
 ]
 
-/** Umbraco's own ways to publish one page or item, which are Main's alone. */
-export const PUBLISHES_ONE = ['Document', 'Element'].flatMap((name) => [
-  `Umb.WorkspaceAction.${name}.SaveAndPublish`,
-  `Umb.EntityAction.${name}.Publish`,
-  `Umb.EntityBulkAction.${name}.Publish`,
-])
+/** The ways to publish one page or item, which are Main's alone. */
+export const PUBLISHES_ONE = [
+  ...['Document', 'Element'].flatMap((name) => [
+    `Umb.WorkspaceAction.${name}.SaveAndPublish`,
+    `Umb.EntityAction.${name}.Publish`,
+    `Umb.EntityBulkAction.${name}.Publish`,
+  ]),
+  ...PUBLISH_ALONE_ACTIONS,
+]
 
 /**
  * How a page stands in its workspace, from the server's answer and the language it is open in:

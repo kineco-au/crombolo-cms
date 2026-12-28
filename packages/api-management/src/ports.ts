@@ -153,14 +153,18 @@ export interface AuditHistoryPort {
   retainedSince(): Date | undefined
 }
 
-/** The search indexes behind Settings → Search → Search indexes. docs/search.md. */
+/**
+ * The search indexes behind Settings → Search → Search indexes. Each answer holds only what the
+ * person may open. docs/search.md.
+ */
 export interface SearchIndexPort {
-  indexes(): Promise<SearchIndexInfo[]>
-  index(alias: string): Promise<SearchIndexInfo | undefined>
+  indexes(person: Principal): Promise<SearchIndexInfo[]>
+  index(person: Principal, alias: string): Promise<SearchIndexInfo | undefined>
   /** False when there is no index by that name. */
   rebuild(alias: string): Promise<boolean>
   /** Undefined when there is no index by that name. */
   search(
+    person: Principal,
     alias: string,
     asked: { query: string; culture?: string; skip: number; take: number },
   ): Promise<
@@ -176,7 +180,7 @@ export interface SearchIndexPort {
     | undefined
   >
   /** What an index keeps for an item, by language; undefined when there is no such index or item. */
-  stored(alias: string, key: string): Promise<StoredSearchDocument[] | undefined>
+  stored(person: Principal, alias: string, key: string): Promise<StoredSearchDocument[] | undefined>
 }
 
 /** Embed markup for a URL, from its oEmbed provider. */

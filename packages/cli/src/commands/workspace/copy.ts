@@ -9,8 +9,20 @@ interface Said {
   item: { page?: string; path?: string; name: string }
   to: { key: string; name: string }
   comes: string[]
+  /** How many more come that you may not open; absent from a site before 0.117.0. */
+  comesUnnamed?: number
   replaces: boolean
 }
+
+/** What comes along that the person may not open, in words; nothing for none. */
+const unnamedSaid = (count: number) =>
+  count === 0
+    ? []
+    : [
+        count === 1
+          ? '1 item you may not open comes too.'
+          : `${count} items you may not open come too.`,
+      ]
 
 export default class WorkspaceCopy extends BaseCommand {
   static override summary =
@@ -52,6 +64,11 @@ export default class WorkspaceCopy extends BaseCommand {
       { name: 'to', type: 'string', description: 'the workspace it is in now' },
       { name: 'moved', type: 'boolean' },
       { name: 'comes', type: 'array', items: { type: 'string' }, description: 'what came along' },
+      {
+        name: 'comesUnnamed',
+        type: 'integer',
+        description: 'how many more came along that you may not open',
+      },
       { name: 'replaced', type: 'boolean', description: 'whether a change there was replaced' },
       {
         name: 'kept',
@@ -79,6 +96,7 @@ export default class WorkspaceCopy extends BaseCommand {
       const verb = flags.move ? 'Move' : 'Copy'
       const asks = [
         ...said.comes.map((name) => `${name} comes too.`),
+        ...unnamedSaid(said.comesUnnamed ?? 0),
         ...(said.replaces
           ? [`${said.to.name} already changed ${said.item.name}. Its change will be replaced.`]
           : []),
@@ -90,7 +108,11 @@ export default class WorkspaceCopy extends BaseCommand {
           `${verb} ${said.item.name} to ${said.to.name}? ${asks.join(' ')}`,
           {
             hint: `--yes ${verb.toLowerCase()}s it`,
-            details: { comes: said.comes, replaces: said.replaces },
+            details: {
+              comes: said.comes,
+              comesUnnamed: said.comesUnnamed ?? 0,
+              replaces: said.replaces,
+            },
           },
         )
       }
@@ -99,6 +121,7 @@ export default class WorkspaceCopy extends BaseCommand {
         to: { key: string; name: string }
         move: boolean
         comes: string[]
+        comesUnnamed?: number
         replaced: boolean
         kept: string[]
       }>('POST', route, { ...body, confirm: true })
@@ -111,6 +134,7 @@ export default class WorkspaceCopy extends BaseCommand {
         to: done.to.name,
         moved: done.move,
         comes: done.comes,
+        comesUnnamed: done.comesUnnamed ?? 0,
         replaced: done.replaced,
         kept: done.kept,
       }

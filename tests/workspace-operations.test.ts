@@ -20,6 +20,8 @@ import {
 /** Tried on some origins alone, and why. */
 const PARTLY: Record<string, string> = {
   PostDocumentCreateAndPublish: 'it makes a page, so none is Main’s',
+  PostDocumentValidate: 'it changes nothing: pages-in-a-workspace.test.ts tries it',
+  PutDocumentByIdValidate: 'it changes nothing: pages-in-a-workspace.test.ts tries it',
   PostElementCreateAndPublish: 'it makes an item, so none is Main’s',
   PostMemberType: 'member types are Main’s: read there, and refused a change',
   GetMemberTypeById: 'member types are Main’s',

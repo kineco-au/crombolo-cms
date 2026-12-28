@@ -91,8 +91,36 @@ function shared(kind: ContentKind, Kind: string): Try[] {
         } else expect((await t.one(key))?.name).not.toEndWith('changed')
       },
     },
+    ...(kind === 'document-blueprint'
+      ? []
+      : [
+          {
+            operations: [`GetItem${Kind}Search`],
+            says: 'is found by its name',
+            async run(s: OperationsSite, origin: Origin) {
+              const t = await two(s, kind)
+              const name = s.fresh('Sought')
+              const key = await s.item(kind, origin, t.here, null, name)
+              const found = async (workspace?: string) =>
+                (
+                  await s.read<{ items: Array<{ id: string }> }>(
+                    `/item/${kind}/search?query=${encodeURIComponent(name)}&skip=0&take=100`,
+                    workspace,
+                  )
+                ).items.some((i) => i.id === key)
+              expect(await found(t.here)).toBe(true)
+              expect([await found(), await found(t.other)]).toEqual(
+                origin === 'made' ? [false, false] : [true, true],
+              )
+            },
+          },
+        ]),
     {
-      operations: [`GetTree${Kind}Siblings`, `GetTree${Kind}Ancestors`],
+      operations: [
+        `GetTree${Kind}Siblings`,
+        `GetTree${Kind}Ancestors`,
+        ...(kind === 'document' ? ['GetItemDocumentAncestors'] : []),
+      ],
       says: 'has its siblings and what is above it',
       async run(s, origin) {
         const t = await two(s, kind)
@@ -120,6 +148,12 @@ function shared(kind: ContentKind, Kind: string): Try[] {
             t.here,
           )
           expect(above.map((i) => i.id)).toEqual([key])
+          if (kind !== 'document') continue
+          const [item] = await s.read<Array<{ ancestors: Array<{ id: string }> }>>(
+            `/item/document/ancestors?id=${child}`,
+            t.here,
+          )
+          expect(item?.ancestors.map((i) => i.id)).toEqual([key])
         }
       },
     },
@@ -182,8 +216,8 @@ function removals(
         const without = was.filter((i) => i.key !== key && i.key !== below)
         if (origin === 'made')
           for (const each of [key, below]) if (each) await gone(s, each, t.here)
-        // A page of Main's stays in the tree until the publish; a blueprint does not.
-        const stays = origin !== 'made' && kind !== 'document-blueprint'
+        // One of Main's in the bin at the publish is shown until then; one deleted is not.
+        const stays = origin !== 'made' && bins
         expect(await t.look(t.here)).toEqual(stays ? was : without)
         if (origin !== 'made') expect(await t.waiting(key)).toEqual([bins ? 'trash' : 'delete'])
         await s.publish(t.here)
@@ -513,9 +547,11 @@ const PAGES: Try[] = [
       says: `is copied, with what is below it, under one that is ${to}`,
       async run(s, origin) {
         const t = await two(s, 'document')
+        // What Main makes later still stands before what the workspace made, once it is published.
+        const first = origin === 'made' ? await s.item('document', to, t.here) : undefined
         const key = await s.item('document', origin, t.here, null, s.fresh('Source'))
         const below = await s.item('document', origin, t.here, key)
-        const target = await s.item('document', to, t.here)
+        const target = first ?? (await s.item('document', to, t.here))
         const copy = s.keyOf(
           await t.quiet(() =>
             s.ok(

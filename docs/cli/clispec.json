@@ -11083,6 +11083,11 @@
         {
           "name": "bytes",
           "type": "integer"
+        },
+        {
+          "name": "drafts",
+          "type": "integer",
+          "description": "items in it that were never published"
         }
       ],
       "args": [
@@ -32739,6 +32744,11 @@
           "items": {
             "type": "string"
           }
+        },
+        {
+          "name": "comesUnnamed",
+          "type": "integer",
+          "description": "how many more came along that you may not open"
         },
         {
           "name": "replaced",

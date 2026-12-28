@@ -1,8 +1,12 @@
-/** Story 947: whose children a change's order is of, for each tree that has an order of its own. */
+/**
+ * Whose children a change's order is of, for each tree that has an order of its own (story 947), and
+ * where what a workspace made stands among them (story 1012).
+ */
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import type { Db } from './database.ts'
+import { inChunks } from './read-ahead.ts'
 import type { ContentKind } from './repositories/documents.ts'
-import { NodeRepository, type NodeRow } from './repositories/nodes.ts'
+import { NodeRepository, type NodeRow, SHARED_OBJECT_TYPES } from './repositories/nodes.ts'
 
 /** The kinds whose siblings stand in an order somebody gave. Folders and blueprints are listed by name. */
 export type OrderedKind = Extract<ContentKind, 'document' | 'media' | 'element'>
@@ -48,4 +52,112 @@ export async function orderPlace(
   const parent = await new NodeRepository(db).byKey(key)
   const kind = parent && HOLDS[parent.objectType ?? '']
   return kind && { kind, parentKey: key }
+}
+
+/** The places a workspace gave Main's items below a parent, by their nodes. */
+async function placesGiven(
+  db: Db,
+  workspace: number,
+  parentId: number,
+  objectType: string,
+): Promise<Map<number, number>> {
+  const rows = await db.q
+    .selectFrom('workspace_pending as p')
+    .innerJoin('node as n', 'n.id', 'p.node_id')
+    .select(['p.node_id', 'p.sort_order'])
+    .where('p.workspace_id', '=', workspace)
+    .where('p.kind', '=', 'sort')
+    .where('p.sort_order', 'is not', null)
+    .where('n.parent_id', '=', parentId)
+    .where('n.node_object_type', '=', objectType)
+    .execute()
+  return new Map(rows.map((row) => [Number(row.node_id), Number(row.sort_order)]))
+}
+
+/** Main's items below a parent that a workspace is to move elsewhere. */
+async function movedAway(
+  db: Db,
+  workspace: number,
+  parentId: number,
+  objectType: string,
+): Promise<Set<number>> {
+  const rows = await db.q
+    .selectFrom('workspace_pending as p')
+    .innerJoin('node as n', 'n.id', 'p.node_id')
+    .select('p.node_id')
+    .where('p.workspace_id', '=', workspace)
+    .where('p.kind', '=', 'move')
+    .where('n.parent_id', '=', parentId)
+    .where('n.node_object_type', '=', objectType)
+    .execute()
+  return new Set(rows.map((row) => Number(row.node_id)))
+}
+
+/**
+ * Before what a workspace made joins Main's: each goes after all that is below its parent, in the
+ * order they have, but for one the workspace put before some of Main's. One an earlier release made
+ * has the place of another, or none was chosen: it goes last too.
+ */
+export async function placeMade(db: Db, nodeIds: readonly number[]): Promise<void> {
+  const nodes = new NodeRepository(db)
+  const made: NodeRow[] = []
+  for (const ids of inChunks(nodeIds)) made.push(...(await nodes.byIds(ids)))
+  for (const beside of Map.groupBy(made, (n) => `${n.parentId}:${n.objectType}`).values()) {
+    const { parentId, objectType, workspaceId } = beside[0] as NodeRow
+    if (!objectType || !workspaceId) continue
+    const shared = SHARED_OBJECT_TYPES[objectType] ?? objectType
+    const given = new Set((await placesGiven(db, workspaceId, parentId, shared)).values())
+    const last = [...given].reduce((a, b) => Math.max(a, b), -1)
+    const [stays, goes] = [[], []] as [NodeRow[], NodeRow[]]
+    for (const node of beside.sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id))
+      (node.sortOrder < last && !given.has(node.sortOrder) ? stays : goes).push(node)
+    let next = Math.max(
+      await nodes.nextPlace(parentId, shared),
+      last + 1,
+      (stays.at(-1)?.sortOrder ?? -1) + 1,
+    )
+    for (const { id, sortOrder } of goes) {
+      if (sortOrder < next)
+        await db.q.updateTable('node').set({ sort_order: next }).where('id', '=', id).execute()
+      next = Math.max(sortOrder, next) + 1
+    }
+  }
+}
+
+/**
+ * An order given in a workspace, with all that is below the parent in it: where one it made is put
+ * among Main's, those not named are part of the order too.
+ */
+export async function allPlaces(
+  db: Db,
+  workspace: number,
+  parentId: number,
+  objectType: string,
+  sorting: ReadonlyArray<{ key: string; sortOrder: number }>,
+): Promise<ReadonlyArray<{ key: string; sortOrder: number }>> {
+  const nodes = new NodeRepository(db, { workspace })
+  const at = new Map(sorting.map(({ key, sortOrder }) => [normaliseUuid(key), sortOrder]))
+  const named: NodeRow[] = []
+  for (const keys of inChunks(at.keys())) named.push(...(await nodes.byKeys(keys)))
+  if (!named.some((node) => node.workspaceId === workspace)) return sorting
+  const { items } = await nodes.children(
+    parentId,
+    objectType,
+    0,
+    Number.MAX_SAFE_INTEGER,
+    false,
+    [],
+    workspace,
+  )
+  const here = new Set(items.map((node) => node.key))
+  // One it is to move away has its place where it goes.
+  const away = await movedAway(db, workspace, parentId, objectType)
+  if (items.every((node) => at.has(node.key)) || [...at.keys()].some((key) => !here.has(key)))
+    return sorting
+  const given = await placesGiven(db, workspace, parentId, objectType)
+  const placeOf = (node: NodeRow) => at.get(node.key) ?? given.get(node.id) ?? node.sortOrder
+  return items
+    .filter((node) => at.has(node.key) || !away.has(node.id))
+    .sort((a, b) => placeOf(a) - placeOf(b) || a.id - b.id)
+    .map(({ key }, sortOrder) => ({ key, sortOrder }))
 }

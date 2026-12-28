@@ -343,6 +343,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `990` | A copied branch holds only what the person may read (0.117.0) | must | S | done | — |
 | `991` | Going back to a version keeps to the fields a person may change (0.117.0) | should | S | done | — |
 | `1003` | A draft or its preview asks for the Pages area (0.117.0) | must | S | done | 989 |
+| `993` | Publish alone and writing a page (0.117.0) | should | S | done | — |
+| `994` | What Settings lets somebody read (0.117.0) | should | S | done | — |
+| `995` | A search total counts only what the caller may open (0.117.0) | could | S | done | — |
 
 ### Epic J — Forms
 
@@ -838,6 +841,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `955` | An undo never opens what was for members only (0.117.0) | must | S | done | — |
 | `956` | Two changes to one page can be undone one after the other (0.117.0) | must | M | done | — |
 | `957` | Undoing an undo leaves the record right (0.117.0) | must | M | done | — |
+| `1009` | A value for one environment stays in its workspace (0.117.0) | must | S | done | 989 |
+| `1011` | Several changes to one branch in a workspace publish and undo as one (0.117.0) | must | L | done | 955, 956, 957 |
+| `1012` | What is made in a workspace goes last, as in Main (0.117.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates

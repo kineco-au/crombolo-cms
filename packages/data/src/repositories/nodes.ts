@@ -14,6 +14,7 @@ import { sql } from '../query.ts'
 import { inChunks, type ReadAhead } from '../read-ahead.ts'
 import { fullTextHits, kindOf } from '../search-providers.ts'
 import type { CoreTables } from '../tables.gen.ts'
+import { goneIn, notGone } from './workspace-gone.ts'
 
 export interface NodeRow {
   id: number
@@ -30,6 +31,8 @@ export interface NodeRow {
   treeGroup: number
   /** The workspace a page made in one belongs to (story 375); null for Main's. */
   workspaceId?: number | null
+  /** The workspace it was read in has deleted it, by itself or with what it is in (story 1011). */
+  gone?: true
 }
 
 export function mapNode(row: Record<string, unknown>): NodeRow {
@@ -111,6 +114,11 @@ export const WORKSPACE_OBJECT_TYPES: Record<string, string> = {
   [ObjectTypes.DocumentBlueprint]: ObjectTypes.WorkspaceDocumentBlueprint,
 }
 
+/** What each of those is in Main. */
+export const SHARED_OBJECT_TYPES: Record<string, string> = Object.fromEntries(
+  Object.entries(WORKSPACE_OBJECT_TYPES).map(([shared, own]) => [own, shared]),
+)
+
 /**
  * Story 436: which row a key answers when Main and workspaces each hold one. In a
  * workspace, its own, then Main's; with none, Main's. Any other is last, as a key a
@@ -134,12 +142,13 @@ const rank = (row: { workspace_id: unknown }, workspace: number | undefined): nu
       ? 0
       : 2
 
-/** Whether a node is of a type: Main's, or the given workspace's own of it. */
+/** Whether a node is of a type: Main's, or the given workspace's own of it, and not deleted there. */
 export const isOfType = (node: NodeRow, objectType: string, workspace?: number): boolean =>
-  node.objectType === objectType ||
-  (workspace !== undefined &&
-    node.workspaceId === workspace &&
-    node.objectType === WORKSPACE_OBJECT_TYPES[objectType])
+  !node.gone &&
+  (node.objectType === objectType ||
+    (workspace !== undefined &&
+      node.workspaceId === workspace &&
+      node.objectType === WORKSPACE_OBJECT_TYPES[objectType]))
 
 /** Of these types: Main's, or with a workspace its own and Main's it has no copy of (story 436). */
 export const ofTypes =
@@ -209,7 +218,22 @@ export class NodeRepository {
       .$if(this.#mainOnly, (q) => q.where('workspace_id', 'is', null))
       .execute()
     const best = [...rows].sort((a, b) => rank(a, this.#workspace) - rank(b, this.#workspace))[0]
-    return best ? mapNode(best) : undefined
+    return best ? (await this.#marked([mapNode(best)]))[0] : undefined
+  }
+
+  /** Those the workspace has deleted, said to be. */
+  async #marked(rows: NodeRow[]): Promise<NodeRow[]> {
+    const gone = await goneIn(this.#db, this.#workspace)
+    return gone ? rows.map((row) => (gone.has(row) ? { ...row, gone: true as const } : row)) : rows
+  }
+
+  /** Of these types, as `ofTypes` says, those the workspace deleted left out. */
+  async #seen(objectTypes: readonly string[], workspace: number | undefined) {
+    const [types, stays] = [
+      ofTypes(objectTypes, workspace),
+      notGone(await goneIn(this.#db, workspace ?? this.#workspace)),
+    ]
+    return (eb: NodeExpressions) => eb.and([types(eb), stays(eb)])
   }
 
   async byId(id: number): Promise<NodeRow | undefined> {
@@ -245,7 +269,7 @@ export class NodeRepository {
       const held = nearest.get(key)
       if (!held || rank(row, this.#workspace) < rank(held, this.#workspace)) nearest.set(key, row)
     }
-    return [...nearest.values()].map(mapNode)
+    return this.#marked([...nearest.values()].map(mapNode))
   }
 
   /**
@@ -257,7 +281,8 @@ export class NodeRepository {
     const parent = init.parentId === SystemNodes.Root ? undefined : await this.byId(init.parentId)
     const level = parent ? parent.level + 1 : 1
     const held = heldWritesOf(this.#db)
-    const next = () => this.#nextSortOrder(init.parentId, init.objectType)
+    const next = () =>
+      this.nextPlace(init.parentId, init.objectType, { workspace: init.workspaceId })
     const sortOrder =
       init.sortOrder ??
       (await (held ? held.nextPlace(init.parentId, init.objectType, next) : next()))
@@ -319,33 +344,11 @@ export class NodeRepository {
     /** With a workspace, its own pages are children too (story 375). */
     workspaceId?: number,
   ): Promise<Page<NodeRow>> {
+    const seen = await this.#seen([objectType], workspaceId)
     const matching = this.#db.q
       .selectFrom('node')
       .where('parent_id', '=', parentId)
-      .where((eb) =>
-        workspaceId === undefined
-          ? eb('node_object_type', '=', objectType)
-          : eb.or([
-              // Story 436: Main's, unless the workspace has its own under the key.
-              eb.and([
-                eb('node_object_type', '=', objectType),
-                eb.not(
-                  eb.exists(
-                    eb
-                      .selectFrom('node as own')
-                      .select('own.id')
-                      .whereRef('own.unique_id', '=', 'node.unique_id')
-                      .where('own.workspace_id', '=', workspaceId),
-                  ),
-                ),
-              ]),
-              eb.and([
-                // The workspace's own of this kind (stories 375, 390).
-                eb('node_object_type', '=', WORKSPACE_OBJECT_TYPES[objectType] ?? objectType),
-                eb('workspace_id', '=', workspaceId),
-              ]),
-            ]),
-      )
+      .where(seen)
       .where('trashed', '=', this.#db.dialect.boolValue(trashed))
       .where(listed([objectType]))
       .$if(excludeKeys.length > 0, (q) =>
@@ -377,10 +380,11 @@ export class NodeRepository {
     trashed = false,
   ): Promise<Page<NodeRow>> {
     if (objectTypes.length === 0) return { total: 0, items: [] }
+    const seen = await this.#seen(objectTypes, workspace?.id)
     const matching = this.#db.q
       .selectFrom('node')
       .where('parent_id', '=', parentId)
-      .where(ofTypes(objectTypes, workspace?.id))
+      .where(seen)
       .where(listed(objectTypes))
       .where('trashed', '=', this.#db.dialect.boolValue(trashed))
       .$if((workspace?.hidden.length ?? 0) > 0, (q) =>
@@ -441,14 +445,15 @@ export class NodeRepository {
     hidden: readonly string[] = [],
   ): Promise<{ items: NodeRow[]; totalBefore: number; totalAfter: number } | undefined> {
     const target = await this.byKey(key)
-    if (!target) return undefined
+    if (!target || target.gone) return undefined
     const types = typeof objectType === 'string' ? [objectType] : [...objectType]
     if (types.length === 1) return this.#siblingWindow(target, types[0] as string, before, after)
+    const seen = await this.#seen(types, this.#workspace)
     const all = await this.#db.q
       .selectFrom('node')
       .select(NODE_COLUMNS)
       .where('parent_id', '=', target.parentId)
-      .where(ofTypes(types, this.#workspace))
+      .where(seen)
       .where(listed(types))
       .where('trashed', '=', this.#db.dialect.boolValue(target.trashed))
       .$if(hidden.length > 0, (q) => q.where('unique_id', 'not in', hidden.map(normaliseUuid)))
@@ -486,10 +491,11 @@ export class NodeRepository {
     after: number,
   ): Promise<{ items: NodeRow[]; totalBefore: number; totalAfter: number }> {
     const { treeGroup: group, sortOrder: sort, id } = target
+    const seen = await this.#seen([objectType], this.#workspace)
     const siblings = this.#db.q
       .selectFrom('node')
       .where('parent_id', '=', target.parentId)
-      .where(ofTypes([objectType], this.#workspace))
+      .where(seen)
       .where(listed([objectType]))
       .where('trashed', '=', this.#db.dialect.boolValue(target.trashed))
     const earlier = siblings.where((eb) =>
@@ -570,8 +576,10 @@ export class NodeRepository {
     const hitScore = sql.ref<number | null>('h.score')
     const { parentId } = options
     const typeKeys = (options.typeKeys ?? []).map(normaliseUuid)
+    const seen = await this.#seen([objectType], this.#workspace)
     const matching = this.#db.q
       .selectFrom('node')
+      .where(seen)
       .$if(
         indexed,
         (q) =>
@@ -581,7 +589,6 @@ export class NodeRepository {
             'node.id',
           ) as unknown as typeof q,
       )
-      .where('node_object_type', '=', objectType)
       .where(listed([objectType]))
       .where('trashed', '=', dialect.boolValue(options.trashed ?? false))
       .where((eb) => {
@@ -650,7 +657,7 @@ export class NodeRepository {
       .where('id', 'in', ids)
       .orderBy('level')
       .execute()
-    return rows.map(mapNode)
+    return this.#marked(rows.map(mapNode))
   }
 
   /**
@@ -677,11 +684,12 @@ export class NodeRepository {
     workspaceId?: number,
   ): Promise<NodeRow[]> {
     if (objectTypes.length === 0) return []
+    const seen = await this.#seen(objectTypes, workspaceId)
     const rows = await this.#db.q
       .selectFrom('node')
       .select(NODE_COLUMNS)
       .where('path', 'like', `${node.path},%`)
-      .where(ofTypes(objectTypes, workspaceId))
+      .where(seen)
       .orderBy('level')
       .orderBy('sort_order')
       .orderBy('id')
@@ -754,11 +762,12 @@ export class NodeRepository {
     which: (eb: NodeExpressions) => Expression<SqlBool>,
   ): Promise<NodeRow[]> {
     if (objectTypes.length === 0) return []
+    const seen = await this.#seen(objectTypes, workspaceId)
     const rows = await this.#db.q
       .selectFrom('node')
       .select(NODE_COLUMNS)
       .where('parent_id', '=', parentId)
-      .where(ofTypes(objectTypes, workspaceId))
+      .where(seen)
       .where('trashed', '=', this.#db.dialect.boolValue(false))
       .where(which)
       .orderBy('sort_order')
@@ -876,11 +885,12 @@ export class NodeRepository {
     workspaceId?: number,
   ): Promise<string[]> {
     if (objectTypes.length === 0) return []
+    const seen = await this.#seen(objectTypes, workspaceId)
     const rows = await this.#db.q
       .selectFrom('node')
       .select((eb) => this.#mainName(eb, workspaceId).as('name'))
       .where('parent_id', '=', parentId)
-      .where(ofTypes(objectTypes, workspaceId))
+      .where(seen)
       .where('trashed', '=', this.#db.dialect.boolValue(false))
       .orderBy('sort_order')
       .orderBy('id')
@@ -901,32 +911,64 @@ export class NodeRepository {
   /** Bulk `hasChildren`, so a tree page costs one query instead of one per row. */
   async childCounts(ids: readonly number[], objectType: string): Promise<Map<number, number>> {
     if (ids.length === 0) return new Map()
+    const seen = await this.#seen([objectType], this.#workspace)
     const rows = await this.#db.q
       .selectFrom('node')
       .select((eb) => ['parent_id', eb.fn.countAll().as('n')])
       .where('parent_id', 'in', [...ids])
-      .where(ofTypes([objectType], this.#workspace))
+      .where(seen)
       .where(listed([objectType]))
       .groupBy('parent_id')
       .execute()
     return new Map(rows.map((row) => [Number(row.parent_id), Number(row.n)]))
   }
 
-  async #nextSortOrder(parentId: number, objectType: string): Promise<number> {
+  /**
+   * The place after everything below a parent. With a workspace that is Main's and its own, those
+   * it is to sort or move there counted where it has them (story 1012).
+   */
+  async nextPlace(
+    parentId: number,
+    objectType: string,
+    { workspace, without }: { workspace?: number | undefined; without?: number } = {},
+  ): Promise<number> {
+    const shared = SHARED_OBJECT_TYPES[objectType] ?? objectType
+    const own = WORKSPACE_OBJECT_TYPES[shared]
     // One maximum per `trashed`, so each is read off the end of `ix_node_parent_sort`
     // rather than across every child: a folder may hold a million files (story 197).
-    const max = (trashed: boolean) =>
+    const last = (type: string, trashed: boolean, of?: number) =>
       this.#db.q
         .selectFrom('node')
         .select((eb) => eb.fn.max('sort_order').as('m'))
         .where('parent_id', '=', parentId)
-        .where('node_object_type', '=', objectType)
+        .where('node_object_type', '=', type)
         .where('trashed', '=', this.#db.dialect.boolValue(trashed))
+        .$if(of !== undefined, (q) => q.where('workspace_id', '=', of as number))
+        .$if(without !== undefined, (q) => q.where('id', '<>', without as number))
+    let maxima = last(shared, false).unionAll(last(shared, true))
+    if (workspace !== undefined) {
+      if (own) maxima = maxima.unionAll(last(own, false, workspace))
+      maxima = maxima.unionAll(
+        this.#db.q
+          .selectFrom('workspace_pending as p')
+          .innerJoin('node as n', 'n.id', 'p.node_id')
+          .select((eb) => eb.fn.max<number>('p.sort_order').as('m'))
+          .where('p.workspace_id', '=', workspace)
+          .where('n.node_object_type', '=', shared)
+          .where((eb) =>
+            eb.or([
+              eb.and([eb('p.kind', '=', 'sort'), eb('n.parent_id', '=', parentId)]),
+              eb.and([eb('p.kind', '=', 'move'), eb('p.target_parent_id', '=', parentId)]),
+            ]),
+          )
+          .$if(without !== undefined, (q) => q.where('n.id', '<>', without as number)),
+      )
+    }
     const rows = await this.#db.q
-      .selectFrom(max(false).unionAll(max(true)).as('maxima'))
-      .select((eb) => eb.fn.max('m').as('next'))
+      .selectFrom(maxima.as('maxima'))
+      .select((eb) => eb.fn.max('m').as('last'))
       .execute()
-    const current = rows[0]?.next
+    const current = rows[0]?.last
     return current === null || current === undefined ? 0 : Number(current) + 1
   }
 }

@@ -38,6 +38,10 @@ apiAddress: { type: textstring, name: 'API address', variesByEnvironment: true }
   any value kept for an environment the site no longer names, to remove. A save of the
   page from the editor keeps each environment's value; one set in the dialog is saved as
   an edit of the page and shows once the page is published.
+- **In a workspace** (story `1009`) the dialog shows and sets the page's values as the workspace has them, for the
+  fields its own copy of the type varies by environment. Main's stay as they are until it is published. Each is listed in
+  what the workspace changes, is undone with its publish, and is asked about where Main has been given another since.
+  No command was added: `crombolo content update --workspace` already did this.
 - **Not for secrets.** Every value is on every copy of the site and in every change: keep
   anything that must not be read in the site's own settings.
 
