@@ -2997,14 +2997,18 @@ crombolo content bring-back "/Home/Visit us" --workspace "Spring sale"
 
 ### `crombolo content check`
 
-List the pages whose blocks their next save would refuse. Changes nothing.
+Look for damage in what the site stores, and repair what has one answer. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content check [--profile <profile>] [--env <env>]
+crombolo content check [--repair <repair>] [--yes] [--dry-run] [--backup-taken] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
+| `--repair` | string | Put this kind of damage right. One of `place`, `recycle-bin`. |
+| `--yes` | boolean | Don't ask. |
+| `--dry-run` | boolean | Say what it would do, and change nothing. |
+| `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3013,10 +3017,25 @@ For example:
 ```
 crombolo content check
 crombolo content check -o json
+crombolo content check --repair place --dry-run
+crombolo content check --repair recycle-bin
 ```
 
 **Output** (bounded, with `-o json`):
 
+- `findings` (array of object)
+  - `kind` (string)
+  - `item` (object)
+    - `type` (string)
+    - `key` (string)
+    - `name` (string)
+  - `culture` (string)
+  - `workspace` (object)
+    - `key` (string)
+    - `name` (string)
+  - `problem` (string)
+  - `todo` (string)
+  - `repair` (string)
 - `items` (array of object)
   - `kind` (string)
   - `key` (string)
@@ -3026,8 +3045,19 @@ crombolo content check -o json
     - `culture` (string)
     - `path` (string)
     - `messages` (array of string)
+- `repaired` (object)
+  - `repair` (string)
+  - `changes` (array of object)
+    - `item` (object)
+      - `type` (string)
+      - `key` (string)
+      - `name` (string)
+    - `from` (string)
+    - `to` (string)
+  - `backup` (string)
+  - `changed` (boolean)
 
-**Fails with:** `usage`, `internal`.
+**Fails with:** `usage`, `internal`, `confirmation_required`, `refused`.
 
 **Outcomes:** `problems_found`.
 

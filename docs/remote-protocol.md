@@ -818,7 +818,8 @@ are `[[property, value], …]` in the command line's shorthand, `cultures` and `
 | `dictionary` | `GET dictionary-items[?missing=]`, `GET dictionary-items/export[?item=]` | `{ items }` |
 | | `POST dictionary-items/set`, `/rename`, `/move`, `/remove` | `{ name, culture, value, parent? }`; `{ name, to }`; `{ name, parent? }`; `{ name, children? }`; each `dryRun?`. Each answers `change`, the change it is recorded in, and null where nothing changed (story 864), as `/import` does |
 | | `POST dictionary-items/import` | `{ file, text, dryRun? }`: a `.ts` or `.udt` file's name and what is in it, read and never run |
-| `content-check` | `GET content-check` | `{ items }`, the pages and Library items whose next save would be refused |
+| `content-check` | `GET content-check` | `{ findings, items }`: everything found, each with its `kind`, `item`, `culture`, `workspace`, `problem`, `todo` and the `repair` that puts it right; and of those, the pages and Library items whose next save would be refused, with each problem's path. A site of before 0.117 answers `items` alone |
+| `content-repair` | `POST content-check/repair` | `{ repair, changes, backup, changed }`. The body has `repair`, `place` or `recycle-bin`, `dryRun` to be told what it would change, and `shown`, the keys that were shown: it is refused where it would change any other. An administrator's alone, and refused where the site can't take a backup first |
 | `recycle-bin-empty` | `POST recycle-bin/plan-empty` | `{ kinds, olderThan? }` → `{ items, kept }`; writes nothing |
 | | `POST recycle-bin/empty` | `{ items: [{ key, kind }] }` → `{ deleted }`, the keys |
 

@@ -42,6 +42,8 @@ export interface ContentAsked {
   libraryActor(): Actor
   /** The place: a workspace by its name or key, opened if there is none; Main without one. */
   workspace?: string
+  /** Set where it is asked of a hosted site, over the remote protocol. */
+  hosted?: true
   withSite<T>(work: (site: CommandSite) => Promise<T>): Promise<T>
 }
 

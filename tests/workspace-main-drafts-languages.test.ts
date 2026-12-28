@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { DA, EN, languageSite, type Words } from './support/language-site.ts'
+import { expectUndamaged } from './support/undamaged.ts'
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 const DRAFT = 'publishes-shared-draft'
@@ -14,9 +15,14 @@ const NAMES: Record<string, string> = { [EN]: 'Home', [DA]: 'Hjem' }
 const TITLES = { [EN]: 'Welcome', [DA]: 'Velkommen' }
 const BOTH = [EN, DA]
 
-const open: Array<{ close(): Promise<void> }> = []
+const open: Array<Awaited<ReturnType<typeof languageSite>>> = []
 afterEach(async () => {
-  while (open.length > 0) await open.pop()?.close()
+  const left = open.splice(0)
+  try {
+    for (const { h } of left) await expectUndamaged(h)
+  } finally {
+    for (const each of left) await each.close()
+  }
 })
 
 /** A title as `title()` and the footer, by language. */

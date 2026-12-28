@@ -209,6 +209,12 @@ describe(`damage is found (${dialectUnderTest})`, () => {
   })
 })
 
+test('a test that leaves damage behind is told of it in words', async () => {
+  await damage(s.db, `UPDATE node SET path = '-1,7' WHERE id = ${await id(s.keys.team)}`)
+  expect(expectUndamaged(s.h)).rejects.toThrow(/wrong-place: page "Team" .*Its place in the tree/)
+  await expectUndamaged(s.h, ({ item }) => item.key === s.keys.team)
+})
+
 describe('a value’s references', () => {
   const KEY = '11111111-2222-4333-8444-555555555555'
   const items = (editor: string, value: unknown, options = {}) => [

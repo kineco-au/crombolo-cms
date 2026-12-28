@@ -39,6 +39,7 @@ export interface TreeSnapshot {
 
 export type TreeRule =
   | 'orphan'
+  | 'wrong-parent'
   | 'path'
   | 'level'
   | 'trashed'
@@ -56,6 +57,27 @@ export interface TreeViolation {
 
 export const TREE_OBJECT_TYPES: readonly string[] = [ObjectTypes.Document, ObjectTypes.Media]
 
+/** Nodes by id: all between two, or those named. */
+export type NodeRange = { after: number; upTo: number } | { ids: readonly number[] }
+
+/** What may hold each kind, beside the top of its tree and its recycle bin; any other kind is not asked about. */
+const HOLDERS: Readonly<Record<string, readonly string[]>> = {
+  [ObjectTypes.Document]: [ObjectTypes.Document],
+  [ObjectTypes.WorkspaceDocument]: [ObjectTypes.Document, ObjectTypes.WorkspaceDocument],
+  [ObjectTypes.Media]: [ObjectTypes.Media],
+  [ObjectTypes.WorkspaceMedia]: [ObjectTypes.Media, ObjectTypes.WorkspaceMedia],
+  [ObjectTypes.Element]: [ObjectTypes.ElementContainer],
+  [ObjectTypes.WorkspaceElement]: [ObjectTypes.ElementContainer],
+  [ObjectTypes.ElementContainer]: [ObjectTypes.ElementContainer],
+}
+
+/** A Library folder has a place and nothing else, and what a workspace made has its own versions. */
+const HOLDS_CONTENT: ReadonlySet<string> = new Set([
+  ObjectTypes.Document,
+  ObjectTypes.Media,
+  ObjectTypes.Element,
+])
+
 const RECYCLE_BINS: ReadonlySet<number> = new Set([
   SystemNodes.ContentRecycleBin,
   SystemNodes.MediaRecycleBin,
@@ -66,6 +88,8 @@ const RECYCLE_BINS: ReadonlySet<number> = new Set([
 export function checkTreeInvariants(
   snapshot: TreeSnapshot,
   objectTypes: readonly string[] = TREE_OBJECT_TYPES,
+  /** The nodes to check, where the snapshot also has what is above them. */
+  only?: ReadonlySet<number>,
 ): TreeViolation[] {
   const checked = new Set(objectTypes)
   const byId = new Map(snapshot.nodes.map((node) => [node.id, node]))
@@ -83,13 +107,16 @@ export function checkTreeInvariants(
   const siblings = new Map<string, number>()
 
   for (const node of snapshot.nodes) {
-    if (!checked.has(node.objectType)) continue
+    if (!checked.has(node.objectType) || (only && !only.has(node.id))) continue
     const parent = byId.get(node.parentId)
     if (!parent) {
       fail(node.id, 'orphan', `parent ${node.parentId} does not exist`)
       continue
     }
     const inBin = RECYCLE_BINS.has(parent.id)
+    const holders = HOLDERS[node.objectType]
+    if (holders && parent.id > 0 && !holders.includes(parent.objectType))
+      fail(node.id, 'wrong-parent', `under ${parent.id}, which holds nothing of its kind`)
     const expected = `${parent.path},${node.id}`
     if (node.path !== expected) fail(node.id, 'path', `path ${node.path}, expected ${expected}`)
     if (node.level !== parent.level + 1)
@@ -105,6 +132,7 @@ export function checkTreeInvariants(
       fail(node.id, 'sort-order', `shares sort order ${node.sortOrder} with ${holder}`)
     else siblings.set(slot, node.id)
 
+    if (!HOLDS_CONTENT.has(node.objectType)) continue
     const doc = documents.get(node.id)
     if (!doc || !content.has(node.id)) {
       fail(node.id, 'content-row', doc ? 'no content row' : 'no document row')
@@ -123,20 +151,41 @@ export function checkTreeInvariants(
   return violations
 }
 
-/** The rows `checkTreeInvariants` reads, for the trees of `objectTypes`. */
+/** The rows `checkTreeInvariants` reads, for the trees of `objectTypes`: Main's versions alone. */
 export async function loadTreeSnapshot(
   db: Db,
   objectTypes: readonly string[] = TREE_OBJECT_TYPES,
+  /** These nodes and what holds each; everything without it. */
+  range?: NodeRange,
 ): Promise<TreeSnapshot> {
-  const scoped = () =>
+  const among = () =>
     db.q
       .selectFrom('node')
-      .select('id')
-      .where('node_object_type', 'in', [...objectTypes])
+      .$if(range !== undefined, (q) =>
+        q.where((eb) =>
+          range && 'ids' in range
+            ? eb('node.id', 'in', [...range.ids])
+            : eb.and([
+                eb('node.id', '>', range?.after ?? 0),
+                eb('node.id', '<=', range?.upTo ?? 0),
+              ]),
+        ),
+      )
+  const scoped = () =>
+    among()
+      .select('node.id')
+      .where('node.node_object_type', 'in', [...objectTypes])
+  const parents = () =>
+    among()
+      .select('node.parent_id')
+      .where('node.node_object_type', 'in', [...objectTypes])
   const [nodes, documents, versions, content] = await Promise.all([
     db.q
       .selectFrom('node')
       .select(['id', 'parent_id', 'level', 'path', 'sort_order', 'trashed', 'node_object_type'])
+      .$if(range !== undefined, (q) =>
+        q.where((eb) => eb.or([eb('id', 'in', scoped()), eb('id', 'in', parents())])),
+      )
       .execute(),
     db.q
       .selectFrom('document')
@@ -148,6 +197,7 @@ export async function loadTreeSnapshot(
       .leftJoin('document_version as dv', 'dv.id', 'cv.id')
       .select(['cv.id', 'cv.node_id', 'cv.current', 'dv.published'])
       .where('cv.node_id', 'in', scoped())
+      .where('cv.workspace_id', 'is', null)
       .execute(),
     db.q.selectFrom('content').select('node_id').where('node_id', 'in', scoped()).execute(),
   ])

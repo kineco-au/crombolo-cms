@@ -114,6 +114,7 @@ const NOTES: Record<string, string> = {
   'content-import': 'before site import',
   'content-revert': 'before site revert',
   purge: 'before a purge',
+  'content-repair': 'before content check --repair',
 }
 
 /** The files at the top of a site that a backup carries. */
