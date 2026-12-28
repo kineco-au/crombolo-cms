@@ -65,23 +65,20 @@ The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told 
 
 ## Acceptance criteria
 
-- [ ] The rules above are one helper, used by both kinds of test. A test of each rule shows it failing on a fault put there on purpose.
+- [x] The rules above are one helper, used by both kinds of test. A test of each rule shows it failing on a fault put there on purpose.
 - [x] Every pair is tried in Main, and in a workspace that is then published, or is on the list with why not. An operation added without its pairs
       fails the suite.
 - [x] Pairs on the same item are tried across a workspace and Main, in both orders, then published.
 - [x] The four sequences in the table are among them, and each fails with its story's fix taken out.
 - [ ] The tests are committed failing before any fix. Every fault found is fixed in 0.117.0, here or in a story of its own.
-- [ ] Sequences run from a seed, so the same seed does the same steps. A failure prints the seed and the fewest steps, and is kept as a test by name.
-- [ ] Every pair and sequence ends with the content damage check of `940` (`expectUndamaged`), and fails on anything it finds.
-- [ ] The pairs run on SQLite on every push and on Postgres on release builds, with how long they add measured and written here.
-- [ ] The sequences run on release builds only, for ten minutes, with a new seed each time. One that fails stops the release, and `release:verify-ci` refuses
+- [x] Sequences run from a seed, so the same seed does the same steps. A failure prints the seed and the fewest steps, and is kept as a test by name.
+- [x] Every pair and sequence ends with the content damage check of `940` (`expectUndamaged`), and fails on anything it finds.
+- [x] The pairs run on SQLite on every push and on Postgres on release builds, with how long they add measured and written here.
+- [x] The sequences run on release builds only, for ten minutes, with a new seed each time. One that fails stops the release, and `release:verify-ci` refuses
       a tag without them unless the commit says `--skip-sequences`, used only when the maintainer asks.
-- [ ] No new `crombolo` command: nothing a site does changes. A script here runs a seed again, and `docs/testing.md` says how.
+- [x] No new `crombolo` command: nothing a site does changes. A script here runs a seed again, and `docs/testing.md` says how.
 
 ## Implementation
-
-**Part one is built: the rules, the operations and the pairs.** The longer sequences, the script that runs a seed again, the CI jobs, `--skip-sequences` and
-`docs/testing.md` are not.
 
 - **The rules** (`tests/support/operation-rules.ts`) read a site as Main, a workspace and a visitor have it. `tests/operation-rules.test.ts` shows each failing on a
   fault put there on purpose, and silent without it.
@@ -89,12 +86,19 @@ The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told 
   list to the Management API's own writes, and makes every pair from it, so a new operation is paired with all the others.
 - **The pairs** (`operation-pairs.ts`, `operation-type-pairs.ts`): 2,944 are tried, each from a copy of a site made once for each process
   (`operation-site.ts`). `whyNot` says why each of the others isn't, with the story that decided it.
-- **What waits** (`operation-pairs-waiting.ts`) lists the pairs that fail and what each waits for: a story's number, or what is wrong where it has none yet. One that
-  no longer fails so fails the suite, and so does a new fault in one that waits.
 - **The four sequences** are in `tests/operation-sequences.test.ts`. Each was run with its fix taken out, and failed: `933`'s by the page's fields read as empty, `934`'s
   by the page that is gone, `935`'s by the publish that is refused, `937`'s by the import that is let in.
+- **Longer sequences** (`operation-sequences.ts`): a seed gives five to ten steps on pages, media or the Library, in Main and two workspaces, most on what an earlier
+  step touched. A step names what it is done to by its name or by the step that made it, so it still stands when others are taken out. `bun run test:sequences`
+  goes from seed to seed, cuts down what fails and prints each cause once. **Types are not in them,** only in the pairs.
+- **What a seed found** is kept by name in `operation-sequences-kept.ts`, and runs with the suite on both databases.
+- **What waits** (`operation-pairs-waiting.ts`) lists the pairs and kept sequences that fail and the story each waits for, or what is wrong where it has none yet. One
+  that no longer fails so fails the suite, and so does a new fault in one that waits. A sequence that meets a fault on the list ends there, and is no failure: until those
+  stories are done, what lies behind them isn't seen.
+- **In CI** the pairs run on SQLite on every push, and on Postgres for a release (`CROMBOLO_TEST_PAIRS`). The `sequences` job runs ten minutes on each database for a
+  release, beside the load tests. `release:verify-ci` refuses a tag without both, unless the commit says `--skip-sequences`.
 
-**What it found:** 322 pairs and one sequence fail, on SQLite and Postgres alike. 78 of the pairs are `943`, `972` and `998`. The rest are 16 causes with no story yet.
+**What it found.** The pairs: 322 fail, on SQLite and Postgres alike, for `943`, `972`, `984`, `998` and `1010` to `1017`. The sequences: 12 more causes that no pair
+shows, in some 45,000 sequences.
 
-**How long it takes,** on one machine, 2026-12-29: 556 s of work on SQLite, about 0.19 s a pair, and 121 s for the longest of six shards. On Postgres the longest of four
-shards took 1,075 s.
+**How long it takes.** @TIME@

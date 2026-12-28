@@ -332,7 +332,8 @@ export async function step(
       const said = undoes
         ? ((await copy.json()) as UndoSaid)
         : { notBack: [], left: [], drafts: [] }
-      faults.push(...asUndone(labels, should, after, said))
+      const [back, is] = undoes ? [should, after] : toCome(should, after, main)
+      faults.push(...asUndone(labels, back, is, said))
     } else if (
       undoes
         ? !(
