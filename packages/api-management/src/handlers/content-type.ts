@@ -28,6 +28,7 @@ import {
   type ContentTypeKind,
   type ContentTypePort,
   type FolderPort,
+  FolderRefused,
   newTypePlace,
   type SkipTake,
 } from '../ports-content.ts'
@@ -373,6 +374,16 @@ export function toContentTypeItem(aggregate: ContentTypeAggregate) {
 /** The four folder operations, identical for content types and data types. */
 const SHOP_TYPES = new Set<string>([COMMERCE_CART_TYPE_KEY, PRODUCT_CATALOGUE_TYPE_KEY])
 
+/** A folder's change, or why it can't have that name there. */
+async function folderChange<T>(title: string, change: () => Promise<T>): Promise<T | Response> {
+  try {
+    return await change()
+  } catch (error) {
+    if (!(error instanceof FolderRefused)) throw error
+    return problemResponse(problemDetails({ title, status: 400, detail: error.message }))
+  }
+}
+
 export function registerFolderHandlers(
   router: ManagementApiRouter,
   area: 'DocumentType' | 'MediaType' | 'MemberType' | 'DataType' | 'DocumentBlueprint' | 'Element',
@@ -428,7 +439,10 @@ export function registerFolderHandlers(
   })
   router.handle(`Put${area}FolderById`, async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
-    const ok = await folders.renameFolder(ctx.params.id as string, String(body.name ?? ''))
+    const ok = await folderChange('Could not rename the folder', () =>
+      folders.renameFolder(ctx.params.id as string, String(body.name ?? '')),
+    )
+    if (ok instanceof Response) return ok
     if (!ok) return problemResponse(notFound('The folder could not be found'))
     return new Response(null, { status: 200 })
   })
@@ -449,7 +463,10 @@ export function registerFolderHandlers(
   if (area !== 'Element' && inContract(`Put${area}FolderByIdMove`))
     router.handle(`Put${area}FolderByIdMove`, async (ctx) => {
       const body = (await ctx.request.json()) as Record<string, unknown>
-      const result = await folders.moveFolder(ctx.params.id as string, refOf(body.target))
+      const result = await folderChange('Could not move the folder', () =>
+        folders.moveFolder(ctx.params.id as string, refOf(body.target)),
+      )
+      if (result instanceof Response) return result
       if (result === 'not-found') return problemResponse(notFound('The folder could not be found'))
       if (result === 'target-not-found')
         return problemResponse(notFound('The target folder could not be found'))

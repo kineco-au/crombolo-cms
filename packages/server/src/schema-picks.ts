@@ -70,7 +70,7 @@ const FILE_KEY: Record<Exclude<SchemaPickKind, 'form'>, (alias: string) => strin
   documentType: (alias) => alias,
 }
 
-const IMPORTED = /\bfrom\s*['"](\.[^'"\n]+)['"]/g
+const IMPORTED = /\bfrom\s*(['"])(\.(?:(?!\1)[^\n])+)\1/g
 
 /** A form's file and every module of `components/` it reaches, but for the types they name. */
 function formModules(componentsDir: string, file: string): string[] {
@@ -79,7 +79,7 @@ function formModules(componentsDir: string, file: string): string[] {
     if (found.has(at) || at.endsWith(DEFINITION_EXTENSION)) return
     if (!at.startsWith(resolve(componentsDir) + sep) || !existsSync(at)) return
     found.add(at)
-    for (const [, from] of readFileSync(at, 'utf8').matchAll(IMPORTED))
+    for (const [, , from] of readFileSync(at, 'utf8').matchAll(IMPORTED))
       follow(resolve(dirname(at), from as string))
   }
   follow(resolve(componentsDir, file))

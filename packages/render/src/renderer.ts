@@ -12,6 +12,7 @@ import { pathToFileURL } from 'node:url'
 import type { DrawnReport } from '@crombolo/common'
 import {
   isOutcome,
+  isPathPart,
   type Outcome,
   PRODUCT_CATALOGUE_TYPE_ALIAS,
   PRODUCT_TEMPLATE_ALIAS,
@@ -298,7 +299,7 @@ function personalPromise(query: SearchParams): Promise<SearchParams> {
 function isSafeComponentAlias(alias: string): boolean {
   if (alias.length === 0 || alias.startsWith('/') || alias.includes('\\')) return false
   if (/^[a-zA-Z]:/.test(alias)) return false
-  return alias.split('/').every((part) => /^[A-Za-z0-9_-]+$/.test(part))
+  return alias.split('/').every(isPathPart)
 }
 
 export class Renderer {
@@ -974,9 +975,7 @@ export class Renderer {
   /** A `'use deferred'` part alone, for its own request: its module's export, rendered in place. */
   async #renderPart(part: DeferredRequest): Promise<string | undefined> {
     const segments = part.module.split('/')
-    const safe =
-      /\.[jt]sx?$/.test(part.module) &&
-      segments.every((segment) => /^[A-Za-z0-9_.-]+$/.test(segment) && !/^\.+$/.test(segment))
+    const safe = /\.[jt]sx?$/.test(part.module) && segments.every(isPathPart)
     if (!safe) return undefined
     const file = join(this.#importDir(), ...segments)
     if (!existsSync(file)) return undefined

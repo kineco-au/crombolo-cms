@@ -92,7 +92,7 @@ interface WeighedToDelete extends FilesDeleted {
 const COMPONENTS = 'components/'
 const SHA256 = /^[0-9a-f]{64}$/i
 const CODE = /\.[jt]sx?$/
-const IMPORTED = /(?:\bfrom|\bimport)\s*\(?\s*(['"])(\.{1,2}\/[^'"]+)\1/g
+const IMPORTED = /(?:\bfrom|\bimport)\s*\(?\s*(['"])(\.{1,2}\/(?:(?!\1)[^\n])+)\1/g
 const ENDINGS = ['', '.tsx', '.ts', '.jsx', '.js', '/index.tsx', '/index.ts']
 
 const sha256 = (text: string) => new Bun.CryptoHasher('sha256').update(text).digest('hex')

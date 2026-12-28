@@ -7,6 +7,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
+import { isPathPart } from '@crombolo/core'
 import { ISLANDS_DIR, ISLANDS_PATH, type IslandManifest, isClientModule } from '@crombolo/render'
 import type { IslandsConfig } from './config.ts'
 
@@ -223,7 +224,8 @@ export async function buildIslands(generation: {
         .join('\n'),
     )
 
-  const urlOf = (path: string) => `${ISLANDS_PATH}/${hash}/${toKey(relative(out, path))}`
+  const urlOf = (path: string) =>
+    `${ISLANDS_PATH}/${hash}/${relative(out, path).split(sep).map(encodeURIComponent).join('/')}`
   const manifest: IslandManifest = { modules: {} }
   for (const output of result.outputs) {
     if (output.kind !== 'entry-point') continue
@@ -237,6 +239,16 @@ export async function buildIslands(generation: {
   }
   writeFileSync(join(out, 'manifest.json'), JSON.stringify(manifest))
   return manifest
+}
+
+/** An address's parts as the folders and file they name, or undefined where one names no single place. */
+export function decodedParts(address: string): string[] | undefined {
+  try {
+    const parts = address.split('/').map(decodeURIComponent)
+    return parts.every(isPathPart) ? parts : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** Where a generation's built file lives on disk, or undefined for a path outside it. */
@@ -285,7 +297,7 @@ export function devServerIslandManifest(devServer: string, componentsDir: string
       if (entry.isDirectory()) walk(path)
       else if (/\.[jt]sx?$/.test(entry.name)) {
         const key = toKey(relative(componentsDir, path))
-        const url = `${base}/components/${key}`
+        const url = `${base}/components/${key.split('/').map(encodeURIComponent).join('/')}`
         manifest.modules[key] = url
         if (key.startsWith('client/')) manifest.modules[key.replace(/\.[jt]sx?$/, '')] = url
       }

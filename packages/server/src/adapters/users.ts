@@ -1320,7 +1320,7 @@ function createUserGroupPort(
       const key = normaliseUuid(input.key ?? crypto.randomUUID())
       const valid = await validate(principal, { ...input, key })
       if (valid !== 'Success') return { status: valid }
-      if (await groups.byKey(key)) return { status: 'DuplicateAlias' }
+      if (await groups.byKey(key)) return { status: 'DuplicateKey' }
       const saved = await save(input, key)
       if (saved !== 'Success') return { status: saved }
       if (input.owners?.length) await groups.setOwners(key, input.owners)

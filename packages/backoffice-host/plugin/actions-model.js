@@ -112,7 +112,7 @@ export const actionsUnder = (list, folder = '') =>
 /** "1 action", "3 actions". */
 export const actionsCount = (n) => `${n} ${n === 1 ? 'action' : 'actions'}`
 
-const IMPORT = /\bimport\s+(?!type\b)([\w$*{}\s,]+?)\s+from\s*(['"])([^'"]+)\2/g
+const IMPORT = /\bimport\s+(?!type\b)([\w$*{}\s,]+?)\s+from\s*(['"])((?:(?!\2)[^\n])+)\2/g
 
 const withoutComments = (source) =>
   source.replace(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (text) => text.replace(/[^\n]/g, ' '))

@@ -5,6 +5,7 @@
  * already in `components/actions/`, or an import that cannot follow, moves nothing.
  * docs/packaging-and-upgrades.md, "Server actions in their old place".
  */
+
 import {
   existsSync,
   mkdirSync,
@@ -17,6 +18,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { quotedPath } from '@crombolo/core'
 import {
   ACTIONS_BEFORE_DIR,
   ACTIONS_BEFORE_IMPORT,
@@ -54,7 +56,7 @@ export interface ActionsMovePlan {
 
 const CODE = /\.(ts|tsx|js|jsx|mjs|cjs|mts|cts)$/
 const SKIP = new Set(['node_modules', '.git', '.crombolo', '.cache', 'output', 'dist', 'build'])
-const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])([^'"\n]+)\2/g
+const SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])((?:(?!\2)[^\n])+)\2/g
 const posix = (path: string) => path.split(sep).join('/')
 const inside = (root: string, path: string) => {
   const rel = relative(root, path)
@@ -137,7 +139,7 @@ export function planActionsMove(config: CromboloConfig): ActionsMovePlan {
           file: posix(relative(site, file)),
           reason: `imports ${spec}, outside components/, which a module in components/actions/ cannot reach`,
         })
-      return `${lead}${quote}${specifierTo(newFile, to)}${quote}`
+      return `${lead}${quotedPath(specifierTo(newFile, to), quote)}`
     })
     if (!inOld && reached.size > 0 && file !== join(site, 'crombolo.config.ts'))
       plan.importers.push({ file: posix(relative(site, file)), modules: [...reached].sort() })
@@ -207,7 +209,7 @@ export function withoutActionsKey(text: string): string | undefined {
 /** Takes out the config's imports of moved modules that nothing in it uses any more. */
 function withoutUnusedActionImports(text: string, configFile: string, newDir: string): string {
   const IMPORT =
-    /^import\s+(\*\s+as\s+(\w+)|\{([^}]*)\}|(\w+))\s+from\s+(['"])([^'"]+)\5;?[ \t]*\n/gm
+    /^import\s+(\*\s+as\s+(\w+)|\{([^}]*)\}|(\w+))\s+from\s+(['"])((?:(?!\5)[^\n])+)\5;?[ \t]*\n/gm
   return text.replace(IMPORT, (whole, _all, star, named, plain, _q, spec: string) => {
     const target = spec.startsWith('.') ? resolve(dirname(configFile), spec) : undefined
     if (!target || !inside(newDir, target)) return whole

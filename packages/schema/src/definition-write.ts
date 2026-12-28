@@ -5,7 +5,7 @@
  * docs/schema-as-code.md, "What a save keeps".
  */
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { type NamedExtensionField, SEO_MAPPING_FIELDS } from '@crombolo/core'
+import { isPathPart, type NamedExtensionField, SEO_MAPPING_FIELDS } from '@crombolo/core'
 import {
   DEFINITION_HELPERS,
   DEFINITIONS_MODULE,
@@ -1224,7 +1224,7 @@ export function definitionPath(
   return join(
     kind === 'member' ? places.schemaDir : places.componentsDir,
     dir,
-    ...(folder ? folder.split('/') : []),
+    ...(folder ?? '').split('/').filter(isPathPart),
     `${alias}${DEFINITION_EXTENSION}`,
   )
 }

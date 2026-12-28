@@ -37,7 +37,7 @@ const ACTIONS = 'actions/'
 export const FORM_SOURCES_DIR = '.forms'
 
 const WRITTEN = /^export[ \t]+const[ \t]+([\w$]+)[ \t]*=[ \t]*defineForm[ \t]*(?=\()/gm
-const IMPORT = /^[ \t]*import\s+(?!type\b)([^'"]*?)\s*from\s*(['"])([^'"\n]+)\2[ \t]*;?/gm
+const IMPORT = /^[ \t]*import\s+(?!type\b)([^'"]*?)\s*from\s*(['"])((?:(?!\2)[^\n])+)\2[ \t]*;?/gm
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export { definesForm }
