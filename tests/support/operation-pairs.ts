@@ -581,7 +581,7 @@ export function settled(id: string, faults: readonly Fault[]): string[] {
 }
 
 /** The sequences kept by name, in `operation-sequences.test.ts`. */
-export const SEQUENCES = ['934', '935', '937'].map((story) => `sequence ${story}`)
+export const SEQUENCES = ['933', '934', '935', '937'].map((story) => `sequence ${story}`)
 
 const SAY = Bun.env.CROMBOLO_PAIRS === 'say'
 const ONLY = Bun.env.CROMBOLO_PAIRS_ONLY ? new RegExp(Bun.env.CROMBOLO_PAIRS_ONLY) : undefined

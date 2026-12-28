@@ -1,6 +1,6 @@
 /**
  * Story 938: sequences kept by name, of those that found a fault: each step, and what comes after,
- * is held to the rules. A type made again by its name (933) is a pair, in operation-pairs-types.
+ * is held to the rules.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { settleAnswers } from './support/answers.ts'
@@ -8,6 +8,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { publish, type Run, settled, step, visited } from './support/operation-pairs.ts'
 import { closedText, stateOf } from './support/operation-rules.ts'
 import { type SequenceSite, sequenceSite, type Tree } from './support/operation-site.ts'
+import { typeMadeAgain } from './support/operation-type-pairs.ts'
 
 setDefaultTimeout(20_000)
 
@@ -17,7 +18,7 @@ const begun = async (tree: Tree): Promise<Run> => {
   const start = await stateOf(s)
   return { s, faults: [], steps: [], closed: closedText(start), began: start }
 }
-afterEach(() => s.close())
+afterEach(() => s?.close().catch(() => {}))
 /** Nothing broke, but for what waits for a story. */
 const nothingBroke = async (run: Run, story: string) => {
   await visited(run, await stateOf(s))
@@ -26,6 +27,12 @@ const nothingBroke = async (run: Run, story: string) => {
 }
 
 describe(`what was done one after another before (${dialectUnderTest}, story 938)`, () => {
+  test('933: a type deleted, made again by its name with a page, then another workspace publishes', async () => {
+    const { steps, faults } = await typeMadeAgain()
+    expect([...steps, ...settled('sequence 933', faults)]).toEqual(steps)
+    expect(steps.at(-1)).toBe('another publish: done')
+  })
+
   test('934: a page binned with what is below it, one of those deleted for good, then the first undone', async () => {
     const run = await begun('pages')
     const { item, below } = s.keys

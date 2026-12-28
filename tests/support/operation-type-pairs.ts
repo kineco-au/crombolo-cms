@@ -3,6 +3,7 @@
  * the type deleted and made again, and what was done undone, with an item of it to lose text from.
  */
 import { describe, expect, test } from 'bun:test'
+import { WorkspaceRepository } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { dialectUnderTest } from './db.ts'
 import { settled, type Where } from './operation-pairs.ts'
@@ -87,10 +88,15 @@ async function linesOf(t: TypeSite, workspace?: string): Promise<Lines> {
   const rows = await s.db.q
     .selectFrom('content_type')
     .innerJoin('node', 'node.id', 'content_type.node_id')
-    .select('content_type.retired_at')
-    .where('node.unique_id', '=', t.type)
+    .select(['content_type.retired_at', 'content_type.workspace_id'])
+    .where((eb) =>
+      eb.or([eb('node.unique_id', '=', t.type), eb('content_type.origin_key', '=', t.type)]),
+    )
     .execute()
-  const deleted = rows.length > 0 && rows.every((row) => row.retired_at !== null)
+  const own = workspace && (await new WorkspaceRepository(s.db).byKey(workspace))?.id
+  const mine = rows.filter((row) => own && Number(row.workspace_id) === own)
+  const shown = mine.length > 0 ? mine : rows.filter((row) => row.workspace_id === null)
+  const deleted = shown.length > 0 && shown.every((row) => row.retired_at !== null)
   if (deleted) await answer.text()
   else if (answer.ok) {
     const model = (await answer.json()) as Model
@@ -699,6 +705,27 @@ export async function triedTypes(pair: TypePair): Promise<{ faults: Fault[]; ste
       return !seen.has(id) && seen.add(id)
     }),
   }
+}
+
+/** 933: a type deleted by a publish, made again by its name in a workspace, then another publishes. */
+export async function typeMadeAgain(): Promise<{ faults: Fault[]; steps: string[] }> {
+  const t = await startOf('unused')
+  const { s } = t
+  try {
+    const kept = await linesOf(t)
+    for (const operation of ['delete', 'make again']) {
+      const workspace = await s.opened(operation)
+      t.workspace = workspace
+      const began = await linesOf(t)
+      await step(t, operation, { kept, workspace })
+      await publish(t, workspace, began, true)
+    }
+    await publishAnother(t)
+    await expectUndamaged(s.h)
+  } finally {
+    await s.close().catch(() => {})
+  }
+  return { steps: t.steps, faults: t.faults }
 }
 
 const SAY = Bun.env.CROMBOLO_PAIRS === 'say'
