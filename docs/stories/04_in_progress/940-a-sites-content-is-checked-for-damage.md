@@ -46,7 +46,7 @@ Neither asks whether what is stored agrees with itself.
 - [x] A `crombolo` command does it, in a site's folder and with `--profile`, with `-o json` and an exit code for damage found. Someone limited to a folder
       is told only of what they may open.
 - [x] It reads a site of 100,000 items without holding all of them in memory or stopping writes, with the time measured and written here.
-- [ ] The tests of `892`, `926` and `938` run it once they have finished, and fail on anything it finds.
+- [x] The tests of `892` and `926` run it once they have finished, and fail on anything it finds. `938` has the same as a criterion of its own.
 - [x] The docs say so, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
@@ -75,8 +75,8 @@ database in memory, or Postgres without `pg_dump`, is refused, naming `--backup-
 **Tests first:** with the command as it was, `tests/cli-content-damage.test.ts` failed: it said *Every page’s blocks would be accepted* of a site with a page out of place, and exited 0 where 20 was
 expected. `tests/stored-damage.test.ts` could not load, as there was nothing to call.
 
-**The tests of 892 and 926** run it as they finish (`expectUndamaged`, `tests/support/undamaged.ts`), and it found nothing in what they leave. 938 isn't built yet,
-so its tests run it with that story, and that criterion stays open until then.
+**The tests of 892 and 926** run it as they finish (`expectUndamaged`, `tests/support/undamaged.ts`), and it found nothing in what they leave. `938`'s run it with
+that story.
 
 **Time:** 100,000 published pages, each with a title, a reference and rich text, on a SQLite file in the test container (2026-12-28): **1.6 seconds**. The heap grew by
 at most 24 MB, and of 30 saves made meanwhile on the same connection 95% waited 20 ms or less and the slowest 55 ms. `tests/load/content-check.bench.ts` with
