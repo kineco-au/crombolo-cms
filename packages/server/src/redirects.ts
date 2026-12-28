@@ -17,8 +17,8 @@ import type { RedirectInput, RedirectRepository } from '@crombolo/data'
 import type { DocumentRoute, PublishedCache, RedirectRule } from '@crombolo/render'
 
 export interface RedirectTracker {
-  /** The routes the branch answers on now; empty when tracking is off. */
-  capture(key: string): Promise<DocumentRoute[]>
+  /** The routes these branches answer on now, each once; empty when tracking is off. */
+  capture(keys: string | readonly string[]): Promise<DocumentRoute[]>
   /**
    * The routes of every child of `parentKey`, and their branches — what a sort
    * needs, since the node being written is the parent and the URLs that move
@@ -53,9 +53,13 @@ export function createRedirectTracker(options: {
   // Each reads the cache once it holds every change so far: what a reader may be given
   // meanwhile, the pages before the change, would show that nothing had moved.
   return {
-    async capture(key) {
+    async capture(keys) {
       await cache.fresh()
-      return cache.routes(key, true)
+      const routes = new Map<string, DocumentRoute>()
+      for (const key of typeof keys === 'string' ? [keys] : keys)
+        for (const route of await cache.routes(key, true))
+          routes.set(`${route.key.toLowerCase()}|${route.culture ?? ''}`, route)
+      return [...routes.values()]
     },
 
     /**

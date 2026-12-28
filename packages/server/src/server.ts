@@ -275,6 +275,7 @@ import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
 import { type AfterAsker, Afters, askingAfter, requestReference } from './after.ts'
 import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
+import { changesServed, notingChanges } from './answer-wait.ts'
 import { type AppFormsDeps, createAppForms } from './app-forms.ts'
 import { PAGE_TOOLS_SCRIPT, PAGE_TOOLS_SCRIPT_PATH } from './app-page-script.ts'
 import {
@@ -3980,8 +3981,9 @@ export async function createServer(
       },
       async (span) => {
         // Story 559: a content lock it holds is bounded, and a wait it gives up answers busy.
+        const noted = { addressesKept: false, others: false }
         const answered = await inRequest(`${method} ${route}`, () =>
-          inWorkspaceSite(request, () => answer(request)),
+          notingChanges(noted, () => inWorkspaceSite(request, () => answer(request))),
         ).catch((error: unknown) => {
           const inTheWay =
             inTheWayResponse(error) ?? definitionsRefusedResponse(error) ?? lostTextResponse(error)
@@ -4003,8 +4005,7 @@ export async function createServer(
         const response = closed ? privateAnswer(answered) : answered
         // Readers are answered from the previous cache while it rebuilds (story
         // 175), so a change is in it before the request that made it is answered.
-        if (request.method !== 'GET' && request.method !== 'HEAD' && cache.stale)
-          await cache.fresh().catch(() => {})
+        if (request.method !== 'GET' && request.method !== 'HEAD') await changesServed(cache, noted)
         span.setAttribute('http.response.status_code', response.status)
         recordRequest((performance.now() - started) / 1000, {
           'http.request.method': method,
