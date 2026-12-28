@@ -4,6 +4,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { differs, reasonOf, stateOf } from './support/operation-rules.ts'
 import {
+  CHANGES,
   changesOf,
   closeChanges,
   type Name,
@@ -158,6 +159,21 @@ describe(`one branch, changed more than once in a workspace (${dialectUnderTest}
             await t.thereAndBack()
           })
       })
+
+    for (const tree of ['pages', 'media'] as const)
+      test(`${tree}: undone in a workspace and published, one deleted from between others is between them`, () =>
+        using(tree, async (t) => {
+          const { s } = t
+          const before = await stateOf(s)
+          await t.remove('below')
+          await s.publishing(t.here)
+          await closeChanges(s)
+          const [change] = await changesOf(s)
+          const undone = await s.h.post(`${CHANGES}/${change}/revert`, { inWorkspace: true })
+          const { undoWorkspace } = (await undone.json()) as { undoWorkspace: { key: string } }
+          await s.publishing(undoWorkspace.key)
+          expect(differs(s.labels, before, await stateOf(s))).toEqual([])
+        }))
 
     test('one changed since is named', () =>
       using('pages', async (t) => {
