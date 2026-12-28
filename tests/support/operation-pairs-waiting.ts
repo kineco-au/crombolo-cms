@@ -88,22 +88,19 @@ export const WAITING: readonly Waits[] = [
     pairs: [
       ...everywhere('put in order in Main’s bin', ['pages', 'media']),
       ...everywhere('moved into a folder in Main’s bin', ['library']),
+      ...everywhere('deleted there once its import is undone', ['pages', 'media']),
     ],
-    after: /: bin$/,
-  },
-  {
-    story: 'undoing a publish takes out of the bin what Main had binned itself',
-    fault: /^undone: .* is (out of the bin|in .*, not the top)/,
-    pairs: everywhere('binned in both, published and undone'),
-    after: /in a workspace: (bin|delete)$/,
+    after: /: bin$|in Main: undo$/,
   },
   {
     story: 'what a workspace bins by itself goes with what it was in',
     fault:
-      /^published: .*: (parent is ".*", not null|binned is false, not true|(text|binned|rule|file) is gone, not )/,
+      /^(published: .*: (parent is ".*", not null|binned is false, not true|(name|text|binned|rule|file) is gone, not )|refused: move was refused: The .* could not be found|undone: .* is gone$)/,
     pairs: [
       ...everywhere('binned by itself in what is then deleted', ['pages', 'media']),
       ...everywhere('binned by itself in what is then moved out', ['pages', 'media']),
+      ...everywhere('binned by itself in what is then deleted, and moved out', ['pages', 'media']),
+      ...everywhere('binned by itself in what is then deleted, and undone', ['pages', 'media']),
     ],
     after: /in a workspace: bin$/,
   },
@@ -114,10 +111,30 @@ export const WAITING: readonly Waits[] = [
     after: /^library in Main: undo$/,
   },
   {
-    story: 'undoing a publish makes a draft live, of a page taken down and deleted',
-    fault: /^undone: .* serves “/,
-    pairs: everywhere('taken down and deleted, then undone', ['pages', 'library']),
+    story: 'moved out of what a workspace then deletes, and moved again, it is deleted too',
+    fault: /^meant: .* is gone$/,
+    pairs: everywhere('moved out of what is deleted, and moved again', ['pages', 'media']),
     after: /in a workspace: delete$/,
+  },
+  {
+    story:
+      'an import writes over a media item’s text changed since, unsaid, where a page’s is refused',
+    fault: /^meant: Imported .*has “Imported: null”, not /,
+    pairs: everywhere('imported over what was changed', ['media']),
+    after: /^media in Main: undo$/,
+  },
+  {
+    story:
+      'undoing an import takes what was moved elsewhere since, unsaid, where a page is refused',
+    fault: /^undone: Imported .*is in the top, not /,
+    pairs: everywhere('moved out of what was imported, then the import undone', ['media']),
+    after: /^media in Main: import$/,
+  },
+  {
+    story: 'what a workspace takes out of Main’s bin isn’t last where it goes, once published',
+    fault: /^published: in .* the order is /,
+    pairs: everywhere('taken out of the bin after something is made there', ['pages', 'media']),
+    after: /in Main: bin$/,
   },
   {
     story: 'a workspace moves two pages each into the other',
@@ -129,13 +146,28 @@ export const WAITING: readonly Waits[] = [
     story: 'what is changed in the bin can’t have that undone',
     fault: /^refused: undoing it was refused: Something it changed was changed again since/,
     pairs: everywhere('changed in the bin, then undone', ['pages']),
-    after: /in Main: bin$/,
+    after: /: bin$/,
+  },
+  {
+    story: 'undoing a publish leaves what it did to a Library item in the bin, unsaid',
+    fault: /^undone: .* (is in the top, not |has “)/,
+    pairs: [
+      ...everywhere('binned in the bin, moved out, then undone', ['library']),
+      ...everywhere('binned in the bin, changed, then undone', ['library']),
+    ],
+    after: /^library in a workspace: bin$/,
   },
   {
     story: 'an undo puts a page at the top where what it was in is gone, unsaid',
     fault: /^undone: .* is in the top, not /,
     pairs: everywhere('brought back where what it was in is gone', ['pages', 'media']),
     after: /in Main: delete$/,
+  },
+  {
+    story: 'an undo leaves a page where it is when what it was in is in the bin, unsaid',
+    fault: /^undone: .* is in (?!the top).*, not /,
+    pairs: everywhere('moved into what is binned, then what it was in binned', ['pages', 'media']),
+    after: /in Main: bin$/,
   },
   {
     story: 1017,

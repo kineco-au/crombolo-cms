@@ -418,12 +418,12 @@ export const asMeant = (labels: Labels, meant: State, after: State): Fault[] =>
   breaks('meant', differs(labels, renamedBeside(meant, after), after))
 
 const textOf = (item: Item | undefined) => item && { name: item.name, title: item.title }
-const FIELDS = ['text', 'parent', 'binned', 'live', 'rule', 'file'] as const
+const FIELDS = ['name', 'text', 'parent', 'binned', 'live', 'rule', 'file'] as const
 const side = (item: Item | undefined, field: (typeof FIELDS)[number]) =>
   item === undefined
     ? 'gone'
     : field === 'text'
-      ? JSON.stringify([item.name, item.title])
+      ? JSON.stringify(item.title)
       : JSON.stringify(item[field])
 
 /**

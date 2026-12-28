@@ -109,6 +109,80 @@ export const KEPT: readonly Kept[] = [
     steps: ['Main: bin Before', 'Main: undo step 1', 'Main: make Before', 'Main: undo step 2'],
   },
   {
+    name: 'binned by itself in what is then deleted, and moved out',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: bin Deep', 'one workspace: delete Above', 'one workspace: move Deep'],
+  },
+  {
+    name: 'binned by itself in what is then deleted, and undone',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: bin Below', 'one workspace: delete Above', 'one workspace: undo Below'],
+  },
+  {
+    name: 'binned in the bin, moved out, then undone',
+    trees: ['library'],
+    steps: [
+      'Main: bin Above',
+      'one workspace: bin Down',
+      'one workspace: move Down',
+      'one workspace: go live',
+      'Main: undo step 4',
+    ],
+  },
+  {
+    name: 'binned in the bin, changed, then undone',
+    trees: ['library'],
+    steps: [
+      'Main: bin Above',
+      'one workspace: bin Never',
+      'one workspace: change Never',
+      'one workspace: go live',
+      'Main: undo step 4',
+    ],
+  },
+  {
+    name: 'moved into what is binned, then what it was in binned',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Below',
+      'one workspace: bin Target',
+      'one workspace: go live',
+      'Main: bin Above',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'deleted there once its import is undone',
+    trees: ['pages', 'media'],
+    steps: ['Main: import Below', 'Main: undo step 1', 'one workspace: delete what step 1 made'],
+  },
+  {
+    name: 'moved out of what is deleted, and moved again',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: move Deep', 'one workspace: delete Above', 'one workspace: move Deep'],
+  },
+  {
+    name: 'imported over what was changed',
+    trees: ['media'],
+    steps: [
+      'Main: import Item',
+      'Main: undo step 1',
+      'Main: move what step 1 made',
+      'Main: change what step 1 made',
+      'Main: import what step 1 made',
+    ],
+  },
+  {
+    name: 'moved out of what was imported, then the import undone',
+    trees: ['media'],
+    steps: ['Main: import Below', 'Main: move what is below what step 1 made', 'Main: undo step 1'],
+  },
+  {
+    name: 'taken out of the bin after something is made there',
+    trees: ['pages', 'media'],
+    steps: ['Main: bin Before', 'one workspace: make Target', 'one workspace: move Before'],
+  },
+  {
     name: 'taken down and deleted, then undone',
     trees: ['pages', 'library'],
     steps: [

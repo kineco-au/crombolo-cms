@@ -98,8 +98,12 @@ The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told 
 - **In CI** the pairs run on SQLite on every push, and on Postgres for a release (`CROMBOLO_TEST_PAIRS`). The `sequences` job runs ten minutes on each database for a
   release, beside the load tests. `release:verify-ci` refuses a tag without both, unless the commit says `--skip-sequences`.
 
-**What it found.** The pairs: 322 failed when they were first tried, for `943`, `972`, `984`, `998` and `1010` to `1017`. 307 still wait. The sequences: 14 more causes that no pair
-shows, in over 40,000 sequences, about 1,000 of them on Postgres.
+**What it found.** The pairs: 322 failed when they were first tried, for `943`, `972`, `984`, `998` and `1010` to `1017`; those of the stories done since are off
+the list. The sequences: 18 more causes that no pair shows, in over 60,000 sequences, about 1,000 of them on Postgres. `1011` put two of them right, and 16 have no
+story yet: each is on the list in words.
+
+**It isn't quiet yet.** Each fix lets sequences go further, and they find what lay behind it: once `1011` and `1012` were in, five minutes with new seeds found ten
+failures, and the next five, seven. Until the causes on the list are fixed, a release's ten minutes may well find another, and stop it.
 
 **How long it takes.** Run here on SQLite, the pairs, their rules and the kept sequences take about 450 seconds of one process's time, half of it the types'. CI's times are
 worked out from that and from files timed in both places, not measured there: about 13 minutes of work on SQLite, shared by eight processes, which takes the longest

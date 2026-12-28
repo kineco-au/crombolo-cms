@@ -273,7 +273,13 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
   const opened = async (place: SequencePlace, importing: boolean) => {
     const there = open.get(place)
     if (there) return there
-    const own: SequenceSite = { ...s, madeThere: new Set(), removedThere: new Set() }
+    const own: SequenceSite = {
+      ...s,
+      madeThere: new Set(),
+      removedThere: new Set(),
+      movedThere: new Set(),
+      liveThere: new Set(),
+    }
     const run: Open = { ...shared, s: own, began: await stateOf(s), base: new Map(), alone: true }
     if (!importing) Object.assign(run, { workspace: await s.opened(place) })
     open.set(place, run)
