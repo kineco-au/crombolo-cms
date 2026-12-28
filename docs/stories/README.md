@@ -93,7 +93,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
 | `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
 | `941` | A release is tried by others before it is out (0.117.0) | must | M | ready | — |
-| `954` | A lived-in site is upgraded (0.117.0) | must | M | backlog | 940 |
+| `954` | A lived-in site is upgraded (0.117.0) | must | M | ready | 940 |
 | `966` | An upgrade that stops leaves the servers right (0.117.0) | must | M | ready | — |
 
 ### Epic C — The backoffice, end to end
@@ -294,10 +294,9 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `648` | Server actions run in a worker, swapped when they change | could | L | backlog | 644, 647, 649 |
 | `649` | An action in a worker reaches the site through the server | could | L | backlog | 644 |
 | `776` | The command line's tests share a start | should | M | in progress | — |
-| `940` | A site’s content is checked for damage (0.117.0) | must | L | in progress | — |
 | `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | in progress | — |
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
-| `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | backlog | 940 |
+| `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | ready | 940 |
 | `960` | A published change keeps its media files (0.117.0) | must | M | ready | — |
 | `961` | Emptying the media bin takes only what is in it (0.117.0) | must | S | ready | — |
 | `962` | A scheduled time is kept until it is done (0.117.0) | must | S | ready | — |
@@ -355,9 +354,9 @@ it.
 | `949` | Both databases end the same (0.117.0) | must | S | backlog | 938 |
 | `950` | A site comes back the same (0.117.0) | must | S | backlog | 938, 940 |
 | `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
-| `955` | An undo never opens what was for members only (0.117.0) | must | S | ready | — |
-| `956` | Two changes to one page can be undone one after the other (0.117.0) | must | M | ready | — |
-| `957` | Undoing an undo leaves the record right (0.117.0) | must | M | ready | — |
+| `955` | An undo never opens what was for members only (0.117.0) | must | S | in progress | — |
+| `956` | Two changes to one page can be undone one after the other (0.117.0) | must | M | in progress | — |
+| `957` | Undoing an undo leaves the record right (0.117.0) | must | M | in progress | — |
 | `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | ready | — |
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | ready | 955 |
 | `967` | Workspaces published together keep each other’s work (0.117.0) | must | M | ready | — |
@@ -399,9 +398,9 @@ locked where the code is locked. The stories record decisions to settle before e
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `932` | A type file is imported from the back office | should | M | ready | 923 |
-| `972` | A type others are built from can’t be deleted from under them (0.117.0) | must | S | ready | — |
-| `973` | Blocks inside areas survive a sync (0.117.0) | must | M | ready | — |
-| `974` | Purging types leaves what a workspace still uses (0.117.0) | must | S | ready | — |
+| `972` | A type others are built from can’t be deleted from under them (0.117.0) | must | S | in progress | — |
+| `973` | Blocks inside areas survive a sync (0.117.0) | must | M | in progress | — |
+| `974` | Purging types leaves what a workspace still uses (0.117.0) | must | S | in progress | — |
 | `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | ready | — |
 | `976` | A required field can be renamed and released (0.117.0) | must | S | ready | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |

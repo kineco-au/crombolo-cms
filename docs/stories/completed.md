@@ -614,6 +614,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `813` | Trees, token lists and shop pickers share what they repeat | could | M | done | 811 |
 | `815` | An action can be saved again after a dropped connection | should | S | done | 812 |
 | `948` | Tests can’t pass by doing nothing (0.117.0) | must | M | done | — |
+| `940` | A site’s content is checked for damage (0.117.0) | must | L | done | — |
 
 ### Epic S — Workspaces and changes
 
