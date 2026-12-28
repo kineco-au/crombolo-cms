@@ -17512,6 +17512,11 @@
           "description": "trashed too recently, or at an unknown time"
         },
         {
+          "name": "hidden",
+          "type": "integer",
+          "description": "ones you may not open, which stay"
+        },
+        {
           "name": "changed",
           "type": "boolean"
         }
@@ -21398,6 +21403,14 @@
           }
         },
         {
+          "name": "rulesLeft",
+          "type": "array",
+          "description": "the pages and media whose access was changed since, and stays as it is",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "files",
           "type": "object"
         },
@@ -22833,6 +22846,11 @@
                     "description": "how many came back and were taken"
                   },
                   {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
+                  },
+                  {
                     "name": "sourceChanged",
                     "type": "boolean",
                     "description": "whether the source was changed since it was sent"
@@ -23062,6 +23080,11 @@
                     "name": "returned",
                     "type": "integer",
                     "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
                   },
                   {
                     "name": "sourceChanged",
@@ -23444,6 +23467,11 @@
                     "name": "returned",
                     "type": "integer",
                     "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
                   },
                   {
                     "name": "sourceChanged",
@@ -24529,6 +24557,11 @@
                     "name": "returned",
                     "type": "integer",
                     "description": "how many came back and were taken"
+                  },
+                  {
+                    "name": "mayPreview",
+                    "type": "boolean",
+                    "description": "whether you may preview this page"
                   },
                   {
                     "name": "sourceChanged",

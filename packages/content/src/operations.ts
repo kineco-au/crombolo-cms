@@ -16,7 +16,13 @@ import type {
   DocumentValue,
   RollbackPlan,
 } from '@crombolo/core'
-import { IdInUse, maySharedFields, normaliseUuid, SystemNodes } from '@crombolo/core'
+import {
+  DocumentPermissions,
+  IdInUse,
+  maySharedFields,
+  normaliseUuid,
+  SystemNodes,
+} from '@crombolo/core'
 import {
   AccessPageError,
   AuditLog,
@@ -66,6 +72,9 @@ import {
 } from './own-languages.ts'
 import {
   deniedPropertyWrite,
+  deniedPropertyWrites,
+  environmentsApart,
+  fieldsNamed,
   mayAt,
   mayUseCultures,
   rollbackRefusal,
@@ -588,6 +597,20 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     return true
   }
 
+  /** How many pages below one this actor may not read or copy (story 990). */
+  const notTheirsToCopy = async (actor: Actor, key: string): Promise<number> => {
+    if (actor.kind !== 'user') return 0
+    let count = 0
+    for (const { key: each, chain, trashed } of await repo.placesToCopy(key)) {
+      const asked = [...WRITE_VERBS.copy, DocumentPermissions.Read]
+      const theirs =
+        mayAt(actor.principal, asked, chain, trashed) &&
+        (workspace === undefined || (await permits(actor, 'copy', each)))
+      if (!theirs) count++
+    }
+    return count
+  }
+
   /** Story 816: pages that may not go or come back, naming those this actor may open. */
   const accessRefusal = async (error: AccessPageError, actor: Actor): Promise<Refusal> =>
     refuse('conflict', 409, await error.said(mayOpenPage(db, actor, workspace)))
@@ -790,6 +813,29 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       ? refuse('forbidden', 403, `You may not change "${denied.field}": every language shares it.`)
       : undefined
   }
+  /** Why a restore that changes fields with a permission of their own is refused, naming them (story 991). */
+  const restoreRefusal = async (
+    actor: Actor,
+    key: string,
+    versionId: string,
+    scope: RollbackScope,
+  ): Promise<Refusal | undefined> => {
+    if (actor.kind !== 'user' || writesEveryProperty(actor.principal)) return undefined
+    const { before, after } = await repo.rollbackValues(versionId, scope)
+    const denied = deniedPropertyWrites(
+      actor.principal,
+      (await repo.propertyTypeKeys(key)) ?? [],
+      environmentsApart(before),
+      environmentsApart(after),
+    )
+    if (denied.length === 0) return undefined
+    return refuse(
+      'forbidden',
+      403,
+      `You may not change ${fieldsNamed(denied)}. Restore the other fields without ${denied.length === 1 ? 'it' : 'them'}.`,
+    )
+  }
+
   /** Whether a restore writes what every language shares, for a user who may not. */
   const sharedRestore = (
     actor: Actor,
@@ -1870,6 +1916,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       targetKey: string | null | undefined,
     ): Promise<Result> {
       if (!(await permits(actor, 'restore', 'bin'))) return forbidden()
+      if (targetKey !== undefined && !(await permits(actor, 'intoTarget', targetKey ?? 'root')))
+        return forbidden()
       // Back where it was needs no type rule, as a restore with no target does: an
       // extension's root is placed under a parent whatever that parent allows (story 459).
       const original = await repo.originalParent(key)
@@ -1928,6 +1976,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'intoTarget', targetKey ?? 'root'))) return forbidden()
       if (!(await isDocument(key)))
         return refuse('notFound', 404, 'The document or target could not be found.')
+      if (copyOptions.includeDescendants) {
+        const inTheWay = await notTheirsToCopy(actor, key)
+        if (inTheWay > 0)
+          return refuse(
+            'forbidden',
+            403,
+            `You may not copy ${inTheWay} ${inTheWay === 1 ? 'page' : 'pages'} below it, so nothing was copied. Copy the page alone, or the pages below it that you may.`,
+          )
+      }
       // Only the top page is placed anew: the pages below it keep the parents they had.
       const misplaced = await misplacedAt(actor, key, targetKey)
       if (misplaced) return refuse('invalid', 400, misplaced)
@@ -2061,6 +2118,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, scope))
       if (sharedRestore(actor, plan, version.document))
         return refuse('forbidden', 403, SHARED_REFUSAL)
+      const theirs = await restoreRefusal(actor, plan.key, versionId, scope)
+      if (theirs) return theirs
       return { ok: true, plan }
     },
 
@@ -2082,6 +2141,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, scope))
       if (sharedRestore(actor, plan, document.document))
         return refuse('forbidden', 403, SHARED_REFUSAL)
+      const theirs = await restoreRefusal(actor, document.document.key, versionId, scope)
+      if (theirs) return theirs
       const covered = await coveredRefusal(actor, { key: document.document.key, does: 'change' })
       if (covered) return covered
       try {

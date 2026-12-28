@@ -76,6 +76,21 @@ choices. `crombolo translation send --share <who>` (repeatable) names each by e-
 name, or a group by alias or name; one that names nobody, or more than one, is refused. Left out,
 each language's last choice is used.
 
+### Previewing a page you were sent
+
+Story 1003. Drafts and previews ask for *Pages*, as opening a page does. A translator without it may preview a page
+while it is in a job that is waiting or in review and is shared with them, or with a group of theirs:
+
+- **Preview,** beside the page in the job, shows the page's draft in Main, which is what was sent. The draft is shown as it is now:
+  *Changed since* says when its text is no longer what was sent.
+- **Preview translation,** once it is back, shows it in the job's workspace.
+- **Only that page,** never one above it, below it or linked from it, beyond what any visitor sees. Their start folder and *Read* are asked too.
+- **Until the job is done or cancelled,** or no longer shared with them. It is asked on every request, so a link made before stops too.
+- **Only the preview.** The page doesn't open, and its history, comments and analytics stay closed.
+
+A site that wants its translators to see every page gives the group *Pages*. From the command line `translation show` says which pages may be
+previewed (`mayPreview`). No command was added. `packages/server/src/page-previews.ts` decides it.
+
 ### In the Inbox
 
 A job back for review, from a service or a file, is in the Inbox of whoever sent it and everyone it
@@ -259,6 +274,7 @@ type TranslationCollected =
   change is named and left out.
 - **A job is seen** by whoever sent it, whom it is shared with, administrators, and anyone who
   could have sent it. The same people may cancel it, and ask its service for it now.
+- **A page in a job** can be previewed by whom it is shared with; see "Previewing a page you were sent".
 - **A CI job** can't do any of it.
 
 Translation needs workspaces: with `CROMBOLO_WORKSPACES=false` sending is refused. A site whose

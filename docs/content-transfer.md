@@ -800,7 +800,12 @@ multi-node import ask for a decision about nothing.
 It is recorded like any other, so it can be reverted in turn — and that is more
 than restoring values: the run records `recycle` as the action for a node it put
 in the bin, so reverting the revert knows to bring it back out rather than only
-rolling its values forward.
+rolling its values forward. What it takes *out* of the bin it records as `unrecycle`, so that goes back in.
+
+It can go on, there and back, any number of times (story `957`, [changes](changes.md#undoing-an-undo-story-957)). The folder of the import keeps both sides: what the import
+replaced, and what its revert took out (`reverted/`, `dictionary-reverted.udt`, `media-reverted/`, `code-reverted/`). So a revert of the revert puts back the files, types, dictionary,
+media files and code of the import as well as its content, and asks the rights the first revert asked. Before 0.117.0 it put back the content alone.
+Of an import reverted by such a release only the site's folders were kept, so its dictionary, media files and code stay as they are.
 
 ## The dictionary
 
@@ -1078,8 +1083,8 @@ one takes away the languages it added.
 
 An import that is refused or fails after its files landed removes the ones it placed
 and puts the replaced ones back. `site revert` puts back the files its run replaced,
-from the run's folder, for as long as that folder is kept; reverting that revert does
-not replace them again.
+from the run's folder, for as long as that folder is kept, and reverting that revert
+replaces them again (story `957`).
 
 Media permissions travel with their files: public/private policies, selected
 member groups and individual-member UUID grants (story 204). Member keys stay
@@ -1419,7 +1424,8 @@ values; one that was a draft stays a draft), and nodes the run created
 unpublished and moved to the recycle bin rather than deleted. It refuses to
 discard an edit somebody made since, or to undo a run a later one built on,
 until told to; and to leave a page without its sign-in or no-access page (`access-page-used`,
-story `816`), whatever it is told. The revert is itself a run, so it can be reverted in turn.
+story `816`; `access-page-gone` where they were deleted for good), or to show what it puts back to more people than before the import (`opened-since`, story `955`,
+[changes](changes.md#who-may-see-what-comes-back)), whatever it is told. `--resolve <key>=skip` leaves that one page as it is and reverts the rest. The revert is itself a run, so it can be reverted in turn. Two imports of one page are reverted one after the other, last first, with no `--force` (story `956`).
 
 ```bash
 bunx crombolo site runs

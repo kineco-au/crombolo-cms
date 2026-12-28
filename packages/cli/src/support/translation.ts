@@ -46,6 +46,7 @@ export interface JobDetail extends Omit<Job, 'items'> {
     name: string
     texts: number
     returned: number
+    mayPreview: boolean
     sourceChanged: boolean
     problems: Array<{ label: string; says: string }>
   }>
@@ -159,6 +160,7 @@ export const jobDetailFields = [
         ...named,
         { name: 'texts', type: 'integer', description: 'how many texts were sent' },
         { name: 'returned', type: 'integer', description: 'how many came back and were taken' },
+        { name: 'mayPreview', type: 'boolean', description: 'whether you may preview this page' },
         {
           name: 'sourceChanged',
           type: 'boolean',

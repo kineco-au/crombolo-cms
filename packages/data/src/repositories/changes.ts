@@ -24,6 +24,7 @@ import {
   REMOVED_BELOW,
   type RemovedTop,
 } from './removed-below.ts'
+import { undoneLastBy } from './run-family.ts'
 import { keepServed, type PageMarkers } from './served-before.ts'
 import { isListedSiteFile, isSettingsFile, SiteFileRepository } from './site-files.ts'
 
@@ -79,6 +80,18 @@ export const PLACE_PREFIX = 'places/'
 
 /** Story 460: where a change keeps who may see a page, before and after: `access/<key>`. */
 export const ACCESS_PREFIX = 'access/'
+
+/**
+ * Story 955: where an import's change keeps who may see a media item, before and after:
+ * `media-access/<key>`. One made any other way is in the media access file.
+ */
+export const MEDIA_ACCESS_PREFIX = 'media-access/'
+
+/**
+ * Story 957: where a revert keeps what the last import had left for the next to compare with,
+ * before it and after: `imported/<key>`.
+ */
+export const IMPORTED_PREFIX = 'imported/'
 
 /**
  * Story 492: where an applied bundle's change keeps each file it wrote that a change does
@@ -758,6 +771,43 @@ export class ChangeRepository {
     }
   }
 
+  /**
+   * Story 956: closes every open edit but this one that holds a page a change took. Each keeps the
+   * page as it left it, so what its author saves next starts another, and each can be undone.
+   */
+  async closeEditsHolding(changeId: string): Promise<void> {
+    const open = await this.#db.q
+      .selectFrom('content_transfer_run as r')
+      .innerJoin('content_transfer_change as c', 'c.run_id', 'r.id')
+      .innerJoin('content_transfer_change as mine', 'mine.node_key', 'c.node_key')
+      .select(['r.id', 'r.finished_at'])
+      .distinct()
+      .where('r.change_kind', '=', 'edit')
+      .where('r.closed_at', 'is', null)
+      .where('r.id', '<>', changeId)
+      .where('mine.run_id', '=', changeId)
+      .where('mine.action', 'not in', ['skip', 'unchanged'])
+      .execute()
+    for (const { id, finished_at } of open)
+      await this.#close(String(id), DbDate.fromDb(finished_at) ?? new Date())
+  }
+
+  /** Whether another change took a page since this one began. */
+  async #takenSince(id: string, pageKey: string): Promise<boolean> {
+    const row = await this.#db.q
+      .selectFrom('content_transfer_change as c')
+      .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+      .innerJoin('content_transfer_run as own', (join) => join.on('own.id', '=', id))
+      .select('c.id')
+      .where('c.node_key', '=', normaliseUuid(pageKey))
+      .where('c.run_id', '<>', id)
+      .where('c.action', 'not in', ['skip', 'unchanged'])
+      .whereRef('r.finished_at', '>=', 'own.started_at')
+      .limit(1)
+      .executeTakeFirst()
+    return row !== undefined
+  }
+
   /** Records one item of a change. */
   item(changeId: string, input: ChangeItemInput): Promise<void> {
     return this.items(changeId, [input])
@@ -861,7 +911,7 @@ export class ChangeRepository {
     stood: PageMarkers,
     now = new Date(),
   ) {
-    const id = await this.#openEdit(madeBy, now)
+    const id = await this.#openEdit(madeBy, now, page.key)
     await this.#recordPage(id, page, stood)
     await this.#touch(id, now)
   }
@@ -877,7 +927,7 @@ export class ChangeRepository {
     stood: PageMarkers,
     now = new Date(),
   ): Promise<void> {
-    const id = await this.#openEdit(madeBy, now)
+    const id = await this.#openEdit(madeBy, now, page.key)
     if (!(await this.#recordPage(id, page, stood))) return
     const path = `${SCHEDULE_PREFIX}${normaliseUuid(page.key)}`
     const after = JSON.stringify(entries)
@@ -904,7 +954,7 @@ export class ChangeRepository {
     stood: PageMarkers,
     now = new Date(),
   ): Promise<boolean> {
-    const id = await this.#openEdit(madeBy, now)
+    const id = await this.#openEdit(madeBy, now, page.key)
     if (!(await this.#recordPage(id, page, stood))) return false
     await this.#keepItem(id, `${PLACE_PREFIX}${normaliseUuid(page.key)}`, before, after)
     await this.#touch(id, now)
@@ -923,7 +973,7 @@ export class ChangeRepository {
     stood: PageMarkers,
     now = new Date(),
   ): Promise<boolean> {
-    const id = await this.#openEdit(madeBy, now)
+    const id = await this.#openEdit(madeBy, now, page.key)
     if (!(await this.#recordPage(id, page, stood))) return false
     await this.#keepItem(id, `${ACCESS_PREFIX}${normaliseUuid(page.key)}`, before, after)
     await this.#touch(id, now)
@@ -974,7 +1024,7 @@ export class ChangeRepository {
     }: { stood?: PageMarkers; below?: KeptBelow; binned?: readonly BinnedWith[] } = {},
     now = new Date(),
   ): Promise<void> {
-    const id = await this.#openEdit(madeBy, now)
+    const id = await this.#openEdit(madeBy, now, page.key)
     const nodeKey = normaliseUuid(page.key)
     const recorded = await this.#db.q
       .selectFrom('content_transfer_change')
@@ -1299,7 +1349,7 @@ export class ChangeRepository {
     stood: PageMarkers,
     now = new Date(),
   ): Promise<{ key: string; name: string | null } | undefined> {
-    const id = await this.#openEdit(madeBy, now)
+    const id = await this.#openEdit(madeBy, now, page.key)
     if (!(await this.#recordPage(id, page, stood))) return undefined
     return this.#close(id, now)
   }
@@ -1377,6 +1427,7 @@ export class ChangeRepository {
       this.#db,
       stood.served.map((served) => ({ changeId: Number(row.id), served })),
     )
+    await this.closeEditsHolding(id)
     return true
   }
 
@@ -1388,8 +1439,11 @@ export class ChangeRepository {
       .execute()
   }
 
-  /** A person's open direct-edit change, closing it and opening another past the window. */
-  async #openEdit(madeBy: string, now: Date): Promise<string> {
+  /**
+   * A person's open direct-edit change, closing it and opening another past the window or, for a
+   * page another change took since, at once (story 956).
+   */
+  async #openEdit(madeBy: string, now: Date, pageKey?: string): Promise<string> {
     const open = await this.#db.q
       .selectFrom('content_transfer_run')
       .select(['id', 'finished_at'])
@@ -1400,7 +1454,11 @@ export class ChangeRepository {
       .execute()
     let id = open[0] ? String(open[0].id) : undefined
     const last = open[0] ? DbDate.fromDb(open[0].finished_at) : null
-    if (id && last && now.getTime() - last.getTime() > EDIT_WINDOW_MS) {
+    const over =
+      last &&
+      (now.getTime() - last.getTime() > EDIT_WINDOW_MS ||
+        (id !== undefined && pageKey !== undefined && (await this.#takenSince(id, pageKey))))
+    if (id && last && over) {
       await this.#db.q
         .updateTable('content_transfer_run')
         .set({ closed_at: DbDate.toDb(last) })
@@ -1635,16 +1693,48 @@ export class ChangeRepository {
     )
   }
 
+  /**
+   * Story 955: what a change, and then each that ended since it did, says at paths beginning so,
+   * in the order they were made.
+   */
+  async itemsSince(changeId: string, prefixes: readonly string[]): Promise<ChangeItem[]> {
+    const run = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select(['started_at', 'finished_at'])
+      .where('id', '=', changeId)
+      .executeTakeFirst()
+    if (!run) return []
+    const from = (run.finished_at ?? run.started_at) as never
+    const rows = await this.#rows()
+      .where((eb) => eb.or(prefixes.map((prefix) => eb('i.path', 'like', `${prefix}%`))))
+      .where((eb) => eb.or([eb('r.id', '=', changeId), eb('r.finished_at', '>=', from)]))
+      .orderBy((eb) => eb.case().when('r.id', '=', changeId).then(0).else(1).end())
+      .orderBy('r.finished_at')
+      .orderBy('i.id')
+      .execute()
+    return this.#withTexts(rows)
+  }
+
   async #items(where: { runId?: string; path?: string }): Promise<ChangeItem[]> {
-    let query = this.#db.q
+    let query = this.#rows().orderBy('r.started_at').orderBy('i.id')
+    if (where.runId) query = query.where('i.run_id', '=', where.runId)
+    if (where.path) query = query.where('i.path', '=', where.path)
+    return this.#withTexts(await query.execute())
+  }
+
+  #rows() {
+    return this.#db.q
       .selectFrom('change_item as i')
       .innerJoin('content_transfer_run as r', 'r.id', 'i.run_id')
       .select(['i.id', 'i.run_id', 'i.path', 'i.kind', 'i.class', 'i.before_hash', 'i.after_hash'])
-      .orderBy('r.started_at')
-      .orderBy('i.id')
-    if (where.runId) query = query.where('i.run_id', '=', where.runId)
-    if (where.path) query = query.where('i.path', '=', where.path)
-    const rows = await query.execute()
+  }
+
+  async #withTexts(
+    rows: ReadonlyArray<
+      Record<'id' | 'run_id' | 'path' | 'kind' | 'class', unknown> &
+        Record<'before_hash' | 'after_hash', string | null>
+    >,
+  ): Promise<ChangeItem[]> {
     const texts = await textsOf(
       this.#db,
       rows.flatMap((r) => [r.before_hash, r.after_hash]),
@@ -1783,28 +1873,7 @@ export class ChangeRepository {
 
   /** Story 833: who undid a change, and when; null where nothing standing says. */
   async revertOf(id: string): Promise<{ id: string; by: string | null; at: Date } | null> {
-    const row = await this.#db.q
-      .selectFrom('content_transfer_run')
-      .select(['id', 'made_by', 'started_at'])
-      .where('reverts_run_id', '=', id)
-      .where('status', '=', 'applied')
-      .orderBy('started_at', 'desc')
-      .executeTakeFirst()
-    return row
-      ? {
-          id: String(row.id),
-          by: (row.made_by as string | null) ?? null,
-          at: DbDate.fromDb(row.started_at) ?? new Date(0),
-        }
-      : null
-  }
-
-  /** Marks a change reverted, as a run's revert does. */
-  async setStatus(id: string, status: 'applied' | 'reverted'): Promise<void> {
-    await this.#db.q
-      .updateTable('content_transfer_run')
-      .set({ status })
-      .where('id', '=', id)
-      .execute()
+    const run = await undoneLastBy(this.#db, id)
+    return run ? { id: run.id, by: run.madeBy, at: run.startedAt } : null
   }
 }

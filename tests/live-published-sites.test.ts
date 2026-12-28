@@ -393,7 +393,7 @@ describe(`the live site's published items, read from its working copy (${dialect
     const made = await copy.h.post(`${V1}/user-group`, {
       name: 'About people',
       alias: 'aboutPeople',
-      sections: ['Umb.Section.Content'],
+      sections: ['Umb.Section.Content', 'Crombolo.Section.Pages'],
       languages: [],
       hasAccessToAllLanguages: true,
       documentRootAccess: false,

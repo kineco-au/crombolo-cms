@@ -217,7 +217,7 @@ const TYPE_ADMIN_ACTIONS = new Set([
  */
 export function sectionRequirements(operation: OperationInfo): Array<Sections | 'admin'> {
   const [area = '', second = '', third = ''] = operation.path
-    .replace(/^\/umbraco\/management\/api\/v1\//, '')
+    .replace(/^\/umbraco\/management\/api\/v1(?:\.\d+)?\//, '')
     .split('/')
   const write = operation.method !== 'get'
   const action = second.startsWith('{') ? third : second
@@ -377,7 +377,9 @@ const DOCUMENT_RULES: Record<string, readonly DocumentRule[]> = {
   DeleteDocumentByIdPublicAccess: [{ verbs: W.publicAccess, node: id }],
   PutDocumentByIdDomains: [{ verbs: W.domains, node: id }],
   PostDocumentVersionByIdRollback: [{ verbs: W.rollback, node: { version: 'id' } }],
-  PostDocumentBlueprintFromDocument: [{ verbs: [D.Create], node: { body: ['document', 'id'] } }],
+  PostDocumentBlueprintFromDocument: [
+    { verbs: [D.Read, D.Create], node: { body: ['document', 'id'] } },
+  ],
   DeleteRecycleBinDocument: [{ verbs: W.emptyBin, node: 'bin' }],
   DeleteRecycleBinDocumentById: [{ verbs: W.delete, node: 'bin' }],
   PutRecycleBinDocumentByIdRestore: [{ verbs: W.restore, node: 'bin' }],
@@ -471,6 +473,7 @@ const ELEMENT_RULES: Record<string, TreeRule> = {
 const BLUEPRINT_RULES: Record<string, readonly NodeRef[]> = {
   GetDocumentBlueprintById: [id],
   GetDocumentBlueprintByIdAuditLog: [id],
+  GetDocumentBlueprintByIdScaffold: [id],
   PutDocumentBlueprintById: [id],
   DeleteDocumentBlueprintById: [id],
   PutDocumentBlueprintByIdMove: [id, { body: ['target', 'id'] }],
@@ -577,7 +580,7 @@ export function deniedChildren(principal: Principal, parentChain: readonly strin
   )
 }
 
-/** Whether the caller may read a document's draft: the Content section, its path, and Read on it. */
+/** Whether the caller may read a document's draft, as opening it asks: Content, Pages, its path, and Read on it. */
 export async function canReadDocument(
   principal: Principal,
   key: string,
@@ -589,6 +592,18 @@ export async function canReadDocument(
 
 /** `canReadDocument` for a document whose place is known: its ancestors' keys then its own. Pure. */
 export function canReadDocumentAt(
+  principal: Principal,
+  chain: readonly string[],
+  trashed = false,
+): boolean {
+  return hasSection(principal, 'pages') && readsDocumentAt(principal, chain, trashed)
+}
+
+/**
+ * `canReadDocumentAt` without asking for Pages: for a page someone was given in another way, such
+ * as a translation job shared with them. Pure.
+ */
+export function readsDocumentAt(
   principal: Principal,
   chain: readonly string[],
   trashed = false,
@@ -731,6 +746,9 @@ export const EXCHANGE_REFUSED_OPERATIONS: ReadonlySet<string> = new Set([
 
 const NO_START: StartNodes = { root: false, keys: [] }
 
+/** Whether a page may be started from every blueprint: someone given no folder of them is not limited to one. Pure. */
+export const startsFromAny = (start: StartNodes): boolean => start.root || start.keys.length === 0
+
 /** Evaluates the operation's section requirements, then its node rules. */
 export async function authorize(
   operation: OperationInfo,
@@ -817,9 +835,9 @@ export async function authorize(
           continue
         }
         const places = at(key)
-        // Of a list, the handler leaves out those with no place.
-        const listed = typeof ref === 'object' && 'queries' in ref
-        if (places.length === 0 && !listed && !givenWhole(start, principal)) return false
+        // Of a list, the handler leaves out those they may not open, and those with no place.
+        if (typeof ref === 'object' && 'queries' in ref) continue
+        if (places.length === 0 && !givenWhole(start, principal)) return false
         if (!places.every((node) => hasPathAccess(start, node.chain, node.trashed))) return false
       }
     }
@@ -834,6 +852,7 @@ export async function authorize(
 
   for (const ref of BLUEPRINT_RULES[operation.operationId] ?? []) {
     const start = startOf(principal, 'blueprint')
+    if (operation.operationId === 'GetDocumentBlueprintByIdScaffold' && startsFromAny(start)) break
     const keys = await resolveKeys(ref, params, url, body, held ?? nodes)
     const at = await placesOf('blueprints', keys)
     for (const key of keys) {

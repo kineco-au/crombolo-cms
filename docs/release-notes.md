@@ -69,7 +69,6 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A type left this way by an earlier release is still in Settings: delete it, or give it an alias, which writes its file. A type whose alias is one of
   those words, and has its file, stays as it is.
-
 - **An id in use is refused, and two faults with folders' names (1007).** Making something through the Management API with an id something else has answered with a server error, and a type or data
   type sent with the id of another was saved over it. In a workspace a second page could be made with the id of one in Main. Each is now refused with *That id is already in use*, for
   types, data types, folders, pages, media, Library items, blueprints, members, member groups, users, user groups, packages, webhooks and dictionary items. It doesn't say what has the id. A
@@ -102,6 +101,20 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do: a site that couldn't publish, or whose pages were not found, for this is right once it starts. A folder there already keeps its name. The one name to change is one
   with a `\` or a `?` in it: run `crombolo types check` to find it, and rename the folder. Two folders of the same name side by side, which the Management API allowed, are no longer made; they were one on disk.
 
+- **Undoing an undo leaves the site and its record right (957).** A change undone, put back and undone again was still marked as standing though its content was gone, so the same change from another
+  site was skipped. An import reverted and put back was still marked as reverted: `crombolo site revert --last` took the import before it, and `crombolo start --bundle` imported it again. A replace put back
+  left the old pages beside the new ones, some named *Home (1)*, and left the old files, types and dictionary in place. Now each is right however many times it goes back and forth, from the back
+  office and the command line. No migration and no new command. `docs/changes.md`, "Undoing an undo".
+
+  *Upgrading:* `crombolo site revert` of a revert now changes files too: templates, stylesheets, types, the dictionary, media files and code, as the import had them. A record left wrong by an earlier release
+  is put right the next time that change is undone or put back.
+
+- **Changes to one page are undone one after the other (956).** After the last change to a page was undone, the one before it was refused, naming the undo as in the way. Now each can be undone in turn, last
+  first, for pages, media and Library items, in Main or in a workspace, and by `crombolo site revert` without `--force`. A page somebody has saved by hand since is still refused or asked about. A person's
+  open edit now closes when somebody else's change takes a page it holds, as the two could each stop the other being undone. No migration and no new command. `docs/changes.md`, "One after the other".
+
+  *Upgrading:* nothing to do. A person who saves a page somebody else has just published may see two changes in the list where there was one.
+
 - **An import never publishes an unfinished draft (981).** `crombolo site apply --publish` published every page its file has live by its draft here, so an edit somebody hadn't finished went live with it, even one the import had just
   said it kept. Now such a page or Library item stays as it is live, its draft is kept, and the check and the answer name it. An import into a workspace leaves it out, and names it too. A draft that is only what the file has is published
   as before. From a file made with `--drafts`, `--publish` and a replace put live what was live where the file was made, and leave its newer draft a draft: they published the draft. No migration and no new command.
@@ -119,6 +132,50 @@ point at `docs/stories/`.
   read in one form before anybody's rights are asked. No migration. `docs/permissions.md`, "How an id is read".
 
   *Upgrading:* nothing to do. A script signed in as someone with only part of a tree, or with permissions set on single pages, now gets a 403 for an id that doesn't exist, where it got a 404.
+
+- **An undo no longer shows visitors what was for members only (955).** Undoing a change could put a page's or a file's earlier content back live when the public access rule that had covered it was gone.
+  - Such an undo is now refused before anything changes, and says which page it is and what to put back first. It goes through once that is done. This holds in Main and in a workspace, in the back
+    office, for `crombolo revert` and for `crombolo site revert`.
+  - Where a change deleted a page's sign-in page as well, undoing it now puts the rule back too.
+  - Undoing an import now also puts back who may see the media it changed.
+  - A rule changed since is left as it is and named, before and after the undo. `crombolo site revert -o json` lists them in `rulesLeft`.
+
+  No migration and no new command. `docs/changes.md`, "Who may see what comes back".
+
+  *Upgrading:* if a change was undone or an import reverted on a site with members-only pages or media, look at who may see what it put back. The revert of an import made before this release still leaves
+  the media rules that import set.
+
+- **Reading an item by its id asks what opening it asks (989).** Some routes behind the back office asked less than the back office does, so someone signed in to it could read
+  things they can't open: a published page, a page's or Library item's history, the values a page has for each environment, or a blueprint outside their folder. A few changes asked
+  less too: putting back or keeping an earlier version, restoring a page to a chosen place, and making a blueprint from a page. A members-only page changed
+  during a visit to a workspace's site could be shown in that visit to someone who isn't one of its members. **Affected:** sites whose people don't all have the same areas,
+  start folders and permissions. Nobody who isn't signed in to the back office, or let in to a workspace's site, could use any of this. Every route now asks the same, and
+  answers for something a person may not open as for something that isn't there. No migration and no new command. `docs/permissions.md`, "What reading an item by its id asks".
+
+  *Upgrading:* a group with *Site* and without *Pages* no longer reads or writes comments on pages, nor sees a page's history, access or published values, in the back office, from the command line or
+  through the remote protocol. Give it *Pages* if it should. A group with a start folder for blueprints is offered only those in it for a new page. `crombolo recycle-bin empty` leaves what you may not open
+  in the bin, and says how many. `crombolo content unschedule --descendants` is refused where such a page has times set.
+
+- **A draft or its preview asks for *Pages* (1003).** Someone with *Site* and *Read*, and without *Pages*, could preview pages that aren't published and make preview links to them, and read
+  who shares a page's copies and its analytics. The built-in *Translators* are such a group. E-mails about pages asked less still. All of these now need *Pages*. Translators keep what they need: while a page is in a
+  translation job that is waiting or in review, whoever it is shared with can preview that page, its draft as it is now and the translation that came back, from new *Preview* buttons in the job. That ends with the job,
+  for links already made too. **Affected:** sites with people who have *Site* and not *Pages*. No migration and no new command. `docs/translation.md`, "Previewing a page you were sent".
+
+  *Upgrading:* translators without *Pages* can no longer preview a page that isn't in an open job shared with them, or only sent to somebody else. Share the job with them, or give their group *Pages*. People without *Pages*
+  who follow a page get no more e-mails about it.
+
+- **A page copied with those below it holds only what the person may read (990).** The pages below were copied without asking, so someone could get a copy of a page kept from them, and the limit set on that page didn't
+  hold on the copy. **Affected:** sites that set permissions on single pages below one that others may copy. The copy is now refused if one of them may not be read or copied, saying how many. The same
+  holds for `crombolo content copy --descendants`. No migration and no new command. `docs/permissions.md`, "Copying a page with those below it".
+
+  *Upgrading:* someone kept from a page can no longer copy the branch it is in. They can copy a page alone. Copies made before keep the permissions they have: look for them if a page's limit matters.
+
+- **Going back to a version, and copying a change to another workspace, keep to the fields a person may change (991).** Someone who may not change a protected field could change it by restoring an
+  earlier version of the page. Copying or moving a change to another workspace asked only whether the page may be changed, and not about its languages, fields every language shares, protected fields, or taking it down,
+  moving or deleting it. **Affected:** sites with protected fields, and sites with workspaces whose people are limited in any of these. Both now ask what saving the same thing asks, and name the fields in the way. A field that
+  stays as it is is never in the way. No migration and no new command. `docs/permissions.md`, "Going back to a version, and copying a change".
+
+  *Upgrading:* someone who may not change a protected field can no longer restore a whole version where that field differs. They can restore the other fields.
 
 - **An import into a workspace leaves what its file doesn't mention (978).** A site file or a folder of content files that said nothing of who may see a page took the limit off when it was
   published from a workspace: a members-only page became public. It also emptied fields, cleared times to publish or unpublish, and emptied languages that the file lacks. With `crombolo site apply --to-main` nobody was asked.

@@ -485,10 +485,7 @@ export function createElementPort(
       return deleted ? keys : []
     },
 
-    async originalParent(key) {
-      const parent = await folders.originalParent(key)
-      return parent === undefined ? repo.originalParent(key) : parent
-    },
+    originalParent: (key, folder) => (folder ? folders : repo).originalParent(key),
 
     async recycleBin(parentKey, paging) {
       const page = await binned(parentKey, paging)

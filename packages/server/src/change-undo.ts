@@ -37,6 +37,7 @@ import {
   LanguageRepository,
   LEVELLED,
   type LimitsBack,
+  laterRuns,
   limitsBack,
   MediaAccessRepository,
   NodeRepository,
@@ -49,6 +50,7 @@ import {
   type PagePlace,
   PagesInHand,
   PLACE_PREFIX,
+  PublicAccessRepository,
   putLimits,
   putMediaLimits,
   ReadAhead,
@@ -64,7 +66,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { describeFileChange, type SchemaLanguage, saidOfText } from '@crombolo/schema'
-import { checkRevert, servedAgain } from '@crombolo/transfer'
+import { checkRevert, type RevertOptions, servedAgain } from '@crombolo/transfer'
 import { languagesIn, WORKSPACE_LANGUAGES } from './adapters/workspace-languages-read.ts'
 import { areaOfFile } from './change-areas.ts'
 import {
@@ -141,6 +143,8 @@ interface UndoPage {
   before: ServedLanguage[]
   now: ServedLanguage[]
   access?: { before: PageAccess | null; after: PageAccess | null }
+  /** Its rule was changed again since, so it is left (story 955). */
+  accessLeft?: true
   /** Who might see what the change removed, as it kept that, and as it comes back (story 931). */
   limits?: KeptLimits
   back?: LimitsBack
@@ -431,6 +435,7 @@ export async function readUndo(
   const nodeState = { version, revision }
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db, { nodeState })
+  const access = new PublicAccessRepository(db)
   let pages: UndoPage[] = []
   for (const row of rows) {
     if (!KINDS.has(row.kind) || row.action === 'skip') continue
@@ -448,6 +453,9 @@ export async function readUndo(
       (place.parentKey !== placed?.parentKey ||
         (place.trashed === true) !== (placed?.trashed === true))
     const rule = rules.get(key)
+    const changes = rule !== undefined && rule.before !== rule.after
+    const ruleNow = changes && node ? JSON.stringify(await access.ruleOf(key)) : undefined
+    const left = ruleNow !== undefined && ruleNow !== (rule?.after ?? 'null')
     pages.push({
       row,
       key,
@@ -480,8 +488,11 @@ export async function readUndo(
               ? (was?.served ?? [])
               : [{ languageId: null, culture: null, eventId: row.beforePublishedEventId }])),
       now: node && !node.trashed ? ((await repo.eventMarkers(key))?.served ?? []) : [],
-      ...(rule && rule.before !== rule.after
+      ...(rule && changes && !left
         ? { access: { before: parsed(rule.before), after: parsed(rule.after) } }
+        : {}),
+      ...(left && row.action === 'update' && ruleNow !== (rule?.before ?? 'null')
+        ? { accessLeft: true as const }
         : {}),
       ...(row.action === 'recycle' && was?.limits ? { limits: was.limits } : {}),
     })
@@ -541,6 +552,8 @@ export async function readUndo(
   }
   await markDrafts(db, { pages, files }, principal)
   await sayLimits(db, change.id, pages, left)
+  for (const { key, name, accessLeft } of pages)
+    if (accessLeft) left.push({ key, name, why: 'ruleChanged' })
   const orders: ChangeUndo['orders'] = []
   for (const item of all) {
     if (!item.path.startsWith(ORDER_PREFIX) || !item.before || !item.after) continue
@@ -906,11 +919,23 @@ const sameFile = (path: string, one: string | null, other: string | null): boole
     other !== null &&
     describeFileChange(path, one, other).length === 0)
 
+/** What undoing it does beside what a run's revert does, for who may see what goes back (story 955). */
+export const besideRevert = ({ pages }: ChangeUndo): NonNullable<RevertOptions['beside']> => ({
+  madeAgain: new Set(pages.flatMap(({ key, remake }) => (remake ? [key] : []))),
+  moved: new Map(
+    pages.flatMap(({ key, row, backTo }) =>
+      row.action === 'update' && backTo ? [[key, backTo.parentKey] as const] : [],
+    ),
+  ),
+  files: true,
+})
+
 /** What was changed again since, or stands where something goes back to. */
 export async function undoInTheWay(
   db: Db,
   undo: ChangeUndo,
   schema: Pick<WorkspaceSchema, 'standsAt'> | undefined,
+  mayOpen: (key: string) => Promise<boolean> = async () => false,
 ): Promise<{
   rows: InTheWay[]
   files: string[]
@@ -919,7 +944,6 @@ export async function undoInTheWay(
   says: string[]
 }> {
   const changes = new ChangeRepository(db)
-  const runs = new TransferRunRepository(db)
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db, { nodeState: undo.nodeState })
   const { id } = undo.change
@@ -951,16 +975,17 @@ export async function undoInTheWay(
   }
   for (const { path, changeId } of files)
     rows.push({ key: path, name: shownPath(path), by: await nameOf(changeId) })
-  const later = await runs.laterRunsTouching(id)
-  for (const changeId of later) {
-    const touched = new Set((await runs.changes(changeId)).map((c) => normaliseUuid(c.nodeKey)))
-    for (const page of [...undo.folders, ...undo.pages])
-      if (touched.has(page.key))
-        rows.push({ key: page.key, name: page.name, by: await nameOf(changeId) })
-  }
+  const touching = await laterRuns(db, id, (kind) =>
+    KINDS.has(kind) ? documents.ofKind(kind as ContentKind) : undefined,
+  )
+  const later = new Set([...touching.values()].flatMap((runs) => [...runs]))
+  for (const page of [...undo.folders, ...undo.pages])
+    for (const changeId of touching.get(page.key) ?? [])
+      rows.push({ key: page.key, name: page.name, by: await nameOf(changeId) })
   const known = new Set(rows.map((r) => r.key))
   const says: string[] = []
-  for (const finding of (await checkRevert(db, id, { mayOpen: async () => false })).outstanding) {
+  const { outstanding } = await checkRevert(db, id, { mayOpen, beside: besideRevert(undo) })
+  for (const finding of outstanding) {
     if (finding.code === 'later-run') continue
     if (finding.kind !== 'person') says.push(finding.message)
     else if (!known.has(normaliseUuid(finding.subjectKey)))

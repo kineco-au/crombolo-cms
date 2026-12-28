@@ -1035,8 +1035,9 @@ workspace, or needed in two, is not made again by hand.
   made there that its pages use, is only copied (409, saying so).
 - **Refused, naming why:** into or from Main (400, "A change is copied between workspaces,
   never to or from Main."); by someone not in both (as for any workspace they are not in,
-  404 or 403); without the right to change the item or what comes along (403, as for an
-  undo); into a workspace published or holding a staged change, or out of a published one, and a
+  404 or 403); without the right to change the item or what comes along (403), or a field, language or
+  state of it that the copy changes there, asked as saving it there would (story `991`,
+  [`permissions.md`](permissions.md), "Going back to a version, and copying a change"); into a workspace published or holding a staged change, or out of a published one, and a
   move out of a staged one (409); and a code file while the site's code is locked (409).
 - **Recorded** in the audit log under each workspace, `Copy` or `Move`, naming the other:
   "Copied "<item>" to "<workspace>"" and "Copied "<item>" from "<workspace>"", with what came.

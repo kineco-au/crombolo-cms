@@ -1,0 +1,217 @@
+/**
+ * Story 957: a change undone, put back and undone again, any number of times: it is marked as
+ * standing exactly when its content is here, and what an import left for the next one is with it.
+ */
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import {
+  ChangeRepository,
+  DocumentRepository,
+  NodeRepository,
+  TransferRunRepository,
+} from '@crombolo/data'
+import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
+import { dialectUnderTest } from './support/db.ts'
+import { BACKOFFICE } from './support/harness.ts'
+import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
+
+setDefaultTimeout(60_000)
+
+const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
+
+let s: OperationsSite
+
+type Undo = (id: string) => Promise<string>
+const inTheBackOffice: Undo = async (id) =>
+  ((await (await s.ok('POST', `${CHANGES}/${id}/revert`, {})).json()) as { revertId: string })
+    .revertId
+const asSiteRevert: Undo = async (id) => {
+  const done = await revertRun(s.db, id, { nodeId: 'test', mayOpen: 'everyone' })
+  expect(done.runId, JSON.stringify(done.check.outstanding)).toBeDefined()
+  return done.runId as string
+}
+
+const statusOf = async (id: string) => (await new TransferRunRepository(s.db).byId(id))?.status
+
+/** The site as it is read: its pages in their places, what is served, their addresses and the bin. */
+async function look() {
+  // As a server learns of what a command did.
+  await s.h.server.poll()
+  const pages = await s.seen('document')
+  const urls: Record<string, unknown> = {}
+  for (const { key } of pages) {
+    const [found] = await s.read<Array<{ urlInfos: unknown }>>(`/document/urls?id=${key}`)
+    urls[key] = found?.urlInfos
+  }
+  return {
+    pages,
+    urls,
+    served: Object.fromEntries(
+      Object.entries(await s.standing())
+        .filter(([key]) => pages.some((page) => page.key === key))
+        .map(([key, { served }]) => [key, served]),
+    ),
+    bin: (await s.binned('document')).toSorted(),
+    elements: await s.seen('element'),
+    media: await s.seen('media'),
+  }
+}
+
+/** What each import left for the next to compare with. */
+const applied = async () =>
+  (
+    await s.db.q
+      .selectFrom('content_applied')
+      .select(['node_key', 'run_id', 'state', 'previous_run_id', 'previous_state'])
+      .orderBy('node_key')
+      .execute()
+  ).map((row) => ({ ...row }))
+
+async function page(what: string, parent: string | null = null) {
+  const key = await s.make('document', s.fresh(what), parent)
+  await s.ok('PUT', `/document/${key}/publish`, { publishSchedules: [{ culture: null }] })
+  return key
+}
+
+/** What the site exports of a page, named otherwise, beside a page it has not. */
+async function bundleOf(key: string, name: string): Promise<ContentSet> {
+  const node = await new NodeRepository(s.db).byKey(key)
+  const { set } = await exportBundle(s.db, {
+    roots: node ? [node] : [],
+    asGiven: [key],
+    descendants: false,
+    snapshot: 'published',
+    blueprints: false,
+    withBlobs: false,
+    siteName: 'Source',
+    nodeId: 'source',
+  } as Parameters<typeof exportBundle>[1])
+  const named = (one: ContentSet['nodes'][number], called: string) => ({
+    ...one,
+    variants: one.variants.map((v) => ({ ...v, name: called })),
+  })
+  const [own] = set.nodes
+  if (!own) throw new Error('nothing exported')
+  return {
+    ...set,
+    manifest: { ...set.manifest, id: crypto.randomUUID() },
+    nodes: [named(own, name), { ...named(own, `${name} beside`), key: crypto.randomUUID() }],
+  } as ContentSet
+}
+async function imported(key: string) {
+  const set = await bundleOf(key, s.fresh('Imported'))
+  const { runId, check } = await importBundle(s.db, set, {
+    resolveAll: 'take-bundle',
+    publish: true,
+  })
+  expect(runId, JSON.stringify(check.findings)).toBeDefined()
+  return { id: runId as string, bundleId: set.manifest.id }
+}
+
+/** Undoes the change, then each undo, and holds the site and the record to one another. */
+async function thereAndBack(
+  id: string,
+  { before, after }: Record<'before' | 'after', Awaited<ReturnType<typeof look>>>,
+  undos: readonly Undo[],
+  also: (stands: boolean) => Promise<void> = async () => {},
+) {
+  let last = id
+  // Undone, what it made waits in the recycle bin: there from the first undo on.
+  let undone: Awaited<ReturnType<typeof look>> | undefined
+  for (const [n, undo] of undos.entries()) {
+    last = await undo(last)
+    const stands = n % 2 === 1
+    const step = `undo ${n + 1}`
+    const now = await look()
+    undone ??= { ...before, bin: now.bin }
+    expect(now, step).toEqual(stands ? after : undone)
+    expect(await statusOf(id), step).toBe(stands ? 'applied' : 'reverted')
+    expect(await statusOf(last), step).toBe('applied')
+    await also(stands)
+  }
+}
+
+describe(`undoing an undo (${dialectUnderTest}, story 957)`, () => {
+  beforeAll(async () => {
+    s = await operationsSite()
+  })
+  afterAll(() => s.close())
+
+  for (const [how, undos] of [
+    ['in the back office', [inTheBackOffice, inTheBackOffice, inTheBackOffice, inTheBackOffice]],
+    ['as `site revert` does', [asSiteRevert, asSiteRevert, asSiteRevert, asSiteRevert]],
+    // What `site revert` made is undone by it alone.
+    ['by one after the other', [inTheBackOffice, inTheBackOffice, asSiteRevert, asSiteRevert]],
+  ] as const) {
+    test(`a publish is standing exactly when its content is here, ${how}`, async () => {
+      const [changed, going] = [await page('Changed'), await page('Going')]
+      await page('Below', going)
+      const name = (await s.standing())[going]?.name as string
+      const before = await look()
+      const here = await s.opened()
+      await s.change('document', changed, s.fresh('Newer'), here)
+      await s.make('document', s.fresh('Made'), null, here)
+      await s.ok('PUT', `/document/${going}/move-to-recycle-bin`, undefined, here)
+      // One made with the name of the one that goes: neither is to give it up.
+      await s.make('document', name, null, here)
+      await s.publishing(here)
+      const id = (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
+      const after = await look()
+      // As a change taken from another site is held.
+      const key = crypto.randomUUID()
+      const changes = new ChangeRepository(s.db)
+      await changes.applied({ key, name: null }, id)
+      await thereAndBack(id, { before, after }, undos, async (stands) => {
+        expect((await changes.held([key])).has(key)).toBe(stands)
+        const { undone } = await s.read<{ undone?: { id: string } }>(`${CHANGES}/${id}`)
+        expect(undone !== undefined).toBe(!stands)
+      })
+    })
+
+    // An import is undone by `site revert` alone.
+    if (!undos.every((undo) => undo === asSiteRevert)) continue
+    test(`an import is the last standing one exactly when its content is here, ${how}`, async () => {
+      const runs = new TransferRunRepository(s.db)
+      const key = await page('Held')
+      const first = await imported(key)
+      const [before, left] = [await look(), await applied()]
+      const second = await imported(key)
+      const [after, leftAfter] = [await look(), await applied()]
+      await thereAndBack(second.id, { before, after }, undos, async (stands) => {
+        expect((await runs.lastStanding())?.id).toBe(stands ? second.id : first.id)
+        expect((await runs.appliedFor(second.bundleId))?.id).toBe(stands ? second.id : undefined)
+        expect(await applied()).toEqual(stands ? leftAfter : left)
+      })
+    })
+  }
+
+  test('who undid it last is who is named', async () => {
+    const key = await page('Named')
+    const here = await s.opened()
+    await s.change('document', key, s.fresh('Newer'), here)
+    await s.publishing(here)
+    const id = (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
+    const third = await inTheBackOffice(await inTheBackOffice(await inTheBackOffice(id)))
+    expect(await s.read(`${CHANGES}/${id}`)).toMatchObject({ undone: { id: third } })
+  })
+
+  test('a page beneath one an import moved to the bin comes and goes with it', async () => {
+    const [top, other] = [await page('Top'), await page('Other')]
+    const below = await page('Below', top)
+    const here = await s.opened()
+    await s.ok('PUT', `/document/${top}/move-to-recycle-bin`, undefined, here)
+    await s.publishing(here)
+    const id = (await s.read<{ items: Array<{ id: string }> }>(CHANGES)).items[0]?.id as string
+    const served = async () =>
+      (await new DocumentRepository(s.db).loadPublished()).map((one) => one.key)
+    let last = id
+    for (const back of [true, false, true, false, true]) {
+      last = await asSiteRevert(last)
+      const keys = await served()
+      expect([keys.includes(top), keys.includes(below), keys.includes(other)]).toEqual([
+        back,
+        back,
+        true,
+      ])
+    }
+  })
+})

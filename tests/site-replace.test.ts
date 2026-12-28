@@ -32,6 +32,7 @@ import {
   NodeRepository,
   ObjectTypes,
   PublicAccessRepository,
+  TransferRunRepository,
   updateSchemaStateHash,
 } from '@crombolo/data'
 import { loadSchemaDirectory } from '@crombolo/schema'
@@ -262,6 +263,72 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
       'Farewell',
     ])
   }, 10_000)
+
+  test('reverted, put back and reverted again, it is each time the one site or the other whole (story 957)', async () => {
+    const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home', 'About'] })
+    await addPhoto(a.h)
+    await a.h.post(`${V1}/dictionary`, {
+      name: 'Greeting',
+      parent: null,
+      translations: [{ isoCode: 'en-US', translation: 'Hello' }],
+    })
+    const file = await exportAndClose(a.h)
+    // A page of the same name, so that the one there first could keep it from the other.
+    const b = await site({ types: ['article'], css: 'other.css', pages: ['Home', 'Old news'] })
+    await b.h.post(`${V1}/dictionary`, {
+      name: 'Farewell',
+      parent: null,
+      translations: [{ isoCode: 'en-US', translation: 'Bye' }],
+    })
+    const db = b.h.server.db
+    const filesIn = (dir: string) =>
+      readdirSync(join(b.root, dir), { recursive: true }).map(String).toSorted()
+    const whole = async () => {
+      const nodes = await db.q
+        .selectFrom('node as n')
+        .innerJoin('document as d', 'd.node_id', 'n.id')
+        .leftJoin('node as p', 'p.id', 'n.parent_id')
+        .select(['n.unique_id', 'n.text', 'n.trashed', 'n.sort_order', 'd.published'])
+        .select('p.unique_id as parent')
+        .where('n.workspace_id', 'is', null)
+        .orderBy('n.unique_id')
+        .execute()
+      const pages = new DocumentRepository(db, { nodeState: b.h.server.schema.nodeState })
+      return {
+        tree: nodes
+          .filter((n) => !n.trashed)
+          .map((n) => [n.unique_id, n.text, n.parent, Boolean(n.published)]),
+        bin: nodes.filter((n) => n.trashed).map((n) => [n.unique_id, n.text]),
+        served: (await pages.loadPublished())
+          .map((one) => [one.key, one.name, one.values.map((v) => v.value)])
+          .toSorted(),
+        files: ['schema', 'components', 'css'].flatMap(filesIn),
+        types: (await new ContentTypeRepository(db).all()).map((type) => type.alias).toSorted(),
+        dictionary: (await new DictionaryRepository(db).all()).map((item) => item.name),
+      }
+    }
+    const before = await whole()
+    const { runId, problems } = await contentImport(b.config, {
+      bundle: file,
+      replace: 'replace',
+      backupTaken: true,
+    })
+    expect(problems).toEqual([])
+    const after = await whole()
+    // What a replace brought waits in the bin, where there was nothing.
+    const { bin: _, ...asBefore } = before
+    let last = runId as string
+    for (const back of [true, false, true, false]) {
+      const { runId: done, check } = await revertRun(db, last, { nodeId: 'test' })
+      expect(done, JSON.stringify(check.outstanding)).toBeDefined()
+      await revertSections(db, b.config, last, done)
+      last = done as string
+      if (back) expect(await whole()).toMatchObject(asBefore)
+      else expect(await whole()).toEqual(after)
+      const runs = new TransferRunRepository(db)
+      expect((await runs.lastStanding())?.id).toBe(back ? undefined : runId)
+    }
+  }, 30_000)
 
   test('a page it recycled comes back with its rule, though that was taken off in the bin (story 931)', async () => {
     const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })

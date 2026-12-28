@@ -298,12 +298,17 @@ export async function unscheduleContent(
     }
     const reach = reachOf(site.db, asked.person, workspace?.id)
     const timed = []
+    let hidden = 0
     for (const node of [page, ...(await nodes.namedIn(below, workspace?.id))]) {
       const all = unopened ? [] : await operations.repository.scheduleEntries(node.key)
       const entries = all.filter(
         (entry) => named.size === 0 || named.has((entry.culture ?? '').toLowerCase()),
       )
       const cleared = timesOf(all)
+      if (cleared.length > 0 && !(await reach.holds(node))) {
+        hidden += 1
+        continue
+      }
       if (cleared.length > 0) {
         timed.push({ node, entries, cleared })
         continue
@@ -312,6 +317,12 @@ export async function unscheduleContent(
       if (scheduled.length > 0 && (await reach.holds(node)))
         answer.scheduledInMain.push({ key: node.key, name: nameOf(node), scheduled })
     }
+    if (hidden > 0)
+      throw new CommandRefusal(
+        'refused',
+        `Nothing was changed: there ${hidden === 1 ? 'is' : 'are'} ${hidden} ${hidden === 1 ? 'page' : 'pages'} below it that you may not open, with times set.`,
+        'Take them off the pages you may open, one at a time.',
+      )
     // Asked of every page first, so that a page below does not refuse it half done.
     for (const { node, entries } of timed) {
       const ask = (of: Parameters<typeof operations.languagesRefused>[4]) =>

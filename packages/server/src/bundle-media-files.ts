@@ -10,6 +10,7 @@ import { type BundleKind, blobKeysNamed, type ContentSet } from '@crombolo/trans
 import { contentTypeFor, type MediaStore } from './media-store.ts'
 
 const KEPT_MEDIA_DIR = 'media'
+const REVERTED_MEDIA_DIR = 'media-reverted'
 
 export interface MediaPlan {
   /** Files this site has not got. */
@@ -67,27 +68,52 @@ export async function keepMedia(
   store: MediaStore,
   dir: string,
   keys: readonly string[],
+  into = KEPT_MEDIA_DIR,
 ): Promise<void> {
   for (const key of keys) {
     const here = await store.get(key)
     if (!here) continue
-    const target = join(dir, KEPT_MEDIA_DIR, ...key.split('/'))
+    const target = join(dir, into, ...key.split('/'))
     mkdirSync(dirname(target), { recursive: true })
     writeFileSync(target, await here.bytes())
   }
 }
 
-/** Puts back every file a run kept, returning their keys. */
-export async function restoreMedia(store: MediaStore, dir: string): Promise<string[]> {
-  const root = join(dir, KEPT_MEDIA_DIR)
+/**
+ * Puts back every file a run kept, returning their keys; `again` those that took out (story 957),
+ * which `revertMedia` keeps.
+ */
+export async function restoreMedia(
+  store: MediaStore,
+  dir: string,
+  again = false,
+): Promise<string[]> {
+  const root = join(dir, again ? REVERTED_MEDIA_DIR : KEPT_MEDIA_DIR)
   if (!existsSync(root)) return []
   const restored: string[] = []
-  for (const entry of readdirSync(root, { recursive: true, withFileTypes: true })) {
-    if (!entry.isFile()) continue
-    const file = join(entry.parentPath, entry.name)
-    const key = relative(root, file).split(sep).join('/')
-    await store.put(key, new Uint8Array(readFileSync(file)), { contentType: contentTypeFor(key) })
+  for (const key of keysUnder(root)) {
+    const bytes = new Uint8Array(readFileSync(join(root, ...key.split('/'))))
+    await store.put(key, bytes, { contentType: contentTypeFor(key) })
     restored.push(key)
   }
   return restored.sort()
 }
+
+/** Puts back what a run replaced or, `again`, what that took out, keeping what is there now. */
+export async function revertMedia(
+  store: MediaStore,
+  dir: string,
+  again: boolean,
+): Promise<string[]> {
+  if (!again) await keepMedia(store, dir, keysUnder(join(dir, KEPT_MEDIA_DIR)), REVERTED_MEDIA_DIR)
+  return restoreMedia(store, dir, again)
+}
+
+const keysUnder = (root: string): string[] =>
+  existsSync(root)
+    ? readdirSync(root, { recursive: true, withFileTypes: true }).flatMap((entry) =>
+        entry.isFile()
+          ? [relative(root, join(entry.parentPath, entry.name)).split(sep).join('/')]
+          : [],
+      )
+    : []

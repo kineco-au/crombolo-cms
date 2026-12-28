@@ -82,6 +82,7 @@ import {
   type ResolvedBundle,
   readBundle,
   revertSections,
+  sectionsOf,
 } from './bundle-install.ts'
 import {
   type CarriedSections,
@@ -1905,8 +1906,10 @@ export function createRemote(options: RemoteOptions): Remote {
         detail: 'It is undone with `crombolo revert`.',
       })
     // A run that installed code or changed templates changes code back, which needs what it did.
+    const { installed } = await sectionsOf(db, runId)
     if (
-      (installedCode(config, runId) || swappedSections(config, runId).includes('components')) &&
+      (installedCode(config, installed) ||
+        swappedSections(config, installed).includes('components')) &&
       (!atLeast('all') ||
         !may(principal, RemotePermissions.ApplyTypes) ||
         !may(principal, RemotePermissions.InstallCode))
@@ -1918,7 +1921,7 @@ export function createRemote(options: RemoteOptions): Remote {
           'It needs CROMBOLO_REMOTE_ACCESS=all, Crombolo.Remote.ApplyTypes and Crombolo.Remote.InstallCode.',
       })
     // A run that replaced files changes structure back, which needs the same as it did.
-    const swapped = swappedSections(config, runId)
+    const swapped = swappedSections(config, installed)
     if (swapped.length > 0 && (!atLeast('all') || !may(principal, RemotePermissions.ApplyTypes)))
       return problem(403, {
         code: 'forbidden-structure',
@@ -1947,6 +1950,7 @@ export function createRemote(options: RemoteOptions): Remote {
       restored: result.restored,
       recycled: result.recycled,
       asDrafts: result.asDrafts,
+      rulesLeft: result.rulesLeft,
       files,
     })
   }

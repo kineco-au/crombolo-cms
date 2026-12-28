@@ -4,6 +4,7 @@ import { manifestsFor } from '../packages/backoffice-host/plugin/translation.js'
 import {
   jobActions,
   jobHolds,
+  jobPreviews,
   jobState,
   languageSays,
   languagesFor,
@@ -60,6 +61,18 @@ describe('the translation screens', () => {
     expect(mayMark({ ...status, mayMark: false }, language())).toBe(false)
     expect(maySend(status)).toBe(false)
     expect(maySend({ ...status, languages: [language()] })).toBe(true)
+  })
+
+  test('a page that may be previewed is, as sent and, once back, in its workspace', () => {
+    const item = { key: 'p', mayPreview: true }
+    const job = { source: 'en-US', language: 'fr-FR', state: 'sent', workspace: null }
+    const sent = { label: 'Preview', document: 'p', culture: 'en-US' }
+    expect(jobPreviews(job, item)).toEqual([sent])
+    expect(jobPreviews({ ...job, state: 'review', workspace: { key: 'w' } }, item)).toEqual([
+      sent,
+      { label: 'Preview translation', document: 'p', culture: 'fr-FR', workspace: 'w' },
+    ])
+    expect(jobPreviews(job, { ...item, mayPreview: false })).toEqual([])
   })
 
   test('offer what a job’s state allows', () => {

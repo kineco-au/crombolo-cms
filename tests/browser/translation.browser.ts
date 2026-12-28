@@ -47,6 +47,12 @@ test('a page is sent, and its translation taken back for review', async ({ page,
   const jobUrl = page.url()
   const screen = page.locator('crombolo-translations')
   await expect(screen).toContainText(name)
+  // Story 1003: the page is previewed from the job, in a tab of its own.
+  const opening = page.waitForEvent('popup')
+  await screen.getByRole('button', { name: `Preview: ${name}` }).click()
+  const preview = await opening
+  await expect(preview.locator('body')).toContainText('Welcome')
+  await preview.close()
   const downloading = page.waitForEvent('download')
   await screen.getByRole('button', { name: 'Download file' }).click()
   const file = await readFile(await (await downloading).path(), 'utf8')

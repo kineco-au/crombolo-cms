@@ -224,7 +224,7 @@ it in (`content/dictionary.jsonl`, one item per line); a blueprint is listed as 
 is (story 392). A Library item or folder a person deletes, to the recycle bin or for good, is recorded as a page they delete is
 (story 930): each item with what was live, each folder with its name and place (kind `element-folder`), as a folder has no versions.
 Media deleted by hand is not recorded. A person's edits gather in one change until ten minutes
-pass with none (`EDIT_WINDOW_MS`); then it closes and the next opens. Their page edits
+pass with none (`EDIT_WINDOW_MS`), or somebody else's change takes a page of theirs (story 956); then it closes and the next opens. Their page edits
 in that time are listed on it too (story 388): each page as it stood before their first
 save there and as they left it. A workflow saved in Main is not: it takes effect at once and
 no change ever carries one (story 674, [workflows](workflows.md#where-workflows-are-set-story-674)).
@@ -400,7 +400,7 @@ A revert is a change of its own, and can itself be reverted. Its pages go back t
 the revert a run has (`revertRun`), which refuses where a page was edited since; its
 files go back to their text before the change, synced and written as a publish's are. It
 is refused where a later change, still applied, touched the same file or page, naming
-them; a later change since reverted no longer stands in the way. It is refused too where a file is not as the change left
+them; a later change since reverted no longer stands in the way, and neither does a change's own undo that was undone. It is refused too where a file is not as the change left
 it and no later change says why (story 895): one a deploy or a hand edited, or one an earlier release recorded in two changes that
 were open together, which names the other. A definition only laid out differently is the same. With `toWorkspace`, the
 work is reopened as a workspace holding the change's files and pages as it left them,
@@ -429,6 +429,37 @@ back under is gone, or the pages beside it were sorted since.
 A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
 good. The preview and the answer list it in `emptied`, and the preview's `items` say it becomes `empty`: a command line older
 than 0.116.0 prints that word as it is, and has none for a language in `notBack` (story `900`).
+
+### One after the other (story 956)
+
+The changes made to one page, media item or Library item are undone one after the other, last first, each in Main or in a workspace, and the same from `crombolo site revert` with no `--force`. No new command.
+`laterRuns` and `isAsLeft` (`@crombolo/data`) decide what is in the way, for the back office and the command line:
+
+- a later change and the undo of it changed nothing between them, so neither counts;
+- one undone in a workspace still stands, beside what that workspace published. The item is free again once what is published and what is saved, where it is, who may see it and its times are all as the
+  earlier change left them. If only its text went back, the later change is still in the way;
+- a save by hand always counts, whatever it says.
+
+A person's open edit closes when somebody else's change takes a page it holds: a publish, an import, an undo or another person's save. What they save next is a change of its own, and so is their save of a page
+that somebody else has changed since their edit began. Before, the two could each be in the way of the other, and nobody could undo either. An import still asks about a save made by hand in an edit begun
+before it, and takes `discard` or `skip`; one made in an edit begun since is in its way, as it was.
+
+A page deleted for good and put back has lost its versions, so the changes made to it before that can't be undone.
+
+### Undoing an undo (story 957)
+
+A run, its reverts, their reverts and so on are one family (`familyOf` in `@crombolo/data`). What the first of them did is either here or it isn't, turn about, so `settleStanding` says which stand each
+time one is undone, from the back office and the command line alike: every run that ends in the state the site is now in is `applied`, and every other `reverted`. However many times a change is undone and put back:
+
+- it is marked as standing exactly when its content is here, so another site's copy of it is skipped, or taken again, as it should be;
+- `crombolo site revert --last`, `start --bundle` and the next import act as if neither the undo nor the undo of that had been done. A revert keeps what the import had left for the next one to compare with
+  (`imported/<key>`), so that is put back as well;
+- what an undo took out of the recycle bin goes back there with all that is below it, and a page keeps its name, address and place;
+- the change names who undid it last.
+
+Members and users an import had made are deleted by its undo and don't come back, so a members or users file undone stays undone.
+
+A record an earlier release left wrong is put right the next time one of its family is undone.
 
 ### What was below it (story 931)
 
@@ -497,6 +528,23 @@ The same holds for the other ways back:
 - **`crombolo site revert`** of a replace asks the same of what the replace moved to the bin, and answers `asDrafts`, those left as drafts.
 - **A restore by hand** leaves a page a draft with the rule it has (story `919`). A media item is under the rules of where it is put, as one moved there is.
 - **A deletion from another site** is kept by the change it makes here, with this site's rules. A bundle names no rule of what it deletes.
+
+**What goes back in its place** is open to nobody it was closed to either (story `955`). An undo that puts a page's or a file's earlier text back is refused
+before anything is written, in Main and in a workspace, from the back office, by `crombolo revert` and by `crombolo site revert`, and says which and why:
+
+| What is in the way | It says | The way on |
+| --- | --- | --- |
+| the rule it had names sign-in and no-access pages that were deleted for good | *The sign-in or no-access page of "…" has been deleted. Undo that first.* (`access-page-gone`) | undo their deletion |
+| the rule that covered it was taken off since, or lets more in: its own, or one above | *"…" would be open to more people than it was, as who may see "…" has changed since. Put that back first.* (`opened-since`) | put the rule back, or undo what took it off |
+| it was moved out from under that rule, by itself or with a page above it | *… as it is no longer below "…". Put it back there first.* (`opened-since`) | move it back, or undo the move |
+
+`openedBy` in `@crombolo/data` decides it. It works out who could see each item as the change found it, from what that change and those since kept (`access/`, `media-access/`, `places/`
+and the media access file), and compares that with who could once the undo is done. It is as strict as the table above: a rule letting in another group is refused too. A rule taken off by the site's own code makes no change, so it is
+read from the audit log. Nothing is refused where the undo shows nobody anything new: the text was a draft, or is what is served already. A page the undo itself makes again counts as there, and a rule naming it is put back
+after it.
+
+A rule the change set that somebody has changed since is left as it is now, and named in the preview's and the answer's `left`; `crombolo site revert` answers it in `rulesLeft`. An import that sets who may see a media
+item keeps what it found (`media-access/<key>`), so its revert puts that back. One made before 0.117.0 kept nothing, so its revert leaves the rule the import set.
 
 In a workspace a rule is held with the page and goes live with it, so publishing it asks for the right to set who may see a page, as any rule does.
 An undo straight in Main does not ask it.

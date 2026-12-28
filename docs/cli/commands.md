@@ -6048,6 +6048,7 @@ crombolo translation cancel 3f2a…
     - `name` (string)
     - `texts` (integer)
     - `returned` (integer)
+    - `mayPreview` (boolean)
     - `sourceChanged` (boolean)
     - `problems` (array of object)
       - `label` (string)
@@ -6114,6 +6115,7 @@ crombolo translation collect 3f2a…
     - `name` (string)
     - `texts` (integer)
     - `returned` (integer)
+    - `mayPreview` (boolean)
     - `sourceChanged` (boolean)
     - `problems` (array of object)
       - `label` (string)
@@ -6249,6 +6251,7 @@ crombolo translation import 3f2a… about-fr.xlf
     - `name` (string)
     - `texts` (integer)
     - `returned` (integer)
+    - `mayPreview` (boolean)
     - `sourceChanged` (boolean)
     - `problems` (array of object)
       - `label` (string)
@@ -6579,6 +6582,7 @@ crombolo translation show 3f2a…
     - `name` (string)
     - `texts` (integer)
     - `returned` (integer)
+    - `mayPreview` (boolean)
     - `sourceChanged` (boolean)
     - `problems` (array of object)
       - `label` (string)
@@ -7526,6 +7530,7 @@ crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--older-th
   - `kind` (string)
   - `trashedAt` (string)
 - `kept` (integer)
+- `hidden` (integer)
 - `changed` (boolean)
 
 **Fails with:** `usage`, `internal`, `confirmation_required`, `refused`.
@@ -8072,6 +8077,7 @@ crombolo site revert [<run>] [--accept <accept>] [--last] [--resolve <resolve>] 
 - `restored` (array of string)
 - `recycled` (array of string)
 - `asDrafts` (array of string)
+- `rulesLeft` (array of string)
 - `files` (object)
 - `backup` (string)
 

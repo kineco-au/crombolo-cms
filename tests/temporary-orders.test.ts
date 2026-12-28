@@ -16,7 +16,7 @@ import {
   type CommerceConnector,
   type TemporaryOrder,
 } from '@crombolo/core'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentTypeRepository, PublicAccessRepository } from '@crombolo/data'
 import { createDeliveryClient, type DeliveryClientOptions } from '@crombolo/delivery-client'
 import {
   previewSigningSecret,
@@ -511,6 +511,24 @@ describe(`checking out off the live site (${dialectUnderTest})`, () => {
     expect((await tester.follow(cart.checkoutUrl)).location).toBe(location)
     expect(await s.orders()).toBe(1)
   }, 90_000)
+
+  test('is not drawn on a members-only cart page for somebody who may not see it (story 989)', async () => {
+    const s = await site({ template: true })
+    const tester = await onSite(s, await s.opened('Spring'))
+    const { cart } = await tester.act('fill')
+    const { location } = await tester.follow(cart.checkoutUrl)
+    expect(await tester.text(location)).toContain('The site, on Your cart')
+    await new PublicAccessRepository(s.h.server.db).save({
+      nodeKey: s.cartPage,
+      loginNodeKey: s.home,
+      errorNodeKey: s.home,
+      memberGroupNames: [],
+      memberUserNames: ['ada@example.test'],
+    })
+    const closed = await tester.text(location)
+    expect(closed).toContain(NOT_PAID)
+    expect(closed).not.toContain('Your cart')
+  }, 60_000)
 
   test('makes nothing when a browser or a script reads ahead, or for another method', async () => {
     const s = await site()

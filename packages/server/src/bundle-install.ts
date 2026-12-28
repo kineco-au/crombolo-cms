@@ -36,6 +36,7 @@ import {
   EXTENSION_TYPE_KINDS,
   ExtensionItemRepository,
   type Finding,
+  familyOf,
   inBinAt,
   LEFT_OUT_PREFIX,
   Locks,
@@ -85,7 +86,7 @@ import {
   planCode,
   revertCode,
 } from './bundle-code-install.ts'
-import { keepMedia, planMedia, restoreMedia } from './bundle-media-files.ts'
+import { keepMedia, planMedia, restoreMedia, revertMedia } from './bundle-media-files.ts'
 import {
   announceFiles,
   type CarriedSections,
@@ -1601,14 +1602,29 @@ async function putDictionaryBack(tx: Db, kept: string): Promise<void> {
 }
 
 /**
+ * Story 957: the install a run or a revert is of, whose folder holds what both put back; `again`
+ * where reverting this one puts the install itself back.
+ */
+export async function sectionsOf(
+  db: Db,
+  runId: string,
+): Promise<{ installed: string; again: boolean }> {
+  const family = await familyOf(db, runId)
+  const depth = family.find((run) => run.id === runId)?.depth ?? 0
+  return { installed: family[0]?.id ?? runId, again: depth % 2 === 1 }
+}
+
+/**
  * Story 789: refuses the files and dictionary a run's revert writes where they are in the way
  * of a scheduled workspace, before anything is put back.
  */
 export async function askOfRevert(db: Db, config: CromboloConfig, runId: string): Promise<void> {
-  await sensitiveFieldsAsked(db, config, revertWrites(config, runId))
+  const { installed, again } = await sectionsOf(db, runId)
+  const writes = revertWrites(config, installed, again)
+  await sensitiveFieldsAsked(db, config, writes)
   if (!(await anythingScheduled(db))) return
-  await filesInTheWay(db, revertWrites(config, runId))
-  const kept = keptDictionary(config, runId)
+  await filesInTheWay(db, writes)
+  const kept = keptDictionary(config, installed, again)
   if (kept === undefined) return
   const undone = new Error('undone')
   await db
@@ -1635,9 +1651,11 @@ export async function revertSections(
 ): Promise<RevertedSections> {
   const siteFiles = await siteFileSourceFor(db, config)
   await reconcileSiteFiles(db, siteFiles, { by: config.nodeId })
-  const swapped = swappedSections(config, runId)
-  const touched = runFileSections(config, runId)
-  const files = restoreSectionFiles(config, runId)
+  const { installed, again } = await sectionsOf(db, runId)
+  const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
+  const swapped = swappedSections(config, installed)
+  const touched = runFileSections(config, installed)
+  const files = restoreSectionFiles(config, installed, again)
   await announceFiles(db, config, touched)
   let schema: string | undefined
   if (swapped.includes('schema')) {
@@ -1652,19 +1670,24 @@ export async function revertSections(
     schema = report.action
     if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
   }
-  const kept = keptDictionary(config, runId)
-  if (kept !== undefined) await db.transaction((tx) => putDictionaryBack(tx, kept))
+  const kept = keptDictionary(config, installed, again)
+  if (kept !== undefined) {
+    if (!again)
+      keepDictionary(
+        dir,
+        writeDictionaryUdt(await dictionaryToUdt(new DictionaryRepository(db))),
+        true,
+      )
+    await db.transaction((tx) => putDictionaryBack(tx, kept))
+  }
   await reconcileSiteFiles(db, siteFiles, {
     ...(revertRunId ? { run: revertRunId } : {}),
     by: config.nodeId,
   })
   if (revertRunId) await markRunPending(db, revertRunId)
   else await unmarkRunPending(db, runId)
-  const code = await revertCode(config, runId)
-  const media = await restoreMedia(
-    await mediaStoreFor(config),
-    join(config.siteDir, RUN_BACKUP_DIR, runId),
-  )
+  const code = await revertCode(config, installed, again)
+  const media = await revertMedia(await mediaStoreFor(config), dir, again)
   return {
     ...files,
     ...(media.length > 0 ? { media } : {}),
