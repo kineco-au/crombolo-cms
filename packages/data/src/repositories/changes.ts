@@ -81,6 +81,12 @@ export const PLACE_PREFIX = 'places/'
 export const ACCESS_PREFIX = 'access/'
 
 /**
+ * Story 955: where an import's change keeps who may see a media item, before and after:
+ * `media-access/<key>`. One made any other way is in the media access file.
+ */
+export const MEDIA_ACCESS_PREFIX = 'media-access/'
+
+/**
  * Story 492: where an applied bundle's change keeps each file it wrote that a change does
  * not carry: `left-out/<the bundle's path>`, with what it did to it.
  */
@@ -1635,16 +1641,48 @@ export class ChangeRepository {
     )
   }
 
+  /**
+   * Story 955: what a change, and then each that ended since it did, says at paths beginning so,
+   * in the order they were made.
+   */
+  async itemsSince(changeId: string, prefixes: readonly string[]): Promise<ChangeItem[]> {
+    const run = await this.#db.q
+      .selectFrom('content_transfer_run')
+      .select(['started_at', 'finished_at'])
+      .where('id', '=', changeId)
+      .executeTakeFirst()
+    if (!run) return []
+    const from = (run.finished_at ?? run.started_at) as never
+    const rows = await this.#rows()
+      .where((eb) => eb.or(prefixes.map((prefix) => eb('i.path', 'like', `${prefix}%`))))
+      .where((eb) => eb.or([eb('r.id', '=', changeId), eb('r.finished_at', '>=', from)]))
+      .orderBy((eb) => eb.case().when('r.id', '=', changeId).then(0).else(1).end())
+      .orderBy('r.finished_at')
+      .orderBy('i.id')
+      .execute()
+    return this.#withTexts(rows)
+  }
+
   async #items(where: { runId?: string; path?: string }): Promise<ChangeItem[]> {
-    let query = this.#db.q
+    let query = this.#rows().orderBy('r.started_at').orderBy('i.id')
+    if (where.runId) query = query.where('i.run_id', '=', where.runId)
+    if (where.path) query = query.where('i.path', '=', where.path)
+    return this.#withTexts(await query.execute())
+  }
+
+  #rows() {
+    return this.#db.q
       .selectFrom('change_item as i')
       .innerJoin('content_transfer_run as r', 'r.id', 'i.run_id')
       .select(['i.id', 'i.run_id', 'i.path', 'i.kind', 'i.class', 'i.before_hash', 'i.after_hash'])
-      .orderBy('r.started_at')
-      .orderBy('i.id')
-    if (where.runId) query = query.where('i.run_id', '=', where.runId)
-    if (where.path) query = query.where('i.path', '=', where.path)
-    const rows = await query.execute()
+  }
+
+  async #withTexts(
+    rows: ReadonlyArray<
+      Record<'id' | 'run_id' | 'path' | 'kind' | 'class', unknown> &
+        Record<'before_hash' | 'after_hash', string | null>
+    >,
+  ): Promise<ChangeItem[]> {
     const texts = await textsOf(
       this.#db,
       rows.flatMap((r) => [r.before_hash, r.after_hash]),

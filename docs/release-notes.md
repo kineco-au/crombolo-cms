@@ -60,6 +60,20 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do. No migration. Pages renamed or moved by a workspace published before this release have no redirect: add one under
   Settings where the old address is still in use.
 
+### Security
+
+- **An undo no longer shows visitors what was for members only (955).** Undoing a change could put a page's or a file's earlier content back live when the public access rule that had covered it was gone.
+  - Such an undo is now refused before anything changes, and says which page it is and what to put back first. It goes through once that is done. This holds in Main and in a workspace, in the back
+    office, for `crombolo revert` and for `crombolo site revert`.
+  - Where a change deleted a page's sign-in page as well, undoing it now puts the rule back too.
+  - Undoing an import now also puts back who may see the media it changed.
+  - A rule changed since is left as it is and named, before and after the undo. `crombolo site revert -o json` lists them in `rulesLeft`.
+
+  No migration and no new command. `docs/changes.md`, "Who may see what comes back".
+
+  *Upgrading:* if a change was undone or an import reverted on a site with members-only pages or media, look at who may see what it put back. The revert of an import made before this release still leaves
+  the media rules that import set.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

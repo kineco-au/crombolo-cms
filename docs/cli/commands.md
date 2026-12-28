@@ -8069,6 +8069,7 @@ crombolo site revert [<run>] [--accept <accept>] [--last] [--resolve <resolve>] 
 - `restored` (array of string)
 - `recycled` (array of string)
 - `asDrafts` (array of string)
+- `rulesLeft` (array of string)
 - `files` (object)
 - `backup` (string)
 

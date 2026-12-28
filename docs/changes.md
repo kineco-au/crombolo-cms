@@ -498,6 +498,23 @@ The same holds for the other ways back:
 - **A restore by hand** leaves a page a draft with the rule it has (story `919`). A media item is under the rules of where it is put, as one moved there is.
 - **A deletion from another site** is kept by the change it makes here, with this site's rules. A bundle names no rule of what it deletes.
 
+**What goes back in its place** is open to nobody it was closed to either (story `955`). An undo that puts a page's or a file's earlier text back is refused
+before anything is written, in Main and in a workspace, from the back office, by `crombolo revert` and by `crombolo site revert`, and says which and why:
+
+| What is in the way | It says | The way on |
+| --- | --- | --- |
+| the rule it had names sign-in and no-access pages that were deleted for good | *The sign-in or no-access page of "…" has been deleted. Undo that first.* (`access-page-gone`) | undo their deletion |
+| the rule that covered it was taken off since, or lets more in: its own, or one above | *"…" would be open to more people than it was, as who may see "…" has changed since. Put that back first.* (`opened-since`) | put the rule back, or undo what took it off |
+| it was moved out from under that rule, by itself or with a page above it | *… as it is no longer below "…". Put it back there first.* (`opened-since`) | move it back, or undo the move |
+
+`openedBy` in `@crombolo/data` decides it. It works out who could see each item as the change found it, from what that change and those since kept (`access/`, `media-access/`, `places/`
+and the media access file), and compares that with who could once the undo is done. It is as strict as the table above: a rule letting in another group is refused too. A rule taken off by the site's own code makes no change, so it is
+read from the audit log. Nothing is refused where the undo shows nobody anything new: the text was a draft, or is what is served already. A page the undo itself makes again counts as there, and a rule naming it is put back
+after it.
+
+A rule the change set that somebody has changed since is left as it is now, and named in the preview's and the answer's `left`; `crombolo site revert` answers it in `rulesLeft`. An import that sets who may see a media
+item keeps what it found (`media-access/<key>`), so its revert puts that back. One made before 0.117.0 kept nothing, so its revert leaves the rule the import set.
+
 In a workspace a rule is held with the page and goes live with it, so publishing it asks for the right to set who may see a page, as any rule does.
 An undo straight in Main does not ask it.
 

@@ -21382,6 +21382,14 @@
           }
         },
         {
+          "name": "rulesLeft",
+          "type": "array",
+          "description": "the pages and media whose access was changed since, and stays as it is",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "files",
           "type": "object"
         },

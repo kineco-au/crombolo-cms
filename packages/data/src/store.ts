@@ -74,6 +74,7 @@ export { holdingItems, itemsLosingLanguages } from './repositories/language-sett
 export * from './repositories/language-use.ts'
 export * from './repositories/languages.ts'
 export * from './repositories/limits-back.ts'
+export * from './repositories/limits-opened.ts'
 export * from './repositories/linked-workspaces.ts'
 export * from './repositories/log-searches.ts'
 export * from './repositories/main-state.ts'

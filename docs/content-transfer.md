@@ -1384,7 +1384,8 @@ values; one that was a draft stays a draft), and nodes the run created
 unpublished and moved to the recycle bin rather than deleted. It refuses to
 discard an edit somebody made since, or to undo a run a later one built on,
 until told to; and to leave a page without its sign-in or no-access page (`access-page-used`,
-story `816`), whatever it is told. The revert is itself a run, so it can be reverted in turn.
+story `816`; `access-page-gone` where they were deleted for good), or to show what it puts back to more people than before the import (`opened-since`, story `955`,
+[changes](changes.md#who-may-see-what-comes-back)), whatever it is told. `--resolve <key>=skip` leaves that one page as it is and reverts the rest. The revert is itself a run, so it can be reverted in turn.
 
 ```bash
 bunx crombolo site runs

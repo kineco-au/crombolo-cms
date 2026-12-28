@@ -43,7 +43,8 @@ async function undo(id: string, where: Where = 'in Main') {
 /** Refused in the same words before and when asked, with nothing changed. */
 async function refusedUndo(id: string, where: Where, says: string) {
   const before = await s.standing()
-  await s.refused(says, 'POST', `${CHANGES}/${id}/revert`, asked(where))
+  const answer = await s.send('POST', `${CHANGES}/${id}/revert`, asked(where))
+  expect([answer.status, await answer.json()]).toMatchObject([409, { message: says }])
   expect((await preview(id, where)).says).toEqual([says])
   expect(await s.standing()).toEqual(before)
   expect(await s.read(`${CHANGES}/${id}`)).toMatchObject({ status: 'applied' })
@@ -113,13 +114,14 @@ describe(`an undo never opens what was for members only (${dialectUnderTest}, st
   for (const where of WHERE) {
     test(`its sign-in and no-access pages are both gone: refused until they are back, ${where}`, async () => {
       const top = await closed()
+      const now = s.fresh('Public')
       const change = await published(async (here) => {
         await open(top.key, here)
-        await s.change('document', top.key, s.fresh('Public'), here)
+        await s.change('document', top.key, now, here)
       })
       const pages = await deleted(top.login.key, top.denied.key)
-      await refusedUndo(change, where, gone(top.name))
-      await refusedRun(change, gone(top.name))
+      await refusedUndo(change, where, gone(now))
+      await refusedRun(change, gone(now))
       await undo(pages)
       await undo(change, where)
       expect(await served(top.key)).toBe(top.name)
@@ -149,12 +151,11 @@ describe(`an undo never opens what was for members only (${dialectUnderTest}, st
     test(`the rule on a page above was taken off since: refused until it is back, ${where}`, async () => {
       const top = await closed()
       const below = await page('Below', top.key)
-      const change = await published((here) =>
-        s.change('document', below.key, s.fresh('Public'), here),
-      )
+      const now = s.fresh('Public')
+      const change = await published((here) => s.change('document', below.key, now, here))
       const rules = await published((here) => open(top.key, here))
-      await refusedUndo(change, where, opened(below.name, top.name))
-      await refusedRun(change, opened(below.name, top.name))
+      await refusedUndo(change, where, opened(now, top.name))
+      await refusedRun(change, opened(now, top.name))
       await undo(rules)
       await undo(change, where)
       expect(await served(below.key)).toBe(below.name)
@@ -165,14 +166,13 @@ describe(`an undo never opens what was for members only (${dialectUnderTest}, st
       const top = await closed()
       const mid = await page('Mid', top.key)
       const below = await page('Below', mid.key)
-      const change = await published((here) =>
-        s.change('document', below.key, s.fresh('Public'), here),
-      )
+      const now = s.fresh('Public')
+      const change = await published((here) => s.change('document', below.key, now, here))
       await s.ok('PUT', `/document/${mid.key}/move`, { target: null })
       await refusedUndo(
         change,
         where,
-        `"${below.name}" would be open to more people than it was, as it is no longer below "${top.name}". Put it back there first.`,
+        `"${now}" would be open to more people than it was, as it is no longer below "${top.name}". Put it back there first.`,
       )
     })
 
@@ -291,17 +291,24 @@ describe(`an undo never opens what was for members only (${dialectUnderTest}, st
         nodes: set.nodes.map((n) => ({
           ...n,
           values: replacement?.values ?? [],
-          mediaAccess: { rule: null, readPolicy: 'inherit', writePolicy: 'inherit' },
+          mediaAccess: {},
         })),
       } as ContentSet,
       { resolveAll: 'take-bundle' },
     )
     expect(runId, JSON.stringify(check.findings)).toBeDefined()
     expect(await access.byNodeKey(picture.key)).toBeUndefined()
+    // Its group renamed since is the same group.
+    const renamed = s.fresh('Renamed')
+    const groups = await s.read<{ items: Array<{ id: string; name: string }> }>(
+      '/member-group?take=500',
+    )
+    const id = groups.items.find((g) => g.name === some)?.id
+    await s.ok('PUT', `/member-group/${id}`, { name: renamed })
     const done = await revertRun(s.db, runId as string, { nodeId: 'test' })
     expect(done.runId, JSON.stringify(done.check.outstanding)).toBeDefined()
     expect((await access.byNodeKey(picture.key))?.groups).toEqual([
-      { name: some, read: true, write: false },
+      { name: renamed, read: true, write: false },
     ])
     expect(await mayRead(picture.src)).toBe(false)
     // Put back, it is as the import left it.
