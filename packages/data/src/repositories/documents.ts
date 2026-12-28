@@ -59,6 +59,7 @@ import {
   withSharedFieldsNamed,
 } from '@crombolo/core'
 import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
+import { allPlaces, placeMade } from '../child-order.ts'
 import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
@@ -104,6 +105,7 @@ import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
+import { goneIn } from './workspace-gone.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
@@ -1147,8 +1149,9 @@ export class DocumentRepository {
     return this.sees(node) || node.objectType === KINDS[this.kind].container
   }
 
-  /** Whether a node is one this repository may see: Main's, or its workspace's own. */
+  /** Whether a node is one this repository may see: Main's, or its workspace's own, and not deleted there. */
   sees(node: NodeRow): boolean {
+    if (node.gone) return false
     if (node.objectType === this.objectType) return true
     return (
       this.#workspace !== undefined &&
@@ -2781,6 +2784,7 @@ export class DocumentRepository {
   }
 
   async adoptWorkspacePages(nodeIds: readonly number[]): Promise<void> {
+    await placeMade(this.#db, nodeIds)
     for (const ids of inChunks(nodeIds)) await this.#adopt(ids)
   }
 
@@ -5662,7 +5666,7 @@ export class DocumentRepository {
         await repo.nodes.move(node.id, bin)
         await tx.q
           .updateTable('node')
-          .set({ sort_order: await repo.#nextSortOrder(bin, node.id) })
+          .set({ sort_order: await repo.#nextPlace(bin, node.id) })
           .where('id', '=', node.id)
           .execute()
         // The branch is no longer published: other nodes drop it, and so does site search.
@@ -6047,7 +6051,13 @@ export class DocumentRepository {
             return 'invalid'
           // A page made here moves; a Main page's move waits for the merge.
           if (node.workspaceId === this.#workspace) {
-            await repo.nodes.move(node.id, target?.id ?? SystemNodes.Root)
+            const into = target?.id ?? SystemNodes.Root
+            await repo.nodes.move(node.id, into)
+            await tx.q
+              .updateTable('node')
+              .set({ sort_order: options.sortOrder ?? (await repo.#nextPlace(into, node.id)) })
+              .where('id', '=', node.id)
+              .execute()
             // Story 606: placed again, it no longer waits for a parent Main deleted.
             await tx.q
               .deleteFrom('workspace_pending')
@@ -6100,7 +6110,7 @@ export class DocumentRepository {
         await repo.nodes.move(node.id, parentId)
         await tx.q
           .updateTable('node')
-          .set({ sort_order: await repo.#nextSortOrder(parentId, node.id) })
+          .set({ sort_order: await repo.#nextPlace(parentId, node.id) })
           .where('id', '=', node.id)
           .execute()
         // A provider outside the database filters on the paths it was given (story 273).
@@ -6231,11 +6241,15 @@ export class DocumentRepository {
           ? (await new NodeRepository(tx).byKey(parentKey))?.id
           : SystemNodes.Root
         if (parentId === undefined) return 'notFound'
+        if (this.#workspace !== undefined)
+          sorting = await allPlaces(tx, this.#workspace, parentId, this.objectType, sorting)
         const nodes = await new NodeRepository(tx).byKeys(sorting.map((s) => s.key))
         const byKey = new Map(nodes.map((n) => [n.key, n]))
+        const gone = await goneIn(tx, this.#workspace)
         for (const item of sorting) {
           const node = byKey.get(normaliseUuid(item.key))
-          if (!node || node.parentId !== parentId || !this.sees(node)) return 'notFound'
+          if (!node || node.parentId !== parentId || !this.sees(node) || gone?.has(node))
+            return 'notFound'
         }
         const placed = new HeldWrites(tx)
         const waiting: Array<{ node: NodeRow; sortOrder: number }> = []
@@ -6332,7 +6346,7 @@ export class DocumentRepository {
         await repo.nodes.move(node.id, parentId)
         await tx.q
           .updateTable('node')
-          .set({ sort_order: await repo.#nextSortOrder(parentId, node.id) })
+          .set({ sort_order: await repo.#nextPlace(parentId, node.id) })
           .where('id', '=', node.id)
           .execute()
         await tx.q
@@ -7184,16 +7198,8 @@ export class DocumentRepository {
     return out
   }
 
-  async #nextSortOrder(parentId: number, excludingId: number): Promise<number> {
-    const rows = await this.#db.q
-      .selectFrom('node')
-      .select((eb) => eb.fn.max('sort_order').as('next'))
-      .where('parent_id', '=', parentId)
-      .where('node_object_type', '=', this.objectType)
-      .where('id', '<>', excludingId)
-      .execute()
-    const current = rows[0]?.next
-    return current === null || current === undefined ? 0 : Number(current) + 1
+  #nextPlace(parentId: number, without: number): Promise<number> {
+    return this.#nodes.nextPlace(parentId, this.objectType, { workspace: this.#workspace, without })
   }
 
   async #siblingNames(parentKey: string | null): Promise<Set<string>> {

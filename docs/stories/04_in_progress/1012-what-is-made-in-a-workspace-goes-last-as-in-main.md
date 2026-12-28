@@ -15,9 +15,26 @@ Found by the pairs of operations of `938`, 2026-12-29, on SQLite and Postgres. I
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] Made, copied or moved in a workspace, a page, media item, Library item or folder is last among all it stands beside there, and stays so once published.
-- [ ] An order chosen in the workspace is kept.
-- [ ] Two workspaces that each add one publish in either order without moving what was there.
-- [ ] Its pairs are off the waiting list of `938`, and pass.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing: `tests/workspace-made-last.test.ts`.
+- [x] Made, copied or moved in a workspace, a page, media item, Library item or folder is last among all it stands beside there, and stays so once published. Media folders, that is: the Library’s folders are Main’s, and
+  the Library lists by name.
+- [x] An order chosen in the workspace is kept, one made there put among Main’s included.
+- [x] Two workspaces that each add one publish in either order without moving what was there.
+- [x] Its pairs are off the waiting list of `938`, and pass.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**What the failing test showed.** All 18 failed: what was made, copied or moved in a workspace came first there and in Main, at the top level too, as only the workspace’s own items were counted.
+
+**In the workspace,** `nextPlace` (`packages/data/src/repositories/nodes.ts`) is the place after Main’s, the workspace’s own, and those it is to sort or move there. Creating, copying and moving all ask it.
+
+**At the publish,** `placeMade` (`packages/data/src/child-order.ts`) puts what the workspace made after all that is there in Main by then, in the order it has. One stays where it is only if somebody put it before one of
+Main’s, which the order they gave says. A sort in a workspace that names one it made is kept with all that is below the parent (`allPlaces`), or the publish could not tell a chosen place from an old one.
+
+**One to be moved away** is left out of the order given where it was, unless it is named: the order was applied where it had gone. Found by `1011`; “one to be moved away takes no part in an order given where it was” showed it.
+
+**Made before the upgrade,** in a workspace still open: it has place 0, or that of another. It shows there as it did and goes last at the publish. No migration, as nothing tells which places were chosen. What is
+live already is left.
+
+**One try changed.** `tests/support/workspace-content-tries.ts` made a page in Main after the workspace had made one beside it, and expected Main’s last. It now makes Main’s first.

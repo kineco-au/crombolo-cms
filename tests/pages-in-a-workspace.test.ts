@@ -37,7 +37,6 @@ const MAINS: Reasons = [
 /** The same, of the contract. */
 const MAINS_OPERATIONS: Readonly<Record<string, string>> = {
   GetCollectionDocumentById: GAP,
-  GetItemDocumentSearch: GAP,
   GetDocumentByIdAuditLog: 'the log is the site’s, and says which workspace',
   GetDocumentByIdDomains: 'hostnames are the site’s',
   GetDocumentByIdNotifications: 'notifications are the site’s',
