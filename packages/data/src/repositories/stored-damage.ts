@@ -17,7 +17,9 @@ import { grouped, inChunks } from '../read-ahead.ts'
 import {
   checkTreeInvariants,
   loadTreeSnapshot,
-  type NodeRange,
+  nodeSlices,
+  nodesByIds,
+  type SliceNode,
   type TreeRule,
 } from '../tree-invariants.ts'
 import { propertyAliasOf } from './content-types.ts'
@@ -102,7 +104,6 @@ export const DAMAGED_WORDS: Readonly<Record<DamagedType, string>> = {
   workspace: 'Workspace',
 }
 
-const SLICE = 200
 const FILES_AT_ONCE = 16
 const giveWay = () => new Promise<void>((resolve) => setImmediate(resolve))
 const both = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`)
@@ -242,20 +243,20 @@ const PLACES: Partial<Record<TreeRule, Pick<Found, 'kind' | 'problem' | 'todo' |
 }
 PLACES.level = PLACES.path as NonNullable<typeof PLACES.path>
 
-type Check = (db: Db, range: NodeRange, types: Types) => Promise<Found[]>
+type Check = (db: Db, slice: readonly SliceNode[], types: Types) => Promise<Found[]>
+
+/** The ids in a slice of these kinds. Told apart here, so that each read goes by the ids alone. */
+const idsOf = (slice: readonly SliceNode[], ...objectTypes: string[]) =>
+  slice.flatMap(({ id, objectType }) => (objectTypes.includes(objectType) ? [id] : []))
 
 /** Where an item sits, whether its marks say so, and whether what is served of it is there. */
-const placed: Check = async (db, range) => {
-  const snapshot = await loadTreeSnapshot(db, PLACED_TYPES, range)
-  const only =
-    'ids' in range
-      ? new Set(range.ids)
-      : new Set(
-          snapshot.nodes.flatMap(({ id }) => (id > range.after && id <= range.upTo ? [id] : [])),
-        )
+const placed: Check = async (db, slice) => {
+  const ids = idsOf(slice, ...PLACED_TYPES)
+  if (ids.length === 0) return []
+  const snapshot = await loadTreeSnapshot(db, PLACED_TYPES, ids)
   const out = new Map<string, Found>()
   const marks: number[] = []
-  for (const { nodeId, rule } of checkTreeInvariants(snapshot, PLACED_TYPES, only)) {
+  for (const { nodeId, rule } of checkTreeInvariants(snapshot, PLACED_TYPES, new Set(ids))) {
     if (rule === 'trashed') marks.push(nodeId)
     const said = PLACES[rule]
     if (said) out.set(`${nodeId}|${said.problem}`, { nodeId, culture: null, ...said })
@@ -371,7 +372,9 @@ async function below(db: Db, id: number): Promise<Placed[]> {
 }
 
 /** Languages said to be live whose published version is not there, or whose item isn't live. */
-const languages: Check = async (db, range) => {
+const languages: Check = async (db, slice) => {
+  const ids = idsOf(slice, ObjectTypes.Document, ObjectTypes.Element)
+  if (ids.length === 0) return []
   const rows = await db.q
     .selectFrom('document_culture_variation as v')
     .innerJoin('node as n', 'n.id', 'v.node_id')
@@ -382,8 +385,7 @@ const languages: Check = async (db, range) => {
     )
     .select(['n.id', 'l.iso_code', 'd.published', 'v.published_event_id', 'cv.id as event'])
     .where('v.published', '=', db.dialect.boolValue(true) as boolean)
-    .where('n.node_object_type', 'in', [ObjectTypes.Document, ObjectTypes.Element])
-    .where((eb) => inRange(eb, range))
+    .where('n.id', 'in', ids)
     .execute()
   return rows.flatMap((row) => {
     const culture = String(row.iso_code)
@@ -407,14 +409,8 @@ const languages: Check = async (db, range) => {
   })
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: the builder of whichever query has `node` as `n`
-const inRange = (eb: any, range: NodeRange) =>
-  'ids' in range
-    ? eb('n.id', 'in', [...range.ids])
-    : eb.and([eb('n.id', '>', range.after), eb('n.id', '<=', range.upTo)])
-
 /** The same field stored under a key its item's type no longer has for it, and none under the one it has. */
-const fields: Check = async (db, range, types) => {
+const fields: Check = async (db, slice, types) => {
   const rows = await db.q
     .selectFrom('property_value as v')
     .innerJoin('node as n', 'n.id', 'v.node_id')
@@ -423,7 +419,11 @@ const fields: Check = async (db, range, types) => {
     .distinct()
     .where('v.is_current', '=', db.dialect.boolValue(true) as boolean)
     .where('v.workspace_id', 'is', null)
-    .where((eb) => inRange(eb, range))
+    .where(
+      'n.id',
+      'in',
+      slice.map(({ id }) => id),
+    )
     .execute()
   const out: Found[] = []
   for (const [id, held] of grouped(rows, (row) => Number(row.id))) {
@@ -532,7 +532,9 @@ export function namedInValue(
 /** What the drafts' own fields name that is nowhere: items picked and linked to, and blocks' types. */
 const references =
   (options: DamageOptions): Check =>
-  async (db, range, types) => {
+  async (db, slice, types) => {
+    const ids = slice.flatMap(({ id, trashed }) => (trashed ? [] : [id]))
+    if (ids.length === 0) return []
     const rows = await db.q
       .selectFrom('property_value as v')
       .innerJoin('node as n', 'n.id', 'v.node_id')
@@ -544,9 +546,8 @@ const references =
       .where('v.is_current', '=', db.dialect.boolValue(true) as boolean)
       .where('v.workspace_id', 'is', null)
       .where('p.retired_at', 'is', null)
-      .where('n.trashed', '=', db.dialect.boolValue(false) as boolean)
       .where('d.editor_alias', 'in', NAMING_EDITORS)
-      .where((eb) => inRange(eb, range))
+      .where('n.id', 'in', ids)
       .orderBy('v.id')
       .execute()
     const named = rows.map((row) => ({
@@ -591,7 +592,9 @@ const references =
 /** The files Main's media has now, in each language, that the store hasn't. */
 const files =
   (holds: NonNullable<DamageOptions['holdsFile']>): Check =>
-  async (db, range) => {
+  async (db, slice) => {
+    const ids = idsOf(slice, ObjectTypes.Media)
+    if (ids.length === 0) return []
     const rows = await db.q
       .selectFrom('property_value as v')
       .innerJoin('node as n', 'n.id', 'v.node_id')
@@ -602,9 +605,8 @@ const files =
       .where('v.is_current', '=', db.dialect.boolValue(true) as boolean)
       .where('v.workspace_id', 'is', null)
       .where('p.retired_at', 'is', null)
-      .where('n.node_object_type', '=', ObjectTypes.Media)
       .where('d.editor_alias', 'in', [...FILE_VALUE_EDITORS])
-      .where((eb) => inRange(eb, range))
+      .where('n.id', 'in', ids)
       .orderBy('v.id')
       .execute()
     const out: Found[] = []
@@ -904,43 +906,23 @@ async function described(db: Db, all: readonly Found[]): Promise<StoredDamage[]>
   })
 }
 
-/** The ids where each slice of the nodes there are ends. */
-async function* slicesOfNodes(db: Db): AsyncGenerator<{ after: number; upTo: number }> {
-  for (let after = 0; ; ) {
-    const row = await db.q
-      .selectFrom((eb) =>
-        eb
-          .selectFrom('node')
-          .select('id')
-          .where('id', '>', after)
-          .orderBy('id')
-          .limit(SLICE)
-          .as('slice'),
-      )
-      .select((eb) => eb.fn.max('slice.id').as('last'))
-      .executeTakeFirst()
-    if (row?.last === null || row?.last === undefined) return
-    const upTo = Number(row.last)
-    yield { after, upTo }
-    after = upTo
-  }
-}
-
 async function damageIn(db: Db, checks: readonly Check[], types: Types): Promise<Found[]> {
   const out: Found[] = []
-  for await (const range of slicesOfNodes(db)) {
+  for await (const slice of nodeSlices(db)) {
     // SQLite reads on the one thread a server answers on, so it goes on between checks.
     for (const check of checks) {
-      out.push(...(await check(db, range, types)))
+      out.push(...(await check(db, slice, types)))
       await giveWay()
     }
   }
   if (out.length === 0) return out
   // Read in slices beside whoever saves, so each is looked at once more.
   const still = new Set<string>()
-  for (const ids of inChunks(new Set(out.map((each) => each.nodeId))))
+  for (const ids of inChunks(new Set(out.map((each) => each.nodeId)))) {
+    const slice = await nodesByIds(db, ids)
     for (const check of checks)
-      for (const each of await check(db, { ids }, types)) still.add(identity(each))
+      for (const each of await check(db, slice, types)) still.add(identity(each))
+  }
   return out.filter((each) => still.has(identity(each)))
 }
 

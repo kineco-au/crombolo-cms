@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **`crombolo content check` looks for damage in everything stored (940).** It listed only the pages and Library items whose blocks their next save would refuse. It now
+  also finds what no longer agrees with itself: an item whose parent is gone, whose place in the tree is wrong or that no list shows; something marked as published
+  with nothing to show; text kept under a key its field no longer has; a deleted type still in use; a field, sign-in page or schedule naming something gone; a media
+  item whose file isn't in the store; and a workspace's change to something that is nowhere. Each says what is wrong and what to do.
+  `--repair place` and `--repair recycle-bin` put right the two that have one right answer: they show what they would change, ask, and take a backup first.
+  It works with `--profile` too, on a hosted site of this release. No migration. `docs/diagnostics.md`, "Checking the content".
+
+  *Upgrading:* a script that runs `crombolo content check` may be told of more, and get exit code 20 where it got 0. With `-o json`, `items` is as it was; everything
+  found is in the new `findings`. Run it once after upgrading: earlier releases could leave some of this behind.
+
 ## v0.116.0 — 2026-12-27
 
 Tried beside 0.115.0.

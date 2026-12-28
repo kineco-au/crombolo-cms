@@ -57,8 +57,46 @@ export interface TreeViolation {
 
 export const TREE_OBJECT_TYPES: readonly string[] = [ObjectTypes.Document, ObjectTypes.Media]
 
-/** Nodes by id: all between two, or those named. */
-export type NodeRange = { after: number; upTo: number } | { ids: readonly number[] }
+/** A node as a long read takes it: enough to tell which of a slice to read more of. */
+export interface SliceNode {
+  id: number
+  objectType: string
+  trashed: boolean
+}
+
+const sliceNodes = async (
+  db: Db,
+  given: { ids: readonly number[] } | { after: number; size: number },
+): Promise<SliceNode[]> => {
+  const rows = await db.q
+    .selectFrom('node')
+    .select(['id', 'node_object_type', 'trashed'])
+    .$if('ids' in given, (q) => q.where('id', 'in', 'ids' in given ? [...given.ids] : []))
+    .$if('after' in given, (q) =>
+      'after' in given ? q.where('id', '>', given.after).orderBy('id').limit(given.size) : q,
+    )
+    .execute()
+  return rows.map((row) => ({
+    id: Number(row.id),
+    objectType: String(row.node_object_type).toLowerCase(),
+    trashed: fromDbBool(row.trashed),
+  }))
+}
+
+export const nodesByIds = (db: Db, ids: readonly number[]) => sliceNodes(db, { ids })
+
+/**
+ * Every node, a slice at a time. Asked for by id and nothing else: with a type or `trashed` beside
+ * it SQLite takes that index and sorts the whole tree again for each slice.
+ */
+export async function* nodeSlices(db: Db, size = 200): AsyncGenerator<SliceNode[]> {
+  for (let after = 0; ; ) {
+    const slice = await sliceNodes(db, { after, size })
+    if (slice.length === 0) return
+    yield slice
+    after = slice.at(-1)?.id as number
+  }
+}
 
 /** What may hold each kind, beside the top of its tree and its recycle bin; any other kind is not asked about. */
 const HOLDERS: Readonly<Record<string, readonly string[]>> = {
@@ -156,50 +194,40 @@ export async function loadTreeSnapshot(
   db: Db,
   objectTypes: readonly string[] = TREE_OBJECT_TYPES,
   /** These nodes and what holds each; everything without it. */
-  range?: NodeRange,
+  ids?: readonly number[],
 ): Promise<TreeSnapshot> {
-  const among = () =>
+  const scoped = () =>
     db.q
       .selectFrom('node')
-      .$if(range !== undefined, (q) =>
-        q.where((eb) =>
-          range && 'ids' in range
-            ? eb('node.id', 'in', [...range.ids])
-            : eb.and([
-                eb('node.id', '>', range?.after ?? 0),
-                eb('node.id', '<=', range?.upTo ?? 0),
-              ]),
-        ),
-      )
-  const scoped = () =>
-    among()
-      .select('node.id')
-      .where('node.node_object_type', 'in', [...objectTypes])
-  const parents = () =>
-    among()
-      .select('node.parent_id')
-      .where('node.node_object_type', 'in', [...objectTypes])
+      .select('id')
+      .where('node_object_type', 'in', [...objectTypes])
+  const of =
+    <T extends string>(column: T) =>
+    // biome-ignore lint/suspicious/noExplicitAny: the builder of whichever query has the column
+    (eb: any) =>
+      eb(column, 'in', ids ? [...ids] : scoped())
+  const above = () =>
+    db.q
+      .selectFrom('node')
+      .select('parent_id')
+      .where('id', 'in', [...(ids ?? [])])
   const [nodes, documents, versions, content] = await Promise.all([
     db.q
       .selectFrom('node')
       .select(['id', 'parent_id', 'level', 'path', 'sort_order', 'trashed', 'node_object_type'])
-      .$if(range !== undefined, (q) =>
-        q.where((eb) => eb.or([eb('id', 'in', scoped()), eb('id', 'in', parents())])),
+      .$if(ids !== undefined, (q) =>
+        q.where((eb) => eb.or([eb('id', 'in', [...(ids ?? [])]), eb('id', 'in', above())])),
       )
       .execute(),
-    db.q
-      .selectFrom('document')
-      .select(['node_id', 'published'])
-      .where('node_id', 'in', scoped())
-      .execute(),
+    db.q.selectFrom('document').select(['node_id', 'published']).where(of('node_id')).execute(),
     db.q
       .selectFrom('content_version as cv')
       .leftJoin('document_version as dv', 'dv.id', 'cv.id')
       .select(['cv.id', 'cv.node_id', 'cv.current', 'dv.published'])
-      .where('cv.node_id', 'in', scoped())
+      .where(of('cv.node_id'))
       .where('cv.workspace_id', 'is', null)
       .execute(),
-    db.q.selectFrom('content').select('node_id').where('node_id', 'in', scoped()).execute(),
+    db.q.selectFrom('content').select('node_id').where(of('node_id')).execute(),
   ])
   return {
     nodes: nodes.map((row) => ({

@@ -41,10 +41,48 @@ Neither asks whether what is stored agrees with itself.
 
 ## Acceptance criteria
 
-- [ ] Each kind above is found, with a test that puts the damage there first and shows nothing said of a sound site.
-- [ ] It changes nothing unless a repair is asked for by name, which is shown first and takes a backup. What it can't repair, it says what to do about.
-- [ ] A `crombolo` command does it, in a site's folder and with `--profile`, with `-o json` and an exit code for damage found. Someone limited to a folder
+- [x] Each kind above is found, with a test that puts the damage there first and shows nothing said of a sound site.
+- [x] It changes nothing unless a repair is asked for by name, which is shown first and takes a backup. What it can't repair, it says what to do about.
+- [x] A `crombolo` command does it, in a site's folder and with `--profile`, with `-o json` and an exit code for damage found. Someone limited to a folder
       is told only of what they may open.
-- [ ] It reads a site of 100,000 items without holding all of them in memory or stopping writes, with the time measured and written here.
+- [x] It reads a site of 100,000 items without holding all of them in memory or stopping writes, with the time measured and written here.
 - [ ] The tests of `892`, `926` and `938` run it once they have finished, and fail on anything it finds.
-- [ ] The docs say so, with tests on SQLite and Postgres and release notes.
+- [x] The docs say so, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- **The check** is `storedDamage` (`packages/data/src/repositories/stored-damage.ts`), beside `storedBlockProblems`; `checkContent` in
+  `packages/server/src/content-commands/check.ts` puts them together and leaves out what the person asking may not open. The tree is checked by
+  `checkTreeInvariants`, which can now be given a slice, knows what may hold what, and leaves two items sharing a place in the order to the concurrency tests: it
+  loses nobody anything. What counts as each kind, and what is by design, is in `docs/diagnostics.md`, "Checking the content".
+- **Slices:** 200 nodes at a time by id, no lock or transaction held between, and whatever is found is looked at once more. `storedBlockProblems` held the id of
+  every page with blocks; it reads in slices too now.
+- **The answer** keeps `items`, the blocks, as scripts have it, and adds `findings` with every kind, blocks among them. A hosted site of an earlier release answers
+  `items` alone, and the command says so.
+
+**The repairs, and why these two:**
+
+- `place`: an item's path and level follow from what it is under, so there is one answer. What is below it is put right with it.
+- `recycle-bin`: whether an item is deleted follows from where it is. Left alone where it, or something below it, is marked as published.
+
+Left out, as each has more than one right answer or could lose something: an item whose parent is gone (where should it go?), a page marked as published with no
+published version (publish it, or take it down?), values under an earlier key (the key may be put back in the file instead), references, schedules,
+sign-in pages and files (someone has to choose), and a workspace's leftovers.
+
+**The backup** is `backupBefore`, as `upgrade check --fix` takes it. A hosted server can call it too, so a repair works there when the server can take one; a
+database in memory, or Postgres without `pg_dump`, is refused, naming `--backup-taken` in the site's folder. `--backup-taken` isn't taken with `--profile`.
+
+**Tests first:** with the command as it was, `tests/cli-content-damage.test.ts` failed: it said *Every page’s blocks would be accepted* of a site with a page out of place, and exited 0 where 20 was
+expected. `tests/stored-damage.test.ts` could not load, as there was nothing to call.
+
+**The tests of 892 and 926** run it as they finish (`expectUndamaged`, `tests/support/undamaged.ts`), and it found nothing in what they leave. 938 isn't built yet,
+so its tests run it with that story, and that criterion stays open until then.
+
+**Time:** 100,000 published pages, each with a title, a reference and rich text, on a SQLite file in the test container (2026-12-28): **1.6 seconds**. The heap grew by
+at most 24 MB, and of 30 saves made meanwhile on the same connection 95% waited 20 ms or less and the slowest 55 ms. `tests/load/content-check.bench.ts` with
+`CROMBOLO_BENCH_CHECK_ITEMS=100000`; there was no media in it, and no server on the database. It then damages the first item and the last, and expects the last
+and every reference to the first to be found; that part was added after the run of 100,000, and was run at 10,000.
+
+The first timing took 135 seconds with saves waiting up to 2.9 seconds, partly the test server's own background work, which that run also counted. Each slice was
+also asked for by type or `trashed` beside its ids, which lets SQLite read the whole tree again for every slice: slices go by id alone now (`nodeSlices`).
+Not timed on Postgres, nor with files in a bucket, where each media file is one request, 16 at once.

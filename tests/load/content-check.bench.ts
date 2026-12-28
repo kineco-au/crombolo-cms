@@ -9,11 +9,14 @@ import { join } from 'node:path'
 import {
   ComponentRepository,
   ContentTypeRepository,
+  connect,
+  type Db,
   DocumentRepository,
   NodeRepository,
 } from '@crombolo/data'
 import { damageOf } from '@crombolo/server/content-commands'
 import { contentSite } from '../support/content-site.ts'
+import { damage } from '../support/damage.ts'
 import { dialectUnderTest } from '../support/db.ts'
 
 const ITEMS = Number(Bun.env.CROMBOLO_BENCH_CHECK_ITEMS ?? 2_000)
@@ -25,6 +28,9 @@ let site: Awaited<ReturnType<typeof contentSite>>
 let dir: string
 let docs: DocumentRepository
 let first: string
+let last: string
+/** The site's database with no server on it, whose cache and search would build meanwhile. */
+let alone: Db
 
 beforeAll(async () => {
   dir = mkdtempSync(join(process.cwd(), 'output', 'content-check-'))
@@ -62,26 +68,27 @@ beforeAll(async () => {
     })
     await docs.publish(key, ['*'])
     first ??= key
+    last = key
     if (n % BELOW === 0) parentKey = key
     if (n % 5_000 === 4_999) console.log(`  ${n + 1} items`)
   }
   console.log(
     `  made ${ITEMS} items on ${dialectUnderTest} in ${((performance.now() - started) / 1000).toFixed(0)} s`,
   )
+  await site.h.db.close()
+  alone = await connect({ dialect: config.dialect, file: config.sqliteFile })
 }, 9_000_000)
 
 afterAll(async () => {
+  await alone?.close()
   await site.close()
   rmSync(dir, { recursive: true, force: true })
 })
 
 test(`${ITEMS} items are checked in slices, beside whoever saves`, async () => {
-  const { db, config } = site.h.server
+  const { config } = site.h.server
+  const db = alone
   const heap = () => process.memoryUsage().heapUsed / 1_048_576
-  // The site's own published cache builds after so much was published: not what is measured.
-  await site.h.server.cache.fresh()
-  await Bun.sleep(3_000)
-  await site.h.server.cache.fresh()
   Bun.gc(true)
   const before = heap()
   let peak = before
@@ -116,4 +123,16 @@ test(`${ITEMS} items are checked in slices, beside whoever saves`, async () => {
   )
   expect(findings).toEqual([])
   expect(slowest).toBeLessThan(WAIT)
+
+  // That it said nothing was not for want of reading: the last item, and one every other names.
+  const nodes = new NodeRepository(db)
+  const [head, tail] = [await nodes.byKey(first), await nodes.byKey(last)]
+  await damage(
+    db,
+    `UPDATE node SET level = 9 WHERE id = ${tail?.id}`,
+    `UPDATE node SET unique_id = '${crypto.randomUUID()}' WHERE id = ${head?.id}`,
+  )
+  const found = (await damageOf(db, config)).findings.map(({ kind }) => kind)
+  expect(found.filter((kind) => kind === 'wrong-place')).toHaveLength(1)
+  expect(found.filter((kind) => kind === 'reference-gone')).toHaveLength(ITEMS - 1)
 }, 3_600_000)

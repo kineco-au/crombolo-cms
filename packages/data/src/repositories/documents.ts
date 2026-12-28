@@ -87,6 +87,7 @@ import { queueForSearch } from '../search.ts'
 import { recordSearchRemovals, searchesOutsideDatabase } from '../search-providers.ts'
 import type { CoreTables } from '../tables.gen.ts'
 import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
+import { nodeSlices } from '../tree-invariants.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
 import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
@@ -8690,20 +8691,19 @@ export class DocumentRepository {
     const out: Array<{ key: string; name: string; errors: DocumentValidationError[] }> = []
     if (typesById.size === 0) return out
     const cultures = (await this.#languages()).map((l) => l.isoCode)
-    for (let after = 0; ; ) {
-      const rows = await this.#db.q
-        .selectFrom('node as n')
-        .innerJoin('content as c', 'c.node_id', 'n.id')
-        .select(['n.id', 'c.content_type_id'])
-        .where('n.node_object_type', '=', this.objectType)
-        .where('n.trashed', '=', this.#db.dialect.boolValue(false) as boolean)
-        .where('n.id', '>', after)
-        .where('c.content_type_id', 'in', [...typesById.keys()])
-        .orderBy('n.id')
-        .limit(200)
-        .execute()
-      if (rows.length === 0) break
-      after = Number(rows.at(-1)?.id)
+    for await (const slice of nodeSlices(this.#db)) {
+      const ids = slice.flatMap(({ id, objectType, trashed }) =>
+        !trashed && objectType === this.objectType ? [id] : [],
+      )
+      if (ids.length === 0) continue
+      const rows = (
+        await this.#db.q
+          .selectFrom('content')
+          .select(['node_id as id', 'content_type_id'])
+          .where('node_id', 'in', ids)
+          .execute()
+      ).filter((row) => typesById.has(Number(row.content_type_id)))
+      if (rows.length === 0) continue
       const typeOf = new Map(rows.map((r) => [Number(r.id), Number(r.content_type_id)]))
       for (const node of await this.loadCurrent({ ids: [...typeOf.keys()] })) {
         const propertyTypes = typesById.get(typeOf.get(node.id) ?? 0) ?? []

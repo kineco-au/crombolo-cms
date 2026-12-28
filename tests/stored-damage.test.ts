@@ -211,7 +211,9 @@ describe(`damage is found (${dialectUnderTest})`, () => {
 
 test('a test that leaves damage behind is told of it in words', async () => {
   await damage(s.db, `UPDATE node SET path = '-1,7' WHERE id = ${await id(s.keys.team)}`)
-  expect(expectUndamaged(s.h)).rejects.toThrow(/wrong-place: page "Team" .*Its place in the tree/)
+  await expect(expectUndamaged(s.h)).rejects.toThrow(
+    /wrong-place: page "Team" .*Its place in the tree/,
+  )
   await expectUndamaged(s.h, ({ item }) => item.key === s.keys.team)
 })
 
@@ -273,18 +275,18 @@ describe(`who is told, and the repairs (${dialectUnderTest})`, () => {
 
   test('a repair is an administrator’s, changes nothing unless it is asked to, and backs up first', async () => {
     await damage(s.db, `UPDATE node SET path = '-1,7' WHERE id = ${await id(s.keys.about)}`)
-    expect(repairContent(as(someone()), { repair: 'place' })).rejects.toThrow('administrator')
+    await expect(repairContent(as(someone()), { repair: 'place' })).rejects.toThrow('administrator')
     const before = await loadTreeSnapshot(s.db, [ObjectTypes.Document])
     const planned = await repairContent(as(), { repair: 'place', dryRun: true })
     expect(planned).toMatchObject({ backup: null, changed: false })
     expect(planned.changes.map(({ item }) => item.name)).toEqual(['About'])
     expect(await loadTreeSnapshot(s.db, [ObjectTypes.Document])).toEqual(before)
-    expect(
+    await expect(
       repairContent(as(), { repair: 'place', shown: [s.keys.home], backupTaken: true }),
     ).rejects.toThrow('More is damaged than was shown')
     if (dialectUnderTest === 'sqlite')
       // In memory there is nothing to back up.
-      expect(repairContent(as(), { repair: 'place' })).rejects.toThrow('No backup')
+      await expect(repairContent(as(), { repair: 'place' })).rejects.toThrow('No backup')
     expect(await loadTreeSnapshot(s.db, [ObjectTypes.Document])).toEqual(before)
   })
 })
