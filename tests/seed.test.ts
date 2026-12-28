@@ -675,7 +675,7 @@ export const cardGrid = dataType({
     {
       element: card,
       settings: cardSettings,
-      areas: [{ alias: 'inner', columnSpan: 12, rowSpan: 1 }],
+      areas: [{ key: '${AREA_KEY}', alias: 'inner', columnSpan: 12, rowSpan: 1 }],
     },
   ],
 })
