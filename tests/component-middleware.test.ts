@@ -15,7 +15,7 @@ import {
 } from '@crombolo/common'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { type LoadedMiddleware, loadMiddleware } from '@crombolo/render'
-import { checkComponents, createServer, loadConfig, middlewareScaffold } from '@crombolo/server'
+import { checkComponents, loadConfig, middlewareScaffold } from '@crombolo/server'
 import { withOrder } from '../packages/server/src/middleware-order.ts'
 import {
   followed,
@@ -24,7 +24,13 @@ import {
   turnedOff,
 } from '../packages/server/src/site-middleware.ts'
 import { resetPostgresSchema } from './support/db.ts'
-import { BACKOFFICE, type Harness, ORIGIN, signedInServer } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  createServer,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+} from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []

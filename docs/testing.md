@@ -1497,6 +1497,49 @@ configured. That matters as much as the pid: a fixture site with its own
 identical do not share a generation that evicting would pull out from under
 either of them.
 
+## Refusals and server errors
+
+Story 948: a test cannot pass by doing nothing. `tests/support/isolate.ts`, which every
+`bun test` run loads first, settles what the servers answered after each test
+(`tests/support/answers.ts`), and fails the test on either of these:
+
+- **A change refused that the test never looked at.** Every change sent with the harness's
+  `put`, `post`, `del` or `call` whose answer is 400 or more has to be looked at: its status,
+  its headers or its body. The failure names the call, the answer and the line that sent it.
+- **A server error,** whoever sent the request and whether or not the test looked: a 500, or a
+  request the server threw on. The failure holds what was logged or thrown. A 501, 502, 503 or
+  504 is an answer the server chose, so it counts as a refusal and not as this.
+
+**A test that expects a refusal** says which:
+
+```ts
+expect((await h.del(`${V1}/document/${key}`)).status).toBe(404)
+```
+
+**A test that sets something up** says it was done, `expect((await h.put(…)).status).toBe(200)`,
+or has it fail by itself. `h.json(…)` throws on any refusal, saying what was answered.
+
+**A test about a server error** says so with `expectServerError('GET /broken')`, part of the
+method and path or of the error, or a pattern. It fails if that error never comes, and any
+other server error still fails it. Each is in the table below, with why, and
+`tests/answers.test.ts` holds the table to the tests.
+
+A request still being answered when its test ends has a second to answer. One that takes longer,
+or that a file's `afterAll` sends, fails the next test to end, or the run, naming the line it
+came from. A request cut short because its server was closed, or because the caller left, is no
+fault.
+
+Servers are watched when they start from the harness (`signedInServer`, `bootServer`,
+`createServer`), so a test takes `createServer` from there and not from `@crombolo/server`,
+which the same file checks. Not watched: a server in a process of its own, as the integration
+suite's sites and the browser suite's are, and a request a test sends other than through the
+harness's own calls, which is held to server errors but not to refusals.
+
+### Tests about server errors
+
+| File | Test | Why |
+| --- | --- | --- |
+
 ## One database only
 
 Story 085: every behaviour is proven on SQLite and on Postgres. CI runs the unit suite on

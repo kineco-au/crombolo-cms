@@ -10,7 +10,6 @@ import { ok, route } from '@crombolo/common'
 import { loadRoutes, ViewSnapshots } from '@crombolo/render'
 import {
   checkComponents,
-  createServer,
   type DeclaredRoute,
   loadConfig,
   type ServerBundle,
@@ -18,7 +17,7 @@ import {
 import { routeAsks } from '../packages/server/src/site-routes.ts'
 import { siteDeclaring } from './support/bundles.ts'
 import { resetPostgresSchema } from './support/db.ts'
-import { type Harness, ORIGIN, signedInServer } from './support/harness.ts'
+import { createServer, type Harness, ORIGIN, signedInServer } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []

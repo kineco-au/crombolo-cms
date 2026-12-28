@@ -16,8 +16,8 @@ import {
   verifyPassword,
 } from '@crombolo/auth'
 import { DEFAULT_BACKOFFICE_PATH as BACKOFFICE } from '@crombolo/core'
-import { createServer } from '@crombolo/server'
 import { resetPostgresSchema } from './support/db.ts'
+import { createServer } from './support/harness.ts'
 
 const V1 = '/umbraco/management/api/v1'
 const SECURITY = `${V1}/security/back-office`

@@ -8,7 +8,6 @@ import { join } from 'node:path'
 import { codeTokens, listsRoutes, routesBeforeIn } from '@crombolo/core'
 import {
   buildAhead,
-  createServer,
   describeBootFailure,
   loadConfig,
   loadSiteConfig,
@@ -22,7 +21,7 @@ import { applyRoutes, planRoutes } from '../packages/cli/src/support/upgrade-rou
 import { packChange, unpackChange } from '../packages/server/src/remote-changes.ts'
 import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest, resetPostgresSchema } from './support/db.ts'
-import { bootServer, ORIGIN } from './support/harness.ts'
+import { bootServer, createServer, ORIGIN } from './support/harness.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 

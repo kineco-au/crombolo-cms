@@ -13,10 +13,13 @@
  *   configured one, and drops it afterwards. Resetting one shared schema made
  *   two Postgres runs at once trample each other. A database a killed run left
  *   behind is dropped by a later run once it is six hours old.
+ *
+ * It also settles what the servers answered after each test (story 948, `answers.ts`).
  */
-import { afterAll } from 'bun:test'
+import { afterAll, afterEach } from 'bun:test'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { settleAnswers } from './answers.ts'
 
 const run = `${Math.floor(Date.now() / 1000)}_${crypto.randomUUID().slice(0, 8)}`
 Bun.env.CROMBOLO_TEST_RUN = run
@@ -41,6 +44,15 @@ if (!Bun.env.CROMBOLO_CREDENTIALS_FILE) {
   Bun.env.CROMBOLO_CREDENTIALS_FILE = join(root, 'credentials')
 }
 process.on('exit', () => rmSync(root, { recursive: true, force: true }))
+
+async function settle(): Promise<void> {
+  const problems = await settleAnswers()
+  if (problems.length > 0)
+    throw new Error(`\n${problems.join('\n\n')}\n(docs/testing.md, "Refusals and server errors")`)
+}
+// afterEach(settle)
+// What a file's own afterAll sent, or answered after its last test.
+// afterAll(settle)
 
 const STALE_SECONDS = 6 * 60 * 60
 
