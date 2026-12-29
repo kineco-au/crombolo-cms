@@ -73,6 +73,7 @@ import {
 } from './model.ts'
 import { asShown, inBundleOrder } from './order.ts'
 import {
+  madeAndUndone,
   misplacedByImport,
   orderHereWords,
   orderSide,
@@ -828,6 +829,10 @@ export async function checkBundle(
           db,
           atTop.map((row) => row.key),
         )
+  const undoneBefore = await madeAndUndone(
+    db,
+    set.nodes.flatMap((n) => (appliedBefore.has(n.key) ? [] : [n.key])),
+  )
 
   for (const node of set.nodes) {
     const name = node.variants[0]?.name ?? node.key
@@ -1238,11 +1243,21 @@ export async function checkBundle(
       for (const variant of node.variants) {
         const culture = variant.culture ?? ''
         const mine = current.variants.find((v) => (v.culture ?? '') === culture)?.name
-        const side = base
+        const compared = base
           ? threeWay(mine, variant.name, { value: base.names[culture] })
           : mine === variant.name
             ? 'same'
             : 'take'
+        // Story 1022: what an import undone since had named is asked about, as its values are.
+        const side =
+          compared === 'take' &&
+          !base &&
+          !options.staged &&
+          !takesAll &&
+          mine !== undefined &&
+          undoneBefore.has(node.key)
+            ? 'ask'
+            : compared
         if (side === 'same') continue
         // A value taken in a language it isn't in here brings its name there too.
         const said =

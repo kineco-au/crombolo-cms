@@ -240,6 +240,18 @@ export function createImportStaging(options: ImportStagingOptions) {
     return undefined
   }
 
+  /** Story 1022: a name none of the person's open workspaces has, as one of theirs would be joined. */
+  async function unusedName(principal: Principal, name: string): Promise<string> {
+    const taken = new Set(
+      (await workspaces.forUser(principal.id, principal.groupKeys)).flatMap((w) =>
+        w.state === 'open' ? [w.name] : [],
+      ),
+    )
+    let free = name
+    for (let n = 2; taken.has(free); n += 1) free = `${name} (${n})`
+    return free
+  }
+
   /** Stages the import whole, then sends it. Undefined when it changes nothing here. */
   async function stage(principal: Principal, input: ImportToStage): Promise<ImportStageOutcome> {
     const transfer = options.transfer()
@@ -255,9 +267,9 @@ export function createImportStaging(options: ImportStagingOptions) {
         400,
       )
     // Story 658: into a named workspace only where it is yours and still staged.
-    let into = importWorkspaceName(input.name)
-    let existing = false
     const asked = input.workspace?.trim()
+    let into = asked ? '' : await unusedName(principal, importWorkspaceName(input.name))
+    let existing = false
     if (input.keepEdits) {
       if (!asked)
         throw new ImportStagingRefused('Name the workspace to keep the edits made in.', 400)

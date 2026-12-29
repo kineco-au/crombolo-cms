@@ -62,12 +62,6 @@ export const WAITING: readonly Waits[] = [
     after: /in Main: (make|import)$/,
   },
   {
-    story: 1022,
-    fault: /^meant: done, though what it brings is binned/,
-    pairs: everywhere('imported in a workspace over what is binned'),
-    after: /in a workspace: import$/,
-  },
-  {
     story: 1024,
     fault:
       /^refused: (publish|move|make|copy) was refused: (There is no such page|.*recycle bin|An ancestor is not published)/,
@@ -112,18 +106,6 @@ export const WAITING: readonly Waits[] = [
     fault: /^meant: .* is gone$/,
     pairs: everywhere('moved out of what is deleted, and moved again', ['pages', 'media']),
     after: /in a workspace: delete$/,
-  },
-  {
-    story: 1022,
-    fault: /^meant: Imported .*has “Imported: null”, not /,
-    pairs: everywhere('imported over what was changed', ['media']),
-    after: /^media in Main: undo$/,
-  },
-  {
-    story: 1022,
-    fault: /^undone: Imported .*is in the top, not /,
-    pairs: everywhere('moved out of what was imported, then the import undone', ['media']),
-    after: /^media in Main: import$/,
   },
   {
     story: 1024,
