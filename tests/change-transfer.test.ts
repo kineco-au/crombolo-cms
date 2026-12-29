@@ -4516,6 +4516,13 @@ export const note = blockType({
       stands,
       isBinned,
       bin: (w?: string) => ok('PUT', `${ITEM}/move-to-recycle-bin`, undefined, w),
+      binInto: () =>
+        ok('PUT', `${kind === 'element' ? 'folder/' : ''}${INTO}/move-to-recycle-bin`, undefined),
+      restore: async () => {
+        const path = `${V1}/recycle-bin/${kind}/${ITEM}/restore`
+        const back = await s.send('PUT', path, { target: null })
+        expect(back.status, await back.clone().text()).toBe(200)
+      },
       move: (w: string) => ok('PUT', `${ITEM}/move`, { target: { id: INTO } }, w),
       unpublish: (w: string) => ok('PUT', `${ITEM}/unpublish`, { cultures: null }, w),
       rename: async (w?: string) => {
@@ -4572,8 +4579,10 @@ export const note = blockType({
   async function taken(
     [source, target]: readonly Awaited<ReturnType<typeof begun>>[],
     accept: string[] = [],
+    bundle?: Bytes,
   ) {
-    const staged = await target?.put((await newest(source as Site)).bundle, '?stage=true')
+    const sent = bundle ?? (await newest(source as Site)).bundle
+    const staged = await target?.put(sent, '?stage=true')
     const said = (await staged?.json()) as {
       workspace: string
       conflicts: unknown[]
@@ -4595,7 +4604,9 @@ export const note = blockType({
       await taken(sites, ['page-deleted'])
       expect(await target.isBinned()).toBe(true)
       await source.merge(second.key, ['in-recycle-bin'])
-      expect(await taken(sites)).toContain('is in the recycle bin here, and stays there')
+      expect(await taken(sites, ['in-recycle-bin'])).toContain(
+        'is in the recycle bin here, and stays there',
+      )
       for (const s of sites)
         expect([await s.isBinned(), (await s.stands()).name]).toEqual([true, 'Renamed'])
     }, 60_000)
@@ -4612,6 +4623,64 @@ export const note = blockType({
         false,
         await source.stands(),
       ])
+    }, 60_000)
+
+    const inIt = async (s: Awaited<ReturnType<typeof begun>>) => {
+      const { key } = await s.opened('In it')
+      await s.move(key)
+      await s.merge(key)
+    }
+    for (const [how, take] of [
+      ['published', undefined],
+      ['in an open workspace', (_: string, w: string) => `workspaces/${w}/change`],
+      ['since a time', (at: string) => `changes/since?at=${encodeURIComponent(at)}`],
+    ] as const)
+      test(`${kind}: edited in the bin with what it is in, ${how}, it stays there`, async () => {
+        const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
+        const [source, target] = sites
+        for (const s of sites) await inIt(s)
+        const { key } = await source.opened('Rename')
+        await source.rename(key)
+        for (const s of sites) await s.binInto()
+        await Bun.sleep(1100)
+        const at = new Date().toISOString()
+        await Bun.sleep(1100)
+        if (how !== 'in an open workspace') await source.merge(key, ['in-recycle-bin'])
+        const bundle = take ? await source.take(take(at, key)) : (await newest(source)).bundle
+        const holds = carried(bundle).pages?.map((p) => p.key) ?? []
+        // Story 986: edits since a time leave out what is in the bin.
+        if (how === 'since a time') return expect(holds).not.toContain(ITEM)
+        expect(holds).toContain(ITEM)
+        expect(await taken(sites, ['in-recycle-bin'], bundle)).toContain('in the recycle bin here')
+        expect([await target.isBinned(), (await target.stands()).name]).toEqual([true, 'Renamed'])
+      }, 60_000)
+
+    test(`${kind}: out of the bin since the change, it is still carried as in it`, async () => {
+      const s = await begun(kind, site)
+      const { key } = await s.opened('Rename')
+      await s.rename(key)
+      await s.bin()
+      await s.merge(key, ['in-recycle-bin'])
+      const { id } = await newest(s)
+      await s.restore()
+      expect(await s.isBinned()).toBe(false)
+      const bundle = await s.take(`changes/${id}/bundle`)
+      expect(carried(bundle).pages?.find((p) => p.key === ITEM)).toHaveProperty('binned', true)
+    }, 60_000)
+
+    test(`${kind}: put in the bin since the change, it is carried as the change left it`, async () => {
+      const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
+      const [source, target] = sites
+      const { key } = await source.opened('Rename')
+      await source.rename(key)
+      await source.merge(key)
+      const { id, bundle } = await newest(source)
+      for (const s of sites) await s.bin()
+      const again = await source.take(`changes/${id}/bundle`)
+      for (const each of [bundle, again])
+        expect(carried(each).pages?.find((p) => p.key === ITEM)).not.toHaveProperty('binned')
+      await taken(sites, ['publishes-shared-draft'], again)
+      expect(await target.isBinned()).toBe(false)
     }, 60_000)
   }
 })

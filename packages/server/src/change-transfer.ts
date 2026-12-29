@@ -652,7 +652,6 @@ const NEWER_DRAFT_LEFT = 'has a newer draft where it came from, which is left th
 const NEWER_DRAFT_KEPT =
   "was not live as it is here where it came from, so this site's is left as it is."
 const STAYS_BINNED = 'is in the recycle bin here, and stays there.'
-const GONE_BINNED = 'is in the recycle bin where it came from and gone here, so it is left out.'
 const NOT_LIVE_KEPT = "is not live where it came from, so this site's is left as it is."
 
 /**
@@ -1187,6 +1186,99 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return found.document
   }
 
+  /**
+   * Story 1045: which of a change's items were in the bin once it was done: as they are now,
+   * or as the first thing since to take each one, or what it is in, into the bin or out found it.
+   */
+  async function binnedAfter(
+    change: { startedAt: Date; finishedAt: Date | null },
+    keys: readonly string[],
+  ): Promise<Set<string>> {
+    const { nodes } = repo('document')
+    const items = await nodes.byKeys([...keys])
+    const above = new Map<string, string[]>()
+    const ids = new Set(items.flatMap((node) => node.path.split(',').map(Number)))
+    const keyOf = new Map<number, string>()
+    for (const some of inChunks(ids))
+      for (const node of await nodes.byIds(some)) keyOf.set(node.id, normaliseUuid(node.key))
+    for (const node of items)
+      above.set(
+        normaliseUuid(node.key),
+        node.path
+          .split(',')
+          .flatMap((id) => (Number(id) === node.id ? [] : (keyOf.get(Number(id)) ?? []))),
+      )
+    const first = new Map<string, { at: Date; was: boolean }>()
+    const found = (key: string, at: Date, was: boolean) => {
+      const known = first.get(key)
+      if (!known || at < known.at) first.set(key, { at, was })
+    }
+    const changes = new ChangeRepository(db)
+    const started = DbDate.toDb(change.startedAt) as never
+    for (const some of inChunks(new Set([...above.keys(), ...[...above.values()].flat()]))) {
+      for (const row of await db.q
+        .selectFrom('content_transfer_change as c')
+        .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+        .select(['c.node_key', 'c.action', 'r.started_at'])
+        .where('c.node_key', 'in', some)
+        .where('c.action', 'in', ['recycle', 'unrecycle'])
+        .where('r.started_at', '>', started)
+        .execute())
+        found(
+          normaliseUuid(String(row.node_key)),
+          DbDate.fromDb(row.started_at as never) as Date,
+          row.action === 'unrecycle',
+        )
+      const moved = await db.q
+        .selectFrom('change_item as i')
+        .innerJoin('content_transfer_run as r', 'r.id', 'i.run_id')
+        .select(['i.path', 'i.run_id', 'r.started_at'])
+        .where(
+          'i.path',
+          'in',
+          some.map((key) => `${PLACE_PREFIX}${key}`),
+        )
+        .where('r.started_at', '>', started)
+        .execute()
+      for (const row of moved)
+        for (const item of await changes.versions(String(row.path))) {
+          if (item.changeId !== String(row.run_id) || !item.before || !item.after) continue
+          const [before, after] = [item.before, item.after].map((t) => JSON.parse(t) as PagePlace)
+          const was = before?.trashed === true
+          if (was !== (after?.trashed === true))
+            found(
+              normaliseUuid(item.path.slice(PLACE_PREFIX.length)),
+              DbDate.fromDb(row.started_at as never) as Date,
+              was,
+            )
+        }
+      for (const row of await db.q
+        .selectFrom('audit_entry')
+        .select(['entity_key', 'action', 'occurred_at'])
+        .where('entity_key', 'in', some)
+        .where('action', 'in', ['Trash', 'Restore'])
+        .where('occurred_at', '>', DbDate.toDb(change.finishedAt ?? change.startedAt) as never)
+        .where((eb) =>
+          eb.or([eb('detail', 'is', null), eb('detail', 'not like', 'In the workspace "%')]),
+        )
+        .execute())
+        found(
+          normaliseUuid(String(row.entity_key)),
+          DbDate.fromDb(row.occurred_at as never) as Date,
+          row.action === 'Restore',
+        )
+    }
+    return new Set(
+      items.flatMap((node) => {
+        const key = normaliseUuid(node.key)
+        const [since] = (above.get(key) ?? [])
+          .flatMap((each) => first.get(each) ?? [])
+          .sort((a, b) => a.at.getTime() - b.at.getTime())
+        return ((first.get(key) ?? since)?.was ?? node.trashed) ? [key] : []
+      }),
+    )
+  }
+
   /** The change that left a page as this one found it: the one whose event it started from. */
   async function lastChangeOfNode(
     nodeKey: string,
@@ -1520,6 +1612,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       rows.flatMap((row) => [row.beforeEventId, row.eventId]),
     )
     const published = await publishedAt(rows.flatMap((row) => row.eventId ?? []))
+    const inBin = await binnedAfter(
+      change,
+      rows.flatMap((row) => (row.action === 'update' ? [row.nodeKey] : [])),
+    )
     for (const row of rows) {
       if (!isPageKind(row.kind)) continue
       const before =
@@ -1549,6 +1645,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         after,
         await lastChangeOfNode(row.nodeKey, row.beforeEventId, change.key, reads.pages),
       )
+      page.binned = inBin.has(page.key) || undefined
       if (page.after && schedule) page.after.schedule = schedule
       if (page.after?.published && row.eventId !== null) {
         const live = (await repo(row.kind, undefined, reads).eventMarkers(row.nodeKey))?.published
@@ -3057,10 +3154,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Changed by the change, and never made here: the change that made it is missing.
       // Story 411: one restored from the bin, deleted here for good, is made again.
       if (page.action === 'update' && page.before && !page.restored && moved(label)) return
-      if (page.action === 'update' && page.binned && !page.restored) {
-        job.leave(page, GONE_BINNED)
-        return
-      }
       const waits = await filing?.lacks(page)
       // Story 739: a page's is seen once all of them are staged (`namesMet`).
       const clash =
