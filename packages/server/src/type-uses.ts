@@ -5,9 +5,8 @@
 import type { Principal } from '@crombolo/api-management/domain'
 import {
   type ContentTypeKind,
-  ContentTypeRepository,
   type Db,
-  itemsWithBlocksOf,
+  itemsUsing,
   type Leaving,
   type WorkspaceScope,
   workspaceTypesComposedOf,
@@ -74,10 +73,7 @@ export async function typeContent(
   options: { workspace?: WorkspaceScope; leaving?: Leaving } = {},
 ): Promise<TypeUse[]> {
   if (!key) return []
-  const { workspace, leaving = new Set() } = options
-  const types = new ContentTypeRepository(db, { kind, ...(workspace ? { workspace } : {}) })
-  const made = await types.itemsStaying(key, leaving)
-  const blocks = kind === 'document' ? await itemsWithBlocksOf(db, key, workspace?.id) : []
+  const { made, blocks } = await itemsUsing(db, { key, kind }, options)
   return [
     ...made.map(({ id, name }): TypeUse => ({ how: 'made', name, item: id })),
     ...blocks.map(({ id, name }): TypeUse => ({ how: 'blocks', name, item: id })),

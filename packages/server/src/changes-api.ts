@@ -19,6 +19,7 @@ import {
   type ChangeSource,
   type Db,
   DocumentRepository,
+  heldSchemaState,
   LEFT_OUT_PREFIX,
   Locks,
   NodeRepository,
@@ -358,7 +359,12 @@ export function createChangesApi(
   function asOne<T>(files: boolean, fn: (tx: Db) => Promise<T>): Promise<T> {
     const content = () =>
       db.locks.withLock(Locks.MediaTree, () =>
-        db.locks.withLock(Locks.ContentTree, () => db.transaction(fn)),
+        db.locks.withLock(Locks.ContentTree, () =>
+          db.transaction(async (tx) => {
+            await heldSchemaState(tx)
+            return fn(tx)
+          }),
+        ),
       )
     if (!files) return content()
     return db.locks.withLock(Locks.Schema, async () => {
@@ -580,7 +586,12 @@ export function createChangesApi(
 
     const undo = new MergeUndo()
     let applied:
-      | { after(): Promise<void>; atEnd(): Promise<void>; left: readonly string[] }
+      | {
+          after(): Promise<void>
+          typesFree(): Promise<void>
+          atEnd(): Promise<void>
+          left: readonly string[]
+        }
       | undefined
     let revertId = ''
     let reopened: { key: string; left: string[] } | undefined
@@ -709,6 +720,7 @@ export function createChangesApi(
         )
         await putRulesLater(tx, reverting, rulesLater)
         await unscheduleDrafts(new DocumentRepository(tx), undoing)
+        await applied?.typesFree()
         await applied?.atEnd()
 
         await settleStanding(tx, reverting)

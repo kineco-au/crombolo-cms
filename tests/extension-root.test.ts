@@ -58,6 +58,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { PRODUCT_TYPE_FILE, productType, shopTypes } from './support/extension-types.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
+import { typesSavedAt } from './support/types-meanwhile.ts'
 
 /** Story 543: the site content is made on has the extension, at the version installed. */
 const CONTENT_SITE_HAS_IT = {
@@ -982,6 +983,20 @@ describe(`an extension installed elsewhere, its root placed after (${dialectUnde
     // Again, it keeps the page it made.
     expect((await admin.placeRoot(ACTOR, '@acme/routes')).ok).toBe(true)
     expect((await nodeOf(where.db, key))?.id).toBe(root?.id as number)
+  }, 120_000)
+
+  test('is placed though a type is saved while it is (story 1069)', async () => {
+    const where = await site({ pages: home })
+    const admin = await installedElsewhere(where, ROUTES)
+    const made = [DocumentRepository.prototype, 'create'] as const
+    const { answer, meanwhile } = await typesSavedAt(
+      where.db,
+      where.h.server.schema.nodeState,
+      made,
+      () => admin.placeRoot(ACTOR, '@acme/routes'),
+    )
+    expect([answer.ok, answer.message]).toEqual([true, "Routes's root page is at /routes."])
+    expect(meanwhile).toBe(false)
   }, 120_000)
 
   test('is refused, saying why, with no page at its parent or no type of that name', async () => {

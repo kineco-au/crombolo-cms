@@ -238,6 +238,11 @@ crombolo upgrade check --fix    applies the additive part now, on the live site
 crombolo upgrade                re-checks, backs up, contracts, cuts over, records the run
 ```
 
+**An upgrade refused at its last step** (story `1068`). The files can still be refused as they are taken in, by
+something the check doesn't look at. The upgrade then ends as any refusal does, with the reason and a refusal's exit code. It isn't in
+`upgrade ledger`, and the site keeps the types it had. The framework's own steps that had run stay, and are listed. Run it
+again once the cause is gone. Nothing can be saved between the check and the last step: the upgrade holds both.
+
 #### Three kinds of finding
 
 The check classifies what it finds, because they resolve differently:

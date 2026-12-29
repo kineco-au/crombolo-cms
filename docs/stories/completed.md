@@ -150,6 +150,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `816` | A page with public access can be deleted | must | S | done | — |
 | `914` | An access rule names only groups and members that exist (0.116.0) | must | S | done | 906 |
 | `987` | A user group arrives with the places it works in (0.117.0) | should | S | done | — |
+| `1068` | An upgrade refused at its last step says so (0.117.0) | must | S | done | 1062 |
+| `1069` | An import isn't refused for a type saved beside it (0.117.0) | should | S | done | 1046 |
 
 ### Epic E — Cross-cutting
 
@@ -946,6 +948,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | done | — |
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | done | — |
 | `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | done | — |
+| `1062` | A start refused for a removed type and a lost value can be forced (0.117.0) | should | S | done | 975 |
+| `1063` | A block type in use isn't removed without a word (0.117.0) | must | M | done | 1026 |
 
 
 ### Epic U — The Components tab

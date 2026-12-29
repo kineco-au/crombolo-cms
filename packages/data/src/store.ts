@@ -108,12 +108,14 @@ export {
   fieldForms,
   type KeptAsText,
   type LostField,
+  lostOf,
   madeAgainApart,
   type RecastOptions,
   recastAhead,
   recastFields,
   recastInWorkspace,
   recastsOf,
+  remadeIn,
   settleStorage,
 } from './repositories/recast-fields.ts'
 export * from './repositories/redirects.ts'

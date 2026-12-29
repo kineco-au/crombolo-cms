@@ -93,7 +93,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
 | `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
 | `941` | A release is tried by others before it is out | must | M | backlog | — |
-| `954` | A lived-in site is upgraded (0.117.0) | must | M | ready | 940 |
+| `954` | A lived-in site is upgraded (0.117.0) | must | M | in progress | 940 |
 
 ### Epic C — The backoffice, end to end
 
@@ -110,8 +110,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
 | `1067` | Media moved by hand is judged by where it was, too (0.117.0) | should | S | in progress | 908 |
-| `1068` | An upgrade refused at its last step says so (0.117.0) | must | S | in progress | 1062 |
-| `1069` | An import isn't refused for a type saved beside it (0.117.0) | should | S | in progress | 1046 |
+| `1074` | An import of media goes on though a type is saved beside it (0.117.0) | should | S | in progress | 1069 |
 
 ### Epic E — Cross-cutting
 
@@ -294,6 +293,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1058` | Checking Main doesn't start a compiler nobody reads (0.117.0) | must | S | in progress | — |
 | `1064` | A revert cut short between its pages and its files is finished (0.117.0) | should | M | in progress | 1041 |
 | `1066` | A field published on one server is shown by all of them (0.117.0) | must | M | in progress | 1001, 1028 |
+| `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | in progress | 952 |
 
 ### Epic S — Workspaces and changes
 
@@ -378,11 +378,9 @@ locked where the code is locked. The stories record decisions to settle before e
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `932` | A type file is imported from the back office (0.118.0) | should | M | ready | 923 |
-| `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
+| `977` | A sync’s smaller faults (0.117.0) | could | S | in progress | — |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | in progress | — |
 | `1047` | A site converts a field’s values its own way (0.118.0) | should | M | ready | 975 |
-| `1062` | A start refused for a removed type and a lost value can be forced (0.117.0) | should | S | in progress | 975 |
-| `1063` | A block type in use isn't removed without a word (0.117.0) | must | M | in progress | 1026 |
 
 ### Epic U — The Components tab
 

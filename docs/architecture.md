@@ -231,6 +231,24 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
   a command line beside a running site is a second process on the file, and a
   deferred transaction that read first failed its first write at once, with no
   wait, whenever the other process had committed in between.
+- **The order they are taken in** (story `1069`). Whatever holds more than one takes them in this order, so no two
+  can each hold what the other waits for:
+  1. `Schema`, the types;
+  2. `MediaTree`;
+  3. `ContentTree`;
+  4. `MemberTree`;
+  5. in the transaction, the row of the current schema state: shared by a page's save
+     (`assertNodeMayWrite`) and by what works on a copy of the version (`heldSchemaState`: an import, an undo,
+     a members or users file, an extension's root page), and alone by a sync, before it writes any type.
+
+  A sync takes the trees only where it writes items again (`holdingWhatChanges` in
+  `packages/schema/src/sync.ts`). An install that carries types takes them the same way first, as its own
+  transaction holds `ContentTree`. `crombolo upgrade` takes the first four for all of its check and cut-over, so
+  nothing is saved in between. Whoever holds the row may still ask for `MemberTree` if it holds `ContentTree`, as
+  undoing a members file does: a sync that wants the members holds the pages first. On Postgres a lock taken
+  under another is held until the outermost is let go, so undoing an import that brings types back takes the
+  first four from its start (`sectionsAfter`). `KeyValues`, the migrations' lock, is taken last or alone: nothing holding it
+  takes another.
 - **Bounded holds and waits** (story `559`). One stalled request must not stall a
   node, so every wait and hold has a limit, and none is a setting:
   - *A lock taken inside a transaction uses that transaction's connection.* The

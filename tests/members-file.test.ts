@@ -35,6 +35,7 @@ import { loadBundle, membersFilePeople, openBundle } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { typesSavedAt } from './support/types-meanwhile.ts'
 
 const PASSPHRASE = 'a passphrase long enough to use'
 
@@ -170,6 +171,21 @@ describe(`a members file (${dialectUnderTest}, story 477)`, () => {
 
     const withPasswords = opened((await written(h, { withPasswords: true })).dir).people
     expect(withPasswords?.members[0]?.passwordHash).toStartWith('$argon2')
+  })
+
+  test('goes in though a type is saved while it does (story 1069)', async () => {
+    const a = await site()
+    await a.add('ada')
+    const { dir: file } = await written(a.h)
+    const b = await site()
+    const { db, config, schema } = b.h.server
+    const started = [TransferRunRepository.prototype, 'start'] as const
+    const { answer, meanwhile } = await typesSavedAt(db, schema.nodeState, started, () =>
+      importMembers(db, config, { file, passphrase: PASSPHRASE }),
+    )
+    expect(answer.runId).toBeDefined()
+    expect(meanwhile).toBe(false)
+    expect(await new MemberRepository(db).byUsername('ada')).toBeDefined()
   })
 
   test('a group renamed by one keeps what its access opens; a name taken here is left (story 850)', async () => {

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { CliTokenPermissions, ObjectTypes, RemotePermissions } from '@crombolo/core'
-import { currentSchemaState, type Db } from '@crombolo/data'
+import { currentSchemaState, type Db, Locks, TransferRunRepository } from '@crombolo/data'
 import { type CromboloConfig, extractTarball, installBundleContent } from '@crombolo/server'
 import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
@@ -57,10 +57,10 @@ async function commandLine(_trusted: string): Promise<Way> {
 }
 
 /** The route `crombolo site revert --profile` asks, on a site that is not in development. */
-async function hosted(trusted: string): Promise<Way> {
+async function hosted(trusted: string, also: Record<string, string> = {}): Promise<Way> {
   const site = await hostedContent(
     { development: false, trustedKeys: [{ name: 'Other', publicKey: trusted }] },
-    { access: 'all', files: BULLETIN },
+    { access: 'all', files: { ...BULLETIN, ...also } },
   )
   cleanup.push(site.close)
   const { config } = site.h.server
@@ -208,5 +208,45 @@ describe(`undoing a replace that removed types (${dialectUnderTest})`, () => {
       ),
     ])
     expect(await siteOf(way)).toEqual(before)
+  })
+})
+
+test(`an undo that puts types back and a clean-up of media, neither holding what the other waits for (${dialectUnderTest})`, async () => {
+  const { file, key } = await otherSite(cleanup, '2.0.0')
+  // The file's article has a title of another kind, so taking the types back writes items again.
+  const way = await hosted(key, {
+    'components/data-types/headline.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+export const headline = dataType({ name: 'Headline', editor: 'Umbraco.TextBox' })
+`,
+    'components/content-types/article.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+import { headline } from '../../components/data-types/headline.type.ts'
+export const article = pageType({ name: 'Article', allowAtRoot: true, properties: { title: { type: headline, name: 'Title' } } })
+`,
+  })
+  const replaced = await way.replace(file)
+  await way.inDb(async (db) => {
+    const undoing = Promise.withResolvers<void>()
+    const mediaHeld = Promise.withResolvers<void>()
+    // As the hourly clean-up of files that no save named takes them.
+    const cleanUp = undoing.promise.then(() =>
+      db.locks.withLock(Locks.MediaTree, () => {
+        mediaHeld.resolve()
+        return db.locks.withLock(Locks.ContentTree, async () => 'cleaned')
+      }),
+    )
+    const { start } = TransferRunRepository.prototype
+    TransferRunRepository.prototype.start = async function (...given) {
+      undoing.resolve()
+      await Promise.race([mediaHeld.promise, Bun.sleep(1_000)])
+      return start.apply(this, given)
+    }
+    try {
+      const ended = await Promise.allSettled([way.revert(replaced), cleanUp])
+      expect(
+        ended.map((one) => (one.status === 'fulfilled' ? 'done' : String(one.reason))),
+      ).toEqual(['done', 'done'])
+    } finally {
+      TransferRunRepository.prototype.start = start
+    }
   })
 })

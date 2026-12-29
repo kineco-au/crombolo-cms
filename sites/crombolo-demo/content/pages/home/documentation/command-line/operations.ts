@@ -135,8 +135,8 @@ crombolo commerce stock catalogue.ts
 crombolo commerce stock catalogue.ts --reset-stock</code></pre>
 <h2 id="upgrade"><code>crombolo upgrade</code></h2>
 <p>Back up, apply pending framework migrations, cut over, and record them. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo upgrade [--plan] [--force &lt;force&gt;] [--set &lt;set&gt;] [--backup-taken]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--plan</code></td><td>Print the DDL pending framework migrations would run, and stop.</td></tr><tr><td><code>--force</code></td><td>Go on over outstanding findings, saying why.</td></tr><tr><td><code>--set</code></td><td>A value for a new mandatory property: &lt;type&gt;.&lt;property&gt;=&lt;value&gt;.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
+<pre><code>crombolo upgrade [--plan] [--force &lt;force&gt;] [--force-retire-types] [--set &lt;set&gt;] [--backup-taken]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--plan</code></td><td>Print the DDL pending framework migrations would run, and stop.</td></tr><tr><td><code>--force</code></td><td>Go on over outstanding findings, saying why.</td></tr><tr><td><code>--force-retire-types</code></td><td>With --force, retire a type the files no longer have even though content uses it.</td></tr><tr><td><code>--set</code></td><td>A value for a new mandatory property: &lt;type&gt;.&lt;property&gt;=&lt;value&gt;.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
 <h2 id="upgrade-check"><code>crombolo upgrade check</code></h2>
 <p>What the deployed definitions would do to this database's data. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade check [--fix] [--set &lt;set&gt;] [--backup-taken]</code></pre>
@@ -298,8 +298,8 @@ crombolo commerce stock catalogue.ts
 crombolo commerce stock catalogue.ts --reset-stock</code></pre>
 <h2 id="upgrade"><code>crombolo upgrade</code></h2>
 <p>Back up, apply pending framework migrations, cut over, and record them. Safe to run again: a second run changes nothing more.</p>
-<pre><code>crombolo upgrade [--plan] [--force &lt;force&gt;] [--set &lt;set&gt;] [--backup-taken]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--plan</code></td><td>Print the DDL pending framework migrations would run, and stop.</td></tr><tr><td><code>--force</code></td><td>Go on over outstanding findings, saying why.</td></tr><tr><td><code>--set</code></td><td>A value for a new mandatory property: &lt;type&gt;.&lt;property&gt;=&lt;value&gt;.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
+<pre><code>crombolo upgrade [--plan] [--force &lt;force&gt;] [--force-retire-types] [--set &lt;set&gt;] [--backup-taken]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--plan</code></td><td>Print the DDL pending framework migrations would run, and stop.</td></tr><tr><td><code>--force</code></td><td>Go on over outstanding findings, saying why.</td></tr><tr><td><code>--force-retire-types</code></td><td>With --force, retire a type the files no longer have even though content uses it.</td></tr><tr><td><code>--set</code></td><td>A value for a new mandatory property: &lt;type&gt;.&lt;property&gt;=&lt;value&gt;.</td></tr><tr><td><code>--backup-taken</code></td><td>A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP.</td></tr></tbody></table>
 <h2 id="upgrade-check"><code>crombolo upgrade check</code></h2>
 <p>What the deployed definitions would do to this database's data. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo upgrade check [--fix] [--set &lt;set&gt;] [--backup-taken]</code></pre>

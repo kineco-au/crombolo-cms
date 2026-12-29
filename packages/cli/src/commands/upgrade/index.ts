@@ -1,4 +1,5 @@
 import { groupLosingSays } from '@crombolo/data'
+import { TYPE_IN_USE } from '@crombolo/schema'
 import { describeOlderServer } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -7,6 +8,12 @@ import { findingsOf } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
 import { siteConfig } from '../../support/site.ts'
 import { parseSet } from '../../support/types.ts'
+
+/** What gets a refused upgrade on: a type that items still use only goes where it is said (story 1062). */
+const howOn = (reasons: ReadonlyArray<{ code?: string }>) =>
+  reasons.some(({ code }) => code === TYPE_IN_USE)
+    ? 'Put back the files of the types that were removed, or retire them: `crombolo upgrade --force "<reason>" --force-retire-types`. `crombolo upgrade check` lists everything found.'
+    : 'Run `crombolo upgrade check --fix`, resolve what needs a person, and try again.'
 
 export default class Upgrade extends BaseCommand {
   static override summary = 'back up, apply pending framework migrations, cut over, and record them'
@@ -22,6 +29,10 @@ export default class Upgrade extends BaseCommand {
     force: Flags.string({
       summary: 'go on over outstanding findings, saying why',
       helpValue: '<reason>',
+    }),
+    'force-retire-types': Flags.boolean({
+      summary: 'with --force, retire a type the files no longer have even though content uses it',
+      dependsOn: ['force'],
     }),
     set: many('a value for a new mandatory property: <type>.<property>=<value>', '<t.p=v>'),
     'backup-taken': backupTaken,
@@ -54,6 +65,12 @@ export default class Upgrade extends BaseCommand {
             { name: 'loses', type: 'array', items: { type: 'string' } },
           ],
         },
+      },
+      {
+        name: 'forcedOver',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'each finding --force went over',
       },
       { name: 'schema', type: 'object', nullable: true },
       { name: 'plan', type: 'object', nullable: true },
@@ -113,6 +130,7 @@ export default class Upgrade extends BaseCommand {
         bundlesApplied: [],
         blockMinimums: [],
         groupsLosing: [],
+        forcedOver: [],
         schema: null,
         plan,
         olderServers: [],
@@ -120,11 +138,20 @@ export default class Upgrade extends BaseCommand {
     }
     const result = await ops.upgradeRun(config, {
       force: flags.force,
+      forceRetireTypes: flags['force-retire-types'],
       set: parseSet(flags.set),
       backupTaken: flags['backup-taken'],
     })
     if (result.backup.path) this.progress(`  backup   ${result.backup.path}`)
     for (const server of result.older) this.say(`  server   ${describeOlderServer(server)}`)
+    const sayApplied = (ran: {
+      frameworkApplied: readonly string[]
+      bundlesApplied: ReadonlyArray<{ id: string; applied: readonly string[] }>
+    }) => {
+      for (const name of ran.frameworkApplied) this.say(`  applied  ${name}`)
+      for (const bundle of ran.bundlesApplied)
+        for (const name of bundle.applied) this.say(`  applied  [${bundle.id}] ${name}`)
+    }
     const olderServers = result.older.map((server) => ({
       nodeId: server.nodeId,
       role: server.role,
@@ -134,13 +161,15 @@ export default class Upgrade extends BaseCommand {
       bytes: server.held?.bytes ?? null,
       fallback: server.held?.fallback ?? null,
     }))
-    if (result.action === 'refused')
+    if (result.action === 'refused') {
+      sayApplied(result)
       this.fail(
         'refused',
         `upgrade refused: ${result.reasons.length} outstanding finding(s).`,
-        'Run `crombolo upgrade check --fix`, resolve what needs a person, and try again.',
+        howOn(result.reasons),
         findingsOf(result.reasons),
       )
+    }
     if (result.action === 'nothing') {
       this.say('Nothing to upgrade: the database is at this version.')
       return {
@@ -151,16 +180,16 @@ export default class Upgrade extends BaseCommand {
         bundlesApplied: [],
         blockMinimums: [],
         groupsLosing: [],
+        forcedOver: [],
         schema: null,
         plan: null,
         olderServers,
       }
     }
-    for (const name of result.frameworkApplied) this.say(`  applied  ${name}`)
-    for (const bundle of result.bundlesApplied)
-      for (const name of bundle.applied) this.say(`  applied  [${bundle.id}] ${name}`)
+    sayApplied(result)
     for (const message of result.blockMinimums) this.say(`  check    ${message}`)
     for (const held of result.groupsLosing) this.say(`  group    ${groupLosingSays(held)}`)
+    for (const message of result.forcedOver) this.say(`  forced   ${message}`)
     this.say(
       `  schema   ${result.schema?.action} ${result.schema?.version ?? ''}+${result.schema?.revision ?? ''}`,
     )
@@ -172,6 +201,7 @@ export default class Upgrade extends BaseCommand {
       bundlesApplied: result.bundlesApplied,
       blockMinimums: result.blockMinimums,
       groupsLosing: result.groupsLosing,
+      forcedOver: result.forcedOver,
       schema: result.schema ?? null,
       plan: null,
       olderServers,

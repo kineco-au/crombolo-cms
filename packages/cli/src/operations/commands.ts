@@ -808,7 +808,10 @@ export type UpgradeRunResult = UpgradeOlderServers &
     | {
         action: 'refused'
         backup: BackupResult
-        reasons: { kind: string; message: string; link: string | null }[]
+        reasons: { kind: string; code?: string; message: string; link: string | null }[]
+        /** What had run by then, and stays (story 1068). */
+        frameworkApplied: string[]
+        bundlesApplied: { id: string; applied: string[] }[]
       }
     | { action: 'nothing'; backup: BackupResult }
     | {
@@ -821,6 +824,8 @@ export type UpgradeRunResult = UpgradeOlderServers &
         blockMinimums: string[]
         /** Each group the upgrade took something from (story 854). */
         groupsLosing: GroupLosing[]
+        /** Each finding it was forced over (story 1062). */
+        forcedOver: string[]
         schema: { action: string; version: string | null; revision: string | null } | null
       }
   )
@@ -896,7 +901,12 @@ async function untilStopped<T>(run: (signal: AbortSignal) => Promise<T>): Promis
 /** Re-check, back up, apply framework steps, cut over, ledger. */
 export async function upgradeRun(
   config: CromboloConfig,
-  input: { force?: string; set?: Record<string, unknown>; backupTaken?: boolean } = {},
+  input: {
+    force?: string
+    forceRetireTypes?: boolean
+    set?: Record<string, unknown>
+    backupTaken?: boolean
+  } = {},
 ): Promise<UpgradeRunResult> {
   // Stories 751 and 765: what a form of before still holds is settled first, whatever is forced.
   const forms = await formsInTheWay(config)
@@ -906,6 +916,8 @@ export async function upgradeRun(
       breaking: [],
       action: 'refused',
       backup: { kind: 'none' },
+      frameworkApplied: [],
+      bundlesApplied: [],
       reasons: forms.map((message) => ({ kind: 'blocking', message, link: null })),
     }
   const backup = await backupBefore(config, { reason: 'upgrade', backupTaken: input.backupTaken })
@@ -953,16 +965,24 @@ export async function upgradeRun(
       by: config.nodeId,
       policy: config.upgradePolicy,
       force: input.force,
+      forceRetireTypes: input.forceRetireTypes,
     })
     finished = result.action !== 'refused'
+    const frameworkApplied = [...corePending, ...result.frameworkApplied]
     if (result.action === 'refused')
       return {
         ...seen,
         action: 'refused',
         backup,
-        reasons: result.reasons.map((f) => ({ kind: f.kind, message: f.message, link: f.link })),
+        frameworkApplied,
+        bundlesApplied,
+        reasons: result.reasons.map((f) => ({
+          kind: f.kind,
+          code: f.code,
+          message: f.message,
+          link: f.link,
+        })),
       }
-    const frameworkApplied = [...corePending, ...result.frameworkApplied]
     if (result.action === 'nothing' && frameworkApplied.length === 0 && bundlesApplied.length === 0)
       return { ...seen, action: 'nothing', backup }
     return {
@@ -973,6 +993,7 @@ export async function upgradeRun(
       bundlesApplied,
       blockMinimums: minimums,
       groupsLosing: losing,
+      forcedOver: (result.over ?? []).map((finding) => finding.message),
       schema: result.sync
         ? {
             action: result.sync.action,
