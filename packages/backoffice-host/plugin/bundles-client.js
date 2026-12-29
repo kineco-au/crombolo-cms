@@ -83,11 +83,25 @@ export const dropLeftData = (id) => json('/drop-left-data', { method: 'POST', bo
 export const createdDownloadUrl = (id, query = '') =>
   apiUrl('extensions', `/created/${encodeURIComponent(id)}/download${query}`)
 
-/** What a download says of the items in it that were never published; nothing for none. Pure. */
-export const draftsSaid = (drafts) =>
-  drafts > 0
-    ? `Downloaded. ${drafts === 1 ? '1 item in it was' : `${drafts} items in it were`} never published, and ${drafts === 1 ? 'is a draft' : 'are drafts'}.`
-    : ''
+/**
+ * What a download says of the items in it that were never published, and of the pages for members
+ * whoever asked may not see; nothing for none. Pure.
+ */
+export const downloadSaid = ({ drafts = 0, membersLeftOut = 0 }) => {
+  const says = [
+    ...(drafts > 0
+      ? [
+          `${drafts === 1 ? '1 item in it was' : `${drafts} items in it were`} never published, and ${drafts === 1 ? 'is a draft' : 'are drafts'}.`,
+        ]
+      : []),
+    ...(membersLeftOut > 0
+      ? [
+          `${membersLeftOut === 1 ? '1 page in it is' : `${membersLeftOut} pages in it are`} for certain members, who are left out as you may not see members.`,
+        ]
+      : []),
+  ]
+  return says.length > 0 ? ['Downloaded.', ...says].join(' ') : ''
+}
 
 /** The npm package a created bundle downloads as. */
 export const readCreatedPackage = (id) => json(`/created/${encodeURIComponent(id)}/package`)

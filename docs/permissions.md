@@ -409,6 +409,7 @@ Story 989. Every route that takes an item's id, or a version's, asks what openin
 *Read* where the item stands. This holds for the Management API, the back office's own routes and the remote protocol, so for
 the command line with `--profile` and MCP. No command was added for it.
 
+- **The publishing request asks it first** (story `1019`): of the page, of each in a list, and of the page a new one is to go under, in the place that is asked in. Only then does it say what a permission, a workflow or another workspace refuses.
 - **One that may not be read is answered as one that isn't there,** with the same status and the same words. Under the Management
   API's contract that is 403 for someone with only part of the tree, as in "How an id is read". A list leaves it out.
 - **An id is read as the kind asked for:** a page's id given where a Library item's is expected is not found.

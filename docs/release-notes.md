@@ -6,6 +6,15 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Smaller faults in what a person is told and given (1019).**
+  Publishing, scheduling, taking down or saving a page that somebody may not open is answered as for a page that isn’t there. So is making one under such a page.
+  With a workspace open, a media or Library item is checked before it is saved against the type as the workspace has it, and what is above it is named as it is there.
+  `crombolo content new`, `content update` and the block commands say with `--dry-run` whatever would refuse the command itself: a permission, a workflow, a required field.
+  An extension’s preview can publish a page twice for somebody who may publish and not change pages.
+  An extension downloaded by somebody without *Members* leaves out the names of the members a page is for, and the Created view says for how many pages. A page it brings to a site that has no rule for it stays closed until members or groups are chosen there. No migration and no new command. `docs/permissions.md`, `docs/bundles.md` and `docs/content-transfer.md`.
+
+  *Upgrading:* **a script that runs one of those commands with `--dry-run` now fails where the command would,** with the same words and exit code; it used to succeed. An extension somebody without *Members* downloaded earlier may name members: look before you pass it on.
+
 - **Media and Library items moved by hand are taken from a site only by who may open them where they were (1067).** *Pull* gives someone limited to a folder what was edited since a time only where they may open it now and where it stood then. A move by hand of a media item, a Library item or a Library folder was not counted, so it was judged by where it is now. It is now judged by both, with what is in a moved folder. No migration and no new command. `docs/permissions.md`, “Recorded changes”.
 
   *Upgrading:* nothing to do. For a move made before the upgrade, or a time that the audit log no longer goes back to, nothing says where the item was: someone limited to a folder is then refused, and somebody who may open all media, or the whole Library, can take it.

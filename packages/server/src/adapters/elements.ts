@@ -257,6 +257,9 @@ export function createElementPort(
     treeRoot: (paging) => treePage(null, paging),
     treeChildren: (parentKey, paging) => treePage(parentKey, paging),
     async ancestors(descendantKey) {
+      const node = await nodes.byKey(descendantKey)
+      // One a workspace made is only there.
+      if (!node || !(repo.sees(node) || node.objectType === ObjectTypes.ElementContainer)) return []
       const rows = (await nodes.ancestors(descendantKey)).filter(
         (row) => repo.sees(row) || row.objectType === ObjectTypes.ElementContainer,
       )

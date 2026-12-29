@@ -124,6 +124,9 @@ export interface UnopenedOperations {
   library: ElementOperations
 }
 
+/** Story 1019: what a dry run asks: each write is made and undone, refused as the write is. */
+export type TriedOperations = Pick<UnopenedOperations, 'documents' | 'library'>
+
 export interface NodeOperations {
   valueIntake: ReturnType<typeof createFileIntake>
   tracker: RedirectTracker
@@ -140,6 +143,8 @@ export interface NodeOperations {
   elementsIn(workspace: Workspace): ElementOperations
   /** Story 831: a workspace's before it is opened, which check a write and make none. */
   unopened(name: string): UnopenedOperations
+  /** Story 1019: a dry run's, in Main or a workspace. */
+  tried(workspace?: Workspace): TriedOperations
   media: MediaOperations
   /** Every Library write (story 361). */
   elements: ElementOperations
@@ -452,6 +457,42 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     onChange: () => cache?.invalidate(),
     ...kindGated('library'),
   })
+  const tried = (workspace?: Workspace): TriedOperations => {
+    if (workspace)
+      return {
+        documents: documentsIn(workspace, 'undone'),
+        library: elementsIn(workspace, true),
+      }
+    const { coveredKind } = kindGated('library')
+    return {
+      documents: createDocumentOperations({
+        ...documentOptions,
+        onChange: undefined,
+        checkOnly: 'undone',
+      }),
+      library: createElementOperations({
+        db,
+        checkOnly: true,
+        store: (tx) =>
+          createElementPort(tx, {
+            nodeState: options.nodeState,
+            nodeId: options.nodeId,
+            instructedBy: options.instructedBy,
+            valueIntake: repository.valueIntake,
+          }),
+        events: { record: async () => {} },
+        // Nobody is told of what was only tried.
+        ...(coveredKind
+          ? {
+              coveredKind: async (actor, write) => {
+                const answer = await coveredKind(actor, write)
+                return answer && 'refusal' in answer ? answer : undefined
+              },
+            }
+          : {}),
+      }),
+    }
+  }
   /** A workspace's media and Library (story 390): audited, announced nowhere else. */
   const mediaIn = (workspace: Workspace): MediaOperations =>
     createMediaOperations({
@@ -482,10 +523,11 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       }),
     }
   }
-  const elementsIn = (workspace: Workspace): ElementOperations =>
+  const elementsIn = (workspace: Workspace, checkOnly = false): ElementOperations =>
     createElementOperations({
       db,
       inWorkspace: true,
+      ...(checkOnly ? { checkOnly } : {}),
       workspace: workspace.id,
       store: (tx) =>
         createElementPort(tx, {
@@ -497,7 +539,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       events: workspaceElementEventSink(workspace.name),
     })
   /** The document operations in a workspace (story 375): its pages, audited, announced nowhere else. */
-  const documentsIn = (workspace: Workspace, checkOnly = false): DocumentOperations =>
+  const documentsIn = (
+    workspace: Workspace,
+    checkOnly: DocumentOperationsOptions['checkOnly'] = false,
+  ): DocumentOperations =>
     createWorkspaceOperations(
       {
         db,
@@ -901,8 +946,9 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     checks,
     checksIn,
     mediaIn,
-    elementsIn,
+    elementsIn: (workspace: Workspace) => elementsIn(workspace),
     unopened,
+    tried,
     media,
     elements,
     conflicts,

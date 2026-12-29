@@ -95,6 +95,8 @@ export interface PublishingRequest<T> {
   action: 'save-draft' | 'publish' | 'schedule' | 'unpublish'
   body: Record<string, unknown>
   done(io: Io, answer: PublishingDone): T | Promise<T>
+  /** What a dry run says once the site has answered that it would do it; `work` says it by default. */
+  would?(io: Io): T
 }
 
 /** A Library item is not published at once: it is Main's, or a workspace's (story 684). */
@@ -214,8 +216,7 @@ export function sayRoute(io: Io, answer: PublishingAnswer): void {
 /**
  * Runs `work` in the workspace `--workspace` names; with `--to-main`, where Main takes changes
  * only from a workspace, the site does what `request` asks in one request, through a workspace named
- * after the page and published at once. A dry run asks the site what it would do, and runs
- * `work` as the dry run it is.
+ * after the page and published at once. A dry run asks the site what it would do.
  */
 export async function withMergeAtOnce<T extends object>(
   io: Io,
@@ -236,7 +237,7 @@ export async function withMergeAtOnce<T extends object>(
   if (flags['dry-run']) {
     const answer = await askPublishing(site, asked.action, { ...body, dryRun: true })
     if (answer.outcome === 'refused') throw refusedError(answer)
-    const done = await work(io, undefined)
+    const done = asked.would ? asked.would(io) : await work(io, undefined)
     sayRoute(io, answer)
     return { ...done, publishedToMain: null }
   }

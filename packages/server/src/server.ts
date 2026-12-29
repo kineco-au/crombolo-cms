@@ -34,6 +34,7 @@ import {
   DRAFTS_IN_IT_HEADER,
   type FileSystemPort,
   hasSection,
+  MEMBERS_LEFT_OUT_HEADER,
   type Principal,
   type ServerEvent,
 } from '@crombolo/api-management'
@@ -7012,6 +7013,7 @@ export async function createServer(
             'content-type': built.contentType,
             'content-disposition': `attachment; filename="${built.fileName}"`,
             [DRAFTS_IN_IT_HEADER]: String(built.drafts),
+            [MEMBERS_LEFT_OUT_HEADER]: String(built.membersLeftOut),
           },
         })
       }

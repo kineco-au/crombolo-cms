@@ -709,7 +709,8 @@ async function applyBundle(
           loginNodeKey: node.access.loginNode,
           errorNodeKey: node.access.errorNode,
           memberGroupNames: node.access.memberGroups,
-          memberUserNames: node.access.memberUserNames ?? [],
+          // Story 1019: left out of the file, they stay as they are here.
+          memberUserNames: node.access.memberUserNames ?? ruleBefore?.memberUserNames ?? [],
         })
         if (saved) rules.access += 1
       }

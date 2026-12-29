@@ -132,6 +132,13 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   // Story 1009: checked before a save, against the workspace's own type.
   'PostDocumentValidate',
   'PutDocumentByIdValidate',
+  // Story 1019: and its media and Library items, with what is above one as it has them.
+  'PostMediaValidate',
+  'PutMediaByIdValidate',
+  'GetItemMediaAncestors',
+  'PostElementValidate',
+  'PutElementByIdValidate',
+  'GetItemElementAncestors',
   'GetTreeDocumentRoot',
   'GetTreeDocumentChildren',
   'GetTreeDocumentAncestors',

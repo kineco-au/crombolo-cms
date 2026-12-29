@@ -268,7 +268,6 @@ async function saveBlockList(
 ): Promise<BlocksChanged> {
   const { doc, path } = list.page
   const answer = { key: doc.key, path, workspace: site.place.name }
-  if (input.dryRun) return { ...answer, changed: false, published: false, cultures: [], named: [] }
   const value = {
     ...list.value,
     layout: { ...list.value.layout, [list.editor]: list.layout },
@@ -298,7 +297,9 @@ async function saveBlockList(
     },
     publish,
     input.culture === undefined ? [] : cultures,
+    input.dryRun,
   )
+  if (input.dryRun) return { ...answer, changed: false, published: false, cultures: [], named: [] }
   return { ...answer, changed: true, published: publish, cultures, named }
 }
 

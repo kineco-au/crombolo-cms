@@ -203,7 +203,7 @@ describe(`a dry run says what the command would (${dialectUnderTest})`, () => {
       for (const { run } of CASES.filter((c) => c.anywhere))
         expect(await refusal(run(as(anyone, place), { dryRun: true }))).toBe('not refused')
     for (const run of [
-      make('/Home/New', 'contentPage', { publish: true }),
+      change('/Home', { ...title, publish: true }),
       make('/Told', 'news', { sets: [['title', 'Told']], publish: true }),
       change('/Story', { sets: [['title', 'Told']], publish: true }),
       change('library:/Shelf/Quote', { sets: [['heading', 'Changed']], publish: true }),

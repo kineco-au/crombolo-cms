@@ -264,20 +264,17 @@ export async function savePage(
   input: Parameters<DocumentOperations['save']>[2],
   publish: boolean,
   cultures: string[] = [],
+  /** Whether it is only tried. */
+  dryRun = false,
 ): Promise<NameTaken[]> {
   const actor = asked.actor()
+  const operations = dryRun ? (await site.place.tried()).documents : site.operations
   // Read and written in one go, so there is no older copy to check a revision against.
   const saved = publish
-    ? await site.operations.saveAndPublish(
-        actor,
-        key,
-        input,
-        cultures.length > 0 ? cultures : null,
-        {
-          overwrite: true,
-        },
-      )
-    : await site.operations.save(actor, key, input, { overwrite: true })
+    ? await operations.saveAndPublish(actor, key, input, cultures.length > 0 ? cultures : null, {
+        overwrite: true,
+      })
+    : await operations.save(actor, key, input, { overwrite: true })
   if (!saved.ok) throw refusedPage(saved)
   return saved.named ?? []
 }

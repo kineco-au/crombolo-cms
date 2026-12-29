@@ -119,7 +119,7 @@ function shared(kind: ContentKind, Kind: string): Try[] {
       operations: [
         `GetTree${Kind}Siblings`,
         `GetTree${Kind}Ancestors`,
-        ...(kind === 'document' ? ['GetItemDocumentAncestors'] : []),
+        ...(kind === 'document-blueprint' ? [] : [`GetItem${Kind}Ancestors`]),
       ],
       says: 'has its siblings and what is above it',
       async run(s, origin) {
@@ -138,6 +138,10 @@ function shared(kind: ContentKind, Kind: string): Try[] {
         expect(items.map((i) => i.id)).toContain(next)
         if (!nested) {
           await s.read(`/tree/${kind}/ancestors?descendantId=${key}`, t.here)
+          if (kind === 'element')
+            expect(await s.read<unknown[]>(`/item/${kind}/ancestors?id=${key}`, t.here)).toEqual([
+              { id: key, ancestors: [] },
+            ])
           return
         }
         for (const origin of ORIGINS) {
@@ -148,9 +152,8 @@ function shared(kind: ContentKind, Kind: string): Try[] {
             t.here,
           )
           expect(above.map((i) => i.id)).toEqual([key])
-          if (kind !== 'document') continue
           const [item] = await s.read<Array<{ ancestors: Array<{ id: string }> }>>(
-            `/item/document/ancestors?id=${child}`,
+            `/item/${kind}/ancestors?id=${child}`,
             t.here,
           )
           expect(item?.ancestors.map((i) => i.id)).toEqual([key])
@@ -833,7 +836,12 @@ const LIBRARY: Try[] = [
   ...liveness('element', 'Element'),
   rollback('element', 'Element'),
   {
-    operations: ['PutElementByIdMove', 'GetTreeElementChildren', 'GetTreeElementAncestors'],
+    operations: [
+      'PutElementByIdMove',
+      'GetTreeElementChildren',
+      'GetTreeElementAncestors',
+      'GetItemElementAncestors',
+    ],
     says: 'is moved into a folder and back',
     async run(s, origin) {
       const t = await two(s, 'element')
@@ -848,6 +856,11 @@ const LIBRARY: Try[] = [
         t.here,
       )
       expect(above.map((i) => i.id)).toEqual(origin === 'made' ? [folder] : [])
+      const [item] = await s.read<Array<{ ancestors: Array<{ id: string }> }>>(
+        `/item/element/ancestors?id=${key}`,
+        t.here,
+      )
+      expect(item?.ancestors.map((i) => i.id)).toEqual(above.map((i) => i.id))
       await move(s, 'element', key, null, t.here)
       expect(await t.one(key, t.here)).toMatchObject({ parent: null })
       expect(await t.waiting(key)).toEqual([])

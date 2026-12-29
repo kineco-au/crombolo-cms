@@ -29,7 +29,11 @@ import { createContentNotifier } from './content-notifications.ts'
 import { emailReady } from './email.ts'
 import { siteEmail } from './email-settings.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
-import { createNodeOperations, type UnopenedOperations } from './node-operations.ts'
+import {
+  createNodeOperations,
+  type TriedOperations,
+  type UnopenedOperations,
+} from './node-operations.ts'
 import { createWebhookService } from './webhooks.ts'
 import { tellApprovers } from './without-approval.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
@@ -167,6 +171,23 @@ export async function siteUnopenedOperations(
     instructedBy: `cli:${config.nodeId}`,
     mediaFiles: new MediaFileStore(await mediaStoreFor(config)),
   }).unopened(name)
+}
+
+/** Story 1019: what a dry run asks, in Main or a workspace. */
+export async function siteTriedOperations(
+  db: Db,
+  config: CromboloConfig,
+  workspace?: Workspace,
+): Promise<TriedOperations> {
+  const state = await currentSchemaState(db)
+  return createNodeOperations({
+    db,
+    config,
+    nodeState: { version: state.version, revision: state.revision },
+    nodeId: config.nodeId,
+    instructedBy: `cli:${config.nodeId}`,
+    mediaFiles: new MediaFileStore(await mediaStoreFor(config)),
+  }).tried(config.workspaces ? workspace : undefined)
 }
 
 /**
