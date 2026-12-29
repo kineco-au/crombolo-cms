@@ -26,11 +26,14 @@ const TYPES = {
   composition: PAGE,
   block: ELEMENT,
   media: MEDIA,
+  /** With blocks of it on a live page, and no item of its own (story 1063). */
+  'in blocks': ELEMENT,
   /** With nothing made of it yet, so that it can be deleted. */
   unused: PAGE,
 } as const
 export type Of = keyof typeof TYPES
-const itemKind = (of: Of) => (of === 'block' ? 'element' : of === 'media' ? 'media' : 'document')
+const itemKind = (of: Of) =>
+  of === 'block' || of === 'in blocks' ? 'element' : of === 'media' ? 'media' : 'document'
 
 /** What a place has: the type, its fields, and the text of each item, a line for each. */
 type Lines = ReadonlyMap<string, string>
@@ -289,6 +292,7 @@ export const TYPE_OPERATIONS: Record<string, TypeOperation> = {
     meant: (t, now) => {
       if (!now.has('the type')) return NO_TYPE
       if (t.items.length > 0 && t.of !== 'composition') return 'items are made of it'
+      if (t.of === 'in blocks') return 'a page has blocks of it'
       if (t.of === 'composition') return 'others are built from it (972)'
       return new Map()
     },
@@ -385,6 +389,43 @@ export function whyNotTyped({ of, where, first, then }: TypePair): string | unde
   return undefined
 }
 
+/** A live page with a block of a type, in a field that no longer offers it. */
+async function pageWithBlock(s: OperationsSite, block: string): Promise<void> {
+  const list = crypto.randomUUID()
+  const editor = (blocks: unknown[]) => ({
+    name: 'Blocks',
+    parent: null,
+    editorAlias: 'Umbraco.BlockList',
+    editorUiAlias: 'Umb.PropertyEditorUi.BlockList',
+    values: [{ alias: 'blocks', value: blocks }],
+  })
+  await s.ok('POST', '/data-type', { id: list, ...editor([{ contentElementTypeKey: block }]) })
+  const page = await makeType(s, PAGE, undefined, { properties: [property('list', 'List', list)] })
+  const contentKey = crypto.randomUUID()
+  const value = {
+    layout: { 'Umbraco.BlockList': [{ contentKey }] },
+    contentData: [
+      {
+        key: contentKey,
+        contentTypeKey: block,
+        values: [{ alias: 'words', culture: null, segment: null, value: 'In a block' }],
+      },
+    ],
+    settingsData: [],
+    expose: [{ contentKey, culture: null, segment: null }],
+  }
+  const key = s.keyOf(
+    await s.ok('POST', '/document', {
+      documentType: { id: page },
+      parent: null,
+      values: [{ alias: 'list', culture: null, segment: null, value }],
+      variants: [{ culture: null, segment: null, name: 'Has a block' }],
+    }),
+  )
+  await s.ok('PUT', `/document/${key}/publish`, { publishSchedules: [{ culture: null }] })
+  await s.ok('PUT', `/data-type/${list}`, editor([]))
+}
+
 export async function typeSite(of: Of): Promise<TypeSite> {
   const saved = await savedStart(`type ${of}`, async () => {
     const s = await operationsSite()
@@ -401,7 +442,8 @@ export async function typeSite(of: Of): Promise<TypeSite> {
         })
       : type
     const t = { s, of, type, made } as TypeSite
-    const items = of === 'unused' ? [] : [await item(t, 'Kept')]
+    if (of === 'in blocks') await pageWithBlock(s, type)
+    const items = of === 'unused' || of === 'in blocks' ? [] : [await item(t, 'Kept')]
     const other = await s.opened('Other')
     await makeType(s, PAGE, other)
     await closeChanges(s)

@@ -4,6 +4,8 @@ import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SyncOptions, SyncReport } from '@crombolo/schema'
 import { checkSchemaDirectory, syncSchemaDirectory } from '@crombolo/server'
+import { typeKeptTold } from '../packages/server/src/openable.ts'
+import { someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
 import { expectUndamaged } from './support/undamaged.ts'
@@ -139,6 +141,7 @@ describe(`a sync of files without a type that blocks use (${dialectUnderTest})`,
     expect(JSON.stringify(await s.read(`/document/${key}`))).toContain('Kept')
     await makeType(s, BLOCK, undefined, GOING)
     expect(await isThere(at)).toBe(true)
+    await s.ok('PUT', `/data-type/${at.list}`, offers([at.going, at.shelf]))
     await expectUndamaged(s.h)
   })
 
@@ -179,13 +182,12 @@ describe(`what no longer keeps a type (${dialectUnderTest})`, () => {
       else {
         const { report, check } = await removed(at)
         expect(report.action, report.reason).toBe('applied')
-        expect(check.join('\n')).toMatch(/type-removed-from-binned: .*blocks of it.*"Binned"/)
+        expect(check.join('\n')).toMatch(
+          /type-removed-from-binned: .*1 item\(s\) in the recycle bin have blocks of it/,
+        )
       }
       expect(await isThere(at)).toBe(false)
       await s.ok('PUT', `/recycle-bin/document/${key}/restore`, { target: null })
-      const back = await s.read<object>(`/document/${key}`)
-      expect(JSON.stringify(back)).toContain('Kept')
-      await s.ok('PUT', `/document/${key}`, back)
       expect(JSON.stringify(await s.read(`/document/${key}`))).toContain('Kept')
     }
   })
@@ -228,8 +230,20 @@ describe(`a workspace’s publish that deletes a type blocks use (${dialectUnder
     const here = await without(at)
     const key = await make(at, 'Since', blocks(at.going, words))
     await publishPage(at.s, key)
-    expect(await publishing(at.s, here)).toMatch(/^409 .*Since/s)
+    expect(await publishing(at.s, here)).toMatch(/^409 .*1 item\(s\) have blocks of it: .*Since/s)
     expect(await isThere(at)).toBe(true)
+    const rows = await at.s.db.q
+      .selectFrom('node')
+      .select('id')
+      .where('unique_id', '=', key)
+      .execute()
+    const items = rows.map((row) => ({ id: Number(row.id), name: 'Since' }))
+    const told = (person: ReturnType<typeof someone>) =>
+      typeKeptTold(at.s.db, person, { type: 'going', items, blocks: true })
+    expect(await told(someone())).toContain('"Since"')
+    const closed = await told(someone({ sections: ['settings'] }))
+    expect(closed).toContain('1 item(s) have blocks of it: 1 item you may not open')
+    expect(closed).not.toContain('Since')
   })
 
   test('an undo that takes out a type a page has blocks of since is refused naming it', async () => {

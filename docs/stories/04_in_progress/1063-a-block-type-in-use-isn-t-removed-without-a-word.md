@@ -35,4 +35,4 @@ Removing only the type's file is an error already where a block editor still off
 
 - **A sync** without the type's file was applied, with a live page holding a block of it, and with one whose draft had none while what is live had.
 - **A workspace's publish** that deletes the type was answered 200, though a page had been given a block of it in Main since.
-- **The page itself** is read, saved and published again with the type gone, and moved to the recycle bin and restored: its value is the same each time.
+- **The page itself** is read, published again, and moved to the recycle bin and restored with the type gone: its value is the same each time. Where the editor offers other blocks, saving the page is refused until the block is taken off (“Going is not allowed at this spot”), whether or not the type is still there.

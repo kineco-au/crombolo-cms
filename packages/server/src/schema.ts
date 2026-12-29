@@ -132,7 +132,7 @@ export function schemaRefusal(report: SyncReport): string {
       : []),
   ])
   return [
-    ...removed,
+    ...removed.map(({ says }) => says),
     'what these items hold does not fit the new editor, and would be lost:',
     ...lines,
     removed.length > 0

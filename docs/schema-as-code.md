@@ -1375,6 +1375,15 @@ refuses to boot, as above, unless `crombolo types sync --force-retire-types`
 retires it deliberately. Its documents stay where they are and still load —
 moving them to the recycle bin is a content decision, made in the backoffice.
 
+**Blocks of a type keep it as items of its own do** (story `1063`). A sync, a start, *Settings*, `types remove`, a workspace's
+publish, a change from another site and an undo all ask `itemsUsing` (`packages/data/src/repositories/type-uses.ts`), and refuse
+with the pages and Library items named. It counts what is edited and what is live, in Main and in every open workspace, blocks
+inside blocks included. It doesn't count old versions, a field that goes in the same change, or what a publish changes itself:
+that is asked once the publish has written its pages. `types sync --force-retire-types` goes ahead, as does
+`upgrade --force "<reason>" --force-retire-types`, and the blocks' values are kept until the type is back.
+Replacing a whole site, undoing that, and uninstalling an extension take a type away whatever has blocks of it, as they do
+one with items: they put the site's definitions back as a whole.
+
 **What is only in the recycle bin doesn't stop it** (story `1026`), whether the type goes by a sync, *Settings*, a
 workspace's publish or a change from another site. The type is set aside and its items wait in the bin:
 
@@ -1383,8 +1392,9 @@ workspace's publish or a change from another site. The type is set aside and its
   restored, because its type "Note" has been deleted.* `whyNotOutOfBin` (`packages/data/src/repositories/binned-types.ts`)
   is the one place that says it, naming every type that is missing. An undo that puts files or types back asks it of the types
   there will be, before anything is changed (story `1041`, [`content-transfer.md`](content-transfer.md#its-own-dry-run)).
-- A page with a block of a deleted type is not held back: a sync lets a block type go while live pages have blocks of it, so
-  the page comes back as it was, its values kept. *Settings* and `types remove` still refuse to delete a block type such a page has.
+- A page in the bin with a block of a type doesn't keep that type either, but it isn't held there when the type goes. It
+  comes back with the block's value kept, and the block isn't shown until the type is back. Sites have pages with blocks of
+  types that a sync took before 0.117.0 (story `1063`), and holding those would leave one binned by mistake with no way out.
 - Undo the change that deleted the type, put its file back, or make a type of that name again, and they can be restored.
 - `types purge` keeps such a type, and `crombolo health` doesn't call it damage. `upgrade check` names the items (`type-removed-from-binned`).
 - An open workspace that takes one out of the bin counts as using the type.

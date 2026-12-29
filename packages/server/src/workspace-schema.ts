@@ -40,16 +40,20 @@ import {
   AnswerOutdatedError,
   appendCacheInstruction,
   asServer,
+  type BlocksAsked,
   type ChangeItemInput,
-  ContentTypeRepository,
+  CONTENT_TYPE_OBJECT_TYPES,
+  type ContentTypeKind,
   compareStates,
   currentSchemaState,
   type Db,
   extensionOfSettingsFile,
   fileHash,
+  type ItemsUsing,
   isDatabaseFile,
   isSettingsFile,
   isTableRowsFile,
+  itemsUsing,
   LanguageRepository,
   type Leaving,
   Locks,
@@ -829,28 +833,46 @@ export function createWorkspaceSchema(
     }
   }
 
-  /** The pages, media or members of a Main type, wherever they are. */
-  async function itemsOfType(
+  /** Main's types of an alias, with their kinds. */
+  async function typesNamed(
     handle: Db,
     alias: string,
-    leaving: Leaving,
-    /** Those that wait for it in the recycle bin, and not those that keep it. */
-    waiting = false,
-  ): Promise<TypeInUse['items']> {
+  ): Promise<Array<{ key: string; kind: ContentTypeKind }>> {
     const types = await handle.q
       .selectFrom('content_type as ct')
       .innerJoin('node as n', 'n.id', 'ct.node_id')
-      .select('n.unique_id')
+      .select(['n.unique_id', 'n.node_object_type'])
       .where('ct.alias', '=', alias)
       .where('ct.workspace_id', 'is', null)
       .execute()
-    const repo = new ContentTypeRepository(handle)
-    const items: TypeInUse['items'] = []
-    for (const type of types)
-      items.push(
-        ...(await repo[waiting ? 'itemsWaiting' : 'itemsStaying'](String(type.unique_id), leaving)),
-      )
-    return items
+    return types.map((row) => ({
+      key: String(row.unique_id),
+      kind:
+        (['media', 'member'] as const).find(
+          (kind) =>
+            CONTENT_TYPE_OBJECT_TYPES[kind].item === String(row.node_object_type).toLowerCase(),
+        ) ?? 'document',
+    }))
+  }
+
+  /** What uses the types of an alias, and what waits in the recycle bin for them. */
+  async function usesOfTypes(
+    handle: Db,
+    alias: string,
+    types: ReadonlyArray<{ key: string; kind: ContentTypeKind }>,
+    options: { leaving?: Leaving; blocks?: BlocksAsked } = {},
+  ): Promise<{ keep: TypeInUse[]; wait: TypeInUse[] }> {
+    const uses: ItemsUsing[] = []
+    for (const type of types) uses.push(await itemsUsing(handle, type, options))
+    const [made, blocks, waiting, binned] = (
+      ['made', 'blocks', 'waiting', 'binnedBlocks'] as const
+    ).map((how) => uses.flatMap((one) => one[how]))
+    const said = (items: TypeInUse['items'] = [], more: { blocks?: true } = {}): TypeInUse[] =>
+      items.length > 0 ? [{ type: alias, items, ...more }] : []
+    return {
+      keep: [...said(made), ...said(blocks, { blocks: true })],
+      wait: [...said(waiting), ...said(binned, { blocks: true })],
+    }
   }
 
   /** Story 604: the pages the workspace's merge deletes, which do not keep a type it removes. */
@@ -1558,15 +1580,18 @@ export function createWorkspaceSchema(
     const waiting: TypeInUse[] = []
     for (const found of costed)
       if (found.kind === 'type-retired' && found.type) {
-        const items = await itemsOfType(handle, found.type, leaving)
-        if (items.length > 0) inUse.push({ type: found.type, items })
-        const waits = {
-          type: found.type,
-          items: await itemsOfType(handle, found.type, leaving, true),
-        }
-        if (waits.items.length === 0) continue
-        waiting.push(waits)
-        found.says = `${found.says} ${typeWaitedFor(waits)}`
+        const { keep, wait } = await usesOfTypes(
+          handle,
+          found.type,
+          await typesNamed(handle, found.type),
+          {
+            leaving,
+            blocks: { publishing: workspaceId },
+          },
+        )
+        inUse.push(...keep)
+        waiting.push(...wait)
+        found.says = [found.says, ...wait.map((one) => typeWaitedFor(one))].join(' ')
       }
     if (definitions.length > 0 && conflicts.length === 0 && !languagesOut?.refusals.length)
       refusals.push(
@@ -1663,6 +1688,8 @@ export function createWorkspaceSchema(
   ): Promise<{
     after(): Promise<void>
     afterPages(): Promise<void>
+    /** Story 1063: refuses what blocks still use of the types taken away, once every item is as it will be. */
+    typesFree(): Promise<void>
     atEnd(): Promise<void>
     items: ChangeItemInput[]
     /** Files nothing names once this is committed, by address. */
@@ -1708,10 +1735,17 @@ export function createWorkspaceSchema(
       }
     })
     const leaving = plan.leaving ?? new Set<string>()
+    const merging = plan.workspace
+      ? await new WorkspaceRepository(tx).byKey(plan.workspace)
+      : undefined
+    const retiring = new Map<string, Awaited<ReturnType<typeof typesNamed>>>()
     for (const { kind, type } of [...described.values()].flat()) {
       if (kind !== 'type-retired' || !type) continue
-      const inUse = await itemsOfType(tx, type, leaving)
-      if (inUse.length > 0) throw new TypeInUseRefused({ type, items: inUse })
+      const types = await typesNamed(tx, type)
+      retiring.set(type, types)
+      const { keep } = await usesOfTypes(tx, type, types, { leaving })
+      const made = keep.find((one) => !one.blocks)
+      if (made) throw new TypeInUseRefused(made)
     }
     const definitions = definitionWrites(plan.writes)
     let folders: MovedFolder[] = []
@@ -1738,9 +1772,6 @@ export function createWorkspaceSchema(
       plan.versioned = [settings, files.get(settings) ?? null]
       folders = await foldersGone(tx, moved, new Set(files.keys()))
       await moveFolders(tx, folders)
-      const merging = plan.workspace
-        ? await new WorkspaceRepository(tx).byKey(plan.workspace)
-        : undefined
       const report = await inTree(files, async (tree) => {
         const report = await syncSchema(
           tx,
@@ -1749,6 +1780,7 @@ export function createWorkspaceSchema(
           {
             ...syncOptionsFor(config),
             leaving,
+            blocksLater: true,
             ...(merging ? { remade: await remadeIn(tx, merging.id) } : {}),
           },
         )
@@ -1815,6 +1847,15 @@ export function createWorkspaceSchema(
     return {
       items,
       left,
+      async typesFree() {
+        for (const [type, types] of retiring) {
+          const { keep } = await usesOfTypes(tx, type, types, {
+            ...(merging ? { blocks: { except: merging.id } } : {}),
+          })
+          const blocks = keep.find((one) => one.blocks)
+          if (blocks) throw new TypeInUseRefused(blocks)
+        }
+      },
       async atEnd() {
         const languages = new LanguageRepository(tx)
         for (const { isoCode } of plan.languages ?? [])

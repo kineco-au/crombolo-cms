@@ -283,7 +283,7 @@ describe(`a type goes with its items in the recycle bin (${dialectUnderTest}, st
     expect(await shelf.text()).toContain('is of the type \\"Going block\\", which has been deleted')
   })
 
-  test('a page with a block of it: *Settings* keeps the type, and one a sync took keeps no page in the bin', async () => {
+  test('a page in the bin with a block of it keeps no type, and is not kept there by one that has gone', async () => {
     const s = await site()
     const block = KINDS[1]
     const own = await makeType(s, block[1], undefined, GOING)
@@ -324,10 +324,9 @@ describe(`a type goes with its items in the recycle bin (${dialectUnderTest}, st
       }),
     )
     await s.ok('PUT', `/data-type/${list}`, offers([]))
-    await bin(s, KINDS[0], page)
     await s.refused('Has one', 'DELETE', `/document-type/${own}`)
+    await bin(s, KINDS[0], page)
 
-    // A sync goes by the items made of a type alone: a live page would keep its block too.
     rmSync(fileOf(s, block))
     expect((await sync(s)).problems).toEqual([])
     expect(await typeIsThere(s, block, own)).toBe(false)

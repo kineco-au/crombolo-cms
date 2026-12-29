@@ -29,7 +29,7 @@ import {
   conversionLedgerName,
   culturesLacking,
   culturesOf,
-  fieldsGoingLive,
+  goingLive,
   runCheck,
   stopsChange,
   TYPE_IN_USE,
@@ -91,7 +91,7 @@ export async function runFix(
     (await readLedger(db)).filter((r) => r.kind === 'value').map((r) => r.name),
   )
   const set = options.set ?? {}
-  const going = await fieldsGoingLive(db, loaded, node, options)
+  const going = (await goingLive(db, loaded, node, options)).fields
   const storageGoingLive = new Map(
     [...(going?.after.values() ?? [])].map((field) => [field.key, field.storage]),
   )
@@ -299,7 +299,7 @@ export async function runUpgrade(
       durationMs: Math.round(performance.now() - started),
       appliedBy: options.by,
       note: options.force
-        ? `forced: ${options.force}${retiring && sync.removed ? ` (${sync.removed.join('; ')})` : ''}`
+        ? `forced: ${options.force}${retiring && sync.removed ? ` (${sync.removed.map(({ says }) => says).join('; ')})` : ''}`
         : sync.action,
     })
     const after = await runCheck(db, loaded, node, options)
