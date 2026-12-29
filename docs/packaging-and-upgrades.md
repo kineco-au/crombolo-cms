@@ -1149,7 +1149,7 @@ only a commit it passed on `main`:
 | `next`, `spa` | the Next.js front ends (15 and 16) and the single-page app, built against the CMS |
 | `browser` | the Playwright suite — opt-in on `main`, always on a release commit (see below) |
 | `load`    | the load tests and benchmarks — on a release commit only |
-| `sequences` | ten minutes of operations one after another, chosen by a seed, on each database (story 938) — on a release commit only |
+| `sequences` | 20 minutes of operations one after another, chosen by a seed, on each database (story 938) — on a release commit only |
 | `beside`  | the release tried beside the ones before it — on a release commit only (see below) |
 
 The browser suite is the one job that does not run every time. It takes ~7 minutes

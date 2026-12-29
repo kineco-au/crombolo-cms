@@ -8,7 +8,12 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import { MANAGEMENT_API_PATH, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ContentTypeRepository, type Db, DocumentRepository } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  type Db,
+  type DialectName,
+  DocumentRepository,
+} from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { dialectUnderTest } from './db.ts'
 import { BACKOFFICE, bootServer, resumed, signedInServer, V1 } from './harness.ts'
@@ -155,6 +160,10 @@ export interface OperationsOptions {
   folder?: LocalSite
   /** Story 938: a site as an earlier one was left, in place of a new one. */
   from?: SavedSite
+  /** Story 1049: its database, where that isn't the run's. */
+  dialect?: DialectName
+  /** Files of its own beside the ones every site here has. */
+  files?: Record<string, string>
 }
 
 /** A site as it stood: its folder, its database and its administrator's session. */
@@ -169,7 +178,8 @@ export async function operationsSite(options: OperationsOptions = {}) {
   const { folder } = options
   const root = folder?.dir ?? mkdtempSync(join(process.cwd(), 'output', 'workspace-operations-'))
   if (options.from) cpSync(options.from.dir, root, { recursive: true })
-  else writeFiles(root, FILES)
+  else writeFiles(root, { ...FILES, ...options.files })
+  const { dialect } = options
   const config = {
     siteDir: root,
     schemaDir: join(root, 'schema'),
@@ -178,6 +188,8 @@ export async function operationsSite(options: OperationsOptions = {}) {
     mediaDir: join(root, 'media'),
     schemaWritable: true,
     workspaces: true,
+    ...(dialect ? { dialect } : {}),
+    ...(dialect === 'sqlite' ? { sqliteFile: ':memory:' } : {}),
     ...options.config,
   }
   const h = folder
@@ -191,7 +203,7 @@ export async function operationsSite(options: OperationsOptions = {}) {
           }),
           options.from.cookie,
         )
-      : await signedInServer({ config })
+      : await signedInServer({ config, keepDatabase: dialect === 'sqlite' })
   /** The operations asked for in a workspace, by name. */
   const asked = new Set<string>()
   const send = (method: string, path: string, body?: unknown, workspace?: string) => {
