@@ -343,7 +343,7 @@ it.
 | `950` | A site comes back the same (0.117.0) | must | S | backlog | 938, 940 |
 | `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
-| `1036` | Something can be deleted permanently | should | L | backlog | 943 |
+| `1036` | Something can be deleted permanently | should | L | ready | 943 |
 | `1057` | The back office says what a restored item comes back without | could | S | ready | 1041 |
 | `1071` | An import undone in a workspace, and an undo in Main beside a workspace that went live (0.117.0) | must | S | in progress | 1070 |
 | `1072` | Work reopened by an undo is shared with who had it (0.117.0) | should | S | ready | — |
