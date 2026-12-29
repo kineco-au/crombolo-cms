@@ -28,6 +28,8 @@ import {
   DictionaryRepository,
   DocumentRepository,
   DomainRepository,
+  Locks,
+  locksHeld,
   MemberRepository,
   NodeRepository,
   ObjectTypes,
@@ -60,6 +62,7 @@ import { unpackChange } from '../packages/server/src/remote-changes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
+import { typesSavedAt } from './support/types-meanwhile.ts'
 
 /** Reverts as its callers do: what is asked first, the content, then the files and types (story 1041). */
 async function revertWhole(
@@ -692,6 +695,75 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     expect(anyTrashed).toEqual([])
     expect(await new MemberRepository(db).byUsername('old')).toBeDefined()
   }, 30_000)
+
+  // One process holding two connections to a SQLite file can't wait for itself.
+  test.skipIf(dialectUnderTest !== 'postgres')(
+    'goes through though a type is saved while it does, which waits for it (story 1069)',
+    async () => {
+      const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
+      const file = await exportAndClose(a.h)
+      for (const at of [
+        [DocumentRepository.prototype, 'dropAccess'],
+        [TransferRunRepository.prototype, 'start'],
+      ] as const) {
+        const b = await site({ types: ['contentPage'], css: 'site.css', pages: ['Old news'] })
+        const { db, schema } = b.h.server
+        const { answer, meanwhile } = await typesSavedAt(db, schema.nodeState, at, () =>
+          contentImport(b.config, { bundle: file, replace: 'replace-all', backupTaken: true }),
+        )
+        expect(answer.problems).toEqual([])
+        expect(answer.runId).toBeDefined()
+        expect(meanwhile).toBe(false)
+        expect(await live(b.config, db)).toEqual(['Home'])
+      }
+    },
+    60_000,
+  )
+
+  test('takes what it holds in the order a publish does, where a type starts to vary too (story 1069)', async () => {
+    const css = 'site.css'
+    const a = await site({ types: ['poster'], css, pages: ['Home'], unwatched: true })
+    writeFiles(a.root, {
+      'schema/schema.ts': schemaTs('2.0.0'),
+      'components/content-types/poster.type.ts': type('poster', 'poster').replace(
+        'allowAtRoot',
+        'variesByCulture: true,\n  allowAtRoot',
+      ),
+    })
+    const node = { nodeId: a.config.nodeId, revision: a.config.schemaRevision }
+    expect((await syncSchemaDirectory(a.h.server.db, a.config, node)).action).toBe('applied')
+    const file = await exportAndClose(a.h)
+    const b = await site({ types: ['article'], css, pages: [] })
+    // A media type of that name here, so that the media are held as well.
+    const { db } = b.h.server
+    const pages = await new ContentTypeRepository(db).byAlias('article')
+    if (!pages) throw new Error('no type to copy')
+    await new ContentTypeRepository(db, { kind: 'media' }).save({
+      ...pages,
+      key: crypto.randomUUID(),
+      alias: 'poster',
+      name: 'Poster',
+      containers: [],
+      properties: [],
+    })
+    const { save } = ContentTypeRepository.prototype
+    let held: number[] = []
+    ContentTypeRepository.prototype.save = function (...given) {
+      if (held.length === 0) held = [...locksHeld()]
+      return save.apply(this, given)
+    }
+    try {
+      const done = await contentImport(b.config, {
+        bundle: file,
+        replace: 'replace',
+        backupTaken: true,
+      })
+      expect(done.problems).toEqual([])
+    } finally {
+      ContentTypeRepository.prototype.save = save
+    }
+    expect(held).toEqual([Locks.Schema, Locks.MediaTree, Locks.ContentTree])
+  }, 60_000)
 
   test('refuses what is not a whole site, and a file without its media unless told', async () => {
     const a = await site({ types: ['contentPage'], css: 'site.css', pages: ['Home'] })
