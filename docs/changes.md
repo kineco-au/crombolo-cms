@@ -424,7 +424,8 @@ to the recycle bin that has since been deleted for good, made again under its ow
 A page it moved or deleted goes back to its own place among those beside it; one changed
 before 0.113.0 goes last, as its place was not kept.
 It is refused, 409, where one of its pages was moved, deleted or restored since, the page it goes
-back under is gone, or the pages beside it were sorted since.
+back under is gone or is inside the page now, or the pages beside it were sorted since. A move the undo needs and can't make
+stops it, naming the page, in Main and in a workspace (story `1039`).
 
 A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
 good. The preview and the answer list it in `emptied`, and the preview's `items` say it becomes `empty`: a command line older

@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A package imported in a workspace and in Main stays one (1039).** With the same package in both, publishing the workspace **could lose pages and media**: what the workspace had made in an imported page, and what was left below one after Main deleted another, was in no list afterwards.
+  Also, an imported page deleted in the workspace still showed Main’s there, what is below it couldn’t be put in order, and nothing was asked where the two had it in different places or Main had put it in the recycle bin. Pages, media and Library items that both have are now one item from the moment Main has them.
+  What only one side changed is taken, and what both changed is asked about, its place included. An item made in both by its id, or by two workspaces, is the same.
+  An item that has lost its place can be kept at the top level: move it there. An undo, or a change from another site, that needs a move which can’t be made is now refused or named; it said that it was done. No migration and no new command. `docs/workspaces.md`, “How it is stored”.
+
+  *Upgrading:* nothing to do. In a workspace open at the upgrade that already shares imported items with Main, those are published as before, but nothing below them is lost. An item lost earlier is named by `crombolo content check`: `--repair recycle-bin` puts it back in the lists.
+
 - **What a workspace holds is not lost with what it was in (1021).** A page moved out of another in a workspace, and moved again after that other was deleted there, **was deleted from the live site** by the publish.
   It now stays where it was moved to, however often it is moved, and so do media. What was binned by itself in a workspace stays in the recycle bin by itself when what it was in is deleted, or taken out of the bin.
   A page, media item or Library item made in a workspace, in something Main then put in the recycle bin or deleted, was in no list or couldn't be moved. It is now at the top level of the workspace. Changes says that it has lost its place,

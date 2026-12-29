@@ -136,6 +136,13 @@ wrote it.
     one sets is taken, and what they set differently is a conflict on that field, answered
     as any other. The copy goes when the workspace closes. The same change staged into two
     workspaces publishes in both, and is held once.
+- **What both made is one item** (story `1039`, `workspace-twins.ts`). Once Main gains an item under a key an open workspace made itself, by an import, the API or
+  another workspace's publish, the workspace's own copy becomes its change of Main's item, in the same transaction: its versions, comments and times,
+  and what it made below it, are held of Main's node, and its own node goes. From then on, what only one side changes is taken, and it can be deleted, binned, moved
+  and sorted there as any item of Main's. What the two had otherwise when they met is asked about at the publish, as neither came of the
+  other. So is its place: a pending move that began where it leads (`base_parent_id` the same as `target_parent_id`) says that it is in one place in the workspace
+  and in another in Main, until somebody moves it or undoes it. Binned in Main since, the publish asks about it even where the workspace changed nothing. A copy of another kind or type stays apart, as
+  do copies that met before 0.117.0; what is in one of those goes into Main's at the publish.
 - **Who may see a page** is `workspace_document.access` (story 460, migration 112): the
   rule the workspace set, as JSON (its sign-in and error pages by key, groups and members by
   name), `null` for one it removed, empty for one it never touched. `base_access` keeps
@@ -167,7 +174,7 @@ wrote it.
   since, its pending row goes. What a workspace takes out of the bin is last where it goes, after what it made there.
 - **What a workspace made in something Main bins or deletes** (story `1021`, `workspace-lost-places.ts`), a Library folder too, goes to the
   top of the workspace's tree with an `orphaned` row. The publish is refused until it is moved, the top level included, or deleted, and Changes
-  says that it has lost its place. The row holds what it was in while that is in the bin (`target_parent_id`), and it is in it again once Main
+  says that it has lost its place. Moved to the top level, by *Move to…* or `crombolo content move`, it is kept there (story `1039`). The row holds what it was in while that is in the bin (`target_parent_id`), and it is in it again once Main
   restores that. What the workspace has moved elsewhere itself keeps what was made in it. Undoing a move out of Main's bin puts back what was
   moved, and what was made in it meanwhile is at the top too.
 - **A package imported into a Library folder that Main then bins or deletes** goes to the top at the publish, in the folders it brought. The
