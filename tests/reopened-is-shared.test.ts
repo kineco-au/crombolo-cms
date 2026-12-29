@@ -99,10 +99,13 @@ describe(`work reopened by an undo (${dialectUnderTest}, story 1072)`, () => {
     for (const name of ['editor@example.com', 'other@example.com', 'the group legal'])
       expect(said).toContain(name)
 
-    const { items } = await s.admin.json<{
-      items: Array<{ action: string; entityKey: string | null; detail: string }>
-    }>(`${API}/audit?skip=0&take=50`)
-    const told = items.filter((i) => i.entityKey === workspace).map((i) => i.detail)
+    const told = (
+      await s.db.q
+        .selectFrom('audit_entry')
+        .select('detail')
+        .where('entity_key', '=', workspace)
+        .execute()
+    ).map((entry) => String(entry.detail))
     for (const key of [editor, other]) expect(told).toContain(`Shared with ${key}`)
     expect(told.join(' ')).not.toContain('other@example.com')
   })

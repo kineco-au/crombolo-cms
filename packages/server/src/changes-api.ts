@@ -14,6 +14,7 @@ import { normaliseUuid, reached, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   assertTypesBack,
   binnedIn,
+  type Change,
   type ChangeItem,
   ChangeRepository,
   type ChangeSource,
@@ -31,6 +32,7 @@ import {
   TransferRunRepository,
   UserRepository,
   WorkspaceRefusedError,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import { importsForgotten, putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
@@ -67,6 +69,7 @@ import { openPageSaid } from './members-remote.ts'
 import { typeKeptTold } from './openable.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
 import { UNDONE_NOT_FINISHED, wasMade } from './publish-journal.ts'
+import { type ReopenedFor, shareReopened } from './reopened-for.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import type { SharedCheck } from './shared-check.ts'
@@ -537,6 +540,34 @@ export function createChangesApi(
       forwardedFor: client.forwardedFor,
     })
 
+  /** Story 1072: whom a reopened workspace is shared with, as sharing it by hand is recorded: people by key. */
+  const sharedAudit = async (
+    key: string,
+    { owner, people, groups }: ReopenedFor,
+    principal: Principal,
+    client: Client,
+  ) => {
+    const workspace = await new WorkspaceRepository(db).byKey(key)
+    for (const [action, detail] of [
+      ...(owner ? [['Reassign', `Belongs to ${owner.key}, as an API client reopened it`]] : []),
+      ...people.map((one) => ['Share', `Shared with ${one.key}`]),
+      ...groups.map((one) => ['Share', `Shared with the group "${one.name}" (${one.key})`]),
+    ] as Array<[string, string]>)
+      await recordAudit(db, {
+        category: 'content',
+        action,
+        source: 'request',
+        userKey: principal.id,
+        userName: principal.name,
+        entityType: 'Workspace',
+        entityKey: key,
+        entityName: workspace?.name ?? null,
+        detail,
+        ipAddress: client.ipAddress,
+        forwardedFor: client.forwardedFor,
+      })
+  }
+
   /**
    * Puts a change back, as a change of its own: its pages through a run's revert,
    * its files as they were before it, all or nothing; then, when asked, its work
@@ -594,7 +625,7 @@ export function createChangesApi(
         }
       | undefined
     let revertId = ''
-    let reopened: { key: string; left: string[] } | undefined
+    let reopened: { key: string; left: string[]; shared?: ReopenedFor } | undefined
     let written = false
     // A workspace takes a copy of Main's files as it opens.
     const withFiles = schema !== undefined && (items.length > 0 || asked.toWorkspace)
@@ -732,6 +763,7 @@ export function createChangesApi(
             reverting,
             principal,
             holds,
+            change,
           )
         await reached('publish:all-written')
         written = true
@@ -778,10 +810,11 @@ export function createChangesApi(
       )
 
     await audited(reading, principal, client, reopened ? ', its work reopened as a workspace' : '')
+    if (reopened?.shared) await sharedAudit(reopened.key, reopened.shared, principal, client)
     await options.onReverted?.()
     return json({
       revertId,
-      ...(reopened ? { workspace: reopened.key } : {}),
+      ...(reopened ? { workspace: reopened.key, shared: reopened.shared?.says ?? [] } : {}),
       notBack,
       emptied,
       drafts,
@@ -812,15 +845,18 @@ export function createChangesApi(
     undone: string,
     principal: Principal,
     holds: HoldsFile,
-  ): Promise<{ key: string; left: string[] }> {
+    published: Change,
+  ): Promise<{ key: string; left: string[]; shared?: ReopenedFor }> {
     const change = await new ChangeRepository(tx).byId(undone)
     if (!change) throw new Error(`The undo ${undone} was not recorded.`)
     const undo = await readUndo(tx, change, principal, holds)
     const { key, notBack } = await reopenedInWorkspace(tx, undo, principal, options.schema(), name)
     const lost = (what: NotBack['what']) =>
       notBack.flatMap((each) => (each.what === what ? [`"${each.name}"`] : [])).join(', ')
+    const shared = await shareReopened(tx, published, key, principal)
     return {
       key,
+      ...(shared ? { shared } : {}),
       left: [
         ...leftSaid(undo.left, true),
         ...(lost('schedule') ? [`Reopened without their schedule: ${lost('schedule')}.`] : []),

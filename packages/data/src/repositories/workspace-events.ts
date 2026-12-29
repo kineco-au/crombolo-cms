@@ -69,9 +69,12 @@ export interface WorkspaceFacts {
   state: 'open' | 'published'
 }
 
+/** What a workspace's publish is kept as. */
+export const WORKSPACE_MERGED_KIND = 'workspace-merged'
+
 const KINDS: Record<string, string> = {
   [WORKSPACE_OPENED]: 'workspace-opened',
-  [WORKSPACE_PUBLISHED]: 'workspace-merged',
+  [WORKSPACE_PUBLISHED]: WORKSPACE_MERGED_KIND,
   [WORKSPACE_DISCARDED]: 'workspace-discarded',
   [WORKSPACE_CONFLICTED]: 'workspace-conflicted',
   [WORKSPACE_SCHEDULED]: 'workspace-scheduled',

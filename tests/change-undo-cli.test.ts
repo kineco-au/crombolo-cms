@@ -35,6 +35,7 @@ interface Reverted {
   items: Array<{ name: string; becomes: string }>
   notBack: Array<{ name: string; what: string }>
   drafts: Array<{ key: string; name: string }>
+  shared: string[]
 }
 
 const json = <T>(run: Run): T => {
@@ -229,6 +230,7 @@ describe('crombolo revert in a site folder', () => {
       }),
     )
     expect(done).toMatchObject({ reverted: true, undoWorkspace: null })
+    expect(done.shared).toEqual([expect.stringMatching(/^It is shared with .+\.$/)])
     expect(await served((h) => titleOf(h, home))).toBe('Welcome')
     // Run by an agent, the audit log names it beside the person.
     const logged = await served((h) =>
@@ -364,5 +366,11 @@ describe('crombolo revert with --profile', () => {
     expect(said.out).toContain('"Offers": unpublished, and stays as a draft')
     expect(said.code, said.err).toBe(0)
     expect(await stateOf(site.h, inOne.drafts[0]?.key as string)).toBe('Draft')
+
+    // Story 1072: whom it is shared with is said here too.
+    const autumn = await published(site.h, home, 'Autumn', 'Autumn on')
+    const again = await editor('revert', autumn, '--to-workspace', 'Autumn again', '--yes')
+    expect(again.code, again.err).toBe(0)
+    expect(again.out).toMatch(/reopened as "Autumn again"\n {2}It is shared with .+\./)
   }, 120_000)
 })

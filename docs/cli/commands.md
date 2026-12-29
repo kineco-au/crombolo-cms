@@ -11211,6 +11211,7 @@ crombolo revert 6f1c… --to-workspace "Spring sale, again" --yes
 - `where` (string)
 - `reverted` (boolean)
 - `workspace` (string)
+- `shared` (array of string)
 - `undoWorkspace` (string)
 - `items` (array of object)
 - `notBack` (array of object)

@@ -412,10 +412,24 @@ is refused where a later change, still applied, touched the same file or page, n
 them; a later change since reverted no longer stands in the way, and neither does a change's own undo that was undone. It is refused too where a file is not as the change left
 it and no later change says why (story 895): one a deploy or a hand edited, or one an earlier release recorded in two changes that
 were open together, which names the other. A definition only laid out differently is the same. With `toWorkspace`, the
-work is reopened as a workspace, to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. It holds what undoing the
+work is reopened as a workspace, to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. Whoever had the workspace that was published has this one too (see [Who has reopened work](#who-has-reopened-work)). It holds what undoing the
 undo would put back (`reopenedInWorkspace`, stories `958` and `1018`): each file, word, page, media item and Library item as the change left it, what it moved, deleted, put
 in order or set who may see. The undo and the workspace are one transaction: where the workspace can't be made, nothing is undone. What a workspace can't hold (a workflow, a member type, a Library folder) is named in `left`, by the preview too
 (`?toWorkspace=true`). An applied bundle is reverted with `crombolo site revert`.
+
+### Who has reopened work
+
+Work reopened with `toWorkspace` is shared with whoever had the workspace the change published (story `1072`, `reopened-for.ts`): its owner, its members and its groups. Every
+editor may look at it where they might look at that one. Whoever reverted it owns it. A person deleted or disabled since is left out, and so is a deleted group.
+
+- **Reverted by an API client,** which nobody signs in as, it belongs to the owner of the one published, or else to somebody else who had it, who can share it. The client is a member, so a
+  pipeline can go on with it.
+- **Several workspaces published together** are reopened as one, so it is shared only with the people and groups who were in every one of them: nobody is given work they couldn't open
+  before. Where nobody was, it stays with whoever reverted it, who is told.
+- **Which workspaces a change held** is read from its release, from its name, or from the events kept of each publish. Those are cleared away in time. Where they can't be told any more, it is shared with nobody, and the answer says so.
+- **A change with no workspace behind it** is reopened for whoever reverted it alone.
+
+The answer says whom it is shared with in `shared`, as `crombolo revert --to-workspace` does. The audit log has an entry for each, a person by key, as for sharing by hand.
 
 A revert is whole or not at all (story 608): its pages, its files and its record are one
 transaction, under the locks a publish takes, and files already written are put back if it fails.

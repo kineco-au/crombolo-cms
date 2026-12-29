@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Work reopened by an undo is shared with who had it (1072).**
+  Undoing a change with its work reopened gave the new workspace to whoever undid it, and to nobody else. It is now shared with the owner, members and groups of the workspace that was published, and every editor may look at it if they might look at that one. Whoever undid it still owns it.
+  Undone by an API client, it belongs to the owner of the one that was published, who can share it. If they have gone, it belongs to somebody else who had it.
+  Several workspaces published together are reopened as one, so only somebody who was in every one of them is given it.
+  The undo’s answer and `crombolo revert --to-workspace` say whom it is shared with (`shared`), and the audit log has it. No migration and no new command. `docs/changes.md`, “Who has reopened work”.
+
+  *Upgrading:* nothing to do. Workspaces reopened before are as they were: share those by hand.
+
 - **A release asks about what its workspaces do to each other (1027).**
   Two workspaces with different times for one page, or one deleting a page the other adds to, were refused in a release with nothing on the screen to agree to. What comes of the others is now in the release’s list to accept, naming both workspaces, and holds if you agree to it as you schedule the release.
   A dry run of a release, or of several workspaces together, says everything there is to accept at once; it used to stop at the first.

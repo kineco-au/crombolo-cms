@@ -19129,6 +19129,14 @@
           "description": "the workspace its work was reopened in"
         },
         {
+          "name": "shared",
+          "type": "array",
+          "description": "whom that workspace belongs to and is shared with",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "undoWorkspace",
           "type": "string",
           "nullable": true,
