@@ -60,7 +60,7 @@ import {
   type SeedFinding,
   type SeedItem,
 } from './read.ts'
-import { schemaLookup, valueWriter } from './values.ts'
+import { LANGUAGE_CODE, readFieldName, schemaLookup, valueWriter } from './values.ts'
 
 export interface SeedBuild {
   findings: SeedFinding[]
@@ -444,7 +444,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
     ) => {
       for (const [named, raw] of Object.entries(table)) {
         // Story 387: `title@production` is the value for one environment.
-        const [alias, environment] = named.split('@') as [string, string | undefined]
+        const { alias, segment, environment } = readFieldName(named)
         const property = editors.get(alias)
         if (property && environment !== undefined && !property.variesByEnvironment) {
           find(
@@ -463,7 +463,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
             await addValues(raw as Record<string, unknown>, iso, [...path, alias])
             continue
           }
-          if (culture === null && isRecord(raw) && /^[a-z]{2}(-[a-z]{2,4})?$/i.test(alias)) {
+          if (culture === null && isRecord(raw) && LANGUAGE_CODE.test(alias)) {
             find(item, [...path, alias], 'language-missing', `there is no language "${alias}" here`)
             continue
           }
@@ -484,7 +484,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
         values.push({
           property: alias,
           culture,
-          segment: null,
+          segment,
           ...(environment ? { environment } : {}),
           editor: property.editor,
           value: converted.value,

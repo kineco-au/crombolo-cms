@@ -87,6 +87,9 @@ export interface AgainInput {
   media: CarriedMedia
   /** The bundle as this site holds one: what the workspace is remembered as staged from. */
   came: SiteSnapshot
+  /** Story 980: what an import brings, and what it replaces with nothing remembered. */
+  brought?: SiteSnapshot['brought']
+  replacing?: StagedChange['replaced']
   prune: boolean
   /** What a snapshot changes, measured from the same base. */
   difference(snapshot: SiteSnapshot, prune: boolean): Difference
@@ -538,6 +541,11 @@ async function stageOn(
     ])
   const last = await sources.stagedIn(workspace.id)
   const { before, remembered } = lastStaged(last, input)
+  const undone = last && (JSON.parse(last.snapshot) as Partial<SiteSnapshot>).undone
+  const remembers = {
+    ...(input.brought ? { brought: input.brought } : {}),
+    ...(undone ? { undone } : {}),
+  }
   const versioned = await atMainsVersion(options.schema()?.textNow)
   if (before) versioned.record(before.files)
   if (before?.staged) versioned.record(before.staged.files)
@@ -786,7 +794,7 @@ async function stageOn(
   }
   for (const key of unmade) times.delete(key)
   const stagedNow = (now.stagedChanges ?? []).map((one) => {
-    const { schedules: _, filed: __, ...rest } = one
+    const { schedules: _, filed: __, replaced: ___, ...rest } = one
     const filed = one.filed?.filter((f) => !unmade.has(f.key))
     const mine = normaliseUuid(one.key) === normaliseUuid(staging.key) ? [...times.values()] : []
     const bases = structuredClone(one.bases)
@@ -796,6 +804,9 @@ async function stageOn(
       ...(bases ? { bases } : {}),
       ...(filed?.length ? { filed } : {}),
       ...(mine.length > 0 ? { schedules: mine } : {}),
+      ...(normaliseUuid(one.key) !== normaliseUuid(staging.key)
+        ? one.replaced && { replaced: one.replaced }
+        : input.replacing?.length && { replaced: input.replacing }),
     }
   })
   await workspaces.setStaged(workspace.id, stagedNow, false)
@@ -820,6 +831,7 @@ async function stageOn(
     input.source,
     JSON.stringify({
       ...(imported ? importSnapshot(came) : input.came),
+      ...remembers,
       change: normaliseUuid(staging.key),
       prune,
       orders: await orders.left(),
@@ -954,6 +966,7 @@ async function stageOn(
     if (outcome.refused || !outcome.workspace) return stop(outcome.conflicts)
     const { id } = outcome.workspace
     await workspaces.rename(id, old.name)
+    if (input.replacing?.length) await workspaces.sayReplaced(id, change.key, input.replacing)
     await sources.staged(
       id,
       input.source,
@@ -968,6 +981,7 @@ async function stageOn(
               ),
             )
           : input.came),
+        ...remembers,
         change: normaliseUuid(change.key),
         prune,
         orders: await ordersLeft(db, options.repository, outcome.workspace, change),

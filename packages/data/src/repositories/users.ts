@@ -144,6 +144,8 @@ export interface UserGroupInput {
   granular: GranularPermission[]
   /** Story 405: a start node whose item is not here is kept by key, to apply when it arrives. */
   holdStartNodes?: boolean
+  /** Story 987: one with the Library and no folder in it has none of it, not all. */
+  startsAsGiven?: boolean
 }
 
 /** A group as a site's files declare it (story 228). */
@@ -1267,6 +1269,7 @@ export class UserGroupRepository {
       const existing = await new UserGroupRepository(tx).byKey(key)
       // Story 635: a group given the Library with no Library folder is given all of it.
       if (
+        !input.startsAsGiven &&
         input.sections.includes('library') &&
         !existing?.sections.includes('library') &&
         starts.element === null &&

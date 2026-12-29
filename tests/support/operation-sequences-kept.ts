@@ -60,6 +60,218 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'made in what is put back in the bin',
+    trees: ['pages', 'media'],
+    steps: [
+      'Main: bin Below',
+      'one workspace: move Below',
+      'one workspace: make Below',
+      'one workspace: undo Below',
+    ],
+  },
+  {
+    name: 'imported into a folder Main bins',
+    trees: ['library'],
+    steps: ['one workspace: import Below', 'Main: bin Below'],
+  },
+  {
+    name: 'imported into a folder Main deletes',
+    trees: ['library'],
+    steps: ['one workspace: import Before', 'Main: delete Before'],
+  },
+  {
+    name: 'imported in a workspace, and elsewhere in Main',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: import Target', 'Main: import Item'],
+  },
+  {
+    name: 'imported in both, then deleted in the workspace',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: import Target',
+      'Main: import Target',
+      'one workspace: delete what step 1 made',
+    ],
+  },
+  {
+    name: 'moved in, deleted with it, then undone',
+    trees: ['media', 'pages'],
+    steps: [
+      'one workspace: move Deep',
+      'one workspace: delete Target',
+      'one workspace: undo Target',
+    ],
+  },
+  {
+    name: 'moved out of what is deleted, which is then undone',
+    trees: ['media', 'pages'],
+    steps: [
+      'one workspace: move Deep',
+      'Main: bin Above',
+      'one workspace: delete Above',
+      'one workspace: undo Above',
+    ],
+  },
+  {
+    name: 'changed below what is taken down, which is then undone',
+    trees: ['pages'],
+    steps: [
+      'one workspace: change Deep',
+      'one workspace: unpublish Below',
+      'one workspace: undo Below',
+    ],
+  },
+  {
+    name: 'put in order in what was moved to what Main bins',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: move Item', 'Main: bin Target', 'one workspace: sort Deep'],
+  },
+  {
+    name: 'copied out of what only members see',
+    trees: ['pages'],
+    steps: ['one workspace: make Members', 'one workspace: copy what is below what step 1 made'],
+  },
+  {
+    name: 'imported in both, then put in order',
+    trees: ['pages'],
+    steps: [
+      'one workspace: import Deep',
+      'Main: import Deep',
+      'one workspace: sort what is below what step 1 made',
+    ],
+  },
+  {
+    name: 'imported in both, then binned in Main',
+    trees: ['library'],
+    steps: ['one workspace: import Below', 'Main: import Above', 'Main: bin what step 2 made'],
+  },
+  {
+    name: 'changed below what was binned, then undone',
+    trees: ['pages'],
+    steps: ['Main: bin Above', 'Main: change Below', 'Main: undo step 1'],
+  },
+  {
+    name: 'deleted beside what a workspace moves, then undone',
+    trees: ['pages'],
+    steps: [
+      'Main: delete Within',
+      'one workspace: move Deep',
+      'one workspace: go live',
+      'Main: undo step 1',
+    ],
+  },
+  {
+    name: 'binned in both, apart, then undone',
+    trees: ['media'],
+    steps: [
+      'one workspace: bin Deep',
+      'Main: bin Above',
+      'one workspace: go live',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'binned, and what it was in deleted, then undone',
+    trees: ['pages'],
+    steps: [
+      'one workspace: delete Item',
+      'Main: bin Never',
+      'one workspace: go live',
+      'Main: undo step 2',
+    ],
+  },
+  {
+    name: 'binned in both, changed, then undone',
+    trees: ['media'],
+    steps: [
+      'one workspace: bin Deep',
+      'Main: bin Deep',
+      'one workspace: change Deep',
+      'one workspace: go live',
+      'Main: undo step 4',
+    ],
+  },
+  {
+    name: 'taken down in the bin, then undone',
+    trees: ['pages'],
+    steps: [
+      'Main: make Item',
+      'Main: undo step 1',
+      'Main: unpublish what step 1 made',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'taken down in a workspace, and binned by an undo, then undone',
+    trees: ['library'],
+    steps: [
+      'one workspace: make Below',
+      'one workspace: go live',
+      'one workspace: unpublish what step 1 made',
+      'Main: undo step 2',
+      'one workspace: go live',
+      'Main: undo step 5',
+    ],
+  },
+  {
+    name: 'taken down after a publish that changed nothing, which is undone',
+    trees: ['library'],
+    steps: [
+      'one workspace: publish Deep',
+      'one workspace: go live',
+      'Main: unpublish Deep',
+      'Main: undo step 2',
+    ],
+  },
+  {
+    name: 'changed in what is deleted, which is then undone',
+    trees: ['media', 'pages'],
+    steps: [
+      'one workspace: change Within',
+      'one workspace: delete Target',
+      'one workspace: undo Target',
+    ],
+  },
+  {
+    name: 'changed in what was moved out before Main bins it, then undone',
+    trees: ['media', 'pages'],
+    steps: [
+      'one workspace: move Below',
+      'Main: bin Below',
+      'one workspace: change Deep',
+      'one workspace: undo Deep',
+    ],
+  },
+  {
+    name: 'taken down in what was taken out of the bin, then undone',
+    trees: ['pages'],
+    steps: [
+      'Main: bin Item',
+      'one workspace: move Item',
+      'one workspace: unpublish Deep',
+      'one workspace: undo Deep',
+    ],
+  },
+  {
+    name: 'set to go live, taken out of the bin and binned again',
+    trees: ['pages'],
+    steps: [
+      'one workspace: publish Spare',
+      'Main: bin Spare',
+      'one workspace: move Spare',
+      'one workspace: bin Spare',
+    ],
+  },
+  {
+    name: 'imported as a draft, set to go live, then taken down again',
+    trees: ['pages'],
+    steps: [
+      'one workspace: import Item',
+      'one workspace: publish what step 1 made',
+      'one workspace: unpublish what step 1 made',
+    ],
+  },
+  {
     name: 'changed in the bin, then undone',
     trees: ['pages'],
     steps: ['Main: bin Item', 'Main: change Item', 'Main: undo step 2'],

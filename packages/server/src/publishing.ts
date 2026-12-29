@@ -29,6 +29,7 @@ import {
   goingAhead,
   InTheWayError,
   NodeRepository,
+  type NodeRow,
   type Workspace,
 } from '@crombolo/data'
 import { ACCEPT_SCHEDULED, askBeforeServing } from './scheduled-in-main.ts'
@@ -381,13 +382,20 @@ export function createPublishing(deps: PublishingDeps) {
   const { db } = deps
   const nodes = new NodeRepository(db)
 
+  /** Whether an item is in the recycle bin, and not only waiting to go there with the workspace. */
+  const takenAway = async (node: NodeRow, workspace?: number) => {
+    const docs = new DocumentRepository(db, workspace === undefined ? {} : { workspace })
+    const { binned, binnedHere } = await docs.placeOf(node)
+    return binned && !binnedHere
+  }
+
   /** The page and, with `below`, the pages under it, as the place they are in has them. */
   const targetsOf = async (key: string, below: boolean, workspaceId?: number) => {
     const node = await new NodeRepository(db, { workspace: workspaceId }).byKey(key)
     const page =
       node?.objectType === ObjectTypes.Document ||
       node?.objectType === ObjectTypes.WorkspaceDocument
-    if (!node || !page || node.trashed) return undefined
+    if (!node || !page || node.gone || (await takenAway(node, workspaceId))) return undefined
     const under = below ? await nodes.descendants(node, [ObjectTypes.Document], workspaceId) : []
     const named = below ? await nodes.namedIn(under, workspaceId) : []
     return [node, ...named].map((n) => ({
@@ -924,7 +932,8 @@ export function createPublishing(deps: PublishingDeps) {
       const node = await new NodeRepository(db, { workspace: workspace.id }).byKey(key)
       if (
         node &&
-        !node.trashed &&
+        !node.gone &&
+        !(await takenAway(node, workspace.id)) &&
         (node.objectType === ObjectTypes.Element ||
           node.objectType === ObjectTypes.WorkspaceElement)
       )

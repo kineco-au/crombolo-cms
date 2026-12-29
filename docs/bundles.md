@@ -1486,8 +1486,8 @@ export default page(homePage, {
 ```
 
 - **The helpers:** `page(type, { … })` for a page, `element(type, { … })` for a Library
-  element, `media({ … })` or `media(type, { … })` for a sidecar, `folder({ name, key })`
-  for a Library folder and `dictionary({ … })`, all from `@crombolo/crombolo/content`.
+  element, `media({ … })` or `media(type, { … })` for a sidecar, `folder({ name, key, order })`
+  for a Library or media folder and `dictionary({ … })`, all from `@crombolo/crombolo/content`.
   The file's one export is its default; a page's name comes from its file unless
   `name` gives one.
 - **The type is imported,** and so is a block's element type, so a property the type
@@ -1496,7 +1496,7 @@ export default page(homePage, {
   no other file. A type moved or renamed is followed into the files that import it,
   and a renamed property into the items and blocks of its type.
 - **The values:** a language's under its code, `title@production` for one environment,
-  and each editor's shorthand below. Rich text that is HTML is `` html`…` ``; long text
+  `title#vip` for one segment (`title#vip@production` for both), and each editor's shorthand below. Rich text that is HTML is `` html`…` ``; long text
   of any kind may be a backtick string. Neither holds `${…}`: a content file computes
   nothing.
 - **Checked by the CMS,** in `site build --check` and `site apply`, with each finding's
@@ -1525,13 +1525,17 @@ Values are given by property alias, in a shorthand for each editor:
 | Element picker | a Library path, or a list | the element keys |
 | Form picker | a form's alias, or the path of a Library element that shows one, `forms/contact-sales` | the form's key, or its alias where it has none; or the element's key |
 | Multi-URL picker | paths, URLs, or `{ path \| url, name, target }` | the links |
-| Block list and block grid | `[{ type: card, key: '…', values: {…}, settings: { type, key, values } }]`, the element type imported (grid: `columns`, `rows`, and `areas: [{ key: '<area key>', blocks: [ … ] }]`, its blocks written the same way) | layout, content data and settings data; a block's key is derived unless it gives one |
+| Block list and block grid | `[{ type: card, key: '…', values: {…}, settings: { type, key, values } }]`, the element type imported (grid: `columns`, `rows`, and `areas: [{ key: '<area key>', blocks: [ … ] }]`, its blocks written the same way). `showIn` and `languages` as below | layout, content data and settings data; a block's key is derived unless it gives one |
 | Single block | one `{ type: card, key: '…', values: {…}, settings: {…} }`, an object rather than a list; more than one is refused (story 345) | the same, with one layout entry |
 | Tags | a list of strings | the list |
 | Date | an ISO 8601 string | a date picker's `YYYY-MM-DD HH:mm:ss`, as a save stores it; with a time zone, the ISO 8601 string |
 | Toggle | `true` or `false` | the boolean |
 | Number | a number | the number |
 
+- **A block in several languages** (story 983), in a list all languages share: `languages: { 'fr-FR': { heading: 'Un' } }`
+  beside its `values`, which are those no language has of its own, and the same in its `settings`. `showIn: ['en-US']` names the
+  languages it shows in; without it, it shows in all, and `showIn: []` is none. A list with a value or a place for one segment is
+  written as it is stored.
 - **A path** names an item in the files by its path (`/home/about`), or a page
   already on the site by its names. A uuid is taken as it is.
 - **Any other editor** takes its value in the editor's stored shape, as does
@@ -1542,8 +1546,8 @@ Values are given by property alias, in a shorthand for each editor:
 
 **The Library** is `content/library/`, where a folder is a Library folder, nested as deep as the
 Library's (story 242), and its elements are the files in it. A folder's name comes from its
-directory; `.folder.ts` in it gives a `name` or `key` the directory can't, and `content
-export` writes one only then.
+directory; `.folder.ts` in it gives a `name`, a `key` or an `order` the directory can't, and `content
+export` writes one only then. Folders with no `order` stand by name.
 
 `content/dictionary.ts` holds the dictionary, in the format of
 `docs/content-transfer.md`, "The dictionary as a file". It travels as the
@@ -1553,7 +1557,8 @@ not got, or a value that is neither a translation nor an object, is a finding.
 
 A file under `content/media/` becomes a media item:
 - **Type:** the type its extension implies, as an upload's is.
-- **Folders:** a directory becomes a Folder.
+- **Folders:** a directory becomes a Folder. A `.folder.ts` in it gives its `name`, `key` or `order`, as in the Library, or a
+  media type of its own and `values`, with `media(type, { … })` in place of `folder({ … })` (story 983).
 - **Sidecar:** `photo.jpg.ts` gives `name`, `key`, `order`, `focalPoint: { left, top }`
   and `values`, which is where an image's `altText` goes; `media(type, { … })` names a
   media type.
@@ -1580,7 +1585,7 @@ A file under `content/media/` becomes a media item:
 | `crombolo site build --check` | builds the site's bundle and writes nothing; exits 20 with each finding as `file:line  message` |
 | `crombolo site build [<dir>] [--template <id>] --out <dir>` | a bundle of a site directory: its schema, views, styles and content files, built with no database of its own (story 164) |
 | `crombolo site apply [--publish] [--resolve …] [--dry-run]` | with no argument, or `.`, builds this site's content files and imports them; `--dry-run` is the import's check |
-| `crombolo content export --root <page>… \| --source --all` | writes content files from a site: the pages named, or with `--all` every page, Library element and media item with its file, in shorthand where `site apply` reads it back (stories 164, 504). A live one is written as it is live, in the languages it is live in; its unpublished edits stay on the site, and the file they were left out of is named (story 795). Signed in, it writes only what you may open, and `--all` needs you to be able to open it all (story 863) |
+| `crombolo content export --root <page>… \| --source --all` | writes content files from a site: the pages named, or with `--all` every page, Library element and media item with its file, in shorthand where `site apply` reads it back (stories 164, 504). A live one is written as it is live, in the languages it is live in; its unpublished edits stay on the site, and the file they were left out of is named (story 795). What a file can't say of its item is named beside it, `not in content/pages/home.ts: who may see it` (`unsaid` with `-o json`): who may see it, its hostnames, the addresses that lead to it, when it goes live or comes down, and a value its editor can't take back (story 983). Signed in, it writes only what you may open, and `--all` needs you to be able to open it all (story 863) |
 | `crombolo start --bundle .` | applies this site's content files before the site serves, once for each change to them |
 | `crombolo start` | on a new site (content files, no pages, nothing imported), applies and publishes them on its first start, as `--bundle . --publish` would; after that only `--bundle .` applies them (story 537) |
 

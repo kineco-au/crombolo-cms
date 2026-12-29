@@ -6,6 +6,35 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What a workspace holds is not lost with what it was in (1021).** A page moved out of another in a workspace, and moved again after that other was deleted there, **was deleted from the live site** by the publish.
+  It now stays where it was moved to, however often it is moved, and so do media. What was binned by itself in a workspace stays in the recycle bin by itself when what it was in is deleted, or taken out of the bin.
+  A page, media item or Library item made in a workspace, in something Main then put in the recycle bin or deleted, was in no list or couldn't be moved. It is now at the top level of the workspace. Changes says that it has lost its place,
+  and the publish waits until it is moved or deleted. It goes back by itself if Main restores what it was in. A page binned in a workspace and then moved out again stays live when that is published; it became a draft.
+  A package imported into a Library folder that Main then binned or deleted goes to the top in its own folders, and that folder isn’t made again. A workspace can delete what Main has binned since.
+  An undo in a workspace that would delete the item is refused, saying what to undo first. No migration and no new command. `docs/workspaces.md`, "How it is stored".
+
+  *Upgrading:* nothing to do. In a workspace open at the upgrade, what was moved out of something deleted is kept too. An item an earlier release lost from the lists, as what it was in was deleted, is named by `crombolo content check`:
+  `--repair recycle-bin` puts it back in them.
+
+- **Member types can be changed where a change was reported served (1020).** On a site whose host reports what is live, a member type couldn’t be made, changed, copied, imported, moved or deleted by anyone: Main refused it, *Build this in a workspace*, and no workspace takes one.
+  Moving a type of any kind, or a data type, in its tree was refused too. Main takes them again, under the site’s other rules: where a workflow covers types, an administrator still gives a reason. Other types, data types, templates, components, stylesheets and scripts are
+  changed in a workspace there as before, and the refusal now says so without supposing how the site publishes. No migration and no new command. `docs/workspaces.md`, “Which place takes what”.
+
+  *Upgrading:* nothing to do.
+
+- **Every change finished in Main is announced (1025).** A dictionary file imported into Main, and an empty Library folder moved to the recycle bin, left a finished change and raised no `Crombolo.ChangePublished`, so whoever passes changes on to another site didn’t hear of it and a later one was refused there: *content/dictionary.jsonl is not as the change found it*.
+  Each now raises it once, in its own transaction. An import is one event however many words it brings, from the back office or `crombolo dictionary import`, and none where it changes nothing; the folder’s says `Kind: delete` with its name. An edit of words that an import finishes is announced before it.
+  Also, a member type changed in Main was listed again as *Changed outside the back office*, as if its file had been removed, once somebody opened a workspace. It no longer is. No migration and no new command. `docs/webhooks.md`.
+
+  *Upgrading:* a host subscribed to `Crombolo.ChangePublished` gets events with no page (`Page` and the page’s facts are absent) for a dictionary import, and `Kind: delete` for a folder. If a *Changed outside the back office* change says that a member type’s file was removed and it wasn’t, don’t apply that change to another site.
+
+- **What is made or moved goes only where it can be (1024).** Through the Management API, Main could make a page, media item or Library item in something only a workspace had, or in a Library item, and say that it was done: **the item was in no list**.
+  A workspace could move two pages each into the other, or put in order, move into or delete what was in Main’s recycle bin, and then couldn’t be published. Each is now refused where it is done, saying what is wrong with the place.
+  A page a workspace takes out of the recycle bin, or out of a page that is taken down, can be set to go live there: it was refused with *There is no such page*. Put back where Main has it, an item is no longer a change of the workspace’s.
+  What was taken out of the recycle bin is last where it goes, as anything moved is. An item that Main has put in the bin since is said to be in the bin, not to be gone. `site apply --under` a page put a package’s media inside the page, where the media library doesn’t show it: media now go where the package has them, and a place that can hold nothing of the package is refused. No migration and no new command. `docs/workspaces.md`, “How it is stored”.
+
+  *Upgrading:* nothing to do. An item already lost from the lists is named by `crombolo content check`. Code that makes an item in a Library item through the Management API gets a 400.
+
 - **A file is never written over a change nobody saw (999).** An answer to a file's conflict was taken though Main's text had changed since it was shown, and the next publish took that change out with nothing said. It is now refused, to be chosen again, in the back office and with `crombolo workspace resolve`, given what `conflicts` named. **A file or page saved as a push or a pull with a linked site arrived was overwritten;** it is now kept, and is a conflict where both changed the same. Of two pushes at once the later now says to try again, where it wrote over what the first agreed. *Update from Main* on one file, and copying one to another workspace, no longer lose what is saved as they run. No migration and no new command. `docs/workspaces.md`, "Linked to its copy on another site".
 
 - **What was agreed to is what is published (971).** Someone who could see a workspace but not change a page could drop the page's waiting move or deletion from it. It now asks the same right as undoing it on the page. An approver's *looked at* stayed on a page whose times, or whose place, had changed since. **An answer to a conflict was taken though Main's value had changed since it was shown**, so what nobody had seen was replaced; it is now refused, to be chosen again, in the back office and with *Update from Main*. `crombolo workspace conflicts` names what each was shown with, for `resolve`. A workspace waiting for approval that was changed by settling a conflict in its release went on with the approvals it had; its approval now starts again, and its sender and approvers are told. The publish at the last approval now goes by the workflow that approved it, not by one changed since. No migration and no new command. `docs/workspaces.md`, "Publish".
@@ -79,6 +108,41 @@ point at `docs/stories/`.
 - **Emptying the media bin leaves what was restored (961).** A picture or folder taken out of the recycle bin while somebody emptied it was deleted for good, with its file, though restoring it said it worked. What was in a restored folder was left with
   no folder above it. What is restored now stays, whether the bin is emptied in the back office, by its background job or with `crombolo recycle-bin empty`, and when one item is deleted. The command passes over what was restored since it listed it, where it
   stopped. Files left behind by a server that stopped are deleted when the job goes on. No migration and no new command. `docs/data-model.md`, "Emptying the media bin".
+
+- **A user group arrives with the places it works in (987).** A group with all of the pages or media arrived on another site with none, so its people signed in to nothing, and its place in the Library wasn't carried. A users file now
+  says all, one place or none for each. A place the other site lacks gives no access, and `crombolo users import` names it. A group with the Library section and no folder in it arrives with none of the Library; it was given all of it.
+  No migration and no new command. `docs/content-transfer.md`, "People".
+
+  *Upgrading:* a users file exported before the upgrade can't tell all from none. It gives none, and the import says so for each group: export it again, or choose the places in Users. A group that is already on a site is left as it is.
+
+- **A change sent to another site brings all of it (986).** A page taken out of the recycle bin and edited in one change arrived with its old text, and one restored in an open workspace was left out when that workspace was sent. What was
+  asked for since a date held no moves, deletions or restores, and a page made and then binned since arrived as a draft. None of this was said. All of it now arrives. What can't be carried, such as a media item moved elsewhere,
+  is named in the change and where it arrives. No migration and no new command. `docs/changes.md`, "Between sites".
+
+  *Upgrading:* upgrade the site that receives changes first: an earlier release still restores such a page without its edits. A script that takes `changes/since` now gets deletions in it: applying or publishing it asks you to accept them (`page-deleted`).
+  A change taken since a date from a site of an earlier release says in its notes that moves and deletions aren't in it.
+
+- **Content files hold all of a block and of a folder (983).** `crombolo content export` wrote a block's text in one language only, where its list is shared by all of them, and not which languages it shows in. It left out the value
+  for a segment, and a media folder's own name and key, so applying the files to the site they came from was refused. The order of folders was lost too. All are now in the files and come back: exported and applied to itself,
+  a site reads as unchanged. What a content file can't say, such as who may see a page or its hostnames, is named by the export. No migration and no new command. `docs/bundles.md`, "Values".
+
+  *Upgrading:* run `crombolo content export` again for files whose blocks have text in several languages. **Files exported before hold one language of each**, and applying them can take the others away.
+  Files with `languages`, `showIn`, `title#segment` or a media `.folder.ts` need this release to be applied. A script that reads `-o json` finds what isn't in the files in the new `unsaid`.
+
+- **An import and its undo leave what was changed since (1022).** After an import was undone, importing the file again wrote over a name somebody had given a page, media item or Library item meanwhile, and undoing an import moved media and Library items to the
+  recycle bin though somebody had moved them elsewhere since. Both now stop and ask, as they do for a page's text. Importing the same package twice in a day without naming a workspace put the second in the first one's
+  workspace; each now has its own, the second named with *(2)*. No migration and no new command. `docs/content-transfer.md`, "Reverting".
+
+  *Upgrading:* a script that undoes imports may now stop with `moved-since`. Add `--resolve <key>=discard` to undo it all the same, or `--resolve <key>=skip` to leave the item where it is.
+
+- **An import into a workspace keeps what editors changed (980).** Where a workflow covers an import, or Main takes changes only from a workspace, each import put its file's text back over whatever an editor had changed in Main since the
+  last one, with nobody asked, though the check said it would be kept. It now does what an import straight to Main does. What only an editor changed is kept, what only the file changed is taken, and where both changed the same
+  text, name, place or order it stops, names each, and stages nothing. What an import brought is remembered when its workspace is published, and forgotten if that is undone. No migration and no new command.
+  `docs/content-transfer.md`, "What a staged import remembers".
+
+  *Upgrading:* **a pipeline that imports into a workspace, or with `--to-main`, may now stop** with exit code 1 where an editor and the file both changed something. Add `--resolve-all take-bundle` for the file to win, or
+  `--resolve <key>/<property>=…` for one of them. The first import after upgrading has nothing to compare with: the file wins that once, and each value it replaces is listed in the dry run, in the answer and in the workspace. Run
+  `crombolo site apply <file> --dry-run` first to see them, and `--resolve <key>/<property>=keep-local` to keep one. An import waiting in a workspace opened before the upgrade isn't remembered when it is published.
 
 - **Several changes to one branch in a workspace publish and undo as one (1011).** Undoing a publish that had moved, changed and then deleted parts of one branch didn't give Main back what it had. A page came back with the workspace's
   text, or where the workspace had moved it. Below a branch moved into a page that was then deleted, nothing was live again and **its members-only rule was gone**. Other such undos were refused with *Something it changed was changed again since*, though nothing was.

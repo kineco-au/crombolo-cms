@@ -9,6 +9,7 @@ export {
   handleTyped,
   isHandle,
 } from './handles.ts'
+export * from './repositories/changed-since.ts'
 export * from './schema/agent-sign-in.ts'
 export * from './schema/analytics-figures.ts'
 export * from './schema/approval-notices.ts'

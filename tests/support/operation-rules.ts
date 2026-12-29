@@ -225,11 +225,17 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
       const parent = keys.get(targetParentId ?? -1) ?? null
       const last = Math.max(-1, ...children(state, parent).map((i) => i.at)) + 1
       const at = ORDERED.has(item.kind) ? (placed(sortOrder, nodeId) ?? last) : 0
-      if (item.binned)
-        for (const each of branch) state.set(each, { ...(state.get(each) as Item), binned: false })
-      state.set(item.key, { ...item, parent, at, binned: false })
+      // Where it went may be in Main's bin since.
+      const binned = parent !== null && state.get(parent)?.binned === true
+      const as = (each: Item) => ({ ...each, binned, live: binned ? null : each.live })
+      if (item.binned !== binned)
+        for (const each of branch) state.set(each, as(state.get(each) as Item))
+      state.set(item.key, { ...as(item), parent, at })
     }
   }
+  // What is in the bin serves nothing, whatever it is to be once it is out.
+  for (const [key, item] of state)
+    if (item.binned && item.live) state.set(key, { ...item, live: null })
   return state
 }
 

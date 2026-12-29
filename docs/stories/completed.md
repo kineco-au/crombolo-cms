@@ -148,6 +148,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `633` | Member types are in Members | should | S | done | 540 |
 | `816` | A page with public access can be deleted | must | S | done | — |
 | `914` | An access rule names only groups and members that exist (0.116.0) | must | S | done | 906 |
+| `987` | A user group arrives with the places it works in (0.117.0) | should | S | done | — |
 
 ### Epic E — Cross-cutting
 
@@ -419,6 +420,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `982` | Values for each environment survive export and import (0.117.0) | must | S | done | — |
 | `984` | What is imported lands where the file has it (0.117.0) | must | M | done | 947 |
 | `1016` | A package waiting in a workspace isn’t taken for one in Main (0.117.0) | must | S | done | — |
+| `980` | A staged import keeps people’s edits, as the check says (0.117.0) | must | M | done | 979 |
+| `983` | Content files hold all of a block and of a media folder (0.117.0) | must | M | done | — |
+| `986` | A change sent to another site brings all of it (0.117.0) | should | S | done | — |
 
 ### Epic L — Routing
 
@@ -859,6 +863,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `967` | Workspaces published together keep each other’s work (0.117.0) | must | M | done | — |
 | `968` | Clearing out idle workspaces leaves the ones in use (0.117.0) | must | S | done | — |
 | `969` | A scheduled release publishes at its time (0.117.0) | must | S | done | — |
+| `1020` | Member types can be changed where a change was reported served (0.117.0) | must | S | done | — |
+| `1021` | Nothing a workspace holds is lost with what it was in (0.117.0) | must | M | done | — |
+| `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | done | — |
 
 
 ### Epic T — Types and templates

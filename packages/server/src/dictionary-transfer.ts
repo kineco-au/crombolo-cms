@@ -14,6 +14,7 @@
 import { normaliseUuid, SEED_NAMESPACE, uuidV5 } from '@crombolo/core'
 import {
   appendCacheInstruction,
+  ChangeRepository,
   type Db,
   type DictionaryItem,
   DictionaryRepository,
@@ -107,6 +108,8 @@ export interface DictionaryWriting {
   madeBy?: string
   /** Recorded as a change of its own rather than in their open one. */
   alone?: boolean
+  /** Told of each change the write finished, in its transaction and in order (story 1025). */
+  finished?: (tx: Db, change: string, at: Date) => Promise<void>
 }
 
 /** The change a write was recorded in; undefined where it changed nothing. */
@@ -130,6 +133,11 @@ export async function writingDictionary<T extends { ok: boolean }>(
       oneAtATime(db, () => db.transaction(work))
     return await inOne(async (tx) => {
       const before = options.madeBy ? await sharedDictionaryLines(tx) : ''
+      // One recorded alone closes these, so they are finished too.
+      const open =
+        options.alone && options.finished
+          ? await new ChangeRepository(tx).openHolding(WORKSPACE_DICTIONARY)
+          : []
       const outcome = await heldDictionary(tx, () => write(tx))
       if (options.dryRun || !outcome.ok) throw new Undone(outcome)
       if (changed(outcome))
@@ -148,6 +156,11 @@ export async function writingDictionary<T extends { ok: boolean }>(
             { alone: options.alone },
           )
         : undefined
+      if (change && options.alone && options.finished) {
+        const now = Date.now()
+        for (const [n, one] of [...open, change].entries())
+          await options.finished(tx, one, new Date(now + n))
+      }
       return change ? { ...outcome, change } : outcome
     })
   } catch (error) {

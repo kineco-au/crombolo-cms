@@ -27,6 +27,7 @@ import {
   type TreeRule,
 } from '../tree-invariants.ts'
 import { propertyAliasOf } from './content-types.ts'
+import { markedByWorkspace } from './workspace-lost-places.ts'
 
 /** Each kind of damage `content check` tells apart, blocks aside. */
 export const DAMAGE_KINDS = [
@@ -315,7 +316,7 @@ async function wrongMarks(db: Db, ids: readonly number[]): Promise<WrongMark[]> 
     const above = await wayUp(db, id)
     if (!above) continue
     const inBin = above.some(({ id: each }) => isBin(each))
-    if (above[0]?.trashed === inBin) continue
+    if (above[0]?.trashed === inBin || (await markedByWorkspace(db, id))) continue
     let served = false
     for (const some of inChunks([id, ...(await below(db, id)).map((row) => row.id)])) {
       const row = await db.q

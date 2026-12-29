@@ -10,8 +10,11 @@ import {
   ACCESS_PREFIX,
   type Arrival,
   appendCacheInstruction,
+  type BroughtItems,
   type ChangeItemInput,
   ChangeRepository,
+  ChangeSourceRepository,
+  ContentAppliedRepository,
   type ContentKind,
   ContentTypeRepository,
   type Db,
@@ -38,6 +41,7 @@ import {
   PagesInHand,
   PublicAccessRepository,
   PublishBlockedError,
+  placesIn,
   ReadAhead,
   type SaveDocumentInput,
   type ScheduledAnswer,
@@ -68,6 +72,7 @@ import { mergedPages, type PageOutcome, scheduledOutcomes } from './merged-pages
 import {
   changedInBin,
   fieldWords,
+  type InMain,
   type LinkedMergeConflict,
   type LossCounts,
   livenessSettled,
@@ -517,7 +522,7 @@ async function planFor(
   for (const page of pages)
     if (page.trashed && !page.made && settled(page.key, '@deleted')?.take === 'mine')
       if (!pending.some((p) => p.nodeId === page.nodeId)) pending.push(await backFromBin(db, page))
-  const where = new Map<number, { parentId: number; head: number | null }>()
+  const where = new Map<number, InMain>()
   const reads = new ReadAhead()
   reads.expect(
     'id',
@@ -528,6 +533,7 @@ async function planFor(
     pages.flatMap((page) => (page.made ? (page.parentKey ?? []) : [])),
   )
   const reader = shared.reading({ pages: reads })
+  const places = await placesIn(db, workspace.id)
   for (const p of pending) {
     if (p.key === null) continue
     const node = await reader.nodes.byId(p.nodeId)
@@ -536,11 +542,15 @@ async function planFor(
     p.objectKind = kind
     // Stories 430 and 935: a move recorded while the page stood in the bin, at any depth, takes it out.
     const leaves = p.kind === 'move' && p.baseParentId !== null && BINS.includes(p.baseParentId)
-    if (!node.trashed || leaves || p.kind === 'trash')
-      where.set(p.nodeId, {
-        parentId: leaves && node.trashed ? (p.baseParentId as number) : node.parentId,
-        head: await reader.ofKind(kind).sharedHeadEvent(node.id),
-      })
+    const binned =
+      node.trashed &&
+      !leaves &&
+      (p.kind === 'move' || (p.kind === 'sort' && places.of(node).binned))
+    where.set(p.nodeId, {
+      parentId: leaves && node.trashed ? (p.baseParentId as number) : node.parentId,
+      head: await reader.ofKind(kind).sharedHeadEvent(node.id),
+      ...(binned ? { binned } : {}),
+    })
   }
   const below = await goesWith(db, workspace.id, pending)
   const plan = settlePlan(
@@ -955,6 +965,7 @@ export async function runWorkspaceMerge(
     await locked(() =>
       documents.atomically(async (shared, tx) => {
         const workspaces = new WorkspaceRepository(tx)
+        const brought: BroughtItems = {}
         const first: Array<{ workspace: Workspace; plan: MergePlan }> = []
         for (const workspace of list) {
           const plan = await planFor(
@@ -1291,6 +1302,7 @@ export async function runWorkspaceMerge(
           // Story 414: its schedules set in Main, and held by its change.
           for (const page of schedules[n] ?? [])
             if (await schedule(shared, { ...page, kind: 'document' })) scheduled.push(page.key)
+          Object.assign(brought, await new ChangeSourceRepository(tx).broughtIn(workspace.id))
           await workspaces.closeMerged(workspace.id, options.userKey)
         }
         // What Main's definitions refuse of what was written: named, and all of it undone.
@@ -1300,6 +1312,8 @@ export async function runWorkspaceMerge(
         }
         // Story 381: the merge is a change, its files and pages each with before and after.
         const changeId = await recordChange(tx, list, options, items, pages, merged, done)
+        // Story 980: what an import brought is what the next compares with, once it is in Main.
+        await new ContentAppliedRepository(tx).published(brought, changeId)
         // Story 675: the workspaces' comments stay with their pages, closed and read only.
         await keepMergedComments(
           tx,
@@ -1391,6 +1405,8 @@ async function fileInFolders(
     let into: string | null = null
     for (const folder of item.folders) {
       const here = await repo.nodes.byKey(folder.key)
+      // Binned or deleted in Main since, what was to go in it goes to the top (story 1021).
+      if (folder.here && (!here || here.trashed)) continue
       if (here && (here.objectType !== container || here.trashed)) break
       if (!here) await folders.create({ key: folder.key, name: folder.name, parentKey: into })
       into = folder.key
@@ -1560,6 +1576,13 @@ async function apply(
     new Set(plan.pages.flatMap(({ page }) => (page.made ? [] : [page.nodeId]))),
     (type) => KIND_OF[type],
   )
+  // What it made is there first, for what comes out of the bin to go after it, or into it.
+  for (const kind of KINDS)
+    await sharedAll
+      .ofKind(kind)
+      .adoptWorkspacePages(
+        plan.pages.flatMap(({ page }) => (page.made && page.kind === kind ? [page.nodeId] : [])),
+      )
   for (const { pending } of plan.pending) {
     if (pending.kind !== 'move' || pending.key === null) continue
     const shared = sharedAll.ofKind(pending.objectKind ?? 'document')
@@ -1581,12 +1604,6 @@ async function apply(
     return sharedAll.reading({ pages })
   }
   const start = standing()
-  for (const kind of KINDS)
-    await sharedAll
-      .ofKind(kind)
-      .adoptWorkspacePages(
-        plan.pages.flatMap(({ page }) => (page.made && page.kind === kind ? [page.nodeId] : [])),
-      )
   const made = plan.pages.filter(({ page }) => page.made)
   const typeless = await sharedAll.ofWorkspaceTypes(made.map(({ page }) => page.nodeId))
   for (const { page, name } of made)
@@ -1872,7 +1889,7 @@ async function apply(
     // Story 411: so does one moved to the bin, which the bin may empty before the change is taken.
     if (pending.kind === 'delete' || pending.kind === 'trash') {
       const doc = there ? undefined : await shared.asRemoved(key)
-      if (there) await taken.goes(there, pending.kind)
+      if (there && pending.kind === 'delete') await taken.goes(there)
       else if (doc)
         out.removed.push({
           path: `${REMOVED_PAGE_PREFIX}${key}`,
@@ -1912,12 +1929,8 @@ async function apply(
         ),
       )
     } else if (pending.kind === 'trash') {
-      // One that went with its branch stays in it.
-      // By key: a page made in the workspace may have gone into Main's copy of it.
-      if (
-        !(await shared.nodes.byKey(key))?.trashed &&
-        !(await shared.moveToRecycleBin(key, { accessChecked: true }))
-      ) {
+      // By itself, also where what it was in is there already (story 1021).
+      if (!(await shared.moveToRecycleBin(key, { accessChecked: true }))) {
         out.refuse(`"${pending.name}": it could not be moved to the recycle bin in Main.`)
         continue
       }

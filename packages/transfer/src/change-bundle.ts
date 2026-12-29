@@ -171,6 +171,11 @@ export interface ChangeBundle {
    */
   leftOut?: string[]
   /**
+   * Story 986: edits since a time that hold what was moved, deleted and restored since too, or
+   * name it. Absent before 0.117.0, which left them out unsaid, and in any other change.
+   */
+  places?: true
+  /**
    * Story 604: pages only members see where it was made, whose rule it does not carry, as an
    * import before 0.101.0 recorded none. Absent when there are none.
    */

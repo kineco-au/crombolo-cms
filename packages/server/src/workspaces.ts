@@ -64,6 +64,7 @@ import {
   BASELINE_NODE_STATE,
   ChangeRepository,
   ContentTypeRepository,
+  cannotUndo,
   clearScratchOf,
   type Db,
   DocumentRepository,
@@ -72,6 +73,7 @@ import {
   inChunks,
   isPlainKey,
   isWorkspaceMember,
+  keepFromBin,
   keptText,
   type LinkEnd,
   LinkedWorkspaceRepository,
@@ -86,6 +88,7 @@ import {
   ORDER_PREFIX,
   type PagePlace,
   PLACE_PREFIX,
+  placesIn,
   readWorkflows,
   SCHEDULE_PREFIX,
   type StoredWorkflow,
@@ -1331,7 +1334,7 @@ export async function chainsOf(db: Db, nodeIds: Iterable<number>): Promise<Map<n
 }
 
 /** The kind a node is, by its object type; undefined for one nobody changes in a workspace. */
-const KIND_OF: Record<string, ChangeKind> = {
+export const KIND_OF: Record<string, ChangeKind> = {
   [ObjectTypes.Document]: 'document',
   [ObjectTypes.WorkspaceDocument]: 'document',
   [ObjectTypes.Media]: 'media',
@@ -1404,13 +1407,22 @@ export async function mergeRefusals(
     : []
   const staged = (workspace?.stagedChanges ?? []).flatMap((c) => c.schedules ?? [])
   const filed = (workspace?.stagedChanges ?? []).flatMap((c) => c.filed ?? [])
-  const byKey = new Map<string, { id: number; objectType: string | null; name: string }>()
+  const byKey = new Map<
+    string,
+    { id: number; objectType: string | null; name: string; trashed: boolean }
+  >()
   for (const key of new Set([
     ...staged.map((s) => normaliseUuid(s.key)),
     ...filed.flatMap((f) => [f.key, ...f.folders.map((d) => d.key)].map(normaliseUuid)),
   ])) {
     const node = await nodes.byKey(key)
-    if (node) byKey.set(key, { id: node.id, objectType: node.objectType, name: node.text ?? '' })
+    if (node)
+      byKey.set(key, {
+        id: node.id,
+        objectType: node.objectType,
+        name: node.text ?? '',
+        trashed: node.trashed,
+      })
   }
   const kinds = new Map<number, ChangeKind>()
   for (const row of scheduled) {
@@ -1513,6 +1525,7 @@ export async function mergeRefusals(
     let missing = false
     for (const folder of item.folders) {
       const here = byKey.get(normaliseUuid(folder.key))
+      if (folder.here && (!here || here.trashed)) continue
       if (!here) {
         missing = true
         break
@@ -3031,6 +3044,19 @@ export function createWorkspacesApi(
       404,
     )
 
+  /** Story 1021: refused where the item would go with what the workspace deletes, or into itself. */
+  const staysMoved = async (workspace: number, node: { id: number; path: string }) => {
+    const why = cannotUndo(await placesIn(db, workspace), node)
+    if (!why) return undefined
+    const { text } = (await new NodeRepository(db).byId(node.id)) ?? {}
+    return refused(
+      why === 'deleted'
+        ? `What "${text}" was in is deleted in this workspace. Undo that first.`
+        : `What "${text}" was in is inside it in this workspace. Undo that first.`,
+      409,
+    )
+  }
+
   const undoPage = async (
     found: Workspace,
     principal: Principal,
@@ -3058,20 +3084,30 @@ export function createWorkspacesApi(
     const chain = (await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []
     if (!mayChangeAt(principal, kind, chain, ['update']))
       return refused(`You may not change the ${KIND_WORDS[kind]} "${name}".`, 403)
-    await new DocumentRepository(db, { nodeState: options.nodeState })
-      .ofKind(kind)
-      .inWorkspace(found.id)
-      .atomically(async (pages, tx) => {
-        await assertNodeMayWrite(tx, options.nodeState ?? BASELINE_NODE_STATE)
-        const held = new WorkspaceRepository(tx)
-        if (node.workspaceId === found.id) await pages.delete(key)
-        else {
-          await held.dropPage(found.id, Number(node.id))
-          await held.dropPending(found.id, Number(node.id))
-          await held.dropSchedule(found.id, Number(node.id))
-        }
-        await held.settled(found.id, { key })
-      })
+    const made = node.workspaceId === found.id
+    const stays = made ? undefined : await staysMoved(found.id, node)
+    if (stays) return stays
+    try {
+      await new DocumentRepository(db, { nodeState: options.nodeState })
+        .ofKind(kind)
+        .inWorkspace(found.id)
+        .atomically(async (pages, tx) => {
+          await assertNodeMayWrite(tx, options.nodeState ?? BASELINE_NODE_STATE)
+          const held = new WorkspaceRepository(tx)
+          if (made) await pages.delete(key)
+          else {
+            await held.dropPage(found.id, Number(node.id))
+            await held.dropPending(found.id, Number(node.id))
+            await held.dropSchedule(found.id, Number(node.id))
+            // What was made in what Main has in the bin does not go there with it (story 1021).
+            await keepFromBin(tx, { id: Number(node.id) })
+          }
+          await held.settled(found.id, { key })
+        })
+    } catch (error) {
+      if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
+      throw error
+    }
     return { page: key, name }
   }
 
@@ -3094,6 +3130,9 @@ export function createWorkspacesApi(
       if (!mayChangeAt(principal, kind, chain, ['update']))
         return refused(`You may not change the ${KIND_WORDS[kind]} "${name}".`, 403)
     }
+    const there = await new NodeRepository(db).byId(nodeId)
+    const stays = there && (await staysMoved(found.id, there))
+    if (stays) return stays
     await db.transaction(async (tx) => {
       await assertNodeMayWrite(tx, options.nodeState ?? BASELINE_NODE_STATE)
       await new WorkspaceRepository(tx).dropPending(found.id, nodeId)
@@ -5201,6 +5240,7 @@ export function createWorkspacesApi(
             ...(found.stagedChanges ?? []).flatMap((change) =>
               (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),
             ),
+            ...(found.stagedChanges ?? []).flatMap((change) => change.replaced ?? []),
           ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []

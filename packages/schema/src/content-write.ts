@@ -210,8 +210,8 @@ export function followingContent(
 const LANGUAGE = /^[a-z]{2}(-[a-z]{2,4})?$/i
 
 /**
- * A content file with a property of `type` renamed: its own values, a language's and
- * an environment's, where the item is of that type, and a block's where the block is.
+ * A content file with a property of `type` renamed: its own values, and a language's, a
+ * segment's and an environment's, where the item is of that type, and a block's where the block is.
  * Undefined when it names none.
  */
 export function renamedContentProperty(
@@ -224,12 +224,12 @@ export function renamedContentProperty(
   const renameKeys = (node: ValueNode | undefined, cultures: boolean) => {
     if (node?.kind !== 'object') return
     for (const entry of node.entries) {
-      const [alias, environment] = entry.key.split('@')
+      const [alias = ''] = entry.key.split(/[#@]/)
       if (alias === rename.from)
         edits.push({
           start: entry.keySpan.start,
           end: entry.keySpan.end,
-          text: W.keyText(environment === undefined ? rename.to : `${rename.to}@${environment}`),
+          text: W.keyText(`${rename.to}${entry.key.slice(alias.length)}`),
         })
       else if (cultures && LANGUAGE.test(entry.key)) renameKeys(entry.value, false)
     }
@@ -239,7 +239,12 @@ export function renamedContentProperty(
     if (node.kind === 'array') for (const item of node.items) blocks(item)
     else if (node.kind === 'object') {
       const type = node.entries.find((e) => e.key === 'type')?.value
-      if (type?.kind === 'name' && type.name === rename.type) renameKeys(valuesOf(node), false)
+      if (type?.kind === 'name' && type.name === rename.type) {
+        renameKeys(valuesOf(node), false)
+        const languages = node.entries.find((e) => e.key === 'languages')?.value
+        if (languages?.kind === 'object')
+          for (const each of languages.entries) renameKeys(each.value, false)
+      }
       for (const entry of node.entries) blocks(entry.value)
     }
   }

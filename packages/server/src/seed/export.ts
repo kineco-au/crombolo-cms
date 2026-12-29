@@ -13,19 +13,27 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { extname, join, resolve, sep } from 'node:path'
 import {
+  blocksCompared,
   type DocumentAggregate,
   fileAddress,
   isNamed,
   normaliseUuid,
   ObjectTypes,
+  SYSTEM_MEDIA_TYPE_KEYS,
+  sameValue,
 } from '@crombolo/core'
 import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  DomainRepository,
   LanguageRepository,
+  looksLikeKey,
+  MediaAccessRepository,
   NodeRepository,
   type NodeRow,
+  PublicAccessRepository,
+  RedirectRepository,
 } from '@crombolo/data'
 import {
   builtInDefinitions,
@@ -33,19 +41,20 @@ import {
   type ContentPlaces,
   printContentFile,
 } from '@crombolo/schema'
+import { mediaAccessOf } from '@crombolo/transfer'
 import { createMediaPort } from '../adapters/media.ts'
 import type { MediaFileStore } from '../media-files.ts'
 import { seedKey } from './keys.ts'
 import { FILE_PROPERTIES, languageFileName, languageInName } from './media-files.ts'
 import {
   CONTENT_FILES_DIR,
+  FOLDER_FILE,
   KIND_DIRS,
   kindDir,
-  LIBRARY_FOLDER_FILE,
   nameFromSegment,
   type SeedKind,
 } from './read.ts'
-import { schemaLookup, shorthandReader } from './values.ts'
+import { fieldName, schemaLookup, shorthandReader, valueWriter } from './values.ts'
 
 /** A URL segment from a name: `About us` → `about-us`. */
 export const segmentOf = (name: string) =>
@@ -136,6 +145,8 @@ export interface SeedExportResult {
   written: string[]
   /** Those written files whose page or Library item has unpublished edits, left out. */
   leftOut: string[]
+  /** What each file can't say of its item, which the site has and a site made from it won't. */
+  unsaid: Array<{ file: string; what: string[] }>
   /** How many pages were left out as ones they may not open, not counting those below them. */
   withheld: number
 }
@@ -277,10 +288,45 @@ export async function exportSeed(
 
   // -------------------------------------------------- values, as shorthand
   const { shorthand } = shorthandReader(lookup, aliasOf, where)
+  const keyAt = new Map(
+    [...pathOf].map(([key, { kind, path }]) => [`${kind}/${path}`.toLowerCase(), key]),
+  )
+  const keyFor = (kind: Kind) => async (ref: string) =>
+    looksLikeKey(ref)
+      ? normaliseUuid(ref)
+      : keyAt.get(`${kind}/${ref.replace(/^\/+/, '')}`.toLowerCase())
+  // What reads the files back, so that each value is known to come back as it is (story 983).
+  const { convert } = valueWriter(lookup, {
+    content: keyFor('content'),
+    library: keyFor('library'),
+    form: async (ref) => (await keyFor('library')(ref)) ?? ref,
+    linkedMedia: keyFor('media'),
+    media: async (ref) => {
+      const key = await keyFor('media')(ref)
+      const type = key && (await repos.media.byKey(key))?.contentTypeKey
+      return key ? { key, typeAlias: type ? await aliasOf(type) : 'Image' } : undefined
+    },
+  })
+  /** A value in shorthand where that is read back as the same, else as it is stored; or neither. */
+  const saying = async (editor: string, value: unknown, owner: string, alias: string) => {
+    const said = await shorthand(editor, value)
+    const back = await convert(editor, said, owner, alias)
+    const alike = (read: typeof back) =>
+      read.ok && sameValue(blocksCompared(read.value), blocksCompared(value))
+    if (alike(back)) return { value: said }
+    const stored = await convert(editor, value, owner, alias)
+    if (alike(stored)) return { value }
+    return back.ok ? { value: said } : undefined
+  }
 
   // --------------------------------------------------------- the files
   const written: string[] = []
   const leftOut: string[] = []
+  const unsaid: SeedExportResult['unsaid'] = []
+  const cannotSay = (relative: string, what: readonly string[]) => {
+    if (what.length > 0)
+      unsaid.push({ file: `${CONTENT_FILES_DIR}/${placed(relative)}`, what: [...new Set(what)] })
+  }
   const seedRoot = resolve(siteDir, CONTENT_FILES_DIR)
   // `<kind>/<path>` to its file: pages under `content/pages`, and so on.
   const placed = (relative: string) => {
@@ -312,12 +358,24 @@ export async function exportSeed(
       value: unknown
     }>,
     editors: ReadonlyMap<string, string>,
+    owner: string,
+    missed: string[],
   ) => {
     const out: Record<string, unknown> = {}
     for (const v of values) {
-      if (v.segment !== null || v.value === null || v.value === undefined) continue
-      const value = await shorthand(editors.get(v.alias) ?? '', v.value)
-      const named = v.environment ? `${v.alias}@${v.environment}` : v.alias
+      if (v.value === null || v.value === undefined) continue
+      const editor = editors.get(v.alias)
+      // A field its type no longer has.
+      if (editor === undefined) continue
+      const said = v.segment?.includes('@')
+        ? undefined
+        : await saying(editor, v.value, owner, v.alias)
+      const named = fieldName(v.alias, v.segment, v.environment)
+      if (!said) {
+        if (v.value !== '') missed.push(`"${named}"${v.culture ? ` (${v.culture})` : ''}`)
+        continue
+      }
+      const { value } = said
       if (v.culture === null) out[named] = value
       else {
         const own = (out[v.culture] as Record<string, unknown> | undefined) ?? {}
@@ -340,6 +398,52 @@ export async function exportSeed(
       : undefined
   }
 
+  const access = new PublicAccessRepository(db)
+  const mediaAccess = new MediaAccessRepository(db)
+  const redirects = new RedirectRepository(db)
+  const domains = new DomainRepository(db)
+  /** What an item has besides its fields, which no content file holds. */
+  const besides = async (kind: Kind, node: NodeRow): Promise<string[]> => {
+    if (kind === 'media') {
+      const limits = mediaAccessOf(
+        await mediaAccess.byNodeKey(node.key),
+        await mediaAccess.itemAccess(node.key),
+      )
+      return limits ? ['who may see it'] : []
+    }
+    const what: string[] = []
+    if ((await repos[kind].schedules(node.key)).length > 0)
+      what.push('when it goes live or comes down')
+    if (kind === 'library') return what
+    if (await access.ruleOfNode(node.id)) what.push('who may see it')
+    if ((await domains.forNode(node.id)).domains.length > 0) what.push('its hostnames')
+    if ((await redirects.byDocument(node.key, { take: 1 })).items.length > 0)
+      what.push('the addresses that lead to it')
+    return what
+  }
+
+  /** The folders whose order among what is beside them their names don't give. */
+  const outOfOrder = new Set<string>()
+  const beside = new Map<string, Entry[]>()
+  for (const entry of entries) {
+    if (entry.kind === 'content') continue
+    if (entry.kind === 'library' && !libraryFolders.has(entry.node.key)) continue
+    const at = `${entry.kind}/${entry.path.split('/').slice(0, -1).join('/')}`
+    beside.set(at, [...(beside.get(at) ?? []), entry])
+  }
+  for (const group of beside.values()) {
+    const isFolder = (e: Entry) => e.kind === 'library' || !mediaFile.has(e.node.key)
+    const name = (e: Entry) => e.node.text ?? ''
+    // Without one, a folder comes after what has one, by its name.
+    const settled = group.every((entry, i) => {
+      const last = group[i - 1]
+      return (
+        !last || !isFolder(last) || (isFolder(entry) && name(last).localeCompare(name(entry)) <= 0)
+      )
+    })
+    if (!settled) for (const entry of group) if (isFolder(entry)) outOfOrder.add(entry.node.key)
+  }
+
   for (const { kind, node, path, order } of entries) {
     const derived = seedKey(`${kind}/${path}`)
     if (kind === 'library' && libraryFolders.has(node.key)) {
@@ -349,20 +453,45 @@ export async function exportSeed(
       const own = {
         ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
         ...((node.text ?? '') !== nameFromSegment(segment) ? { name: node.text ?? '' } : {}),
+        ...(outOfOrder.has(node.key) ? { order } : {}),
       }
-      if (Object.keys(own).length > 0)
-        writeTs(`library/${path}/${LIBRARY_FOLDER_FILE}`, 'folder', own)
+      if (Object.keys(own).length > 0) writeTs(`library/${path}/${FOLDER_FILE}`, 'folder', own)
       continue
     }
     const saved = await repos[kind].byKey(node.key)
     // What is live, where any of it is: edits still unpublished stay on the site (story 795).
     const live = kind === 'media' ? undefined : await repos[kind].byKeyLive(node.key)
     const doc = live ?? saved
+    const missed: string[] = []
     if (kind === 'media') {
       const files = mediaFile.get(node.key)
       if (!files) {
-        // A folder: its directory says it, unless it has a name or key of its own.
+        // A folder: its directory says it, unless it has a name, key or order of its own.
         mkdirSync(under(`media/${path}`), { recursive: true })
+        const relative = `media/${path}/${FOLDER_FILE}`
+        const plain =
+          !doc || normaliseUuid(doc.contentTypeKey) === normaliseUuid(SYSTEM_MEDIA_TYPE_KEYS.Folder)
+        const alias = plain ? undefined : await aliasOf(doc.contentTypeKey)
+        const typed =
+          alias && (places.fileOf('media', alias) || places.builtIns.get(alias) === 'media')
+        if (alias && !typed) missed.push('its media type')
+        const values = doc
+          ? await valueData(doc.values, await editorsOf(doc.contentTypeKey, true), node.key, missed)
+          : {}
+        const byLanguage = doc?.variants.filter((v) => v.culture !== null && isNamed(v.name)) ?? []
+        const own = {
+          ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
+          ...(byLanguage.length > 0
+            ? { name: Object.fromEntries(byLanguage.map((v) => [v.culture as string, v.name])) }
+            : (node.text ?? '') !== nameFrom(path)
+              ? { name: node.text ?? '' }
+              : {}),
+          ...(outOfOrder.has(node.key) ? { order } : {}),
+        }
+        if (typed || 'values' in values)
+          writeTs(relative, 'media', { ...(typed ? { type: alias } : {}), ...own, ...values })
+        else if (Object.keys(own).length > 0) writeTs(relative, 'folder', own)
+        cannotSay(`media/${path}`, [...(await besides(kind, node)), ...missed])
         continue
       }
       const folder = path.slice(0, path.length - nameFrom(path).length)
@@ -393,6 +522,8 @@ export async function exportSeed(
         ? await valueData(
             doc.values.filter((v) => !FILE_PROPERTIES.has(v.alias)),
             await editorsOf(doc.contentTypeKey, true),
+            node.key,
+            missed,
           )
         : {}
       const alias = doc && (await typeToSay(doc.contentTypeKey, path))
@@ -409,6 +540,7 @@ export async function exportSeed(
         ...(focalPoint ? { focalPoint } : {}),
         ...own,
       })
+      cannotSay(`media/${path}.ts`, [...(await besides(kind, node)), ...missed])
       continue
     }
 
@@ -432,8 +564,9 @@ export async function exportSeed(
         : on.length < states.length
           ? { published: on.map((v) => v.culture as string) }
           : {}),
-      ...(await valueData(doc.values, await editorsOf(doc.contentTypeKey))),
+      ...(await valueData(doc.values, await editorsOf(doc.contentTypeKey), node.key, missed)),
     })
+    cannotSay(`${kind}/${path}.ts`, [...(await besides(kind, node)), ...missed])
   }
-  return { written, leftOut, withheld }
+  return { written, leftOut, unsaid, withheld }
 }

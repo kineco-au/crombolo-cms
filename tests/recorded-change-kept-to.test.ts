@@ -159,6 +159,36 @@ describe(`the page edits since a time (${dialectUnderTest})`, () => {
       await given(await everyone(path))
       await given(await admin(path))
     }, 60_000)
+
+  test('a page stands where it was then, moved or deleted since', async () => {
+    const s = await workspaceSite()
+    const inside = await s.folder('document', 'Inside')
+    const outside = await s.folder('document', 'Outside')
+    const { member, everyone } = await people(s, 'document', inside)
+    const moved = await s.make('document', 'Moved', outside)
+    const gone = await s.make('document', 'Gone', outside)
+    const own = await s.make('document', 'Own', inside)
+    const since = async () => {
+      await Bun.sleep(1100)
+      const path = `changes/since?at=${encodeURIComponent(new Date().toISOString())}`
+      await Bun.sleep(1100)
+      return path
+    }
+    const put = async (key: string, to: string, body: object) =>
+      expect(await s.status(s.h, 'PUT', `${V1}/document/${key}/${to}`, body)).toBe(200)
+    const first = await since()
+    await put(own, 'move-to-recycle-bin', {})
+    await given(await member(first))
+    const second = await since()
+    await put(moved, 'move', { target: { id: inside } })
+    await refusedNaming(await member(second), 'Moved')
+    const third = await since()
+    await put(gone, 'move-to-recycle-bin', {})
+    await refusedNaming(await member(third), 'Gone')
+    expect(await s.status(s.h, 'DELETE', `${V1}/recycle-bin/document/${gone}`)).toBe(200)
+    await refusedNaming(await member(third), 'Gone')
+    await given(await everyone(third))
+  }, 60_000)
 })
 
 describe(`a conflict's id (${dialectUnderTest})`, () => {
