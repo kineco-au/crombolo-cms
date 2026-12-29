@@ -169,7 +169,9 @@ import {
   WorkspaceProcessRepository,
   WorkspaceRepository,
   type WorkspaceScope,
+  WriteRejectedError,
   type WritesPaused,
+  WritesPausedError,
   withAuditContext,
   worstMemoryState,
   writeAfterStanding,
@@ -2134,6 +2136,12 @@ export async function createServer(
     try {
       await mayWriteNow()
     } catch (error) {
+      // One behind the database still opens a workspace, from Main as the database has it (558).
+      const behind = error instanceof WriteRejectedError && !(error instanceof WritesPausedError)
+      if (behind && /\/workspaces$/.test(new URL(request.url).pathname)) {
+        noEdit()
+        return undefined
+      }
       const paused = mayNotWriteResponse(error)
       if (!paused) throw error
       return paused

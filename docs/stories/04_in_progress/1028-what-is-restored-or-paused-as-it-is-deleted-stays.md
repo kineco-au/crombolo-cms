@@ -47,4 +47,4 @@ translation service is asked for nothing that couldn't be put in place.
 
 **Left as they were:** sharing a workspace, sending it for approval and approving it, comments, members, users and settings are not content, and are not refused.
 
-An answer to a conflict with a linked site goes on answering 503 `editing-paused`, as story `860` has it: the asking in `server.ts` leaves the two addresses that answer conflicts to the checks they make themselves.
+An answer to a conflict with a linked site goes on answering 503 `editing-paused`, as story `860` has it: the asking in `server.ts` leaves the two addresses that answer conflicts to the checks they make themselves. A server behind its database still opens a workspace, from Main as the database has it (story `558`); a pause refuses it.
