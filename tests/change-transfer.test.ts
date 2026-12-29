@@ -11,7 +11,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
+import { normaliseUuid, RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import {
   ChangeRepository,
   ContentTypeRepository,
@@ -4921,6 +4921,24 @@ export const varied = ${of}({
     await source.write(EN, 'Not yet')
     const answer = await target.put((await newest(source)).bundle, '?stage=true')
     expect(await answer.text()).toContain('was not live as it is here where it came from')
+  }, 60_000)
+
+  test('a change that does nothing of what it holds is not recorded as applied, and says so', async () => {
+    const [source, target] = await both('document')
+    await source.write(EN, 'Not yet')
+    const { key, bundle } = await newest(source)
+    const held = async () =>
+      (await new ChangeRepository(target.h.server.db).held([key])).has(normaliseUuid(key))
+    const answer = await target.put(bundle, '?stage=true')
+    const said = (await answer.json()) as { workspace: string; notes: Array<{ says: string }> }
+    expect(said.notes.map((n) => n.says).join()).toContain('so it is not counted as applied')
+    await target.merge(said.workspace)
+    expect(await held()).toBe(false)
+    const applied = await target.put(bundle)
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    expect(await applied.text()).toContain('so it is not counted as applied')
+    expect(await held()).toBe(false)
+    expect((await target.stands())[EN]).toEqual(['Item', 'Item', 'Published'])
   }, 60_000)
 
   test('media: a value in a language arrives, and it is then deleted', async () => {
