@@ -588,6 +588,24 @@ export function putBackSqlite(from: string, to: string): void {
 }
 
 /**
+ * Waits out whoever is writing to a SQLite file, and throws where they hold it longer than a wait
+ * may last. One that can't be read as a database has nobody writing to it.
+ */
+export function assertNotLocked(file: string): void {
+  let sqlite: BunSqlite | undefined
+  try {
+    sqlite = new BunSqlite(file, { readwrite: true, create: false })
+    sqlite.exec(`PRAGMA busy_timeout = ${resolveLockTimeoutMs()}`)
+    sqlite.exec('BEGIN IMMEDIATE')
+    sqlite.exec('ROLLBACK')
+  } catch (error) {
+    if (/locked|busy/i.test(String(error))) throw error
+  } finally {
+    sqlite?.close()
+  }
+}
+
+/**
  * A copy of a SQLite file as its readers see it, write-ahead log included: a plain
  * file copy leaves out whatever is committed but not yet checkpointed.
  */

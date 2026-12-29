@@ -21,7 +21,14 @@ import {
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { reached } from '@crombolo/core'
-import { connect, copySqliteFile, liveNodes, ownerFile, putBackSqlite } from '@crombolo/data'
+import {
+  assertNotLocked,
+  connect,
+  copySqliteFile,
+  liveNodes,
+  ownerFile,
+  putBackSqlite,
+} from '@crombolo/data'
 import type { BunFile } from 'bun'
 import { writeFileAtomic } from './atomic-write.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
@@ -549,9 +556,10 @@ export async function restoreBackup(
   mkdirSync(config.backupsDir, { recursive: true, mode: 0o700 })
   const work = workFolder(config.backupsDir, '.restoring-')
   const note = join(config.backupsDir, RESTORING)
+  const cutShort = restoreCutShort(config)
+  let wrote = cutShort !== undefined
   try {
     await extractTarball(backup.path, work)
-    const cutShort = restoreCutShort(config)
     // Story 952: run again, what is there now is a mix; the site as it was is in the first's.
     const before =
       (cutShort && (await writtenBefore(config, cutShort.before))) ??
@@ -569,17 +577,31 @@ export async function restoreBackup(
     if (config.dialect === 'sqlite') {
       const [main, ...owners] = manifest.database.files
       const beside = dirname(config.sqliteFile)
-      for (const file of ownerFilesBeside(config.sqliteFile))
-        if (!owners.includes(basename(file))) rmSync(file, { force: true })
+      const here = ownerFilesBeside(config.sqliteFile)
       const targets = [
         [main as string, config.sqliteFile],
         ...owners.map((name) => [name, join(beside, name)]),
       ] as const
+      // Asked of each before any is written, and of a server too busy to have been seen running.
+      for (const file of new Set([...here, ...targets.map(([, target]) => target)]))
+        if (existsSync(file))
+          try {
+            assertNotLocked(file)
+          } catch {
+            throw new BackupRefusedError(LOCKED)
+          }
+      for (const file of here)
+        if (!owners.includes(basename(file))) {
+          wrote = true
+          rmSync(file, { force: true })
+        }
       for (const [name, target] of targets) {
         if (options.inUse && existsSync(target)) {
           putBackSqlite(join(work, 'database', name), target)
+          wrote = true
           continue
         }
+        wrote = true
         for (const suffix of ['-wal', '-shm', '-journal'])
           rmSync(`${target}${suffix}`, { force: true })
         copyFileSync(join(work, 'database', name), target)
@@ -590,13 +612,15 @@ export async function restoreBackup(
       try {
         const rows = await db.query<{ schema: string; name: string }>(db.dialect.allTables)
         for (const row of rows)
-          if (!kept.has(`${row.schema}.${row.name}`))
+          if (!kept.has(`${row.schema}.${row.name}`)) {
+            wrote = true
             await db.q
               .withSchema(row.schema)
               .schema.dropTable(row.name)
               .ifExists()
               .cascade()
               .execute()
+          }
       } finally {
         await db.close()
       }
@@ -612,6 +636,7 @@ export async function restoreBackup(
       })
     }
 
+    wrote = true
     await reached('restore:step')
     const filesDir = join(work, 'files')
     let files = 0
@@ -649,8 +674,9 @@ export async function restoreBackup(
         manifest.secretKey !== null && manifest.secretKey !== fingerprint(config.secretKey),
     }
   } catch (error) {
-    // Failed and not stopped: it is as far from whole, and nobody is at it.
-    if (existsSync(note)) {
+    // Failed and not stopped: it is as far from whole once it has written, and nobody is at it.
+    if (!wrote) rmSync(note, { force: true })
+    else if (existsSync(note)) {
       const { by: _, ...left } = JSON.parse(readFileSync(note, 'utf8')) as RestoreUnderWay
       writeFileAtomic(note, JSON.stringify(left), 0o600)
     }
@@ -659,6 +685,9 @@ export async function restoreBackup(
     rmSync(work, { recursive: true, force: true })
   }
 }
+
+const LOCKED =
+  'The database is locked: a server is still writing to it. Nothing was restored. Stop it, or wait until it is done, then restore again.'
 
 /** Beside the backups while one is put back. */
 const RESTORING = '.restoring.json'

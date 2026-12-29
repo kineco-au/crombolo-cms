@@ -14,6 +14,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { atStopPoints } from '@crombolo/core'
 import { connect, cromboloPlan, migrate, ownerFile, putBackSqlite } from '@crombolo/data'
 import {
   backupBefore,
@@ -256,11 +257,26 @@ describe('backups', () => {
     },
   )
 
-  test('one that fails after it wrote something still has to be run again (story 952)', async () => {
+  test('one refused as a file beside the database is locked has written nothing (story 952)', async () => {
     const { config, own, entry } = await changedSince()
     await whileLocked(own, async () => {
       await expect(restoreBackup(config, entry, { inUse: true })).rejects.toThrow('locked')
     })
+    expect(valueIn(config)).toBe('later')
+    expect(restoreCutShort(config)).toBeUndefined()
+  })
+
+  test('one that fails after it wrote something still has to be run again (story 952)', async () => {
+    const { config, entry } = await changedSince()
+    let steps = 0
+    const goOn = atStopPoints((at) => {
+      if (at === 'restore:step' && ++steps === 2) throw new Error('No room is left.')
+    })
+    try {
+      await expect(restoreBackup(config, entry, { inUse: true })).rejects.toThrow('No room')
+    } finally {
+      goOn()
+    }
     expect(valueIn(config)).toBe('first')
     expect(restoreCutShort(config)?.backup).toBe(entry.name)
     // Failing again, before it writes, it is still what the first left.

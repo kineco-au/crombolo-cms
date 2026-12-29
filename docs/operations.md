@@ -1775,6 +1775,9 @@ workspaces included, which a whole-site file (`site export`) does not.
 - **A restore stopped partway leaves a site that is part one and part the other,** so `crombolo start` refuses to serve it, and says what to run:
   the same restore again, or one of the backup it took first, to have the site as it was. Run again, it keeps that first backup and takes no other.
   `crombolo health` says so too, under “Work cut short”.
+  A server that was running all along goes on, and serves what the database holds by then.
+- **A restore that fails before it has written anything changes nothing,** and the site starts as before. On SQLite it first waits for whoever is writing to the
+  database, 15 seconds unless `CROMBOLO_LOCK_TIMEOUT_SECONDS` says otherwise, and is refused where they go on, so a busy server never has its file replaced beneath it.
 - **Postgres tools:** `pg_dump` and `pg_restore` from the `PATH` when they are as new as the
   server; otherwise, when Docker runs, the same tools in a `postgres:<server major>` image
   (on the host's network on Linux, through `host.docker.internal` elsewhere); otherwise

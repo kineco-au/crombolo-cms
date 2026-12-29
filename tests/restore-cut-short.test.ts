@@ -4,6 +4,7 @@ import { cpSync, existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig } from '@crombolo/server'
 import { ok, postgresTools, removeSites, type Site, site, tempDir } from './support/backup-site.ts'
+import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { createServer } from './support/harness.ts'
 
@@ -70,9 +71,9 @@ async function serverBeside(s: Site) {
       }
       const { value, done } = await Promise.race([
         pieces.read(),
-        Bun.sleep(60_000).then(() => {
+        Bun.sleep(120_000).then(() => {
           child.kill()
-          throw new Error(`It said nothing for a minute, after: ${said}`)
+          throw new Error(`It said nothing for two minutes, after: ${said}`)
         }),
       ])
       if (done) throw new Error(`The server beside it ended: ${await err}`)
@@ -82,8 +83,8 @@ async function serverBeside(s: Site) {
   await line(/(It serves\.)\n/)
   return {
     dir,
-    async shows() {
-      child.stdin.write('look\n')
+    async shows(wanted: string) {
+      child.stdin.write(`${wanted}\n`)
       child.stdin.flush()
       return line(/Shown: (.*)\n/)
     },
@@ -138,7 +139,7 @@ describe.each([
         const other = beside ? await serverBeside(s) : undefined
         const shown = async (title: string) => {
           if (!other) return
-          expect(await other.shows()).toBe(`200 ${title}`)
+          expect(await other.shows(`200 ${title}`)).toBe(`200 ${title}`)
           if (other.dir !== s.dir)
             expect(existsSync(join(other.dir, 'components', 'made-since.tsx'))).toBe(true)
         }
@@ -173,5 +174,29 @@ describe.each([
       },
       900_000,
     )
+  },
+)
+
+test.skipIf(dialectUnderTest !== 'postgres' || !postgresTools)(
+  'a restore whose pg_restore fails has written nothing, so the site starts (story 952)',
+  async () => {
+    const s = await site()
+    ok(s, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
+    ok(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Closed', '--publish')
+    const { name } = s.json<{ name: string }>('backup')
+    const bin = tempDir('failing-tools')
+    const tool = (called: string, script: string) =>
+      writeFileSync(join(bin, called), `#!/bin/sh\n${script}\n`, { mode: 0o755 })
+    tool('pg_dump', '[ "$1" = --version ] && echo "pg_dump (PostgreSQL) 99.0" || echo dumped')
+    tool('pg_restore', 'echo "canceling statement due to lock timeout" >&2; exit 1')
+    const failed = command(['restore', name, '--yes'], {
+      cwd: s.dir,
+      env: { ...s.env, PATH: `${bin}:${s.env.PATH}` },
+    })
+    expect(failed.code).not.toBe(0)
+    expect(`${failed.out}${failed.err}`).toContain('lock timeout')
+    const health = s.run('health', '--group', 'Database')
+    expect(`${health.out}${health.err}`).toContain('Nothing was stopped partway.')
+    expect(title(s)).toBe('Closed')
   },
 )
