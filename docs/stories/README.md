@@ -94,7 +94,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
 | `941` | A release is tried by others before it is out (0.117.0) | must | M | ready | — |
 | `954` | A lived-in site is upgraded (0.117.0) | must | M | ready | 940 |
-| `966` | An upgrade that stops leaves the servers right (0.117.0) | must | M | ready | — |
+| `966` | An upgrade that stops leaves the servers right (0.117.0) | must | M | in progress | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -286,12 +286,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | in progress | — |
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
 | `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | ready | 940 |
-| `961` | Emptying the media bin takes only what is in it (0.117.0) | must | S | in progress | — |
-| `962` | A scheduled time is kept until it is done (0.117.0) | must | S | in progress | — |
-| `963` | An upload is safe while it is being saved (0.117.0) | should | S | in progress | — |
-| `964` | A job runs once, where it can (0.117.0) | must | M | in progress | — |
-| `965` | A translation interrupted is tried again (0.117.0) | should | S | in progress | — |
-| `1001` | A server that is behind says so and catches up (0.117.0) | must | M | ready | — |
+| `1001` | A server that is behind says so and catches up (0.117.0) | must | M | in progress | — |
 
 ### Epic S — Workspaces and changes
 
@@ -344,9 +339,9 @@ it.
 | `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | ready | — |
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | ready | 955 |
 | `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | ready | — |
-| `971` | What was agreed to is what is published (0.117.0) | should | S | ready | 967 |
+| `971` | What was agreed to is what is published (0.117.0) | should | S | in progress | 967 |
 | `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | in progress | — |
-| `999` | A file is never written over a change nobody saw (0.117.0) | must | M | ready | 971 |
+| `999` | A file is never written over a change nobody saw (0.117.0) | must | M | in progress | 971 |
 | `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | ready | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
 | `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | ready | — |
@@ -393,7 +388,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | in progress | — |
 | `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | in progress | — |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | ready | — |
-| `1028` | What is restored or paused as it is deleted stays (0.117.0) | must | S | ready | — |
+| `1028` | What is restored or paused as it is deleted stays (0.117.0) | must | S | in progress | — |
 
 ### Epic U — The Components tab
 

@@ -632,6 +632,11 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `940` | A site’s content is checked for damage (0.117.0) | must | L | done | — |
 | `960` | A published change keeps its media files (0.117.0) | must | M | done | — |
 | `1000` | A publish that fails leaves nothing of itself (0.117.0) | must | M | done | — |
+| `961` | Emptying the media bin takes only what is in it (0.117.0) | must | S | done | — |
+| `962` | A scheduled time is kept until it is done (0.117.0) | must | S | done | — |
+| `963` | An upload is safe while it is being saved (0.117.0) | should | S | done | — |
+| `964` | A job runs once, where it can (0.117.0) | must | M | done | — |
+| `965` | A translation interrupted is tried again (0.117.0) | should | S | done | — |
 
 ### Epic S — Workspaces and changes
 
