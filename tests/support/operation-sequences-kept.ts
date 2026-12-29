@@ -263,6 +263,15 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'imported as a draft, set to go live, then taken down again',
+    trees: ['pages'],
+    steps: [
+      'one workspace: import Item',
+      'one workspace: publish what step 1 made',
+      'one workspace: unpublish what step 1 made',
+    ],
+  },
+  {
     name: 'changed in the bin, then undone',
     trees: ['pages'],
     steps: ['Main: bin Item', 'Main: change Item', 'Main: undo step 2'],

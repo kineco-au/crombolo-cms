@@ -281,10 +281,12 @@ export const OPERATIONS: Record<string, Operation> = {
       const item = now.get(key)
       if (!item) return { refused: GONE }
       if (workspace && s.madeThere.has(key) && !item.live) return { may: now }
-      if (workspace && s.madeThere.has(key))
-        return { refused: 'it goes live with its workspace (793)' }
       const next = changing(now)
       change(next, key, { live: null })
+      // Imported as a draft and set to go live there, it can be a draft again.
+      if (workspace && s.madeThere.has(key) && s.liveThere.has(key)) return { may: next }
+      if (workspace && s.madeThere.has(key))
+        return { refused: 'it goes live with its workspace (793)' }
       return inBin(item, next)
     },
   },
