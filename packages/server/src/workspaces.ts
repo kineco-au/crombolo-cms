@@ -1122,9 +1122,19 @@ export async function closedInChange(
     parents.set(own, (parents.get(own) ?? new Set()).add(parent && normaliseUuid(parent)))
   }
   for (const [key, page] of gone) stood(key, page.parentKey)
-  for (const { key, item } of under(PLACE_PREFIX))
-    for (const place of [parsed<PagePlace>(item.before), parsed<PagePlace>(item.after)])
-      if (place && !place.trashed) stood(key, place.parentKey)
+  const places = under(PLACE_PREFIX).flatMap(({ key, item }) =>
+    [item.before, item.after].flatMap((text) => {
+      const place = parsed<PagePlace>(text)
+      return place ? [{ key, place }] : []
+    }),
+  )
+  // One the change took out of the bin is judged by what it was in before, or by the bin.
+  const fromBin = new Set<string>()
+  for (const { key, place } of places) {
+    const parent = place.trashed ? place.binnedFrom : place.parentKey
+    if (parent === undefined) fromBin.add(normaliseUuid(key))
+    else stood(key, parent)
+  }
 
   const above = [...parents.values()].flatMap((each) => [...each].flatMap((key) => key ?? []))
   const chains = new Map<string, readonly string[]>()
@@ -1155,24 +1165,29 @@ export async function closedInChange(
       under(prefix).map(({ key }) => key),
     ),
   ].filter((key) => UUID.test(key))
+  const kindOf = (key: string) => kinds.get(key) ?? gone.get(key)?.kind ?? 'document'
   const away = [...parents].filter(([key, places]) =>
     [...places].some(
       (parent) =>
         !mayOpenAt(principal, {
-          kind: kinds.get(key) ?? gone.get(key)?.kind ?? 'document',
+          kind: kindOf(key),
           chain: [...chainOf(parent), key],
           trashed: false,
         }),
     ),
   )
+  const unknown = [...fromBin].filter(
+    (key) => !mayOpenAt(principal, { kind: kindOf(key), chain: [key], trashed: true }),
+  )
+  const closed = new Set([...away.map(([key]) => key), ...unknown])
   const names = new Map<string, string | null>()
-  for (const some of inChunks(away.map(([key]) => key)))
+  for (const some of inChunks(closed))
     for (const node of await new NodeRepository(db).byKeys(some))
       names.set(normaliseUuid(node.key), node.text)
   return [
     ...new Set([
       ...(await closedAmong(db, principal, keys, parents)),
-      ...away.map(([key]) => names.get(key) || gone.get(key)?.variants[0]?.name || key),
+      ...[...closed].map((key) => names.get(key) || gone.get(key)?.variants[0]?.name || key),
       ...items
         .filter(({ kind, path }) => kind !== 'page' && !mayReadFile(principal, path))
         .map((item) => fileName(item.after ?? item.before, item.path)),

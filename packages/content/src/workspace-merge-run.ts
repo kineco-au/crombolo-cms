@@ -1653,7 +1653,11 @@ async function apply(
     const shared = sharedAll.ofKind(pending.objectKind ?? 'document')
     const node = await shared.nodes.byId(pending.nodeId)
     if (!node?.trashed) continue
-    const from = { parentKey: await keyOf(node.parentId ?? null), trashed: true }
+    const from = {
+      parentKey: await keyOf(node.parentId ?? null),
+      trashed: true,
+      binnedFrom: await shared.binnedFrom(pending.key),
+    }
     const before = await shared.eventMarkers(pending.key)
     if (!(await moveTo(pending, { accessChecked: true }))) continue
     await nameWhere(pending.key)
@@ -1976,6 +1980,7 @@ async function apply(
       const from = left?.from ?? {
         parentKey: await keyOf(node?.parentId ?? null),
         trashed: node?.trashed ?? false,
+        ...(node?.trashed ? { binnedFrom: await shared.binnedFrom(key) } : {}),
         ...(node ? { sortOrder: node.sortOrder } : {}),
       }
       const moved = left ? { to: await keyOf(pending.targetParentId) } : await moveTo(pending)

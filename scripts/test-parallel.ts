@@ -185,7 +185,11 @@ export const finished = (output: string): boolean =>
  * What went wrong in one process, a line each: its failing tests with their files, and,
  * where it stopped before its totals, the file it stopped in and those it never reached.
  */
-export function problemsOf(output: string, files: readonly string[]): string[] {
+export function problemsOf(
+  output: string,
+  files: readonly string[],
+  ended?: { code: number; signal?: string | null | undefined },
+): string[] {
   const problems: string[] = []
   const left = new Set(files)
   let file = ''
@@ -200,7 +204,10 @@ export function problemsOf(output: string, files: readonly string[]): string[] {
       problems.push(`${file}: an error outside its tests`)
   }
   if (!finished(output)) {
-    problems.push(`${file || 'before any file'}: the process stopped here, without its totals`)
+    const how = ended && ` (${ended.signal ? `killed by ${ended.signal}` : `exit ${ended.code}`})`
+    problems.push(
+      `${file || 'before any file'}: the process stopped here, without its totals${how ?? ''}`,
+    )
     if (left.size > 0) problems.push(`not run, as it had stopped: ${[...left].join(', ')}`)
   }
   return problems
@@ -293,7 +300,7 @@ async function main(argv: string[]): Promise<number> {
       )
       console.log(output.trimEnd())
       const ok = code === 0 && finished(output)
-      const problems = ok ? [] : problemsOf(output, files)
+      const problems = ok ? [] : problemsOf(output, files, { code, signal: run.signalCode })
       return { ok, totals: totalsOf(output), problems, shard: i + 1 }
     }),
   )

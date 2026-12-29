@@ -19,7 +19,7 @@ To settle first: whether the workspace should keep its version, as 1051 decided 
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
+- [x] A test keeps it. It passed from the start: `1051` had mended it before this was picked up.
 - [x] The name, the text and the languages of what is set live again come from one version, as `docs/workspaces.md` says.
 - [x] Where Main has changed it since, the publish asks as it does of any item changed in both.
 - [x] The sequence is kept by name and passes for pages and the Library.

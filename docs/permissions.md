@@ -519,6 +519,11 @@ Story 893:
 - **Taking a recorded change, or the pages edited since a time,** is held to the same (story 908): *Pull* gives only what the person
   may open. Each item of a change is judged where it stands in Main now, and where the change found and left it, so a page moved
   or deleted since is no way round (`closedInChange`). One in the bin is judged by where it stood, where the change kept that.
+  - *Since a time,* each is judged where it is now and where it was then (`closedSince`). One in the bin now is judged by where it was
+    then alone, whether it was binned by itself or with what it was in, and in the change that made it or a later one.
+  - *One that was in the bin,* then or before the change, is judged by what it had been in when it was binned, so taking it out of the
+    bin into somebody's folder doesn't give it to them. The change that takes it out keeps that (`binnedFrom` in its place).
+  - Where nothing says what it had been in, as in a change of before 0.117.0, only someone who may open the recycle bin is given it.
 
 ## What a person is told of
 

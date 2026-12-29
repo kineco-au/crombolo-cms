@@ -96,6 +96,9 @@ describe('what went wrong in a process', () => {
       'tests/b.test.ts: the process stopped here, without its totals',
       'not run, as it had stopped: tests/c.test.ts',
     ])
+    const [how] = problemsOf('', files, { code: 137, signal: 'SIGKILL' })
+    expect(how).toEndWith('without its totals (killed by SIGKILL)')
+    expect(problemsOf('', files, { code: 7 })[0]).toEndWith('without its totals (exit 7)')
   })
 
   test('an end is its totals, or no test of the name asked for', () => {

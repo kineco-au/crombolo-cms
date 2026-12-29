@@ -15,7 +15,7 @@ Found 2026-12-29 by the sequences of `938` on the branch of `1015`: Library, see
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
+- [x] A test shows the fault as it was found. It passed from the start: `1015`, `1018` and `1023` had mended it together before this was picked up.
 - [x] The undo leaves what was moved out where it is, or is refused naming it, as an undo of a restore is for pages and media.
 - [x] It is kept by name among the sequences.
 - [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.

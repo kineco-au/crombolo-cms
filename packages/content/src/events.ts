@@ -6,7 +6,14 @@
  * are pure, so every transport turns one event into the same entries.
  */
 import type { DocumentAggregate } from '@crombolo/core'
-import type { BinnedWith, Db, KeptBelow, PageAccess, PageMarkers } from '@crombolo/data'
+import {
+  type BinnedWith,
+  type Db,
+  type KeptBelow,
+  MOVED_OUT_OF_BIN,
+  type PageAccess,
+  type PageMarkers,
+} from '@crombolo/data'
 import { type Actor, actorName, actorNote, actorUserKey } from './actor.ts'
 import { SCHEDULE_SAID, type ScheduleDid } from './schedule.ts'
 
@@ -46,14 +53,20 @@ type DocumentWrite =
       below?: KeptBelow
       fromBin?: boolean
     }
-  | { type: 'restored'; key: string }
+  /** `binnedFrom`: what it had been in before the bin. */
+  | { type: 'restored'; key: string; binnedFrom?: string | null | undefined }
   /** Story 440: every item the emptying deleted, by key. */
   | { type: 'binEmptied'; keys: string[] }
   /** `from`: where it was before, as its change carries it (story 411). */
   | {
       type: 'moved'
       key: string
-      from?: { parentKey: string | null; trashed: boolean; sortOrder?: number }
+      from?: {
+        parentKey: string | null
+        trashed: boolean
+        sortOrder?: number
+        binnedFrom?: string | null | undefined
+      }
     }
   | { type: 'copied'; key: string; copyKey: string }
   /** `parentKey` null: the top level. `before`: the children's order before (story 411). */
@@ -365,7 +378,7 @@ export type ElementEvent =
   /** Story 793: in a workspace: live again when it is published. */
   | { type: 'broughtBack'; key: string }
   | { type: 'trashed'; key: string; was?: readonly LibraryStood[] | undefined }
-  | { type: 'moved'; key: string }
+  | { type: 'moved'; key: string; fromBin?: boolean | undefined }
   | { type: 'copied'; key: string; copyKey: string }
   /** Story 440: deleted for good, restored from the bin, the bin emptied, rolled back. */
   | {
@@ -375,14 +388,24 @@ export type ElementEvent =
       was?: readonly LibraryStood[] | undefined
     }
   /** Story 1015: `came`: what came out of the bin, as it stands since, the topmost first. */
-  | { type: 'restored'; key: string; came?: readonly LibraryStood[] | undefined }
+  | {
+      type: 'restored'
+      key: string
+      came?: readonly LibraryStood[] | undefined
+      binnedFrom?: string | null | undefined
+    }
   | { type: 'binEmptied'; keys: string[] }
   | { type: 'rolledBack'; key: string; stood?: PageMarkers | undefined }
   | { type: 'folderCreated'; key: string }
   | { type: 'folderRenamed'; key: string }
-  | { type: 'folderMoved'; key: string }
+  | { type: 'folderMoved'; key: string; fromBin?: boolean | undefined }
   | { type: 'folderTrashed'; key: string; was?: readonly LibraryStood[] | undefined }
-  | { type: 'folderRestored'; key: string; came?: readonly LibraryStood[] | undefined }
+  | {
+      type: 'folderRestored'
+      key: string
+      came?: readonly LibraryStood[] | undefined
+      binnedFrom?: string | null | undefined
+    }
 
 /** Story 930: a Library folder, or an item with what it served, as it stood before it was deleted. */
 export type LibraryStood =
@@ -434,7 +457,7 @@ export function elementAuditFor(event: ElementEvent): {
     case 'trashed':
       return element('Trash')
     case 'moved':
-      return element('Move')
+      return { ...element('Move'), ...(event.fromBin ? { detail: MOVED_OUT_OF_BIN } : {}) }
     case 'copied':
       return element('Copy')
     case 'deleted':
@@ -450,7 +473,7 @@ export function elementAuditFor(event: ElementEvent): {
     case 'folderRenamed':
       return folder('Save')
     case 'folderMoved':
-      return folder('Move')
+      return { ...folder('Move'), ...(event.fromBin ? { detail: MOVED_OUT_OF_BIN } : {}) }
     case 'folderTrashed':
       return folder('Trash')
     case 'folderRestored':
