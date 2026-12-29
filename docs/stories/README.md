@@ -347,7 +347,7 @@ it.
 | `971` | What was agreed to is what is published (0.117.0) | should | S | in progress | 967 |
 | `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | in progress | — |
 | `999` | A file is never written over a change nobody saw (0.117.0) | must | M | in progress | 971 |
-| `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | ready | — |
+| `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | in progress | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
 | `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | in progress | — |
 | `1015` | What is copied or put back in Main is a change like any other (0.117.0) | must | M | in progress | — |
