@@ -912,6 +912,32 @@ export const KEPT: readonly Kept[] = [
     trees: ['pages', 'media'],
     steps: ['Main: bin Target', 'Main: restore Target', 'Main: move Item', 'Main: undo step 2'],
   },
+  {
+    name: 'taken down, its parent binned, then the first undone',
+    trees: ['pages'],
+    steps: ['Main: unpublish Deep', 'Main: bin Below', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned in Main, and one below it deleted by a workspace',
+    trees: ['mixed'],
+    steps: ['Main: bin Home', 'another: delete Old'],
+  },
+  {
+    name: 'binned in Main, and one below it deleted there',
+    trees: ['mixed'],
+    steps: ['Main: bin Home', 'Main: delete Old'],
+  },
+  {
+    name: 'moved into what another workspace binned, that moved there too, then undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Deep',
+      'another: bin Target',
+      'another: go live',
+      'one workspace: move Target',
+      'one workspace: undo Target',
+    ],
+  },
   // Each fails with the fix of the story in its name taken out (story 1049).
   {
     name: 'carried: changed and binned in a workspace taken while open (1040)',
