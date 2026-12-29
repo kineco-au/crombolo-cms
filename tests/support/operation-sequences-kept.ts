@@ -2,6 +2,7 @@
  * Story 938: sequences a seed found that broke a rule, in the fewest steps, each kept under a
  * name. One that waits for a story is on the list in `operation-pairs-waiting.ts` too.
  */
+import type { Between } from './operation-sequences.ts'
 import type { Tree } from './operation-site.ts'
 
 export interface Kept {
@@ -9,6 +10,10 @@ export interface Kept {
   trees: readonly Tree[]
   /** As `bun run test:sequences` prints them. */
   steps: readonly string[]
+  /** Whether a second site takes each change of it (story 1049), which found it. */
+  carried?: true
+  /** The databases of the two, on Postgres, where the fault needs one or the other. */
+  between?: Between
 }
 
 const ALL: readonly Tree[] = ['pages', 'media', 'library']
@@ -821,5 +826,48 @@ export const KEPT: readonly Kept[] = [
       'another: go live',
       'one workspace: publish Deep',
     ],
+  },
+  // Found by a second site that takes each change (story 1049).
+  {
+    name: 'carried: a page for members copied',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: copy Members'],
+  },
+  {
+    name: 'carried: a Library folder binned',
+    trees: ['library'],
+    carried: true,
+    steps: ['Main: bin Below'],
+  },
+  {
+    name: 'carried: a page with a newer draft changed in a workspace',
+    trees: ['pages'],
+    carried: true,
+    steps: ['one workspace: change Newer', 'one workspace: go live'],
+  },
+  {
+    name: 'carried: a page with an edit not yet published binned',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: change Within', 'Main: bin Within'],
+  },
+  {
+    name: 'carried: an import undone',
+    trees: ALL,
+    carried: true,
+    steps: ['Main: import Spare', 'Main: undo step 1'],
+  },
+  {
+    name: 'carried: a move undone',
+    trees: ['pages', 'media'],
+    carried: true,
+    steps: ['one workspace: move Item', 'one workspace: go live', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: the bin of a page with a newer draft undone',
+    trees: ['pages'],
+    carried: true,
+    steps: ['one workspace: bin Newer', 'one workspace: go live', 'Main: undo step 2'],
   },
 ]

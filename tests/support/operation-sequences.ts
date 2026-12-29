@@ -2,6 +2,7 @@
  * Story 938: sequences of operations chosen by a seed, across Main and two workspaces, held to the
  * rules pairs are held to; and what fails cut down to the fewest steps that still do.
  */
+import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { goLive, plain, type Run, type Step, step, visited } from './operation-pairs.ts'
 import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
@@ -17,8 +18,9 @@ import {
   type State,
   stateOf,
 } from './operation-rules.ts'
-import { type SequenceSite, sequenceSite, TREES, type Tree } from './operation-site.ts'
+import { type SequenceSite, sequenceSite, TREES, type Tree, writesOf } from './operation-site.ts'
 import { NOT_RECORDED, OPERATIONS, type Operation } from './operations.ts'
+import { secondSite } from './second-site.ts'
 import { expectUndamaged } from './undamaged.ts'
 
 export const SEQUENCE_PLACES = ['Main', 'one workspace', 'another'] as const
@@ -37,10 +39,19 @@ export interface Planned {
   undoes?: number
 }
 
+export type Between = readonly [first: DialectName, second: DialectName]
 export interface Sequence {
   tree: Tree
   steps: Planned[]
+  /** The databases of the first site and the second, where they aren't both the run's (story 1049). */
+  between?: Between
 }
+
+/** On Postgres, two of three seeds go from one database to the other; on SQLite there is no other. */
+export const betweenOf = (seed: number, dialect: DialectName): Between | undefined =>
+  dialect === 'sqlite'
+    ? undefined
+    : ([undefined, ['postgres', 'sqlite'], ['sqlite', 'postgres']] as const)[seed % 3]
 
 const PLACE = new RegExp(`^(${SEQUENCE_PLACES.join('|')}): (.+)$`)
 const MADE = /^(what is below )?what step (\d+) made$/
@@ -286,9 +297,15 @@ interface Done {
   changed?: Step['undoes']
 }
 
-/** Does a sequence, publishes what is left in its workspaces, and says each rule it broke. */
-export async function played({ tree, steps }: Sequence): Promise<Played> {
-  const s = await sequenceSite(tree)
+/**
+ * Does a sequence, publishes what is left in its workspaces, and says each rule it broke. A second
+ * site takes each change of Main's as it is made, unless it is to go without.
+ */
+export async function played(
+  { tree, steps, between }: Sequence,
+  { alone = false }: { alone?: boolean } = {},
+): Promise<Played> {
+  const s = await sequenceSite(tree, {}, between?.[0])
   const start = await stateOf(s)
   const shared = { faults: [] as Fault[], steps: [] as string[], closed: closedText(start) }
   const byName = new Map([...s.labels].map(([key, name]) => [name, key]))
@@ -298,6 +315,14 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
   const done = new Map<number, Done>()
   const nth = new Map<number, number>()
   let lastDone: number | undefined
+  const second = alone ? undefined : await besideIt(s, between?.[1])
+  const writes = second ? writesOf(s) : []
+  /** What Main did last goes to the second site. */
+  const carry = async (change: string | undefined) => {
+    if (!second || shared.faults.length > 0) return
+    shared.faults.push(...(await second.follow({ change, writes })))
+    shared.steps.push(...second.steps.splice(0))
+  }
 
   const keyOf = (on: Planned['on']) =>
     typeof on === 'string'
@@ -362,6 +387,8 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
     open.delete(place)
     for (const each of open.values()) each.alone = false
     await gained(now)
+    writes.length = 0
+    await carry(published.change)
     return published
   }
 
@@ -404,6 +431,7 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       ? await Promise.all(others.map(async ([, r]) => stateOf(s, r.workspace)))
       : []
     const from = shared.steps.length
+    writes.length = 0
     const did = await step(run, {
       operation,
       key,
@@ -449,6 +477,7 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       if (operation !== 'import') s.label(did.made, `${says} by step ${nth.get(id)}`)
       if (under && operation === 'make') s.label(under, `what step ${nth.get(id)} made under it`)
     }
+    if (!inWorkspace) await carry(did.change)
     done.set(id, {
       made: did.made,
       below: under,
@@ -475,11 +504,43 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       const [, ...says] = error.message.split('\n')
       shared.faults.push(...breaks('damage', says.length > 0 ? says : [error.message]))
     })
+    if (second)
+      await expectUndamaged(second.s.h).catch((error: Error) => {
+        shared.faults.push(...breaks('damage', [`on the other site: ${error.message}`]))
+      })
     shared.faults.push(...breaks('server error', await settleAnswers()))
-    await s.close().catch(() => {})
+    for (const each of [s, second]) await each?.close().catch(() => {})
   }
   return { steps: shared.steps, faults: plain(main, s) }
 }
+
+const OWN_TYPE = {
+  'components/content-types/aardvark.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const aardvark = pageType({ name: 'Aardvark', allowAtRoot: true })
+`,
+  'components/content-types/aardvark.tsx': 'export default () => <main />\n',
+}
+
+/** The second site of a tree: the first's items, and a branch of its own in its bin. */
+export const besideIt = (s: SequenceSite, dialect?: DialectName) =>
+  secondSite(
+    s,
+    {
+      name: s.tree,
+      from: s,
+      writes: s.beganWith,
+      files: OWN_TYPE,
+      async before(there) {
+        const kind = s.tree === 'pages' ? 'document' : s.tree === 'media' ? 'media' : 'element'
+        const top = await there.make(kind, 'Its own', null)
+        if (kind !== 'element') await there.make(kind, 'Its own below', top)
+        await there.ok('PUT', `/${kind}/${top}/move-to-recycle-bin`)
+      },
+    },
+    s.labels,
+    dialect,
+  )
 
 const placeOf = (place: SequencePlace) => (place === 'Main' ? 'Main' : 'a workspace')
 

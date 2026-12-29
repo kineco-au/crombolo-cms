@@ -5,6 +5,7 @@
 import { expect, test } from 'bun:test'
 import { dialectUnderTest } from '../support/db.ts'
 import {
+  betweenOf,
   causeOf,
   inWords,
   newIn,
@@ -20,13 +21,17 @@ const FIRST = number('SEED', 1)
 const STEP = number('STEP', 1)
 const COUNT = number('COUNT', Number.POSITIVE_INFINITY)
 const UNTIL = Date.now() + number('SECONDS', 600) * 1000
+/** Without the second site (story 1049), to see what it adds. */
+const ALONE = Bun.env.CROMBOLO_SEQUENCES_ALONE === 'true'
 const SAY = Bun.env.CROMBOLO_SEQUENCES === 'say'
 /** So many causes are enough to look at from one run. */
 const MOST = 20
 
 /** As `operation-sequences-kept.ts` has it, to be kept there under a name. */
-const told = ({ tree, steps }: Sequence) =>
-  `  trees: ['${tree}'],\n  steps: [\n${inWords(steps)
+const told = ({ tree, steps, between }: Sequence) =>
+  `  trees: ['${tree}'],\n${between ? `  between: ['${between.join("', '")}'],\n` : ''}  steps: [\n${inWords(
+    steps,
+  )
     .map((step) => `    '${step}',`)
     .join('\n')}\n  ],`
 
@@ -36,8 +41,9 @@ test(`sequences of operations (${dialectUnderTest}, story 938)`, async () => {
   let tried = 0
   for (let n = 0; n < COUNT && Date.now() < UNTIL && causes.size < MOST; n++) {
     const seed = FIRST + n * STEP
-    const sequence = sequenceOf(seed)
-    const { faults, steps } = await played(sequence)
+    const between = betweenOf(seed, dialectUnderTest)
+    const sequence = { ...sequenceOf(seed), ...(between ? { between } : {}) }
+    const { faults, steps } = await played(sequence, { alone: ALONE })
     tried++
     if (SAY) console.log(`SEQUENCE ${JSON.stringify({ seed, tree: sequence.tree, steps, faults })}`)
     for (const story of new Set(waitsFor(sequence, faults).map((w) => w.story)))
@@ -46,9 +52,11 @@ test(`sequences of operations (${dialectUnderTest}, story 938)`, async () => {
     if (!first || causes.has(causeOf(first))) continue
     const cause = causeOf(first)
     const same = async (less: Sequence) =>
-      newIn(less, (await played(less)).faults).some((fault) => causeOf(fault) === cause)
+      newIn(less, (await played(less, { alone: ALONE })).faults).some(
+        (fault) => causeOf(fault) === cause,
+      )
     const fewest = await shortened(sequence, same)
-    const last = await played(fewest)
+    const last = await played(fewest, { alone: ALONE })
     const says = [
       `seed ${seed}, ${fewest.steps.length} of ${sequence.steps.length} steps:`,
       ...last.steps.map((step) => `  ${step}`),
