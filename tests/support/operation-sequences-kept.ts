@@ -800,4 +800,26 @@ export const KEPT: readonly Kept[] = [
       'Main: undo step 2',
     ],
   },
+  {
+    name: 'down, taken down there, changed and published in Main, then set to go live',
+    trees: ['pages', 'library'],
+    steps: [
+      'Main: unpublish Deep',
+      'one workspace: unpublish Deep',
+      'Main: change Deep',
+      'Main: publish Deep',
+      'one workspace: publish Deep',
+    ],
+  },
+  {
+    name: 'changed in another, down, taken down there, the other published, then set to go live',
+    trees: ['pages', 'library'],
+    steps: [
+      'another: change Deep',
+      'Main: unpublish Deep',
+      'one workspace: unpublish Deep',
+      'another: go live',
+      'one workspace: publish Deep',
+    ],
+  },
 ]
