@@ -1570,8 +1570,8 @@ transaction. `packages/server/src/workspace-go-live.ts` holds the rules,
   back, writing nothing. One that failed is tried again at each look; one that passed is not.
 - **At its time** one server claims it (`go_live_claim`), checks and tries it again, and publishes it as
   whoever set the time, on the rights they have then. The claim is read again under the row's lock inside the
-  publish, and the time is ended in that same transaction, so it is published once. A claim five minutes
-  old, whose server died, is another's to take. Two for the same time are published in the order they were
+  publish, and the time is ended in that same transaction, so it is published once. The claim is renewed each minute while the
+  publish goes on (story `962`), so one five minutes old is of a server that died, and is another's to take. Two for the same time are published in the order they were
   scheduled, each apart.
 - **Not published** (`failed`): nothing is written, the reason is kept and told, it stays read only
   with its approvals, and it is never tried again. It is published by hand, given a new time or taken off.

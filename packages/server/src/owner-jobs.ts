@@ -247,6 +247,8 @@ export function createJobRunner(options: {
   onSends?: () => void
   /** Jobs left in the queue for now, as the site is short of memory (story 699). */
   waiting?: () => readonly { owner: string; name: string }[]
+  /** Whether the database has moved on past this server: its jobs are left to one that is current. */
+  behind?: () => Promise<boolean>
   /** Story 727: the site's rule for where to intercept, and its workspaces' facts. */
   interception?: SiteInterception
 }): JobRunner {
@@ -420,6 +422,7 @@ export function createJobRunner(options: {
 
     async runSchedules(at = now()) {
       let queued = 0
+      if (await options.behind?.()) return queued
       for (const owner of options.owners()) {
         if (!owner.on()) continue
         for (const schedule of owner.schedules) {
@@ -461,6 +464,7 @@ export function createJobRunner(options: {
         await jobs.pruneWork(weekAgo)
       }
       let ran = 0
+      if (await options.behind?.()) return ran
       while (ran < limit && !stopping.signal.aborted) {
         const owners = options
           .owners()

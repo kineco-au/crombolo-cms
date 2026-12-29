@@ -70,6 +70,7 @@ import {
   GO_LIVE_SAID,
   type GoLiveTold,
   isBusy,
+  keepingClaim,
   LATE_AT_MOST_MS,
   lateBy,
   type ReleaseTimer,
@@ -1195,6 +1196,19 @@ export function createReleases(options: ReleasesOptions) {
       return undefined
     const claim = await releases().claim(id, goLive.token, new Date(Date.now() - CLAIM_STALE_MS))
     if (!claim) return undefined
+    return keepingClaim(
+      () => releases().renew(id, claim),
+      () => publishClaimed({ ...release, goLive }, claim, members, now),
+    )
+  }
+
+  const publishClaimed = async (
+    release: WorkspaceRelease & { goLive: NonNullable<WorkspaceRelease['goLive']> },
+    claim: string,
+    members: Awaited<ReturnType<typeof membersOf>>,
+    now: Date,
+  ): Promise<{ key: string; reason?: string } | undefined> => {
+    const { id, goLive } = release
     const failed = (reason: string, about: ReleaseReason | null = null) =>
       notPublished(release, claim, reason, about)
     try {

@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A scheduled time is kept until it is done (962).** A time to publish or unpublish a page or Library item was used up as it came, before it was tried. Where editing was paused, the page was busy, an older server was still running during a deploy or the server
+  stopped, **the page stayed public past its time**, or never went live, and the time was gone. It is now kept, and tried again every minute until it is done. One that fails no longer holds up the others due with it. One refused for good is given up as before. A server
+  behind the database now leaves background jobs to one that is current, as the docs said. A scheduled workspace or release whose publish takes over five minutes is no longer begun by a second server. No migration and no new command. `docs/operations.md`, "Health while the database moves".
+
+  *Upgrading:* times that were lost before the upgrade don't come back: check pages that should have come down while editing was paused or during a deploy.
+
 - **Emptying the media bin leaves what was restored (961).** A picture or folder taken out of the recycle bin while somebody emptied it was deleted for good, with its file, though restoring it said it worked. What was in a restored folder was left with
   no folder above it. What is restored now stays, whether the bin is emptied in the back office, by its background job or with `crombolo recycle-bin empty`, and when one item is deleted. The command passes over what was restored since it listed it, where it
   stopped. Files left behind by a server that stopped are deleted when the job goes on. No migration and no new command. `docs/data-model.md`, "Emptying the media bin".

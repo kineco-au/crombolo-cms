@@ -28,6 +28,8 @@ import {
   appendCacheInstruction,
   beforeEditBegins,
   ContentTypeRepository,
+  compareStates,
+  currentSchemaState,
   DataTypeRepository,
   type Db,
   ExtensionSettingRepository,
@@ -492,6 +494,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       if (!runsJobs(config)) wake('jobs')
     },
     onSends: () => wake('jobs'),
+    behind: async () => compareStates(schema.nodeState, await currentSchemaState(db)) < 0,
     // Story 699: a translation waits while the site is short of memory.
     waiting: () =>
       memory?.paused() ? [{ owner: CORE_JOB_OWNER, name: TRANSLATION_SERVICE_JOB }] : [],

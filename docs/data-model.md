@@ -989,7 +989,7 @@ stored. What pages hold did not change.
   (migration 009).
 - **Migration 010, story `024`:** `content_schedule(node_id, language_id, action
   'Release' | 'Expire', date)` for scheduled publishing, claimed with
-  `DELETE … RETURNING` so a schedule runs once across nodes;
+  `DELETE … RETURNING` in the transaction that publishes or unpublishes (story `962`), so a schedule runs once across nodes;
   `user_notification(user_id, node_id, action)` for notification
   subscriptions, indexed by page and action; `content_notification`, the
   outbox those subscriptions are delivered from (story 045, migration 043): one

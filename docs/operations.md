@@ -2351,6 +2351,12 @@ contract (a framework contract, or `types purge`) is ledgered as one, and a
 A node that is behind keeps the pages it has rather than rebuilding them on the
 newer schema's say-so (story 636).
 
+**Scheduled times and jobs meanwhile** (story `962`). While editing is paused, and on a server behind the database, no time to publish or unpublish a page or Library
+item is acted on. Each is kept and tried again every minute, so it is done within a minute of editing resuming, or by a server that is current. So is one whose page is
+busy, or that fails for a reason of the server's own, which is an error in the log; the rest of that minute's are done. The time goes in the transaction that publishes
+or unpublishes, so a server that stops leaves the time or the thing done. One refused for good, such as a page that can't be published as it is, is given up. A server
+behind the database, whatever its role, takes none of the site's, its bundles' or Crombolo's own background jobs either. It still sends e-mails and webhooks.
+
 ### Upgrading a site on several servers
 
 Story 636: a release whose steps the last one can follow (expands only) needs
