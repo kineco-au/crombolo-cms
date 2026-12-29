@@ -17524,7 +17524,7 @@
               {
                 "name": "kind",
                 "type": "string",
-                "enum": ["content", "media"]
+                "enum": ["content", "media", "library"]
               },
               {
                 "name": "trashedAt",
@@ -17543,6 +17543,20 @@
           "name": "hidden",
           "type": "integer",
           "description": "ones you may not open, which stay"
+        },
+        {
+          "name": "files",
+          "type": "integer",
+          "nullable": true,
+          "description": "with --permanently: files kept of media deleted before, which go too"
+        },
+        {
+          "name": "left",
+          "type": "array",
+          "description": "the kinds whose recycle bin you may not empty, which stay",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "changed",
@@ -17568,9 +17582,19 @@
           "description": "only media, with their files"
         },
         {
+          "name": "--library",
+          "type": "boolean",
+          "description": "only Library items and folders"
+        },
+        {
           "name": "--older-than",
           "type": "string",
           "description": "only what was trashed more than this many days ago"
+        },
+        {
+          "name": "--permanently",
+          "type": "boolean",
+          "description": "delete the files of media at once, so that nothing brings it back"
         },
         {
           "name": "--yes",

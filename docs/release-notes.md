@@ -6,6 +6,30 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Undoing an undo puts an item back in its place in the order (1070).** Where a page or media item had been copied or moved there since, the one put back went after it. It now goes before it, as it stood. No migration and no new command. `docs/changes.md`, “Reverting”.
+
+  *Upgrading:* nothing to do. Undoing an undo made before the upgrade still puts the item last.
+
+- **An undo doesn’t bring back what its own edit made and deleted, and a workspace’s versions can be kept (959).** A page made and deleted for good in one edit came back as a draft when that edit was undone. It stays gone, and the undo names it.
+  *Prevent cleanup* on a version saved in a workspace said the version could not be found, and on a Library item it did nothing, in Main too. Both now keep the version. No migration and no new command. `docs/changes.md`, “Reverting”.
+
+  *Upgrading:* nothing to do. An edit made before the upgrade is undone as before.
+
+- **`crombolo recycle-bin empty` empties the Library’s recycle bin too (944).** It emptied pages and media, and could say *The recycle bin has nothing to delete* with Library items still in it. It now takes the Library’s items and folders as well, or those alone with the new `--library`, with `--older-than`, `--dry-run` and `--yes` as for the others.
+  It asks for the right that the Library’s own button asks for, and says so where the Library’s bin stays. It works here and with `--profile`. No migration. `docs/operations.md`, “Undoing a change”.
+
+  *Upgrading:* **a script that runs `recycle-bin empty` now deletes what is in the Library’s bin.** Name `--content` or `--media` to leave that. A hosted site on an earlier release refuses the command without one of those two, and deletes nothing.
+
+- **Media deleted for good can be undone (943).** A page deleted for good could be brought back from *Changes*; media could not, and its file was deleted at once. Deleting media for good is now a change: one item, a folder with all below it, or the whole recycle bin.
+  Its undo brings back each item with its file, versions, names and who may see it, in Main or in a workspace, here or with `--profile`. The files are kept for 30 days, where nobody is served them; after that an undo says that they are gone before it does anything. Set `CROMBOLO_DELETED_MEDIA_DAYS` for another time; `0` deletes them at once.
+  Media deleted by a publish has its files kept for the same time and then deleted; they were never deleted before. `crombolo recycle-bin empty --media --permanently` deletes the files at once, with those still kept of media deleted before. No migration. `docs/changes.md`, “The files of deleted media”.
+
+  *Upgrading:* the media store holds the files of deleted media for 30 days longer than before, under `.deleted/`. **If your store serves its files itself, as a public bucket does,** close that folder to the public where you can. To free the space or to erase a file at once, use `--permanently`.
+  The files that earlier publishes left behind are kept for 30 days from the upgrade and then deleted, unless something still uses them.
+
+- **What was in the recycle bin by itself goes back there by itself (1065).** Undoing the move of a Library folder to the bin also brings back what had been binned out of it by itself. Undoing that undo put it in the bin inside the folder; it is at the top of the bin again, where it was.
+  No migration and no new command. `docs/changes.md`, “Reverting”.
+
 - **An undo gives a page or media item its place in the order again, however it is undone (1059).** Where the items beside it had been sorted since, an undo in a workspace and `crombolo site revert` put it after the one that had taken its place. Both now put it before, as an undo in Main does. No migration and no new command. `docs/changes.md`, “Reverting”.
 
 - **An undo after a later step says what it leaves, and loses nothing (1060).** Undoing a move to the recycle bin named nothing that had been moved out of there since, or binned by itself; it now says what it leaves where it is. Undoing the restore of a media item that had gone to the bin again with its

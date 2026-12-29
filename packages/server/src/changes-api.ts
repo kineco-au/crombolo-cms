@@ -40,6 +40,7 @@ import {
   cannotHold,
   deleteForGood,
   draftsLeft,
+  filesBack,
   languagesEmptied,
   type NotBack,
   notBackOf,
@@ -57,10 +58,10 @@ import {
   unscheduleDrafts,
 } from './change-undo.ts'
 import { belowIn, countsOf, type HoldsFile, leftSaid, topOfEach } from './change-undo-below.ts'
+import type { DeletedMedia } from './deleted-media.ts'
 import { TypeInUseRefused } from './file-merge-refused.ts'
 import { type LanguageGone, languageRefusals } from './language-refusals.ts'
 import { logger } from './logging.ts'
-import type { MediaFileStore } from './media-files.ts'
 import { openPageSaid } from './members-remote.ts'
 import { typeKeptTold } from './openable.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
@@ -222,9 +223,9 @@ const notAccepted = (languages: readonly LanguageGone[], accepted: readonly stri
 
 const NOT_ALLOWED = 'You may not make every change it holds.'
 
-/** Whether all it would put back is left. Pure. */
+/** Whether all it would put back is left, and not only what it made itself. Pure. */
 const nothingBack = ({ left, pages, files, orders }: ChangeUndo): boolean =>
-  left.length > 0 && pages.length + files.length + orders.length === 0
+  left.some(({ why }) => why !== 'madeHere') && pages.length + files.length + orders.length === 0
 
 /** Where a person asks for the undo: in Main or a workspace, and its work reopened or not. */
 interface UndoAsked {
@@ -263,7 +264,7 @@ export function createChangesApi(
     /** Story 855: hides the personal details in a table's rows from whoever may not see them. */
     personal?: PersonalDetailsGuard
     /** Where the files that go with a language are. */
-    media?: Pick<MediaFileStore, 'remove' | 'holds'>
+    media?: Pick<DeletedMedia, 'remove' | 'holds' | 'bringBack' | 'putAway'>
     /** Story 1000: the files of a publish that was never finished, put right before it is undone. */
     recover?: () => Promise<unknown>
     /** Does what follows an undo, or says it couldn't and does it later. */
@@ -492,9 +493,14 @@ export function createChangesApi(
   async function hold(undo: ChangeUndo, principal: Principal, client: Client) {
     let held: { key: string; name: string; notBack: NotBack[] }
     const emptied = namesOf(await emptiedBy(undo))
+    const files = filesBack(undo)
     try {
+      await options.media?.bringBack(files)
       held = await undoInWorkspace(db, undo, principal, options.schema())
+      // Again, now that something names them, in case they were cleared away meanwhile.
+      await options.media?.bringBack(files)
     } catch (error) {
+      await options.media?.putAway(files)
       if (error instanceof UndoRefused) return refused(error.message, 409)
       throw error
     }
@@ -585,7 +591,9 @@ export function createChangesApi(
     let drafts: ReturnType<typeof draftsLeft> = []
     const notBack = await notBackOf(db, reading, false)
     const emptied = namesOf(await emptiedBy(reading))
+    const media = filesBack(reading)
     try {
+      await options.media?.bringBack(media)
       revertId = await asOne(withFiles, async (tx) => {
         const record = new ChangeRepository(tx)
         // Asked again under the locks: nothing that decides it has changed since.
@@ -607,6 +615,7 @@ export function createChangesApi(
           throw new LanguageNotAccepted(going.refusals.join(' '))
         const asks = notAccepted(going?.languages ?? [], asked.accept)
         if (asks.length > 0) throw new LanguageNotAccepted(asks.join(' '))
+        await options.media?.bringBack(media, tx)
         const places = placesBack(tx, undoing)
         drafts = draftsLeft(undoing)
         await places.out()
@@ -722,6 +731,7 @@ export function createChangesApi(
       // The database is as it was: so are the files.
       else undo.undo()
       if (revertId === '') {
+        await options.media?.putAway(media)
         if (error instanceof UndoNotAllowed)
           return refused(error.message, 403, { refusals: error.refusals })
         if (error instanceof UndoRefused)

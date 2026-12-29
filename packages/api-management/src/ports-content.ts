@@ -135,8 +135,8 @@ export interface ElementPort {
   remove(key: string): Promise<boolean>
   /** `targetKey` undefined restores to where it was trashed from. */
   restore(key: string, targetKey: string | null | undefined): Promise<{ ok: true } | PortFailure>
-  /** Story 440: answers every item it deleted. */
-  emptyRecycleBin(): Promise<string[]>
+  /** Story 440: answers every item it deleted; `only` some of what is at the top of the bin. */
+  emptyRecycleBin(only?: readonly string[]): Promise<string[]>
   /** null at the root; undefined when the element, or folder where one is asked for, does not exist. */
   originalParent(key: string, folder: boolean): Promise<string | null | undefined>
   recycleBin(parentKey: string | null, paging: SkipTake): Promise<Page<ElementTreeItem>>

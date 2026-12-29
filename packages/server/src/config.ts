@@ -761,6 +761,11 @@ export interface CromboloConfig {
    */
   extensionActivityDays: number
   /**
+   * How many days the files of media deleted for good are kept, for an undo (story 943); 0 deletes
+   * them at once. `CROMBOLO_DELETED_MEDIA_DAYS`.
+   */
+  deletedMediaDays: number
+  /**
    * How many days delivered webhooks, their log and dispatched content events
    * are kept; 0 keeps them forever. Failed work stays until retried. docs/webhooks.md.
    */
@@ -1201,6 +1206,7 @@ export const DEFAULTS = {
   keepLatestVersionPerDayForDays: 90,
   auditRetentionDays: 365,
   extensionActivityDays: 14,
+  deletedMediaDays: 30,
   eventRetentionDays: 30,
   memberRegistrationType: 'Member',
   memberSessionMinutes: 60 * 24 * 14,
@@ -1551,6 +1557,10 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
     extensionActivityDays: nonNegative(
       setting('CROMBOLO_EXTENSION_ACTIVITY_DAYS'),
       DEFAULTS.extensionActivityDays,
+    ),
+    deletedMediaDays: nonNegative(
+      setting('CROMBOLO_DELETED_MEDIA_DAYS'),
+      DEFAULTS.deletedMediaDays,
     ),
     eventRetentionDays: nonNegative(
       setting('CROMBOLO_EVENT_RETENTION_DAYS'),

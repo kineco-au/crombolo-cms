@@ -63,6 +63,7 @@ import {
   workspaceElementEventSink,
 } from './content-events.ts'
 import type { ContentNotifier } from './content-notifications.ts'
+import { deletedMedia } from './deleted-media.ts'
 import { writeDomainsFor } from './domains.ts'
 import { type EmailPort, emailReady } from './email.ts'
 import {
@@ -230,6 +231,8 @@ export interface NodeOperationsOptions {
   /** Who a redirect's cache instruction says it is from; the node, unless said otherwise. */
   instructedBy?: string
   mediaFiles: MediaFileStore
+  /** Story 943: media deleted for good is recorded, where nothing else is. */
+  deletionsRecorded?: 'deletions'
   email?: EmailPort
   notifier?: ContentNotifier
   /** Where document operations announce what they did; nothing hears them when absent. */
@@ -412,6 +415,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             tell: { email: options.email, backOfficeUrl: options.backOfficeUrl },
           }),
         }
+  const deleted = deletedMedia(db, options.mediaFiles, options.config.deletedMediaDays)
   const media = createMediaOperations({
     db,
     repository,
@@ -419,10 +423,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       createMediaEventSink({
         webhooks: options.webhooks,
         nudge: options.nudgeEvents,
-        changes: options.changes,
+        changes: options.changes ?? options.deletionsRecorded,
       }),
     ),
-    files: options.mediaFiles,
+    files: deleted,
     // Only the items it touched: a media change leaves the pages alone (story 197).
     onChange: (change) => cache?.media?.apply(change),
     refusalReason,
@@ -860,6 +864,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         })
       // Story 659: what a staged change carried goes live with its merge, and only then.
       for (const w of list) await after(() => putHeldFilesLive(db, options.mediaFiles.store, w.key))
+      await after(media.finishDeleting)
       await sweepStaged(db, options.mediaFiles.store)
       cache?.invalidate()
       await after(() => tracker.commit(before))

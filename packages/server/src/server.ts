@@ -377,6 +377,7 @@ import { closeTables, tablesReport } from './custom-tables.ts'
 import { createDataApi } from './data-api.ts'
 import { folderAction, folderHoldsFiles, folderResponse, foldersIn } from './definition-folders.ts'
 import { definitionsRefusedResponse } from './definitions-refused.ts'
+import { deletedMedia } from './deleted-media.ts'
 import { createDeliveryMediaPort } from './delivery-media.ts'
 import { createDeliveryMemberSecurity } from './delivery-members.ts'
 import { handleDictionaryWords } from './dictionary-words-api.ts'
@@ -3956,7 +3957,7 @@ export async function createServer(
     workspaceOnly: () => config.mainWorkspaceOnly === true,
     locked: () => contentLocked(config),
     gate: pluginGate,
-    media: mediaFiles,
+    media: deletedMedia(db, mediaFiles, config.deletedMediaDays),
     recover: () => recoverPublishes(db, config, schema.nodeId),
     follow: async (name, work) =>
       (await core.operations.merge.follow?.(name, work)) ?? (await work().then(() => true)),

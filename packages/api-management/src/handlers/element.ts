@@ -624,8 +624,10 @@ export function registerElementHandlers(
   })
 
   handle('PutElementVersionByIdPreventCleanup', async (ctx) => {
-    const body = await readBody(ctx)
-    const set = await port.setPreventCleanup(ctx.params.id as string, body.preventCleanup === true)
+    const asked = ctx.url.searchParams.get('preventCleanup')
+    const prevent =
+      asked === null ? (await readBody(ctx)).preventCleanup === true : asked === 'true'
+    const set = await port.setPreventCleanup(ctx.params.id as string, prevent)
     if (!set) return problemResponse(notFound('The version could not be found'))
     return new Response(null, { status: 200 })
   })

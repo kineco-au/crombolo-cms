@@ -223,13 +223,13 @@ under `components/forms/`), and the dictionary, as the file a workspace holds
 it in (`content/dictionary.jsonl`, one item per line); a blueprint is listed as a page
 is (story 392). A Library item or folder a person deletes, to the recycle bin or for good, is recorded as a page they delete is
 (story 930): each item with what was live, each folder with its name and place (kind `element-folder`), as a folder has no versions.
-Media deleted by hand is not recorded.
+So is media deleted for good, by itself or with the whole recycle bin (story 943, [the files of deleted media](#the-files-of-deleted-media-story-943)).
 
 **Copied, put back or restored** (story 1015). A copy, with all that is below it, an earlier version put back, and what is taken out of the recycle bin are
 recorded for pages, media and the Library alike. What has to be published to be seen, a copy or a page or Library item put back as a draft, stays in the person's open change; the
 rest finishes it, and `Crombolo.ChangePublished` is raised once. Media and Library folders taken out of the bin come out whole at a site that takes the change, each with its file and in its place,
 and are made again there where that site had deleted them. Undoing it puts them back in the bin; it is refused where something was put in one since, as that would go too, or moved out of it and is still out of the bin.
-Other acts by hand on media and on what is live in the Library are in no change: making, changing, moving, putting in order and publishing. `NOT_RECORDED` in
+Other acts by hand on media and on what is live in the Library are in no change: making, changing, moving, putting in order and publishing, and moving media to the recycle bin. `NOT_RECORDED` in
 `tests/support/operations.ts` lists them, and the pairs and sequences of story 938 fail for any other write in Main that is in none.
 
 A person's edits gather in one change until ten minutes
@@ -436,6 +436,7 @@ A page it moved or deleted goes back to its own place among those beside it; one
 before 0.113.0 goes last, as its place was not kept.
 Its place is its number among them. Where they were sorted since, it goes back at that number, and what has taken the number comes after it (`givingWay` in `@crombolo/transfer`, story `1059`): the third is
 the third again, whatever is beside it now. It is the same for pages and media, in Main, in a workspace and by `crombolo site revert`; in a workspace the others are given a place only where they have to give way. The Library is listed by name.
+An undo keeps the number an item had where it takes it from, so undoing the undo puts it back before what was put there since (story `1070`). One made before 0.117.0 kept none, and the item goes last.
 It is refused, 409, where one of its pages was moved, deleted or restored since, what one goes back under is inside it now,
 or the pages beside it were sorted since. A move the undo needs and can't make stops it, naming the page, in Main and in a workspace (story `1039`).
 
@@ -479,7 +480,8 @@ A person's open edit closes when somebody else's change takes a page it holds: a
 or a file (story `1018`) that somebody else has changed since their edit began. Before, the two could each be in the way of the other, and nobody could undo either. An import still asks about a save made by hand in an edit begun
 before it, and takes `discard` or `skip`; one made in an edit begun since is in its way, as it was.
 
-A page made and moved to the bin in one open edit stays in the bin when that edit is undone, as it wasn't on the site before it (story `1018`). One deleted for good comes back.
+A page made and moved to the bin in one open edit stays in the bin when that edit is undone, as it wasn't on the site before it (story `1018`). One deleted for good, with nothing below it that the edit didn't make too, stays gone (story `959`):
+the preview and the answer say *Not back, as this change made it too: "…"*, and the rest of the edit is undone. An edit recorded before 0.117.0 brings it back as a draft.
 
 What a publish deleted that was in the recycle bin before it, by itself or with something the workspace had moved it into, goes back to the bin (story `1018`). A workspace can't put it there, so an undo in one says it is left.
 
@@ -513,18 +515,36 @@ a bundle to another site names the top one alone, as before. The top one's own i
 | by a workspace's publish | as it was before the publish. What the workspace edited or moved below comes back as Main had it |
 | straight in Main, from outside the bin | as it was |
 | from the recycle bin, by itself or by emptying it | in the change that moved it there, or moved there what it is below (`keepBelowInBin`), as it was before the move |
-| media, by hand in Main | nothing: no change is made of it |
+| media from the recycle bin, moved there by hand | as it was in the bin, in a change of its own; emptying the whole bin is one change |
 
 The undo makes each again under its own key, parents first, and publishes what was live. `whatComesBack` in `change-undo-below.ts` decides,
 and `left` in the preview and the answer says, in sentences ready to show, what does not come back:
 
 - **made again since under its key:** it is left as it is, wherever it is, and what was below it comes back beneath it there;
 - **in the recycle bin by itself,** though it came from there: it is left in it;
-- **a media item whose file is gone.** Emptying the bin deletes files, and nothing is made without its own. A publish that deletes media leaves the files. Where nothing else would come back, the undo is refused with that sentence;
+- **a media item whose file is gone:** its time was up, or it was deleted permanently (story 943). Nothing is made without its own file. Where nothing else would come back, the undo is refused with that sentence;
 - **what is below one of these** that isn't back;
 - **everything below, in a change of an earlier release,** which kept the top one alone. How many there were is not known.
 
 The rights are asked of each, where it goes back to. One the person may not open is not named.
+
+#### The files of deleted media (story 943)
+
+Media deleted for good in Main, from the back office, the Management API or `crombolo`, is a change of whoever deleted it: one item, a folder with all below it, or the whole bin, also where
+a job empties it in parts. What a member deletes, or an extension or the site's own code, is in none, and its files go at once. A deletion on the command line with nobody signed in is the command line's own
+(`COMMAND_LINE_KEY`), and it is the only thing `crombolo` records for media in a site's folder.
+
+The undo brings each back with its names, its place, who may see it and its file, and in Main with its versions: when, whose, which are kept, and each one's file (`versions` in its `pages/<key>` item).
+A workspace holds no versions of Main's, so an undo there says *Back without its earlier versions*. What was in the bin goes back to the bin.
+
+- **Its files are kept for 30 days**, or for `CROMBOLO_DELETED_MEDIA_DAYS`; `0` deletes them at once. It is the same for media deleted by a publish. The transaction that deletes the items notes their files; once it has
+  committed each file nothing else names is moved to `.deleted/<uuid>/` in the media store (`deleted-media.ts`), with a `Crombolo.MediaFileKept:<hash>` row in `key_value` saying where it is and until when.
+- **Nobody is served one** by the site, at its old address or another. A store that serves its files itself, such as a public bucket, serves one to whoever knows its new place, which has a random part nobody can guess.
+- **An undo copies them back** before it starts, and takes them away again where it is refused. A kept copy stays for its time, so a workspace the undo was held in can be dropped and the change undone again.
+- **Every hour** one server at a time deletes those whose time is up, finishes what a stopped one had begun, and takes away what an unfinished undo put back.
+- **Publishes before 0.117.0 left the files where they were.** The first of those jobs finds them in the changes that deleted media, and keeps for the same time, from then on, those that no item, page, version or open workspace names.
+- **`crombolo recycle-bin empty --media --permanently`** deletes the files at once, and those still kept of media deleted before unless `--older-than` is given. *Changes* still lists the deletion; its undo is refused, *Not back, as its file was deleted for good*,
+  as it is once the time is up. Erasing all that a change holds of an item is story `1036`.
 
 #### Below what went to the recycle bin (story 934)
 
@@ -546,6 +566,9 @@ binned by itself or with its folder. `crombolo site revert` asks about it as it 
 a publish made for what was imported is in its change, so the undo takes it too, unless something else has been put in it since: then it stays, and what
 the change made goes by itself. A workspace doesn't hold folders, so an undo put in one leaves them, and `left` names them. An item deleted out of the folder while it
 was in the bin comes back into it, live as it was, with any text it was given there.
+
+**Binned by itself while the folder was there already** (story `1065`), a Library item or folder comes back into the folder with the undo that takes that out, as its row in the change says. Undoing that undo
+puts it at the top of the bin again, not in the folder: the undo keeps in `places/` that it was there by itself (`aloneInBin` in `@crombolo/transfer`).
 
 Restored by hand, a branch is all drafts (story `919`).
 
@@ -911,7 +934,7 @@ Management API's (above, "Moving a change without the remote").
   among its items.
 - **Page edits since a point** export as one change, each page as it stood then and now. Pages, media and Library items moved, moved
   to the recycle bin, deleted, restored, unpublished, given a time or put in order since come too (story `986`). One made and binned since doesn't, nor does one that was in the bin already. What it can't carry is named in `leftOut`, and
-  in `notes` where it arrives: a media item or Library item moved elsewhere, as nothing keeps where it stood, a folder of the Library moved or deleted, and media deleted for good. It holds no files: templates, definitions and stylesheets
+  in `notes` where it arrives: a media item or Library item moved elsewhere, as nothing keeps where it stood, a folder of the Library moved or deleted, and media deleted for good before 0.117.0. It holds no files: templates, definitions and stylesheets
   move as changes. One taken from a release before 0.117.0 holds no moves and no deletions, and `notes` says so.
 - **A whole site** applied into a site with no pages is its first change (`bundle`); over
   one holding pages, it is recorded as `replace`.

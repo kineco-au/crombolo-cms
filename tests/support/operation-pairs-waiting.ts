@@ -21,10 +21,4 @@ export interface Excepted {
 
 export const EXCEPTED: readonly Excepted[] = []
 
-export const WAITING: readonly Waits[] = [
-  {
-    story: 943,
-    fault: /^undone: no change was recorded/,
-    pairs: ['media in Main: delete, then undo', 'media in Main: leaf: delete, then undo'],
-  },
-]
+export const WAITING: readonly Waits[] = []

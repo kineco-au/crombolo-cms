@@ -3,7 +3,8 @@
  * was: by a publish, straight in Main, and from the recycle bin; and says what it leaves.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
 import { createMediaOperations, systemActor } from '@crombolo/content'
 import { DocumentPermissions } from '@crombolo/core'
 import { ChangeRepository, DocumentRepository, UserGroupRepository } from '@crombolo/data'
@@ -105,13 +106,9 @@ async function undo(id: string, where: Where): Promise<Undone> {
 }
 
 /** Each deletes the item for good, and answers the change that is undone. */
-const WAYS: Record<
-  string,
-  { kinds: Kind[]; bin: boolean; go(kind: Kind, key: string): Promise<string> }
-> = {
+const WAYS: Record<string, { kinds: Kind[]; go(kind: Kind, key: string): Promise<string> }> = {
   'by a workspace’s publish': {
     kinds: ['document', 'media'],
-    bin: false,
     async go(kind, key) {
       const here = await s.opened()
       await s.ok('DELETE', `/${kind}/${key}`, undefined, here)
@@ -120,8 +117,7 @@ const WAYS: Record<
     },
   },
   'straight in Main': {
-    kinds: ['document'],
-    bin: false,
+    kinds: ['document', 'media'],
     async go(kind, key) {
       await s.ok('DELETE', `/${kind}/${key}`)
       return lastChange()
@@ -129,7 +125,6 @@ const WAYS: Record<
   },
   'moved to the bin in Main, and deleted from it': {
     kinds: ['document'],
-    bin: true,
     async go(kind, key) {
       await s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`)
       const change = await lastChange()
@@ -139,7 +134,6 @@ const WAYS: Record<
   },
   'moved to the bin in Main, and the bin emptied': {
     kinds: ['document'],
-    bin: true,
     async go(kind, key) {
       await s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`)
       const change = await lastChange()
@@ -149,7 +143,6 @@ const WAYS: Record<
   },
   'moved to the bin by a publish, and the bin emptied': {
     kinds: ['document', 'media'],
-    bin: true,
     async go(kind, key) {
       const here = await s.opened()
       await s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`, undefined, here)
@@ -167,7 +160,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
   })
   afterAll(() => s.close())
 
-  for (const [how, { kinds, bin, go }] of Object.entries(WAYS))
+  for (const [how, { kinds, go }] of Object.entries(WAYS))
     for (const where of WHERE) {
       test(`${how}, ${where}: every page below comes back, as it was`, async () => {
         const branch = await pages()
@@ -200,24 +193,18 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
       })
 
       if (kinds.includes('media'))
-        test(`${how}, ${where}: every folder below comes back, and a file only where there is one`, async () => {
+        test(`${how}, ${where}: every folder below comes back, and what is in them with its file`, async () => {
           const branch = await folders()
           const before = await standing('media', branch.top)
           expect(before).toHaveLength(5)
           const change = await go('media', branch.top)
-          expect(existsSync(branch.picture.file)).toBe(!bin)
+          expect(existsSync(branch.picture.file)).toBe(false)
           const { left, items } = await preview(change, where === 'in a workspace')
-          expect(items).toMatchObject([{ key: branch.top, below: bin ? 3 : 4 }])
-          const picture = before.find((one) => one.key === branch.picture.key)?.name as string
-          expect(left).toEqual(
-            bin ? [`Not back, as its file was deleted for good: "${picture}".`] : [],
-          )
-          const done = await undo(change, where)
-          expect(done.left).toEqual(left)
-          expect(await standing('media', branch.top)).toEqual(
-            before.filter((one) => !bin || one.key !== branch.picture.key),
-          )
-          if (!bin) expect((await s.h.call(branch.picture.src)).status).toBe(200)
+          expect(items).toMatchObject([{ key: branch.top, below: 4 }])
+          expect(left).toEqual([])
+          expect((await undo(change, where)).left).toEqual([])
+          expect(await standing('media', branch.top)).toEqual(before)
+          expect((await s.h.call(branch.picture.src)).status).toBe(200)
         })
     }
 
@@ -472,6 +459,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
       'media',
       picture.key,
     )) as string
+    rmSync(join(s.h.server.config.mediaDir, '.deleted'), { recursive: true })
     const says = `Not back, as its file was deleted for good: "${name}".`
     expect((await preview(change)).says).toEqual([says])
     await s.refused(JSON.stringify(says).slice(1, -1), 'POST', `${CHANGES}/${change}/revert`, {})

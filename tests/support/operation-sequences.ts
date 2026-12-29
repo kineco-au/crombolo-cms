@@ -6,6 +6,7 @@ import { settleAnswers } from './answers.ts'
 import { goLive, plain, type Run, type Step, step, visited } from './operation-pairs.ts'
 import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
 import {
+  below,
   breaks,
   children,
   closedText,
@@ -436,7 +437,17 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       else {
         // These take the whole item into the workspace; the others only what they change.
         const whole = /^(change|publish|unpublish)$/.test(operation) ? key : undefined
-        noteBase(base, along, key, whole, did.before, did.after, await stateOf(s))
+        const now = await stateOf(s)
+        noteBase(base, along, key, whole, did.before, did.after, now)
+        // Moved again, it takes what is below it along from where Main has that now (story 1065).
+        // So it is itself, moved to where it is already.
+        if (operation === 'move')
+          for (const each of [key, ...below(now, key)]) {
+            const [as, theirs] = [base.get(each), now.get(each)]
+            if (as?.binned === undefined || !theirs) continue
+            const { parent, binned } = theirs
+            base.set(each, { ...as, binned, ...(each === key ? { parent } : {}) })
+          }
       }
       for (const [n, [other, r]] of others.entries())
         shared.faults.push(

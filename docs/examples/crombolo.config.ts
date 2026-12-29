@@ -301,6 +301,7 @@ export default defineConfig({
   },
   auditRetentionDays: 365, // CROMBOLO_AUDIT_RETENTION_DAYS
   extensionActivityDays: 30,
+  deletedMediaDays: 30, // CROMBOLO_DELETED_MEDIA_DAYS: how long an undo can bring deleted media back
   eventRetentionDays: 30,
 
   // ── Logs and telemetry ──────────────────────────────────────────────────────

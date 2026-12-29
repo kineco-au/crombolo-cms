@@ -169,6 +169,9 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   // Story 893: a version it saved is read in it, and from nowhere else.
   'GetDocumentVersionById',
   'GetElementVersionById',
+  // Story 959: and kept from cleanup in it.
+  'PutDocumentVersionByIdPreventCleanup',
+  'PutElementVersionByIdPreventCleanup',
   // Story 390: its media and Library items, made and changed as its pages are.
   'PostMedia',
   'PutMediaById',
