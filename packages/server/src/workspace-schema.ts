@@ -79,7 +79,7 @@ import {
   validateSchemaSet,
 } from '@crombolo/schema'
 import { isPlainFilePath } from '@crombolo/transfer'
-import { diff3Merge, merge as mergeLines } from 'node-diff3'
+import { diff3Merge } from 'node-diff3'
 import {
   isActionPath,
   isMiddlewarePath,
@@ -87,7 +87,7 @@ import {
   removedActionsInUse,
 } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
-import { WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
+import { keepingFiles, WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import {
   applyDictionaryLines,
   dictionaryRefusals,
@@ -112,7 +112,7 @@ import {
   mergeDatabaseFile,
   mergeKeyedLines,
 } from './database-files.ts'
-import { mergeTypeDefinition } from './definition-merge.ts'
+import { mergeText, mergeTypeDefinition } from './definition-merge.ts'
 import {
   componentDefinitionFiles,
   DefinitionsRefused,
@@ -314,14 +314,6 @@ const RANK: Record<ChangeClass, number> = {
   additive: 1,
   'data-requiring': 2,
   breaking: 3,
-}
-
-/** Three ways, by line: the merged text, or undefined where the two overlap. */
-export function mergeText(base: string, mine: string, theirs: string): string | undefined {
-  const merged = mergeLines(mine.split('\n'), base.split('\n'), theirs.split('\n'), {
-    excludeFalseConflicts: true,
-  })
-  return merged.conflict ? undefined : merged.result.join('\n')
 }
 
 /**
@@ -535,7 +527,7 @@ export function createWorkspaceSchema(
 
   /**
    * Three ways for one file. The dictionary merges by item (story 392). A type written in
-   * TypeScript merges as a type against Main's definitions (story 505); any other file by
+   * TypeScript that both changed merges as a type against Main's definitions (story 505); any other file by
    * line, and a definition the lines leave unreadable is a conflict; `update` joins two
    * types made under one alias, as a merge does not.
    */
@@ -557,7 +549,10 @@ export function createWorkspaceSchema(
       typedKind !== 'data' &&
       mine !== null &&
       now !== null &&
-      mine !== now
+      mine !== now &&
+      // Changed on one side alone, it is that side's file to the letter (story 998).
+      base !== mine &&
+      base !== now
     ) {
       const typed = mergeTypeDefinition(shared, key, base, mine, now, {
         otherType: direction === 'update',
@@ -1803,7 +1798,8 @@ export function createWorkspaceSchema(
     writeFiles: (workspace: WorkspaceScope, files: ReadonlyArray<[string, string | null]>) =>
       rebuilt(workspace, async (tx) => {
         const store = new WorkspaceFileRepository(tx)
-        for (const [key, text] of files) await store.write(workspace.id, key, text, 'none')
+        for (const [key, text] of files)
+          await keepingFiles(() => store.write(workspace.id, key, text, 'none'))
         return true
       }),
 

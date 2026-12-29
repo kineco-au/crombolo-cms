@@ -305,6 +305,14 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
   router.handle('PutDataTypeByIdMove', async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
     const moved = await port.move(ctx.params.id as string, refOf(body.target))
+    if (typeof moved === 'object')
+      return problemResponse(
+        problemDetails({
+          title: 'The data type was not moved',
+          status: moved.status ?? 400,
+          detail: moved.reason,
+        }),
+      )
     if (!moved) return problemResponse(notFound('The data type could not be found'))
     return new Response(null, { status: 200 })
   })

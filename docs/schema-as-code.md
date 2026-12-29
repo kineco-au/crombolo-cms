@@ -857,7 +857,9 @@ name always counts most ([`search.md`](search.md#site-search-for-visitors)).
 type that already has content, existing pages have no value for it. With a
 `default`, the pre-upgrade check can fill them in mechanically; without one,
 each page needs a person (`packaging-and-upgrades.md`). Declaring a default is
-how a schema author keeps their change from becoming someone else's task.
+how a schema author keeps their change from becoming someone else's task. A
+property that varies by language is filled in each language a page has and lacks
+a value in.
 
 ### `since` — the version an element goes live in
 
@@ -1321,6 +1323,9 @@ at a workspace's publish, or with its file at a sync.
   Its key answers 404, unless items are made of the type: their editor reads it.
 - Nothing new is made of a deleted type: a page, Library item, media item or member of it is refused,
   400, by name (`deletedRefusal`).
+- **A name can go from one kind of type to another in one sync** (story `1013`): the media type goes before the page type of
+  its name is made. A release can't do it while servers of the release before still run, so `types check` and `upgrade`
+  refuse it and say to remove the first in a release of its own.
 - **A data type whose file is gone at a sync or a publish is retired** (`data_type.retired_at`), its settings
   kept, and the sync names it under *retired data types*; not one that is built in, or that a type uses. One deleted in the
   back office goes for good at once, unless a property names it, a removed one too, since that property's
@@ -1437,8 +1442,18 @@ developers review like any other change. A save, in order
    files are published to the schema store where there is one.
 
 Steps 3 to 6 are one transaction (`savedWhole`, story 1005). Where any of them fails, the row, its
-folder and the version are not kept, and the files are put back as they were, in the store too. A
-type that names one with no file is refused, naming it, as its own file couldn't import it.
+folder and the version are not kept, and the files are put back as they were, in the store too. The
+answer is 500 with the reason, and the log says what the disk or the store said. A type that names one with no file is refused, naming it, as its own file couldn't import it.
+
+**A deletion and a move are the same** (story 1008): of a page, block, media or member type, a data
+type, or a folder of them, in Main or a workspace, through the Management API or in Settings. The
+rows, the files and the imports that follow them change together or not at all.
+
+- **A move takes the type's template, and a folder's takes everything in it,** through the Management API
+  as in Settings (`toFolders` in `adapters/schema-files.ts`, `moveFolderFiles` in `file-moves.ts`). The
+  folder left empty goes from the disk. Where a file of that name is there, the move is refused.
+- **Imports follow** in `components/`, `schema/` and `content/`.
+- **A deleted type's template stays,** for whoever wrote it to delete or keep.
 
 An earlier release could leave a type in the database with no file, under an alias no file can
 have. It can be deleted, or given another alias, which writes its file. Until then it is
@@ -1456,9 +1471,8 @@ A site with no `schema/` directory keeps its definitions in the database alone.
   their editors (story `021`). A data type saved in the backoffice gets an alias
   derived from its name, once, with `dataType` before a word it can't be, so *Class* is
   `dataTypeClass`; a built-in gets a file only when it is changed
-  from its shipped definition. A folder action or a move moves a page type's,
-  block type's or composition's files, and edits a data, media or member type's
-  `folder` (story 500).
+  from its shipped definition. A folder action or a move moves the files
+  (stories 500, 1008).
 
 ## The version is Main's
 

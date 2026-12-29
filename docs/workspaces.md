@@ -254,6 +254,9 @@ wrote it.
   Main's, with the class of the change (`none`, `additive`, `data-requiring`,
   `breaking`). It is checked against the workspace's own definitions (story 344's
   check), and refused where the site's schema files are read-only.
+- **A type deleted there can be made again by its name** (story `1013`), as in Main: it is that type again,
+  with the fields it is given now. Where it is made as another kind, the deleted one lets go of the name, unless items or
+  blocks are still made of it, which is refused.
 - **With the header,** the type and data-type operations listed in `WORKSPACE_OPERATIONS`
   work in the workspace: copying, importing and giving a page type its template among them
   (stories `892`, `906`). Folders and moving a type in its tree are Main's (`WORKSPACE_REFUSALS`,
@@ -261,15 +264,19 @@ wrote it.
   the site's (`WORKSPACE_SHARED_SCHEMA_READS`). A guard test holds every type and
   data-type operation to one of the three.
 - **Merging** merges each changed file three ways (its text at open, the workspace's,
-  Main's now) by line (`node-diff3`). Changes that don't overlap merge. A type's file
-  whose lines overlap is then published as a type (`type-file-merge.ts`, story 474): Main's
-  is the base, and what the workspace has that Main lacks is laid over it, so two
-  workspaces that each added a property both keep theirs. A property only one side
-  changed takes the change, and one only one side removed goes; allowed children,
-  compositions and templates are joined; a setting both changed (a name, an icon, the
-  default template) is Main's. What is left is a conflict that refuses the publish,
-  naming the file: a property both changed differently, or removed on one side and
-  changed on the other. The merged files are synced into Main on the merge's own
+  Main's now) by line (`node-diff3`). Changes that don't overlap merge. A type's file only one
+  side changed is that side's, to the letter (story `998`). One both changed is published as a
+  type (`type-file-merge.ts`, story 474): Main's is the base, and what the workspace has that
+  Main lacks is laid over it, so two workspaces that each added a property both keep theirs. A
+  property only one side changed takes the change, and one only one side removed goes; so does a
+  setting, a name or an icon say; allowed children and compositions are joined. Its layout is
+  merged the same way (`type-layout.ts`): the order of its fields, tabs and groups, the one a
+  field is in, and what a tab or group is called are the side's that changed them. A field added
+  goes after the one it follows where it was added, Main's first. A tab or group that has the
+  fields of one that is gone is that one renamed. The comments of both stay, whichever file they
+  are in (`definition-merge.ts`). What is left is a conflict that refuses the publish,
+  naming the file: a property, a setting or the layout both changed differently, a property
+  removed on one side and changed or moved on the other, or comments that can't all be kept. The merged files are synced into Main on the merge's own
   transaction, under the schema lock, the version moved by the greatest class, before the
   workspace's pages are written; then written into `schema/`, and put back if the publish is
   undone. A page made of a type made in the workspace moves onto Main's type of that key.

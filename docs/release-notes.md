@@ -45,6 +45,31 @@ point at `docs/stories/`.
 
   *Upgrading:* what open workspaces made before the upgrade shows where it did there, and goes last when the workspace is published, unless somebody had put it before one of Main's. What is live already stays where it is: sort it where it stands first.
 
+- **A type is deleted or moved whole, or not at all (1008).** Deleting or moving a page, block, media or member type, a data type or a folder of them changed the database first and the files after. Where the disk or the schema store failed between, the two differed, and the next sync went by the files. Now neither changes, in Main or in a workspace, and the answer says why. A save that fails this way says why too.
+- **A type moved through the Management API takes its template with it (1008).** Moving a type, or renaming or moving a folder of them, left the template in the old folder. It now goes along, with everything else in a folder, as it does in Settings. A move onto a file that is already there is refused. Content files that import a type moved in Settings now follow it as well.
+  No migration and no new command. `docs/schema-as-code.md`, "The backoffice writes files".
+
+  *Upgrading:* a template an earlier move left behind still draws its type, as it is found by its name. Move it beside its type by hand if you want it there.
+
+- **A type deleted in a workspace can be made again there (1013).** Making a page, block or media type again by the name of one just deleted in the workspace was a server error. It is now that type again, as it is in Main, and one made as another kind takes the name. A data type made again was not found by its name there.
+  Publishing a media type made again as a page type, or a sync of files that say so, was a server error too. No migration and no new command. `docs/workspaces.md`, "Types and data types".
+- **Undoing a change never leaves a page without its type (1013).** Undoing a change that made a type and pages of it deleted the type and left the pages in the recycle bin, where they could be restored with no type. Pages, Library items and media the change made of that type are now deleted for good with it,
+  and the undo says *Removed* for each before it is made. Undoing that undo brings the type and its pages back as they were. `docs/changes.md`, "What a revert leaves".
+
+  *Upgrading:* nothing to do. `crombolo content check` names pages an earlier undo left without a type (`type-gone`).
+
+- **A required field can be renamed and released (976).** `crombolo types check`, `crombolo upgrade` and a production start looked for a required field by its new name only, so after a rename every page counted as having no value and the release was refused. The field is now found by its key and
+  keeps its values. A field that varies by language, made required, was asked for in every language of the site, and `--fix` skipped a page with a value in any of them, so it could never be released. Only the languages a page has are counted now, and the `default` or `--set` fills each that lacks a value.
+  A field renamed and made required, given another editor or varied by language in one release waits for the release to change, as one that keeps its name does. No migration and no new command. `docs/packaging-and-upgrades.md`, "Three kinds of finding".
+
+  *Upgrading:* nothing to do.
+
+- **A type's new layout is published with it (998).** A type arranged again in a workspace was published without its new arrangement: the order of its fields, a field moved to another tab or group, tabs and groups renamed, reordered
+  or added empty, and comments edited in its file were all dropped, though the publish said it had worked. *Update from Main* and the next change from the command line dropped them too, and so did a workspace kept on two sites. Where Main hasn't changed the type, its file is now published exactly as the workspace has it.
+  Where both changed it, what only one side changed is kept, comments too, and what both changed differently is a conflict to answer. That goes for page, block and media types and compositions. No migration and no new command. `docs/workspaces.md`, "Merging".
+
+  *Upgrading:* nothing to do. A publish may now ask about a type that it used to publish without its layout. A type arranged in a workspace published by an earlier release has to be arranged again.
+
 - **Purging types leaves what a workspace still uses (974).** `crombolo types purge` deleted a field removed in Main with all its text, though an open workspace's own copy of the type still had it: the field was emptied there.
   It is now kept, and the command names it with the workspace. It goes at the next purge once that workspace is published without it or discarded. Turning off *varies by environment* on a field in Main also deleted
   what open workspaces had set for each environment, and emptied the whole field in a workspace with its own copy of the type; so did *varies by segment*. Neither happens now. No migration and no new command. `docs/schema-as-code.md`, "What uses a type".

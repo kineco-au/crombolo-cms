@@ -209,6 +209,7 @@ export class DataTypeRepository {
         .select(['origin_key', 'retired_at'])
         .where('workspace_id', '=', this.#workspace.id)
         .where('alias', '=', alias)
+        .orderBy((eb) => eb.case().when('retired_at', 'is', null).then(0).else(1).end())
         .execute()
       if (copies[0]) return this.byKey(String(copies[0].origin_key))
     }

@@ -3291,7 +3291,7 @@ export const landing = pageType({ key: '${LANDING}', name: 'Landing', allowAtRoo
     expect([page.status, (await page.text()).includes('Landed')]).toEqual([200, true])
   }, 60_000)
 
-  test('is undone whole, and that undone again (story 608)', async () => {
+  test('is undone whole, its page deleted, and that undone again (stories 608 and 1013)', async () => {
     const s = await merged()
     const before = await s.state()
     expect(before).toMatchObject({ trashed: false, type: true, template: true })
@@ -3299,7 +3299,7 @@ export const landing = pageType({ key: '${LANDING}', name: 'Landing', allowAtRoo
     const undone = await s.revert(s.id)
     expect(undone.status, await undone.clone().text()).toBe(200)
     expect(await s.state()).toEqual({
-      trashed: true,
+      trashed: undefined,
       type: false,
       template: false,
       statuses: ['revert applied', 'published-workspace reverted', ...before.statuses.slice(1)],
@@ -3328,7 +3328,7 @@ export const landing = pageType({ key: '${LANDING}', name: 'Landing', allowAtRoo
     expect((await s.send('DELETE', `${V1}/recycle-bin/document/${LATER}`)).status).toBe(200)
     const undone = await s.revert(s.id)
     expect(undone.status, await undone.clone().text()).toBe(200)
-    expect(await s.state()).toMatchObject({ trashed: true, type: false, template: false })
+    expect(await s.state()).toMatchObject({ trashed: undefined, type: false, template: false })
   }, 60_000)
 })
 

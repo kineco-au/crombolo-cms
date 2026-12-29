@@ -276,7 +276,7 @@ import {
   createWorkspaceDraftSource,
   loadDraftNode,
 } from './adapters/documents.ts'
-import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
+import { filesNotSaved, type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
 import { type AfterAsker, Afters, askingAfter, requestReference } from './after.ts'
 import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
@@ -6745,6 +6745,11 @@ export async function createServer(
           if (result?.ok && arranged && !workspace && !isRowKind(body.of) && !isRowKind(body.kind))
             await onViewsChange(CONTENT_TYPES_DIR)
           return result ? folderResponse(result) : new Response('Not Found', { status: 404 })
+        }).catch((error: unknown) => {
+          // A workspace's files are written once its own copy is arranged.
+          const failure = filesNotSaved(error)
+          if (!failure) throw error
+          return folderResponse({ ok: false, status: 'failed', message: failure.reason })
         })
       }
       return new Response('Not Found', { status: 404 })
