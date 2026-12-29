@@ -1071,6 +1071,8 @@ workspace, or needed in two, is not made again by hand.
     where the first workspace published it as it stands; one edited since arrives as a draft;
     one it unpublished is unpublished. Who may see it comes too, and a pending move, removal
     or delete is recorded again there. A new order alone is not copied, nor a schedule.
+  - **Where it was moved to** arrives too (story `970`), the top level included. A page only the first workspace holds comes along to be moved beneath. Where the second can't put it there, as that is
+    deleted or in the recycle bin there, the copy is refused with both names. The pages are written together or not at all, and a move out of the first comes after, so neither workspace changes.
   - **A file** takes the first workspace's text, keeping the second's base, so its publish still
     goes three ways against Main. A definition's rows are built again there; where they would
     not build, nothing is written.

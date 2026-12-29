@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A change copied to another workspace keeps where it was moved to (970).** A page, media or Library item moved to the top level, or beneath a page only the first workspace had, was copied or moved to another workspace without its move, and the answer said that it was done. **With *Move*, the move was then undone in the first workspace too.**
+  It now arrives where it was moved to, and a page only the first workspace has comes along, named in the question. Where it can’t be put there, as that is deleted or in the recycle bin in the second workspace, the copy is refused with both names and neither workspace changes.
+  An item that was made in the first and copied before is moved in the second when it is copied again. No migration and no new command. `docs/workspaces.md`, “Copying a change to another workspace”.
+
+  *Upgrading:* nothing to do. A move lost by an earlier copy has to be made again.
+
 - **A Library item in a folder is brought back in a workspace (1014).** Bringing back an item that was down in Main, in a workspace, was refused with *An ancestor is not published* unless the item was at the top level, as a folder is never published. It now goes live with the workspace wherever it is.
   One in the recycle bin is refused with the folder that went there with it, and one deleted says so, where each said *There is no such page*. No migration and no new command. `docs/workspaces.md`, “What goes live”.
 

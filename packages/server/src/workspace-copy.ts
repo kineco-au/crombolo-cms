@@ -17,7 +17,9 @@ import {
   type Db,
   type DocumentRepository,
   hasSide,
+  InvalidParentError,
   keptText,
+  Locks,
   type MergeField,
   NodeRepository,
   type NodeRow,
@@ -69,7 +71,15 @@ export interface CopyPlan {
 }
 
 /** Why a copy cannot go, in the person's words. */
-export class CopyRefused extends Error {}
+export class CopyRefused extends Error {
+  /** `item`, where it is refused for one page, which not everyone may be told of. */
+  constructor(
+    message: string,
+    readonly item?: string,
+  ) {
+    super(message)
+  }
+}
 
 const KIND_OF: Record<string, ChangeKind> = {
   [ObjectTypes.Document]: 'document',
@@ -207,6 +217,16 @@ export function createWorkspaceCopy(
     const along: Copied[] = []
     const seen = new Set<string>()
     const lacks = async (key: string) => ((await store.held(to.id, key))?.text ?? null) === null
+    const moves = (await new WorkspaceRepository(db).pending(from.id)).filter(
+      (p) => p.kind === 'move',
+    )
+    /** What an item is in as `from` has it: where its waiting move puts it, or where it is. */
+    const parentOf = async (key: string, parentKey: string | null) => {
+      const node = await fromNodes.byKey(key)
+      const target = moves.find((p) => p.nodeId === node?.id)?.targetParentId
+      if (target !== undefined && target !== null) return (await fromAll.byIds([target]))[0]
+      return parentKey ? fromNodes.byKey(parentKey) : undefined
+    }
     const madeHere = (change: WorkspaceFileChange | undefined) =>
       change !== undefined && !hasSide(change, 'base') && hasSide(change, 'now')
 
@@ -254,7 +274,7 @@ export function createWorkspaceCopy(
       seen.add(`page:${key}`)
       const found = await docs(kind, from.id).byKey(key)
       if (found) {
-        const parent = found.parentKey ? await fromNodes.byKey(found.parentKey) : undefined
+        const parent = await parentOf(key, found.parentKey)
         const parentKind = parent?.objectType ? KIND_OF[parent.objectType] : undefined
         if (
           parent &&
@@ -341,12 +361,8 @@ export function createWorkspaceCopy(
     const acts = new Set<ChangeAct>(
       pending.flatMap((p) => (p.kind === 'move' ? ['move'] : p.kind === 'sort' ? [] : ['delete'])),
     )
-    const moved = pending.find((p) => p.kind === 'move')
-    const into = moved
-      ? moved.targetParentId === null
-        ? null
-        : (await source.nodes.byIds([moved.targetParentId]))[0]?.key
-      : undefined
+    const into = await placedIn(from, to, page, node)
+    if (into !== undefined) acts.add('move')
     const placed = into === undefined ? {} : { into: into && normaliseUuid(into) }
     if (!listed.some((c) => c.kind === 'changed' || c.kind === 'made'))
       return { acts: [...acts], cultures: [], ...placed }
@@ -377,82 +393,156 @@ export function createWorkspaceCopy(
   const asCopied = async (source: DocumentRepository, key: string, access: PageAccess | null) =>
     access !== null && sameValue(access, await source.ruleCopied(key))
 
-  /** One page as `from` has it, written into `to` as that workspace's own edit. */
-  async function copyPage(from: Workspace, to: Workspace, page: CopiedPage) {
+  /** Where a copy has to move a page: null is the top, undefined where it stays as `to` has it. */
+  async function placedIn(
+    from: Workspace,
+    to: Workspace,
+    { page, kind }: CopiedPage,
+    node: NodeRow,
+  ): Promise<string | null | undefined> {
+    const source = docs(kind, from.id)
+    const move = (await new WorkspaceRepository(db).pending(from.id)).find(
+      (p) => p.nodeId === node.id && p.kind === 'move',
+    )
+    if (move) {
+      const target = move.targetParentId
+      if (target === null || target <= 0) return null
+      const [into] = await source.nodes.byIds([target])
+      if (!into) throw new CopyRefused('Where it was moved to is not there any more.', page)
+      return normaliseUuid(into.key)
+    }
+    // One that both have as their own was copied before: it may have been moved here since.
+    const there = seenIn(await new NodeRepository(db, { workspace: to.id }).byKey(page), to.id)
+    if (there?.workspaceId !== to.id || node.workspaceId !== from.id) return undefined
+    const [mine, theirs] = [await source.byKey(page), await docs(kind, to.id).byKey(page)]
+    const trashed = theirs ? (await docs(kind, to.id).placeOf(there)).binned : false
+    return mine && (trashed || mine.parentKey !== theirs?.parentKey) ? mine.parentKey : undefined
+  }
+
+  /** One page as `from` has it, read before anything is written. */
+  async function readPage(from: Workspace, to: Workspace, page: CopiedPage) {
     const workspaces = new WorkspaceRepository(db)
     const source = docs(page.kind, from.id)
     const node = seenIn(await source.nodes.byKey(page.page), from.id)
-    if (!node) return
+    if (!node) return undefined
     const listed = (await workspaces.changes(from.id)).filter((c) => c.key === page.page)
     const versioned = listed.some((c) => c.kind === 'changed' || c.kind === 'made')
-    const saved = versioned ? await savedAs(from, to, page, node) : undefined
-    const stands = versioned ? await source.workspaceLiveness(page.page) : undefined
     const access = versioned ? await source.workspaceAccess(page.page) : undefined
-    const copied = access !== undefined && (await asCopied(source, page.page, access))
-    const pending = (await workspaces.pending(from.id)).filter((p) => p.nodeId === node.id)
-    const parentKeys = new Map<number, string>()
-    for (const p of pending)
-      if (p.kind === 'move' && p.targetParentId !== null) {
-        const parent = await db.q
-          .selectFrom('node')
-          .select('unique_id')
-          .where('id', '=', p.targetParentId)
-          .executeTakeFirst()
-        if (parent) parentKeys.set(p.targetParentId, normaliseUuid(String(parent.unique_id)))
-      }
+    return {
+      page,
+      saved: versioned ? await savedAs(from, to, page, node) : undefined,
+      stands: versioned ? await source.workspaceLiveness(page.page) : undefined,
+      access,
+      copied: access !== undefined && (await asCopied(source, page.page, access)),
+      into: await placedIn(from, to, page, node),
+      going: (await workspaces.pending(from.id)).find(
+        (p) => p.nodeId === node.id && (p.kind === 'trash' || p.kind === 'delete'),
+      )?.kind,
+    }
+  }
 
-    await docs(page.kind, to.id).atomically(async (repo, tx) => {
-      const there = seenIn(
-        await new NodeRepository(tx, { workspace: to.id }).byKey(page.page),
-        to.id,
-      )
-      if (there && there.workspaceId !== to.id) {
-        const theirs = new WorkspaceRepository(tx)
-        await theirs.dropPage(to.id, there.id)
-        await theirs.dropPending(to.id, there.id)
-        await theirs.dropSchedule(to.id, there.id)
-      }
-      if (saved) {
-        const { fields, input } = saved
-        input.values = await fitting(repo, input, fields)
-        if (there) await repo.update(input, { answer: false })
-        else await repo.make(input)
-        // Story 793: taken down, brought back or arrived not live there as it is here.
-        if (stands) {
-          const { cultures } = stands
-          const which = (some: (c: (typeof cultures)[number]) => boolean) =>
-            cultures.filter(some).map((c) => c.culture)
-          const whole = cultures.length === 0
-          const arrived = which((c) => !c.was && !c.made)
-          if (!there && !stands.made) await repo.arrivesDown(page.page)
-          else if (!there && arrived.length > 0) await repo.arrivesDown(page.page, arrived)
-          const down = which((c) => c.was && !c.live)
-          if (there && (whole ? stands.was && !stands.live : down.length > 0))
-            await repo.unpublish(page.page, whole ? null : down)
-          const back = which((c) => !c.was && !c.made && c.live)
-          if (whole ? !stands.was && !stands.made && stands.live : back.length > 0)
-            await repo.bringBack(page.page, whole ? null : back, { beneathUnpublished: true })
+  type PageRead = NonNullable<Awaited<ReturnType<typeof readPage>>>
+
+  /** Why a page can't be in `into` as `to` has it. */
+  const placeRefused = async (
+    repo: DocumentRepository,
+    to: Workspace,
+    { page, name }: CopiedPage,
+    into: string | null,
+  ) => {
+    const target = into ? await repo.nodes.byKey(into) : undefined
+    const where = target?.text ? ` in ${target.text}` : ''
+    const own = await repo.nodes.byKey(page)
+    const why = target && !target.gone ? await repo.whyNotInto(target, own) : undefined
+    const says =
+      why === 'in-bin'
+        ? `${target?.text} is in the recycle bin there`
+        : why === 'below-itself'
+          ? `${target?.text} is below ${name} there`
+          : 'what it goes in is not there'
+    return new CopyRefused(`${name} can’t be put${where} in ${to.name}: ${says}.`, page)
+  }
+
+  /** One page written into `to` as that workspace's own edit. */
+  async function writePage(
+    repo: DocumentRepository,
+    tx: Db,
+    to: Workspace,
+    { page: item, saved, stands, access, copied, into, going }: PageRead,
+  ) {
+    const { page, name } = item
+    const must = (done: unknown) => {
+      if (!done) throw new CopyRefused(`${name} can’t be copied to ${to.name} as it is.`, page)
+    }
+    const there = seenIn(await new NodeRepository(tx, { workspace: to.id }).byKey(page), to.id)
+    if (there && there.workspaceId !== to.id) {
+      const theirs = new WorkspaceRepository(tx)
+      await theirs.dropPage(to.id, there.id)
+      await theirs.dropPending(to.id, there.id)
+      await theirs.dropSchedule(to.id, there.id)
+    }
+    if (saved) {
+      const { fields, input } = saved
+      input.values = await fitting(repo, input, fields)
+      if (there) {
+        must(repo.sees(there))
+        await repo.update(input, { answer: false })
+      } else
+        try {
+          await repo.make(input)
+        } catch (error) {
+          if (!(error instanceof InvalidParentError)) throw error
+          throw await placeRefused(repo, to, item, input.parentKey)
         }
-        if (access !== undefined)
-          await repo.setWorkspaceAccess(page.page, access, {
-            copied: copied && (!there || there.workspaceId === to.id),
-          })
-        await repo.compareWith(
-          page.page,
-          fields.filter(
-            (f) => f.field !== '@access' && threeWay(f.theirs, f.mine, { value: f.base }) === 'ask',
-          ),
-        )
+      // Story 793: taken down, brought back or arrived not live there as it is here.
+      if (stands) {
+        const { cultures } = stands
+        const which = (some: (c: (typeof cultures)[number]) => boolean) =>
+          cultures.filter(some).map((c) => c.culture)
+        const whole = cultures.length === 0
+        const arrived = which((c) => !c.was && !c.made)
+        if (!there && !stands.made) await repo.arrivesDown(page)
+        else if (!there && arrived.length > 0) await repo.arrivesDown(page, arrived)
+        const down = which((c) => c.was && !c.live)
+        if (there && (whole ? stands.was && !stands.live : down.length > 0))
+          must(await repo.unpublish(page, whole ? null : down))
+        const back = which((c) => !c.was && !c.made && c.live)
+        if (whole ? !stands.was && !stands.made && stands.live : back.length > 0)
+          must(await repo.bringBack(page, whole ? null : back, { beneathUnpublished: true }))
       }
-      for (const p of pending)
-        if (p.kind === 'move')
-          await repo.move(
-            page.page,
-            p.targetParentId === null ? null : (parentKeys.get(p.targetParentId) ?? null),
-          )
-        else if (p.kind === 'trash') await repo.binAtMerge(page.page)
-        else if (p.kind === 'delete') await repo.delete(page.page, { accessChecked: true })
-    })
+      if (access !== undefined)
+        must(
+          await repo.setWorkspaceAccess(page, access, {
+            copied: copied && (!there || there.workspaceId === to.id),
+          }),
+        )
+      await repo.compareWith(
+        page,
+        fields.filter(
+          (f) => f.field !== '@access' && threeWay(f.theirs, f.mine, { value: f.base }) === 'ask',
+        ),
+      )
+    }
+    if (into !== undefined && (await repo.move(page, into)) !== 'moved')
+      throw await placeRefused(repo, to, item, into)
+    if (going === 'trash') must(await repo.binAtMerge(page))
+    else if (going === 'delete') must(await repo.delete(page, { accessChecked: true }))
+  }
+
+  /** The pages together, or none of them: what one is refused for leaves none that came with it. */
+  async function copyPages(from: Workspace, to: Workspace, pages: readonly CopiedPage[]) {
+    const read: PageRead[] = []
+    for (const page of pages) {
+      const found = await readPage(from, to, page)
+      if (found) read.push(found)
+    }
+    const write = () =>
+      docs('document', to.id).atomically(async (repo, tx) => {
+        for (const one of read) await writePage(repo.ofKind(one.page.kind), tx, to, one)
+      })
+    await (pages.some((page) => page.kind === 'media')
+      ? db.locks.withLock(Locks.MediaTree, write)
+      : write())
   }
 
   /** Writes what the plan copies into `to`: its files first, then its pages, parents first. */
@@ -481,7 +571,8 @@ export function createWorkspaceCopy(
       })),
     )
     try {
-      for (const page of all.filter(isPage)) await copyPage(from, to, page)
+      const pages = all.filter(isPage)
+      if (pages.length > 0) await copyPages(from, to, pages)
     } catch (error) {
       // The pages did not go in, so neither do the files that came for them.
       if (files.length > 0) {
