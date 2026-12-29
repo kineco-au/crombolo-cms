@@ -148,3 +148,141 @@ describe(`taken down on one site, down on the other (${dialectUnderTest}, story 
     expect(await servedOf(second, 'document', page)).toEqual(['title all: Newer'])
   }, 30_000)
 })
+
+describe(`published on one site, live on the other (${dialectUnderTest}, story 1075)`, () => {
+  /** Both sites with the page live alike, and what a visitor is served of it. */
+  const same = async ({ first, second }: TwoCopies, page: string) => {
+    const now = await servedOf(first, 'document', page)
+    expect(await servedOf(second, 'document', page)).toEqual(now)
+    return now
+  }
+
+  test('a draft both languages and what they share have, then published, goes live there', async () => {
+    const both = await sites()
+    const { first } = both
+    const page = both.key('Section')
+    await both.carried(() => edited(first, 'document', page, { title: 'Text' }, { culture: EN }))
+    await both.carried(() => edited(first, 'document', page, { title: 'Tekst' }, { culture: DA }))
+    await both.carried(() => edited(first, 'document', page, { note: 'Shared' }))
+    expect(await same(both, page)).not.toContain('note all: Shared')
+
+    const danish = await both.carried(() => first.ok('PUT', `/document/${page}/publish`, live(DA)))
+    expect(conflictsOf(danish)).toEqual([])
+    expect(await same(both, page)).toEqual([
+      'note all: Shared',
+      `title ${DA}: Tekst`,
+      `title ${EN}: Section`,
+    ])
+    await both.carried(() => first.ok('PUT', `/document/${page}/publish`, live(EN)))
+    expect(await same(both, page)).toContain(`title ${EN}: Text`)
+  }, 30_000)
+
+  test('published, then saved again by the same change, what was published goes live there', async () => {
+    const both = await sites()
+    const { first } = both
+    const page = both.key('Section')
+    const [taken] = await both.carried(async () => {
+      await edited(first, 'document', page, { title: 'Published' }, { culture: EN })
+      await first.ok('PUT', `/document/${page}/publish`, live(EN))
+      await edited(first, 'document', page, { title: 'Still a draft' }, { culture: EN })
+    })
+    expect(taken?.conflicts).toEqual([])
+    expect(taken?.notes.join(' ')).toContain('has a newer draft where it came from')
+    expect(await same(both, page)).toContain(`title ${EN}: Published`)
+    await both.carried(() => first.ok('PUT', `/document/${page}/publish`, live(EN)))
+    expect(await same(both, page)).toContain(`title ${EN}: Still a draft`)
+  }, 30_000)
+
+  for (const ahead of [false, true])
+    test(`a page with a draft both sites have, changed in a workspace${ahead ? ' taken while open' : ''}, is no conflict`, async () => {
+      const both = await sites('pages')
+      const { first } = both
+      const page = both.key('Newer')
+      const work = (w: string) => first.change('document', page, 'By the workspace', w)
+      const taken = ahead
+        ? [await both.carriedOpen(work)]
+        : await both.carried(() => both.published(work))
+      expect(conflictsOf(taken)).toEqual([])
+      expect(await same(both, page)).toEqual(['title all: By the workspace'])
+    }, 30_000)
+
+  test('a draft only the other site has is a conflict still', async () => {
+    const both = await sites('pages')
+    const { first, second } = both
+    const page = both.key('Newer')
+    await second.change('document', page, 'Written there')
+    await second.db.exec('UPDATE content_transfer_run SET closed_at = started_at')
+    const taken = await both.carried(() =>
+      both.published((w) => first.change('document', page, 'By the workspace', w)),
+    )
+    expect(conflictsOf(taken).join(' ')).toContain('was changed here since')
+  }, 30_000)
+
+  test('with an edit left where it was written, it is put in the bin and changed there too', async () => {
+    const both = await sites('pages')
+    const { first, second } = both
+    const page = both.key('Within')
+    await both.carried(() => first.change('document', page, 'Not published'))
+    expect((await stands(second, 'document', page))?.text('title')).toBe('Within')
+    const binned = await both.carried(() =>
+      first.ok('PUT', `/document/${page}/move-to-recycle-bin`),
+    )
+    expect(conflictsOf(binned)).toEqual([])
+    expect((await stands(second, 'document', page))?.binned).toBe(true)
+    const changed = await both.carried(() => first.change('document', page, 'In the bin'))
+    expect(conflictsOf(changed)).toEqual([])
+    expect((await stands(second, 'document', page))?.text('title')).toBe('In the bin')
+  }, 30_000)
+
+  for (const how of ['bin', 'delete', 'unpublish'] as const)
+    test(`a page live with a newer draft, ${how === 'unpublish' ? 'taken down' : how === 'bin' ? 'binned' : 'deleted'} and brought back by an undo, is live there with its draft`, async () => {
+      const both = await sites('pages')
+      const { first, second } = both
+      const page = both.key('Newer')
+      const was = await stands(first, 'document', page)
+      const wasLive = await servedOf(first, 'document', page)
+      await both.carried(() =>
+        how === 'bin'
+          ? first.ok('PUT', `/document/${page}/move-to-recycle-bin`)
+          : how === 'delete'
+            ? first.ok('DELETE', `/document/${page}`)
+            : first.ok('PUT', `/document/${page}/unpublish`, { cultures: null }),
+      )
+      expect(await servedOf(second, 'document', page)).toEqual([])
+      expect(conflictsOf(await both.carried(() => both.undone()))).toEqual([])
+      expect(await same(both, page)).toEqual(wasLive)
+      expect(await stands(second, 'document', page)).toMatchObject({
+        states: was?.states,
+        values: was?.values,
+      })
+    }, 30_000)
+
+  test('edits since a time carry a draft written before it and published after', async () => {
+    const both = await sites('pages')
+    const { first } = both
+    const page = both.key('Newer')
+    await Bun.sleep(1100)
+    const at = new Date()
+    await Bun.sleep(1100)
+    await first.ok('PUT', `/document/${page}/publish`, live(null))
+    const taken = await both.takeFrom(`changes/since?at=${encodeURIComponent(at.toISOString())}`)
+    expect(taken.conflicts).toEqual([])
+    expect(await same(both, page)).toEqual(['title all: Newer draft'])
+  }, 30_000)
+
+  test('a change of an older release is taken as it was', async () => {
+    const both = await sites('pages')
+    const { first } = both
+    const page = both.key('Newer')
+    const taken = await both.carried(
+      () => both.published((w) => first.change('document', page, 'By the workspace', w)),
+      (change) => {
+        for (const each of change.pages) {
+          delete each.foundAs
+          delete each.draftAfter
+        }
+      },
+    )
+    expect(conflictsOf(taken).join(' ')).toContain('was changed here since')
+  }, 30_000)
+})

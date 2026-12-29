@@ -19,58 +19,6 @@ const ITS = /^carried: /
 
 export const CARRIED: readonly Carried[] = [
   {
-    // What was saved as a draft and then published, in languages, never arrives, unsaid.
-    story: 1075,
-    fault: /^carried: [^:]*: (live )?(name|title|note|about|photo)( in \S+)? is /,
-    follows: ITS,
-    after: [/^mixed in Main: (write|rename|note|pick|unpick|publish|undo)/],
-    kept: [
-      {
-        name: 'carried: saved in Main, then published',
-        trees: ['mixed'],
-        steps: ['Main: write Section', 'Main: publish Section'],
-      },
-      {
-        name: 'carried: saved in Main, then changed by a workspace',
-        trees: ['mixed'],
-        steps: ['Main: note Home', 'one workspace: writeDanish Home'],
-      },
-    ],
-  },
-  {
-    // A page changed over a draft both sites have is a conflict on the other.
-    story: 1075,
-    fault: /^carried: it has a conflict, over a draft both had: /,
-    follows: ITS,
-    after: [/ in a workspace: /],
-    kept: [
-      {
-        name: 'carried: a page with a newer draft changed in a workspace',
-        trees: ['pages', 'library'],
-        steps: ['one workspace: change Newer', 'one workspace: go live'],
-      },
-    ],
-  },
-  {
-    // A page with an edit not yet published isn’t changed or deleted on the other site.
-    story: 1075,
-    fault: /^carried: it has a conflict, over what was left there: /,
-    follows: ITS,
-    after: [/^/],
-    kept: [
-      {
-        name: 'carried: a page with an edit not yet published binned',
-        trees: ['pages'],
-        steps: ['Main: change Within', 'Main: bin Within'],
-      },
-      {
-        name: 'carried: changed and binned by a workspace, then changed by another',
-        trees: ['mixed'],
-        steps: ['one workspace: rename About', 'one workspace: bin About', 'another: rename About'],
-      },
-    ],
-  },
-  {
     // A page made in a workspace that is taken while open arrives not live.
     story: 1083,
     fault: /^carried: [^:]*: live \S+( in \S+)? is nothing, not “/,
@@ -219,30 +167,6 @@ export const CARRIED: readonly Carried[] = [
           'Main: delete Uses',
           'one workspace: bin Photo',
         ],
-      },
-    ],
-  },
-  {
-    // A page live with a newer draft, brought back by an undo, isn’t live on the other site.
-    story: 1075,
-    fault: /^carried: [^:]*: live \S+( in \S+)? is nothing, not “/,
-    follows: ITS,
-    after: [/ in Main: undo/],
-    kept: [
-      {
-        name: 'carried: the bin of a page with a newer draft undone',
-        trees: ['pages'],
-        steps: ['one workspace: bin Newer', 'one workspace: go live', 'Main: undo step 2'],
-      },
-      {
-        name: 'carried: a deletion of one with a newer draft undone',
-        trees: ['pages', 'library'],
-        steps: ['Main: delete Newer', 'Main: undo step 1'],
-      },
-      {
-        name: 'carried: saved, taken down, then undone',
-        trees: ['mixed'],
-        steps: ['Main: note About', 'Main: unpublish About', 'Main: undo step 2'],
       },
     ],
   },

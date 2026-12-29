@@ -1003,5 +1003,53 @@ export const KEPT: readonly Kept[] = [
     carried: true,
     steps: ['Main: unpublish Below', 'Main: undo step 1', 'Main: undo step 2'],
   },
+  {
+    name: 'carried: saved in Main, then published (1075)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['Main: write Section', 'Main: publish Section'],
+  },
+  {
+    name: 'carried: saved in Main, then changed by a workspace (1075)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['Main: note Home', 'one workspace: writeDanish Home'],
+  },
+  {
+    name: 'carried: a page with a newer draft changed in a workspace (1075)',
+    trees: ['pages', 'library'],
+    carried: true,
+    steps: ['one workspace: change Newer', 'one workspace: go live'],
+  },
+  {
+    name: 'carried: a page with an edit not yet published binned (1075)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: change Within', 'Main: bin Within'],
+  },
+  {
+    name: 'carried: changed and binned by a workspace, then changed by another (1075)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['one workspace: rename About', 'one workspace: bin About', 'another: rename About'],
+  },
+  {
+    name: 'carried: the bin of a page with a newer draft undone (1075)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['one workspace: bin Newer', 'one workspace: go live', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: a deletion of one with a newer draft undone (1075)',
+    trees: ['pages', 'library'],
+    carried: true,
+    steps: ['Main: delete Newer', 'Main: undo step 1'],
+  },
+  {
+    name: 'carried: saved, taken down, then undone (1075)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['Main: note About', 'Main: unpublish About', 'Main: undo step 2'],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

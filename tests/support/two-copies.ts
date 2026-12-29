@@ -162,6 +162,8 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
     /** Takes one of the first site's changes, the last of them first. */
     take: async (n = 0, rewrite?: Rewrite) =>
       take(`changes/${(await changesOf(first))[n]}/bundle`, rewrite),
+    /** Takes what the first site answers at a path of the remote protocol. */
+    takeFrom: take,
     /** Every change the first site has, as it gives them now. */
     async again(): Promise<ChangeBundle[]> {
       const out: ChangeBundle[] = []
