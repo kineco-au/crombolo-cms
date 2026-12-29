@@ -37,7 +37,7 @@ Reported by people who host Crombolo, 2026-12-29, who tried each on 0.116.0 and 
 
 **Runs,** 2026-12-29: `tests/changes-announced.test.ts`, `tests/every-change-has-a-place.test.ts`, `tests/content-locked.test.ts` and `tests/dictionary-changes-cli.test.ts`, on SQLite and Postgres.
 
-**An open edit closed without anybody finishing it.** It is closed when its ten minutes have passed at the person's next edit, or when another change takes a file or page it holds. Chosen, 2026-12-29, unless the maintainer says otherwise: it is announced where it holds files or dictionary words, as those are what a host is refused for later.
+**An open edit closed without anybody finishing it.** It is closed when its ten minutes have passed at the person's next edit, or when another change takes a file or page it holds. Decided by the maintainer, 2026-12-29: it is announced where it holds files or dictionary words, as those are what a host is refused for later.
 One that holds only pages, media or Library items saved as drafts is not. The failing tests are the last group in `tests/changes-announced.test.ts`.
 
 `#closeUnfinished` (`packages/data/src/repositories/changes.ts`) closes such an edit and raises the event in one transaction, as its author's, so whatever closes one does this. The import no longer looks for the edits it closes itself. Two raise none: an edit whose files are all back as they were, and one closed by its own undo, as an undo raises no event either and the site it would be passed to would keep what was undone.

@@ -871,6 +871,12 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | done | — |
 | `971` | What was agreed to is what is published (0.117.0) | should | S | done | 967 |
 | `999` | A file is never written over a change nobody saw (0.117.0) | must | M | done | 971 |
+| `1039` | One package imported in a workspace and in Main stays one (0.117.0) | must | M | done | 1016, 1021 |
+| `1025` | Every change finished in Main is announced (0.117.0) | should | S | done | — |
+| `1015` | What is copied or put back in Main is a change like any other (0.117.0) | must | M | done | — |
+| `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | done | — |
+| `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | done | — |
+| `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | done | — |
 
 
 ### Epic T — Types and templates
