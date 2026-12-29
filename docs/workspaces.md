@@ -70,7 +70,7 @@ which.
 ## Which place takes what (story 906)
 
 Every change is taken by Main or by a workspace, also where Main takes changes only from a workspace
-(`CROMBOLO_MAIN_WORKSPACE_ONLY`) and where a workflow covers its kind. What makes something to be
+(`CROMBOLO_MAIN_WORKSPACE_ONLY`), where a workflow covers its kind, and where a change was reported served (story `1020`). What makes something to be
 reviewed is taken by the workspace; what only arranges things is taken by Main, directly.
 
 | Change | In a workspace | In Main, with the setting or a workflow covering it |
@@ -98,7 +98,7 @@ reviewed is taken by the workspace; what only arranges things is taken by Main, 
   does: the one change with no place, until the workflow is taken off types. The refusal never names a workspace.
 - **Who may make each change is the same** in both places, and each is in the audit log.
 - `tests/every-change-has-a-place.test.ts` goes through every operation a workspace refuses, with
-  the setting and with a workflow, and fails on one with no place.
+  the setting, with a workflow and with a change reported served, and fails on one with no place.
 
 ## How it is stored
 

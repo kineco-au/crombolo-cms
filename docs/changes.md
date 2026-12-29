@@ -1187,7 +1187,8 @@ which ones it applied (story `395`), so editors there are offered only what is l
 - **From the first report, schema is built in a named workspace.** A change to a type,
   data type, template, component, stylesheet or script with no workspace, or in a
   person's own, is refused (409, "Build this in a workspace"). The command line and
-  installed code are not refused.
+  installed code are not refused. What no workspace takes is still changed in Main (story
+  `1020`): member types by any act, a type or data type moved in its tree, and folders.
 - **Schema published but not served** stays in the Settings tree. Outside a named
   workspace it is left out of the types offered for a new page or Library item
   (`allowed-at-root`, `allowed-children`, `allowed-in-library`), and, for a request

@@ -15,6 +15,12 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do. In a workspace open at the upgrade, what was moved out of something deleted is kept too. An item an earlier release lost from the lists, as what it was in was deleted, is named by `crombolo content check`:
   `--repair recycle-bin` puts it back in them.
 
+- **Member types can be changed where a change was reported served (1020).** On a site whose host reports what is live, a member type couldn’t be made, changed, copied, imported, moved or deleted by anyone: Main refused it, *Build this in a workspace*, and no workspace takes one.
+  Moving a type of any kind, or a data type, in its tree was refused too. Main takes them again, under the site’s other rules: where a workflow covers types, an administrator still gives a reason. Other types, data types, templates, components, stylesheets and scripts are
+  changed in a workspace there as before, and the refusal now says so without supposing how the site publishes. No migration and no new command. `docs/workspaces.md`, “Which place takes what”.
+
+  *Upgrading:* nothing to do.
+
 - **What is made or moved goes only where it can be (1024).** Through the Management API, Main could make a page, media item or Library item in something only a workspace had, or in a Library item, and say that it was done: **the item was in no list**.
   A workspace could move two pages each into the other, or put in order, move into or delete what was in Main’s recycle bin, and then couldn’t be published. Each is now refused where it is done, saying what is wrong with the place.
   A page a workspace takes out of the recycle bin, or out of a page that is taken down, can be set to go live there: it was refused with *There is no such page*. Put back where Main has it, an item is no longer a change of the workspace’s.
