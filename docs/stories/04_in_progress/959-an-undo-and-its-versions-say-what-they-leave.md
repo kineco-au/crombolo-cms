@@ -37,7 +37,7 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 
 - **Made and deleted for good** (`removedBy`): where the edit made the page and everything below it, the change marks what it keeps `madeHere`. The undo doesn't make those again, names them as *Not back, as this change made it too*, and goes through. This replaces what `1018` chose, that such a page comes back as that was the only way to it: its text is still kept with the change.
 - **Nothing else is lost by it.** A move closes the edit, so a page that was there before and was moved below the new one is deleted by a change of its own, whose undo brings back both. If anything below was not made by the edit, nothing is marked.
-- **Kept in a workspace:** both operations that keep a version are answered in the workspace named (`WORKSPACE_OPERATIONS`), so only someone who may open it reaches its versions. In a workspace waiting for approval they are refused, as every change to it is.
+- **Kept in a workspace:** both operations that keep a version are answered in the workspace named (`WORKSPACE_OPERATIONS`), so only someone who may open it reaches its versions. In a workspace waiting for approval they are refused, as every change to it is. `tests/pages-in-a-workspace.test.ts` listed keeping as Main’s alone, *only Main’s versions are cleaned up*; that is still so, and the mark is now there on a workspace's version as the criterion asks.
 - **Library items:** the value in the address is read, and the body still is where the address has none.
 
 **Operations of `938`:** none is new.
