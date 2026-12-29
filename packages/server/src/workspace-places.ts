@@ -81,7 +81,8 @@ export function createPlaces(site: PlacesOf) {
       strayImports(
         changes,
         new Set(main.keys()),
-        (path) => (hashes.get(path)?.now ?? null) !== null,
+        // Main's own are in its list, and in none of the workspace's files.
+        (path) => isHeld(path) && (hashes.get(path)?.now ?? null) !== null,
       ).size > 0
     const typed = changes.filter((c) => definedKindOfKey(c.path))
     const mine = typed.some((c) => c.now === null) && typed.some((c) => c.base === null)
