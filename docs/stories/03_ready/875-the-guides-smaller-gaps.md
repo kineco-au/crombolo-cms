@@ -17,9 +17,11 @@ moves everything about a person's account to a page of its own.
 - Two-factor sign-in is hardly mentioned, and command-line tokens not at all.
 - Nothing shows a page's search engine settings from the command line, blueprints, or a different picture for each language.
 - All 37 walkthroughs have their Spanish. Of the 13 guides, 2 do.
+- No Spanish speaker has read the walkthroughs, 49 by 2026-12-29. The maintainer asked for a check of their consistency here, and not for a reader yet.
 
 ## Acceptance criteria
 
+- [ ] Each Spanish walkthrough says what the English says, names buttons and screens as the back office does in Spanish, and has one word for each term throughout.
 - [ ] The text of each is shown to the maintainer and agreed before it goes in.
 - [ ] Each step is run as written, and its result is what the text says (`docs/testing.md`, "The walkthroughs").
 - [ ] Each of the points above is in a guide or a walkthrough.
