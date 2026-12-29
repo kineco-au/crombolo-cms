@@ -718,6 +718,7 @@ export function createContentTypePort(
         )
           return 'in-workspace' as const
         if (before) {
+          await repo.refuseSensitiveLoss(key)
           // There, what it deletes too does not keep it (story 604).
           const pending = workspace ? await new WorkspaceRepository(db).pending(workspace.id) : []
           const leaving = new Set(
