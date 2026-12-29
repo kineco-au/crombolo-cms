@@ -4,9 +4,17 @@
  */
 import { Database } from 'bun:sqlite'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
-import { connect, cromboloPlan, migrate, putBackSqlite } from '@crombolo/data'
+import { connect, cromboloPlan, migrate, ownerFile, putBackSqlite } from '@crombolo/data'
 import {
   backupBefore,
   type CromboloConfig,
@@ -14,6 +22,7 @@ import {
   loadConfig,
   readBackupManifest,
   restoreBackup,
+  restoreCutShort,
   restoreProblem,
   writeBackup,
 } from '@crombolo/server'
@@ -198,6 +207,69 @@ describe('backups', () => {
     expect((await writeBackup(config)).ignored).toBe(false)
     expect(statSync(taken.path).mode & 0o777).toBe(0o600)
     expect((await readBackupManifest(taken.path)).secretKey).toBeNull()
+  })
+
+  /** A site its backup was taken of, changed since, with a table of its own beside. */
+  const changedSince = async () => {
+    const config = sqliteSite()
+    const own = ownerFile(config.sqliteFile, 'site')
+    copyFileSync(config.sqliteFile, own)
+    await writeBackup(config)
+    for (const file of [config.sqliteFile, own]) {
+      const db = new Database(file)
+      db.run("UPDATE kept SET value = 'later'")
+      db.close()
+    }
+    const [entry] = await listBackups(config.backupsDir)
+    return { config, own, entry: entry as NonNullable<typeof entry> }
+  }
+  /** Holds a file's write lock while `work` runs, as a server in the middle of a save does. */
+  const whileLocked = async (file: string, work: () => Promise<void>) => {
+    const writer = new Database(file)
+    const seconds = Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS
+    Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS = '1'
+    writer.exec('BEGIN IMMEDIATE')
+    try {
+      await work()
+    } finally {
+      writer.exec('ROLLBACK')
+      writer.close()
+      if (seconds === undefined) delete Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS
+      else Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS = seconds
+    }
+  }
+
+  test.each([
+    ['a server is seen', true],
+    ['none is seen', false],
+  ])(
+    'a restore that fails before it writes anything leaves the site to start (story 952): %s',
+    async (_, inUse) => {
+      const { config, entry } = await changedSince()
+      await whileLocked(config.sqliteFile, async () => {
+        await expect(restoreBackup(config, entry, { inUse })).rejects.toThrow('locked')
+      })
+      expect(valueIn(config)).toBe('later')
+      expect(restoreCutShort(config)).toBeUndefined()
+      await restoreBackup(config, entry, { inUse })
+      expect(valueIn(config)).toBe('first')
+    },
+  )
+
+  test('one that fails after it wrote something still has to be run again (story 952)', async () => {
+    const { config, own, entry } = await changedSince()
+    await whileLocked(own, async () => {
+      await expect(restoreBackup(config, entry, { inUse: true })).rejects.toThrow('locked')
+    })
+    expect(valueIn(config)).toBe('first')
+    expect(restoreCutShort(config)?.backup).toBe(entry.name)
+    // Failing again, before it writes, it is still what the first left.
+    await whileLocked(config.sqliteFile, async () => {
+      await expect(restoreBackup(config, entry, { inUse: true })).rejects.toThrow('locked')
+    })
+    expect(restoreCutShort(config)?.backup).toBe(entry.name)
+    await restoreBackup(config, entry, { inUse: true })
+    expect(restoreCutShort(config)).toBeUndefined()
   })
 
   test('a backup of one database is refused on the other', async () => {

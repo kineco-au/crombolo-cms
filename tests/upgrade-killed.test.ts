@@ -85,3 +85,56 @@ test(`an upgrade killed again and again ends as one that never was (${dialectUnd
     rmSync(folder, { recursive: true, force: true })
   }
 })
+
+test.skipIf(dialectUnderTest !== 'postgres')(
+  'a server of the same release started beside the upgrade waits for it, and ends it once it is killed',
+  async () => {
+    const whole = await freshDb()
+    await migrate(whole, cromboloPlan)
+    const expected = await shapeOf(whole)
+    await whole.close()
+    for (const [point, nth] of [
+      ['upgrade:in-step', 1],
+      ['upgrade:in-step', 60],
+      ['upgrade:step', 90],
+    ] satisfies Array<[StopPoint, number]>) {
+      await (await freshDb()).close()
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          join(import.meta.dir, 'support', 'stops-upgrading.ts'),
+          ...['postgres', '', point, `${nth}`, 'waits'],
+        ],
+        { stdout: 'pipe', stderr: 'inherit', env: { ...process.env } },
+      )
+      const said = await child.stdout.getReader().read()
+      expect(new TextDecoder().decode(said.value)).toContain('It is there.')
+      let up = false
+      const starting = signedInServer({ keepDatabase: true, config: { nodeId: 'beside' } }).then(
+        (h) => {
+          up = true
+          return h
+        },
+      )
+      await Bun.sleep(3_000)
+      expect(up, `${point} ${nth}`).toBe(false)
+      child.kill('SIGKILL')
+      await child.exited
+      const beside = await starting
+      try {
+        const again = await signedInServer({ keepDatabase: true, config: { nodeId: 'again' } })
+        try {
+          for (const h of [beside, again]) {
+            expect((await h.call('/umbraco/')).status).toBeLessThan(500)
+            await expectUndamaged(h)
+          }
+          expect(await shapeOf(again.server.db)).toEqual(expected)
+        } finally {
+          await again.db.close()
+        }
+      } finally {
+        await beside.db.close()
+      }
+    }
+  },
+)
