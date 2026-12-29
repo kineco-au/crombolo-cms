@@ -4,7 +4,7 @@
  * the published cache. docs/rendering.md, "URLs".
  */
 import type { Db } from './database.ts'
-import { now } from './query.ts'
+import { putKeyValue } from './key-value.ts'
 
 export const URL_OPTIONS_KEY = 'crombolo:urls'
 
@@ -49,17 +49,7 @@ export async function writeUrlOptions(db: Db, options: UrlOptions): Promise<UrlO
   return db.transaction(async (tx) => {
     const before = await readUrlOptions(tx)
     const value = JSON.stringify({ hideTopLevel: options.hideTopLevel })
-    const updated = await tx.q
-      .updateTable('key_value')
-      .set({ value, update_date: now(tx) })
-      .where('key', '=', URL_OPTIONS_KEY)
-      .returning('key')
-      .execute()
-    if (updated.length === 0)
-      await tx.q
-        .insertInto('key_value')
-        .values({ key: URL_OPTIONS_KEY, value, update_date: now(tx) })
-        .execute()
+    await putKeyValue(tx, URL_OPTIONS_KEY, value)
     return before
   })
 }

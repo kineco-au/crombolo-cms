@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What happens at the same moment comes out right (1042).** Two first visits to a new site at once could answer one of them with an error. Every setting the site keeps is now written so that any number may write it at once, and the first to make one is who made it for all.
+  A page or file saved while its change was being moved to another workspace lost that edit. It now stays in the first workspace as well, and the dialog and `crombolo workspace copy --move` say so (`changedSince` with `-o json`).
+  A site’s own SQL step with `kind: 'contract'` always stopped `crombolo upgrade`, as it had no way to name what it removes. It names it with `removes`, and is refused as it is read where it doesn’t. No migration and no new command. `docs/workspaces.md`, “Copying a change to another workspace”, and `docs/data-model.md`.
+
+  *Upgrading:* a site with such a step couldn’t be upgraded; add `removes` to it.
+
 - **Checking Main starts no compiler (1058).** `crombolo changes check`, and the check of Main after a publish, started the TypeScript compiler, waited for it and dropped its answer. It takes some 650 MB, so on a small server the site could be stopped for memory. Neither that check nor a workspace’s starts one now, and both report what they did.
   A site in development, which does check types as files change, runs one check at a time, and where it knows its memory limit starts one only with 700 MB of it free; otherwise it says that types were not checked, and why. `crombolo components check`, `crombolo types check` and `crombolo upgrade definitions` check types as before. No migration and no new command.
   `docs/changes.md`, “Main checked since a change”, and `docs/writing-components.md`, “The development loop”.

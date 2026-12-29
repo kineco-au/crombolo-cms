@@ -360,10 +360,7 @@ describe('SQL steps', () => {
       read({ ...drop, removes: 'legacy-view' }, { ...drop, name: 'again', removes: 'no-view' }),
     ).toContain('removes "no-view", which itself removes something')
     expect(
-      read(
-        { ...sqlStep, name: 'late', release: '2.0.0' },
-        { ...drop, removes: 'late' },
-      ),
+      read({ ...sqlStep, name: 'late', release: '2.0.0' }, { ...drop, removes: 'late' }),
     ).toContain('may only remove what an earlier release added')
     expect(read({ ...sqlStep, name: 'more', removes: 'things' })).toContain('is an expand')
   })

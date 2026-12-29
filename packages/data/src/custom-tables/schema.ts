@@ -44,6 +44,8 @@ export interface SqlStep {
   release: string
   /** `expand` unless it removes something. */
   kind?: StepKind
+  /** For a `contract`: the earlier step, or steps, that added what it removes. */
+  removes?: string | readonly string[]
   sql:
     | readonly string[]
     | { readonly sqlite: readonly string[]; readonly postgres: readonly string[] }
@@ -138,8 +140,8 @@ export interface CompiledStep {
   sql?: { sqlite: readonly string[]; postgres: readonly string[] }
   /** A hash of the operations, so a step edited after it shipped is caught. */
   checksum: string
-  /** For a contract: the step that added the first thing it removes. */
-  contracts: string | undefined
+  /** For a contract: the step that added the first thing it removes, or each that one in SQL names. */
+  contracts: string | readonly string[] | undefined
   before: ResolvedSchema
   after: ResolvedSchema
   backfill: BundleStep['backfill']
@@ -498,6 +500,28 @@ function removedAddedIn(
   return undefined
 }
 
+/** Why a SQL contract can't remove what it names: the plan would refuse to run it (story 1042). */
+function removesProblems(
+  label: string,
+  release: string,
+  removes: readonly string[],
+  earlier: readonly CompiledStep[],
+): string[] {
+  if (removes.length === 0)
+    return [`${label} removes something: name the step that added it, as removes: '<step>'`]
+  return removes.flatMap((name) => {
+    const added = earlier.find((step) => step.name === name)
+    if (!added) return [`${label} removes "${name}", and no step before it is named "${name}"`]
+    if (added.kind === 'contract')
+      return [`${label} removes "${name}", which itself removes something`]
+    return compareRelease(added.release, release) >= 0
+      ? [
+          `${label} (${release}) removes what "${name}" added in ${added.release}; a contract may only remove what an earlier release added`,
+        ]
+      : []
+  })
+}
+
 const DROPS = new Set(['dropTable', 'dropColumn', 'dropIndex'])
 
 const hash = (value: string): string => new Bun.CryptoHasher('sha256').update(value).digest('hex')
@@ -558,6 +582,11 @@ export function compileTables(tables: CustomTables, version?: string): CompiledT
         problems.push(
           `${label} removes something in ${step.release}, but from 1.0 a contract may only ship in a major release (x.0.0)`,
         )
+      const removes = [step.removes ?? []].flat()
+      if (kind === 'contract')
+        problems.push(...removesProblems(label, step.release, removes, steps))
+      else if (removes.length > 0)
+        problems.push(`${label} is an expand, so it removes nothing: give it kind: 'contract'`)
       // The builder does not follow what SQL does, so the tables a SQL step
       // makes are changed by SQL steps.
       const before = clone(schema)
@@ -571,7 +600,7 @@ export function compileTables(tables: CustomTables, version?: string): CompiledT
         operations: [],
         sql: { sqlite: [...sql.sqlite], postgres: [...sql.postgres] },
         checksum: hash(canonical(sql)),
-        contracts: undefined,
+        contracts: kind === 'contract' ? removes : undefined,
         before,
         after: clone(schema),
         backfill: undefined,

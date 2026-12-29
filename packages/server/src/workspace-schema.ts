@@ -2389,9 +2389,13 @@ export function createWorkspaceSchema(
      * (the dictionary, the settings, a site file carried to the merge) is read from Main
      * again once its own is gone. Its rows are built again; where they would not build,
      * nothing changes and `DefinitionsRefused` says why. Answers false for a file it has
-     * not changed.
+     * not changed, and for one `unless` says was changed since it was looked at.
      */
-    async putBack(workspace: WorkspaceScope, path: string): Promise<boolean> {
+    async putBack(
+      workspace: WorkspaceScope,
+      path: string,
+      unless?: (tx: Db, key: string) => Promise<boolean>,
+    ): Promise<boolean> {
       const key = keyFor(path)
       let done = false
       const copied =
@@ -2403,6 +2407,7 @@ export function createWorkspaceSchema(
         const held = new WorkspaceFileRepository(tx)
         const lost = await held.isLost(workspace.id, key)
         done = lost || (await held.changes(workspace.id, key)).some((c) => c.path === key)
+        if (done && (await unless?.(tx, key))) done = false
         if (!done) return false
         const now = copied ? await sharedTextNow(key) : null
         await held.follow(workspace.id, key, now === null ? null : { text: now })

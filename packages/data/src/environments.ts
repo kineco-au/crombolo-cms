@@ -4,7 +4,7 @@
  * with the schema, so every copy edits the same set. docs/environments.md.
  */
 import type { Db } from './database.ts'
-import { now } from './query.ts'
+import { putKeyValue } from './key-value.ts'
 
 export const ENVIRONMENTS_KEY = 'crombolo:environments'
 
@@ -28,17 +28,7 @@ export async function writeEnvironments(db: Db, names: readonly string[]): Promi
   return db.transaction(async (tx) => {
     const before = await readEnvironments(tx)
     const value = JSON.stringify([...names])
-    const updated = await tx.q
-      .updateTable('key_value')
-      .set({ value, update_date: now(tx) })
-      .where('key', '=', ENVIRONMENTS_KEY)
-      .returning('key')
-      .execute()
-    if (updated.length === 0)
-      await tx.q
-        .insertInto('key_value')
-        .values({ key: ENVIRONMENTS_KEY, value, update_date: now(tx) })
-        .execute()
+    await putKeyValue(tx, ENVIRONMENTS_KEY, value)
     return before
   })
 }

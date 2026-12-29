@@ -9722,6 +9722,7 @@ crombolo workspace copy "Spring sale" "Summer events" stylesheets/site.css --mov
 - `comesUnnamed` (integer)
 - `replaced` (boolean)
 - `kept` (array of string)
+- `changedSince` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
 
