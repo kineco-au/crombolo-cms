@@ -7,6 +7,7 @@ import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
+import { type ChangeItem, type ChangeItemInput, IMPORTED_PREFIX } from './changes.ts'
 import { NodeRepository } from './nodes.ts'
 
 /** One node as an import left it. Values are keyed by `appliedValueKey`, names by culture. */
@@ -72,7 +73,28 @@ export interface BroughtItem {
   state: AppliedState | null
   /** Its order here is what Main has once it is published. */
   orderHere?: true
+  /** Story 1018: its whole row as an undo held in a workspace found it, and as it goes back; null for none. */
+  row?: { from: string | null; to: string | null }
 }
+
+/** The `class` of a change's item that keeps the row an import wrote over, whole (story 1018). */
+export const IMPORTED_OVER = 'over'
+
+const itemOf = (key: string, before: string | null, after: string | null, of = 'none') => ({
+  path: `${IMPORTED_PREFIX}${key}`,
+  kind: 'page',
+  class: of,
+  before,
+  after,
+})
+
+/** What a change says of the rows it wrote over, and of those it put back. */
+const importedIn = (items: readonly ChangeItem[], over: boolean) =>
+  items.flatMap(({ path, class: of, before, after }) =>
+    path.startsWith(IMPORTED_PREFIX) && (of === IMPORTED_OVER) === over
+      ? [{ key: path.slice(IMPORTED_PREFIX.length), before, after }]
+      : [],
+  )
 
 /** A node's row as it is kept by the change that put another in its place (story 957). */
 interface KeptRow {
@@ -124,12 +146,15 @@ export class ContentAppliedRepository {
     return out
   }
 
-  /** Records what a run applied to a node, keeping what it replaced. */
-  async record(key: string, runId: string, state: AppliedState): Promise<void> {
+  /**
+   * Records what a run applied to a node, keeping what it replaced. Answers what the run has to
+   * keep beside it, where that replaced something in its turn.
+   */
+  async record(key: string, runId: string, state: AppliedState): Promise<ChangeItemInput[]> {
     const nodeKey = normaliseUuid(key)
     const was = await this.#db.q
       .selectFrom('content_applied')
-      .select(['run_id', 'state'])
+      .select(['run_id', 'state', 'previous_run_id', 'previous_state'])
       .where('node_key', '=', nodeKey)
       .executeTakeFirst()
     const now = DbDate.toDb(new Date())
@@ -145,7 +170,7 @@ export class ContentAppliedRepository {
           previous_state: null,
         })
         .execute()
-      return
+      return []
     }
     await this.#db.q
       .updateTable('content_applied')
@@ -158,14 +183,16 @@ export class ContentAppliedRepository {
       })
       .where('node_key', '=', nodeKey)
       .execute()
+    return was.previous_state === null ? [] : [itemOf(nodeKey, kept(was), null, IMPORTED_OVER)]
   }
 
   /**
    * Story 980: records what a workspace brought as the change its publish made. An item whose record
    * says the same already keeps it, so that undoing the import that made it forgets it still.
+   * Answers what the change has to keep of them.
    */
-  async published(brought: BroughtItems, runId: string): Promise<void> {
-    await this.#take(brought, (was) => ({
+  published(brought: BroughtItems, runId: string): Promise<ChangeItemInput[]> {
+    return this.#take(brought, (was) => ({
       run_id: runId,
       previous_run_id: was?.run_id ?? null,
       previous_state: was?.state ?? null,
@@ -186,8 +213,9 @@ export class ContentAppliedRepository {
 
   async #take(
     brought: BroughtItems,
-    kept: (was: StoredRow | undefined) => Omit<StoredRow, 'state'>,
-  ): Promise<void> {
+    keeping: (was: StoredRow | undefined) => Omit<StoredRow, 'state'>,
+  ): Promise<ChangeItemInput[]> {
+    const said: ChangeItemInput[] = []
     const nodes = new NodeRepository(this.#db, { mainOnly: true })
     const applied_at = DbDate.toDb(new Date())
     const items = Object.entries(brought).map(([key, item]) => ({ key: normaliseUuid(key), item }))
@@ -205,9 +233,18 @@ export class ContentAppliedRepository {
           },
         ]),
       )
+      const forgotten: string[] = []
       const next = some.flatMap(({ key, item }) => {
         const row = rows.get(key)
         const was = before.get(key)
+        const now = was ? kept(was) : null
+        if (item.row && item.row.from === now) {
+          if (!row && item.row.to) return []
+          said.push(itemOf(key, now, item.row.to))
+          if (item.row.to) return [{ node_key: key, applied_at, ...stored(item.row.to) }]
+          forgotten.push(key)
+          return []
+        }
         if (!row && item.state) return []
         const state = JSON.stringify(
           item.state && item.orderHere && row
@@ -215,68 +252,58 @@ export class ContentAppliedRepository {
             : item.state,
         )
         if (state === (was?.state ?? 'null')) return []
-        const { run_id, previous_run_id, previous_state } = kept(was)
+        const { run_id, previous_run_id, previous_state } = keeping(was)
+        if (now && was?.previous_state && run_id !== was.run_id)
+          said.push(itemOf(key, now, null, IMPORTED_OVER))
         return [{ node_key: key, run_id, state, applied_at, previous_run_id, previous_state }]
       })
-      if (next.length === 0) continue
-      await this.#db.q
-        .deleteFrom('content_applied')
-        .where(
-          'node_key',
-          'in',
-          next.map((row) => row.node_key),
-        )
-        .execute()
-      await this.#db.q.insertInto('content_applied').values(next).execute()
+      const written = [...forgotten, ...next.map((row) => row.node_key)]
+      if (written.length === 0) continue
+      await this.#db.q.deleteFrom('content_applied').where('node_key', 'in', written).execute()
+      if (next.length > 0) await this.#db.q.insertInto('content_applied').values(next).execute()
     }
+    return said
   }
 
-  /** Story 980: each item a run recorded, as it was remembered before it. */
-  async before(runId: string): Promise<BroughtItems> {
-    const rows = await this.#rows().where('run_id', '=', runId).execute()
-    return Object.fromEntries(
-      rows.map((row) => [
-        normaliseUuid(String(row.node_key)),
-        { state: parse(row.previous_state) },
-      ]),
-    )
+  /** Story 980: each item a run changed the record of, as undoing the run puts it back. */
+  async before(runId: string, items: readonly ChangeItem[]): Promise<BroughtItems> {
+    const over = new Map(importedIn(items, true).map(({ key, before }) => [key, before]))
+    const out: BroughtItems = {}
+    const goesBack = (key: string, from: string | null, to: string | null) => {
+      out[key] = { state: to ? parse(stored(to).state) : null, row: { from, to } }
+    }
+    for (const row of await this.#rows().where('run_id', '=', runId).execute()) {
+      const key = normaliseUuid(String(row.node_key))
+      goesBack(key, kept(row), over.get(key) ?? earlier(row))
+    }
+    const moved = importedIn(items, false).filter(({ key }) => !out[key])
+    for (const some of inChunks(moved)) {
+      const now = await this.#now(some.map(({ key }) => key))
+      for (const { key, before, after } of some)
+        if ((now.get(key) ?? null) === after) goesBack(key, after, before)
+    }
+    return out
+  }
+
+  async #now(keys: readonly string[]): Promise<Map<string, string>> {
+    const rows = await this.#rows().where('node_key', 'in', keys).execute()
+    return new Map(rows.map((row) => [normaliseUuid(String(row.node_key)), kept(row)]))
   }
 
   /**
-   * Undoes what a run recorded: the state before it, or no record where it made the first. Answers
-   * each row it changed, for a revert of this to put back.
+   * Undoes what a run did to the records, `items` what its change keeps: each is as it was before
+   * it, but for a node another import has recorded since. Answers each row it changed, for a
+   * revert of this to put back.
    */
-  async revert(runId: string): Promise<AppliedMove[]> {
-    const rows = await this.#rows().where('run_id', '=', runId).orderBy('node_key').execute()
-    await this.#db.q
-      .deleteFrom('content_applied')
-      .where('run_id', '=', runId)
-      .where('previous_state', 'is', null)
-      .execute()
-    await this.#db.q
-      .updateTable('content_applied')
-      .set((eb) => ({
-        run_id: eb.ref('previous_run_id').$notNull(),
-        state: eb.ref('previous_state').$notNull(),
-        previous_run_id: null,
-        previous_state: null,
-      }))
-      .where('run_id', '=', runId)
-      .execute()
-    return rows.map((row) => ({
-      key: normaliseUuid(String(row.node_key)),
-      before: kept(row),
-      after:
-        row.previous_state === null
-          ? null
-          : kept({
-              ...row,
-              run_id: row.previous_run_id as string,
-              state: row.previous_state,
-              previous_run_id: null,
-              previous_state: null,
-            }),
-    }))
+  async revert(runId: string, items: readonly ChangeItem[]): Promise<AppliedMove[]> {
+    const over = new Map(importedIn(items, true).map(({ key, before }) => [key, before]))
+    const own = (await this.#rows().where('run_id', '=', runId).orderBy('node_key').execute()).map(
+      (row) => {
+        const key = normaliseUuid(String(row.node_key))
+        return { key, before: over.get(key) ?? earlier(row), after: kept(row) }
+      },
+    )
+    return [...(await this.#putBack(own)), ...(await this.#putBack(importedIn(items, false)))]
   }
 
   #rows() {
@@ -285,38 +312,18 @@ export class ContentAppliedRepository {
       .select(['node_key', 'run_id', 'state', 'previous_run_id', 'previous_state'])
   }
 
-  /** Puts back what a revert changed, but for a node another import has recorded since. */
-  async putBack(moves: readonly AppliedMove[]): Promise<AppliedMove[]> {
+  async #putBack(moves: readonly AppliedMove[]): Promise<AppliedMove[]> {
     const out: AppliedMove[] = []
     for (const some of inChunks(moves)) {
-      const now = new Map(
-        (
-          await this.#rows()
-            .where(
-              'node_key',
-              'in',
-              some.map(({ key }) => key),
-            )
-            .execute()
-        ).map((row) => [normaliseUuid(String(row.node_key)), kept(row)]),
-      )
+      const now = await this.#now(some.map(({ key }) => key))
       for (const { key, before, after } of some) {
         if ((now.get(key) ?? null) !== after) continue
         await this.#db.q.deleteFrom('content_applied').where('node_key', '=', key).execute()
-        if (before !== null) {
-          const row = JSON.parse(before) as KeptRow
+        if (before !== null)
           await this.#db.q
             .insertInto('content_applied')
-            .values({
-              node_key: key,
-              run_id: row.run,
-              state: row.state,
-              applied_at: DbDate.toDb(new Date()),
-              previous_run_id: row.previousRun,
-              previous_state: row.previous,
-            })
+            .values({ node_key: key, applied_at: DbDate.toDb(new Date()), ...stored(before) })
             .execute()
-        }
         out.push({ key, before: after, after: before })
       }
     }
@@ -339,3 +346,25 @@ const kept = (row: {
   }
   return JSON.stringify(of)
 }
+
+/** A row as it is stored, from how a change keeps it. */
+const stored = (text: string): StoredRow => {
+  const row = JSON.parse(text) as KeptRow
+  return {
+    run_id: row.run,
+    state: row.state,
+    previous_run_id: row.previousRun,
+    previous_state: row.previous,
+  }
+}
+
+/** The row before one, as far as that says: what was before it in its turn is with its change. */
+const earlier = (row: Parameters<typeof kept>[0]): string | null =>
+  row.previous_state === null
+    ? null
+    : kept({
+        run_id: row.previous_run_id,
+        state: row.previous_state,
+        previous_run_id: null,
+        previous_state: null,
+      })

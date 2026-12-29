@@ -16,6 +16,7 @@
  */
 import {
   BLOCK_EDITORS,
+  blockLanguagesLost,
   blocksCompared,
   type DocumentAggregate,
   type DocumentValue,
@@ -72,6 +73,7 @@ import {
   type BundleValue,
   type ContentSet,
   isBundleFolder,
+  isFromContentFiles,
 } from './model.ts'
 import { asShown, inBundleOrder } from './order.ts'
 import {
@@ -1085,9 +1087,10 @@ export async function checkBundle(
           ).map((r) => r.text ?? ''),
         )
       siblingNames.set(beside, siblings)
-      // Story 739: a page beside one of its name takes a free one, said below.
-      const free = node.kind === 'document' && !options.replace
-      if (node.kind !== 'blueprint' && !free && siblings.has(name))
+      // Story 739: a page beside one of its name takes a free one, said below. A replace keeps
+      // the names its file has, as two of one name may stand side by side.
+      const asks = (node.kind === 'media' || node.kind === 'element') && !options.replace
+      if (asks && siblings.has(name))
         findings.push({
           kind: 'person',
           code: 'name-collision',
@@ -1228,6 +1231,18 @@ export async function checkBundle(
     const takesAll = options.replace === true || options.takeBundle?.has(node.key) === true
     const byBlocks = (value: unknown, editor: string | undefined) =>
       BLOCK_EDITORS.has(editor ?? '') ? blocksCompared(value) : value
+    /** Story 1038: said where a content file of an earlier release has one text for several languages. */
+    const languagesLost = async (value: unknown, mine: unknown): Promise<string | undefined> => {
+      const own = options.takeBundle?.has(node.key)
+      const lost = isFromContentFiles(set.manifest) && !own ? blockLanguagesLost(value, mine) : []
+      if (lost.length === 0) return undefined
+      const said: string[] = []
+      for (const { type, key, cultures } of lost)
+        said.push(
+          `the "${(await types.byKey(type))?.name ?? type}" block ${key} loses its text in ${cultures.join(', ')}`,
+        )
+      return `the content file, as one written before 0.117.0, doesn't say which language a block's text is in: ${said.join('; ')}. Export it again to keep it`
+    }
     const threeWay: typeof threeWayOf = takesAll
       ? (mine, theirs, base) => (threeWayOf(mine, theirs, base) === 'same' ? 'same' : 'take')
       : threeWayOf
@@ -1243,7 +1258,7 @@ export async function checkBundle(
     /** The languages a value is taken in. */
     const takenIn = new Set<string>()
     let asked = 0
-    const ask = (alias: string, culture: string | null, what: string) => {
+    const ask = (alias: string, culture: string | null, what: string, why?: string) => {
       asked += 1
       out.push({
         kind: 'person',
@@ -1253,7 +1268,9 @@ export async function checkBundle(
         subjectName: name,
         propertyAlias: alias,
         culture,
-        message: `"${name}" is already here and its ${what}${culture ? ` (${culture})` : ''} differs from the bundle's${base ? ', and both changed since it was last imported' : ''}`,
+        message: why
+          ? `"${name}" is already here, and ${why}`
+          : `"${name}" is already here and its ${what}${culture ? ` (${culture})` : ''} differs from the bundle's${base ? ', and both changed since it was last imported' : ''}`,
         link: link(node.key),
       })
       return 'asked' as const
@@ -1285,8 +1302,12 @@ export async function checkBundle(
         last && { value: byBlocks(last.value, editor) },
       )
       if (compared === 'same') continue
-      const unsaid = options.staged === true && compared === 'ask' && last === undefined
-      const side = unsaid ? 'take' : compared
+      const loses =
+        compared !== 'keep' && BLOCK_EDITORS.has(editor ?? '')
+          ? await languagesLost(value.value, mine)
+          : undefined
+      const unsaid = !loses && options.staged === true && compared === 'ask' && last === undefined
+      const side = loses ? 'ask' : unsaid ? 'take' : compared
       changing.add(value.property)
       const handle = propertyHandle(value.property, culture, environment)
       const answer = answers.field(value.property, culture, environment)
@@ -1295,6 +1316,7 @@ export async function checkBundle(
           propertyHandle(value.property, null, environment),
           culture,
           environment ? `${value.property} for ${environment}` : value.property,
+          loses,
         ),
       )
       if (unsaid) {
@@ -1630,7 +1652,14 @@ export async function checkBundle(
     const put = (v: DocumentValue) =>
       merged.set(appliedValueKey(v.alias, v.culture, v.segment, v.environment), v)
     if (entry.action === 'update')
-      for (const v of (await repoFor(node.kind).byKey(node.key))?.values ?? []) put(v)
+      // A replace clears what the bundle lacks, but for what is kept.
+      for (const v of (await repoFor(node.kind).byKey(node.key))?.values ?? [])
+        if (
+          !options.replace ||
+          entry.keepsRest ||
+          keep.has(propertyHandle(v.alias, v.culture, v.environment))
+        )
+          put(v)
     for (const { property, references: _, editor: __, ...v } of node.values)
       if (v.value !== undefined && !keep.has(propertyHandle(property, v.culture, v.environment)))
         put({ ...v, alias: property })

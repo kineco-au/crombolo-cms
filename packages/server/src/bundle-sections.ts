@@ -798,6 +798,7 @@ const DICTIONARY_BEFORE = 'dictionary-before.udt'
 const REVERTED_DIR = 'reverted'
 const REVERTED_FILES_DIR = 'reverted-files'
 const DICTIONARY_REVERTED = 'dictionary-reverted.udt'
+const DICTIONARY_LEFT = 'dictionary-left.udt'
 
 export interface StagedSections {
   /** The run's directory: staged files, then the swapped-out originals. */
@@ -970,24 +971,27 @@ export function revertWrites(config: CromboloConfig, runId: string, again = fals
   )
 }
 
-/** Keeps the dictionary as it was, for a revert to put back; or as a revert found it. */
-export function keepDictionary(dir: string, udt: string, reverting = false): void {
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, reverting ? DICTIONARY_REVERTED : DICTIONARY_BEFORE), udt)
+/** Of a run's dictionary: as it found it, as its revert found it, and as the last of them left it. */
+export type KeptDictionary = 'before' | 'reverted' | 'left'
+
+const DICTIONARY_FILES: Record<KeptDictionary, string> = {
+  before: DICTIONARY_BEFORE,
+  reverted: DICTIONARY_REVERTED,
+  left: DICTIONARY_LEFT,
 }
 
-/** The dictionary a run kept, when it kept one; or the one its revert took out. */
+export function keepDictionary(dir: string, udt: string, as: KeptDictionary): void {
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, DICTIONARY_FILES[as]), udt)
+}
+
+/** One a run kept, when it kept one. */
 export function keptDictionary(
   config: CromboloConfig,
   runId: string,
-  again = false,
+  as: KeptDictionary,
 ): string | undefined {
-  const file = join(
-    config.siteDir,
-    RUN_BACKUP_DIR,
-    runId,
-    again ? DICTIONARY_REVERTED : DICTIONARY_BEFORE,
-  )
+  const file = join(config.siteDir, RUN_BACKUP_DIR, runId, DICTIONARY_FILES[as])
   return existsSync(file) ? readFileSync(file, 'utf8') : undefined
 }
 

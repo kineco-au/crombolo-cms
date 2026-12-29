@@ -163,7 +163,7 @@ export async function withUndo<T>(
         return found
       },
       async compare(page, from, to, show) {
-        const found = await compareVersions(db, page.key, from, to, show)
+        const found = await compareVersions(db, page.key, from, to, show, workspace?.id)
         if (!found)
           throw new CliError(
             'not_found',
@@ -172,7 +172,7 @@ export async function withUndo<T>(
         return found
       },
       async version(id, diff) {
-        const shown = await pageVersion(db, id, { diff })
+        const shown = await pageVersion(db, id, { diff, workspace: workspace?.id })
         if (!shown) throw new CliError('not_found', `There is no version ${id}.`)
         return shown
       },
@@ -215,7 +215,12 @@ export async function withUndo<T>(
         return renamed(rolled)
       },
       async keep(id, keep) {
-        if (!(await new DocumentRepository(db).setPreventCleanup(id, keep)))
+        if (
+          !(await new DocumentRepository(db, { workspace: workspace?.id }).setPreventCleanup(
+            id,
+            keep,
+          ))
+        )
           throw new CliError('not_found', `There is no version ${id}.`)
       },
       bin: (kinds, olderThanDays) =>

@@ -63,6 +63,12 @@ export default class SiteRevert extends BaseCommand {
         items: { type: 'string' },
         description: 'the pages and media whose access was changed since, and stays as it is',
       },
+      {
+        name: 'placesLeft',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'what stays where it is, as what it was in is gone, and why',
+      },
       { name: 'files', type: 'object' },
       { name: 'backup', type: 'string', nullable: true },
     ],
@@ -102,16 +108,18 @@ export default class SiteRevert extends BaseCommand {
         asDrafts?: string[]
         /** Absent on a site from before 0.117.0. */
         rulesLeft?: string[]
+        placesLeft?: string[]
         files: Record<string, unknown>
       }>(`environments/${env}/runs/${runId}/revert`, { force: flags.force })
       for (const key of result.restored) this.say(`  restored ${key}`)
       for (const key of result.recycled) this.say(`  recycled ${key}  (created by that run)`)
-      this.#access(result)
+      this.#left(result)
       this.say(`\nReverted ${runId} on ${site.name} as run ${result.runId}.`)
       return {
         ...result,
         asDrafts: result.asDrafts ?? [],
         rulesLeft: result.rulesLeft ?? [],
+        placesLeft: result.placesLeft ?? [],
         backup: null,
       }
     }
@@ -160,10 +168,14 @@ export default class SiteRevert extends BaseCommand {
     const { db } = await bootstrapDatabase(config)
     try {
       const started = performance.now()
-      await ops.askOfRevert(db, config, runId)
-      const result = await revertRun(db, runId, {
+      const answer = {
         resolutions,
         resolveAll: flags['resolve-all'] as RevertResolution | undefined,
+      }
+      const asks = await ops.askOfRevert(db, config, runId, answer)
+      const result = await revertRun(db, runId, {
+        ...answer,
+        asks,
         force: flags.force,
         nodeId: config.nodeId,
         backOfficePath: config.backOfficePath,
@@ -186,18 +198,19 @@ export default class SiteRevert extends BaseCommand {
       // The files an install replaced come back from the run's own copies, not
       // from git: these files are editable in the backoffice, so a site need not
       // be a checkout at all.
-      const files = await ops.revertSections(db, config, runId, result.runId)
+      const files = await ops.revertSections(db, config, runId, result.runId, answer)
       for (const file of files.restored) this.say(`  restored ${here(file)}`)
       for (const key of files.media ?? []) this.say(`  restored media/${key}`)
       for (const file of files.removed) this.say(`  removed  ${here(file)}  (created by that run)`)
       if (files.schema) this.say(`  schema   ${files.schema}`)
       if (files.dictionary) this.say('  restored the dictionary')
+      for (const name of files.wordsKept ?? []) this.say(`  left     "${name}" in the dictionary`)
 
       for (const key of result.restored) this.say(`  restored ${key}`)
       for (const key of result.recycled) this.say(`  recycled ${key}  (created by that run)`)
       for (const entry of result.check.plan.filter((p) => p.action === 'skip'))
         this.say(`  left     ${entry.name}`)
-      this.#access(result)
+      this.#left(result)
       await recordInLedger(db, {
         name: `site revert ${runId}`,
         kind: 'revert',
@@ -216,6 +229,7 @@ export default class SiteRevert extends BaseCommand {
         recycled: result.recycled,
         asDrafts: result.asDrafts,
         rulesLeft: result.rulesLeft,
+        placesLeft: result.placesLeft,
         files: {
           restored: files.restored.map(here),
           removed: files.removed.map(here),
@@ -229,11 +243,20 @@ export default class SiteRevert extends BaseCommand {
     }
   }
 
-  #access({ asDrafts = [], rulesLeft = [] }: { asDrafts?: string[]; rulesLeft?: string[] }) {
+  #left({
+    asDrafts = [],
+    rulesLeft = [],
+    placesLeft = [],
+  }: {
+    asDrafts?: string[]
+    rulesLeft?: string[]
+    placesLeft?: string[]
+  }) {
     for (const name of asDrafts)
       this.say(`  "${name}": back as a draft, as who could see it can’t be put back`)
     for (const name of rulesLeft)
       this.say(`  "${name}": who may see it was changed since, and stays as it is`)
+    for (const says of placesLeft) this.say(`  ${says}`)
   }
 
   private nothingToRevert() {
@@ -245,6 +268,7 @@ export default class SiteRevert extends BaseCommand {
       recycled: [],
       asDrafts: [],
       rulesLeft: [],
+      placesLeft: [],
       files: {},
       backup: null,
     }

@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs'
 import { normaliseUuid } from '@crombolo/core'
 import { looksLikeKey, type NameTaken, nameTakenWords } from '@crombolo/data'
+import type { ShownValue } from '@crombolo/server'
 import {
   type PageSite,
   type Sets,
@@ -137,13 +138,16 @@ const isBlocks = (value: unknown): value is ShownBlock[] =>
   Array.isArray(value) &&
   value.every((b) => typeof b === 'object' && b !== null && 'type' in b && 'key' in b)
 
+/** What a value is of, as it is printed: `title (fr-FR, vip, production)`. */
+export const valueLabel = (v: Omit<ShownValue, 'value'>): string => {
+  const held = [v.culture, v.segment, v.environment].filter(Boolean)
+  return `${v.property}${held.length > 0 ? ` (${held.join(', ')})` : ''}`
+}
+
 /** A page's values as `content show` prints them, each block with its alias, type and key. */
-export function sayValues(
-  io: Io,
-  values: ReadonlyArray<{ property: string; culture: string | null; value: unknown }>,
-): void {
+export function sayValues(io: Io, values: ReadonlyArray<ShownValue>): void {
   for (const v of values) {
-    const label = `${v.property}${v.culture ? ` (${v.culture})` : ''}`
+    const label = valueLabel(v)
     if (isBlocks(v.value)) {
       io.say(`\n  ${label}`)
       for (const block of v.value) {

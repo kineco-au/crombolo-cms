@@ -167,7 +167,8 @@ The rules a members or users file is applied by:
   and in the Library comes too (story 987): all of it, one place (`documentStartNodeKey`, `mediaStartNodeKey`, `elementStartNodeKey`) or
   none, told apart by `allDocuments`, `allMedia` and `allElements`. A place this site lacks gives no access, with a `missing-start` finding: bring
   the pages first, or choose another in Users. A file of a release before 0.117.0 can't tell all from none and names no place in the Library: where it
-  names none, the group gets no access, with a `start-untold` finding for each section it has. A retired
+  names none, the group gets no access, with a `start-untold` finding for each section it has. One folder of the blueprints comes as they do (story 1038):
+  `blueprintStartNodeKey`, beside `allBlueprints`. A file that says neither all nor which gives none, and says so. A retired
   verb is read as what replaced it; one the CMS does not know (`unknown-permission`) or an
   entry with no key (`invalid-permission`) holds the import up. `@crombolo/crombolo/transfer`
   exports the lists a file written elsewhere translates into: `SECTION_ALIASES`,
@@ -652,6 +653,7 @@ The next check compares each field three ways:
 | different | the same | kept: `local-kept`, automatic |
 | different | different, and not equal | `local-edit`, for a person |
 | no record | — | `local-edit` wherever they differ, as before |
+| any | a content file with one text, for a block that has text in several languages here | `local-edit`, naming the block and the languages it would lose (story 1038) |
 
 - **Names, order and place:** a node's names follow this rule, answered with
   the handle `@name`, and so does its place, answered with `@parent`.
@@ -858,15 +860,25 @@ outstanding:
 | --- | --- | --- |
 | `run-not-applied` | blocking | no such run, or it is already reverted |
 | `later-run` | blocking | a later run touched the same content; revert that first, or `--force` |
-| `edited-since` | person | somebody saved after the import; reverting discards it. `discard` / `skip` |
+| `edited-since` | person | somebody saved after the import, or in the recycle bin after the undo that moved it there (story `1017`); reverting discards it. `discard` / `skip` |
 | `children-added` | person | nodes were added under one the revert will recycle, and go with it |
 | `parent-in-bin` | person | it goes back under a page or folder that is in the recycle bin now. Take that out first, or `skip` |
-| `moved-since` | person | a media item, Library item or folder it made was moved elsewhere since (story `1022`). `discard` moves it to the bin, `skip` leaves it there, with what is in it |
+| `moved-since` | person | a media item, Library item or folder it made or moved was moved elsewhere since (stories `1022`, `1018`). `discard` moves it to the bin, or back where it was, and `skip` leaves it there, with what is in it |
+| `place-left` | auto | what it moved stays where it is, as what it was in has been deleted or is in the recycle bin (story `1018`). A blueprint made again goes to the top level where its folder is gone |
+| `dictionary-changed-since` | person | words of the dictionary were changed since, which are named (story `985`). `--resolve dictionary=discard` puts them back, `--resolve dictionary=skip` leaves those items as they are |
 | `node-gone` | auto | the node has since been deleted outright; nothing to put back |
+
+A Library folder the run made goes to the recycle bin with all that is in it, as one item there, and comes back so (story `1017`). One with something
+else in it stays, and what the run put in it goes by itself.
 
 `children-added` counts only what *somebody else* put there. The run's own
 children are going to the bin anyway, and counting them would make reverting any
 multi-node import ask for a decision about nothing.
+
+**The dictionary** goes back as a whole, so what was changed in it since is asked about (story `985`). The run's folder keeps the
+dictionary as the import left it (`dictionary-left.udt`), to tell what was changed since. A run of a release before 0.117.0 kept
+none: every item that differs from what goes back is then asked about. On a hosted site `--force` puts them back, as it takes no
+other answer. Uninstalling an extension asks nothing, and leaves the words changed since.
 
 ### A revert is itself a run
 
@@ -1077,7 +1089,8 @@ anything is written and refused together, rather than leaving half a branch
 live. A node the same run is about to publish does not count against its own
 children. `--at`/`--until` write a schedule instead, which the background job
 acts on; today's blockers are not the question for a date in the future.
-`content show` lists a page's schedule per language, here and with `--profile`, and
+`content show` says the language, segment and environment of each value (story 1038), lists a page's
+schedule per language, here and with `--profile`, and
 `content unschedule` clears it, both times or one with `--only` (story 591). Clearing
 follows the rules a publish does. Each of these, and the `dictionary` commands, acts on a hosted site with
 `--profile` (story 831), as the person signed in there.
@@ -1294,6 +1307,17 @@ changes nothing without a mode:
 | --- | --- | --- |
 | `--replace` | recycled, so a revert brings them back | removed, kept for the revert |
 | `--replace-all` | deleted | removed, kept for the revert |
+
+**What the file keeps is never recycled or deleted on the way** (story `985`). A page, media item, Library item or folder
+the file has, below something it lacks, is moved out of that first, to where the file has it, so its history stays. The
+revert moves it back once what it was in is out of the recycle bin. After `--replace-all` that is gone, so it stays where
+the file put it.
+
+**Folders of the Library and of blueprints go too**, and are counted with the rest (`leaving`, `element-folder` and
+`blueprint-folder`). A Library folder goes to the recycle bin with what is in it. Blueprints and their folders have no
+recycle bin: `--replace` keeps each whole with the run, and its revert makes them again.
+
+Two media or Library items of one name don't stop a replace, and a value it is about to clear isn't checked for faults.
 
 Neither touches this site's members, users or their groups (story 478), and `--replace-all`
 no longer asks that the file carries an administrator.

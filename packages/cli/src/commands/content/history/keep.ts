@@ -1,5 +1,6 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
+import { workspaceFlag } from '../../../support/in-workspace.ts'
 import { profileFlags } from '../../../support/remote.ts'
 import { pickVersion, withUndo } from '../../../support/undo.ts'
 
@@ -24,6 +25,7 @@ export default class ContentHistoryKeep extends BaseCommand {
   }
   static override flags = {
     off: Flags.boolean({ summary: 'stop keeping it' }),
+    workspace: { ...workspaceFlag, summary: 'in this open workspace, by its name or key' },
     ...profileFlags,
   }
   static override access = 'site' as const
@@ -49,19 +51,25 @@ export default class ContentHistoryKeep extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentHistoryKeep)
-    return withUndo(flags, 'content-history', async (site) => {
-      const history = await site.history(args.page)
-      const entry = pickVersion(history, args.version)
-      const keep = !flags.off
-      const changed = entry.kept !== keep
-      if (changed) await site.keep(entry.id, keep)
-      else this.changedNothing = true
-      this.say(
-        keep
-          ? `  version ${entry.id} ${changed ? 'is kept' : 'was already kept'} from cleanup`
-          : `  version ${entry.id} ${changed ? 'is no longer kept' : 'was not kept'}`,
-      )
-      return { page: history.page, version: entry.id, kept: keep, changed }
-    })
+    const inWorkspace = flags.workspace ? { named: flags.workspace, reading: true } : undefined
+    return withUndo(
+      flags,
+      'content-history',
+      async (site) => {
+        const history = await site.history(args.page)
+        const entry = pickVersion(history, args.version)
+        const keep = !flags.off
+        const changed = entry.kept !== keep
+        if (changed) await site.keep(entry.id, keep)
+        else this.changedNothing = true
+        this.say(
+          keep
+            ? `  version ${entry.id} ${changed ? 'is kept' : 'was already kept'} from cleanup`
+            : `  version ${entry.id} ${changed ? 'is no longer kept' : 'was not kept'}`,
+        )
+        return { page: history.page, version: entry.id, kept: keep, changed }
+      },
+      inWorkspace,
+    )
   }
 }

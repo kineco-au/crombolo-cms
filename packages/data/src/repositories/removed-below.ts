@@ -86,6 +86,28 @@ export async function removedAll(
   return items
 }
 
+/** A folder of the Library or of the blueprints as the change that took it keeps it. */
+export const asRemovedFolder = (folder: {
+  key: string
+  name: string
+  parentKey: string | null
+}) => ({
+  key: folder.key,
+  parentKey: folder.parentKey,
+  isTrashed: false,
+  variants: [{ culture: null, segment: null, name: folder.name }],
+  values: [],
+})
+
+/** The item a change keeps of a folder it takes. */
+export const keptFolder = (folder: Parameters<typeof asRemovedFolder>[0]): ChangeItemInput => ({
+  path: `pages/${normaliseUuid(folder.key)}`,
+  kind: 'page',
+  class: 'none',
+  before: JSON.stringify(asRemovedFolder(folder)),
+  after: null,
+})
+
 /** What is in the recycle bin from an item, or from below it, by key. */
 export async function inBinFrom(db: Db, node: NodeRow): Promise<string[]> {
   const binned = await db.q
