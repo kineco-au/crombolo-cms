@@ -35,6 +35,30 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. An item already lost from the lists is named by `crombolo content check`. Code that makes an item in a Library item through the Management API gets a 400.
 
+- **A file is never written over a change nobody saw (999).** An answer to a file's conflict was taken though Main's text had changed since it was shown, and the next publish took that change out with nothing said. It is now refused, to be chosen again, in the back office and with `crombolo workspace resolve`, given what `conflicts` named. **A file or page saved as a push or a pull with a linked site arrived was overwritten;** it is now kept, and is a conflict where both changed the same. Of two pushes at once the later now says to try again, where it wrote over what the first agreed. *Update from Main* on one file, and copying one to another workspace, no longer lose what is saved as they run. No migration and no new command. `docs/workspaces.md`, "Linked to its copy on another site".
+
+- **What was agreed to is what is published (971).** Someone who could see a workspace but not change a page could drop the page's waiting move or deletion from it. It now asks the same right as undoing it on the page. An approver's *looked at* stayed on a page whose times, or whose place, had changed since. **An answer to a conflict was taken though Main's value had changed since it was shown**, so what nobody had seen was replaced; it is now refused, to be chosen again, in the back office and with *Update from Main*. `crombolo workspace conflicts` names what each was shown with, for `resolve`. A workspace waiting for approval that was changed by settling a conflict in its release went on with the approvals it had; its approval now starts again, and its sender and approvers are told. The publish at the last approval now goes by the workflow that approved it, not by one changed since. No migration and no new command. `docs/workspaces.md`, "Publish".
+
+  *Upgrading:* a script reading the plain output of `crombolo workspace conflicts` finds `@` and twelve characters after each item; `-o json` keeps `item` as it was.
+
+- **An upgrade that fails, is stopped or is killed leaves the older servers right (966).** One that failed after a step they can't follow let them serve again, from a database they misread, as did running `crombolo upgrade` a second time; they now hold until they are replaced. One killed while it waited left them on the holding page
+  for good; they now serve again within four minutes. Ctrl-C while it waits lets them go at once. `crombolo status` and `crombolo health` say that an upgrade is under way, or stopped, and what to do. A server whose clock is wrong, or whose holding page is slow, isn't taken for stopped, and one started during an upgrade
+  runs no jobs. No migration and no new command. `docs/operations.md`, "Upgrading a site on several servers".
+
+  *Upgrading:* servers on 0.116 and before don't drop the announcement of a killed upgrade themselves: run `crombolo upgrade` again. An upgrade with a breaking step may take twelve seconds longer where a server was stopped in the last hour.
+
+- **A restore reaches the servers left running (1001).** A server left running while its database was put back went on serving the pages from before it, until the site had changed as many times again or it was restarted. Each now serves what the database holds within a minute, whether `crombolo restore`
+  or the host's own Postgres tools put it back. **`crombolo restore` names the servers still running** before it asks; `--yes` goes on, and the JSON answer lists them as `servers`. On SQLite it no longer replaces the file beneath a running server, which could damage it. **Two servers, each with its own disk, that published
+  types at once could lose one's:** the second took the first's new type out again. It is now refused, saying that the site is being updated. No migration and no new command. `docs/operations.md`, "Backing up and restoring".
+
+  *Upgrading:* `crombolo restore` may take seven seconds longer, as it looks for servers still running.
+
+- **What is restored or paused as it is deleted stays (1028).** A page taken out of the recycle bin as somebody else deleted it was deleted for good, with what was below it; it now stays, and the deletion is refused. **While editing was paused, much was still written:** pages, media and Library items could be
+  moved to the bin, deleted for good and undone, and types, templates and Library folders changed, in Main and in workspaces. All are now refused with the reason. A queued move or deletion of media waits for editing to resume, where it was done during the pause or failed for good. So does any background job
+  whose write is refused. No migration and no new command. `docs/operations.md`, "Pausing editing".
+
+  *Upgrading:* a script that changes types or empties the recycle bin over HTTP while editing is paused now gets 409. Resume first.
+
 - **Workspaces published together keep each other's work (967).** Publishing several at once checked each against Main, but not against what the others had just done. An edit in one was published and deleted by another in one go, two moves of a page left the last one's, and nothing said so.
   Together they are now refused, or asked about, wherever publishing them one after the other in that order would be, for pages, media, Library items and the dictionary. The answer names both workspaces, and nothing is written. `crombolo workspace publish "A,B"` says so before anything is published, and a release
   does where two of its workspaces were not settled. No migration and no new command. `docs/workspaces.md`, "Several at once".

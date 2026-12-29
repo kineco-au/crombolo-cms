@@ -6,6 +6,7 @@ import {
   readBackupManifest,
   restoreBackup,
   restoreProblem,
+  serversRunning,
 } from '@crombolo/server'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../base.ts'
@@ -18,7 +19,7 @@ export default class Restore extends BaseCommand {
   static override summary = 'put a backup back: the database, users and settings, files and media'
   static override description = [
     'Takes a backup of the site as it is first, so `crombolo restore --last` undoes a restore.',
-    'Refused while `crombolo start` serves the site: stop it first. Asks first, unless --yes.',
+    'Refused while `crombolo start` serves the site: stop it first. Names any other server still running. Asks first, unless --yes.',
   ].join('\n\n')
   static override examples = ['<%= config.bin %> restore --last', '<%= config.bin %> backup list']
   static override args = {
@@ -41,6 +42,12 @@ export default class Restore extends BaseCommand {
     confirmationBypassArg: '--yes',
     outputFields: [
       { name: 'restored', type: 'string' },
+      {
+        name: 'servers',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'the servers still running as it was put back',
+      },
       { name: 'before', type: 'string', description: 'the backup of the site as it was' },
       { name: 'files', type: 'integer' },
       { name: 'media', type: 'string', enum: ['copied', 'elsewhere'] },
@@ -85,11 +92,21 @@ export default class Restore extends BaseCommand {
         'Press Ctrl+C where `crombolo start` runs.',
       )
     this.say(`Restoring ${backup.name}: ${backup.note}, taken ${backup.createdAt}.`)
+    const servers = await serversRunning(config)
+    if (servers.length > 0) {
+      const named = servers.map(({ nodeId, role }) => (role ? `${nodeId} (${role})` : nodeId))
+      this.warning(
+        `  Still running: ${named.join(', ')}. Each shows the restored site within a minute; what is saved as it is restored may be lost.`,
+      )
+    }
     if (!flags.yes)
       await confirm(`  Replace this site's database, files and media with it? [y/N]`, {
         bypass: '--yes',
       })
-    const result = await restoreBackup(config, backup, { keep: flags.keep })
+    const result = await restoreBackup(config, backup, {
+      keep: flags.keep,
+      inUse: servers.length > 0,
+    })
     this.say(`  backup   ${here(result.before.path)}  (the site as it was)`)
     for (const name of result.before.pruned) this.say(`  removed  ${name}`)
     this.say(
@@ -106,6 +123,7 @@ export default class Restore extends BaseCommand {
     this.say(`Restored ${backup.name}. \`crombolo restore --last\` undoes it.`)
     return {
       restored: result.restored,
+      servers: servers.map(({ nodeId }) => nodeId),
       before: result.before.name,
       files: result.files,
       media: result.media,

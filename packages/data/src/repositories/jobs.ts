@@ -309,6 +309,8 @@ export class JobRepository {
     here?: readonly JobsHere[],
     /** Jobs left in the queue for now (story 699). */
     except: readonly { owner: string; name: string }[] = [],
+    /** Those by their ids left there too: what met a pause on editing (story 1028). */
+    waiting: readonly string[] = [],
   ): Promise<JobRow | undefined> {
     for (let tries = 0; tries < 5; tries++) {
       let candidates = this.db.q.selectFrom('job').select('id').where('state', '=', 'queued')
@@ -317,6 +319,7 @@ export class JobRepository {
         candidates = candidates.where((eb) =>
           eb.not(eb.and([eb('owner', '=', owner), eb('name', '=', name)])),
         )
+      if (waiting.length > 0) candidates = candidates.where('id', 'not in', [...waiting])
       const due = await candidates
         .where('next_attempt_at', '<=', DbDate.toDb(now))
         .orderBy('next_attempt_at')

@@ -13,6 +13,8 @@ import { chooseNotFoundRule } from './seo.ts'
 /** Past this a page's files are left out, and past the total, further pages. */
 export const HOLDING_PAGE_LIMIT = 20 * 1024 * 1024
 export const HOLDING_TOTAL_LIMIT = 100 * 1024 * 1024
+/** How long a server may take over its pages, well within what an upgrade waits. */
+export const HOLDING_PAGE_MS = 60_000
 /** Matches the built-in page's own refresh. */
 const RETRY_AFTER_SECONDS = 60
 
