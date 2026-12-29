@@ -158,6 +158,75 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
+    story: 'a Library folder made in a workspace that is taken while open isn’t taken, unsaid',
+    fault: /^carried: ([^:]*: in is “the top”, not “.*”|.* is not there)$/,
+    after: [/^(library|mixed) in a workspace: import, taken while open/],
+    kept: [
+      {
+        name: 'carried: a Library folder imported in a workspace taken while open',
+        trees: ['library'],
+        ahead: true,
+        steps: ['another: import Spare'],
+      },
+    ],
+  },
+  {
+    story: 'what a workspace put in order and took out of Main’s bin is refused, taken while open',
+    fault:
+      /^carried: it has a conflict: .* is in the recycle bin here, and so is the page it belongs/,
+    follows: ITS,
+    after: [/ in Main: (bin|delete)/, /: (move|restore), taken while open/],
+    kept: [
+      {
+        name: 'carried: put in order, binned in Main, then moved, taken while open',
+        trees: ['media'],
+        ahead: true,
+        steps: [
+          'Main: make Item',
+          'another: sort what step 1 made',
+          'Main: bin Above',
+          'another: move Above',
+        ],
+      },
+    ],
+  },
+  {
+    story: 'what a workspace changed and binned has another name or file in the other site’s bin',
+    fault: /^carried: [^:]*: (name|file) is “.*”, not “.*”$/,
+    after: [
+      / in Main: (bin|delete)/,
+      / in a workspace: (bin|delete)/,
+      /: (change|move|replaceFile)/,
+    ],
+    kept: [
+      {
+        name: 'carried: renamed beside a copy as it was moved, then binned',
+        trees: ['pages'],
+        steps: [
+          'another: copy Deep',
+          'another: go live',
+          'Main: bin Item',
+          'one workspace: move Deep',
+          'one workspace: bin Deep',
+        ],
+      },
+      {
+        name: 'carried: changed and binned by a workspace, what it is in binned in Main',
+        trees: ['media'],
+        steps: ['one workspace: change Deep', 'one workspace: bin Deep', 'Main: bin Below'],
+      },
+      {
+        name: 'carried: its file replaced and binned by a workspace, what uses it deleted in Main',
+        trees: ['mixed'],
+        steps: [
+          'one workspace: replaceFile Photo',
+          'Main: delete Uses',
+          'one workspace: bin Photo',
+        ],
+      },
+    ],
+  },
+  {
     story: 'a page for members copied is for anyone on the other site',
     fault: /^carried: [^:]*: for is nothing, not “/,
     after: [/^(pages|mixed) in .*: copy/],
@@ -278,10 +347,16 @@ export const CARRIED: readonly Carried[] = [
   },
   {
     story: 'what is moved into a page that the same change bins or deletes stays on the other site',
-    fault: /^carried: .*( is there, out of the bin|: bin is “out of the bin”, not “in the bin”)$/,
+    fault:
+      /^carried: .*( is there, out of the bin|: bin is “out of the bin”, not “in the bin”|: in is “.*”, not “.*”)$/,
     follows: ITS,
     after: [/ in a workspace: (move|make)/, / in a workspace: (bin|delete)/],
     kept: [
+      {
+        name: 'carried: moved, out of one binned and into another, by one change',
+        trees: ['media'],
+        steps: ['one workspace: bin Item', 'one workspace: move Deep', 'one workspace: bin Target'],
+      },
       {
         name: 'carried: moved into what is then deleted',
         trees: ['pages', 'media'],
