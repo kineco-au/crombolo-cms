@@ -416,7 +416,11 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     db,
     repository,
     events: watched(
-      createMediaEventSink({ webhooks: options.webhooks, nudge: options.nudgeEvents }),
+      createMediaEventSink({
+        webhooks: options.webhooks,
+        nudge: options.nudgeEvents,
+        changes: options.changes,
+      }),
     ),
     files: options.mediaFiles,
     // Only the items it touched: a media change leaves the pages alone (story 197).

@@ -48,6 +48,7 @@ import {
   nodePlaces,
   noteFilesToDelete,
   ofTypes,
+  type PageMarkers,
   type RollbackScope,
   ruleOf,
   UnknownLanguageError,
@@ -97,7 +98,8 @@ export type MediaEvent =
   /** Story 440: every item the emptying deleted, by key. */
   | { type: 'binEmptied'; keys: string[] }
   | { type: 'moved'; key: string }
-  | { type: 'rolledBack'; key: string; versionId: string }
+  /** `stood`: where it stood before, for its change to keep. */
+  | { type: 'rolledBack'; key: string; versionId: string; stood?: PageMarkers }
   | { type: 'versionDeleted'; key: string }
   /** `parentKey` null: the top level. */
   | { type: 'sorted'; parentKey: string | null }
@@ -1024,13 +1026,15 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       try {
         const userId = await userIdOf(actor)
         let was: readonly DocumentValue[] = []
+        let stood: PageMarkers | undefined
         const done = await commit(
           actor,
           async (tx) => {
             was = (await tx.byKey(key))?.values ?? []
+            stood = await tx.eventMarkers(key)
             return tx.rollback(versionId, { scope: planned.scope, userId })
           },
-          (doc) => (doc ? [{ type: 'rolledBack', key, versionId }] : []),
+          (doc) => (doc ? [{ type: 'rolledBack', key, versionId, stood }] : []),
         )
         if (!done) return refuse('notFound', 404, 'The version could not be found.')
         await dropReplaced(was, done)

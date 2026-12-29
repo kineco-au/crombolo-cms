@@ -26,18 +26,6 @@ const everywhere = (name: string, trees = ['pages', 'media', 'library']) =>
 
 export const WAITING: readonly Waits[] = [
   {
-    story: 1039,
-    fault:
-      /^(unasked: Imported|(published|meant|undone): (Imported|what (was made|step \d+ made)|in )|refused: sort was refused: The parent, or one of the items)/,
-    pairs: [
-      ...everywhere('imported in a workspace, and elsewhere in Main', ['pages', 'media']),
-      ...everywhere('imported in both, then deleted in the workspace', ['pages', 'media']),
-      ...everywhere('imported in both, then put in order', ['pages']),
-      ...everywhere('imported in both, then binned in Main', ['library']),
-    ],
-    after: [/ in a workspace: import$/, / in Main: import$/],
-  },
-  {
     story: 1023,
     fault: /^undone: .* is (out of the bin|in .*, not the top)/,
     pairs: everywhere('put in a folder, whose binning is undone twice', ['library']),
@@ -60,12 +48,6 @@ export const WAITING: readonly Waits[] = [
     fault: /^undone: .* is in the top, not /,
     pairs: everywhere('brought back where what it was in is gone', ['pages', 'media']),
     after: /in Main: delete$/,
-  },
-  {
-    story: 1023,
-    fault: /^undone: .* is in (?!the top).*, not /,
-    pairs: everywhere('moved into what is binned, then what it was in binned', ['pages', 'media']),
-    after: /in Main: bin$/,
   },
   {
     story: 1023,
@@ -104,11 +86,6 @@ export const WAITING: readonly Waits[] = [
   },
   {
     story: 1017,
-    fault: /^undone: .* is in the top, not /,
-    pairs: ['library in Main: undo, then undo'],
-  },
-  {
-    story: 1017,
     fault: /^(undone: Imported)/,
     pairs: [
       'library in Main: import, then undo',
@@ -126,11 +103,6 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 1015,
-    fault: /^undone: no change was recorded/,
-    pairs: ['pages in Main: copy, then undo'],
-  },
-  {
     story: 1017,
     fault: /^meant: a copy of .* is gone/,
     after: /: (bin|undo)$/,
@@ -139,49 +111,6 @@ export const WAITING: readonly Waits[] = [
       'pages in Main: bin, then copy what is below it',
       'pages in a workspace then in Main: copy, then restore',
       'pages in Main then in a workspace: bin, then copy',
-    ],
-  },
-  {
-    story: 1015,
-    fault: /^undone: in .* the order is /,
-    after: /^pages in Main: (bin|delete)$/,
-    pairs: [
-      'pages in Main: bin, then undo',
-      'sequence 934',
-      ...everywhere('deleted beside what a workspace moves, then undone', ['pages']),
-    ],
-  },
-  {
-    story: 1014,
-    fault: /^refused: publish was refused: An ancestor is not published/,
-    after: /^library in a workspace: publish$/,
-    pairs: [
-      'library in a workspace: leaf: change, then publish',
-      'library in a workspace: leaf: publish, then change',
-      'library in a workspace: leaf: publish, then publish',
-      'library in a workspace: leaf: publish, then unpublish',
-      'library in a workspace: leaf: publish, then move',
-      'library in a workspace: leaf: publish, then copy',
-      'library in a workspace: leaf: publish, then bin',
-      'library in a workspace: leaf: publish, then delete',
-      'library in a workspace: leaf: publish, then undo',
-      'library in a workspace: leaf: publish, then make what it is in',
-      'library in a workspace: leaf: unpublish, then publish',
-      'library in a workspace: leaf: move, then publish',
-      'library in a workspace: leaf: undo, then publish',
-      'library in a workspace then in Main: leaf: publish, then change',
-      'library in a workspace then in Main: leaf: publish, then publish',
-      'library in a workspace then in Main: leaf: publish, then unpublish',
-      'library in a workspace then in Main: leaf: publish, then move',
-      'library in a workspace then in Main: leaf: publish, then copy',
-      'library in a workspace then in Main: leaf: publish, then bin',
-      'library in a workspace then in Main: leaf: publish, then delete',
-      'library in Main then in a workspace: leaf: change, then publish',
-      'library in Main then in a workspace: leaf: unpublish, then publish',
-      'library in Main then in a workspace: leaf: move, then publish',
-      'library in Main then in a workspace: leaf: copy, then publish',
-      'library in Main then in a workspace: leaf: restore, then publish',
-      ...everywhere('taken out of the bin, then set to go live', ['library']),
     ],
   },
   {

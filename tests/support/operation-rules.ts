@@ -49,6 +49,7 @@ export const RULES = [
   'published',
   'unasked',
   'undone',
+  'recorded',
   'opened',
   'served',
   'damage',
@@ -527,8 +528,10 @@ export function putBack(before: State, after: State, now: State): State {
     for (const field of ['live', 'rule', 'file', 'at'] as const)
       if (!same(was, left, [field])) next = to(next, was, [field])
     if (!same(was, left, ['name', 'title'])) next = to(next, was, ['name', 'title'])
-    // Where it is goes back whole; one moved elsewhere since stays there.
+    // Where it is goes back whole; one moved elsewhere since stays there, as does one binned by itself.
+    const byItself = was.binned && !left.binned && is.binned && is.parent === null
     if (
+      !byItself &&
       !same(was, left, ['parent', 'binned']) &&
       (is.binned || was.binned || same(left, is, ['parent', 'binned']))
     )

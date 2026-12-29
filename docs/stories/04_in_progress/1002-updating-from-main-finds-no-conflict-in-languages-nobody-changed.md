@@ -17,7 +17,19 @@ On a site with no `schema/languages.ts`, a workspace that changes a language get
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] With and without that file, updating raises a conflict only where both changed the languages, and it can be answered.
-- [ ] The docs say what happens to a setting both changed.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] With and without that file, updating raises a conflict only where both changed the languages, and it can be answered.
+- [x] The docs say what happens to a setting both changed.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**What the failing tests showed.** `tests/workspace-languages-updated.test.ts`, each with and without the file: without it, a language added in the workspace alone was a conflict, and what Main alone had changed was not taken. With the file all was right, and so was a language both had changed.
+
+**The fix.** `updateFromShared` (`packages/server/src/workspace-schema.ts`) compares the languages with `mainFor`, as the publish and the Changes panel do.
+
+**The docs** no longer said that Main's is kept where both changed one setting of a type: `998` had put that right. The part on *Update from Main* now says it too.
+
+**Operations of `938`.** Languages are not among what its pairs act on, and this changes none of its operations.
+
+**Runs,** 2026-12-29: its own tests and the others of a workspace's languages, on SQLite. Its own on Postgres.

@@ -5,17 +5,22 @@ import { type Name, type SequenceSite, sequenceSite, type Tree } from './operati
 import { expectUndamaged } from './undamaged.ts'
 
 /** Above holds Item, which holds Below, which holds Deep; and Target and Spare stand beside it. */
-export async function using(tree: Tree, act: (t: ReturnType<typeof trying>) => Promise<void>) {
+export async function using(
+  tree: Tree,
+  act: (t: ReturnType<typeof trying>) => Promise<void>,
+  /** Opens the workspace: an import is staged in one of its own. */
+  open: (s: SequenceSite) => Promise<string> = (s) => s.opened('Here'),
+) {
   const s = await sequenceSite(tree)
   try {
-    await act(trying(s, tree, await s.opened('Here')))
+    await act(trying(s, tree, await open(s)))
     await expectUndamaged(s.h)
   } finally {
     await s.close()
   }
 }
 function trying(s: SequenceSite, tree: Tree, here: string) {
-  const of = tree === 'pages' ? 'document' : tree === 'media' ? 'media' : 'element'
+  const of = ({ pages: 'document', media: 'media', library: 'element' } as const)[tree]
   const key = (name: string) => s.keys[name as Name] ?? name
   /** The Library's folders are Main's, and Deep is an item in one. */
   const at = (name: string) =>

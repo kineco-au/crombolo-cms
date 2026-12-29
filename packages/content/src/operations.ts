@@ -1124,6 +1124,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         }
       )
     const kept = new Map<string, BinnedWith[]>()
+    const orders = new Map<string, number>()
     const trashed = await heldByAccess(actor, () =>
       commit(
         actor,
@@ -1131,8 +1132,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           const out: string[] = []
           await tx.assertAccess('trash', going)
           if (workspace === undefined)
-            for (const node of await tx.nodes.byKeys(going))
+            for (const node of await tx.nodes.byKeys(going)) {
               kept.set(node.key, await binnedBelow(txDb, tx, node))
+              orders.set(node.key, node.sortOrder)
+            }
           for (const key of going)
             if (await tx.moveToRecycleBin(key, { accessChecked: true })) out.push(key)
           return out
@@ -1140,7 +1143,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         (done) =>
           done.map((key): DocumentEvent => {
             const below = kept.get(key) ?? []
-            return { type: 'trashed', key, ...(below.length > 0 ? { below } : {}) }
+            const sortOrder = orders.get(key)
+            return {
+              type: 'trashed',
+              key,
+              ...(below.length > 0 ? { below } : {}),
+              ...(sortOrder === undefined ? {} : { sortOrder }),
+            }
           }),
         going,
       ),
@@ -2197,6 +2206,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           actor,
           names.by((tx) => tx.rollback(versionId, { ...precondition, scope, userId })),
           (done) => (done ? [{ type: 'rolledBack', key: done.key, versionId }] : []),
+          [document.document.key],
         )
         if (!result) return refuse('notFound', 404, 'The version could not be found.')
         changed()
