@@ -293,7 +293,9 @@ describe(`content files hold all of what they are made from (story 983, ${dialec
     const key = await s.page([{ alias: 'cards', value }])
     await s.writeOut()
     const file = s.read('pages/page-en-us.ts')
-    expect(file).toContain("'fr-FR': { heading: 'Bonjour' }")
+    expect(file).toContain(
+      "languages: { 'en-US': { heading: 'Hello' }, 'fr-FR': { heading: 'Bonjour' } }",
+    )
     expect(file).toContain("showIn: ['en-US']")
     await comesBack(s, async (at) => blocksOf(await at.values(key)))
   })

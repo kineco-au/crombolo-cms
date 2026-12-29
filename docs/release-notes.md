@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Content files hold all of a block and of a folder (983).** `crombolo content export` wrote a block's text in one language only, where its list is shared by all of them, and not which languages it shows in. It left out the value
+  for a segment, and a media folder's own name and key, so applying the files to the site they came from was refused. The order of folders was lost too. All are now in the files and come back: exported and applied to itself,
+  a site reads as unchanged. What a content file can't say, such as who may see a page or its hostnames, is named by the export. No migration and no new command. `docs/bundles.md`, "Values".
+
+  *Upgrading:* run `crombolo content export` again for files whose blocks have text in several languages. **Files exported before hold one language of each**, and applying them can take the others away.
+  Files with `languages`, `showIn`, `title#segment` or a media `.folder.ts` need this release to be applied. A script that reads `-o json` finds what isn't in the files in the new `unsaid`.
+
 - **An import into a workspace keeps what editors changed (980).** Where a workflow covers an import, or Main takes changes only from a workspace, each import put its file's text back over whatever an editor had changed in Main since the
   last one, with nobody asked, though the check said it would be kept. It now does what an import straight to Main does. What only an editor changed is kept, what only the file changed is taken, and where both changed the same
   text, name, place or order it stops, names each, and stages nothing. What an import brought is remembered when its workspace is published, and forgotten if that is undone. No migration and no new command.

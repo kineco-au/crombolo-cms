@@ -69,8 +69,8 @@ export interface SeedTree {
 
 const SKIPPED = (name: string) => name.startsWith('.')
 
-/** What keeps a Library folder's key, when it isn't the one its path gives. */
-export const LIBRARY_FOLDER_FILE = '.folder.ts'
+/** What a folder keeps in it that its directory can't say: its key, its name, its order. */
+export const FOLDER_FILE = '.folder.ts'
 
 /** The extension a content file is written with. */
 const FORM = '.ts'
@@ -119,6 +119,22 @@ export function readSeed(siteDir: string): SeedTree {
     return read.problems.length > 0 ? undefined : { text, data: read.data, locate: read.locate }
   }
 
+  const folderIn = (dir: string) => {
+    const own = join(dir, FOLDER_FILE)
+    const oldOwn = join(dir, `.folder${OLD_FORMAT_EXTENSION}`)
+    if (existsSync(oldOwn)) oldFormat(oldOwn)
+    // One of a media type of its own is written as media is (story 983).
+    const typed = existsSync(own) && /import\s*\{[^}]*\bmedia\b/.test(readFileSync(own, 'utf8'))
+    const parsed = existsSync(own) ? parse(own, typed ? 'media' : 'folder') : undefined
+    return {
+      file: parsed ? shown(own) : null,
+      text: parsed?.text ?? '',
+      data: parsed?.data ?? {},
+      folder: true,
+      ...(parsed ? { locate: parsed.locate } : {}),
+    }
+  }
+
   const content = (kind: 'content' | 'library', dir: string, parent: string | null) => {
     if (!existsSync(dir)) return
     const names = readdirSync(dir)
@@ -131,20 +147,7 @@ export function readSeed(siteDir: string): SeedTree {
         if (kind === 'library') {
           // A Library folder (story 242). `.folder.ts` in it keeps a key of its own.
           const itemPath = parent ? `${parent}/${name}` : name
-          const own = join(path, LIBRARY_FOLDER_FILE)
-          const oldOwn = join(path, `.folder${OLD_FORMAT_EXTENSION}`)
-          if (existsSync(oldOwn)) oldFormat(oldOwn)
-          const parsed = existsSync(own) ? parse(own, 'folder') : undefined
-          items.push({
-            kind,
-            path: itemPath,
-            parent,
-            file: parsed ? shown(own) : null,
-            text: parsed?.text ?? '',
-            data: parsed?.data ?? {},
-            folder: true,
-            ...(parsed ? { locate: parsed.locate } : {}),
-          })
+          items.push({ kind, path: itemPath, parent, ...folderIn(path) })
           content(kind, path, itemPath)
           continue
         }
@@ -188,15 +191,7 @@ export function readSeed(siteDir: string): SeedTree {
       const path = join(dir, name)
       const itemPath = parent ? `${parent}/${name}` : name
       if (statSync(path).isDirectory()) {
-        items.push({
-          kind: 'media',
-          path: itemPath,
-          parent,
-          file: null,
-          text: '',
-          data: {},
-          folder: true,
-        })
+        items.push({ kind: 'media', path: itemPath, parent, ...folderIn(path) })
         media(path, itemPath)
         continue
       }

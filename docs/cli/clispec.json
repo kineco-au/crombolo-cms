@@ -6621,6 +6621,14 @@
           }
         },
         {
+          "name": "unsaid",
+          "type": "array",
+          "description": "what a content file can’t say of its item: `file`, and `what` in words",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "withheld",
           "type": "integer",
           "description": "how many pages were left out as ones you may not open, not counting those below"

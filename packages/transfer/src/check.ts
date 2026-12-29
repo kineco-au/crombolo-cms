@@ -15,6 +15,8 @@
  * - **auto** — what the import will do, reported so it is not a surprise.
  */
 import {
+  BLOCK_EDITORS,
+  blocksCompared,
   type DocumentAggregate,
   type DocumentValue,
   editorAlias18,
@@ -1144,6 +1146,8 @@ export async function checkBundle(
     // An extension's own page takes the bundle's side of every difference (story 459), and
     // so does every node in a whole-site replace, however often the file was imported before.
     const takesAll = options.replace === true || options.takeBundle?.has(node.key) === true
+    const byBlocks = (value: unknown, editor: string | undefined) =>
+      BLOCK_EDITORS.has(editor ?? '') ? blocksCompared(value) : value
     const threeWay: typeof threeWayOf = takesAll
       ? (mine, theirs, base) => (threeWayOf(mine, theirs, base) === 'same' ? 'same' : 'take')
       : threeWayOf
@@ -1194,7 +1198,12 @@ export async function checkBundle(
       const key = appliedValueKey(value.property, culture, segment, environment)
       const mine = currentByKey.get(key)?.value
       const last = remembered({ alias: value.property, culture, segment, environment })
-      const compared = threeWay(mine, value.value, last)
+      const editor = editors.get(value.property)
+      const compared = threeWay(
+        byBlocks(mine, editor),
+        byBlocks(value.value, editor),
+        last && { value: byBlocks(last.value, editor) },
+      )
       if (compared === 'same') continue
       const unsaid = options.staged === true && compared === 'ask' && last === undefined
       const side = unsaid ? 'take' : compared

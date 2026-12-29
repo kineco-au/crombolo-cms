@@ -9,9 +9,9 @@ import type { BlockType, Html, MediaType, PageType, WrittenOfType } from './sche
 export type { Html, WrittenLink } from './schema.ts'
 
 type Known<W> = unknown extends W ? Readonly<Record<string, unknown>> : W
-/** `title@production`: a property's value for one environment. */
+/** `title@production`: a property's value for one environment, and `title#vip` for one segment. */
 type ByEnvironment<W> = {
-  readonly [K in keyof W & string as `${K}@${string}`]?: W[K]
+  readonly [K in keyof W & string as `${K}@${string}` | `${K}#${string}`]?: W[K]
 }
 /** ISO 639-1: a language a site may name by its code alone, `fr`. */
 type LanguageCode =
@@ -243,6 +243,7 @@ interface FocalPoint {
 export interface FolderItem {
   name?: string
   key?: string
+  order?: number
 }
 
 /** An item of the dictionary: a translation by language code, or a child by its name. */
@@ -284,7 +285,7 @@ export function media(first: unknown, item?: unknown): ContentItem<'media'> {
   return made(item === undefined ? first : { type: first, ...(item as object) })
 }
 
-/** A Library folder's `.folder.ts`, for a name or key its directory cannot give. */
+/** A Library or media folder's `.folder.ts`, for a name, key or order its directory cannot give. */
 export function folder(item: FolderItem): ContentItem<'folder'> {
   return made(item)
 }
