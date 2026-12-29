@@ -1454,10 +1454,12 @@ shows it fails, so the fix takes it off:
 
 **Carried to a second site.** `tests/operation-pairs-carried.test.ts` does every two operations on one item in one workspace of a site, takes the published change to a copy of that site, and compares the two (stories `1043` and `1045`). It does the same for an
 operation on what another workspace put in the bin. A new operation joins it by being in the pairs. `tests/support/operation-carried.ts` says what may differ and why.
+The sequences below carry every change they make (story `1049`).
 
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
-step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Pages, media and the Library are in them; types are in the
-pairs alone. What fails is cut down to the fewest steps that still fail so, and printed with its seed:
+step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Three seeds in four are on pages, media or the Library. The
+fourth is on a `mixed` site (`tests/support/operation-mixed.ts`): two languages, items that use one another, words, times and types,
+judged by the second site alone. What fails is cut down to the fewest steps that still fail so, and printed with its seed:
 
 ```
 FOUND seed 604, 3 of 5 steps:
@@ -1468,16 +1470,27 @@ FOUND seed 604, 3 of 5 steps:
 ```
 
 - **One seed again:** `docker compose run --rm cms-test-sqlite bun run test:sequences --seed 604`. The same seed does the same steps, until an operation is added
-  or `sequenceOf` changes. On Postgres, use `cms-test`.
+  or `sequenceOf` changes. On Postgres, use `cms-test`. The second site is made again with it, on the same database: which one follows from the seed too.
 - **Keep what it finds:** add the printed steps, under a name that says what goes wrong, to `tests/support/operation-sequences-kept.ts`. It then runs with the suite,
   on both databases. Fix the fault; or, where that is for later, add it to `operation-pairs-waiting.ts` under its story, as a pair is.
+- **A second site takes each change** (story `1049`, `tests/support/second-site.ts`), by the requests a person's site makes: the change is fetched, staged, and published
+  there. The two are then compared whole (`whole-site.ts`): items, places, order, languages, what is live, drafts, rules, times, types, words, files and the bin.
+  What Main records in no change, such as media moved by hand, is done by hand on both.
+  - It isn't a perfect copy. Its items, types and languages have other ids and are read in another order, and it has things of its own in its bin.
+    On Postgres, one seed in three goes from Postgres to SQLite and one from SQLite to Postgres (`betweenOf`).
+  - One seed in five sends its workspaces while they are open, before the first site publishes them (`aheadOf`).
+  - **What may differ** is `MAY_DIFFER`, and what may be refused is `MAY_REFUSE`, each rule with the story that decided it. A fault never goes there.
+    `tests/second-site.test.ts` shows each failing on a fault put there on purpose. A difference that nothing allows and no answer names is a fault, `carried: …`.
+  - **What it found and waits for a story** is in `operation-second-waiting.ts`, with the sequences that show it. One kept with `carried: true` has its second site too;
+    `ahead` and `between` are printed with the steps where the seed had them, and are kept with them.
+  - `-e CROMBOLO_SEQUENCES_ALONE=true` goes without the second site, to tell a fault of one site from one of the two. `-e CROMBOLO_SEQUENCES_TREE=mixed` tries one kind.
 - **What the rules remember of an undo and a refused publish** (story `1051`): undoing a step on an item leaves what is below it as its own steps left it, and a
   conflict answered at a publish that was then refused isn't expected again while Main has the item as it was.
 - **What is below an item in the bin** (story `1065`): one that a workspace moves again after Main has binned it takes what is below it out with it, and a copy
   made from the bin is for those its page was for where it was.
 - **A fault that waits** ends a sequence and isn't reported, so nothing stops a release that is already known. `after` in the list says after which steps it is
   taken for that one, or all of several. Keep it narrow, and take the whole entry off with the fix.
-- **On a release commit** CI runs them for ten minutes on each database, from a seed that follows from the run's number: a new push tries new ones, and a job
+- **On a release commit** CI runs them for 20 minutes on each database, from a seed that follows from the run's number: a new push tries new ones, and a job
   run again tries the same. A failure stops the release. `--skip-sequences` beside `--release` is for the maintainer to ask for.
 
 **On an ordinary push** CI runs the pairs on SQLite alone: `CROMBOLO_TEST_PAIRS` is false for its Postgres jobs, but for a release.

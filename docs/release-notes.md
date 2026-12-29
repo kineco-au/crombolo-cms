@@ -388,6 +388,10 @@ point at `docs/stories/`.
   workspace and across the two, and, before each release, thousands of longer sequences chosen at random. What they found is fixed under the stories' own numbers. Nothing
   changes on a site. No migration. `docs/testing.md`, "Operations one after another".
 
+- **What people do on one site is carried to a second (1049).** The longer sequences of 938 now take each change to another site, by the requests a site makes, and compare the
+  two: items, places, order, languages, what is live, drafts, who may see a page, times, types, words and the bin. The second site is on the other database in some, and has other
+  ids and things of its own in its bin. What it found is fixed under the stories' own numbers. Nothing changes on a site, and there is no new command. No migration.
+
 - **A type that can't be made is refused whole (1005).** A page, element, media or member type sent through the API with no alias, or one no file can be named for, such as
   *has space*, answered with a server error and was left in the database with no file, its alias taken and the definitions' version raised. So was one renamed or copied to such
   an alias. It is now refused before anything is saved, with the alias and why, in Main and in a workspace. Words that mean something in code, such as `class` or `package`,
