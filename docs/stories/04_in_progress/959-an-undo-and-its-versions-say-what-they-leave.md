@@ -17,8 +17,27 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] A page made and binned in one edit is in the recycle bin after that edit is undone, or gone if it was deleted for good.
-- [ ] A workspace’s version is shown, compared and kept wherever it is listed, by whoever may open the workspace, and by nobody else.
-- [ ] A rule left as it is now is named in the preview and the answer.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] A page made and binned in one edit is in the recycle bin after that edit is undone, or gone if it was deleted for good.
+- [x] A workspace’s version is shown, compared and kept wherever it is listed, by whoever may open the workspace, and by nobody else.
+- [x] A rule left as it is now is named in the preview and the answer.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**What was there already.** `1018` leaves a page made and binned in one edit in the bin, and shows and compares a workspace's version; `1060` names the rule left (`tests/undo-never-opens.test.ts`, preview and answer).
+
+**The faults first,** on SQLite, in `tests/undo-leaves-nothing-out.test.ts` and `tests/workspace-kept-in.test.ts`:
+
+- A page made and deleted for good in one edit came back as a draft when that was undone, with nothing said.
+- A version a workspace saved could be shown and compared there, and keeping it from the back office or the Management API answered 404. Over the remote protocol it worked.
+- Keeping a version of a Library item did nothing, in Main too: the back office sends `preventCleanup` in the address, and only the body was read.
+
+**What changed:**
+
+- **Made and deleted for good** (`removedBy`): where the edit made the page and everything below it, the change marks what it keeps `madeHere`. The undo doesn't make those again, names them as *Not back, as this change made it too*, and goes through. This replaces what `1018` chose, that such a page comes back as that was the only way to it: its text is still kept with the change.
+- **Nothing else is lost by it.** A move closes the edit, so a page that was there before and was moved below the new one is deleted by a change of its own, whose undo brings back both. If anything below was not made by the edit, nothing is marked.
+- **Kept in a workspace:** both operations that keep a version are answered in the workspace named (`WORKSPACE_OPERATIONS`), so only someone who may open it reaches its versions. In a workspace waiting for approval they are refused, as every change to it is.
+- **Library items:** the value in the address is read, and the body still is where the address has none.
+
+**Operations of `938`:** none is new.

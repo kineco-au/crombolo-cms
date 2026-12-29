@@ -150,7 +150,7 @@ describe(`a version a workspace saved (${dialectUnderTest})`, () => {
         ).versions.find((v) => v.id === version)?.kept
       for (const keep of [true, false]) {
         const path = `${V1}/${kind}-version/${version}/prevent-cleanup?preventCleanup=${keep}`
-        expect(await s.status(member, 'PUT', path, {}, sale)).toBe(200)
+        expect(await s.status(member, 'PUT', path, undefined, sale)).toBe(200)
         expect(await kept()).toBe(keep)
       }
     }, 60_000)

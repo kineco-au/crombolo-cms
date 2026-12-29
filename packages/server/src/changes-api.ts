@@ -223,9 +223,9 @@ const notAccepted = (languages: readonly LanguageGone[], accepted: readonly stri
 
 const NOT_ALLOWED = 'You may not make every change it holds.'
 
-/** Whether all it would put back is left. Pure. */
+/** Whether all it would put back is left, and not only what it made itself. Pure. */
 const nothingBack = ({ left, pages, files, orders }: ChangeUndo): boolean =>
-  left.length > 0 && pages.length + files.length + orders.length === 0
+  left.some(({ why }) => why !== 'madeHere') && pages.length + files.length + orders.length === 0
 
 /** Where a person asks for the undo: in Main or a workspace, and its work reopened or not. */
 interface UndoAsked {

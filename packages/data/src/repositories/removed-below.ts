@@ -21,10 +21,14 @@ export interface RemovedWith extends RemovedItem {
   limits?: KeptLimits
   /** A media item's versions, the oldest first (story 943). */
   versions?: KeptVersion[]
+  /** Its change made it too (story 959). */
+  madeHere?: true
 }
 
 /** The item at the top of what was deleted. */
 export type RemovedTop = RemovedItem & {
+  /** Its change made it too, so an undo has nowhere to bring it back to (story 959). */
+  madeHere?: true
   /** What was below it is kept too. A change of an earlier release does not say so. */
   below?: true
   /** What was in the recycle bin already, and came from this item or from below it, by key. */

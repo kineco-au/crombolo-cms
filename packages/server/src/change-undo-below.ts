@@ -48,6 +48,7 @@ export type Why =
   | 'binWith'
   | 'fromBin'
   | 'versions'
+  | 'madeHere'
 
 export interface Left {
   key: string
@@ -146,7 +147,10 @@ export async function whatComesBack(
   for (const { key, kind, was } of tops) {
     const gone = kind === 'media' && (await fileGone(was, holds))
     holdsOthers.set(key, !gone)
-    if (gone) left.push({ key, name: nameOfDocument(was), why: 'file' })
+    if (was.madeHere) {
+      holdsOthers.set(key, false)
+      left.push({ key, name: nameOfDocument(was), why: 'madeHere' })
+    } else if (gone) left.push({ key, name: nameOfDocument(was), why: 'file' })
     else if (!was.below && mayHoldOthers(kind, was))
       left.push({ key, name: nameOfDocument(was), why: 'unknown' })
   }
@@ -165,7 +169,8 @@ export async function whatComesBack(
       holdsOthers.set(key, !node.trashed)
       return !node.trashed
     }
-    if (parent !== null && !(await settle(parent))) leave('under')
+    if (was.madeHere) leave('madeHere')
+    else if (parent !== null && !(await settle(parent))) leave('under')
     else if (was.kind === 'media' && (await fileGone(was, holds))) leave('file')
     else {
       back.push({ key, was })
@@ -208,6 +213,7 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
     'movedOut',
     (names) => `Left where it is, as it has been moved out of the recycle bin since: ${names}.`,
   ],
+  ['madeHere', (names) => `Not back, as this change made it too: ${names}.`],
   ['file', (names) => `Not back, as its file was deleted for good: ${names}.`],
   ['under', (names) => `Not back, as what it was below isn’t back: ${names}.`],
   ['deleted', (names) => `Not back, as it has been deleted for good since: ${names}.`],

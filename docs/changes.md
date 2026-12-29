@@ -479,7 +479,8 @@ A person's open edit closes when somebody else's change takes a page it holds: a
 or a file (story `1018`) that somebody else has changed since their edit began. Before, the two could each be in the way of the other, and nobody could undo either. An import still asks about a save made by hand in an edit begun
 before it, and takes `discard` or `skip`; one made in an edit begun since is in its way, as it was.
 
-A page made and moved to the bin in one open edit stays in the bin when that edit is undone, as it wasn't on the site before it (story `1018`). One deleted for good comes back.
+A page made and moved to the bin in one open edit stays in the bin when that edit is undone, as it wasn't on the site before it (story `1018`). One deleted for good, with nothing below it that the edit didn't make too, stays gone (story `959`):
+the preview and the answer say *Not back, as this change made it too: "…"*, and the rest of the edit is undone. An edit recorded before 0.117.0 brings it back as a draft.
 
 What a publish deleted that was in the recycle bin before it, by itself or with something the workspace had moved it into, goes back to the bin (story `1018`). A workspace can't put it there, so an undo in one says it is left.
 

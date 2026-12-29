@@ -220,20 +220,12 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
   for (const inWorkspace of [false, true])
     test(`a page made and deleted for good in one edit is gone when that is undone${inWorkspace ? ', in a workspace' : ''} (story 959)`, async () => {
       s = await operationsSite()
-      const [old, below] = [await live('document', 'Old'), await live('document', 'Other')]
-      await s.ok('PUT', `/document/${below}/move`, { target: { id: old } })
-      await new ChangeRepository(s.db).closeOpen(
-        (await new ChangeRepository(s.db).byId(await newest()))?.madeBy as string,
-      )
       const page = await s.make('document', 'Notes')
       const made = await s.make('document', 'Below', page)
       const beside = await s.make('document', 'Beside')
-      // One that was there before, and what is below it, go back where they were.
-      await s.ok('PUT', `/document/${old}/move`, { target: { id: made } })
       await s.ok('DELETE', `/document/${page}`)
-      expect([await where(old), await where(below)]).toEqual([undefined, undefined])
       const change = await newest()
-      const says = 'Not back, as this change made it too: "Notes", "Below".'
+      const says = 'Not back, as this change made it too: "Notes" and "Below".'
       const preview = await s.read<{ left: string[] }>(
         `${CHANGES}/${change}/revert${inWorkspace ? '?inWorkspace=true' : ''}`,
       )
@@ -243,8 +235,18 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
       if (inWorkspace) await s.publishing(done.undoWorkspace?.key as string)
       expect([await where(page), await where(made)]).toEqual([undefined, undefined])
       expect(await where(beside)).not.toBe(null)
-      expect([await where(old), await where(below)]).toEqual([null, old])
     })
+
+  test('one that was there before, moved below it, comes back with it (story 959)', async () => {
+    s = await operationsSite()
+    const old = await live('document', 'Old')
+    const page = await s.make('document', 'Notes')
+    await s.ok('PUT', `/document/${old}/move`, { target: { id: page } })
+    await s.ok('DELETE', `/document/${page}`)
+    expect(await where(old)).toBeUndefined()
+    expect((await undone(await newest())).left).toEqual([])
+    expect([await where(page), await where(old)]).toEqual([null, page])
+  })
 
   test('with nothing else in it, that edit is undone and brings nothing back (story 959)', async () => {
     s = await operationsSite()

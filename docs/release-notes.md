@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An undo doesn’t bring back what its own edit made and deleted, and a workspace’s versions can be kept (959).** A page made and deleted for good in one edit came back as a draft when that edit was undone. It stays gone, and the undo names it.
+  *Prevent cleanup* on a version saved in a workspace said the version could not be found, and on a Library item it did nothing, in Main too. Both now keep the version. No migration and no new command. `docs/changes.md`, “Reverting”.
+
+  *Upgrading:* nothing to do. An edit made before the upgrade is undone as before.
+
 - **`crombolo recycle-bin empty` empties the Library’s recycle bin too (944).** It emptied pages and media, and could say *The recycle bin has nothing to delete* with Library items still in it. It now takes the Library’s items and folders as well, or those alone with the new `--library`, with `--older-than`, `--dry-run` and `--yes` as for the others.
   It asks for the right that the Library’s own button asks for, and says so where the Library’s bin stays. It works here and with `--profile`. No migration. `docs/operations.md`, “Undoing a change”.
 

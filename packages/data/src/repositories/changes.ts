@@ -1159,6 +1159,18 @@ export class ChangeRepository {
         return
       }
     }
+    // Story 959: what else was below keeps it, as the only way back for that.
+    if (
+      below &&
+      recorded[0]?.action === 'create' &&
+      (await this.#madeAll(id, [nodeKey, ...below.items.map((each) => normaliseUuid(each.key))]))
+    ) {
+      was = { ...was, madeHere: true }
+      below = {
+        ...below,
+        items: below.items.map((each) => ({ ...each, was: { ...each.was, madeHere: true } })),
+      }
+    }
     // Gone for good, it cannot be read back: one the change already holds keeps its row.
     if (recorded.length === 0 && !(stood && (await this.#recordPage(id, page, stood))))
       await this.#db.q

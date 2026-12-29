@@ -655,7 +655,9 @@ export async function readUndo(
   left.push(...(await outSince(db, principal, binned, own, [...tops, ...fromBin], out.pages)))
   for (const { key, name, kind } of pages)
     if (kind === 'document' && out.untold.has(key)) left.push({ key, name, why: 'drafts' })
-  const without = new Set(left.flatMap(({ key, why }) => (why === 'file' ? [key] : [])))
+  const without = new Set(
+    left.flatMap(({ key, why }) => (why === 'file' || why === 'madeHere' ? [key] : [])),
+  )
   pages = pages.filter((p) => !(p.remake && without.has(p.key)))
   const topOf = topOfEach(
     new Map([
