@@ -281,16 +281,16 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `776` | The command line's tests share a start | should | M | in progress | — |
 | `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | in progress | — |
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
-| `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | ready | 940 |
+| `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | in progress | 940 |
 | `1029` | The pairs and sequences try big branches, more set-ups and slow work | should | M | backlog | 938, 939 |
 | `1030` | What the screens send is tried in the sequences | should | M | backlog | 938 |
 | `1032` | A test notices code broken on purpose | should | M | ready | — |
 | `1033` | Random sequences are run each night | should | S | backlog | 938 |
 | `1035` | What changed is read through before each release | should | S | ready | — |
 | `1037` | The database refuses what the damage check looks for | should | L | ready | 940 |
-| `1042` | Two at once: a first visit, and an edit during a move (0.117.0) | should | S | ready | — |
-| `1058` | Checking Main doesn't start a compiler nobody reads (0.117.0) | must | S | ready | — |
-| `1064` | A revert cut short between its pages and its files is finished (0.117.0) | should | M | ready | 1041 |
+| `1042` | Two at once: a first visit, and an edit during a move (0.117.0) | should | S | in progress | — |
+| `1058` | Checking Main doesn't start a compiler nobody reads (0.117.0) | must | S | in progress | — |
+| `1064` | A revert cut short between its pages and its files is finished (0.117.0) | should | M | in progress | 1041 |
 
 ### Epic S — Workspaces and changes
 
