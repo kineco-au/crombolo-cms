@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Workspaces published together keep each other's work (967).** Publishing several at once checked each against Main, but not against what the others had just done. An edit in one was published and deleted by another in one go, two moves of a page left the last one's, and nothing said so.
+  Together they are now refused, or asked about, wherever publishing them one after the other in that order would be, for pages, media, Library items and the dictionary. The answer names both workspaces, and nothing is written. `crombolo workspace publish "A,B"` says so before anything is published, and a release
+  does where two of its workspaces were not settled. No migration and no new command. `docs/workspaces.md`, "Several at once".
+
+  *Upgrading:* a script that publishes several workspaces at once may now get 409 where one undoes another. Settle it in one of them, or accept what it names.
+
 - **A publish is all live or not at all, and says which (1000).** A file the server couldn't write, on a full disk say, stopped a publish or an undo halfway: files already written stayed live though it said it failed. All are now put back, and it says which file couldn't be
   written. A publish that was made but couldn't reach the schema store, or do something else that follows, was answered as failed. It is now answered as published, says that some of it isn't finished, and the site tries again every minute; so is an undo. Undoing such a publish no longer
   has its files come back later. A connection to the database lost as it commits no longer takes the files out of a publish that was made. A publish under way is no longer recorded as a change made outside the back office. No migration and no new command. `docs/workspaces.md`, "All live or not at all".

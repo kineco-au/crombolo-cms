@@ -894,10 +894,18 @@ export function createReleases(options: ReleasesOptions) {
       members[0]
     if (!named) return { reason: GO_LIVE_REASONS.failed, about: null }
     const start = `In "${named.name}": `
-    const says = blocker.startsWith(start) ? blocker.slice(start.length) : blocker
+    const says = (blocker.startsWith(start) ? blocker.slice(start.length) : blocker).replace(
+      /\.\s*$/,
+      '',
+    )
+    const other = members.find((w) => w !== named && says.includes(`"${w.name}"`))
     return {
       reason: await cannotWords(named),
-      about: { workspace: named.key, reason: says.replace(/\.\s*$/, '') },
+      about: {
+        workspace: named.key,
+        reason: other ? says.replaceAll(`"${other.name}"`, await nameTo(other, undefined)) : says,
+        ...(other ? { other: { workspace: other.key, reason: says } } : {}),
+      },
     }
   }
 

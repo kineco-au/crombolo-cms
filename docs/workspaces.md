@@ -1482,7 +1482,11 @@ tree's lock:
   `published`, with when and by whom. It takes no more edits.
 - **Several at once** (`POST /publish`) are all published or none: a field two of them
   change differently is named before anything is written, and each is planned against
-  Main as the ones before it left it.
+  Main as the ones before it left it. That plan is held to everything a publish alone is (story 967): conflicts,
+  deletions, the bin, moves, times and what has to be accepted. So together they refuse, or ask about, whatever publishing them one after the
+  other in that order would, naming both: *In "B": once "A" is published, "Hours" was changed in Main since.* With `rehearse`, and in
+  `crombolo workspace publish "A,B"` without `--yes`, it is said and nothing is written. A release says the same of
+  what was not settled between its workspaces.
 - **One after another** (story 564): a workspace published after another meets the first's
   publish as it meets a change made in Main directly, its pages having begun from a Main
   older than that publish. Fields each changed apart both go in; one both changed differently

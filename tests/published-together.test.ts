@@ -151,6 +151,9 @@ const REFUSED: Record<string, string[]> = {
   ],
 }
 
+/** Refused together, where one after the other drops the time with its page and says nothing. */
+const MORE = ['document delete, then time']
+
 for (const kind of ['document', 'media', 'element'] as const)
   describe(`${kind} (${dialectUnderTest}, story 967)`, () => {
     const names = Object.keys(acts(kind))
@@ -165,12 +168,34 @@ for (const kind of ['document', 'media', 'element'] as const)
             async () => [await s.seen(kind), await s.standing()],
           )
           if (after.length > 0) refused.push(`${one}, then ${two}`)
-          expect(preview.length > 0, [...preview, '|', ...after].join('\n')).toBe(after.length > 0)
+          const expected = after.length > 0 || MORE.includes(`${kind} ${one}, then ${two}`)
+          expect(preview.length > 0, [...preview, '|', ...after].join('\n')).toBe(expected)
         })
     test('which of them are refused', () => {
       expect(refused).toEqual(REFUSED[kind] as string[])
     })
   })
+
+describe(`what is in what the first takes away (${dialectUnderTest}, story 967)`, () => {
+  for (const kind of ['document', 'media'] as const)
+    for (const one of ['bin', 'delete'])
+      for (const [two, does] of Object.entries<Act>({
+        'an edit below it': ({ key }, ws) => s.change(kind, key, 'Edited', ws),
+        'one made below it': ({ home }, ws) => s.make(kind, s.fresh('Made'), home, ws),
+        'one moved below it': ({ home, places }, ws) =>
+          s.ok('PUT', `/${kind}/${places[0]}/move`, { target: { id: home } }, ws),
+      }))
+        test(`${kind} ${one}, then ${two}`, async () => {
+          const item = await itemOf(kind)
+          const { preview, after } = await bothWays(
+            (ws) => (acts(kind)[one] as Act)({ ...item, key: item.home as string }, ws, 0),
+            (ws) => does(item, ws, 1),
+            async () => [await s.seen(kind), await s.standing()],
+          )
+          expect(after).not.toEqual([])
+          expect(preview).not.toEqual([])
+        })
+})
 
 describe(`the dictionary (${dialectUnderTest}, story 967)`, () => {
   const words = (name: string, text: string) => ({
