@@ -256,6 +256,16 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'moved out of a folder an undo took out of the bin, which is undone',
+    trees: ['library'],
+    steps: ['Main: bin Target', 'Main: undo step 1', 'Main: move Within', 'Main: undo step 2'],
+  },
+  {
+    name: 'published as it was, then deleted with what it is in, then undone',
+    trees: ['pages'],
+    steps: ['Main: publish Below', 'Main: delete Item', 'Main: undo step 1'],
+  },
+  {
     name: 'taken down in the bin, then undone',
     trees: ['pages'],
     steps: [
