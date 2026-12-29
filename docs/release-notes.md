@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A user group arrives with the places it works in (987).** A group with all of the pages or media arrived on another site with none, so its people signed in to nothing, and its place in the Library wasn't carried. A users file now
+  says all, one place or none for each. A place the other site lacks gives no access, and `crombolo users import` names it. A group with the Library section and no folder in it arrives with none of the Library; it was given all of it.
+  No migration and no new command. `docs/content-transfer.md`, "People".
+
+  *Upgrading:* a users file exported before the upgrade can't tell all from none. It gives none, and the import says so for each group: export it again, or choose the places in Users. A group that is already on a site is left as it is.
+
 - **A change sent to another site brings all of it (986).** A page taken out of the recycle bin and edited in one change arrived with its old text, and one restored in an open workspace was left out when that workspace was sent. What was
   asked for since a date held no moves, deletions or restores, and a page made and then binned since arrived as a draft. None of this was said. All of it now arrives. What can't be carried, such as a media item moved elsewhere,
   is named in the change and where it arrives. No migration and no new command. `docs/changes.md`, "Between sites".

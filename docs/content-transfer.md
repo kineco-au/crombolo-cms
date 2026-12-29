@@ -163,7 +163,11 @@ The rules a members or users file is applied by:
 - **A user group the site does not have arrives as it was** (story 393): its sections, its
   verbs, the languages it may edit (`languages`, unless `hasAccessToAllLanguages`) and its
   verbs on single items (`granular`). A language, page, Library item, content type or field
-  the site lacks is left out, with a `missing-language` or `missing-page` finding; a retired
+  the site lacks is left out, with a `missing-language` or `missing-page` finding. Where it starts in the pages, in media
+  and in the Library comes too (story 987): all of it, one place (`documentStartNodeKey`, `mediaStartNodeKey`, `elementStartNodeKey`) or
+  none, told apart by `allDocuments`, `allMedia` and `allElements`. A place this site lacks gives no access, with a `missing-start` finding: bring
+  the pages first, or choose another in Users. A file of a release before 0.117.0 can't tell all from none and names no place in the Library: where it
+  names none, the group gets no access, with a `start-untold` finding for each section it has. A retired
   verb is read as what replaced it; one the CMS does not know (`unknown-permission`) or an
   entry with no key (`invalid-permission`) holds the import up. `@crombolo/crombolo/transfer`
   exports the lists a file written elsewhere translates into: `SECTION_ALIASES`,

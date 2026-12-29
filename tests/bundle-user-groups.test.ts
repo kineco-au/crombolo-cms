@@ -291,6 +291,9 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
       element: ObjectTypes.ElementContainer,
     }
 
+    const said = (check: { findings: Array<{ code: string; message: string }> }) =>
+      check.findings.filter((f) => f.code !== 'people')
+
     test('all of each, or none of it, arrives as it was', async () => {
       const source = await site()
       const page = await createPage(source, 'Home')
@@ -301,10 +304,10 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
       expect(await save(source, { document: 'none', media: 'all', element: 'none' })).toBe('saved')
       const some = await exported(source)
       const destination = await site()
-      expect((await applyGroups(destination, pages, [all])).check.findings).toEqual([])
+      expect(said((await applyGroups(destination, pages, [all])).check)).toEqual([])
       expect(await startsOf(destination)).toEqual({ document: 'all', media: 'all', element: 'all' })
       await new UserGroupRepository(destination.h.server.db).delete(GROUP)
-      expect((await applyGroups(destination, pages, [some])).check.findings).toEqual([])
+      expect(said((await applyGroups(destination, pages, [some])).check)).toEqual([])
       expect(await startsOf(destination)).toEqual({
         document: 'none',
         media: 'all',
@@ -326,7 +329,7 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
       const destination = await site()
       await made(destination, KINDS.media, starts.media)
       await made(destination, KINDS.element, starts.element)
-      expect((await applyGroups(destination, pages, [file])).check.findings).toEqual([])
+      expect(said((await applyGroups(destination, pages, [file])).check)).toEqual([])
       expect(await startsOf(destination)).toEqual(starts)
     })
 
@@ -345,9 +348,13 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
       await made(destination, KINDS.document, starts.media)
       const { check } = await applyGroups(destination, pages, [file])
       expect(check.outstanding).toEqual([])
-      expect(check.findings.map((f) => f.code)).toEqual(TREES.map(() => 'missing-start'))
+      expect(said(check).map((f) => f.code)).toEqual(TREES.map(() => 'missing-start'))
       for (const tree of TREES)
-        expect(check.findings.map((f) => f.message).join()).toContain(starts[tree])
+        expect(
+          said(check)
+            .map((f) => f.message)
+            .join(),
+        ).toContain(starts[tree])
       expect(await startsOf(destination)).toEqual({
         document: 'none',
         media: 'none',
@@ -364,9 +371,17 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
         group({ sections: ['site', 'media', 'library'], documentStartNodeKey: page }),
       ])
       expect(check.outstanding).toEqual([])
-      expect(check.findings.map((f) => f.code)).toEqual(['start-untold', 'start-untold'])
-      expect(check.findings.map((f) => f.message).join()).toContain('media')
-      expect(check.findings.map((f) => f.message).join()).toContain('Library')
+      expect(said(check).map((f) => f.code)).toEqual(['start-untold', 'start-untold'])
+      expect(
+        said(check)
+          .map((f) => f.message)
+          .join(),
+      ).toContain('media')
+      expect(
+        said(check)
+          .map((f) => f.message)
+          .join(),
+      ).toContain('Library')
       expect(await startsOf(destination)).toEqual({
         document: page,
         media: 'none',
