@@ -547,7 +547,7 @@ export const KEPT: readonly Kept[] = [
   },
   {
     name: 'moved into what is binned with it, and its move undone',
-    trees: ['media'],
+    trees: ['pages', 'media'],
     steps: ['one workspace: move Deep', 'one workspace: bin Target', 'one workspace: undo Deep'],
   },
   {
@@ -593,5 +593,59 @@ export const KEPT: readonly Kept[] = [
       'Main: import Target',
       'Main: delete what is below what step 2 made',
     ],
+  },
+  {
+    name: 'taken out of the bin by an undo, something in it moved out, then the undo undone',
+    trees: ['pages', 'library'],
+    steps: ['Main: bin Above', 'Main: undo step 1', 'Main: move Before', 'Main: undo step 2'],
+  },
+  {
+    name: 'a branch moved into what is binned with it, and its move undone',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: move Item', 'one workspace: bin Target', 'one workspace: undo Item'],
+  },
+  {
+    name: 'deleted out of what is moved out of Main’s bin, and that undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: delete Below',
+      'one workspace: move Item',
+      'Main: bin Item',
+      'one workspace: undo Below',
+    ],
+  },
+  {
+    name: 'moved into what Main bins after it, and its move undone',
+    trees: ALL,
+    steps: [
+      'one workspace: move Deep',
+      'Main: bin Deep',
+      'Main: bin Target',
+      'one workspace: undo Deep',
+    ],
+  },
+  {
+    name: 'made in what is deleted, which Main bins, and the deletion undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: make Below',
+      'one workspace: delete Below',
+      'Main: bin Below',
+      'one workspace: undo Below',
+    ],
+  },
+  {
+    name: 'taken down and brought back beneath what Main has taken down',
+    trees: ['pages'],
+    steps: [
+      'Main: unpublish Above',
+      'one workspace: unpublish Item',
+      'one workspace: publish Item',
+    ],
+  },
+  {
+    name: 'copied into what Main moves the same into, and that copied',
+    trees: ['pages'],
+    steps: ['one workspace: copy Members', 'Main: move Members', 'one workspace: copy Target'],
   },
 ]
