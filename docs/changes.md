@@ -434,6 +434,8 @@ It also puts back where a page was, the order of the pages beside it, and a page
 to the recycle bin that has since been deleted for good, made again under its own key (story 833).
 A page it moved or deleted goes back to its own place among those beside it; one changed
 before 0.113.0 goes last, as its place was not kept.
+Its place is its number among them. Where they were sorted since, it goes back at that number, and what has taken the number comes after it (`givingWay` in `@crombolo/transfer`, story `1059`): the third is
+the third again, whatever is beside it now. It is the same for pages and media, in Main, in a workspace and by `crombolo site revert`; in a workspace the others are given a place only where they have to give way. The Library is listed by name.
 It is refused, 409, where one of its pages was moved, deleted or restored since, what one goes back under is inside it now,
 or the pages beside it were sorted since. A move the undo needs and can't make stops it, naming the page, in Main and in a workspace (story `1039`).
 
@@ -444,7 +446,14 @@ the recycle bin, and has to come out first, or has been deleted, and that deleti
 
 - what was changed there has that undone there, unless it was changed again since;
 - what a publish moved within the bin, or changed there, goes back to where it was in it, as it was. A workspace doesn't move what is in the bin, so an undo in one names it in `left`;
-- what a publish took out of something in the bin goes back to the bin by itself (story `935`), and `left` names it.
+- what a publish took out of something in the bin goes back to the bin by itself (story `935`), and `left` names it;
+- what was restored and has gone to the bin again since, with what it is in, can't go there by itself: undoing the restore is refused and names it, for pages, media and Library items (story `1060`).
+
+A Library item keeps its own row in the change that binned its folder, so one moved out or binned by itself since is a later change to the same item. That undo is refused, where a page's
+goes on and names what it leaves. Media binned by hand is in no change, so there is nothing to undo; binned by a publish, it is as a page.
+
+An item changed in the bin and then deleted from it comes back as it was live, with the text it was given there as a newer draft, into what it was in (story `1060`). For a page binned by itself the undo is
+refused, as its change there is a later one.
 
 A publish that left an item's text and what is served as they were has neither to undo, so one that Main has taken down since stays down, and one changed since is in the way of nothing.
 
@@ -525,7 +534,8 @@ an item at `pages/<key>` with the class `binned`, holding its latest version, wh
 bundle to another site leaves them out, as above.
 
 The undo takes the branch out and serves each again by the versions it was served by, with a newer draft beside it (`serveAgain`). Where a version is no longer
-the latest or the live one, it is brought back as a rollback brings it. One that has been moved elsewhere since is left there. Such an undo in Main keeps a row
+the latest or the live one, it is brought back as a rollback brings it. One that has been moved out of the bin since, or binned by
+itself, is left where it is, and `left` names it with what is below it (story `1060`): what a later step did stays. Such an undo in Main keeps a row
 for each page that comes back, `unrecycle` or `create`, so that it can be undone in its turn. In a workspace, a page made beneath one that the workspace
 takes out of the bin goes there with it.
 
@@ -557,7 +567,7 @@ reads all the publish may take away before it writes anything, and once it is do
 So the undo puts each back where Main had it, under what it was below, with what it served and its members-only rule. One that went to the bin
 below something the workspace made comes out alone, and what was made stays in the bin. Where the page it was in is gone for good and isn't coming
 back, it goes to the top level. The order of what is below an item in the bin is kept as any other order is. Undone in a workspace, one made again
-takes its place too (`madeInPlace` in `change-undo.ts`): where that is between others, the workspace holds an order for all of them.
+takes its place too (`backInPlace` in `change-undo.ts`): where that is between others, the workspace holds an order for all of them.
 
 #### Who may see what comes back
 

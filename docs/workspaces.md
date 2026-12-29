@@ -184,7 +184,8 @@ wrote it.
   it made is listed in the recycle bin as that workspace reads it, beside what is in Main's. With nothing of its own in it, binning it again is no change.
   The publish takes it out of the bin while what the workspace has in it goes there, and puts it back in the same transaction; it is no part of the change recorded.
 - **An item set to go live keeps the name it has in the workspace** (story `1051`): one the workspace has only taken down is named as in the version it began
-  from, whatever Main has called it since.
+  from, whatever Main has called it since. Its text and its languages are that version's too (story `1061`), so the workspace never shows a name from one and a text from another.
+  At the publish each is merged as ever: what Main alone has changed stays as Main has it, and is live already; what both have changed is asked about; and a draft of Main's that would go live with it is asked about.
 - **A package imported into a Library folder that Main then bins or deletes** goes to the top at the publish, in the folders it brought. The
   folder isn't made again: a staged change names the folder it goes in as `here` (`filed`, story `1021`).
 - **An undo that would lose the item is refused** (story `1021`): of a move or a binning, where what it was in is deleted in the workspace, and

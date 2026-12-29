@@ -739,4 +739,87 @@ export const KEPT: readonly Kept[] = [
       'one workspace: undo Item',
     ],
   },
+  {
+    name: 'binned with what it is in, moved out, then the first undone',
+    trees: ['pages', 'library'],
+    steps: ['Main: bin Item', 'Main: move Below', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned with what it is in, moved out and binned by itself, then the first undone',
+    trees: ['pages', 'library'],
+    steps: ['Main: bin Below', 'Main: move Deep', 'Main: bin Deep', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned there, and in Main with what it is in, then Main’s undone',
+    trees: ['pages', 'library'],
+    steps: [
+      'one workspace: bin Deep',
+      'Main: bin Below',
+      'one workspace: go live',
+      'Main: undo step 2',
+    ],
+  },
+  {
+    name: 'restored, binned with what it is in, then the restore undone',
+    trees: ['pages', 'media', 'library'],
+    steps: ['Main: bin Item', 'Main: restore Item', 'Main: bin Above', 'Main: undo step 2'],
+  },
+  {
+    name: 'binned with what it is in, changed and deleted there, then the first undone',
+    trees: ['pages', 'library'],
+    steps: ['Main: bin Above', 'Main: change Deep', 'Main: delete Deep', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned by itself, changed and deleted there, then the first undone',
+    trees: ['pages', 'library'],
+    steps: ['Main: bin Deep', 'Main: change Deep', 'Main: delete Deep', 'Main: undo step 1'],
+  },
+  {
+    name: 'deleted, another put in its place in the order, then undone',
+    trees: ['pages'],
+    steps: [
+      'one workspace: delete Down',
+      'Main: delete Never',
+      'one workspace: go live',
+      'Main: sort Below',
+      'Main: undo step 2',
+    ],
+  },
+  {
+    name: 'binned, another put in its place by a publish, then undone',
+    trees: ['pages'],
+    steps: ['Main: bin Down', 'another: sort Below', 'another: go live', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned by a publish, another put in its place, then undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: bin Down',
+      'one workspace: go live',
+      'Main: sort Below',
+      'Main: undo step 2',
+    ],
+  },
+  {
+    name: 'down, taken down there, changed and published in Main, then set to go live',
+    trees: ['pages', 'library'],
+    steps: [
+      'Main: unpublish Deep',
+      'one workspace: unpublish Deep',
+      'Main: change Deep',
+      'Main: publish Deep',
+      'one workspace: publish Deep',
+    ],
+  },
+  {
+    name: 'changed in another, down, taken down there, the other published, then set to go live',
+    trees: ['pages', 'library'],
+    steps: [
+      'another: change Deep',
+      'Main: unpublish Deep',
+      'one workspace: unpublish Deep',
+      'another: go live',
+      'one workspace: publish Deep',
+    ],
+  },
 ]

@@ -20,8 +20,22 @@ Not traced. `packages/server/src/change-undo.ts`, where it uses `backTo.sortOrde
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] What the order is after an undo that follows a later sort is written down in `docs/changes.md`, the same for pages, media and Library items.
-- [ ] Both sequences are kept by name and pass, in Main and with the sort published from a workspace.
-- [ ] No operation is added, so nothing else joins the pairs and sequences of 938.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] What the order is after an undo that follows a later sort is written down in `docs/changes.md`, the same for pages, media and Library items.
+- [x] Both sequences are kept by name and pass, in Main and with the sort published from a workspace.
+- [x] No operation is added, so nothing else joins the pairs and sequences of 938.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**The rule of the test was wrong for both sequences.** The later sort gives Below the number that the page put back had. An undo in Main puts the page at its own number and Below after it, on purpose (`placeBack`). The rule put two of one number in the order they were made (`first`, in `tests/support/operation-rules.ts`, mends it).
+Media passed as media binned or deleted by hand is in no change, so there was nothing to undo; binned by a publish, it goes the same way as pages.
+
+**The site was wrong on the other two ways to undo.** `tests/undo-order-after-sort.test.ts` takes a page or media item away by a bin, a deletion or a move, sorts the rest in Main or a workspace, and undoes it in each way. Undone in a workspace, or by `crombolo site revert`, the item went after what has its number.
+Now one rule decides for all three: `givingWay` and `sortedBack` (`packages/transfer/src/order.ts`), used by `placesInOrder` (`revert.ts`), and by `placeBack` and `backInPlace` (`packages/server/src/change-undo.ts`).
+
+**Kept** as *deleted, another put in its place in the order, then undone*, *binned, another put in its place by a publish, then undone* and *binned by a publish, another put in its place, then undone*.
+
+**Operations of `938`:** none is new.
+
+**Runs,** 2026-12-29: its own tests, the kept sequences and the undo, revert, replace and workspace files on SQLite and Postgres; the pairs all on SQLite, and those of a workspace, and of pages and the Library across, on Postgres. Five minutes of sequences on each found nothing of this story's.
