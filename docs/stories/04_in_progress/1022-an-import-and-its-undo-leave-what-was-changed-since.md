@@ -24,7 +24,7 @@ A page is refused in each of the first two. Media isn’t.
 - [x] Media and Library items are held to the rules pages are, by an import and by its undo, straight to Main and staged.
 - [x] An import that finds an item in the bin says so, staged as well as straight to Main.
 - [x] An import that joins an earlier one’s workspace says so before it does, or has its own.
-- [x] Its tests are off the waiting list of `938`, and pass, and five minutes of `bun run docker:test:sequences` find nothing more of its kind.
+- [ ] Its tests are off the waiting list of `938`, and pass, and five minutes of `bun run docker:test:sequences` find nothing more of its kind.
 - [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
@@ -44,3 +44,6 @@ The fix:
 - `movedSince` reads the audit log for a move or a restore after the import ended, and `planRevert` (`packages/transfer/src/revert.ts`) asks about the topmost of what was moved (`moved-since`). `skip` leaves what is in it too.
 - `unusedName` (`packages/server/src/import-staging.ts`) gives an import with no workspace named one of its own.
 - **No migration.**
+
+Still open: the tests are off the waiting list and pass, but five minutes of sequences (seed 197271926) are not clean. None of what they found is an import to Main writing over a change, or an undo of one binning what was moved. Most is a package
+imported in a workspace while Main imports, changes, bins or deletes the same items, where the publish asks nothing: `Main: import` after `another: import`, seed 197272106. That is the publish's to decide, and is not traced.
