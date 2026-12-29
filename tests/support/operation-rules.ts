@@ -494,7 +494,13 @@ export function asPublished(
  * An undo puts back what was there before, or names what it can't. What changed since stands;
  * `before` and `after` are the site as the change found and left it.
  */
-export function putBack(before: State, after: State, now: State): State {
+export function putBack(
+  before: State,
+  after: State,
+  now: State,
+  /** What was deleted from the bin, as it was then: a text it was given there comes back with it. */
+  gone: State = new Map(),
+): State {
   const out = new Map<string, Item>()
   const same = (a: Item, b: Item, fields: ReadonlyArray<keyof Item>) =>
     fields.every((field) => JSON.stringify(a[field]) === JSON.stringify(b[field]))
@@ -534,7 +540,9 @@ export function putBack(before: State, after: State, now: State): State {
     }
     // What was deleted for good from the bin comes back with what it was put there with (934).
     if (!left || (!is && left.binned && !was.binned)) {
-      out.set(key, was)
+      const last = left && gone.get(key)
+      const same = last && last.name === left.name && last.title === left.title
+      out.set(key, last && !same ? { ...was, name: last.name, title: last.title } : was)
       continue
     }
     if (!is) continue

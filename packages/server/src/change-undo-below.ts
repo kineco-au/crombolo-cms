@@ -30,6 +30,7 @@ export type Why =
   | 'bin'
   | 'file'
   | 'under'
+  | 'deleted'
   | 'unknown'
   | 'drafts'
   | 'rule'
@@ -203,6 +204,7 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
   ['bin', (names) => `Left in the recycle bin: ${names}.`],
   ['file', (names) => `Not back, as its file was deleted for good: ${names}.`],
   ['under', (names) => `Not back, as what it was below isn’t back: ${names}.`],
+  ['deleted', (names) => `Not back, as it has been deleted for good since: ${names}.`],
   [
     'unknown',
     (names) =>

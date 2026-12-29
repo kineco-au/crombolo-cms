@@ -604,10 +604,19 @@ export async function readUndo(
     removed,
     own,
     holds,
-    new Set([...fromBin, ...out.pages].map(({ key }) => key)),
+    new Set([...fromBin, ...out.pages, ...taken.filter((f) => !f.goes)].map(({ key }) => key)),
   )
   const { back } = below
-  left.push(...below.left)
+  // Deleted since by hand, which kept nothing of what was below it: that is named.
+  const wasBelow = topOfEach(binned, new Set(tops.map(({ key }) => key)))
+  const standing = new Set(
+    (await nodes.byKeys([...wasBelow.keys()])).map((n) => normaliseUuid(n.key)),
+  )
+  const lost = [...wasBelow].filter(([key]) => !standing.has(key) && !own.has(key))
+  const lostTops = new Set(lost.map(([, top]) => top))
+  left.push(...below.left.filter(({ key, why }) => why !== 'unknown' || !lostTops.has(key)))
+  for (const [key] of lost)
+    left.push({ key, name: binned.get(key)?.variants[0]?.name ?? key, why: 'deleted' })
   for (const { key, name, kind } of pages)
     if (kind === 'document' && out.untold.has(key)) left.push({ key, name, why: 'drafts' })
   const without = new Set(left.flatMap(({ key, why }) => (why === 'file' ? [key] : [])))
@@ -1121,17 +1130,19 @@ export async function undoInTheWay(
     ...undo.remadeFolders,
   ])
   const goingBack = new Set(undo.folders.flatMap((f) => (f.goes && f.node ? [f.node.id] : [])))
+  const wentOut = ({ node }: { node: NodeRow | undefined }) =>
+    node !== undefined && !node.trashed && !goingBack.has(node.parentId)
   // What a Library folder holds goes back to the bin with it, unless somebody has moved it out.
   const movedOut = await movedSince(
     db,
     goingBack.size === 0
       ? []
-      : undo.pages.flatMap(({ key, row, node }) =>
-          row.action === 'unrecycle' && node && !node.trashed && !goingBack.has(node.parentId)
-            ? [key]
-            : [],
-        ),
+      : [
+          ...undo.pages.filter((page) => page.row.action === 'unrecycle' && wentOut(page)),
+          ...undo.folders.filter((folder) => folder.goes && !folder.made && wentOut(folder)),
+        ].map(({ key }) => key),
     undo.change.finishedAt ?? undo.change.startedAt,
+    ['Move'],
   )
   const stands = async (page: UndoPage): Promise<boolean> => {
     const { row, node } = page
@@ -1171,7 +1182,8 @@ export async function undoInTheWay(
     )
   }
   for (const folder of undo.folders)
-    if (!folderStands(folder)) moved.push({ key: folder.key, name: folder.name, by: null })
+    if (!folderStands(folder) || movedOut.has(folder.key))
+      moved.push({ key: folder.key, name: folder.name, by: null })
     else if (!folder.goes) await heldUp(folder.name, folder.parentKey)
   for (const page of undo.pages)
     if (!page.wentWith && !(await stands(page)))
