@@ -422,7 +422,7 @@ describe(`a delivery (${dialectUnderTest})`, () => {
       .updateTable('webhook_delivery')
       .set({ update_date: DbDate.toDb(new Date(Date.now() - HOUR)) })
       .execute()
-    await deliveries.releaseStale(new Date(Date.now() - 15 * MINUTE))
+    await deliveries.releaseStale(new Date(Date.now() - 15 * MINUTE), 5)
     expect(await service(d, true).runDue()).toMatchObject({ done: 1 })
     held.open()
     await first

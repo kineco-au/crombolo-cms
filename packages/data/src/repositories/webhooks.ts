@@ -220,6 +220,11 @@ const hydrateDelivery = (row: Record<string, unknown>): WebhookDelivery => {
 /** Bodies and headers are kept to what a person will read, not what a server sent. */
 const clip = (value: string) => value.slice(0, 10_000)
 
+type ClaimedDelivery = Pick<WebhookDelivery, 'id' | 'attempts'>
+
+const WAITING_FOR_CODE = 'Waiting for a server with the code that handles it.'
+const CODELESS_MS = 24 * 60 * 60_000
+
 export class WebhookDeliveryRepository {
   #db: Db
   constructor(db: Db) {
@@ -265,8 +270,22 @@ export class WebhookDeliveryRepository {
     return ids
   }
 
-  /** Claims older than `olderThan` belong to a node that died: they go back in the queue. */
-  async releaseStale(olderThan: Date): Promise<number> {
+  /**
+   * Claims older than `olderThan` belong to a node that died: they go back in the queue, but for
+   * one tried `maxAttempts` times, which has failed.
+   */
+  async releaseStale(olderThan: Date, maxAttempts: number): Promise<number> {
+    await this.#db.q
+      .updateTable('webhook_delivery')
+      .set({
+        state: 'failed',
+        last_error: 'The server sending this stopped before it was done.',
+        update_date: DbDate.toDb(new Date()),
+      })
+      .where('state', '=', 'running')
+      .where('update_date', '<', DbDate.toDb(olderThan))
+      .where('attempts', '>=', maxAttempts)
+      .execute()
     const rows = await this.#db.q
       .updateTable('webhook_delivery')
       .set({ state: 'pending', update_date: DbDate.toDb(new Date()) })
@@ -326,16 +345,70 @@ export class WebhookDeliveryRepository {
     return rows.map(hydrateDelivery)
   }
 
-  async due(now = new Date(), limit = 25): Promise<WebhookDelivery[]> {
+  /** Whom deliveries are waiting for, and with which events, as they are stored. */
+  async waitingFor(): Promise<Array<{ subscriber: string; stored: string; eventAlias: string }>> {
     const rows = await this.#db.q
+      .selectFrom('webhook_delivery')
+      .select(['subscriber', 'event_alias'])
+      .distinct()
+      .where('state', '=', 'pending')
+      .execute()
+    return rows.map((row) => ({
+      subscriber: String(row.subscriber),
+      stored: String(row.event_alias),
+      eventAlias: currentEvent(String(row.event_alias)),
+    }))
+  }
+
+  /**
+   * Fails the due deliveries to a subscriber no server has had the code of in a day; returns how
+   * many. One first seen waiting so says it as its error, which is when its day starts.
+   */
+  async failCodeless(
+    { subscriber, stored }: { subscriber: string; stored: string },
+    now: Date,
+  ): Promise<number> {
+    const waiting = this.#db.q
+      .updateTable('webhook_delivery')
+      .where('state', '=', 'pending')
+      .where('subscriber', '=', subscriber)
+      .where('event_alias', '=', stored)
+      .where('run_after', '<=', DbDate.toDb(now))
+    await waiting
+      .set({ last_error: WAITING_FOR_CODE, update_date: DbDate.toDb(now) })
+      .where((eb) =>
+        eb.or([eb('last_error', 'is', null), eb('last_error', '<>', WAITING_FOR_CODE)]),
+      )
+      .execute()
+    const failed = await waiting
+      .set({
+        state: 'failed',
+        last_error: 'No server has had code that handles this for a day.',
+        update_date: DbDate.toDb(now),
+      })
+      .where('last_error', '=', WAITING_FOR_CODE)
+      .where('update_date', '<', DbDate.toDb(new Date(now.getTime() - CODELESS_MS)))
+      .returning('id')
+      .execute()
+    return failed.length
+  }
+
+  async due(
+    now = new Date(),
+    limit = 25,
+    /** Left waiting: this server hasn't the code. */
+    except: readonly { subscriber: string; stored: string }[] = [],
+  ): Promise<WebhookDelivery[]> {
+    let query = this.#db.q
       .selectFrom('webhook_delivery')
       .select(DELIVERY_COLUMNS)
       .where('state', '=', 'pending')
       .where('run_after', '<=', DbDate.toDb(now))
-      .orderBy('run_after')
-      .orderBy('create_date')
-      .limit(limit)
-      .execute()
+    for (const { subscriber, stored } of except)
+      query = query.where((eb) =>
+        eb.not(eb.and([eb('subscriber', '=', subscriber), eb('event_alias', '=', stored)])),
+      )
+    const rows = await query.orderBy('run_after').orderBy('create_date').limit(limit).execute()
     return rows.map(hydrateDelivery)
   }
 
@@ -355,16 +428,19 @@ export class WebhookDeliveryRepository {
     return row ? hydrateDelivery(row) : undefined
   }
 
-  async succeed(id: string): Promise<void> {
+  /** Only while the try it was claimed for holds it, as with `fail`. */
+  async succeed({ id, attempts }: ClaimedDelivery): Promise<void> {
     await this.#db.q
       .updateTable('webhook_delivery')
       .set({ state: 'done', last_error: null, update_date: DbDate.toDb(new Date()) })
       .where('id', '=', id)
+      .where('state', '=', 'running')
+      .where('attempts', '=', attempts)
       .execute()
   }
 
   /** `retryAt` puts it back in the queue; without one it has failed for good. */
-  async fail(id: string, error: string, retryAt?: Date): Promise<void> {
+  async fail({ id, attempts }: ClaimedDelivery, error: string, retryAt?: Date): Promise<void> {
     await this.#db.q
       .updateTable('webhook_delivery')
       .set({
@@ -374,6 +450,8 @@ export class WebhookDeliveryRepository {
         update_date: DbDate.toDb(new Date()),
       })
       .where('id', '=', id)
+      .where('state', '=', 'running')
+      .where('attempts', '=', attempts)
       .execute()
   }
 

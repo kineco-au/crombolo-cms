@@ -138,7 +138,7 @@ import {
 import type { ExtensionProcess } from './extension-process.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
-import { heldSends, type LetGo, queueSends } from './held-sends.ts'
+import { heldSends, type LetGo, queueSends, SENDS_OWNER } from './held-sends.ts'
 import {
   createBundleIdentityProviders,
   IdentityProviderOverrides,
@@ -489,6 +489,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     nodeId: config.nodeId,
     interception,
     owners: () => jobOwners(),
+    others: () => [
+      { owner: SENDS_OWNER },
+      // One that is off, or did not start, keeps its jobs.
+      ...bundlePackages
+        .filter((pkg) => !config.bundles.some((bundle) => bundle.id === pkg.id))
+        .map(({ id }) => ({ owner: id })),
+    ],
     // Queued where jobs do not run: the worker hears of it now.
     onEnqueued: () => {
       if (!runsJobs(config)) wake('jobs')
@@ -508,6 +515,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     nodeId: config.nodeId,
     interception,
     owners: () => [sending],
+    failsCodeless: false,
   })
   for (const pkg of bundlePackages) {
     const entry = config.extensions?.[pkg.id]
@@ -804,6 +812,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       allowPrivateAddresses: config.allowPrivateAddresses,
     },
     isBundleOn: (bundleId) => bundleGrants.isOn(bundleId),
+    hasBundle: (bundleId) => bundlePackages.some((pkg) => pkg.id === bundleId),
     bundleOrigins: (bundleId) => {
       const pkg = bundlePackages.find((candidate) => candidate.id === bundleId)
       return pkg && !isSchema3(pkg) ? declaredOrigins(pkg) : undefined
@@ -1684,6 +1693,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     {
       id: SITE_OWNER,
       handlers: siteJobs,
+      events: Object.keys(config.events ?? {}),
       schedules: config.schedules ?? [],
       context: () => ({
         ...(siteChains[0] ? { db: databaseFor(siteChains[0]) } : {}),

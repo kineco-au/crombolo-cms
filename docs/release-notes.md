@@ -12,6 +12,12 @@ point at `docs/stories/`.
 
   *Upgrading:* times that were lost before the upgrade don't come back: check pages that should have come down while editing was paused or during a deploy.
 
+- **A job runs once, on a server that has it (964).** During a deploy, a server still on the old code failed a job or an event that only the new code handles, for good. It now leaves it for a server that has the code, and one no server has had for a day is failed, saying so. **A job that
+  brings its server down is failed after five tries**, where it was run again for ever; so is a webhook delivery. A server that lost touch and came back can no longer put back a job another is running, or has done. An occurrence of a schedule isn't lost by a stop as it is queued, and a delivery held by
+  a server that died is let go after 15 minutes, not up to an hour and a quarter. No migration and no new command. `docs/rendering.md`, "Background jobs", and `docs/webhooks.md`.
+
+  *Upgrading:* the release before this still fails what it has no code for, so the first deploy isn't covered. Run such a job again in Settings → Background jobs. Jobs of a bundle that was removed fail after a day, where they waited for ever.
+
 - **Emptying the media bin leaves what was restored (961).** A picture or folder taken out of the recycle bin while somebody emptied it was deleted for good, with its file, though restoring it said it worked. What was in a restored folder was left with
   no folder above it. What is restored now stays, whether the bin is emptied in the back office, by its background job or with `crombolo recycle-bin empty`, and when one item is deleted. The command passes over what was restored since it listed it, where it
   stopped. Files left behind by a server that stopped are deleted when the job goes on. No migration and no new command. `docs/data-model.md`, "Emptying the media bin".

@@ -804,7 +804,7 @@ const server = await createServer(
       queuedBy: 'the browser suite',
       runAt: new Date('2100-01-01'),
     })
-    await jobs.fail(job, 'Refused: The table was taken.', undefined)
+    await jobs.fail({ id: job, claimedBy: null }, 'Refused: The table was taken.', undefined)
   }
 }
 // Administrators are given the site's section, as a group is in Users (story 431).

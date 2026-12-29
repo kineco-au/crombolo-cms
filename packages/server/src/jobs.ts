@@ -40,7 +40,7 @@ import { removeUnnamedFileObjects } from './file-items.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { removeUnneededMedia } from './media-history.ts'
-import type { RunReport } from './queue-retry.ts'
+import { DELIVERY_STALE_AFTER_MS, MAX_ATTEMPTS, type RunReport } from './queue-retry.ts'
 import { tracedJob } from './telemetry.ts'
 import type { WebhookService } from './webhooks.ts'
 
@@ -97,9 +97,6 @@ export interface JobsOptions {
   /** Story 699: whether the jobs that can wait do, while the site is short of memory. */
   waiting?: () => boolean
 }
-
-/** A delivery a node took and never finished is retried after this long: that node died. */
-export const WEBHOOK_STALE_AFTER_MS = 15 * 60_000
 
 export interface ScheduledRun {
   published: string[]
@@ -284,9 +281,8 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
    * someone retries it.
    */
   async function runQueueUpkeep(now = new Date()): Promise<void> {
-    const staleBefore = new Date(now.getTime() - WEBHOOK_STALE_AFTER_MS)
     const deliveries = new WebhookDeliveryRepository(options.db)
-    await deliveries.releaseStale(staleBefore)
+    await deliveries.releaseStale(new Date(now.getTime() - DELIVERY_STALE_AFTER_MS), MAX_ATTEMPTS)
     const days = options.eventRetentionDays ?? 30
     if (days > 0) {
       const before = new Date(now.getTime() - days * 86_400_000)
