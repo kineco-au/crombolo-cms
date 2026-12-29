@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Replacing a site keeps what the file keeps (985).** With `crombolo site import --replace`, a page the file has, moved here into something it lacks, went to the recycle bin with that, and the undo left it there though it had been live. With `--replace-all` it was deleted and
+  made again, so its history was gone. The same held for media and Library items. They are now moved out first and keep their history, and the undo puts them back. Folders of the Library and of blueprints that the file lacks now go too, and the check counts them. Two media or Library items of
+  one name no longer stop a replace, nor does a fault in a value it is about to clear. **`crombolo site revert` now asks before it loses words** of the dictionary changed since the import: it put the whole dictionary back unsaid.
+  No migration and no new command. `docs/content-transfer.md`, "Replacing a site" and "Its own dry run".
+
+  *Upgrading:* a script that undoes imports may now stop with `dictionary-changed-since`. Add `--resolve dictionary=skip` to keep the words changed since, or `--resolve dictionary=discard` to put them back. An import made before the upgrade can't tell what was changed since, so its undo asks about every item that differs.
+  Empty folders in the Library that the file lacks now go to the recycle bin.
+
 - **Workspaces published together keep each other's work (967).** Publishing several at once checked each against Main, but not against what the others had just done. An edit in one was published and deleted by another in one go, two moves of a page left the last one's, and nothing said so.
   Together they are now refused, or asked about, wherever publishing them one after the other in that order would be, for pages, media, Library items and the dictionary. The answer names both workspaces, and nothing is written. `crombolo workspace publish "A,B"` says so before anything is published, and a release
   does where two of its workspaces were not settled. No migration and no new command. `docs/workspaces.md`, "Several at once".

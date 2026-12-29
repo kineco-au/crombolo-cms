@@ -20,12 +20,15 @@ import {
   AccessPageError,
   type Arrival,
   appendCacheInstruction,
+  binnedBelow,
   binnedIn,
+  binnedItems,
   type ChangeItem,
   type ChangeItemInput,
   ChangeRepository,
   type ComingBack,
   ContentAppliedRepository,
+  ContentTypeRepository,
   currentSchemaState,
   type Db,
   DocumentRepository,
@@ -35,6 +38,7 @@ import {
   IMPORTED_PREFIX,
   isAsLeft,
   keptBinned,
+  keptFolder,
   type LimitsBack,
   Locks,
   laterRuns,
@@ -54,6 +58,8 @@ import {
   type PageAccess,
   type PageFate,
   type PageMarkers,
+  type PagePlace,
+  PLACE_PREFIX,
   PublicAccessRepository,
   PublishBlockedError,
   putLimits,
@@ -67,6 +73,7 @@ import {
   TransferRunRepository,
   usingOf,
 } from '@crombolo/data'
+import { placesOf } from './import.ts'
 import { BUNDLE_FOLDERS, type BundleFolderKind, isBundleFolder } from './model.ts'
 import { inTheirPlaces } from './order.ts'
 import { isPersonKind, removePerson } from './people-apply.ts'
@@ -89,7 +96,7 @@ export function revertResolutionsFor(code: string): readonly string[] {
       ]
     case 'moved-since':
       return [
-        '--resolve <key>=discard to put it in the recycle bin from where it is now',
+        '--resolve <key>=discard to revert it from where it is now',
         '--resolve <key>=skip to leave it there, with what is in it',
       ]
     case 'children-added':
@@ -101,6 +108,11 @@ export function revertResolutionsFor(code: string): readonly string[] {
       return [
         'take what it goes back into out of the recycle bin first',
         '--resolve <key>=skip to leave it in the recycle bin',
+      ]
+    case 'dictionary-changed-since':
+      return [
+        '--resolve dictionary=discard to put it back anyway, losing those words',
+        '--resolve dictionary=skip to leave those items as they are now',
       ]
     case 'later-run':
       return ['revert the later run first', '--force to revert this one regardless']
@@ -124,6 +136,8 @@ export interface RevertOptions {
   force?: boolean
   nodeId?: string
   backOfficePath?: string
+  /** Story 985: what the caller asks about beside the run's content, the dictionary. */
+  asks?: readonly Finding[]
   /** Story 816: the pages a refusal may name, for who asked; none where it is not given. */
   mayOpen?: ((key: string) => Promise<boolean>) | 'everyone'
   /** Pages that go to the recycle bin with it, an extension's root. */
@@ -164,6 +178,18 @@ export interface RevertCheck {
   findings: Finding[]
   outstanding: Finding[]
   plan: RevertPlan[]
+  /** What it moves back to where the run found it (story 1018). */
+  moves: MoveBack[]
+}
+
+/** Something a run moved, going back; to the recycle bin where the run took it out of that. */
+export interface MoveBack {
+  key: string
+  name: string
+  item: ChangeItem
+  to: string | null
+  bin: boolean
+  sortOrder: number | undefined
 }
 
 export interface RevertResult {
@@ -176,6 +202,8 @@ export interface RevertResult {
   asDrafts: string[]
   /** Who may see these was changed since the run, and stays as it is, named likewise (story 955). */
   rulesLeft: string[]
+  /** These stay where the run put them, as what they were in is gone or in the recycle bin (story 1018). */
+  placesLeft: string[]
   /** The rules that wait for `putRulesLater`. */
   rulesLater: RuleBack[]
   /** Members, users and groups the run had created, now removed. */
@@ -196,6 +224,24 @@ async function folderPlace(
   const noted = (await new ContentAppliedRepository(db).byKeys([node.key])).get(node.key)?.parent
   return noted && (await new NodeRepository(db).byKey(noted)) ? noted : null
 }
+
+/** What a run kept whole of what it took, by key. */
+const keptWhole = (items: readonly ChangeItem[]): Map<string, RemovedTop> =>
+  new Map(
+    items.flatMap((item) =>
+      item.path.startsWith('pages/') && item.class === 'none' && item.before
+        ? [
+            [
+              normaliseUuid(item.path.slice('pages/'.length)),
+              JSON.parse(item.before) as RemovedTop,
+            ] as const,
+          ]
+        : [],
+    ),
+  )
+
+/** A blueprint and a folder of them have no recycle bin, so a revert makes them again (story 1018). */
+const isRemade = (kind: string) => kind === 'blueprint' || kind === 'blueprint-folder'
 
 /** A page's rule as a run found it, going back: `after` is what is here. */
 export interface RuleBack {
@@ -230,7 +276,7 @@ export async function checkRevert(
 
   if (!run) {
     findings.push(runFinding('blocking', 'run-not-applied', `there is no run ${runId} here`))
-    return { runId, findings, outstanding: findings, plan }
+    return { runId, findings, outstanding: findings, plan, moves: [] }
   }
   if (run.status !== 'applied') {
     findings.push(
@@ -240,7 +286,7 @@ export async function checkRevert(
         `run ${runId} is ${run.status}, so there is nothing to put back`,
       ),
     )
-    return { runId, findings, outstanding: findings, plan }
+    return { runId, findings, outstanding: findings, plan, moves: [] }
   }
 
   const state = await currentSchemaState(db)
@@ -285,6 +331,8 @@ export async function checkRevert(
 
   const docs = new DocumentRepository(db, { nodeState })
 
+  const items = await new ChangeRepository(db).itemsOf(runId, { pages: true })
+  const whole = keptWhole(items)
   const ownKeys = new Set(changes.map((c) => c.nodeKey))
   const backIds = new Set(
     (
@@ -317,6 +365,87 @@ export async function checkRevert(
       link: null,
     })
   }
+
+  const moves: MoveBack[] = []
+  const rowOf = new Map(changes.map((c) => [normaliseUuid(c.nodeKey), c]))
+  const comesBack = (key: string) => {
+    const row = rowOf.get(normaliseUuid(key))
+    return (
+      row?.action === 'recycle' &&
+      isRemade(row.kind) &&
+      whole.has(normaliseUuid(key)) &&
+      (resolutions[row.nodeKey] ?? options.resolveAll) !== 'skip'
+    )
+  }
+  const stays = (node: Pick<NodeRow, 'objectType' | 'key'>, name: string, why: string) =>
+    findings.push({
+      kind: 'auto',
+      code: 'place-left',
+      subjectType: node.objectType === ObjectTypes.Media ? 'media' : 'document',
+      subjectKey: node.key,
+      subjectName: name,
+      propertyAlias: null,
+      culture: null,
+      message: `"${name}" ${why}`,
+      link: null,
+    })
+  for (const item of items) {
+    if (!item.path.startsWith(PLACE_PREFIX) || !item.before || !item.after) continue
+    const [was, left] = [item.before, item.after].map((text) => JSON.parse(text)) as [
+      PagePlace,
+      PagePlace,
+    ]
+    const [bin, binned] = [was.trashed === true, left.trashed === true]
+    if (was.parentKey === left.parentKey && bin === binned) continue
+    const key = normaliseUuid(item.path.slice(PLACE_PREFIX.length))
+    const row = rowOf.get(key)
+    if (row && row.action !== 'update' && row.action !== 'unchanged') continue
+    const node = await docs.nodes.byKey(key)
+    const isFolder =
+      node?.objectType === ObjectTypes.ElementContainer ||
+      node?.objectType === ObjectTypes.DocumentBlueprintContainer
+    // The caller moves its own pages, and has no folders among them.
+    if (!node || (options.beside && !isFolder)) continue
+    const resolution = resolutions[row?.nodeKey ?? key] ?? options.resolveAll
+    if (resolution === 'skip') continue
+    const name = node.text ?? key
+    const above = node.parentId > 0 ? await docs.nodes.byId(node.parentId) : undefined
+    const at = above && !node.trashed ? normaliseUuid(above.key) : null
+    if (resolution === undefined && (node.trashed !== binned || (!binned && at !== left.parentKey)))
+      findings.push({
+        kind: 'person',
+        code: 'moved-since',
+        subjectType: node.objectType === ObjectTypes.Media ? 'media' : 'document',
+        subjectKey: row?.nodeKey ?? key,
+        subjectName: name,
+        propertyAlias: null,
+        culture: null,
+        message: `"${name}" was moved since the import; reverting moves it back from where it is now`,
+        link: link(options.backOfficePath, key),
+      })
+    if (!bin && was.parentKey && !comesBack(was.parentKey)) {
+      const parent = await docs.nodes.byKey(was.parentKey)
+      if (!parent || (parent.trashed && !parent.path.split(',').some((id) => backIds.has(id)))) {
+        stays(
+          node,
+          name,
+          `stays where it is, as what it was in ${parent ? 'is in the recycle bin' : 'has been deleted'}`,
+        )
+        continue
+      }
+    }
+    moves.push({ key, name, item, to: was.parentKey, bin, sortOrder: was.sortOrder })
+  }
+  /** Of what is below something going, what this moves out of it first. */
+  const movesOut = new Set(moves.flatMap(({ key, bin }) => (bin ? [] : [key])))
+  const leavesWith = (d: NodeRow, below: readonly NodeRow[]) =>
+    below.some(
+      (each) => movesOut.has(normaliseUuid(each.key)) && d.path.startsWith(`${each.path},`),
+    )
+  const others = (below: readonly NodeRow[]) =>
+    below.filter(
+      (d) => !ownKeys.has(d.key) && !movesOut.has(normaliseUuid(d.key)) && !leavesWith(d, below),
+    )
 
   // Story 1022: a page's move is a change of its own, which stands in the way above. A media
   // item's, a Library item's and a folder's are not.
@@ -378,6 +507,31 @@ export async function checkRevert(
       resolutions[change.nodeKey] ??
       (along && resolutions[along.key] === 'skip' ? 'skip' : options.resolveAll)
 
+    // The changes API makes the blueprints a change deleted again itself.
+    const kept =
+      !node &&
+      change.action === 'recycle' &&
+      isRemade(change.kind) &&
+      (!options.beside || isBundleFolder(change.kind)) &&
+      whole.get(normaliseUuid(change.nodeKey))
+    if (kept) {
+      const called = kept.variants[0]?.name ?? change.nodeKey
+      const typed =
+        isBundleFolder(change.kind) ||
+        (await new ContentTypeRepository(db).byKey(kept.contentTypeKey)) !== undefined
+      const said = { objectType: null, key: change.nodeKey }
+      if (resolution === 'skip' || !typed) {
+        if (!typed) stays(said, called, 'stays deleted, as its content type is gone')
+        plan.push({ key: change.nodeKey, name: called, action: 'skip', resolution })
+        continue
+      }
+      const { parentKey } = kept
+      if (parentKey && !comesBack(parentKey) && !(await docs.nodes.byKey(parentKey)))
+        stays(said, called, 'goes to the top level, as the folder it was in has been deleted')
+      plan.push({ key: change.nodeKey, name: called, action: 'unrecycle', resolution })
+      continue
+    }
+
     if (!node) {
       findings.push({
         kind: 'auto',
@@ -426,10 +580,22 @@ export async function checkRevert(
         plan.push({ key: change.nodeKey, name, action: 'gone', resolution })
         continue
       }
-      const others = (await docs.nodes.descendants(node, [itemType, objectType])).filter(
-        (d) => !ownKeys.has(d.key),
-      )
-      if (others.length > 0)
+      const added = others(await docs.nodes.descendants(node, [itemType, objectType]))
+      // It came out of the recycle bin whole, and goes back so.
+      const again = change.action === 'unrecycle'
+      if (again && added.length > 0 && resolution === undefined)
+        findings.push({
+          kind: 'person',
+          code: 'children-added',
+          subjectType: 'document',
+          subjectKey: change.nodeKey,
+          subjectName: name,
+          propertyAlias: null,
+          culture: null,
+          message: `the folder "${name}" was taken out of the recycle bin by this run and has ${added.length} other item(s) in it since, which go to the recycle bin with it`,
+          link: null,
+        })
+      if (!again && added.length > 0)
         findings.push({
           kind: 'auto',
           code: 'folder-kept',
@@ -438,13 +604,13 @@ export async function checkRevert(
           subjectName: name,
           propertyAlias: null,
           culture: null,
-          message: `the folder "${name}" stays: ${others.length} other item(s) sit in it now`,
+          message: `the folder "${name}" stays: ${added.length} other item(s) sit in it now`,
           link: null,
         })
       plan.push({
         key: change.nodeKey,
         name,
-        action: others.length > 0 ? 'keep' : 'recycle',
+        action: !again && added.length > 0 ? 'keep' : 'recycle',
         resolution,
       })
       continue
@@ -500,9 +666,7 @@ export async function checkRevert(
       // Only what somebody else put there counts. The run's own children are
       // going to the bin anyway, and flagging them would make reverting any
       // multi-node import need a decision for no reason.
-      const added = (await repo.nodes.descendants(node, [repo.objectType])).filter(
-        (d) => !ownKeys.has(d.key),
-      )
+      const added = others(await repo.nodes.descendants(node, [repo.objectType]))
       if (added.length > 0 && resolution === undefined)
         findings.push({
           kind: 'person',
@@ -532,15 +696,21 @@ export async function checkRevert(
     })
   }
 
+  findings.push(...(options.asks ?? []))
+  // Where it moves things back to decides who may see them, as where a caller does.
+  const placed: RevertOptions = options.beside
+    ? options
+    : { ...options, beside: { moved: new Map(moves.map(({ key, to }) => [key, to])) } }
   const without = await accessLeft(db, runId, changes, plan, options)
   if (without) findings.push(runFinding('blocking', without.code, without.says))
-  else findings.push(...(await openedSince(db, runId, changes, plan, options)))
+  else findings.push(...(await openedSince(db, runId, changes, plan, placed)))
 
   return {
     runId,
     findings,
     outstanding: findings.filter((f) => f.kind === 'blocking' || f.kind === 'person'),
     plan,
+    moves,
   }
 }
 
@@ -768,15 +938,17 @@ async function timesPutBack(
 async function placesInOrder(
   todo: readonly TransferChange[],
   items: readonly ChangeItem[],
+  moves: readonly MoveBack[],
   pagesOf: (kind: string) => DocumentRepository,
 ): Promise<void> {
   const kept = new Map(items.map(({ path, before }) => [path, before]))
+  const movedTo = new Map(moves.map(({ key, sortOrder }) => [key, sortOrder]))
   const places: Array<{ kind: string; parentKey: string | null; key: string; sortOrder: number }> =
     []
   for (const { nodeKey, kind, action } of todo) {
     const key = normaliseUuid(nodeKey)
     const was = action === 'recycle' ? kept.get(`pages/${key}`) : undefined
-    const sortOrder = was ? (JSON.parse(was) as { sortOrder?: number }).sortOrder : undefined
+    const sortOrder = was ? (JSON.parse(was) as { sortOrder?: number }).sortOrder : movedTo.get(key)
     const node = sortOrder === undefined ? undefined : await pagesOf(kind).nodes.byKey(key)
     if (!node || node.trashed || sortOrder === undefined) continue
     const parent = node.parentId > 0 ? await pagesOf(kind).nodes.byId(node.parentId) : undefined
@@ -1088,6 +1260,85 @@ export async function servedAgain(
   for (const { change } of not) await restoreServed(pages, change, true)
 }
 
+const kindOfNode = (node: NodeRow): string =>
+  node.objectType === ObjectTypes.Media
+    ? 'media'
+    : node.objectType === ObjectTypes.Element
+      ? 'element'
+      : node.objectType === ObjectTypes.DocumentBlueprint
+        ? 'blueprint'
+        : 'document'
+
+/** Moves things back where a run found them, each once what it goes into is there. */
+async function movedBack(
+  tx: Db,
+  moves: readonly MoveBack[],
+  pagesOf: (kind: string) => DocumentRepository,
+): Promise<{ items: ChangeItemInput[]; left: string[] }> {
+  const nodes = new NodeRepository(tx)
+  const items: ChangeItemInput[] = []
+  let waiting = moves.filter(({ bin }) => !bin)
+  const containers = Object.values(BUNDLE_FOLDERS)
+  const goesBack = async ({ key, to }: MoveBack): Promise<PagePlace | undefined> => {
+    const node = await nodes.byKey(key)
+    if (!node) return undefined
+    const holder = containers.find(({ objectType }) => objectType === node.objectType)
+    const folders = holder && new FolderRepository(tx, holder.objectType, holder.itemType)
+    const now = folders
+      ? { parentKey: (await folders.byKey(key))?.parentKey ?? null, published: false }
+      : (await placesOf(tx, [key])).get(key)
+    const done = folders
+      ? await folders.move(key, to)
+      : await pagesOf(kindOfNode(node)).move(key, to, { keepNames: true, accessChecked: true })
+    return done === 'moved' ? now : undefined
+  }
+  for (;;) {
+    const still: MoveBack[] = []
+    for (const move of waiting) {
+      const now = await goesBack(move)
+      if (!now) still.push(move)
+      else
+        items.push({
+          path: move.item.path,
+          kind: 'page',
+          class: 'none',
+          before: JSON.stringify(now),
+          after: move.item.before,
+        })
+    }
+    if (still.length === 0 || still.length === waiting.length) {
+      const left = still.map(({ name }) => `"${name}" stays where it is, as it can't go back`)
+      return { items, left }
+    }
+    waiting = still
+  }
+}
+
+/** Puts what a run took out of the recycle bin back in it. */
+async function binnedAgain(
+  tx: Db,
+  moves: readonly MoveBack[],
+  pagesOf: (kind: string) => DocumentRepository,
+): Promise<ChangeItemInput[]> {
+  const items: ChangeItemInput[] = []
+  for (const { key, bin, item } of moves) {
+    const node = bin ? await new NodeRepository(tx).byKey(key) : undefined
+    if (!node || node.trashed) continue
+    const pages = pagesOf(kindOfNode(node))
+    const now = (await placesOf(tx, [key])).get(key)
+    items.push(...binnedItems(await binnedBelow(tx, pages, node)))
+    await pages.moveToRecycleBin(key, { accessChecked: true })
+    items.push({
+      path: item.path,
+      kind: 'page',
+      class: 'none',
+      before: JSON.stringify(now),
+      after: item.before,
+    })
+  }
+  return items
+}
+
 export async function revertRun(
   db: Db,
   runId: string,
@@ -1104,6 +1355,7 @@ export async function revertRun(
           recycled: [],
           asDrafts: [],
           rulesLeft: [],
+          placesLeft: [],
           rulesLater: [],
           removed: [],
         }
@@ -1193,6 +1445,10 @@ export async function revertRun(
 
       const restored: string[] = []
       const recycled: string[] = []
+      const remade = new Set<string>()
+      const changesOf = new ChangeRepository(tx)
+      const wasAt = await changesOf.itemsOf(runId, { pages: true })
+      const keptOf = keptWhole(wasAt)
       const stays = (change: TransferChange) =>
         change.action === 'create' && options.drafts?.has(normaliseUuid(change.nodeKey)) === true
 
@@ -1203,9 +1459,11 @@ export async function revertRun(
       const recordedAs = (change: { nodeKey: string; action: string }) =>
         recycled.includes(change.nodeKey)
           ? 'recycle'
-          : change.action === 'recycle'
-            ? 'unrecycle'
-            : 'update'
+          : remade.has(change.nodeKey)
+            ? 'create'
+            : change.action === 'recycle'
+              ? 'unrecycle'
+              : 'update'
       for (const change of todo) {
         const markers = await repo(change.kind).eventMarkers(change.nodeKey)
         if (markers) before.set(change.nodeKey, markers)
@@ -1221,6 +1479,19 @@ export async function revertRun(
         if (change.action !== 'recycle') continue
         const folders = foldersOf(change.kind)
         const node = byKey.get(change.nodeKey)
+        const was = node ? undefined : keptOf.get(normaliseUuid(change.nodeKey))
+        if (was) {
+          const parent = was.parentKey ? await folders.byKey(was.parentKey) : undefined
+          await folders.create({
+            key: change.nodeKey,
+            name: was.variants[0]?.name ?? '',
+            parentKey: parent?.key ?? null,
+          })
+          remade.add(change.nodeKey)
+          restored.push(change.nodeKey)
+          backFolders.push({ key: change.nodeKey, kind: change.kind })
+          continue
+        }
         const to = node ? await folderPlace(tx, folders, node) : null
         if ((await folders.restore(change.nodeKey, to)) === 'invalid') throw stillInBin(change)
         restored.push(change.nodeKey)
@@ -1237,6 +1508,29 @@ export async function revertRun(
       // rollback and publish below have a node in the tree to work on.
       for (const change of inTreeOrder(todo)) {
         if (change.action !== 'recycle') continue
+        const was = byKey.has(change.nodeKey)
+          ? undefined
+          : keptOf.get(normaliseUuid(change.nodeKey))
+        if (was) {
+          const parent = was.parentKey
+            ? await repo(change.kind).nodes.byKey(was.parentKey)
+            : undefined
+          await repo(change.kind).make({
+            key: normaliseUuid(change.nodeKey),
+            contentTypeKey: was.contentTypeKey,
+            parentKey: parent?.key ?? null,
+            values: was.values,
+            variants: was.variants.map(({ culture, segment, name }) => ({
+              culture,
+              segment,
+              name,
+            })),
+            keepNames: true,
+          })
+          remade.add(change.nodeKey)
+          restored.push(change.nodeKey)
+          continue
+        }
         const back = await repo(change.kind).restore(change.nodeKey, undefined, {
           keepNames: true,
           accessChecked: true,
@@ -1245,9 +1539,14 @@ export async function revertRun(
         restored.push(change.nodeKey)
       }
 
+      // Out of what goes away below, and before anything is published where it was.
+      const placedBack = await movedBack(tx, check.moves, repo)
+      await changesOf.items(newRunId, placedBack.items)
+
       // Values, for everything the run changed rather than created.
       for (const change of todo) {
         if (change.action === 'create' || change.beforeEventId === null) continue
+        if (remade.has(change.nodeKey)) continue
         if (servesAgain(change)) continue
         await repo(change.kind).rollback(String(change.beforeEventId), {
           scope: { exact: true },
@@ -1260,6 +1559,7 @@ export async function revertRun(
       for (const change of inTreeOrder(todo)) {
         if (change.action === 'create' || change.action === 'unrecycle' || change.kind === 'media')
           continue
+        if (remade.has(change.nodeKey)) continue
         const documents = repo(change.kind)
         // Out of the bin it is a draft already.
         if (held(change)) continue
@@ -1293,7 +1593,6 @@ export async function revertRun(
         )
 
       // Story 604: who may see each page it leaves in place, as the run found it.
-      const changesOf = new ChangeRepository(tx)
       const access = new PublicAccessRepository(tx)
       const kept = new Set(
         todo.filter((c) => c.action !== 'create').map((c) => normaliseUuid(c.nodeKey)),
@@ -1343,8 +1642,7 @@ export async function revertRun(
         return kind === 'document' || kind === 'element' ? repo(kind) : undefined
       })
 
-      const wasAt = await changesOf.itemsOf(runId, { pages: true })
-      if (!options.limits) await placesInOrder(todo, wasAt, repo)
+      if (!options.limits) await placesInOrder(todo, wasAt, check.moves, repo)
       await ordersPutBack(tx, runId, newRunId, repo)
 
       if (!options.limits)
@@ -1359,6 +1657,61 @@ export async function revertRun(
       const changed = new Set(
         todo.flatMap((c) => (goes(c) ? [] : [`pages/${normaliseUuid(c.nodeKey)}`])),
       )
+      const goneFolders: Array<{ key: string; kind: BundleFolderKind; parent: string | null }> = []
+      const goesKeys = new Set([
+        ...todo.flatMap((c) => (goes(c) && !stays(c) ? [normaliseUuid(c.nodeKey)] : [])),
+        ...folderChanges.flatMap((c) => (goes(c) ? [normaliseUuid(c.nodeKey)] : [])),
+      ])
+      const leftAlone = new Set([...skipped].map(normaliseUuid))
+      /** What goes with a folder though the run has no row of it. */
+      const along: Array<Omit<TransferChange, 'id'>> = []
+      // Story 1017: a Library folder goes with all that is in it, as the back office moves one.
+      for (const change of inTreeOrder(folderChanges)) {
+        if (change.kind !== 'element-folder' || !goes(change)) continue
+        const folders = foldersOf(change.kind)
+        const elements = repo('element')
+        const node = await elements.nodes.byKey(change.nodeKey)
+        if (!node || node.trashed) continue
+        const inside = await elements.nodes.descendants(node, [
+          ObjectTypes.ElementContainer,
+          ObjectTypes.Element,
+        ])
+        const since = inside.filter((each) => !goesKeys.has(normaliseUuid(each.key)))
+        const whole =
+          since.length === 0 ||
+          (change.action === 'unrecycle' &&
+            !since.some((each) => leftAlone.has(normaliseUuid(each.key))))
+        if (!whole) continue
+        const isFolder = (each: NodeRow) => each.objectType === ObjectTypes.ElementContainer
+        for (const each of inside.filter((one) => !isFolder(one))) {
+          const at = await elements.eventMarkers(each.key)
+          await changesOf.items(
+            newRunId,
+            (await keptBinned(tx, elements, each.key)).filter(({ path }) => !changed.has(path)),
+          )
+          recycled.push(each.key)
+          if (since.includes(each))
+            along.push({
+              runId: newRunId,
+              nodeKey: each.key,
+              kind: 'element',
+              action: 'recycle',
+              beforeEventId: at?.head ?? null,
+              beforePublishedEventId: at?.published ?? null,
+              servedBefore: at?.served,
+              eventId: at?.head ?? null,
+            })
+        }
+        for (const each of [node, ...inside.filter(isFolder)].reverse()) {
+          const was = await folders.byKey(each.key)
+          if (!was) continue
+          await changesOf.item(newRunId, keptFolder(was))
+          recycled.push(each.key)
+          goneFolders.push({ key: each.key, kind: 'element-folder', parent: was.parentKey })
+        }
+        await folders.toRecycleBin(node.key, SystemNodes.ElementRecycleBin)
+      }
+
       // Story 934: one that goes with what is above it is kept with that, not as a row of its own.
       const wentBelow = new Set<string>()
       for (const change of inTreeOrder(todo)) {
@@ -1369,9 +1722,11 @@ export async function revertRun(
           await repo(change.kind).unpublish(change.nodeKey, null)
           continue
         }
-        // A blueprint has no bin: it goes for good (story 616).
-        if (change.kind === 'blueprint') await repo(change.kind).delete(change.nodeKey)
-        else {
+        // A blueprint has no bin: it goes for good (story 616), kept whole for an undo of this.
+        if (change.kind === 'blueprint') {
+          await changesOf.items(newRunId, await keptBinned(tx, repo('blueprint'), change.nodeKey))
+          await repo(change.kind).delete(change.nodeKey)
+        } else {
           const items = (await keptBinned(tx, repo(change.kind), change.nodeKey)).filter(
             ({ path }) => !changed.has(path),
           )
@@ -1382,6 +1737,8 @@ export async function revertRun(
         }
         recycled.push(change.nodeKey)
       }
+
+      await changesOf.items(newRunId, await binnedAgain(tx, check.moves, repo))
 
       // Story 739: a name it brings back that a page made since has is a free one instead.
       const pages = repo('document')
@@ -1406,11 +1763,14 @@ export async function revertRun(
 
       // Folders last and deepest first, once what the run put in them has gone, and
       // only if nothing else is left in them.
-      const goneFolders: Array<{ key: string; kind: BundleFolderKind; parent: string | null }> = []
+      const wentWhole = new Set(goneFolders.map(({ key }) => normaliseUuid(key)))
       for (const change of inTreeOrder(folderChanges).reverse()) {
         const folders = foldersOf(change.kind)
+        if (wentWhole.has(normaliseUuid(change.nodeKey))) continue
         if (change.action === 'recycle' || (await folders.holdsAnything(change.nodeKey))) continue
-        const parent = (await folders.byKey(change.nodeKey))?.parentKey ?? null
+        const was = await folders.byKey(change.nodeKey)
+        const parent = was?.parentKey ?? null
+        if (was) await changesOf.item(newRunId, keptFolder(was))
         if (change.kind === 'blueprint-folder') await folders.delete(change.nodeKey)
         else await folders.toRecycleBin(change.nodeKey, SystemNodes.ElementRecycleBin)
         recycled.push(change.nodeKey)
@@ -1445,9 +1805,12 @@ export async function revertRun(
           beforePublishedEventId: null,
           eventId: (await repo(kind).eventMarkers(nodeKey))?.head ?? null,
         })
+      for (const row of along) await runs.record(row)
       for (const [nodeKey, kind, action] of [
         ...goneFolders.map(({ key, kind }) => [key, kind, 'recycle'] as const),
-        ...backFolders.map(({ key, kind }) => [key, kind, 'unrecycle'] as const),
+        ...backFolders.map(
+          ({ key, kind }) => [key, kind, remade.has(key) ? 'create' : 'unrecycle'] as const,
+        ),
       ])
         await runs.record({
           runId: newRunId,
@@ -1499,6 +1862,10 @@ export async function revertRun(
         recycled,
         asDrafts,
         rulesLeft,
+        placesLeft: [
+          ...check.findings.flatMap((f) => (f.code === 'place-left' ? [f.message] : [])),
+          ...placedBack.left,
+        ],
         rulesLater,
         removed,
       }

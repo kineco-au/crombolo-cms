@@ -1928,8 +1928,11 @@ export function createRemote(options: RemoteOptions): Remote {
         title: "Reverting that run changes this site's structure",
         detail: 'It needs CROMBOLO_REMOTE_ACCESS=all and Crombolo.Remote.ApplyTypes.',
       })
-    await askOfRevert(db, config, runId)
+    // The words changed since are lost where it is told to go over what was changed.
+    const words = body.force === true ? { resolutions: { dictionary: 'discard' as const } } : {}
+    const asks = await askOfRevert(db, config, runId, words)
     const result = await revertRun(db, runId, {
+      asks,
       force: body.force === true,
       nodeId: config.nodeId,
       backOfficePath: config.backOfficePath,
@@ -1941,7 +1944,7 @@ export function createRemote(options: RemoteOptions): Remote {
         title: 'The revert was refused; nothing was changed',
         items: result.check.findings.map((f) => f.message),
       })
-    const files = await revertSections(db, config, runId, result.runId)
+    const files = await revertSections(db, config, runId, result.runId, words)
     await audit(principal, request, 'RemoteBundleReverted', `${runId} as run ${result.runId}`)
     await options.onApplied?.()
     return Response.json({
@@ -1951,6 +1954,7 @@ export function createRemote(options: RemoteOptions): Remote {
       recycled: result.recycled,
       asDrafts: result.asDrafts,
       rulesLeft: result.rulesLeft,
+      placesLeft: result.placesLeft,
       files,
     })
   }

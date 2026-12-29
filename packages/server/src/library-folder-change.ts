@@ -15,19 +15,6 @@ import {
 /** The kind a run records a folder of the Library as. */
 export const LIBRARY_FOLDER = 'element-folder'
 
-/** A folder as a change that deleted it keeps it. */
-export const asRemovedFolder = (folder: {
-  key: string
-  name: string
-  parentKey: string | null
-}) => ({
-  key: folder.key,
-  parentKey: folder.parentKey,
-  isTrashed: false,
-  variants: [{ culture: null, segment: null, name: folder.name }],
-  values: [],
-})
-
 export interface UndoFolder {
   key: string
   name: string

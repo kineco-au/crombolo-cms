@@ -389,7 +389,7 @@ naming `BLUEPRINT_FOLDER_TYPE`. A blueprint brings the folders above it, in a wh
 with `site export --subtree … --with-blueprints`, and an import makes those missing.
 
 - **Blueprints have no recycle bin,** so a revert deletes the blueprints an import made, and the
-  folders it made that are empty by then.
+  folders it made that are empty by then. The revert keeps each whole, so reverting it makes them again (story 1018).
 - **The format is still 10:** a site before 0.102.0 refuses a bundle with a blueprint folder in it,
   and takes any other.
 - **Blueprints may share a name,** with each other and with a page, so a name never refuses one.
@@ -1399,7 +1399,7 @@ either. The swap keeps what each staged folder replaced under
 `.crombolo/transfer/<runId>/previous/<section>`, with `swap.json` naming the
 sections, and the dictionary as it was in `dictionary-before.udt`. `bundle
 revert` swaps the folders back, re-syncs the schema and restores the dictionary
-(`revertSections`).
+(`revertSections`), asking first where words were changed since (`docs/content-transfer.md`, "Its own dry run").
 
 The run id does not exist until the content has imported, so the staging
 directory is `pending-…` until the transaction commits and is renamed to the run

@@ -33,6 +33,7 @@ import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   type AuditEntryInput,
   AuditLog,
+  asRemovedFolder,
   ChangeRepository,
   ContentEventRepository,
   currentAuditContext,
@@ -50,7 +51,7 @@ import {
 } from '@crombolo/data'
 import { currentInterceptPlace } from '@crombolo/render'
 import type { ContentNotifier } from './content-notifications.ts'
-import { asRemovedFolder, LIBRARY_FOLDER } from './library-folder-change.ts'
+import { LIBRARY_FOLDER } from './library-folder-change.ts'
 import { neededBy, servedView } from './served-schema.ts'
 import type { WebhookService } from './webhooks.ts'
 import type { Told } from './without-approval.ts'

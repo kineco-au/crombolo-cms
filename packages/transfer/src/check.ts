@@ -1007,9 +1007,10 @@ export async function checkBundle(
           ).map((r) => r.text ?? ''),
         )
       siblingNames.set(beside, siblings)
-      // Story 739: a page beside one of its name takes a free one, said below.
-      const free = node.kind === 'document' && !options.replace
-      if (node.kind !== 'blueprint' && !free && siblings.has(name))
+      // Story 739: a page beside one of its name takes a free one, said below. A replace keeps
+      // the names its file has, as two of one name may stand side by side.
+      const asks = (node.kind === 'media' || node.kind === 'element') && !options.replace
+      if (asks && siblings.has(name))
         findings.push({
           kind: 'person',
           code: 'name-collision',
@@ -1571,7 +1572,14 @@ export async function checkBundle(
     const put = (v: DocumentValue) =>
       merged.set(appliedValueKey(v.alias, v.culture, v.segment, v.environment), v)
     if (entry.action === 'update')
-      for (const v of (await repoFor(node.kind).byKey(node.key))?.values ?? []) put(v)
+      // A replace clears what the bundle lacks, but for what is kept.
+      for (const v of (await repoFor(node.kind).byKey(node.key))?.values ?? [])
+        if (
+          !options.replace ||
+          entry.keepsRest ||
+          keep.has(propertyHandle(v.alias, v.culture, v.environment))
+        )
+          put(v)
     for (const { property, references: _, editor: __, ...v } of node.values)
       if (v.value !== undefined && !keep.has(propertyHandle(property, v.culture, v.environment)))
         put({ ...v, alias: property })
