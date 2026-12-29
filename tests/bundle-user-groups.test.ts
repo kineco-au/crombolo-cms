@@ -245,6 +245,136 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
     expect(result.check.outstanding.map((f) => f.code)).toContain('invalid-permission')
   })
 
+  describe('the places a group starts from (story 987)', () => {
+    const TREES = ['document', 'media', 'element'] as const
+    type Starts = Record<(typeof TREES)[number], 'all' | 'none' | string>
+    const save = (s: TreeSite, starts: Starts, sections = ['site', 'media', 'library']) =>
+      new UserGroupRepository(s.h.server.db).save({
+        ...group({ sections }),
+        description: null,
+        sharedFields: false,
+        granular: [],
+        startNodes: {
+          ...(Object.fromEntries(
+            TREES.map((tree) => [
+              tree,
+              starts[tree] === 'all'
+                ? { root: true, key: null }
+                : { root: false, key: starts[tree] === 'none' ? null : starts[tree] },
+            ]),
+          ) as Record<(typeof TREES)[number], { root: boolean; key: string | null }>),
+          blueprint: { root: false, key: null },
+        },
+      })
+    const startsOf = async (s: TreeSite) => {
+      const found = (await new UserGroupRepository(s.h.server.db).byKey(GROUP))?.startNodes
+      return Object.fromEntries(
+        TREES.map((tree) => [tree, found?.[tree].root ? 'all' : (found?.[tree].key ?? 'none')]),
+      )
+    }
+    const exported = async (s: TreeSite) =>
+      (await exportPeople(s.h.server.db, { members: false, users: true })).userGroups.find(
+        (g) => g.key === GROUP,
+      ) as BundleUserGroup
+    const made = async (s: TreeSite, objectType: string, key = crypto.randomUUID()) => {
+      await new NodeRepository(s.h.server.db).create({
+        key,
+        parentId: SystemNodes.Root,
+        objectType,
+        text: 'Place',
+      })
+      return key
+    }
+    const KINDS = {
+      document: ObjectTypes.Document,
+      media: ObjectTypes.Media,
+      element: ObjectTypes.ElementContainer,
+    }
+
+    test('all of each, or none of it, arrives as it was', async () => {
+      const source = await site()
+      const page = await createPage(source, 'Home')
+      const pages = await pagesOf(source, [page])
+      expect(await save(source, { document: 'all', media: 'all', element: 'all' })).toBe('saved')
+      const all = await exported(source)
+      // Its Library taken away again, a group with the section has none of it.
+      expect(await save(source, { document: 'none', media: 'all', element: 'none' })).toBe('saved')
+      const some = await exported(source)
+      const destination = await site()
+      expect((await applyGroups(destination, pages, [all])).check.findings).toEqual([])
+      expect(await startsOf(destination)).toEqual({ document: 'all', media: 'all', element: 'all' })
+      await new UserGroupRepository(destination.h.server.db).delete(GROUP)
+      expect((await applyGroups(destination, pages, [some])).check.findings).toEqual([])
+      expect(await startsOf(destination)).toEqual({
+        document: 'none',
+        media: 'all',
+        element: 'none',
+      })
+    })
+
+    test('one place in each, where it is here', async () => {
+      const source = await site()
+      const page = await createPage(source, 'Home')
+      const pages = await pagesOf(source, [page])
+      const starts = {
+        document: page,
+        media: await made(source, KINDS.media),
+        element: await made(source, KINDS.element),
+      }
+      expect(await save(source, starts)).toBe('saved')
+      const file = await exported(source)
+      const destination = await site()
+      await made(destination, KINDS.media, starts.media)
+      await made(destination, KINDS.element, starts.element)
+      expect((await applyGroups(destination, pages, [file])).check.findings).toEqual([])
+      expect(await startsOf(destination)).toEqual(starts)
+    })
+
+    test('a place that is not here, or is something else here, gives none and is named', async () => {
+      const source = await site()
+      const page = await createPage(source, 'Home')
+      const pages = await pagesOf(source, [page])
+      const starts = {
+        document: await createPage(source, 'Left behind'),
+        media: await made(source, KINDS.media),
+        element: await made(source, KINDS.element),
+      }
+      expect(await save(source, starts)).toBe('saved')
+      const file = await exported(source)
+      const destination = await site()
+      await made(destination, KINDS.document, starts.media)
+      const { check } = await applyGroups(destination, pages, [file])
+      expect(check.outstanding).toEqual([])
+      expect(check.findings.map((f) => f.code)).toEqual(TREES.map(() => 'missing-start'))
+      for (const tree of TREES)
+        expect(check.findings.map((f) => f.message).join()).toContain(starts[tree])
+      expect(await startsOf(destination)).toEqual({
+        document: 'none',
+        media: 'none',
+        element: 'none',
+      })
+    })
+
+    test('a file of an earlier release says one place or nothing: nothing gives none, and is said', async () => {
+      const source = await site()
+      const page = await createPage(source, 'Home')
+      const pages = await pagesOf(source, [page])
+      const destination = await site()
+      const { check } = await applyGroups(destination, pages, [
+        group({ sections: ['site', 'media', 'library'], documentStartNodeKey: page }),
+      ])
+      expect(check.outstanding).toEqual([])
+      expect(check.findings.map((f) => f.code)).toEqual(['start-untold', 'start-untold'])
+      expect(check.findings.map((f) => f.message).join()).toContain('media')
+      expect(check.findings.map((f) => f.message).join()).toContain('Library')
+      expect(await startsOf(destination)).toEqual({
+        document: page,
+        media: 'none',
+        element: 'none',
+      })
+    })
+  })
+
   test('a bundle written before applies as it did, and a group here is left as it is', async () => {
     const source = await site()
     const page = await createPage(source, 'Home')
