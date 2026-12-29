@@ -155,6 +155,7 @@ export function fileClashes(
           : linesLabel(clash.bIndex + 1, clash.b.length),
       theirs: clash.b.join('\n'),
       mine: clash.a.join('\n'),
+      against: shownAs(clash.a, clash.b),
     })
   }
   return out

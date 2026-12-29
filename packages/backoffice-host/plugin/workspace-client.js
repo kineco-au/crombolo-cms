@@ -898,11 +898,16 @@ export const workspacesApi = {
     conflict.kind === 'file'
       ? call(`/${key}/files/resolve`, {
           method: 'POST',
-          body: { path: conflict.key, side, linked: true },
+          body: { path: conflict.key, side, linked: true, against: conflict.against },
         })
       : call(`/${key}/conflicts`, {
           method: 'POST',
-          body: { page: conflict.key, answers: { [conflict.field]: side }, linked: true },
+          body: {
+            page: conflict.key,
+            answers: { [conflict.field]: side },
+            linked: true,
+            against: { [conflict.field]: conflict.against },
+          },
         }),
   merge: (key, accept) => call(`/${key}/publish`, { method: 'POST', body: { accept } }),
   /** Story 788: given a time to go live at, an ISO one, or another; and the time taken off. */

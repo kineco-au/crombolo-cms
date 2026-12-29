@@ -550,6 +550,7 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
         mine: 'Theirs',
         theirs: 'Ours',
         words: 'intro',
+        against: expect.any(String),
       } as never,
     ])
     expect(await counts(there, theirs)).toEqual({ toSend: 0, toBring: 0, conflicts: 1 })
@@ -1186,6 +1187,10 @@ describe(`what is saved beside an exchange or an answer (${dialectUnderTest}, st
         toBring: 0,
       })
     await here.ok(await keep(agreed))
+    // It is no edit, so a pause doesn't refuse it.
+    await pauseWrites(here.db, { reason: 'a restore' })
+    await here.ok(await keep(agreed))
+    await resumeWrites(here.db)
     expect((await keep({ files: { [VIEW]: line('other') }, pages: {} })).status).toBe(409)
   }, 90_000)
 
@@ -1238,7 +1243,7 @@ describe(`what is saved beside an exchange or an answer (${dialectUnderTest}, st
       const s = await site('dev.example')
       const key = await s.openWorkspace('Spring')
       await s.write(key, VIEW, line('spring'))
-      await publishView(s, line('one'))
+      await publishView(s, line('first'))
       const shown = async () => {
         const { items } = (await (
           await s.ok(await s.send('GET', `${WORKSPACES}/${key}/conflicts`))
@@ -1246,7 +1251,7 @@ describe(`what is saved beside an exchange or an answer (${dialectUnderTest}, st
         return items.find((c) => c.item === VIEW)
       }
       const before = await shown()
-      await publishView(s, line('two'))
+      await publishView(s, line('second'))
       const answer = (given: string | undefined) =>
         s.send('POST', `${WORKSPACES}/${key}/files/resolve`, {
           path: VIEW,
@@ -1257,7 +1262,7 @@ describe(`what is saved beside an exchange or an answer (${dialectUnderTest}, st
       expect(refused.status).toBe(409)
       expect(await refused.text()).toContain('changed again')
       const now = await shown()
-      expect(now?.theirs).toBe(line('two'))
+      expect(now?.theirs).toBe(line('second'))
       await s.ok(await answer(now?.against))
       expect(await shown()).toBeUndefined()
     }, 90_000)
@@ -1266,20 +1271,20 @@ describe(`what is saved beside an exchange or an answer (${dialectUnderTest}, st
       const s = await site('dev.example')
       const key = await s.openWorkspace('Spring')
       await s.write(key, VIEW, line('spring'))
-      await publishView(s, line('one'))
+      await publishView(s, line('first'))
       const { clashes } = (await (
         await s.ok(
           await s.send('GET', `${WORKSPACES}/${key}/changes/diff?path=${encodeURIComponent(VIEW)}`),
         )
       ).json()) as { clashes: Array<{ id: string; against?: string }> }
-      await publishView(s, line('two'))
+      await publishView(s, line('second'))
       const refused = await s.send('POST', `${WORKSPACES}/${key}/changes/update`, {
         path: VIEW,
         answers: { [clashes[0]?.id as string]: 'mine' },
         against: { [clashes[0]?.id as string]: clashes[0]?.against },
       })
       expect(refused.status).toBe(409)
-      expect(await refused.json()).toMatchObject({ clashes: [{ theirs: '// two' }] })
+      expect(await refused.json()).toMatchObject({ clashes: [{ theirs: '// second' }] })
     }, 90_000)
 
     test('a file saved as it is updated from Main keeps what was saved', async () => {

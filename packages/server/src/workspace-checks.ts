@@ -469,6 +469,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
           base: f.base,
           mine: f.mine,
           theirs: f.theirs,
+          against: shownAs(f.mine, f.theirs),
           other: await lastChangeOf({ path: f.path }),
         })
       }
@@ -482,6 +483,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
           base: c.base,
           mine: c.mine,
           theirs: c.theirs,
+          against: shownAs(c.mine, c.theirs),
           other: null,
           site: c.site,
         })

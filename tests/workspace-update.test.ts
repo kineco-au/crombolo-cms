@@ -404,6 +404,7 @@ describe(`a file changed in Main (${dialectUnderTest})`, () => {
         field: 'Line 1',
         mine: 'export default () => <main>Sale</main>',
         theirs: 'export default () => <main>Main</main>',
+        against: expect.any(String),
       },
     ])
     expect(said.cards).toEqual([
@@ -433,7 +434,13 @@ describe(`a file changed in Main (${dialectUnderTest})`, () => {
     )
     const said = await s.diff(sale.key, { path: STYLESHEET })
     expect(said.clashes).toEqual([
-      { id: 'lines:0', field: 'Line 2', mine: '  color: red;', theirs: '  color: blue;' },
+      {
+        id: 'lines:0',
+        field: 'Line 2',
+        mine: '  color: red;',
+        theirs: '  color: blue;',
+        against: expect.any(String),
+      },
     ])
     const bad = await s.update(sale.key, {
       path: STYLESHEET,

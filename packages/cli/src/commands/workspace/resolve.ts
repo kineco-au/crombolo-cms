@@ -77,6 +77,7 @@ export default class WorkspaceResolve extends BaseCommand {
           this.fail('refused', `${args.item} still holds conflict markers: settle them first.`)
         await site.json('POST', `workspaces/${chosen?.key}/files/resolve`, {
           path: item,
+          ...(against ? { against } : {}),
           ...(linked ? { linked } : {}),
           ...(text !== undefined ? { text } : { side: flags.mine ? 'mine' : 'theirs' }),
         })

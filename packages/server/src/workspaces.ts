@@ -1696,6 +1696,7 @@ const planView = (plan: MergePlan) => ({
     ? {
         linked: plan.linked.map((c) => ({
           ...c,
+          against: shownAs(c.mine, c.theirs),
           ...(c.field === undefined ? {} : { words: fieldWords(c.field) }),
         })),
       }
@@ -3672,7 +3673,12 @@ export function createWorkspacesApi(
         return refused(ROWS_HIDDEN, 403)
       let done: Awaited<ReturnType<WorkspaceSchema['updateFile']>>
       try {
-        done = await schema.updateFile({ id: found.id, key: found.key }, item.path, answers)
+        done = await schema.updateFile(
+          { id: found.id, key: found.key },
+          item.path,
+          answers,
+          againstOf(asked.against),
+        )
       } catch (error) {
         if (!(error instanceof DefinitionsRefused)) throw error
         const why = (await problemsTold(db, principal, error, found.id)).map((p) => p.message)
@@ -3682,7 +3688,11 @@ export function createWorkspacesApi(
         )
       }
       if (done === false) return upToDate
-      if (done !== true) return clashed(done.unanswered)
+      if (done !== true)
+        return clashed(
+          done.unanswered,
+          done.outdated ? new AnswerOutdatedError([]).message : undefined,
+        )
       const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
       await workspaces.settled(found.id, { files: { keep: still } })
     }
@@ -5145,11 +5155,17 @@ export function createWorkspacesApi(
           return refused('The text still holds conflict markers.', 400)
         if ('text' in answer && !mayWriteText(principal, key)) return refused(ROWS_HIDDEN, 403)
         // Story 730: one with its copy on another site, rather than with Main.
-        if (linked) {
-          const outcome = await linked.settleFile(found, key, answer, principal)
-          return notTaken(outcome, 'That file has no conflict to answer.') ?? json({ ok: true })
+        const against = typeof asked.against === 'string' ? asked.against : undefined
+        try {
+          if (linked) {
+            const outcome = await linked.settleFile(found, key, answer, principal, against)
+            return notTaken(outcome, 'That file has no conflict to answer.') ?? json({ ok: true })
+          }
+          await schema.resolve({ id: found.id, key: found.key }, path, answer, against)
+        } catch (error) {
+          if (error instanceof AnswerOutdatedError) return refused(error.message, 409)
+          throw error
         }
-        await schema.resolve({ id: found.id, key: found.key }, path, answer)
         const still = (await schema.plan(found.id)).conflicts.map((c) => c.path)
         await workspaces.settled(found.id, { files: { keep: still } })
         return json({ ok: true })
@@ -5364,9 +5380,17 @@ export function createWorkspacesApi(
               ]))
             if (own) return own
           }
-          const outcome = UUID.test(page)
-            ? await options.linked?.()?.settlePage(found, page, answers, principal)
-            : undefined
+          let outcome: StageOutcome | undefined
+          try {
+            outcome = UUID.test(page)
+              ? await options
+                  .linked?.()
+                  ?.settlePage(found, page, answers, principal, againstOf(asked.against))
+              : undefined
+          } catch (error) {
+            if (error instanceof AnswerOutdatedError) return refused(error.message, 409)
+            throw error
+          }
           return (
             notTaken(outcome, 'That page has no conflict to answer.') ??
             answer(planView(await merging.preview(found, principal)))

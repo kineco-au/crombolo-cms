@@ -1107,7 +1107,8 @@ Main's.
   Main changed and the workspace did not is taken as the page begins again from Main's latest
   (`rebaseWorkspacePage`, as answering a conflict does). A file is merged three ways as *Update
   from Main* merges it (`mergeOf` in `'update'` direction: the dictionary by item, a type as a
-  type, anything else by line); its base moves to Main's text and its rows are built again.
+  type, anything else by line); its base moves to Main's text and its rows are built again. The
+  file is read once nothing else can write it (story `999`), as is one put back or copied.
   Nothing else in the workspace moves.
 - **What both changed apart is asked, in a view, not a dialog.** It takes the item's screen's
   place (or, in the Changes panel, the chosen change's): "Update <item> from Main", *‹ Back*, a
@@ -1225,7 +1226,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /standing?of=\|preview=true` | whether a tab may go on in a workspace, or the browser's preview in the one it shows: `{ state }`, `open`, `published` or `gone` (story 841, above) |
 | `GET /{key}/files` | each definition file it changed, with its class, its `name` and the tree it is in (`where`), and what conflicts with Main |
 | `POST /{key}/update` | brings Main's later changes to the definitions in (story 376) |
-| `POST /{key}/files/resolve` `{ path, side \| text, linked? }` | answers a file's conflict; with `linked: true` one with its copy on another site |
+| `POST /{key}/files/resolve` `{ path, side \| text, against?, linked? }` | answers a file's conflict; `against` as for `conflicts` (story 999); with `linked: true` one with its copy on another site |
 | `PUT /{key}/site-files` `{ path, text }` | carries a file the site reads only as it starts to the publish (an administrator) |
 | `GET /{key}/render?path=/` | one page as the workspace's site renders it |
 | `POST /{key}/open` `{ path }` | a member's link to the workspace's site, used once (story 379); `path` is on that site, or 400 (story 410) |
@@ -1391,7 +1392,8 @@ tree's lock:
   changed again since you looked. Choose again.*, where Main's value or the workspace's is another by then. It is
   checked under the lock the answer is written in. One that carries none is taken as it stands.
   `workspace conflicts` ends each with `@` and its `against`, for `workspace resolve` to be given; `workspace update --keep`
-  carries what it was told of itself. No command was added.
+  carries what it was told of itself. No command was added. A file's conflict, a block of its lines and one
+  with the copy on another site are answered the same way (story `999`).
 - **Replayed through Main's own writes,** as new events with new ids: a save sending
   every value, then publish each language that goes live and unpublish each that comes down
   ([below](#what-goes-live-story-793); story `628`: one it left alone stays as Main has it), then
@@ -2260,6 +2262,11 @@ and forth as one piece and publishes once. Nothing a push or a pull does publish
   three ways against Main there, its types and extensions are checked, and its media is held
   with the workspace until its publish (story `659`). It is taken whether the workspace is still
   locked or has been opened to work in, and stays as it was.
+- **Nothing is saved between** (story `999`). What this end holds is read, compared and written under the locks a
+  publish takes, so a file or page saved as a push arrives is either among what it is compared with, or is
+  saved over what came. Of two exchanges at once the later finds the link moved and is refused, to be tried again;
+  of two first pushes, the later is refused for the workspace's name. Of two that crossed, each end keeps what it
+  agreed itself, and the next exchange brings them level. Settling a conflict with the other end holds the same locks.
 - **Whoever pushes or pulls may open all of it** (story 902), at both ends: a workspace is never sent in part.
 - **A conflict is settled where it arrived,** in the workspace's own conflicts, beside those with
   Main and named for the other site: `GET /{key}/publish` lists it under `linked`, the publish view
