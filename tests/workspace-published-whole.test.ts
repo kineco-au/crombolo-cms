@@ -8,10 +8,10 @@ import { join } from 'node:path'
 import { DocumentPermissions as D } from '@crombolo/core'
 import {
   ContentTypeRepository,
-  compositionOrderMigration,
   cromboloPlan,
   DocumentRepository,
   migrate,
+  valuesAsTheyAreMigration,
   workspaceNowLiveMigration,
   workspacesNowLive,
 } from '@crombolo/data'
@@ -643,7 +643,7 @@ describe(`migration 164 (${dialectUnderTest}, story 793)`, () => {
     await undoWorkspaceNowLive(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceNowLiveMigration.from,
-      compositionOrderMigration.to,
+      valuesAsTheyAreMigration.to,
     ])
     // Counted before the upgrade, and the same after it.
     const names = ['Home', 'Offers']

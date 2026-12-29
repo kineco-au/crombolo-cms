@@ -12,6 +12,7 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { MergeUndo, mayOpenPage, userActor } from '@crombolo/content'
 import { normaliseUuid, reached, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
+  assertTypesBack,
   binnedIn,
   type ChangeItem,
   ChangeRepository,
@@ -28,6 +29,7 @@ import {
   type TransferChange,
   TransferRunRepository,
   UserRepository,
+  WorkspaceRefusedError,
 } from '@crombolo/data'
 import { importsForgotten, putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
@@ -668,7 +670,7 @@ export function createChangesApi(
               middleware: [],
               change: 'breaking',
               items: [],
-              leaving: await goneWith(tx, pages),
+              leaving: new Set(await goneWith(tx, pages)),
             },
             undo,
           )
@@ -691,6 +693,11 @@ export function createChangesApi(
         }
 
         await record.items(reverting, await places.rest(reverting))
+        // Story 1041: nothing it took out of the bin is left with a type that is still gone.
+        await assertTypesBack(
+          tx,
+          undoing.pages.flatMap((p) => (p.row.action === 'recycle' || p.backTo ? [p.key] : [])),
+        )
         await putRulesLater(tx, reverting, rulesLater)
         await unscheduleDrafts(new DocumentRepository(tx), undoing)
         await applied?.atEnd()
@@ -726,6 +733,7 @@ export function createChangesApi(
         if (
           error instanceof FileMergeRefused ||
           error instanceof LanguageNotAccepted ||
+          error instanceof WorkspaceRefusedError ||
           error instanceof UndoRefused
         )
           return refused(error.message, 409)

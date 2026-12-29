@@ -24,6 +24,7 @@ import {
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
   userHandlesMigration,
+  valuesAsTheyAreMigration,
   WorkspaceFileRepository,
   WorkspaceRepository,
   workspaceActionsMigration,
@@ -114,7 +115,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
     // Back to before 153, as a site on the release before has it.
     await undoWorkspaceActions(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         pageRequestsRemovedMigration.to,
         workspaceActionsMigration.to,
@@ -133,6 +134,7 @@ describe(`migration 153, before and after (${dialectUnderTest})`, () => {
         personPicturesMigration.to,
         userHandlesMigration.to,
         compositionOrderMigration.to,
+        valuesAsTheyAreMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

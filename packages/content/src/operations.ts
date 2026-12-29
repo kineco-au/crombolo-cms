@@ -989,6 +989,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       ...found.map((node) => ({ key: node.key, does: 'move' as const, to: targetKey })),
     )
     if (covered) return covered
+    const waits = await repo.whyStaysInBin(found)
+    if (waits) return refuse('conflict', 409, waits)
     const blocked: Blocked = []
     for (const node of found) {
       const reasons: string[] = []
@@ -1027,7 +1029,12 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       // Story 411: where each was, for its change to carry the move.
       const from = new Map<
         string,
-        { parentKey: string | null; trashed: boolean; sortOrder: number }
+        {
+          parentKey: string | null
+          trashed: boolean
+          sortOrder: number
+          binnedFrom?: string | null | undefined
+        }
       >()
       for (const node of writes)
         from.set(node.key, {
@@ -1037,6 +1044,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
               : ((await nodes.byId(node.parentId))?.key ?? null),
           trashed: node.trashed,
           sortOrder: node.sortOrder,
+          ...(node.trashed ? { binnedFrom: await repo.binnedFrom(node.key) } : {}),
         })
       const names = naming()
       const userId = await userIdOf(actor)
@@ -1972,6 +1980,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'restore', 'bin'))) return forbidden()
       if (targetKey !== undefined && !(await permits(actor, 'intoTarget', targetKey ?? 'root')))
         return forbidden()
+      const binned = await nodes.byKey(key)
+      const waits = binned && (await repo.whyStaysInBin([binned]))
+      if (waits) return refuse('conflict', 409, waits)
       // Back where it was needs no type rule, as a restore with no target does: an
       // extension's root is placed under a parent whatever that parent allows (story 459).
       const original = await repo.originalParent(key)
@@ -1987,10 +1998,14 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       try {
         const names = naming()
         const userId = await userIdOf(actor)
+        const binnedFrom = await repo.binnedFrom(key)
         const result = await commit(
           actor,
           names.by((tx) => tx.restore(key, targetKey, { userId })),
-          (done) => (done === 'notFound' || done === 'invalid' ? [] : [{ type: 'restored', key }]),
+          (done) =>
+            done === 'notFound' || done === 'invalid'
+              ? []
+              : [{ type: 'restored', key, binnedFrom }],
           [key],
         )
         if (result === 'notFound')

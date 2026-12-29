@@ -3,6 +3,7 @@
  * live node reads as-of; the upgrade writes no content at all — it re-checks,
  * runs the framework's steps, and cuts over. docs/10, Part 2 and Part 3.
  */
+import { normaliseUuid } from '@crombolo/core'
 import {
   ContentTypeRepository,
   compareStates,
@@ -11,12 +12,14 @@ import {
   type Db,
   DocumentRepository,
   type Finding,
-  Locks,
+  holdingEveryItem,
   latestPreparedState,
   type MigratedValue,
   migrate,
   readLedger,
+  recastAhead,
   recordInLedger,
+  settleStorage,
   writeReport,
 } from '@crombolo/data'
 import {
@@ -26,13 +29,15 @@ import {
   conversionLedgerName,
   culturesLacking,
   culturesOf,
+  fieldsGoingLive,
   runCheck,
+  stopsChange,
   typeNodeIdsCarrying,
 } from './check.ts'
 import type { LoadedSchema } from './load.ts'
 import { allProperties } from './model.ts'
 import { type SyncNode, type SyncReport, syncSchema } from './sync.ts'
-import { findConverter, outputsOf } from './value-migrations.ts'
+import { convertValue, outputsOf } from './value-migrations.ts'
 
 export interface FixOptions extends CheckOptions {
   /** Recorded in the ledger. */
@@ -50,6 +55,9 @@ export interface FixReport {
   runId: string
 }
 
+/** What migration 181 left as text for a value since changed is kept as it is (story 975). */
+const settled = (db: Db) => holdingEveryItem(db, () => db.transaction((tx) => settleStorage(tx)))
+
 /** Applies everything additive and every conversion now, under a prepared state. */
 export async function runFix(
   db: Db,
@@ -59,6 +67,7 @@ export async function runFix(
 ): Promise<FixReport> {
   // Expand steps first: the site part of the check needs the framework's tables.
   await migrate(db, cromboloPlan, { by: options.by })
+  await settled(db)
   const before = await runCheck(db, loaded, node, options)
   const blocking = before.findings.filter((f) => f.kind === 'blocking')
   if (blocking.length > 0) {
@@ -81,6 +90,10 @@ export async function runFix(
     (await readLedger(db)).filter((r) => r.kind === 'value').map((r) => r.name),
   )
   const set = options.set ?? {}
+  const going = await fieldsGoingLive(db, loaded, node, options)
+  const storageGoingLive = new Map(
+    [...(going?.after.values() ?? [])].map((field) => [field.key, field.storage]),
+  )
 
   for (const affected of await affectedProperties(db, loaded)) {
     const { type: t, property: p, typeAggregate, heldAs } = affected
@@ -94,13 +107,20 @@ export async function runFix(
       // One that starts to vary at the cut-over is still one value, which is carried to each language.
       const varies = p.variesByCulture && affected.live?.variesByCulture !== false
       const cultures = varies ? await culturesOf(db, documents) : () => []
+      const storage = affected.live && storageGoingLive.get(normaliseUuid(affected.live.key))
       for (const doc of documents) {
         const values = await docs.currentValuesByAlias(doc.nodeId, [heldAs])
         const lacking = culturesLacking(values, varies, cultures(doc.nodeId))
         if (lacking.length === 0) continue
         await docs.appendUnderState(
           doc.key,
-          lacking.map((culture) => ({ alias: heldAs, culture, segment: null, value: fill })),
+          lacking.map((culture) => ({
+            alias: heldAs,
+            culture,
+            segment: null,
+            value: fill,
+            ...(storage ? { storage } : {}),
+          })),
           { schemaStateId: stateId },
         )
         filled += 1
@@ -110,51 +130,21 @@ export async function runFix(
           `${set[`${t.alias}.${p.alias}`] !== undefined ? 'set' : 'default'}:${t.alias}.${p.alias}`,
         )
     }
+  }
 
-    // ---- editor conversions write the new format into the new storage column
-    if (affected.editorChange) {
-      const { from, to, toStorage } = affected.editorChange
-      const name = conversionLedgerName(t.alias, p.alias, from, to)
-      const converter = findConverter(from, to)
-      if (!converter) continue
-      const started = performance.now()
-      let converted = 0
-      for (const doc of documents) {
-        await docs.convertHistory(
-          doc.key,
-          heldAs,
-          (value, at) => [[heldAs, converter.convert(value, { documentKey: doc.key, ...at })]],
-          { schemaStateId: stateId, storage: toStorage },
-        )
-        for (const v of await docs.currentValuesByAlias(doc.nodeId, [heldAs])) {
-          if (v.value === null || v.value === undefined) continue
-          if (ledgered.has(name) && v.schemaStateId >= stateId) continue
-          try {
-            const value = converter.convert(v.value, {
-              documentKey: doc.key,
-              culture: v.culture,
-              segment: v.segment,
-            })
-            await docs.appendUnderState(
-              doc.key,
-              [
-                {
-                  alias: heldAs,
-                  culture: v.culture,
-                  segment: v.segment,
-                  value,
-                  eventId: v.eventId,
-                  storage: toStorage,
-                },
-              ],
-              { schemaStateId: stateId },
-            )
-            converted += 1
-          } catch {
-            skipped += 1
-          }
-        }
-      }
+  // ---- fields given another editor: what every item holds, converted beside what it holds now
+  if (going) {
+    const started = performance.now()
+    const recasts = await holdingEveryItem(db, () =>
+      db.transaction((tx) =>
+        recastAhead(tx, going.before, going.after, { since: stateId, convert: convertValue }),
+      ),
+    )
+    for (const { was, is, lost, converts } of recasts) {
+      if (!is.live) continue
+      const name = conversionLedgerName(is.typeAlias, is.alias, was.editor, is.editor)
+      const converted = converts.filter((value) => value.workspaceId === null).length
+      skipped += lost.filter((value) => value.workspaceId === null).length
       if (!ledgered.has(name)) {
         await recordInLedger(db, {
           name,
@@ -261,15 +251,16 @@ export async function runUpgrade(
   node: SyncNode,
   options: UpgradeOptions,
 ): Promise<UpgradeReport> {
-  return db.locks.withLock(Locks.ContentTree, async () => {
+  return holdingEveryItem(db, async () => {
     // The framework's steps are expand-only and ledgered, so they run before the
     // check that may still refuse the site's change.
     const framework = await migrate(db, cromboloPlan, { by: options.by })
+    await settled(db)
     const check = await runCheck(db, loaded, node, options)
     const reasons = check.outstanding.filter((f) => {
       if (f.kind === 'blocking') return true
       if (f.kind === 'auto') return true
-      return options.policy === 'strict' && !options.force
+      return (options.policy === 'strict' || stopsChange(f)) && !options.force
     })
     if (reasons.length > 0) {
       const runId = await writeReport(db, check.findings, { source: 'upgrade' })
@@ -290,7 +281,11 @@ export async function runUpgrade(
     }
 
     const started = performance.now()
-    const sync = await syncSchema(db, loaded, node, { ...options, status: 'current' })
+    const sync = await syncSchema(db, loaded, node, {
+      ...options,
+      status: 'current',
+      keepLost: options.policy === 'pending-allowed' || options.force !== undefined,
+    })
     await recordInLedger(db, {
       name: `upgrade ${loaded.set.version}+${node.revision}`,
       kind: 'upgrade',

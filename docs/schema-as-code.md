@@ -263,10 +263,15 @@ content tree and its header, where the kind is written beside its name
   writes the file with that kind's call in that folder, making the database folder
   where the folder is only on disk (`newTypePlace`, `ports-content.ts`). A create without
   it is written as before, its kind from `isElement`.
+- **A type moved is the same type to every open workspace** (story 996,
+  [workspaces](workspaces.md#a-type-is-known-by-its-key-story-996)).
 - **A type moved takes its definition and its template,** and every relative import
   that named either, or that either wrote, is written for where things now are
   (`file-moves.ts`). Only the text inside an import's quotes changes. The database's
-  folder follows the file, so a later save writes the type where it is.
+  folder follows the file, so a later save writes the type where it is. A folder renamed or
+  moved leaves nothing at its old place, in the database or on disk (story 1026).
+- **A move is in the change of whoever made it,** from Settings or through the Management
+  API, for a type, a data type or a folder of them, and can be undone (story 1026).
 - **Nothing is offered where nothing can change:** types kept with the site's files,
   code locked, or someone without Code (a move writes a template). In a named
   workspace a move is the workspace's, until its publish (story 505), and a folder is
@@ -1235,8 +1240,8 @@ Every kind of change to the definitions and files has a class, by one table in
   that varies by language, and a property or type removed, which is retired (below);
 - `data-requiring` needs values filled or converted first: a property made mandatory,
   a rule its values must meet;
-- `breaking` loses what editors entered: a property's editor changed where values
-  cannot convert, a property made invariant, a purge, a page deleted.
+- `breaking` loses what editors entered: a property's editor changed
+  ([below](#a-field-given-another-editor)), a property made invariant, a purge, a page deleted.
 
 A publish lists each item of each file it changes (`describeFileChange`), with its class
 and how many items it takes something from (below).
@@ -1244,6 +1249,56 @@ Anything that loses data, removes or renames (`ACCEPTED_BY_NAME`) must be accept
 person before the publish goes ahead: by its id (`property-retired:page.summary`) or by
 its kind (`property-retired`, `page-deleted`), which accepts every item of that kind and
 still lists each. A change that only adds needs nothing accepted.
+
+### A field given another editor
+
+A field is given another editor by changing its data type's, by giving it another data type, or by
+adding a removed one again with another (story `975`). What it holds is then converted, in one
+transaction with the change, wherever it is: pages, media, members and Library items, live, drafts and
+history, by language and environment, and in blocks at any depth. Where a value would lose something, the
+change is refused before anything is written, naming the first items and why:
+
+> "Held" on "Page" can’t be changed to this, because what’s in it would be lost. "Home" has a value there that is
+> not a number. Change it first, or add a new field.
+
+| From | To | Refused where a value |
+| --- | --- | --- |
+| Text, text area, Markdown, email, label | each other, rich text, lines | has several lines, for a text box; isn't an address, for an email |
+| the same | a number, yes or no, a date or time, a colour, one of a list | isn't one: `05`, more than 15 digits, a time for a date only, not among the options |
+| Rich text | text | has formatting or blocks |
+| Number, yes or no | each other, text | is a number other than 0 and 1, for yes or no |
+| Date, time | each other, text | has a time zone, or a time the other can't hold |
+| Lines, tags, a checkbox list, dropdowns | each other, text | has several, for one; isn't among the options |
+| Colour | text | – |
+| One that holds several, or a range | the one that holds one | has more than one |
+
+- **Pickers, links, uploads, blocks, a slider and a colour with a label** go to nothing else: with any
+  value there, the change is refused. So does anything else to them.
+- **An editor that isn't built in** keeps its values as they are. The site's own converter
+  (`registerConverter`) goes first, for any pair.
+- **How a value is stored follows its editor,** wherever the data type was made: a number, a yes or no and a
+  date have a column each. A text area made a text box still holds long text, as nothing of it need go.
+  Migration 181 (`KeepValuesAsTheyAre`) converts those the back office kept as text before 0.117.0. One
+  with a value that isn't a number or a date is left, and `crombolo upgrade check` names the item (`kept-as-text`). Once that is
+  changed, `crombolo upgrade check --fix` and `upgrade` put it right.
+- **An `upgrade` over a value that would be lost** (`value-lost` in the check) is refused whatever `CROMBOLO_UPGRADE_POLICY`
+  says, `pending-allowed` too. `--force <reason>` goes ahead, and the field reads empty there. A value the site's own
+  converter refuses is `value-conversion`, which the policy decides.
+- **A development start refuses over one too.** It names the first five items of each field with why, and how many more
+  there are. Then `crombolo upgrade check` lists them all, and `crombolo upgrade --force "<reason>"` goes ahead and records who
+  and why. Both work while no server runs. Saved while a development server runs, the change is refused with the same message in its log,
+  and the server goes on with the definitions it had. A removed type with items out of the bin is named in the same way, and goes by
+  `crombolo types sync --force-retire-types`.
+- **A field removed and made again, stored another way,** is refused by none of this: what the old one held is kept as it was
+  stored, and a publish asks about it (story `922`).
+- **History that can't be converted** stays as it was written, and doesn't stop the change.
+- **`crombolo upgrade check` finds each** before a sync does, for every kind of item, and `--fix` converts them ahead of the
+  upgrade ([packaging and upgrades](packaging-and-upgrades.md#as-built)). A workspace's own values can't be converted
+  ahead: they are as the upgrade goes live, and one that would be lost is named as in a workspace.
+- A field changed, changed back and changed again is converted each time.
+
+The rules are in `packages/core/src/value-recast.ts`, and what goes through the items in
+`packages/data/src/repositories/recast-fields.ts`. `tests/editor-pairs.test.ts` tries every pair.
 
 **How many it affects** (story `832`, `countAffected` in `@crombolo/data`): a type or property removed, a
 property purged, a data type removed, an editor changed, a property no longer varying by language or by
@@ -1314,6 +1369,20 @@ a schema one: a type file disappearing while content of that type exists still
 refuses to boot, as above, unless `crombolo types sync --force-retire-types`
 retires it deliberately. Its documents stay where they are and still load —
 moving them to the recycle bin is a content decision, made in the backoffice.
+
+**What is only in the recycle bin doesn't stop it** (story `1026`), whether the type goes by a sync, *Settings*, a
+workspace's publish or a change from another site. The type is set aside and its items wait in the bin:
+
+- They are listed, opened, searched and deleted there as before, with their type's name.
+- They come out by no way until the type is back, nor does a page or folder with one in it: *"Old note" can’t be
+  restored, because its type "Note" has been deleted.* `whyNotOutOfBin` (`packages/data/src/repositories/binned-types.ts`)
+  is the one place that says it, naming every type that is missing. An undo that puts files or types back asks it of the types
+  there will be, before anything is changed (story `1041`, [`content-transfer.md`](content-transfer.md#its-own-dry-run)).
+- A page with a block of a deleted type is not held back: a sync lets a block type go while live pages have blocks of it, so
+  the page comes back as it was, its values kept. *Settings* and `types remove` still refuse to delete a block type such a page has.
+- Undo the change that deleted the type, put its file back, or make a type of that name again, and they can be restored.
+- `types purge` keeps such a type, and `crombolo health` doesn't call it damage. `upgrade check` names the items (`type-removed-from-binned`).
+- An open workspace that takes one out of the bin counts as using the type.
 
 **What is deleted is gone from every list** (story `903`), whichever way it went: in the back office,
 at a workspace's publish, or with its file at a sync.

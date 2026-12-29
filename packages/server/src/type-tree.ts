@@ -36,7 +36,7 @@ import {
   typeKindOf,
 } from '@crombolo/schema'
 import { recordEdit } from './adapters/change-recording.ts'
-import { type SchemaFiles, savedWhole, schemaFiles } from './adapters/schema-files.ts'
+import { recorded, type SchemaFiles, savedWhole, schemaFiles } from './adapters/schema-files.ts'
 import type { CromboloConfig } from './config.ts'
 import {
   createFolder,
@@ -243,61 +243,122 @@ const refused = (status: 'invalid' | 'notFound' | 'conflict', message: string): 
   message,
 })
 
-/** The database follows the files: each type sits in the folder its file is in, and the hash is the files'. */
-async function settle(change: TypeTreeChange, moved: readonly MovedFile[]): Promise<void> {
-  if (change.inWorkspace) return
-  const { db, files } = change
+/** The database's folders of a kind of type. */
+function foldersOf(db: Db, of: TypeKind | RowKind): FolderRepository {
+  if (of === 'data')
+    return new FolderRepository(db, ObjectTypes.DataTypeContainer, ObjectTypes.DataType)
+  if (of === 'media')
+    return new FolderRepository(db, ObjectTypes.MediaTypeContainer, ObjectTypes.MediaType)
+  if (of === 'member')
+    return new FolderRepository(db, ObjectTypes.MemberTypeContainer, ObjectTypes.MemberType)
+  return new FolderRepository(db, ObjectTypes.DocumentTypeContainer, ObjectTypes.DocumentType)
+}
+
+const FOLDERS_OF: Record<string, TypeKind | RowKind> = {
+  [`${COMPONENTS_PREFIX}${CONTENT_TYPES_DIR}`]: 'pages',
+  [`${COMPONENTS_PREFIX}${MEDIA_TYPES_DIR}`]: 'media',
+  [`${COMPONENTS_PREFIX}${DATA_TYPES_DIR}`]: 'data',
+  [`${SCHEMA_PREFIX}${MEMBER_TYPES_DIR}`]: 'member',
+}
+
+/** A folder of types that a publish or an undo renames or moves. */
+export interface MovedFolder {
+  of: TypeKind | RowKind
+  /** The folder its kind's types are kept in, as a key begins. */
+  dir: string
+  from: string[]
+  to: string[]
+}
+
+/**
+ * The folders that went with the definitions moved, `moved` new path to old: each that holds none
+ * of `left` now, where the one its types are in was not there before.
+ */
+export async function foldersGone(
+  db: Db,
+  moved: ReadonlyMap<string, string>,
+  left: ReadonlySet<string>,
+): Promise<MovedFolder[]> {
+  const out = new Map<string, MovedFolder>()
+  for (const [toKey, fromKey] of moved) {
+    const dir = fromKey.split('/').slice(0, 2).join('/')
+    const of = FOLDERS_OF[dir]
+    if (!of || !toKey.startsWith(`${dir}/`)) continue
+    const [from, to] = [fromKey, toKey].map((key) => key.split('/').slice(2, -1)) as [
+      string[],
+      string[],
+    ]
+    while (from.length > 1 && to.length > 1 && from.at(-1) === to.at(-1)) {
+      from.pop()
+      to.pop()
+    }
+    const at = `${dir}/${from.join('/')}`
+    if (from.length === 0 || to.length === 0 || out.has(at)) continue
+    if (from.join('/') === to.join('/') || to.join('/').startsWith(`${from.join('/')}/`)) continue
+    if ([...left].some((key) => key.startsWith(`${at}/`))) continue
+    const folders = foldersOf(db, of)
+    if (!(await folders.hasPath(from)) || (await folders.hasPath(to))) continue
+    out.set(at, { of, dir, from, to })
+  }
+  return [...out.values()]
+}
+
+export const moveFolders = async (db: Db, folders: readonly MovedFolder[]): Promise<void> => {
+  for (const { of, from, to } of folders) await foldersOf(db, of).movePath(from, to)
+}
+
+/** Puts each type whose file is one of `landed` in the database's folder for the one its file is in. */
+export async function placeByFiles(
+  db: Db,
+  files: SchemaFiles,
+  loaded: LoadedSchema,
+  landed: ReadonlySet<string>,
+): Promise<void> {
   const componentsDir = componentsDirOf(files)
-  const loaded = load(files)
   const repo = new ContentTypeRepository(db)
-  const folders = new FolderRepository(
-    db,
-    ObjectTypes.DocumentTypeContainer,
-    ObjectTypes.DocumentType,
-  )
-  const landed = new Set(moved.filter((file) => file.after !== null).map((file) => file.path))
   for (const type of loaded.set.contentTypes) {
     const file = loaded.files.get(type.alias)
     if (!file || !landed.has(file)) continue
     const found = await repo.byAlias(type.alias)
     const place = placeOf(loaded, componentsDir, file)
     if (!found || !place) continue
-    await repo.move(found.key, await folders.ensurePath(place.folder.split('/').filter(Boolean)))
+    const path = place.folder.split('/').filter(Boolean)
+    await repo.move(found.key, await foldersOf(db, 'pages').ensurePath(path))
   }
   // Story 525: media types, member types and data types follow their files as well.
+  const { dataTypes, mediaTypes, memberTypes } = loaded.set
+  const rows = { data: dataTypes, media: mediaTypes ?? [], member: memberTypes ?? [] }
   for (const kind of ROW_KINDS) {
     const root = join(rowBase(files, kind), ROW_DIRS[kind])
-    const aliases =
-      kind === 'data'
-        ? loaded.set.dataTypes.map((d) => d.alias)
-        : ((kind === 'media' ? loaded.set.mediaTypes : loaded.set.memberTypes) ?? []).map(
-            (t) => t.alias,
-          )
-    for (const alias of aliases) {
+    for (const { alias } of rows[kind]) {
       const file = loaded.files.get(definitionFileKey(kind, alias))
       if (!file || !landed.has(file)) continue
-      const path = relative(root, dirname(file)).split(sep).filter(Boolean)
-      await moveRowItem(db, kind, alias, path)
+      await moveRowItem(db, kind, alias, relative(root, dirname(file)).split(sep).filter(Boolean))
     }
   }
+}
+
+/** The database follows the files: each type sits in the folder its file is in, and the hash is the files'. */
+async function settle(
+  change: TypeTreeChange,
+  moved: readonly MovedFile[],
+  folder?: { of: TypeKind | RowKind; from: string; to: string },
+): Promise<void> {
+  if (change.inWorkspace) return
+  const { db, files } = change
+  if (folder) await foldersOf(db, folder.of).movePath(folder.from.split('/'), folder.to.split('/'))
+  const loaded = load(files)
+  await placeByFiles(
+    db,
+    files,
+    loaded,
+    new Set(moved.filter((file) => file.after !== null).map((file) => file.path)),
+  )
   const state = await currentSchemaState(db)
   await updateSchemaStateHash(db, state.id, hashSchemaSet(loaded.set))
   for (const file of recorded(files, moved))
     await recordEdit(db, change.by, file.path, file.before, file.after)
   await files.onChanged?.()
-}
-
-/** What moved among the definitions, templates and settings, by its key in the site; content files are not Main's record. */
-function recorded(files: SchemaFiles, moved: readonly MovedFile[]): MovedFile[] {
-  const at = [
-    [componentsDirOf(files), 'components'],
-    [files.schemaDir, 'schema'],
-  ] as const
-  return moved.flatMap((file) => {
-    const root = at.find(([dir]) => file.path.startsWith(`${dir}${sep}`))
-    if (!root) return []
-    return [{ ...file, path: `${root[1]}/${relative(root[0], file.path).split(sep).join('/')}` }]
-  })
 }
 
 /** In Main, once nothing scheduled is in the way of the move, or told to go ahead. */
@@ -342,21 +403,10 @@ const inTurn = (
 
 /** A media type, member type or data type put in the database folder at `path`. */
 async function moveRowItem(db: Db, kind: RowKind, alias: string, path: string[]) {
-  if (kind === 'data') {
-    const repo = new DataTypeRepository(db)
-    const found = await repo.byAlias(alias)
-    const folders = new FolderRepository(db, ObjectTypes.DataTypeContainer, ObjectTypes.DataType)
-    if (found) await repo.move(found.key, await folders.ensurePath(path))
-    return
-  }
-  const repo = new ContentTypeRepository(db, { kind })
+  const repo =
+    kind === 'data' ? new DataTypeRepository(db) : new ContentTypeRepository(db, { kind })
   const found = await repo.byAlias(alias)
-  const folders = new FolderRepository(
-    db,
-    kind === 'media' ? ObjectTypes.MediaTypeContainer : ObjectTypes.MemberTypeContainer,
-    kind === 'media' ? ObjectTypes.MediaType : ObjectTypes.MemberType,
-  )
-  if (found) await repo.move(found.key, await folders.ensurePath(path))
+  if (found) await repo.move(found.key, await foldersOf(db, kind).ensurePath(path))
 }
 
 /** Story 525: a media type, member type or data type's file to a folder of its row. */
@@ -442,7 +492,7 @@ export function renameTypeFolder(
       join(root, to),
       change.files,
     )
-    await settle(change, files)
+    await settle(change, files, { of: kind, from, to })
     return { ok: true, path: to }
   })
 }
@@ -480,7 +530,15 @@ export async function typeTreeAction(
       ? refused('invalid', 'In a workspace, a folder is made by moving a type into it.')
       : inTurn(change, (own) => createFolder(dir, body.path, place(own)))
   if (method === 'PUT') return renameTypeFolder(change, kind, body.from, body.to)
-  if (method === 'DELETE') return inTurn(change, (own) => deleteFolder(dir, body.path, place(own)))
+  if (method === 'DELETE')
+    return inTurn(change, async (own) => {
+      const { componentsDir } = place(own)
+      const path = standingFolder(join(componentsDir, dir), body.path)
+      const done = await deleteFolder(dir, body.path, place(own))
+      if (done.ok && !own.inWorkspace && path)
+        await foldersOf(own.db, kind).deletePath(path.split('/'))
+      return done
+    })
   return undefined
 }
 

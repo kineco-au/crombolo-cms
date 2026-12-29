@@ -9,6 +9,7 @@ export {
   handleTyped,
   isHandle,
 } from './handles.ts'
+export * from './repositories/binned-from.ts'
 export * from './repositories/changed-since.ts'
 export * from './schema/agent-sign-in.ts'
 export * from './schema/analytics-figures.ts'
@@ -159,6 +160,7 @@ export * from './schema/user-start-nodes-dropped.ts'
 export * from './schema/users-in-settings.ts'
 export * from './schema/users-localisation.ts'
 export * from './schema/values.ts'
+export * from './schema/values-as-they-are.ts'
 export * from './schema/version-history.ts'
 export * from './schema/webhook-event-names.ts'
 export * from './schema/webhooks.ts'

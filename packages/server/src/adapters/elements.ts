@@ -40,6 +40,7 @@ import {
   PublishBlockedError,
   type RollbackScope,
   type ValueIntake,
+  WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
 import { TemporaryFileMissingError } from '../file-intake.ts'
@@ -141,6 +142,15 @@ export function createElementPort(
     reason,
     status: 404,
   })
+  /** Story 1041: what is in the bin with a type that was removed stays there, saying so. */
+  const orTypeGone = async <T extends string>(restoring: () => Promise<T>) => {
+    try {
+      return await restoring()
+    } catch (error) {
+      if (!(error instanceof WorkspaceRefusedError)) throw error
+      return { ok: false as const, reason: error.message, status: 409 }
+    }
+  }
   const restoreRefused = {
     ok: false as const,
     reason: 'The restore target does not exist or is in the recycle bin.',
@@ -154,7 +164,7 @@ export function createElementPort(
     const parentId = parentKey ? (await nodes.byKey(parentKey))?.id : SystemNodes.ElementRecycleBin
     return parentId === undefined
       ? { total: 0, items: [] }
-      : nodes.childrenOf(parentId, LIBRARY, skip, take, undefined, true)
+      : nodes.childrenOf(parentId, LIBRARY, skip, take, inWorkspace, true)
   }
   const failure = (error: unknown) => {
     if (error instanceof WriteRejectedError)
@@ -441,10 +451,12 @@ export function createElementPort(
     },
 
     async move(key, targetKey) {
-      const result = await repo.move(key, targetKey)
+      const fromBin = (await nodes.byKey(key))?.trashed === true
+      const result = await orTypeGone(() => repo.move(key, targetKey))
+      if (typeof result === 'object') return result
       if (result === 'moved') {
         await changed()
-        return { ok: true as const }
+        return { ok: true as const, fromBin }
       }
       if (result === 'notFound') return notFound('The element or target could not be found.')
       const target = targetKey ? await nodes.byKey(targetKey) : undefined
@@ -471,10 +483,12 @@ export function createElementPort(
     },
 
     async restore(key, targetKey) {
-      const result = await repo.restore(key, targetKey)
+      const from = await repo.binnedFrom(key)
+      const result = await orTypeGone(() => repo.restore(key, targetKey))
+      if (typeof result === 'object') return result
       if (result === 'restored') {
         await changed()
-        return { ok: true as const }
+        return { ok: true as const, binnedFrom: from }
       }
       return result === 'notFound'
         ? notFound('The element is not in the recycle bin.')
@@ -482,11 +496,13 @@ export function createElementPort(
     },
 
     async restoreFolder(key, targetKey) {
-      const result = await folders.restore(key, targetKey)
+      const from = await repo.binnedFrom(key)
+      const result = await orTypeGone(() => folders.restore(key, targetKey))
+      if (typeof result === 'object') return result
       if (result === 'not-found') return notFound('The folder is not in the recycle bin.')
       if (result === 'invalid') return restoreRefused
       await changed()
-      return { ok: true as const }
+      return { ok: true as const, binnedFrom: from }
     },
 
     /** Story 440: answers every item it deleted, read before they went; folders too (story 930). */
@@ -540,6 +556,7 @@ export function createElementPort(
     // The document repository's move refuses anything that is not an element, so a
     // folder moves through its own.
     async moveFolder(key, targetKey) {
+      const fromBin = (await nodes.byKey(key))?.trashed === true
       const result = await folders.move(key, targetKey)
       if (result === 'not-found') return notFound('The folder could not be found.')
       if (result === 'target-not-found') return notFound('The target folder could not be found.')
@@ -551,7 +568,7 @@ export function createElementPort(
           status: 400,
         }
       await changed()
-      return { ok: true as const }
+      return { ok: true as const, fromBin }
     },
 
     markers: (key) => repo.eventMarkers(key),

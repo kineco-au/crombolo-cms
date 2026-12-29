@@ -1,7 +1,13 @@
 /** Data types: the property editor behind each property, plus its configuration. */
 import type { ResponseOf } from '@crombolo/contracts'
 import type { DataTypeModel, TreeItem } from '@crombolo/core'
-import { invalidSkipTake, notFound, problemDetails, problemResponse } from '@crombolo/core'
+import {
+  invalidSkipTake,
+  notFound,
+  problemDetails,
+  problemResponse,
+  storageOnceGiven,
+} from '@crombolo/core'
 import { type DataTypePort, newTypePlace, type PortFailure } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import {
@@ -37,7 +43,11 @@ function toResponse(model: DataTypeModel): ResponseOf<'GetDataTypeById'> {
   } as ResponseOf<'GetDataTypeById'>
 }
 
-function fromRequest(key: string, body: Record<string, unknown>): DataTypeModel {
+function fromRequest(
+  key: string,
+  body: Record<string, unknown>,
+  existing?: DataTypeModel,
+): DataTypeModel {
   const values = Array.isArray(body.values)
     ? (body.values as Array<{ alias?: unknown; value?: unknown }>).map((value) => ({
         alias: String(value.alias ?? ''),
@@ -51,7 +61,7 @@ function fromRequest(key: string, body: Record<string, unknown>): DataTypeModel 
     editorAlias: String(body.editorAlias ?? ''),
     editorUiAlias: (body.editorUiAlias as string | null) ?? null,
     // The storage type is a property of the editor, not of the request.
-    dbType: 'Ntext',
+    dbType: storageOnceGiven(String(body.editorAlias ?? ''), existing),
     values,
     parentKey:
       body.parent && typeof body.parent === 'object' && 'id' in body.parent
@@ -114,9 +124,8 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
     const existing = await port.byKey(key)
     if (!existing) return problemResponse(notFound('The data type could not be found'))
     const body = (await ctx.request.json()) as Record<string, unknown>
-    // Keep the storage type the editor was created with.
     const refused = await port.save(
-      { ...fromRequest(key, body), dbType: existing.dbType },
+      fromRequest(key, body, existing),
       ctx.principal as NonNullable<typeof ctx.principal>,
     )
     if (refused) return refusedSave(refused)
@@ -304,7 +313,7 @@ export function registerDataTypeHandlers(router: ManagementApiRouter, port: Data
 
   router.handle('PutDataTypeByIdMove', async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
-    const moved = await port.move(ctx.params.id as string, refOf(body.target))
+    const moved = await port.move(ctx.params.id as string, refOf(body.target), ctx.principal?.id)
     if (typeof moved === 'object')
       return problemResponse(
         problemDetails({

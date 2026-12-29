@@ -1930,9 +1930,9 @@ export function createRemote(options: RemoteOptions): Remote {
       })
     // The words changed since are lost where it is told to go over what was changed.
     const words = body.force === true ? { resolutions: { dictionary: 'discard' as const } } : {}
-    const asks = await askOfRevert(db, config, runId, words)
+    const asked = await askOfRevert(db, config, runId, words)
     const result = await revertRun(db, runId, {
-      asks,
+      ...asked,
       force: body.force === true,
       nodeId: config.nodeId,
       backOfficePath: config.backOfficePath,

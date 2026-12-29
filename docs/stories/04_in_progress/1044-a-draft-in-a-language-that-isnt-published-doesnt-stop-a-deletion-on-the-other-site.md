@@ -24,9 +24,17 @@ It isn’t `1040`: the deleting workspace never touched the page, and what diffe
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] A value set in a language that isn’t published arrives on the second site, not published, for pages, media with languages and Library items.
-- [ ] The page is then deleted there with nothing more asked. So is one whose draft an earlier release left out.
-- [ ] A draft somebody wrote on the second site is still a conflict, named.
-- [ ] Each thing a carry leaves out is named where it arrives.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] A value set in a language that isn’t published arrives on the second site, not published, for pages, media with languages and Library items.
+- [x] The page is then deleted there with nothing more asked. So is one whose draft an earlier release left out.
+- [x] A draft somebody wrote on the second site is still a conflict, named.
+- [x] Each thing a carry leaves out is named where it arrives.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- **A value in a language that isn't published** was left out with a note, as the export only looked at whether the item was live. `liveOn` in `packages/server/src/change-transfer.ts` now goes by language: a value of a language live on neither site is taken as a draft, and only what is live here and wasn't there is left.
+- **What is left is named** where it arrives, in `notes`.
+- **A draft an earlier release left out** no longer stops the deletion (`leftBehind`): the site holds the change the deletion was made on top of, and what last wrote the item here was a change from another site. A draft written here since is a conflict, named.
+
+**A limit:** where several changes were applied in one go by the earlier release, the site can't tell which wrote the item, so the deletion is still a conflict. Deleting the page there by hand settles it.

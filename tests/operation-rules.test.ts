@@ -141,6 +141,21 @@ const FAULTS: Record<Rule, { fault: string; says: string; does(harm: boolean): P
       s.send = send
     },
   },
+  carried: {
+    fault: 'a site that is not the same once it has taken a change',
+    says: 'Target is in the bin',
+    async does(harm) {
+      const second = await sequenceSite('pages')
+      try {
+        run.workspace = await s.opened()
+        await change(true)
+        if (harm) await second.ok('PUT', `/document/${s.keys.target}/move-to-recycle-bin`)
+        await publish(run, true, second)
+      } finally {
+        await second.close()
+      }
+    },
+  },
   undone: {
     fault: 'an undo that leaves the text as it was changed',
     says: 'Item has “',
@@ -232,4 +247,39 @@ describe(`the rules of what is done one after another (${dialectUnderTest}, stor
       expect(run.faults).toEqual([])
     })
   }
+})
+
+describe(`rules that were wrong once, held to a fault (${dialectUnderTest}, stories 1054 and 1056)`, () => {
+  const on = { kind: 'document', inWorkspace: true } as const
+  const said = () => run.faults.map(({ rule, says }) => `${rule}: ${says}`)
+
+  test('two pages of one name are two copies, and one more is a fault', async () => {
+    run.workspace = await s.opened()
+    await step(run, { ...on, operation: 'copy', key: s.keys.below })
+    await step(run, { ...on, operation: 'move', key: s.keys.below, inWorkspace: false })
+    const copied = (method: string, path: string) => method === 'POST' && path.endsWith('/copy')
+    await step(run, { ...on, operation: 'copy', key: s.keys.target })
+    expect(said()).toEqual([])
+    harmed(
+      copied,
+      async (answer) => void (await s.make('document', 'More', s.keyOf(answer), run.workspace)),
+    )
+    await step(run, { ...on, operation: 'copy', key: s.keys.target })
+    expect(said()).toEqual(['meant: something else is there'])
+  })
+
+  test('what comes back with an undone deletion and is binned again is a fault', async () => {
+    run.workspace = await s.opened()
+    const { item, below, deep } = s.keys
+    await step(run, { ...on, operation: 'delete', key: below })
+    await step(run, { ...on, operation: 'move', key: item })
+    await step(run, { ...on, operation: 'bin', key: item, inWorkspace: false })
+    harmed(
+      (method, path) => method === 'DELETE' && path.endsWith('/changes'),
+      async () =>
+        void (await s.ok('PUT', `/document/${deep}/move-to-recycle-bin`, undefined, run.workspace)),
+    )
+    await step(run, { ...on, operation: 'undo', key: below })
+    expect(said()).toContain('undone: Deep is in the bin')
+  })
 })

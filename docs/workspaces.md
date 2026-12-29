@@ -50,7 +50,8 @@ which.
   Main's stays as it is until the publish. A page whose rule the workspace never touched
   shows Main's.
 - **Copying a page** (story `627`), with the pages below it when asked: the copy is made in the
-  workspace, as the workspace has the page, without any page it deletes. One in the recycle bin is copied, there or in
+  workspace, as the workspace has the page, without any page it deletes. What Main has moved beneath it since is copied with it, beside a copy
+  of the same page that the workspace made there (story `1056`). One in the recycle bin is copied, there or in
   Main, with what went there with it (story `1017`). It is for the people the
   page is for ([permissions](permissions.md#who-may-see-a-copy), story `1010`).
 - **Rolling back** (story `691`): [Rolling back in a workspace](#rolling-back-in-a-workspace-story-691).
@@ -178,6 +179,12 @@ wrote it.
   says that it has lost its place. Moved to the top level, by *Move to…* or `crombolo content move`, it is kept there (story `1039`). The row holds what it was in while that is in the bin (`target_parent_id`), and it is in it again once Main
   restores that. What the workspace has moved elsewhere itself keeps what was made in it. Undoing a move out of Main's bin puts back what was
   moved, and what was made in it meanwhile is at the top too.
+  It holds as well for what was made in something the workspace has *moved into* what Main bins (story `1050`), and it goes back once Main restores that.
+- **What a workspace takes out of Main's bin and bins again takes along what it made there** (story `1050`). It is then a change of the workspace's, and what
+  it made is listed in the recycle bin as that workspace reads it, beside what is in Main's. With nothing of its own in it, binning it again is no change.
+  The publish takes it out of the bin while what the workspace has in it goes there, and puts it back in the same transaction; it is no part of the change recorded.
+- **An item set to go live keeps the name it has in the workspace** (story `1051`): one the workspace has only taken down is named as in the version it began
+  from, whatever Main has called it since.
 - **A package imported into a Library folder that Main then bins or deletes** goes to the top at the publish, in the folders it brought. The
   folder isn't made again: a staged change names the folder it goes in as `here` (`filed`, story `1021`).
 - **An undo that would lose the item is refused** (story `1021`): of a move or a binning, where what it was in is deleted in the workspace, and
@@ -278,7 +285,9 @@ wrote it.
 - **Pages read through it.** A page's type resolves to the workspace's copy where it has
   one, and a copied property reads and writes the Main property's values while they
   are stored the same way, so Main's values show through and a publish maps nothing. A
-  property whose storage changed reads empty there, as its class says; one that varies otherwise than Main's,
+  property given another editor there reads Main's values as that editor's (story `975`), and has rows of its own for
+  what is changed. The publish converts Main's, or is refused, naming the items, where one would be lost
+  ([schema as code](schema-as-code.md#a-field-given-another-editor)). One that varies otherwise than Main's,
   by segment or environment too, still reads and writes Main's (story `974`).
 - **A save writes the copy of its file,** canonically, as Main's back office writes
   Main's, with the class of the change (`none`, `additive`, `data-requiring`,
@@ -334,6 +343,8 @@ wrote it.
   Main's answer (`types-as-placed.ts`).
 - **A type written from the command line with `--workspace` is there at once** (story `912`): the workspace's
   types are built with it, so a page of it can be made next, and definitions that would not build are refused.
+- **A type stays in its folder there** (story `997`). A workspace has no folders of its own, only its files', so a save writes a
+  definition where its file is. One made, copied or imported into a folder is published there however often it was saved.
 - **What is in use is not deleted there,** 409, as in Main: a type while anything there uses it (story `972`):
   an item of it or with a block of it, its own or Main's, leaving out those it deletes too, or a definition that names it; a data type while a type there names it (story `892`).
   What uses a data type, what a type composes and where it may go are read there as well.
@@ -345,6 +356,12 @@ wrote it.
 - **What a workspace deleted leaves Main** at the publish: a type or data type is in no list, and nothing is
   made of it, there or in a workspace opened after (story `903`). What kept values or items still need is
   retired ([schema-as-code](schema-as-code.md), "Removal is retirement").
+- **What is in the recycle bin doesn't keep its type** (story `1026`). The type is set aside and the items stay in the bin,
+  those the workspace bins and those already there. The publish names them, and says that they can't be restored
+  until the type is back. An item out of the bin, in a draft or an open workspace, still stops the deletion, named.
+  So does one moved out of what is binned. See [schema-as-code](schema-as-code.md), "Removal is retirement".
+- **A type renamed there is the same type** (story `1026`): it is known by its key (`definition-identity.ts`), so
+  its publish takes Main's items with it, those in the recycle bin too, and asks only about the new name (`type-renamed`).
 - **A Main delete of a type or data type an open workspace changed** is refused, 409,
   naming no workspace; an administrator may force it (`?force=true`), and the
   workspace's publish then finds the file changed on its side and removed on Main's: a
@@ -355,6 +372,29 @@ wrote it.
   are: in Main, in a workspace or in the recycle bin. The delete answers 409 `InUse`.
 - **Discarding or publishing** removes the workspace's copies, its file list, and every
   kept text no list names.
+
+### A type is known by its key (story 996)
+
+A workspace lists its files by path, and Main moves or renames a type at once. So wherever a workspace's
+definitions are held against Main's, each file is first put where Main has that type, by the key it has
+(`workspace-places.ts`, `definition-identity.ts`). The plan, *Update from Main*, the publish, what is said to be in the
+way and a file's own diff all ask there.
+
+- **A type Main moved** is published where Main has it, with what the workspace changed, whether it was moved by itself,
+  with its folder, or by its folder's rename. One the workspace deleted is deleted there. A file that imports it is made to
+  import it from where it is; so is one that uses a member type, which is Main's alone.
+- **One the workspace moved** takes what Main changed in it since. Nothing is asked in either case.
+- **Moved or renamed on both sides** differently, it goes where the workspace put it, under the name the workspace gave it. The
+  publish shows the move.
+- **What is asked is as before:** a field, a setting or a place in the layout both changed differently, by the file as Main has it now; and a
+  type one side deleted that the other changed.
+- **Deleted on both sides,** the publish says that it is gone from Main already (`gone-from-main`, a warning in its answer), and
+  never that there was nothing to do.
+- **What a scheduled workspace is warned of** (story `789`) is still what would stop it. Moving a type it only changes no longer does,
+  so nobody is asked; moving one it moves too does, and so does a change to the type wherever Main has it.
+- **Nothing is written to find out.** A plan and a release's rehearsal work it out in memory. The workspace's own list is
+  put right when it is next written: as it follows Main, is updated from it, or has a conflict answered. That is
+  nobody's work, so what it was approved as, its time, its marks and the answers given for it still stand (`workspace-remembered.ts`).
 
 ## Definitions in TypeScript (story 505)
 
@@ -751,7 +791,7 @@ and the workspace is kept.
   (`WorkspaceMedia`, `WorkspaceElement`), and a change to a Main item is a version of
   the workspace's, its moves and deletes waiting for the publish. An item made there is moved at
   once, and binning or deleting it takes it away, with its file unless something else names that
-  (story `891`). The order items are put in is published too (story `892`). Their recycle bins, the
+  (story `891`). The order items are put in is published too (story `892`). The *Restore* of their recycle bins, the
   Library's folders and copying a Library item are Main's. A Library item is rolled back in a
   workspace as a page is (story 691).
 - **A file is placed as any upload is,** at a path never reused in the site's one store,
@@ -1028,6 +1068,9 @@ from it.
   reorder or delete (`dropPage`, `dropPending`, `dropSchedule`); one made there is deleted
   there with what is below it, as a delete in the workspace does. A page's conflict is
   settled with it.
+- **It goes where Main has it now** (story `1054`), in what the workspace has that in: out of the recycle bin where the workspace has moved what it is in
+  out of there. Undoing a deletion brings back what the workspace had made in the item too. Where Main has binned the item meanwhile, what was made in it is
+  at the top level, its place lost, as it would be had it never been deleted.
 - **A file** is brought to Main's text now (`WorkspaceSchema.putBack`): one the workspace
   copies (types, templates, stylesheets, scripts) takes Main's text, or goes where Main has
   none; the dictionary, the settings and a site file carried to the publish lose the
@@ -1591,7 +1634,9 @@ remote protocol, several workspaces together, a request's last approval and a he
 - **Bringing one back:** `publishing/bring-back` with `Crombolo-Workspace`, `{ page, cultures? }`;
   `bringBack(page)`; or `crombolo content bring-back <page> --workspace <name>`, `--culture` for one
   language. It needs Publish, or a covering workflow, and undoes a take-down made there too. A page
-  that is live already is left as it is. A Library item is brought back in whatever folder it is, as a folder is never live or down
+  that is live already is left as it is. Beneath a page that is not live it is refused, as publishing it in Main is, unless the workspace alone took it
+  down: it is then as Main has it, and nothing goes live by it. One that Main has taken down since is brought back as any that is down in Main is, so it
+  goes live with the workspace once the publish's question about that is accepted (story `1055`). A Library item is brought back in whatever folder it is, as a folder is never live or down
   (story `1014`). One in the recycle bin is refused, naming the folder that went there with it; one deleted, saying that it or what it was in is gone.
 - **The publishing request's own workspace** (*Publish to Main*, `--to-main`, a schedule to Main)
   publishes what was asked and nothing else (`Workspace.asPublished`). Kept after a conflict, or sent

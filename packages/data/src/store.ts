@@ -43,6 +43,7 @@ export * from './repositories/access-pages.ts'
 export * from './repositories/affected-items.ts'
 export * from './repositories/approval-notices.ts'
 export * from './repositories/approvals.ts'
+export * from './repositories/binned-types.ts'
 export * from './repositories/bundle-grants.ts'
 export * from './repositories/bundles.ts'
 export * from './repositories/change-sources.ts'
@@ -74,7 +75,11 @@ export * from './repositories/goes-with.ts'
 export * from './repositories/jobs.ts'
 export * from './repositories/kept-limits.ts'
 export * from './repositories/kept-texts.ts'
-export { holdingItems, itemsLosingLanguages } from './repositories/language-setting.ts'
+export {
+  holdingEveryItem,
+  holdingItems,
+  itemsLosingLanguages,
+} from './repositories/language-setting.ts'
 export * from './repositories/language-use.ts'
 export * from './repositories/languages.ts'
 export * from './repositories/later-runs.ts'
@@ -91,6 +96,25 @@ export * from './repositories/nodes.ts'
 export * from './repositories/notifications.ts'
 export * from './repositories/page-comments.ts'
 export * from './repositories/public-access.ts'
+export {
+  type ConvertValue,
+  type FieldChange,
+  type FieldForm,
+  type FieldForms,
+  type FieldRecast,
+  FieldsNotKept,
+  type FieldValue,
+  fieldForms,
+  type KeptAsText,
+  type LostField,
+  madeAgainApart,
+  type RecastOptions,
+  recastAhead,
+  recastFields,
+  recastInWorkspace,
+  recastsOf,
+  settleStorage,
+} from './repositories/recast-fields.ts'
 export * from './repositories/redirects.ts'
 export * from './repositories/references.ts'
 export * from './repositories/remote-jobs.ts'

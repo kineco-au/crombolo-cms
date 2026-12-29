@@ -10,8 +10,13 @@
  */
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
+import { dirname, join } from 'node:path'
+import {
+  normaliseUuid,
+  RemotePermissions,
+  SYSTEM_MEDIA_TYPE_KEYS,
+  typeTemplateKey,
+} from '@crombolo/core'
 import {
   ChangeRepository,
   ContentTypeRepository,
@@ -4468,5 +4473,1127 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     const bytes = packChange(change as ChangeBundle, new Map())
     const sha = new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
     expect((await arrives(target, { bytes, sha })).join()).toContain('moved or deleted')
+  }, 60_000)
+})
+
+describe(`what was done to one item, on the other site (${dialectUnderTest}, stories 1043 and 1045)`, () => {
+  const [ITEM, INTO] = [
+    '6b2f1f0e-3c1d-4a8e-9f00-000000001043',
+    '6b2f1f0e-3c1d-4a8e-9f00-000000001044',
+  ] as const
+  const NOTE = {
+    'components/content-types/note.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const note = blockType({
+  name: 'Note',
+  allowInLibrary: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
+  }
+  type Kind = 'document' | 'element' | 'media'
+  /** A site with an item live at the top, and somewhere for it to go. */
+  async function begun(kind: Kind, make: typeof site) {
+    const s = await make({ files: NOTE })
+    const ok = async (method: string, path: string, body: unknown, workspace?: string) => {
+      const inside = workspace ? { 'crombolo-workspace': workspace } : {}
+      const answer = await s.send(method, `${V1}/${kind}/${path}`, body, inside)
+      expect(answer.status, `${path}: ${await answer.clone().text()}`).toBeLessThan(300)
+    }
+    if (kind === 'document') {
+      await s.send('POST', `${V1}/member-group`, { name: 'Trade only' })
+      await s.page('Item', { title: 'Item' }, { key: ITEM })
+      await s.page('Into', { title: 'Into' }, { key: INTO })
+    } else if (kind === 'media')
+      for (const [id, name] of [
+        [ITEM, 'Item'],
+        [INTO, 'Into'],
+      ])
+        await ok('POST', '', {
+          id,
+          mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },
+          parent: null,
+          values: [],
+          variants: [{ culture: null, segment: null, name }],
+        })
+    else {
+      const type = await new ContentTypeRepository(s.h.server.db).byAlias('note')
+      await ok('POST', 'folder', { id: INTO, name: 'Into', parent: null })
+      await ok('POST', '', {
+        id: ITEM,
+        documentType: { id: type?.key },
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: 'Item' }],
+        variants: [{ culture: null, segment: null, name: 'Item' }],
+      })
+      await ok('PUT', `${ITEM}/publish`, { publishSchedules: [{ culture: null }] })
+    }
+    const read = async (workspace?: string) => {
+      const headers = workspace ? { 'crombolo-workspace': workspace } : undefined
+      const found = await s.h.call(`${V1}/${kind}/${ITEM}`, { headers })
+      return (await found.json()) as { variants: Array<{ name: string; state: string }> }
+    }
+    const stands = async () => {
+      const node = await s.h.server.db.q
+        .selectFrom('node as n')
+        .innerJoin('node as p', 'p.id', 'n.parent_id')
+        .select(['p.unique_id as id'])
+        .where('n.unique_id', '=', ITEM)
+        .executeTakeFirst()
+      const [variant] = (await read()).variants
+      return { name: variant?.name, state: variant?.state, inside: node?.id === INTO }
+    }
+    const isBinned = async () =>
+      (await new NodeRepository(s.h.server.db).byKey(ITEM))?.trashed === true
+    return {
+      ...s,
+      stands,
+      isBinned,
+      bin: (w?: string) => ok('PUT', `${ITEM}/move-to-recycle-bin`, undefined, w),
+      binInto: () =>
+        ok('PUT', `${kind === 'element' ? 'folder/' : ''}${INTO}/move-to-recycle-bin`, undefined),
+      restore: async () => {
+        const path = `${V1}/recycle-bin/${kind}/${ITEM}/restore`
+        const back = await s.send('PUT', path, { target: null })
+        expect(back.status, await back.clone().text()).toBe(200)
+      },
+      move: (w: string) => ok('PUT', `${ITEM}/move`, { target: { id: INTO } }, w),
+      unpublish: (w: string) => ok('PUT', `${ITEM}/unpublish`, { cultures: null }, w),
+      remove: (w: string) => ok('DELETE', ITEM, undefined, w),
+      restrict: (w: string) =>
+        ok(
+          'POST',
+          `${ITEM}/public-access`,
+          {
+            memberUserNames: [],
+            memberGroupNames: ['Trade only'],
+            loginDocument: { id: HOME },
+            errorDocument: { id: HOME },
+          },
+          w,
+        ),
+      rename: async (w?: string) => {
+        const item = await read(w)
+        const variants = item.variants.map((v) => ({ ...v, name: 'Renamed' }))
+        await ok('PUT', ITEM, { ...item, variants }, w)
+      },
+    }
+  }
+
+  for (const kind of ['document', 'element'] as const)
+    for (const does of [
+      ['move', 'unpublish'],
+      ['unpublish', 'move'],
+      ['rename', 'move', 'unpublish'],
+    ] as const)
+      test(`${kind}: ${does.join(', then ')}, it is moved and down on the other site too`, async () => {
+        const source = await begun(kind, site)
+        const target = await begun(kind, siteBeside)
+        const { key } = await source.opened('Away')
+        for (const each of does) await source[each](key)
+        await source.merge(key)
+        const there = {
+          name: (does as readonly string[]).includes('rename') ? 'Renamed' : 'Item',
+          state: 'Draft',
+          inside: true,
+        }
+        expect(await source.stands()).toEqual(there)
+
+        const staged = await target.put((await newest(source)).bundle, '?stage=true')
+        const said = (await staged.json()) as { workspace: string; conflicts: unknown[] }
+        expect([staged.status, said.conflicts], JSON.stringify(said)).toEqual([200, []])
+        await target.merge(said.workspace)
+        expect(await target.stands()).toEqual(there)
+      }, 60_000)
+
+  test('document: renamed, moved, put in order, given a rule and taken down, it is all so there too', async () => {
+    const sites = [await begun('document', site), await begun('document', siteBeside)] as const
+    const [source] = sites
+    const [A, B] = ['6b2f1f0e-3c1d-4a8e-9f00-000000001046', '6b2f1f0e-3c1d-4a8e-9f00-000000001047']
+    for (const s of sites)
+      for (const key of [A, B]) await s.page('Below', { title: key }, { key, parent: ITEM })
+    const { key } = await source.opened('Away')
+    for (const does of ['rename', 'move', 'restrict'] as const) await source[does](key)
+    const sorted = await source.send(
+      'PUT',
+      `${V1}/document/sort`,
+      { parent: { id: ITEM }, sorting: [B, A].map((id, sortOrder) => ({ id, sortOrder })) },
+      { 'crombolo-workspace': key },
+    )
+    expect(sorted.status, await sorted.clone().text()).toBeLessThan(300)
+    await source.unpublish(key)
+    await source.merge(key)
+    await taken(sites)
+    for (const s of sites) {
+      expect(await s.stands()).toEqual({ name: 'Renamed', state: 'Draft', inside: true })
+      const rule = await s.send('GET', `${V1}/document/${ITEM}/public-access`)
+      expect(await rule.text()).toContain('Trade only')
+      const nodes = new NodeRepository(s.h.server.db)
+      const [first, second] = [await nodes.byKey(B), await nodes.byKey(A)]
+      expect(Number(first?.sortOrder)).toBeLessThan(Number(second?.sortOrder))
+    }
+  }, 60_000)
+
+  test('published before 0.117.0, which kept its place twice, it is moved and down there too', async () => {
+    const source = await begun('document', site)
+    const target = await begun('document', siteBeside)
+    const { key } = await source.opened('Away')
+    await source.move(key)
+    await source.unpublish(key)
+    await source.merge(key)
+    const { db } = source.h.server
+    const { id } = await newest(source)
+    const path = `places/${ITEM}`
+    await db.q.deleteFrom('change_item').where('path', '=', path).execute()
+    const place = (before: object) => ({
+      path,
+      kind: 'page',
+      class: 'none',
+      before: JSON.stringify(before),
+      after: JSON.stringify({ parentKey: INTO, published: false }),
+    })
+    await new ChangeRepository(db).items(id, [
+      place({ parentKey: INTO, published: true }),
+      place({ parentKey: null, published: false }),
+    ])
+    await taken([source, target])
+    expect(await target.stands()).toEqual({ name: 'Item', state: 'Draft', inside: true })
+  }, 60_000)
+
+  test('undone where it was made, it is back where it was, and live', async () => {
+    const s = await begun('document', site)
+    const { key } = await s.opened('Away')
+    await s.move(key)
+    await s.unpublish(key)
+    await s.merge(key)
+    const [change] = await s.changes()
+    const undone = await s.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${change?.id}/revert`,
+      {},
+    )
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(await s.stands()).toEqual({ name: 'Item', state: 'Published', inside: false })
+  }, 60_000)
+
+  /** The newest change of one, staged and published on the other: what the staging said. */
+  async function taken(
+    [source, target]: readonly Awaited<ReturnType<typeof begun>>[],
+    accept: string[] = [],
+    bundle?: Bytes,
+  ) {
+    const sent = bundle ?? (await newest(source as Site)).bundle
+    const staged = await target?.put(sent, '?stage=true')
+    const said = (await staged?.json()) as {
+      workspace: string
+      conflicts: unknown[]
+      notes?: Array<{ says: string }>
+    }
+    expect([staged?.status, said.conflicts], JSON.stringify(said)).toEqual([200, []])
+    await target?.merge(said.workspace, accept)
+    return (said.notes ?? []).map((n) => n.says).join()
+  }
+
+  for (const kind of ['document', 'element', 'media'] as const) {
+    test(`${kind}: edited in the bin, it stays in the bin on the other site, edited`, async () => {
+      const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
+      const [source, target] = sites
+      const [first, second] = [await source.opened('Bin'), await source.opened('Rename')]
+      await source.rename(second.key)
+      await source.bin(first.key)
+      await source.merge(first.key, ['page-deleted'])
+      await taken(sites, ['page-deleted'])
+      expect(await target.isBinned()).toBe(true)
+      await source.merge(second.key, ['in-recycle-bin'])
+      expect(await taken(sites, ['in-recycle-bin'])).toContain(
+        'is in the recycle bin here, and stays there',
+      )
+      for (const s of sites)
+        expect([await s.isBinned(), (await s.stands()).name]).toEqual([true, 'Renamed'])
+    }, 60_000)
+
+    test(`${kind}: in the bin on the other site alone, an edit takes it out (story 430)`, async () => {
+      const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
+      const [source, target] = sites
+      await target.bin()
+      const { key } = await source.opened('Rename')
+      await source.rename(key)
+      await source.merge(key)
+      await taken(sites, ['publishes-shared-draft'])
+      expect([await target.isBinned(), await target.stands()]).toEqual([
+        false,
+        await source.stands(),
+      ])
+    }, 60_000)
+
+    const inIt = async (s: Awaited<ReturnType<typeof begun>>) => {
+      const { key } = await s.opened('In it')
+      await s.move(key)
+      await s.merge(key)
+    }
+    for (const [how, take] of [
+      ['published', undefined],
+      ['in an open workspace', (_: string, w: string) => `workspaces/${w}/change`],
+      ['since a time', (at: string) => `changes/since?at=${encodeURIComponent(at)}`],
+    ] as const)
+      test(`${kind}: edited in the bin with what it is in, ${how}, it stays there`, async () => {
+        const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
+        const [source, target] = sites
+        for (const s of sites) await inIt(s)
+        const { key } = await source.opened('Rename')
+        await source.rename(key)
+        for (const s of sites) await s.binInto()
+        await Bun.sleep(1100)
+        const at = new Date().toISOString()
+        await Bun.sleep(1100)
+        if (how !== 'in an open workspace') await source.merge(key, ['in-recycle-bin'])
+        const bundle = take ? await source.take(take(at, key)) : (await newest(source)).bundle
+        const holds = carried(bundle).pages?.map((p) => p.key) ?? []
+        // Story 986: edits since a time leave out what is in the bin.
+        if (how === 'since a time') return expect(holds).not.toContain(ITEM)
+        expect(holds).toContain(ITEM)
+        expect(await taken(sites, ['in-recycle-bin'], bundle)).toContain('in the recycle bin here')
+        expect([await target.isBinned(), (await target.stands()).name]).toEqual([true, 'Renamed'])
+      }, 60_000)
+
+    test(`${kind}: out of the bin since the change, it is still carried as in it`, async () => {
+      const s = await begun(kind, site)
+      const { key } = await s.opened('Rename')
+      await s.rename(key)
+      await s.bin()
+      await s.merge(key, ['in-recycle-bin'])
+      const { id } = await newest(s)
+      await s.restore()
+      expect(await s.isBinned()).toBe(false)
+      const bundle = await s.take(`changes/${id}/bundle`)
+      expect(carried(bundle).pages?.find((p) => p.key === ITEM)).toHaveProperty('binned', true)
+    }, 60_000)
+
+    test(`${kind}: put in the bin since the change, it is carried as the change left it`, async () => {
+      const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
+      const [source, target] = sites
+      const { key } = await source.opened('Rename')
+      await source.rename(key)
+      await source.merge(key)
+      const { id, bundle } = await newest(source)
+      for (const s of sites) await s.bin()
+      const again = await source.take(`changes/${id}/bundle`)
+      for (const each of [bundle, again])
+        expect(carried(each).pages?.find((p) => p.key === ITEM)).not.toHaveProperty('binned')
+      await taken(sites, ['publishes-shared-draft'], again)
+      expect(await target.isBinned()).toBe(false)
+    }, 60_000)
+  }
+
+  // Media and Library items saved in Main are no change of their own, so none carries them.
+  test('document: edited in Main in the bin, it stays in the bin on the other site, edited', async () => {
+    const sites = [await begun('document', site), await begun('document', siteBeside)] as const
+    const [source, target] = sites
+    const { key } = await source.opened('Bin')
+    await source.bin(key)
+    await source.merge(key, ['page-deleted'])
+    await taken(sites, ['page-deleted'])
+    await source.rename()
+    await taken(sites, ['in-recycle-bin'])
+    expect([await target.isBinned(), (await target.stands()).name]).toEqual([true, 'Renamed'])
+  }, 60_000)
+
+  test('media: its file replaced in the bin, it stays there with the new one', async () => {
+    const [source, target] = [await site(), await siteBeside()]
+    const { key: made } = await source.opened('Make')
+    const { key } = await source.image('Tree', made)
+    await source.merge(made)
+    const first = await target.put((await newest(source)).bundle, '?accept=file-added')
+    expect(first.status, await first.clone().text()).toBe(200)
+    const w = (await source.opened('Replace')).key
+    const form = new FormData()
+    const id = crypto.randomUUID()
+    const data = new Uint8Array(36).fill(90)
+    const png = encodePng({ width: 3, height: 3, data }) as Uint8Array<ArrayBuffer>
+    form.set('Id', id)
+    form.set('File', new File([png], 'Tree.png'))
+    const sent = await source.h.call(`${V1}/temporary-file`, { method: 'POST', body: form })
+    expect(sent.status).toBe(201)
+    const inside = { 'crombolo-workspace': w }
+    const was = (await (await source.h.call(`${V1}/media/${key}`, { headers: inside })).json()) as {
+      values: Array<{ alias: string }>
+    }
+    const value = { src: '', temporaryFileId: id, crops: [], focalPoint: null }
+    const values = was.values.map((v) => (v.alias === 'umbracoFile' ? { ...v, value } : v))
+    const put = await source.send('PUT', `${V1}/media/${key}`, { ...was, values }, inside)
+    expect(put.status, await put.clone().text()).toBeLessThan(300)
+    for (const s of [source, target]) {
+      const { key: bin } = await s.opened('Bin')
+      const path = `${V1}/media/${key}/move-to-recycle-bin`
+      const gone = await s.send('PUT', path, undefined, { 'crombolo-workspace': bin })
+      expect(gone.status).toBeLessThan(300)
+      await s.merge(bin, ['page-deleted'])
+    }
+    await source.merge(w, ['in-recycle-bin'])
+    const arrived = await target.put((await newest(source)).bundle, '?accept=in-recycle-bin')
+    expect(arrived.status, await arrived.clone().text()).toBe(200)
+    const there = (await (await target.h.call(`${V1}/media/${key}`)).json()) as {
+      isTrashed: boolean
+      values: Array<{ alias: string; value: unknown }>
+    }
+    expect(there.isTrashed).toBe(true)
+    expect(Number(there.values.find((v) => v.alias === 'umbracoWidth')?.value)).toBe(3)
+  }, 60_000)
+
+  const BEFORE = {
+    document: ['rename', 'move', 'unpublish', 'restrict'],
+    element: ['rename', 'move', 'unpublish'],
+    media: ['rename', 'move'],
+  } as const
+  for (const kind of ['document', 'element', 'media'] as const)
+    for (const first of BEFORE[kind])
+      test(`${kind}: ${first}, then deleted in the same workspace, it is deleted there too (story 1040)`, async () => {
+        const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
+        const [source, target] = sites
+        const stood = await target.stands()
+        const { key } = await source.opened('Delete')
+        await source[first](key)
+        await source.remove(key)
+        const still = await source.take(`workspaces/${key}/change`)
+        await source.merge(key, ['page-deleted'])
+        const { bundle } = await newest(source)
+        for (const each of [still, bundle]) {
+          const its = carried(each).pages?.filter((p) => p.key === ITEM) as unknown as Array<{
+            action: string
+            before: { name: string }
+          }>
+          expect(its.map((p) => [p.action, p.before.name])).toEqual([['delete', 'Item']])
+          const staged = await target.put(each, '?check=true')
+          expect(staged.status, await staged.clone().text()).toBe(200)
+        }
+        await taken(sites, ['page-deleted'], bundle)
+        expect(await target.isBinned()).toBe(true)
+        const undone = await target.send(
+          'POST',
+          `${BACKOFFICE}/crombolo/api/changes/${(await newest(target)).id}/revert`,
+          {},
+        )
+        expect(undone.status, await undone.clone().text()).toBe(200)
+        expect(await target.stands()).toEqual(stood)
+      }, 60_000)
+
+  for (const kind of ['document', 'element', 'media'] as const)
+    test(`${kind}: renamed and deleted, one changed on the other site since is a conflict (story 1040)`, async () => {
+      const [source, target] = [await begun(kind, site), await begun(kind, siteBeside)]
+      const theirs = await target.opened('Theirs')
+      await target.rename(theirs.key)
+      await target.merge(theirs.key)
+      const { key } = await source.opened('Delete')
+      await source.rename(key)
+      await source.remove(key)
+      await source.merge(key, ['page-deleted'])
+      const staged = await target.put((await newest(source)).bundle, '?stage=true')
+      expect(staged.status).toBe(409)
+      expect(await staged.text()).toContain('was changed here since, so it is not deleted')
+    }, 60_000)
+})
+
+describe(`an item in two languages, on the other site (${dialectUnderTest}, stories 1043 and 1044)`, () => {
+  const [ITEM, INTO] = [
+    '6b2f1f0e-3c1d-4a8e-9f00-000000010441',
+    '6b2f1f0e-3c1d-4a8e-9f00-000000010442',
+  ] as const
+  const [EN, DA] = ['en-US', 'da-DK'] as const
+  const typed = (
+    of: string,
+    more: string,
+  ) => `import { ${of}, textstring } from '@crombolo/crombolo/schema'
+
+export const varied = ${of}({
+  name: 'Varied',
+  ${more}
+  variesByCulture: true,
+  properties: { title: { type: textstring, name: 'Title', variesByCulture: true } },
+})
+`
+  const FILES = {
+    document: {
+      'components/content-types/varied.type.ts': typed(
+        'pageType',
+        'allowAtRoot: true,\n  get allowChildren() {\n    return [varied]\n  },',
+      ),
+      'components/content-types/varied.tsx': 'export default () => <main />\n',
+    },
+    element: {
+      'components/content-types/varied.type.ts': typed('blockType', 'allowInLibrary: true,'),
+    },
+    media: {
+      'components/media-types/varied.type.ts': typed(
+        'mediaType',
+        'allowAtRoot: true,\n  get allowChildren() {\n    return [varied]\n  },',
+      ),
+    },
+  }
+  type Kind = keyof typeof FILES
+  /** `other`: its languages the other way round; `main`, its default; `danish`, a name in Danish. */
+  type Set = { other?: boolean; main?: string; danish?: (name: string) => string }
+  type Site = Awaited<ReturnType<typeof site>>
+  type Read = {
+    values: Array<{ alias: string; culture: string | null; value: unknown }>
+    variants: Array<{ culture: string | null; name: string; state?: string }>
+  }
+  const TYPE = { document: 'documentType', element: 'documentType', media: 'mediaType' } as const
+
+  /**
+   * The two languages under each other's ids, as a site that made them the other way round has
+   * them, so that a database reads them in the other order.
+   */
+  const swapped = async (s: Site) => {
+    const { db } = s.h.server
+    const rows = await db.q
+      .selectFrom('language')
+      .select(['id', 'iso_code', 'culture_name', 'is_default'])
+      .execute()
+    const [en, da] = [EN, DA].map((iso) => rows.find((row) => row.iso_code === iso))
+    if (!en || !da) throw new Error('The site has not got both languages.')
+    const set = (id: number, { id: _, ...values }: Partial<typeof en>) =>
+      db.q.updateTable('language').set(values).where('id', '=', id).execute()
+    await set(en.id, { iso_code: 'xx' })
+    await set(da.id, en)
+    await set(en.id, da)
+    s.h.server.cache.invalidate()
+  }
+
+  async function begun(
+    kind: Kind,
+    make: typeof site,
+    { other = false, main = EN, danish = (name: string) => name }: Set = {},
+  ) {
+    const s = await make({ files: FILES[kind] as Record<string, string> })
+    const ok = async (method: string, path: string, body?: unknown, workspace?: string) => {
+      const inside: Record<string, string> = workspace ? { 'crombolo-workspace': workspace } : {}
+      const answer = await s.send(method, `${V1}/${path}`, body, inside)
+      expect(answer.status, `${path}: ${await answer.clone().text()}`).toBeLessThan(300)
+    }
+    const language = (isoCode: string, name: string, isDefault: boolean) => ({
+      isoCode,
+      name,
+      isDefault,
+      isMandatory: false,
+      fallbackIsoCode: null,
+    })
+    await ok('POST', 'language', language(DA, 'Danish', false))
+    await ok('PUT', `language/${EN}`, language(EN, 'English', true))
+    if (main === DA) await ok('PUT', `language/${DA}`, language(DA, 'Danish', true))
+    if (other) await swapped(s)
+    const type = await s.h.server.db.q
+      .selectFrom('content_type as t')
+      .innerJoin('node as n', 'n.id', 't.node_id')
+      .select('n.unique_id as key')
+      .where('t.alias', '=', 'varied')
+      .executeTakeFirstOrThrow()
+    const item = (id: string, name: string) => ({
+      id,
+      [TYPE[kind]]: { id: type.key },
+      parent: null,
+      values: [EN, DA].map((culture) => ({ alias: 'title', culture, segment: null, value: name })),
+      variants: [EN, DA].map((culture) => ({
+        culture,
+        segment: null,
+        name: culture === DA ? danish(name) : name,
+      })),
+    })
+    const publishSchedules = [{ culture: EN }, { culture: DA }]
+    await ok('POST', kind, item(ITEM, 'Item'))
+    if (kind === 'element')
+      await ok('POST', 'element/folder', { id: INTO, name: 'Into', parent: null })
+    else await ok('POST', kind, item(INTO, 'Into'))
+    if (kind !== 'media') await ok('PUT', `${kind}/${ITEM}/publish`, { publishSchedules })
+    if (kind === 'document') await ok('PUT', `document/${INTO}/publish`, { publishSchedules })
+    const read = async (workspace?: string) => {
+      const headers = workspace ? { 'crombolo-workspace': workspace } : undefined
+      const found = await s.h.call(`${V1}/${kind}/${ITEM}`, { headers })
+      return (await found.json()) as Read
+    }
+    /** Its text and standing in each language. */
+    const stands = async () => {
+      const { values, variants } = await read()
+      return Object.fromEntries(
+        variants.map(({ culture, name, state }) => [
+          culture,
+          [name, values.find((v) => v.alias === 'title' && v.culture === culture)?.value, state],
+        ]),
+      )
+    }
+    const node = () => new NodeRepository(s.h.server.db).byKey(ITEM)
+    return {
+      ...s,
+      kind,
+      stands,
+      isBinned: async () => (await node())?.trashed === true,
+      isInside: async () =>
+        (await node())?.parentId === (await new NodeRepository(s.h.server.db).byKey(INTO))?.id,
+      move: (w: string) => ok('PUT', `${kind}/${ITEM}/move`, { target: { id: INTO } }, w),
+      unpublish: (cultures: string[] | null, w: string) =>
+        ok('PUT', `${kind}/${ITEM}/unpublish`, { cultures }, w),
+      publishAll: () => ok('PUT', `${kind}/${ITEM}/publish`, { publishSchedules }),
+      write: async (culture: string, value: string, w?: string) => {
+        const was = await read(w)
+        const values = was.values.map((v) =>
+          v.alias === 'title' && v.culture === culture ? { ...v, value } : v,
+        )
+        await ok('PUT', `${kind}/${ITEM}`, { ...was, values }, w)
+      },
+      rename: async (culture: string, name: string, w?: string) => {
+        const was = await read(w)
+        const variants = was.variants.map((v) => (v.culture === culture ? { ...v, name } : v))
+        await ok('PUT', `${kind}/${ITEM}`, { ...was, variants }, w)
+      },
+      delete: (w: string) => ok('DELETE', `${kind}/${ITEM}`, undefined, w),
+      bin: (w: string) => ok('PUT', `${kind}/${ITEM}/move-to-recycle-bin`, undefined, w),
+    }
+  }
+  type Begun = Awaited<ReturnType<typeof begun>>
+  const both = async (kind: Kind) =>
+    [await begun(kind, site), await begun(kind, siteBeside)] as const
+
+  /** Done in a workspace on the first site, published, and staged on the second. */
+  async function staged(
+    [source, target]: readonly [Begun, Begun],
+    name: string,
+    work: (w: string) => Promise<unknown>,
+    accept: string[] = [],
+  ) {
+    const { key } = await source.opened(name)
+    await work(key)
+    await source.merge(key, accept)
+    const answer = await target.put((await newest(source)).bundle, '?stage=true')
+    return {
+      status: answer.status,
+      ...((await answer.json()) as {
+        workspace: string
+        conflicts: Array<{ says: string }>
+        notes?: Array<{ says: string }>
+      }),
+    }
+  }
+  async function carry(
+    sites: readonly [Begun, Begun],
+    name: string,
+    work: (w: string) => Promise<unknown>,
+    accept: string[] = [],
+  ) {
+    const said = await staged(sites, name, work, accept)
+    expect([said.status, said.conflicts]).toEqual([200, []])
+    await sites[1].merge(said.workspace, accept)
+    return (said.notes ?? []).map((n) => n.says).join()
+  }
+  const alike = async ([source, target]: readonly [Begun, Begun]) =>
+    expect(await target.stands()).toEqual(await source.stands())
+  const DELETED = ['page-deleted']
+
+  for (const kind of ['document', 'element'] as const) {
+    for (const [how, cultures] of [
+      ['one language', [DA]],
+      ['all', null],
+    ] as const)
+      test(`${kind}: moved, edited and taken down in ${how}, it is on the other site too`, async () => {
+        const sites = await both(kind)
+        await carry(sites, 'Away', async (w) => {
+          await sites[0].move(w)
+          await sites[0].write(DA, 'Ny', w)
+          await sites[0].unpublish(cultures ? [...cultures] : null, w)
+        })
+        await alike(sites)
+        expect(await sites[1].isInside()).toBe(true)
+        expect((await sites[1].stands())[DA]).toEqual(['Item', 'Ny', 'Draft'])
+      }, 60_000)
+
+    test(`${kind}: a value in a language not published arrives, not published, and it is then deleted`, async () => {
+      const sites = await both(kind)
+      await carry(sites, 'Down', (w) => sites[0].unpublish([DA], w))
+      const says = await carry(sites, 'Write', (w) => sites[0].write(DA, 'Kladde', w))
+      expect(says).toBe('')
+      expect((await sites[1].stands())[DA]).toEqual(['Item', 'Kladde', 'Draft'])
+      await alike(sites)
+      await carry(sites, 'Delete', (w) => sites[0].delete(w), DELETED)
+      expect(await sites[1].isBinned()).toBe(true)
+    }, 60_000)
+
+    test(`${kind}: one whose draft an earlier release left out is deleted`, async () => {
+      const sites = await both(kind)
+      const [source, target] = sites
+      await carry(sites, 'Start', (w) => source.write(DA, 'Dansk', w))
+      await carry(sites, 'Down', (w) => source.unpublish([DA], w))
+      const { key } = await source.opened('Write')
+      await source.write(DA, 'Kladde', key)
+      await source.merge(key)
+      const { key: change, name } = await newest(source)
+      const changes = new ChangeRepository(target.h.server.db)
+      const run = (await target.changes())[0] as { id: string }
+      await changes.applied({ key: change, name }, run.id)
+      await carry(sites, 'Delete', (w) => source.delete(w), DELETED)
+      expect(await target.isBinned()).toBe(true)
+    }, 60_000)
+
+    test(`${kind}: a draft written on the other site is a conflict, named`, async () => {
+      const sites = await both(kind)
+      await carry(sites, 'Start', (w) => sites[0].write(DA, 'Dansk', w))
+      await carry(sites, 'Down', (w) => sites[0].unpublish([DA], w))
+      await sites[1].write(DA, 'Her')
+      const said = await staged(sites, 'Delete', (w) => sites[0].delete(w), DELETED)
+      expect(said.status).toBe(409)
+      expect(said.conflicts.map((c) => c.says).join()).toContain('"Item" was changed here since')
+    }, 60_000)
+  }
+
+  test('what is live here and has a newer draft there is left, and said', async () => {
+    const [source, target] = await both('document')
+    await source.write(EN, 'Not yet')
+    const answer = await target.put((await newest(source)).bundle, '?stage=true')
+    expect(await answer.text()).toContain('was not live as it is here where it came from')
+  }, 60_000)
+
+  test('a change that does nothing of what it holds is not recorded as applied, and says so', async () => {
+    const [source, target] = await both('document')
+    await source.write(EN, 'Not yet')
+    const { key, bundle } = await newest(source)
+    const held = async () =>
+      (await new ChangeRepository(target.h.server.db).held([key])).has(normaliseUuid(key))
+    const answer = await target.put(bundle, '?stage=true')
+    const said = (await answer.json()) as { workspace: string; notes: Array<{ says: string }> }
+    expect(said.notes.map((n) => n.says).join()).toContain('so it is not counted as applied')
+    await target.merge(said.workspace)
+    expect(await held()).toBe(false)
+    const applied = await target.put(bundle)
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    expect(await applied.text()).toContain('so it is not counted as applied')
+    expect(await held()).toBe(false)
+    expect((await target.stands())[EN]).toEqual(['Item', 'Item', 'Published'])
+  }, 60_000)
+
+  for (const kind of ['document', 'element', 'media'] as const)
+    test(`${kind}: a language written in the bin, it stays there with it (story 1045)`, async () => {
+      const sites = await both(kind)
+      const { key } = await sites[0].opened('Write')
+      await sites[0].write(DA, 'Ny', key)
+      await carry(sites, 'Bin', (w) => sites[0].bin(w), DELETED)
+      await sites[0].merge(key, ['in-recycle-bin'])
+      const sent = await sites[1].put((await newest(sites[0])).bundle, '?accept=in-recycle-bin')
+      expect(sent.status, await sent.clone().text()).toBe(200)
+      expect(await sites[1].isBinned()).toBe(true)
+      await alike(sites)
+    }, 60_000)
+
+  test('media: a value in a language arrives, and it is then deleted', async () => {
+    const sites = await both('media')
+    await carry(sites, 'Write', (w) => sites[0].write(DA, 'Billede', w))
+    await alike(sites)
+    await carry(sites, 'Delete', (w) => sites[0].delete(w), DELETED)
+    expect(await sites[1].isBinned()).toBe(true)
+  }, 60_000)
+
+  const danish = (name: string) => `${name} på dansk`
+  /** The second site's languages the other way round, or the first's. */
+  const ORDERS = { 'the other site': [false, true], 'the first site': [true, false] } as const
+  const named = async (kind: Kind, [first, second]: readonly [boolean, boolean]) =>
+    [
+      await begun(kind, site, { other: first, danish }),
+      await begun(kind, siteBeside, { other: second, danish }),
+    ] as const
+
+  for (const kind of ['document', 'element', 'media'] as const)
+    for (const [where, order] of Object.entries(ORDERS)) {
+      const test48 = (says: string, run: () => Promise<void>) =>
+        test(
+          `${kind}: ${says}, the languages the other way round on ${where} (story 1048)`,
+          run,
+          60_000,
+        )
+
+      for (const does of ['bin', 'delete'] as const)
+        test48(`${does === 'bin' ? 'binned' : 'deleted'}, unchanged there, it goes`, async () => {
+          const sites = await named(kind, order)
+          await carry(sites, 'Away', (w) => sites[0][does](w), DELETED)
+          expect(await sites[1].isBinned()).toBe(true)
+        })
+
+      for (const culture of [EN, DA])
+        test48(`renamed there in ${culture}, its deletion is refused, naming it`, async () => {
+          const sites = await named(kind, order)
+          await sites[1].rename(culture, 'Hers')
+          const said = await staged(sites, 'Away', (w) => sites[0].bin(w), DELETED)
+          expect(said.status).toBe(409)
+          expect(said.conflicts.map((c) => c.says)).toContain(
+            '"Away": "Item" was changed here since, so it is not deleted.',
+          )
+        })
+
+      test48('edited and renamed in one language, it meets no conflict', async () => {
+        const sites = await named(kind, order)
+        await carry(sites, 'Edit', async (w) => {
+          await sites[0].write(DA, 'Ny', w)
+          await sites[0].rename(DA, 'Nyt navn', w)
+        })
+        await alike(sites)
+        await carry(sites, 'Again', (w) => sites[0].rename(EN, 'New name', w))
+        await alike(sites)
+      })
+
+      test48('renamed since a time, it meets no conflict', async () => {
+        const sites = await named(kind, order)
+        await Bun.sleep(1100)
+        const at = encodeURIComponent(new Date().toISOString())
+        await Bun.sleep(1100)
+        const { key } = await sites[0].opened('Rename')
+        await sites[0].rename(EN, 'New name', key)
+        await sites[0].merge(key)
+        const answer = await sites[1].put(
+          await sites[0].take(`changes/since?at=${at}`),
+          '?stage=true',
+        )
+        const said = (await answer.json()) as { workspace: string; conflicts: unknown[] }
+        expect([answer.status, said.conflicts], JSON.stringify(said)).toEqual([200, []])
+        await sites[1].merge(said.workspace, ['publishes-shared-draft'])
+        await alike(sites)
+      })
+
+      test48('of a whole site, it is not among what differs', async () => {
+        const [source, target] = await named(kind, order)
+        const out = join(
+          mkdtempSync(join(process.cwd(), 'output', 'change-transfer-out-')),
+          's.tgz',
+        )
+        dirs.push(dirname(out))
+        await exportSite(source.h.server.db, source.h.server.config, { out, media: false })
+        const bytes = new Uint8Array(readFileSync(out))
+        const answer = await target.remote(
+          'changes/from-site?source=first&into=First&base=now&check=true',
+          {
+            method: 'PUT',
+            body: bytes as BodyInit,
+            headers: {
+              'content-type': 'application/gzip',
+              'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
+            },
+          },
+        )
+        const text = await answer.text()
+        expect(answer.status, text).toBe(200)
+        expect(text).not.toContain(ITEM)
+        expect(text).not.toContain('Item')
+      })
+    }
+
+  test('what is said of an item names it in the default language of the site it is said on (story 1048)', async () => {
+    const sites = [
+      await begun('element', site, { danish }),
+      await begun('element', siteBeside, { main: DA, danish }),
+    ] as const
+    await sites[1].rename(EN, 'Hers')
+    const said = await staged(sites, 'Away', (w) => sites[0].bin(w), DELETED)
+    expect(said.conflicts.map((c) => c.says)).toContain(
+      '"Away": "Item på dansk" was changed here since, so it is not deleted.',
+    )
+    expect(said.conflicts.map((c) => c.says).join()).not.toContain('"Item"')
+  }, 60_000)
+
+  type Does = (s: Begun, w: string) => Promise<unknown>
+  const DOES: Record<string, Does> = {
+    write: (s, w) => s.write(DA, 'Ny', w),
+    rename: (s, w) => s.rename(EN, 'New name', w),
+    move: (s, w) => s.move(w),
+    'take down in one': (s, w) => s.unpublish([DA], w),
+    'take down in all': (s, w) => s.unpublish(null, w),
+    bin: (s, w) => s.bin(w),
+  }
+  for (const kind of ['document', 'element', 'media'] as const)
+    for (const [first, one] of Object.entries(DOES))
+      for (const [then, two] of Object.entries(DOES)) {
+        if (first === then || first === 'bin') continue
+        if (kind === 'media' && `${first} ${then}`.includes('take down')) continue
+        test(`${kind}: ${first}, then ${then}, in one workspace, both sites end the same (stories 1043 and 1048)`, async () => {
+          const sites = await named(kind, ORDERS['the other site'])
+          const work = async (w: string) => {
+            await one(sites[0], w)
+            await two(sites[0], w)
+          }
+          await carry(sites, 'Both', work, then === 'bin' ? DELETED : [])
+          // What a change also deletes keeps the text it had in the other site's bin.
+          if (then !== 'bin') await alike(sites)
+          for (const is of ['isBinned', 'isInside'] as const)
+            expect([is, await sites[1][is]()]).toEqual([is, await sites[0][is]()])
+        }, 60_000)
+      }
+})
+
+describe(`what is only in the recycle bin doesn’t stop a change (${dialectUnderTest}, story 1041)`, () => {
+  const [ITEM, PIC, USER] = [
+    '6b2f1f0e-3c1d-4a8e-9f00-000000010411',
+    '6b2f1f0e-3c1d-4a8e-9f00-000000010412',
+    '6b2f1f0e-3c1d-4a8e-9f00-000000010413',
+  ] as const
+  const NOTE = {
+    'components/content-types/note.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const note = blockType({
+  name: 'Note',
+  allowInLibrary: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
+  }
+  type Site = Awaited<ReturnType<typeof site>>
+  const ok = async (s: Site, method: string, path: string, body?: unknown, workspace?: string) => {
+    const inside: Record<string, string> = workspace ? { 'crombolo-workspace': workspace } : {}
+    const answer = await s.send(method, `${V1}/${path}`, body, inside)
+    expect(answer.status, `${path}: ${await answer.clone().text()}`).toBeLessThan(300)
+  }
+  const noteType = async (s: Site) =>
+    (await new ContentTypeRepository(s.h.server.db).byAlias('note'))?.key as string
+  const makeNote = async (s: Site, id: string, name: string, workspace?: string) =>
+    ok(
+      s,
+      'POST',
+      'element',
+      {
+        id,
+        documentType: { id: await noteType(s) },
+        parent: null,
+        values: [],
+        variants: [{ culture: null, segment: null, name }],
+      },
+      workspace,
+    )
+  const ACCEPT = ['type-retired', 'page-deleted', 'file-removed']
+  const stageOn = async (s: Site, bundle: Bytes) => {
+    const answer = await s.put(bundle, '?stage=true')
+    const said = (await answer.json()) as {
+      workspace: string
+      conflicts?: Array<{ says: string }>
+    }
+    return {
+      status: answer.status,
+      says: (said.conflicts ?? []).map((c) => c.says).join(),
+      ...said,
+    }
+  }
+  const publishOn = async (s: Site, workspace: string) => {
+    const plan = await s.send('GET', `${WORKSPACES}/${workspace}/publish`)
+    const text = await plan.text()
+    const { findings } = JSON.parse(text) as { findings: Array<{ id: string }> }
+    await s.merge(workspace, [...ACCEPT, ...findings.map((f) => f.id)])
+    return text
+  }
+  const does = async (source: Site, name: string, work: (w: string) => Promise<unknown>) => {
+    const { key } = await source.opened(name)
+    await work(key)
+    await publishOn(source, key)
+    return (await newest(source)).bundle
+  }
+  const takes = async (target: Site, bundle: Bytes) => {
+    const staged = await stageOn(target, bundle)
+    expect([staged.status, staged.says]).toEqual([200, ''])
+    return publishOn(target, staged.workspace)
+  }
+  const binned = async (s: Site, key: string) =>
+    (await new NodeRepository(s.h.server.db).byKey(key))?.trashed
+  const inBin = async (s: Site, kind = 'content') =>
+    (
+      (await (await s.remote(`recycle-bin?kind=${kind}`)).json()) as {
+        items: Array<{ key: string; lacks?: { types: string[]; uses: string[] } }>
+      }
+    ).items
+  const restore = (s: Site, kind: string, key: string) =>
+    s.send('PUT', `${V1}/recycle-bin/${kind}/${key}/restore`, { target: null })
+
+  /** A type whose one item is gone for good from the first, and in the second's bin. */
+  async function typed(second: (target: Site) => Promise<unknown> = async () => {}) {
+    const [source, target] = [await site({ files: NOTE }), await siteBeside({ files: NOTE })]
+    await giveAdminsInstallCode(target.h)
+    await takes(target, await does(source, 'Make', (w) => makeNote(source, ITEM, 'Winter', w)))
+    await takes(
+      target,
+      await does(source, 'Bin', (w) =>
+        ok(source, 'PUT', `element/${ITEM}/move-to-recycle-bin`, undefined, w),
+      ),
+    )
+    await ok(source, 'DELETE', `recycle-bin/element/${ITEM}`)
+    await second(target)
+    const type = await noteType(source)
+    const removal = await does(source, 'Remove', (w) =>
+      ok(source, 'DELETE', `document-type/${type}`, undefined, w),
+    )
+    return { source, target, removal }
+  }
+
+  test('a type goes where its only items are in the bin, which stay there and say what they lack', async () => {
+    const { target, removal } = await typed()
+    const named =
+      '\\"Winter\\" stays in the recycle bin and can’t be restored until the type is back.'
+    expect(await (await target.put(removal, '?check=true')).text()).toContain(named)
+    expect(await takes(target, removal)).toContain(named)
+    expect(await noteType(target)).toBeUndefined()
+    expect(await binned(target, ITEM)).toBe(true)
+    expect((await inBin(target, 'library')).find((i) => i.key === ITEM)?.lacks).toEqual({
+      types: ['Note'],
+      uses: [],
+    })
+    const refused = await restore(target, 'element', ITEM)
+    expect(refused.status).toBe(409)
+    expect(await refused.text()).toContain('its type \\"Note\\" has been deleted')
+    expect(await binned(target, ITEM)).toBe(true)
+    const w = (await target.opened('Out')).key
+    const out = await target.send(
+      'PUT',
+      `${V1}/element/${ITEM}/move`,
+      { target: null },
+      { 'crombolo-workspace': w },
+    )
+    expect(out.status).toBeGreaterThanOrEqual(400)
+    expect(await out.text()).toContain('has been deleted')
+
+    const undone = await target.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${(await newest(target)).id}/revert`,
+      {},
+    )
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(await noteType(target)).toBeDefined()
+    expect((await inBin(target, 'library')).find((i) => i.key === ITEM)?.lacks).toBeUndefined()
+    expect((await restore(target, 'element', ITEM)).status).toBe(200)
+    expect(await binned(target, ITEM)).toBe(false)
+  }, 60_000)
+
+  for (const inside of [false, true])
+    test(`an item ${inside ? 'in an open workspace' : 'out of the bin'} still keeps the type, named`, async () => {
+      const other = '6b2f1f0e-3c1d-4a8e-9f00-000000010414'
+      const { target, removal } = await typed(async (s) => {
+        const w = inside ? (await s.opened('Theirs')).key : undefined
+        await makeNote(s, other, 'Summer', w)
+      })
+      const staged = await stageOn(target, removal)
+      expect(staged.status).toBe(409)
+      expect(staged.says).toContain('Summer')
+      expect(staged.says).not.toContain('Winter')
+      expect(await noteType(target)).toBeDefined()
+    }, 60_000)
+
+  test('a whole site without the type takes it away too', async () => {
+    const { source, target } = await typed()
+    const out = join(mkdtempSync(join(process.cwd(), 'output', 'change-transfer-out-')), 'site.tgz')
+    dirs.push(dirname(out))
+    await exportSite(source.h.server.db, source.h.server.config, { out, media: false })
+    const bytes = new Uint8Array(readFileSync(out))
+    const answer = await target.remote(
+      'changes/from-site?source=first&into=First&base=now&prune=true',
+      {
+        method: 'PUT',
+        body: bytes as BodyInit,
+        headers: {
+          'content-type': 'application/gzip',
+          'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
+        },
+      },
+    )
+    const said = (await answer.json()) as { workspace: string; conflicts: unknown[] }
+    expect([answer.status, said.conflicts], JSON.stringify(said)).toEqual([200, []])
+    await publishOn(target, said.workspace)
+    expect(await noteType(target)).toBeUndefined()
+    expect(await binned(target, ITEM)).toBe(true)
+  }, 60_000)
+
+  test('a type and its only item, taken away at once and undone, are both back', async () => {
+    const source = await site({ files: NOTE })
+    await makeNote(source, ITEM, 'Winter')
+    const type = await noteType(source)
+    await does(source, 'Both', async (w) => {
+      await ok(source, 'PUT', `element/${ITEM}/move-to-recycle-bin`, undefined, w)
+      await ok(source, 'DELETE', `document-type/${type}`, undefined, w)
+    })
+    expect([await noteType(source), await binned(source, ITEM)]).toEqual([undefined, true])
+    const held = await source.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${(await newest(source)).id}/revert`,
+      { inWorkspace: true },
+    )
+    expect(held.status, await held.clone().text()).toBe(200)
+    const undone = await source.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${(await newest(source)).id}/revert`,
+      {},
+    )
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect([await noteType(source), await binned(source, ITEM)]).toEqual([type, false])
+  }, 60_000)
+
+  test('the change that binned an item is not undone while its type is gone, saying so', async () => {
+    const { target, removal } = await typed()
+    await takes(target, removal)
+    const binning = (await target.changes()).find((c) => c.name === 'Bin')
+    const path = `${BACKOFFICE}/crombolo/api/changes/${binning?.id}/revert`
+    const undone = await target.send('POST', path, {})
+    expect(undone.status).toBe(409)
+    expect(await undone.text()).toContain('has been deleted')
+    expect(await binned(target, ITEM)).toBe(true)
+  }, 60_000)
+
+  /** Two pages, one naming the other, which is gone for good from the first and in the second's bin. */
+  async function used(gone = true) {
+    const [source, target] = [await site(), await siteBeside()]
+    for (const s of [source, target]) {
+      await s.page('Picture', { title: 'Picture' }, { key: PIC })
+      await s.page('User', { title: 'User', intro: PIC }, { key: USER })
+    }
+    await does(source, 'Bin', (w) =>
+      ok(source, 'PUT', `document/${USER}/move-to-recycle-bin`, undefined, w),
+    ).then((bundle) => (gone ? takes(target, bundle) : undefined))
+    await ok(source, 'DELETE', `recycle-bin/document/${USER}`)
+    return { source, target }
+  }
+  const binPicture = (source: Site) =>
+    does(source, 'Bin picture', (w) =>
+      ok(source, 'PUT', `document/${PIC}/move-to-recycle-bin`, undefined, w),
+    )
+
+  for (const how of ['a change', 'edits since a time'])
+    test(`what only something in the bin uses is deleted, by ${how}`, async () => {
+      const { source, target } = await used()
+      await Bun.sleep(1100)
+      const at = new Date().toISOString()
+      await Bun.sleep(1100)
+      const change = await binPicture(source)
+      await takes(
+        target,
+        how === 'a change'
+          ? change
+          : await source.take(`changes/since?at=${encodeURIComponent(at)}`),
+      )
+      expect(await binned(target, PIC)).toBe(true)
+      expect((await inBin(target)).find((i) => i.key === USER)?.lacks).toEqual({
+        types: [],
+        uses: ['Picture'],
+      })
+      const undone = await target.send(
+        'POST',
+        `${BACKOFFICE}/crombolo/api/changes/${(await newest(target)).id}/revert`,
+        {},
+      )
+      expect(undone.status, await undone.clone().text()).toBe(200)
+      expect(await binned(target, PIC)).toBe(false)
+    }, 60_000)
+
+  test('a use out of the bin, or in an open workspace, still keeps it, named', async () => {
+    const { source, target } = await used(false)
+    const change = await binPicture(source)
+    const kept = await stageOn(target, change)
+    expect([kept.status, kept.says]).toEqual([
+      409,
+      '"Bin picture": "Picture" is still used here by "User", so it is not deleted.',
+    ])
+    await ok(target, 'PUT', `document/${USER}/move-to-recycle-bin`, {})
+    const theirs = await target.opened('Theirs')
+    await target.page('Draft', { intro: PIC }, { workspace: theirs.key })
+    const gone = await target.send('DELETE', `${WORKSPACES}/${kept.workspace}`)
+    expect(gone.status).toBeLessThan(300)
+    const again = await stageOn(target, change)
+    expect(again.says).toBe(
+      '"Bin picture": "Picture" is still used here by "Draft" in another workspace, so it is not deleted.',
+    )
   }, 60_000)
 })

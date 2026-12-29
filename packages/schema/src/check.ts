@@ -4,28 +4,35 @@
  * check`. Read-only. docs/packaging-and-upgrades.md, "Three kinds of finding".
  */
 import type { ContentTypeAggregate, PropertyTypeModel } from '@crombolo/core'
-import { DEFAULT_BACKOFFICE_PATH, variesByCulture } from '@crombolo/core'
+import {
+  DEFAULT_BACKOFFICE_PATH,
+  normaliseUuid,
+  ObjectTypes,
+  variesByCulture,
+} from '@crombolo/core'
 import {
   blockMinimumMessage,
   blockMinimums,
   ContentTypeRepository,
+  compareStates,
   cromboloPlan,
   currentSchemaState,
-  DataTypeRepository,
   type Db,
   DocumentRepository,
   dataTypeSettingsMigration,
+  type FieldValue,
   type Finding,
   itemsLosingLanguages,
   LanguageRepository,
   latestPreparedState,
+  madeAgainApart,
   readLedger,
   SYSTEM_CONTENT_TYPES,
   SYSTEM_MEDIA_TYPES,
   SYSTEM_MEMBER_TYPE,
+  settleStorage,
   standing,
 } from '@crombolo/data'
-import { BUILTIN_DATA_TYPES, storageTypeFor } from './builtin.ts'
 import { propertyKeyFor, shippedPropertyKeys, typeKeyFor } from './keys.ts'
 import type { LoadedSchema } from './load.ts'
 import { allProperties, type SchemaContentType, type SchemaProperty } from './model.ts'
@@ -36,15 +43,29 @@ import {
   type SyncReport,
   syncSchema,
 } from './sync.ts'
-import { findConverter, outputsOf, type ValueMigration } from './value-migrations.ts'
+import {
+  findConverter,
+  hasOwnConverter,
+  outputsOf,
+  type ValueMigration,
+} from './value-migrations.ts'
+
+/** A value a field given another editor can't keep: only `--force` upgrades over one, whatever the policy. */
+const VALUE_LOST = 'value-lost'
+
+/** Whether a finding stops the change until it is settled, whatever the site's policy. */
+export const stopsChange = (finding: Pick<Finding, 'kind' | 'code'>): boolean =>
+  finding.kind === 'blocking' || finding.code === VALUE_LOST
 
 /** Findings that only say what will happen, with nothing to settle first. */
 const SAID_ONLY = new Set([
   'framework-migration',
   'mandatory-unfilled',
   'type-renamed',
+  'type-removed-from-binned',
   'property-renamed',
   'property-languages-dropped',
+  'kept-as-text',
 ])
 
 /** The four classes, now `@crombolo/core`'s (story 382). */
@@ -89,8 +110,6 @@ export interface AffectedProperty {
   live: PropertyTypeModel | undefined
   /** The alias its values are under now: the one it had, for a property being renamed (story 976). */
   heldAs: string
-  /** Editor aliases when the property's editor changes. */
-  editorChange?: { from: string; to: string; toStorage: ReturnType<typeof storageTypeFor> }
   /** True when the property is newly mandatory on a type with content — or still pending from an early fix. */
   newlyMandatory: boolean
   /** True when the property has been mandatory and live all along. */
@@ -104,16 +123,11 @@ export async function affectedProperties(
 ): Promise<AffectedProperty[]> {
   // Relative to the database's own current state, so what an early fix created is still pending.
   const types = new ContentTypeRepository(db, { nodeState: await currentSchemaState(db) })
-  const dataTypes = new DataTypeRepository(db)
   const out: AffectedProperty[] = []
   // Story 928: where a property that keeps its key is now, for one moved to another type.
   const byKey = new Map(
     (await types.all()).flatMap((type) => type.properties.map((p) => [p.key, p] as const)),
   )
-  const editorOf = async (dataTypeAlias: string): Promise<string | undefined> =>
-    loaded.set.dataTypes.find((d) => d.alias === dataTypeAlias)?.editor ??
-    BUILTIN_DATA_TYPES.find((b) => b.alias === dataTypeAlias)?.editor ??
-    (await dataTypes.byAlias(dataTypeAlias))?.editorAlias
   for (const t of loaded.set.contentTypes) {
     const existing = t.key
       ? await types.byKey(t.key)
@@ -135,17 +149,7 @@ export async function affectedProperties(
         newlyMandatory: p.mandatory && incoming,
         liveMandatory: p.mandatory && !incoming,
       }
-      if (entry.live) {
-        const toEditor = await editorOf(p.type)
-        const fromEditor = (await dataTypes.byKey(entry.live.dataTypeKey))?.editorAlias
-        if (toEditor && fromEditor && toEditor !== fromEditor)
-          entry.editorChange = {
-            from: fromEditor,
-            to: toEditor,
-            toStorage: storageTypeFor(toEditor),
-          }
-      }
-      if (entry.newlyMandatory || entry.liveMandatory || entry.editorChange) out.push(entry)
+      if (entry.newlyMandatory || entry.liveMandatory) out.push(entry)
     }
   }
   return out
@@ -207,6 +211,57 @@ export async function culturesOf(
 function documentLink(backOfficePath: string, key: string): string {
   return `${backOfficePath}/section/content/workspace/document/edit/${key}`
 }
+
+const LINKS = {
+  document: documentLink,
+  media: (path: string, key: string) => `${path}/section/media/workspace/media/edit/${key}`,
+  member: (path: string, key: string) =>
+    `${path}/section/member-management/workspace/member/edit/${key}`,
+  element: (path: string, key: string) => `${path}/section/library/workspace/element/edit/${key}`,
+}
+type ItemKind = keyof typeof LINKS
+
+const ITEM_KINDS: ReadonlyMap<string, ItemKind> = new Map([
+  [ObjectTypes.Media, 'media'],
+  [ObjectTypes.Member, 'member'],
+  [ObjectTypes.Element, 'element'],
+])
+
+/** The items these are values of, by node. */
+async function itemsOf(db: Db, values: readonly FieldValue[]) {
+  const items = new Map<number, { key: string; name: string; type: ItemKind }>()
+  const ids = [...new Set(values.map((v) => v.nodeId))]
+  for (let i = 0; i < ids.length; i += 500)
+    for (const row of await db.q
+      .selectFrom('node')
+      .select(['id', 'unique_id', 'text', 'node_object_type'])
+      .where('id', 'in', ids.slice(i, i + 500))
+      .execute())
+      items.set(Number(row.id), {
+        key: normaliseUuid(String(row.unique_id)),
+        name: String(row.text ?? ''),
+        type: ITEM_KINDS.get(normaliseUuid(String(row.node_object_type))) ?? 'document',
+      })
+  return (id: number) => items.get(id) as { key: string; name: string; type: ItemKind }
+}
+
+/**
+ * What these files do to what items hold, from trying them: what `check --fix` has converted already
+ * is left out.
+ */
+export async function fieldsGoingLive(
+  db: Db,
+  loaded: LoadedSchema,
+  node: SyncNode,
+  options: CheckOptions,
+): Promise<SyncReport['fields']> {
+  // A type that can't go for what is made of it is a finding of its own.
+  const how = { ...options, forceRetireTypes: true, dryRun: true, status: 'current' as const }
+  return (await syncSchema(db, loaded, node, how)).fields
+}
+
+const fieldRecasts = async (...of: Parameters<typeof fieldsGoingLive>) =>
+  (await fieldsGoingLive(...of))?.recasts ?? []
 
 export async function runCheck(
   db: Db,
@@ -354,7 +409,23 @@ export async function runCheck(
         })
       if (inFiles.has(String(row.alias).toLowerCase()) || keysInFiles.has(key) || shipped.has(key))
         continue
-      const count = await repo.contentCount(key)
+      const count = (await repo.itemsStaying(key)).length
+      const waiting = await repo.itemsWaiting(key)
+      if (waiting.length > 0) {
+        const more = waiting.length - 5
+        const named = waiting.slice(0, 5).map(({ name }) => JSON.stringify(name))
+        findings.push({
+          kind: 'auto',
+          code: 'type-removed-from-binned',
+          subjectType: `${kind}-type` as const,
+          subjectKey: key,
+          subjectName: String(row.alias),
+          propertyAlias: null,
+          culture: null,
+          message: `${noun} "${row.alias}" was removed from schema/, and what is made of it in the recycle bin can’t be restored until it is back: ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
+          link: null,
+        })
+      }
       if (count === 0) continue
       findings.push({
         kind: 'blocking',
@@ -498,80 +569,103 @@ export async function runCheck(
         }
       }
     }
+  }
 
-    if (affected.editorChange && affected.live) {
-      breaking = true
-      const { from, to } = affected.editorChange
-      const converter = findConverter(from, to)
-      if (!converter) {
-        findings.push({
-          kind: 'blocking',
-          code: 'no-converter',
-          subjectType: 'property',
-          subjectKey: propertySubject,
-          subjectName: `${t.alias}.${p.alias}`,
-          propertyAlias: p.alias,
-          culture: null,
-          message: `"${p.name}" changes editor from ${from} to ${to} and no converter exists; write one in schema/migrations/ or keep the editor`,
-          link: null,
-        })
-        continue
-      }
-      const ran = ledgered.has(conversionLedgerName(t.alias, p.alias, from, to))
-      let convertible = 0
-      for (const doc of documents) {
-        for (const v of await docs.currentValuesByAlias(doc.nodeId, [heldAs])) {
-          if (v.value === null || v.value === undefined) continue
-          // After the fix ran, a value still at an older state was written by an old node since.
-          const stale = ran && prepared !== undefined && v.schemaStateId < prepared.id
-          if (ran && !stale) continue
-          try {
-            converter.convert(v.value, {
-              documentKey: doc.key,
-              culture: v.culture,
-              segment: v.segment,
-            })
-            if (stale)
-              findings.push({
-                kind: 'auto',
-                code: 'unconverted-value',
-                subjectType: 'document',
-                subjectKey: doc.key,
-                subjectName: doc.name,
-                propertyAlias: p.alias,
-                culture: v.culture,
-                message: `"${doc.name}" was edited after the fix; "${p.name}" needs converting again — run check --fix`,
-                link: documentLink(backOfficePath, doc.key),
-              })
-            else convertible += 1
-          } catch (error) {
-            findings.push({
-              kind: 'person',
-              code: 'value-conversion',
-              subjectType: 'document',
-              subjectKey: doc.key,
-              subjectName: doc.name,
-              propertyAlias: p.alias,
-              culture: v.culture,
-              message: `"${p.name}" on "${doc.name}"${v.culture ? ` (${v.culture})` : ''} cannot be converted from ${from} to ${to}: ${(error as Error).message}`,
-              link: documentLink(backOfficePath, doc.key),
-            })
-          }
-        }
-      }
-      if (!ran && convertible > 0)
-        findings.push({
-          kind: 'auto',
-          code: 'value-conversion',
-          subjectType: 'property',
-          subjectKey: propertySubject,
-          subjectName: `${t.alias}.${p.alias}`,
-          propertyAlias: p.alias,
-          culture: null,
-          message: `"${p.name}": ${convertible} value(s) convert from ${from} to ${to}`,
-          link: null,
-        })
+  // ---- fields given another editor, of every kind of item and in blocks (story 975)
+  const recasts = sync.action === 'refused' ? [] : await fieldRecasts(db, loaded, node, options)
+  const current = await currentSchemaState(db)
+  const fixed =
+    prepared !== undefined && prepared.id > current.id && compareStates(prepared, node) === 0
+  const itemOf = await itemsOf(
+    db,
+    recasts.flatMap((r) => [...r.lost, ...(fixed ? r.converts : [])]),
+  )
+  for (const { was, is, lost, converts } of recasts) {
+    if (!is.live) continue
+    const kept = madeAgainApart({ was, is })
+    breaking = true
+    const property = {
+      subjectType: 'property' as const,
+      subjectKey: `${is.typeKey}:${is.alias}`,
+      subjectName: `${is.typeAlias}.${is.alias}`,
+      propertyAlias: is.alias,
+      culture: null,
+      link: null,
     }
+    if (!findConverter(was.editor, is.editor)) {
+      findings.push({
+        ...property,
+        kind: 'blocking',
+        code: 'no-converter',
+        message: `"${is.name}" changes editor from ${was.editor} to ${is.editor} and no converter exists; write one in schema/migrations/ or keep the editor`,
+      })
+      continue
+    }
+    const at = (value: FieldValue) => {
+      const { key, name, type } = itemOf(value.nodeId)
+      const { culture } = value
+      return {
+        name,
+        said: culture ? ` (${culture})` : '',
+        finding: {
+          subjectType: type,
+          subjectKey: key,
+          subjectName: name,
+          propertyAlias: is.alias,
+          culture,
+          link: LINKS[type](backOfficePath, key),
+        },
+      }
+    }
+    for (const value of lost) {
+      const { name, said, finding } = at(value)
+      const where = value.workspaceId === null ? '' : ' in a workspace'
+      findings.push({
+        ...finding,
+        kind: 'person',
+        code: kept || hasOwnConverter(was.editor, is.editor) ? 'value-conversion' : VALUE_LOST,
+        message: `"${is.name}" on "${name}"${said}${where} cannot be converted from ${was.editor} to ${is.editor}: ${value.why}`,
+      })
+    }
+    const converting = converts.filter((value) => value.workspaceId === null)
+    if (fixed)
+      for (const value of converting) {
+        const { name, finding } = at(value)
+        findings.push({
+          ...finding,
+          kind: 'auto',
+          code: 'unconverted-value',
+          message: `"${name}" was edited after the fix; "${is.name}" needs converting again — run check --fix`,
+        })
+      }
+    else if (converting.length > 0)
+      findings.push({
+        ...property,
+        kind: 'auto',
+        code: 'value-conversion',
+        message: `"${is.name}": ${converting.length} value(s) convert from ${was.editor} to ${is.editor}`,
+      })
+  }
+
+  // ---- numbers and dates kept as text, as a data type made in the back office once was
+  for (const { key, name, lost } of await settleStorage(db, { say: true })) {
+    const items = await itemsOf(db, lost)
+    const [first] = lost
+    findings.push({
+      kind: first ? 'person' : 'auto',
+      code: 'kept-as-text',
+      subjectType: 'data-type',
+      subjectKey: key,
+      subjectName: name,
+      propertyAlias: null,
+      culture: null,
+      message: `"${name}" is kept as text, so a template is given text for it${
+        first
+          ? `: "${items(first.nodeId).name}" has a value that ${first.why}${lost.length > 1 ? `, and ${lost.length - 1} more` : ''}. Change that, then run check --fix`
+          : '; check --fix and upgrade put it right'
+      }`,
+      link: `${backOfficePath}/section/settings/workspace/data-type/edit/${key}`,
+    })
   }
 
   // ---- the site's value migrations

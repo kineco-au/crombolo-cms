@@ -566,8 +566,16 @@ async function publish(t: TypeSite, workspace: string, start: Lines, alone: bool
     ...plan.toAccept.map((a) => a.accept),
     ...(plan.files?.conflicts ?? []).map((c) => c.path),
   ]
-  // Its file answered with the workspace's: its fields, and their text, are as they are there (998).
+  // One field changed in both is asked (998): answered with the workspace's, its fields and text are.
   const answered = (plan.files?.conflicts ?? []).some(({ path }) => /kept\.type\.ts$/.test(path))
+  const inBoth = [...began.keys()].some((line) => {
+    const [b, m, o] = [began, here, main].map((l) => l.get(line))
+    return line.startsWith('field ') && m !== b && o !== b && m !== o
+  })
+  // One deleted on a side, or made on both, is asked about whole.
+  const throughout = [began, here, main].every((lines) => lines.has('the type'))
+  if (answered && throughout && !inBoth)
+    flag(t, 'published', ['its file was asked about, though no field was changed in both'])
   for (const { path } of plan.files?.conflicts ?? [])
     await reasonOf(await s.send('POST', `${at}/files/resolve`, { path, side: 'mine' }))
   if (plan.files?.conflicts.length) plan = await view()

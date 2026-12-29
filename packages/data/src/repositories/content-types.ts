@@ -16,6 +16,7 @@ import {
   type ContentTypeAggregate,
   ContentVariation,
   ENVIRONMENT_VARIATION,
+  editorAlias18,
   type FormTypeSettings,
   isFileFolderType,
   isFileTreeType,
@@ -51,6 +52,8 @@ import {
 } from '../sensitive-fields.ts'
 import type { CoreTables } from '../tables.gen.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
+import { waitingInBin } from './binned-types.ts'
+import type { Leaving } from './goes-with.ts'
 import { carryLanguageSetting, carryTypeLanguage, holdingItems } from './language-setting.ts'
 import { NodeRepository } from './nodes.ts'
 import { dropUnneededDataTypes } from './retired.ts'
@@ -140,6 +143,7 @@ export interface SaveContentTypeOptions {
 export interface RetiredProperty {
   key: string
   alias: string
+  dataTypeKey: string
   retiredAt: Date
 }
 
@@ -230,6 +234,11 @@ export interface RetiredType {
   kind: ContentTypeKind
   isElement: boolean
   used: boolean
+}
+
+interface ItemNamed {
+  id: number
+  name: string
 }
 
 /** Whether items are made of a type, or of one composed of it. */
@@ -650,11 +659,11 @@ export class ContentTypeRepository {
     const rows = await tx.q
       .selectFrom('property_type as p')
       .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
-      .select(['p.id', 'p.variations', 'd.db_type'])
+      .select(['p.id', 'p.variations', 'd.db_type', 'd.editor_alias'])
       .where('p.id', 'in', [id, ...copies])
       .execute()
     const stored = (row: (typeof rows)[number]) =>
-      `${row.db_type}|${Number(row.variations) & ~ContentVariation.Culture}`
+      `${row.db_type}|${editorAlias18(String(row.editor_alias))}|${Number(row.variations) & ~ContentVariation.Culture}`
     const main = rows.find((row) => Number(row.id) === id)
     if (!main) return
     for (const row of rows)
@@ -1712,14 +1721,16 @@ export class ContentTypeRepository {
     const node = await this.#nodes.byKey(typeKey)
     if (!node) return []
     const rows = await this.#db.q
-      .selectFrom('property_type')
-      .select(['id', 'unique_id', 'alias', 'retired_at'])
-      .where('content_type_id', '=', node.id)
-      .where('retired_at', 'is not', null)
+      .selectFrom('property_type as p')
+      .innerJoin('node as d', 'd.id', 'p.data_type_id')
+      .select(['p.id', 'p.unique_id', 'p.alias', 'p.retired_at', 'd.unique_id as data_type_key'])
+      .where('p.content_type_id', '=', node.id)
+      .where('p.retired_at', 'is not', null)
       .execute()
     return rows.map((row) => ({
       key: normaliseUuid(String(row.unique_id)),
       alias: propertyAliasOf(row),
+      dataTypeKey: normaliseUuid(String(row.data_type_key)),
       retiredAt: DbDate.fromDb(row.retired_at) ?? new Date(0),
     }))
   }
@@ -2235,33 +2246,61 @@ export class ContentTypeRepository {
     return Number(rows[0]?.n ?? 0)
   }
 
-  /** A type's items that stay once `leaving`, and everything below them, has gone. */
-  async itemsStaying(
+  /**
+   * A type's items that keep it once `leaving`, and everything below them, has gone. Those in the
+   * recycle bin don't: they wait there for it (story 1026).
+   */
+  async itemsStaying(typeKey: string, leaving: Leaving = new Set()): Promise<ItemNamed[]> {
+    return (await this.#itemsApart(typeKey, leaving)).stay
+  }
+
+  /** A type's items that are, or will be, in the recycle bin once it is deleted. */
+  async itemsWaiting(typeKey: string, leaving: Leaving = new Set()): Promise<ItemNamed[]> {
+    return (await this.#itemsApart(typeKey, leaving)).wait
+  }
+
+  async #itemsApart(
     typeKey: string,
-    leaving: ReadonlySet<string>,
-  ): Promise<Array<{ id: number; name: string }>> {
+    leaving: Leaving,
+  ): Promise<{ stay: ItemNamed[]; wait: ItemNamed[] }> {
     // Story 677: in a workspace, its copy of the type is a node of its own, its pages' type.
+    const main = await this.#nodes.byKey(typeKey)
     const ids = [
-      (await this.#nodes.byKey(typeKey))?.id,
+      main?.id,
       this.#workspace ? (await this.#copyOf(typeKey))?.nodeId : undefined,
     ].filter((id): id is number => id !== undefined)
-    if (ids.length === 0) return []
+    if (ids.length === 0) return { stay: [], wait: [] }
     const rows = await this.#db.q
       .selectFrom('content as c')
       .innerJoin('node as n', 'n.id', 'c.node_id')
-      .select(['n.id', 'n.path', 'n.text'])
+      .select(['n.id', 'n.path', 'n.text', 'n.trashed'])
       .where('c.content_type_id', 'in', ids)
       .orderBy('n.id')
       .execute()
-    const gone = new Set((await this.#nodes.byKeys([...leaving])).map((n) => String(n.id)))
-    return rows
-      .filter(
-        (r) =>
-          !String(r.path)
-            .split(',')
-            .some((id) => gone.has(id)),
-      )
-      .map((r) => ({ id: Number(r.id), name: String(r.text ?? '') }))
+    const idsOf = async (keys: ReadonlySet<string>) =>
+      new Set((await this.#nodes.byKeys([...keys])).map((n) => String(n.id)))
+    const [gone, stays, bins] = [
+      await idsOf(leaving),
+      await idsOf(leaving.stays ?? new Set()),
+      await idsOf(leaving.bins ?? new Set()),
+    ]
+    // One only a workspace has is set aside in no other place, so nothing waits for it.
+    const inBin =
+      main && main.workspaceId === null && rows.some((r) => fromDbBool(r.trashed))
+        ? await waitingInBin(this.#db)
+        : () => false
+    const out = { stay: [] as ItemNamed[], wait: [] as ItemNamed[] }
+    for (const row of rows) {
+      const one = { id: Number(row.id), name: String(row.text ?? '') }
+      const nearest = String(row.path)
+        .split(',')
+        .findLast((id) => gone.has(id) || stays.has(id))
+      if (nearest !== undefined && gone.has(nearest)) {
+        if (bins.has(nearest)) out.wait.push(one)
+      } else if (inBin({ path: String(row.path), trashed: row.trashed })) out.wait.push(one)
+      else out.stay.push(one)
+    }
+    return out
   }
 
   /** Refused where taking the type away takes a sensitive field from someone it is kept from. */
@@ -2348,6 +2387,15 @@ export class ContentTypeRepository {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== this.#objectType) return false
     await this.refuseSensitiveLoss(key)
+    // What is in the recycle bin waits there for it (story 1026).
+    if ((await this.contentCount(key)) > 0) {
+      await this.#db.q
+        .updateTable('content_type')
+        .set({ retired_at: DbDate.toDb(new Date()) })
+        .where('node_id', '=', node.id)
+        .execute()
+      return true
+    }
     return this.#db.transaction(async (tx) => {
       const ownProperties = () =>
         tx.q.selectFrom('property_type').select('id').where('content_type_id', '=', node.id)

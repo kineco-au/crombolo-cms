@@ -23,11 +23,19 @@ Reading the languages in a fixed order isn’t enough: their ids can differ betw
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] A change that deletes or bins a page, Library item or media item in several languages goes through where the other site has it unchanged, whichever language either database reads first.
-- [ ] One whose name was changed on the other site, in any language, is still refused, naming it.
-- [ ] An edit to a page or Library item in several languages meets no conflict or difference over the single name, as media’s doesn’t.
-- [ ] Every other place that compares two states by `fieldsOf` does the same: whether two are alike, whether a change left the content as it was, and what a whole site or edits since a time bring.
-- [ ] What is said of an item names it in the site’s default language where it has that, and not in whichever was read first.
-- [ ] The tests put the languages in both orders, so they don’t depend on the database.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] A change that deletes or bins a page, Library item or media item in several languages goes through where the other site has it unchanged, whichever language either database reads first.
+- [x] One whose name was changed on the other site, in any language, is still refused, naming it.
+- [x] An edit to a page or Library item in several languages meets no conflict or difference over the single name, as media’s doesn’t.
+- [x] Every other place that compares two states by `fieldsOf` does the same: whether two are alike, whether a change left the content as it was, and what a whole site or edits since a time bring.
+- [x] What is said of an item names it in the site’s default language where it has that, and not in whichever was read first.
+- [x] The tests put the languages in both orders, so they don’t depend on the database.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- **One rule in one place:** `fieldsOf` in `packages/server/src/change-transfer.ts` gives an item the field `@name` only where it has no name in a language. Everything that compares two states goes through it: the deletion, the edit, whether two are alike, whether a change left the content as it was, a whole site and edits since a time.
+  The copies of the rule in `pageFields` (`linked-state.ts`) and in the edit of media are gone. Where the change names an item in languages, a single name from before it or from this site is left out as well.
+- **A change from an older site** holds `name` and `names` alike, and is compared by `names`.
+- **What an item is called:** `calledIn` calls each page of a change by its name in this site's default language, as the change arrives. The languages of an item and of its versions are read in one order, the default first.
+- **The tests** swap the ids of the two languages on one site or the other, which made SQLite show the fault. The two-language item also goes through every two of write, rename, move, take down in one or in all, and bin.

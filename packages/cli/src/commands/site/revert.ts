@@ -172,10 +172,10 @@ export default class SiteRevert extends BaseCommand {
         resolutions,
         resolveAll: flags['resolve-all'] as RevertResolution | undefined,
       }
-      const asks = await ops.askOfRevert(db, config, runId, answer)
+      const asked = await ops.askOfRevert(db, config, runId, answer)
       const result = await revertRun(db, runId, {
         ...answer,
-        asks,
+        ...asked,
         force: flags.force,
         nodeId: config.nodeId,
         backOfficePath: config.backOfficePath,

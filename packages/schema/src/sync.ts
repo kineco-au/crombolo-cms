@@ -7,9 +7,11 @@ import {
   type ContentTypeAggregate,
   derivedKey,
   IdInUse,
+  isRecast,
   ObjectTypes,
   type PropertyTypeModel,
   type StoredFormField,
+  storageOnceGiven,
 } from '@crombolo/core'
 import {
   AliasOfDeletedType,
@@ -25,13 +27,22 @@ import {
   DEFAULT_URL_OPTIONS,
   EMAIL_DATA_TYPE_KEY,
   ensureSystemMediaTypes,
+  type FieldForms,
+  type FieldRecast,
+  FieldsNotKept,
   FolderRepository,
+  fieldForms,
   holdingItems,
   LanguageRepository,
+  type Leaving,
   Locks,
+  type LostField,
   latestPreparedState,
   makeStateCurrent,
   type NodeSchemaState,
+  recastFields,
+  recastInWorkspace,
+  recastsOf,
   type SchemaStateRow,
   SensitiveFieldKept,
   SYSTEM_CONTENT_TYPES,
@@ -48,7 +59,7 @@ import {
   writeUrlOptions,
 } from '@crombolo/data'
 import { areaKeyIn, compileBlocks } from './blocks.ts'
-import { BUILTIN_DATA_TYPES, storageTypeFor } from './builtin.ts'
+import { BUILTIN_DATA_TYPES } from './builtin.ts'
 import { type ReferenceKind, resolveConfig } from './config-references.ts'
 import {
   areaKeyFor,
@@ -67,6 +78,7 @@ import {
   typeFileKey,
 } from './model.ts'
 import { validateSchemaSet } from './validate.ts'
+import { convertValue } from './value-migrations.ts'
 import { workflowVersion } from './workflows.ts'
 
 export interface SyncNode extends NodeSchemaState {
@@ -78,12 +90,14 @@ export interface SyncOptions {
   /** Retire a type even though documents of it exist. */
   forceRetireTypes?: boolean
   /** Story 604: pages the same change deletes, by key: they do not keep their type. */
-  leaving?: ReadonlySet<string>
+  leaving?: Leaving
   /**
    * A replace (story 424): the files are what the site is to be, so they are applied
    * though the database is at a newer version, or at the same one with other definitions.
    */
   takeFiles?: boolean
+  /** Goes ahead though what an item holds of a field given another editor is lost, as agreed to. */
+  keepLost?: boolean
   /** Compute the report and roll back: `types check`. */
   dryRun?: boolean
   /**
@@ -135,6 +149,8 @@ export interface SyncReport {
   revived: string[]
   assignedKeys: AssignedKey[]
   deferred: string[]
+  /** The fields as they were and are, and what that does to their values: a dry run's (story 975). */
+  fields?: { before: FieldForms; after: FieldForms; recasts: FieldRecast[] }
   /** Set when the sync changed how URLs are built, so the old ones can be redirected. */
   urls?: { before: UrlOptions; after: UrlOptions }
   /** Set when a workflow changed, with what that did to requests in flight. */
@@ -150,6 +166,8 @@ export interface SyncReport {
     items: Array<{ id: number; name: string }>
     named: string
   }
+  /** Story 975: refused for what items hold in a field given another editor. */
+  lost?: readonly LostField[]
   /** Story 854: refused for a sensitive field of a member type that whoever asks may not change. */
   sensitive?: SensitiveFieldKept
 }
@@ -224,9 +242,12 @@ export async function syncSchema(
       ? []
       : set.contentTypes.map((type) => ({ type, properties: allProperties(type) }))
 
+  const holding = async <T>(work: () => Promise<T>): Promise<T> =>
+    holdingItems(db, changing, work, changing.length > 0 && (await fieldsChange(db, set)))
+
   return db.locks
     .withLock(Locks.Schema, () =>
-      holdingItems(db, changing, () =>
+      holding(() =>
         db.transaction(async (tx) => {
           const current = await currentSchemaState(tx, true)
           const workspace = options.workspace
@@ -304,6 +325,7 @@ export async function syncSchema(
                 })
           report.state = { id: state.id, version: state.version, revision: state.revision }
 
+          const fields = status === 'current' ? await fieldForms(tx, workspace?.id) : undefined
           const dataTypes = new DataTypeRepository(tx, workspace ? { workspace } : {})
           const typeFolders = new FolderRepository(
             tx,
@@ -457,6 +479,18 @@ export async function syncSchema(
             }
             config = resolveConfig(d.editor, config, typeByAlias).config
             const parentKey = existing?.parentKey ?? (await folderKey(dataTypeFolders, d.folder))
+            const dbType = storageOnceGiven(d.editor, existing)
+            // As a field's: the old nodes still edit with the editor it has.
+            if (
+              status === 'prepared' &&
+              existing &&
+              (dbType !== existing.dbType || isRecast(existing.editorAlias, d.editor))
+            ) {
+              report.deferred.push(`${d.alias} (editor)`)
+              // One brought back by the same change is there for the fields that name it.
+              if (!(await dataTypes.byAlias(d.alias))) await dataTypes.save(existing)
+              continue
+            }
             await keptOwnId(d.alias, () =>
               dataTypes.save({
                 key,
@@ -467,7 +501,7 @@ export async function syncSchema(
                   d.editorUi ??
                   (builtin?.editor === d.editor ? builtin.editorUi : undefined) ??
                   null,
-                dbType: existing?.dbType ?? storageTypeFor(d.editor),
+                dbType,
                 values: Object.entries(config).map(([alias, value]) => ({ alias, value })),
                 parentKey,
               }),
@@ -555,7 +589,7 @@ export async function syncSchema(
             { key, alias, name }: { key: string; alias: string; name: string },
           ) => {
             // Story 677: named, whatever is leaving, so a person knows which to change.
-            const staying = await itemsStaying(kind.repo, key, options.leaving ?? new Set(), true)
+            const staying = await itemsStaying(kind.repo, key, options.leaving)
             if (staying.count > 0 && !options.forceRetireTypes)
               throw new SchemaSyncRefused(
                 `${kind.noun} "${alias}" was removed but ${staying.count} ${kind.items} of it exist${staying.named}; keep it, or retire it once they have gone`,
@@ -568,7 +602,7 @@ export async function syncSchema(
             const staying = await itemsStaying(kind.repo, key, options.leaving)
             if (staying.count > 0 && !options.forceRetireTypes)
               throw new SchemaSyncRefused(
-                `${kind.noun} "${alias}" was removed from schema/ but ${staying.count} ${kind.items} of it exist${staying.named}; restore the file, or retire it deliberately with --force-retire-types`,
+                `${kind.noun} "${alias}" was removed from schema/ but ${staying.count} ${kind.items} of it exist${staying.named}; restore the file, or retire it deliberately with \`crombolo types sync --force-retire-types\``,
               )
             await kind.repo.refuseSensitiveLoss(key)
             await tx.q
@@ -671,13 +705,11 @@ export async function syncSchema(
                 // nodes still edit it, and the converted values wait for the cut-over.
                 let dataTypeKey = dataTypeKeyByAlias.get(p.type) ?? ''
                 const liveProperty = liveByKey.get(key.toLowerCase()) ?? liveByAlias.get(p.alias)
-                if (
-                  status === 'prepared' &&
-                  liveProperty &&
-                  liveProperty.dataTypeKey !== dataTypeKey
-                ) {
+                const had =
+                  liveProperty ?? retired.find((r) => r.key.toLowerCase() === key.toLowerCase())
+                if (status === 'prepared' && had && had.dataTypeKey !== dataTypeKey) {
                   report.deferred.push(`${t.alias}.${p.alias}`)
-                  dataTypeKey = liveProperty.dataTypeKey
+                  dataTypeKey = had.dataTypeKey
                 }
                 // Likewise a property becoming mandatory: old nodes must keep publishing.
                 let mandatory = p.mandatory
@@ -919,7 +951,16 @@ export async function syncSchema(
           // A file that defines Folder says itself what it allows.
           if (workspace) {
             if (options.dryRun) throw new DryRun(report)
+            if (fields) await recastInWorkspace(tx, workspace.id, fields, convertValue)
             return report
+          }
+          if (fields) {
+            const how = { convert: convertValue, ...(cutOver ? { since: state.id } : {}) }
+            if (options.dryRun) {
+              const after = await fieldForms(tx)
+              const recasts = await recastsOf(tx, fields, after, how)
+              report.fields = { before: fields, after, recasts }
+            } else await recastFields(tx, fields, { ...how, keepLost: options.keepLost === true })
           }
           if (!(set.mediaTypes ?? []).some((t) => t.alias.toLowerCase() === 'folder'))
             await ensureSystemMediaTypes(tx, { linkFolderChildren: true })
@@ -946,10 +987,43 @@ export async function syncSchema(
       if (error instanceof DryRun) return { ...error.report, action: 'would-apply' as const }
       if (error instanceof AliasOfDeletedType)
         return emptySyncReport('refused', { reason: error.message })
+      if (error instanceof FieldsNotKept)
+        return emptySyncReport('refused', { reason: error.message, lost: error.lost })
       if (error instanceof SensitiveFieldKept)
         return emptySyncReport('refused', { reason: error.message, sensitive: error })
       throw error
     })
+}
+
+/** Whether a field of the site's is given another data type, or a data type another editor. */
+async function fieldsChange(db: Db, set: LoadedSchema['set']): Promise<boolean> {
+  const rows = await db.q
+    .selectFrom('property_type as p')
+    .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
+    .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+    .select(['ct.alias as type', 'p.unique_id', 'p.alias', 'd.alias as data_type'])
+    .select(['d.editor_alias', 'd.db_type'])
+    .where('ct.workspace_id', 'is', null)
+    .execute()
+  const editors = new Map(set.dataTypes.map((d) => [d.alias, d.editor]))
+  const fields = new Map<string, string>()
+  for (const type of [...set.contentTypes, ...(set.mediaTypes ?? []), ...(set.memberTypes ?? [])])
+    for (const p of allProperties(type)) {
+      fields.set(`${type.alias}.${p.alias}`, p.type)
+      if (p.key) fields.set(p.key.toLowerCase(), p.type)
+    }
+  return rows.some((row) => {
+    const held = String(row.data_type)
+    const given =
+      fields.get(String(row.unique_id).toLowerCase()) ?? fields.get(`${row.type}.${row.alias}`)
+    if (given !== undefined && given !== held) return true
+    const editor = editors.get(held)
+    const now = { editorAlias: String(row.editor_alias), dbType: String(row.db_type) }
+    return (
+      editor !== undefined &&
+      (isRecast(now.editorAlias, editor) || storageOnceGiven(editor, now) !== now.dbType)
+    )
+  })
 }
 
 /** Runs a definition's save, refused by its alias where something that isn't one has its id. */
@@ -977,11 +1051,8 @@ export class SchemaSyncRefused extends Error {
 async function itemsStaying(
   repo: ContentTypeRepository,
   key: string,
-  leaving: ReadonlySet<string> | undefined,
-  named = false,
+  leaving: Leaving | undefined,
 ): Promise<{ count: number; named: string; items: Array<{ id: number; name: string }> }> {
-  if (!named && (!leaving || leaving.size === 0))
-    return { count: await repo.contentCount(key), named: '', items: [] }
   const items = await repo.itemsStaying(key, leaving ?? new Set())
   const few = items.slice(0, 5).map((item) => JSON.stringify(item.name))
   const more = items.length - few.length

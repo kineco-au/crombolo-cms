@@ -12,10 +12,11 @@ import {
   ContentAppliedRepository,
   type Db,
   isWorkspaceMember,
+  NodeRepository,
   type Workspace,
   WorkspaceRepository,
 } from '@crombolo/data'
-import type { AnswersGiven, NodePlan } from '@crombolo/transfer'
+import { type AnswersGiven, type NodePlan, PLACE_NOT_HERE_WORDS } from '@crombolo/transfer'
 import { ApprovalRefused } from './approvals.ts'
 import { codeFilesOf } from './change-code.ts'
 import type { ChangeTransfer, KeptEdit, StagedContent } from './change-transfer.ts'
@@ -270,10 +271,12 @@ export function createImportStaging(options: ImportStagingOptions) {
     const asked = input.workspace?.trim()
     let into = asked ? '' : await unusedName(principal, importWorkspaceName(input.name))
     let existing = false
+    let joined: Workspace | undefined
     if (input.keepEdits) {
       if (!asked)
         throw new ImportStagingRefused('Name the workspace to keep the edits made in.', 400)
-      into = (await keepingIn(principal, asked))?.key ?? asked
+      joined = await keepingIn(principal, asked)
+      into = joined?.key ?? asked
     } else if (asked) {
       const named = /^[0-9a-f-]{36}$/i.test(asked)
         ? await workspaces.byKey(asked)
@@ -294,8 +297,15 @@ export function createImportStaging(options: ImportStagingOptions) {
             409,
           )
         into = named.key
+        joined = named
         existing = true
       } else into = asked
+    }
+    if (input.under) {
+      const nodes = new NodeRepository(options.db, { workspace: joined?.id })
+      const madeIn = (await nodes.byKey(input.under))?.workspaceId ?? null
+      if (madeIn !== null && madeIn !== joined?.id)
+        throw new ImportStagingRefused(PLACE_NOT_HERE_WORDS, 409)
     }
     const staged = await transfer.stageSite(
       {

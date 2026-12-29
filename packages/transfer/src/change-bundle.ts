@@ -73,6 +73,11 @@ export interface ChangeBundlePage {
   /** Story 411: taken out of the recycle bin by the change. */
   restored?: true
   /**
+   * Story 1045: in the recycle bin where it came from; of one deleted, before that too, with
+   * something it was in. Absent before 0.117.0, and out of it.
+   */
+  binned?: true
+  /**
    * Story 425: its parent's children in order where the change made or moved it, itself
    * among them, so it takes the same place where the change is taken.
    */

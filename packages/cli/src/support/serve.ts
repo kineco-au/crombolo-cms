@@ -439,9 +439,10 @@ async function bootWithRetries(io: Io, config: CromboloConfig, options: StartOpt
       current = undefined
       await server?.close().catch(() => {})
       failure = describeBootFailure(error, describeDatabase(config))
+      const said = error instanceof Error ? error.message : String(error)
       const delay = delays[attempt - 1]
       io.warning(
-        `crombolo: ${failure.title}. ${failure.detail}\n  To fix it: ${failure.remedy}\n  (${error instanceof Error ? error.message : String(error)})`,
+        `crombolo: ${failure.title}. ${failure.detail}\n  To fix it: ${failure.remedy}${failure.detail === said ? '' : `\n  (${said})`}`,
       )
       if (delay === undefined || error instanceof ops.CommandError || error instanceof CliError) {
         progress = { attempt, attempts, retryInSeconds: undefined }

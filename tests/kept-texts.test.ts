@@ -393,7 +393,7 @@ describe('one way to store and collect', () => {
       'packages/cli/src/support/upgrade-workspaces.ts': 1,
       'packages/data/src/repositories/changes.ts': 5,
       'packages/data/src/repositories/site-files.ts': 3,
-      'packages/data/src/repositories/workspace-files.ts': 5,
+      'packages/data/src/repositories/workspace-files.ts': 6,
       'packages/server/src/workspace-copy.ts': 1,
     })
   })

@@ -110,6 +110,7 @@ export function resolutionsFor(code: string): readonly string[] {
       ]
     case PLACE_IN_BIN:
       return ['restore it from the recycle bin', '--under <path|uuid> to place it somewhere else']
+    case PLACE_NOT_HERE:
     case PLACE_HOLDS_NONE:
       return ['--under <path|uuid> to place it somewhere else']
     case PLACE_IN_WORKSPACE:
@@ -233,6 +234,10 @@ export const placeInBin = (bundleId: string): Finding => ({
 
 /** Story 1016: what an import straight to Main is told to go into is only in a workspace. */
 export const PLACE_IN_WORKSPACE = 'place-in-workspace'
+
+/** Story 1052: what a staged import is told to go into isn't in Main, nor in the workspace it goes into. */
+export const PLACE_NOT_HERE = 'place-not-here'
+export const PLACE_NOT_HERE_WORDS = 'What it is imported into isn’t here. Choose another place.'
 
 /** Story 1024: what it is told to go into can hold none of what it brings. */
 const PLACE_HOLDS_NONE = 'place-holds-none'
@@ -485,8 +490,12 @@ type BuiltInShopType = (typeof SYSTEM_CONTENT_TYPES)[number]
 export async function checkBundle(
   db: Db,
   given: ContentSet,
-  options: CheckOptions = {},
+  asked: CheckOptions = {},
 ): Promise<TransferCheck> {
+  const place = asked.under ?? asked.pagesUnder
+  // What only a workspace has is told to nobody who stages an import in another (story 1052).
+  const notHere = asked.staged === true && typeof place?.workspaceId === 'number'
+  const options = notHere ? { ...asked, under: undefined, pagesUnder: undefined } : asked
   const { set, findings } = await fitSetMedia(
     db,
     options.staged ? asLive(given) : given,
@@ -564,9 +573,10 @@ export async function checkBundle(
       counts: { create: 0, update: 0, unchanged: 0, skip: 0 },
     }
   }
-  const place = options.under ?? options.pagesUnder
+  if (notHere) findings.push(bundleFinding('blocking', PLACE_NOT_HERE, PLACE_NOT_HERE_WORDS))
   // Read again: it may have gone there since it was chosen.
-  if (place && (await nodes.byKey(place.key))?.trashed) findings.push(placeInBin(set.manifest.id))
+  else if (place && (await nodes.byKey(place.key))?.trashed)
+    findings.push(placeInBin(set.manifest.id))
   else if (typeof place?.workspaceId === 'number') {
     const workspace = await new WorkspaceRepository(db).byId(place.workspaceId)
     findings.push(

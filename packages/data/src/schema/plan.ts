@@ -166,6 +166,7 @@ import { userStartNodesDroppedMigration } from './user-start-nodes-dropped.ts'
 import { usersInSettingsMigration } from './users-in-settings.ts'
 import { usersLocalisationMigration } from './users-localisation.ts'
 import { valuesMigration } from './values.ts'
+import { valuesAsTheyAreMigration } from './values-as-they-are.ts'
 import { versionHistoryMigration } from './version-history.ts'
 import { webhookEventNamesMigration } from './webhook-event-names.ts'
 import { webhooksMigration } from './webhooks.ts'
@@ -375,4 +376,5 @@ export const cromboloPlan = new MigrationPlan([
   restoredAsDraftsMigration,
   foldersInBinMigration,
   compositionOrderMigration,
+  valuesAsTheyAreMigration,
 ])

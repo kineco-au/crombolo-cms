@@ -76,7 +76,10 @@ export function describeBootFailure(error: unknown, database: string): BootFailu
     return {
       title: "The site's content types could not be loaded",
       detail: error.message,
-      remedy: 'Correct the files named above in `schema/`, then deploy again.',
+      remedy:
+        error.report.problems.length > 0
+          ? 'Correct the files named above in `schema/`, then deploy again.'
+          : 'Do what is said above, or put the definitions back as they were, then start the site again.',
     }
   const e = (error ?? {}) as { code?: unknown; errno?: unknown; message?: unknown }
   const state = sqlState(e)

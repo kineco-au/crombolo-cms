@@ -136,6 +136,13 @@ export const WORKSPACE_OPERATIONS: ReadonlySet<string> = new Set([
   'GetTreeDocumentChildren',
   'GetTreeDocumentAncestors',
   'GetTreeDocumentSiblings',
+  // Story 1050: with Main's bin, what the workspace made in what it bins there.
+  'GetRecycleBinDocumentRoot',
+  'GetRecycleBinDocumentChildren',
+  'GetRecycleBinMediaRoot',
+  'GetRecycleBinMediaChildren',
+  'GetRecycleBinElementRoot',
+  'GetRecycleBinElementChildren',
   'PostDocument',
   'PutDocumentById',
   'PatchDocumentByIdPatch',

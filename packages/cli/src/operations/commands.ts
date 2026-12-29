@@ -55,7 +55,13 @@ import {
   workspacesNowLive,
   writeReport,
 } from '@crombolo/data'
-import { loadSchemaDirectory, loadValueMigrations, runFix, runUpgrade } from '@crombolo/schema'
+import {
+  loadSchemaDirectory,
+  loadValueMigrations,
+  runFix,
+  runUpgrade,
+  stopsChange,
+} from '@crombolo/schema'
 import {
   afterUpgrade,
   type BackupResult,
@@ -711,9 +717,7 @@ export async function upgradeCheck(
       classification: report.classification,
       findings: report.findings,
       outstanding: report.outstanding,
-      blocking:
-        perPageRequests.length > 0 ||
-        report.outstanding.some((finding) => finding.kind === 'blocking'),
+      blocking: perPageRequests.length > 0 || report.outstanding.some(stopsChange),
     }
   } finally {
     await db.close()

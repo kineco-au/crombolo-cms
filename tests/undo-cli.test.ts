@@ -58,6 +58,7 @@ interface BinList {
     name: string
     kind: string
     from: { path: string | null; gone: boolean }
+    lacks?: { types: string[]; uses: string[] }
   }>
 }
 
@@ -175,6 +176,8 @@ describe('in a site folder', () => {
     ok('content', 'new', '/Home/Visit us', '--type', 'contentPage')
     ok('content', 'new', '/About', '--type', 'contentPage')
     ok('content', 'new', '/About/Team', '--type', 'contentPage')
+    const team = json<{ key: string }>(run('content', 'show', '/About/Team', '-o', 'json')).key
+    ok('content', 'update', '/Home/Visit us', '--set', `title=${team}`)
     ok('content', 'delete', '/Home/Visit us')
     ok('content', 'delete', '/About/Team')
     ok('content', 'delete', '/About')
@@ -186,8 +189,13 @@ describe('in a site folder', () => {
       gone: false,
     })
     expect(ok('recycle-bin', 'list').out).toContain('from a place that is gone')
+    expect(listed.items.flatMap((i) => (i.lacks ? [[i.name, i.lacks]] : []))).toEqual([
+      ['Visit us', { types: [], uses: ['Team'] }],
+    ])
 
-    ok('recycle-bin', 'restore', '/Home/Visit us')
+    expect(ok('recycle-bin', 'restore', '/Home/Visit us').out).toContain(
+      'it uses what is in the recycle bin too: "Team"',
+    )
     expect(await trashedIn(here, 'Visit us')).toBe(false)
     expect(json<{ key: string }>(run('content', 'show', '/Home/Visit us', '-o', 'json')).key).toBe(
       listed.items.find((i) => i.name === 'Visit us')?.key as string,
