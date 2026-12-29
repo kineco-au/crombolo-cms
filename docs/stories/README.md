@@ -110,7 +110,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
-| `987` | A user group arrives with the places it works in (0.117.0) | should | S | ready | — |
+| `987` | A user group arrives with the places it works in (0.117.0) | should | S | in progress | — |
 
 ### Epic E — Cross-cutting
 
@@ -166,7 +166,6 @@ requests, only server-side and build-time front ends can call it.
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `942` | The riskiest code is read through (0.117.0) | must | L | in progress | — |
 | `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | ready | 991 |
-| `1010` | A copy of a members-only page isn’t opened to everyone (0.117.0) | must | S | in progress | — |
 | `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | ready | 993, 994, 995 |
 
 ### Epic J — Forms
@@ -183,15 +182,11 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
-| `979` | An answer given to an import is kept (0.117.0) | must | M | in progress | — |
-| `980` | A staged import keeps people’s edits, as the check says (0.117.0) | must | M | ready | 979 |
-| `982` | Values for each environment survive export and import (0.117.0) | must | S | in progress | — |
-| `983` | Content files hold all of a block and of a media folder (0.117.0) | must | M | ready | — |
-| `984` | What is imported lands where the file has it (0.117.0) | must | M | in progress | 947 |
+| `980` | A staged import keeps people’s edits, as the check says (0.117.0) | must | M | in progress | 979 |
+| `983` | Content files hold all of a block and of a media folder (0.117.0) | must | M | in progress | — |
 | `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | ready | 836, 957 |
-| `986` | A change sent to another site brings all of it (0.117.0) | should | S | ready | — |
-| `1016` | A package waiting in a workspace isn’t taken for one in Main (0.117.0) | must | S | in progress | — |
-| `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | backlog | 984, 1016 |
+| `986` | A change sent to another site brings all of it (0.117.0) | should | S | in progress | — |
+| `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | in progress | 984, 1016 |
 
 ### Epic L — Routing
 
