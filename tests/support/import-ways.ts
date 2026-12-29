@@ -190,13 +190,15 @@ export async function importingSite(way: Way) {
     culture: string | null = null,
     /** Whose own values they are; the shared ones without. */
     environment: string | null = null,
+    workspace?: number,
   ) =>
     writing(async () => {
-      const now = await of(key).byKey(key)
+      const items = of(key).inWorkspace(workspace)
+      const now = await items.byKey(key)
       if (!now) throw new Error(`Nothing has the key ${key}`)
       const { name, ...values } = given
       const at = now.variants.find((v) => v.culture === culture)
-      await of(key).update({
+      await items.update({
         key,
         contentTypeKey: now.contentTypeKey,
         parentKey: now.parentKey,
