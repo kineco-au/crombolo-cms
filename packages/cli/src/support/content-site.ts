@@ -386,6 +386,14 @@ async function hostedAt(
   const needs = (capability: string) => {
     if (!site.offers(capability)) throw tooOld(site)
   }
+  const needsLibraryEmptied = () => {
+    if (site.offers('recycle-bin-empty-library')) return
+    throw new CliError(
+      'refused',
+      'This site needs a newer crombolo to empty the Library’s recycle bin, so nothing was deleted.',
+      { hint: `Upgrade ${site.site}, or empty the others with --content and --media.` },
+    )
+  }
   const read = async <T>(answer: Response) =>
     answer.ok ? ((await answer.json()) as T) : await thrownBy(command, answer)
 
@@ -398,6 +406,7 @@ async function hostedAt(
       // An older site publishes every language, whichever is named.
       if (SAVES_AS_NAMED.has(name) && publish && culture !== undefined)
         needs('content-one-language')
+      if ((input as { kinds?: string[] }).kinds?.includes('library')) needsLibraryEmptied()
       if ((input as { permanently?: boolean }).permanently) needs('recycle-bin-permanently')
       const method = route.method ?? 'POST'
       const nothing =

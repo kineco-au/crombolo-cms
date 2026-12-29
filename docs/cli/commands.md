@@ -7512,7 +7512,7 @@ crombolo synonyms update delivery --take-out postage --culture all
 Delete what is in the recycle bin, for good. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--older-than <older-than>] [--permanently] [--yes] [--dry-run] [--profile <profile>] [--env <env>]
+crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--library] [--older-than <older-than>] [--permanently] [--yes] [--dry-run] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -7520,6 +7520,7 @@ crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--older-th
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--content` | boolean | Only pages. |
 | `--media` | boolean | Only media, with their files. |
+| `--library` | boolean | Only Library items and folders. |
 | `--older-than` | string | Only what was trashed more than this many days ago. |
 | `--permanently` | boolean | Delete the files of media at once, so that nothing brings it back. |
 | `--yes` | boolean | Don't ask. |
@@ -7537,6 +7538,7 @@ crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--older-th
 - `kept` (integer)
 - `hidden` (integer)
 - `files` (integer)
+- `left` (array of string)
 - `changed` (boolean)
 
 **Fails with:** `usage`, `internal`, `confirmation_required`, `refused`.

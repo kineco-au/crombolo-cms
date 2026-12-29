@@ -131,8 +131,8 @@ export interface ElementStore extends LanguageReads {
   ): Promise<{ ok: true } | StoreFailure>
   /** Story 930: an item, or a folder with all below it, as it stands; none for one in the bin. */
   standing(key: string): Promise<LibraryStood[] | undefined>
-  /** Story 440: the bin emptied, answering every item it deleted by key. */
-  emptyRecycleBin(): Promise<string[]>
+  /** Story 440: the bin emptied, or of `only` these, answering every item it deleted by key. */
+  emptyRecycleBin(only?: readonly string[]): Promise<string[]>
   /** Story 440: an earlier version brought back, answering the element's key. */
   rollbackElement(versionId: string, scope?: RollbackScope): Promise<string | undefined>
   /** Story 592: the languages a rollback would write, without writing it. */
@@ -296,7 +296,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
     actor: Actor,
     kind: ElementWriteKind,
     write: (store: ElementStore) => Promise<({ ok: true } & T) | StoreFailure>,
-    announce: (done: { ok: true } & T) => ElementEvent,
+    announce: (done: { ok: true } & T) => ElementEvent | undefined,
     places: readonly Place[],
   ): Promise<Result<T>> => {
     if (!permits(actor, kind) || !(await within(actor, places)))
@@ -312,7 +312,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
           if (!result.ok) throw new Refused(refusalOf(result))
           if (options.checkOnly) throw new CheckedOnly()
           event = announce(result)
-          await events.record(tx, event, actor)
+          if (event) await events.record(tx, event, actor)
           return result
         }),
       )
@@ -617,6 +617,26 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'emptyBin',
         async (store) => ({ ok: true as const, keys: (await store.emptyRecycleBin()) ?? [] }),
         (done) => ({ type: 'binEmptied', keys: done.keys }),
+        ['bin'],
+      ),
+
+    /**
+     * Story 944: some of what is at the top of the bin deleted, as one; those gone from it since are
+     * passed over. `dryRun` says only whether it would be refused. Answers every key deleted.
+     */
+    deleteFromBin: (
+      actor: Actor,
+      keys: readonly string[],
+      { dryRun = false }: { dryRun?: boolean } = {},
+    ) =>
+      commit(
+        actor,
+        'emptyBin',
+        async (store) => ({
+          ok: true as const,
+          keys: dryRun ? [] : await store.emptyRecycleBin(keys),
+        }),
+        (done) => (dryRun ? undefined : { type: 'binEmptied', keys: done.keys }),
         ['bin'],
       ),
 

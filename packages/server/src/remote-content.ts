@@ -22,6 +22,7 @@ import * as commands from './content-commands/index.ts'
 import type { NodeOperations } from './node-operations.ts'
 import type { RemoteContext } from './remote-context.ts'
 import { type Route, type RouteTable, read, routeTable, write } from './route-table.ts'
+import { BIN_KINDS } from './undo.ts'
 
 /** What a site offers these under, a group of commands each. */
 export const CONTENT_CAPABILITIES = [
@@ -38,6 +39,8 @@ export const CONTENT_CAPABILITIES = [
   'media-changes',
   'dictionary',
   'recycle-bin-empty',
+  // Story 944: the kind `library`.
+  'recycle-bin-empty-library',
   // Story 943: `permanently` deletes the files of media at once.
   'recycle-bin-permanently',
 ] as const
@@ -57,6 +60,8 @@ const problem = (status: number, code: string, title: string, detail?: string) =
   )
 
 const answer = (value: unknown) => Response.json(value, { headers: NO_STORE })
+
+const isBinKind = (kind: unknown) => BIN_KINDS.some((one) => one === kind)
 
 /** The most pages or media one request names: a selection is made by a person. */
 const MOST_ITEMS = 10_000
@@ -156,14 +161,14 @@ class Asked {
   /** Which bins, or which items of them. */
   kinds(name: string): commands.BinKind[] {
     const kinds = this.some(name)
-    if (kinds.some((kind) => kind !== 'content' && kind !== 'media'))
-      throw new CommandRefusal('usage', `"${name}" is not a list of content and media.`)
+    if (kinds.some((kind) => !isBinKind(kind)))
+      throw new CommandRefusal('usage', `"${name}" is not a list of content, media and library.`)
     return kinds as commands.BinKind[]
   }
   items(name: string): Array<{ key: string; kind: commands.BinKind }> {
     const is = (v: unknown): v is { key: string; kind: commands.BinKind } => {
       const { key, kind } = (v ?? {}) as Record<string, unknown>
-      return typeof key === 'string' && (kind === 'content' || kind === 'media')
+      return typeof key === 'string' && isBinKind(kind)
     }
     return this.#needed(
       name,
@@ -373,7 +378,7 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
 
       const CONTENT = ['site', 'library'] as const
       const DICTIONARY = ['translation'] as const
-      const BIN = ['site', 'media'] as const
+      const BIN = ['site', 'media', 'library'] as const
 
       /** A dictionary change, recorded and seen by this server where it changed anything. */
       const dictionary = async <T extends { changed: boolean; key?: string }>(

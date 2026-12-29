@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **`crombolo recycle-bin empty` empties the Library’s recycle bin too (944).** It emptied pages and media, and could say *The recycle bin has nothing to delete* with Library items still in it. It now takes the Library’s items and folders as well, or those alone with the new `--library`, with `--older-than`, `--dry-run` and `--yes` as for the others.
+  It asks for the right that the Library’s own button asks for, and says so where the Library’s bin stays. It works here and with `--profile`. No migration. `docs/operations.md`, “Undoing a change”.
+
+  *Upgrading:* **a script that runs `recycle-bin empty` now deletes what is in the Library’s bin.** Name `--content` or `--media` to leave that. A hosted site on an earlier release refuses the command without one of those two, and deletes nothing.
+
 - **Media deleted for good can be undone (943).** A page deleted for good could be brought back from *Changes*; media could not, and its file was deleted at once. Deleting media for good is now a change: one item, a folder with all below it, or the whole recycle bin.
   Its undo brings back each item with its file, versions, names and who may see it, in Main or in a workspace, here or with `--profile`. The files are kept for 30 days, where nobody is served them; after that an undo says that they are gone before it does anything. Set `CROMBOLO_DELETED_MEDIA_DAYS` for another time; `0` deletes them at once.
   Media deleted by a publish has its files kept for the same time and then deleted; they were never deleted before. `crombolo recycle-bin empty --media --permanently` deletes the files at once, with those still kept of media deleted before. No migration. `docs/changes.md`, “The files of deleted media”.
