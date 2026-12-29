@@ -11,7 +11,7 @@ import {
   PUBLISHED,
   type State,
 } from './operation-rules.ts'
-import { reverted, type SequenceSite } from './operation-site.ts'
+import { reverted, type SequenceSite, type Tree } from './operation-site.ts'
 import type { ContentKind } from './workspace-operations.ts'
 
 export type Place = 'Main' | 'a workspace'
@@ -157,6 +157,31 @@ function matched(
 
 const makeIn = (kind: ItemKind): ContentKind =>
   kind === 'folder' || kind === 'element' ? 'element' : (kind as ContentKind)
+
+/**
+ * What is done by hand in Main and recorded in no change, by tree, and where that is said. All
+ * else is held to being in one (story 1015).
+ */
+const MEDIA_BY_HAND = 'media changed by hand in Main makes no change to undo (docs/changes.md)'
+const LIBRARY_BY_HAND =
+  'of the Library, Main records what is copied, deleted, restored or imported (docs/changes.md)'
+const listed = (operations: string, says: string) =>
+  Object.fromEntries(operations.split(', ').map((each) => [each, says]))
+export const NOT_RECORDED: Readonly<Record<Tree, Readonly<Record<string, string>>>> = {
+  pages: {},
+  media: listed('make, change, move, sort, bin', MEDIA_BY_HAND),
+  library: listed('make, change, move, sort, publish, unpublish', LIBRARY_BY_HAND),
+}
+
+/** Why what was done to it in Main may be in no change; undefined where it has to be in one. */
+export function unrecorded(tree: Tree, operation: string, item?: Item): string | undefined {
+  if (/^(bin|delete)$/.test(operation) && item?.binned)
+    return 'it is in the change that put it in the bin'
+  if (operation === 'delete' && item?.kind === 'media') return 'waits for story 943'
+  if (operation === 'delete' && item?.kind === 'folder')
+    return 'only an empty folder goes without the bin, and there is nothing in it to put back'
+  return NOT_RECORDED[tree][operation]
+}
 
 export const OPERATIONS: Record<string, Operation> = {
   make: {

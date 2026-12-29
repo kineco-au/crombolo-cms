@@ -389,7 +389,7 @@ naming `BLUEPRINT_FOLDER_TYPE`. A blueprint brings the folders above it, in a wh
 with `site export --subtree … --with-blueprints`, and an import makes those missing.
 
 - **Blueprints have no recycle bin,** so a revert deletes the blueprints an import made, and the
-  folders it made that are empty by then.
+  folders it made that are empty by then. The revert keeps each whole, so reverting it makes them again (story 1018).
 - **The format is still 10:** a site before 0.102.0 refuses a bundle with a blueprint folder in it,
   and takes any other.
 - **Blueprints may share a name,** with each other and with a page, so a name never refuses one.
@@ -1399,7 +1399,7 @@ either. The swap keeps what each staged folder replaced under
 `.crombolo/transfer/<runId>/previous/<section>`, with `swap.json` naming the
 sections, and the dictionary as it was in `dictionary-before.udt`. `bundle
 revert` swaps the folders back, re-syncs the schema and restores the dictionary
-(`revertSections`).
+(`revertSections`), asking first where words were changed since (`docs/content-transfer.md`, "Its own dry run").
 
 The run id does not exist until the content has imported, so the staging
 directory is `pending-…` until the transaction commits and is renamed to the run
@@ -1535,7 +1535,8 @@ Values are given by property alias, in a shorthand for each editor:
 - **A block in several languages** (story 983), in a list all languages share: `languages: { 'fr-FR': { heading: 'Un' } }`
   beside its `values`, which are those no language has of its own, and the same in its `settings`. `showIn: ['en-US']` names the
   languages it shows in; without it, it shows in all, and `showIn: []` is none. A list with a value or a place for one segment is
-  written as it is stored.
+  written as it is stored. **A file from before 0.117.0** has one language of such a block and doesn't say which. Where the block here has
+  text in several, applying it asks first (story 1038), and `--resolve <key>/<property>=keep-local` keeps what is here, `=take-bundle` takes the file's.
 - **A path** names an item in the files by its path (`/home/about`), or a page
   already on the site by its names. A uuid is taken as it is.
 - **Any other editor** takes its value in the editor's stored shape, as does

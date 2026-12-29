@@ -30,7 +30,7 @@ import {
   declaredOrigins,
   declaredPermissions,
 } from './bundle-grants.ts'
-import { askOfRevert, revertSections } from './bundle-install.ts'
+import { askOfRevert, KEEPING_WORDS, revertSections } from './bundle-install.ts'
 import type { CromboloConfig } from './config.ts'
 import { extensionEventNameProblems } from './extension-event-names.ts'
 import type { ExtensionHost } from './extension-handler.ts'
@@ -310,7 +310,7 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
     try {
       const run = await new TransferRunRepository(db).appliedForPackage(packageName)
       if (!run) return undefined
-      await askOfRevert(db, config, run.id)
+      await askOfRevert(db, config, run.id, KEEPING_WORDS)
       const reverted = await revertRun(db, run.id, {
         nodeId: config.nodeId,
         backOfficePath: config.backOfficePath,
@@ -318,7 +318,7 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
       })
       if (!reverted.runId)
         return `Its content could not be put back: ${reverted.check.findings.map((finding) => finding.message).join('; ')}.`
-      await revertSections(db, config, run.id, reverted.runId)
+      await revertSections(db, config, run.id, reverted.runId, KEEPING_WORDS)
       return undefined
     } catch (error) {
       return `Its content could not be put back: ${error instanceof Error ? error.message : String(error)}`
@@ -548,7 +548,7 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
         : undefined
       const mayOpen = openableBy(actor)
       if (run) {
-        await askOfRevert(db, config, run.id)
+        await askOfRevert(db, config, run.id, KEEPING_WORDS)
         const root = pkg ? await rootSummary(db, pkg.id) : undefined
         const { outstanding } = await checkRevert(db, run.id, {
           mayOpen,

@@ -75,6 +75,7 @@ import {
   placeNamed,
   REPLACED_HERE,
   type Resolution,
+  type RevertResolution,
   rehearsePublish,
   SealedFileError,
   type TransferCheck,
@@ -102,6 +103,7 @@ import {
   changedFileSections,
   componentChanges,
   type FileAction,
+  type KeptDictionary,
   keepCoveredFiles,
   keepDictionary,
   keepSiteWorkflows,
@@ -132,6 +134,7 @@ import {
 import { type CromboloConfig, VERSION } from './config.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
+import { DICTIONARY_SUBJECT, dictionaryFinding, dictionaryUndo } from './dictionary-undo.ts'
 import { syncDomainsFile } from './domains.ts'
 import {
   extensionInstallProblem,
@@ -1491,7 +1494,9 @@ async function installBundleContentAs(
           const carriesDictionary = (carried.carries.dictionary ?? []).includes(udtPath)
           if (carriesDictionary || replace) {
             const repo = new DictionaryRepository(tx)
-            keepDictionary(runDir, writeDictionaryUdt(await dictionaryToUdt(repo)))
+            const keeping = async (as: KeptDictionary) =>
+              keepDictionary(runDir, writeDictionaryUdt(await dictionaryToUdt(repo)), as)
+            await keeping('before')
             await heldDictionary(tx, async () => {
               if (replace) for (const root of await repo.children(null)) await repo.delete(root.key)
               for (const path of carried.carries.dictionary ?? []) {
@@ -1504,6 +1509,7 @@ async function installBundleContentAs(
                 }
               }
             })
+            await keeping('left')
           }
           // Story 459: its root page, once the schema its type may come in is here.
           const root = extension?.field.root
@@ -1514,6 +1520,7 @@ async function installBundleContentAs(
             ...prepared.options,
             ...(root ? { pagesUnder: root.node } : {}),
             ...(takeBundle.size > 0 ? { takeBundle } : {}),
+            ...(prune ? { stood: prune.stood } : {}),
             publish: effective.publish ?? false,
             nodeId: config.nodeId,
             label: input.label,
@@ -1522,8 +1529,7 @@ async function installBundleContentAs(
           })
           if (!imported.runId) throw new InstallRefused([], imported)
           if (extension) await recordExtensionItems(tx, extension, shippedPages, carried)
-          await prune?.finish()
-          await recordPruned(tx, imported.runId, prune?.pruned ?? [])
+          if (prune) await recordPruned(tx, imported.runId, prune.pruned, await prune.finish())
           if (replacing) await new ChangeRepository(tx).markReplacing(imported.runId)
           // Story 731: a copy holds the changes the site it was taken from held.
           if (manifest.scope === 'site' && manifest.heldChanges)
@@ -1655,6 +1661,8 @@ export interface RevertedSections extends RestoredFiles {
   schema: string | undefined
   /** Whether the dictionary was put back as the run found it. */
   dictionary: boolean
+  /** Story 985: the dictionary's items changed since that it left as they are, by name. */
+  wordsKept?: string[]
   /** The code the run installed, put back: live after a restart. */
   code?: CodeRevert
   /** Story 490: the media files the run replaced, put back as they were. */
@@ -1690,19 +1698,54 @@ async function typesStillHere(db: Db, runId: string): Promise<void> {
   }
 }
 
+/** The dictionary a run's revert puts back, and what it would lose of it, where it kept one. */
+async function dictionaryBack(db: Db, config: CromboloConfig, installed: string, again: boolean) {
+  const back = keptDictionary(config, installed, again ? 'reverted' : 'before')
+  if (back === undefined) return undefined
+  // A revert of an earlier release left the dictionary as the run had found it.
+  const left =
+    keptDictionary(config, installed, 'left') ??
+    (again ? keptDictionary(config, installed, 'before') : undefined)
+  const now = writeDictionaryUdt(await dictionaryToUdt(new DictionaryRepository(db)))
+  return { now, back, told: left !== undefined, ...dictionaryUndo(now, left, back) }
+}
+
+/** What an answer says of words changed since: `skip` keeps them. */
+export interface DictionaryAnswer {
+  resolutions?: Readonly<Record<string, RevertResolution>>
+  resolveAll?: RevertResolution | undefined
+}
+/** Uninstalling asks nothing, so it keeps them. */
+export const KEEPING_WORDS: DictionaryAnswer = { resolutions: { [DICTIONARY_SUBJECT]: 'skip' } }
+const keepsWords = ({ resolutions, resolveAll }: DictionaryAnswer) =>
+  (resolutions?.[DICTIONARY_SUBJECT] ?? resolveAll) === 'skip'
+
 /**
  * Story 789: refuses the files and dictionary a run's revert writes where they are in the way
- * of a scheduled workspace, before anything is put back.
+ * of a scheduled workspace, before anything is put back. Answers what it would lose of the
+ * dictionary, where nothing says what to do with that, for `revertRun` to ask about.
  */
-export async function askOfRevert(db: Db, config: CromboloConfig, runId: string): Promise<void> {
+export async function askOfRevert(
+  db: Db,
+  config: CromboloConfig,
+  runId: string,
+  answer: DictionaryAnswer = {},
+): Promise<Finding[]> {
   const { installed, again } = await sectionsOf(db, runId)
   const writes = revertWrites(config, installed, again)
   await sensitiveFieldsAsked(db, config, writes)
   if (!swappedSections(config, installed).includes('schema')) await typesStillHere(db, runId)
-  if (!(await anythingScheduled(db))) return
+  const words = await dictionaryBack(db, config, installed, again)
+  const asks =
+    words &&
+    words.changed.length > 0 &&
+    (answer.resolutions?.[DICTIONARY_SUBJECT] ?? answer.resolveAll) === undefined
+      ? [dictionaryFinding(words.changed, words.told)]
+      : []
+  if (!(await anythingScheduled(db))) return asks
   await filesInTheWay(db, writes)
-  const kept = keptDictionary(config, installed, again)
-  if (kept === undefined) return
+  if (words === undefined) return asks
+  const kept = keepsWords(answer) ? words.keeping : words.back
   const undone = new Error('undone')
   await db
     .transaction(async (tx) => {
@@ -1712,6 +1755,7 @@ export async function askOfRevert(db: Db, config: CromboloConfig, runId: string)
     .catch((error) => {
       if (error !== undone) throw error
     })
+  return asks
 }
 
 /**
@@ -1725,6 +1769,7 @@ export async function revertSections(
   runId: string,
   /** The run that put the content back, which the files put back belong to (story 493). */
   revertRunId?: string,
+  answer: DictionaryAnswer = {},
 ): Promise<RevertedSections> {
   const siteFiles = await siteFileSourceFor(db, config)
   await reconcileSiteFiles(db, siteFiles, { by: config.nodeId })
@@ -1747,15 +1792,14 @@ export async function revertSections(
     schema = report.action
     if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
   }
-  const kept = keptDictionary(config, installed, again)
-  if (kept !== undefined) {
-    if (!again)
-      keepDictionary(
-        dir,
-        writeDictionaryUdt(await dictionaryToUdt(new DictionaryRepository(db))),
-        true,
-      )
-    await db.transaction((tx) => putDictionaryBack(tx, kept))
+  const words = await dictionaryBack(db, config, installed, again)
+  const keeps = words !== undefined && keepsWords(answer) && words.changed.length > 0
+  if (words) {
+    // Each way, what the next revert puts back is what this one found.
+    keepDictionary(dir, words.now, again ? 'before' : 'reverted')
+    await db.transaction((tx) => putDictionaryBack(tx, keeps ? words.keeping : words.back))
+    const left = writeDictionaryUdt(await dictionaryToUdt(new DictionaryRepository(db)))
+    keepDictionary(dir, left, 'left')
   }
   await reconcileSiteFiles(db, siteFiles, {
     ...(revertRunId ? { run: revertRunId } : {}),
@@ -1769,7 +1813,8 @@ export async function revertSections(
     ...files,
     ...(media.length > 0 ? { media } : {}),
     schema,
-    dictionary: kept !== undefined,
+    dictionary: words !== undefined,
+    ...(keeps ? { wordsKept: words.changed } : {}),
     ...(code.restored.length + code.removed.length > 0 ? { code } : {}),
   }
 }

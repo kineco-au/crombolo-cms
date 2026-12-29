@@ -377,8 +377,10 @@ async function site(
 async function madeThere(
   work: (s: Awaited<ReturnType<typeof site>>, w: string) => Promise<void>,
   accept: string[] = [],
+  before: (s: Awaited<ReturnType<typeof site>>) => Promise<void> = async () => {},
 ) {
   const source = await site()
+  await before(source)
   const workspace = await source.opened('Spring sale')
   await work(source, workspace.key)
   await source.merge(workspace.key, accept)
@@ -775,6 +777,32 @@ export const part = composition({ name: 'Part', properties: {} })
     expect(await target.held([made.key])).toEqual([made.key])
     // Applied as it came, it is recorded as the staged change itself (story 681).
     expect((await target.changes())[0]?.key).toBe(made.key)
+  }, 20_000)
+
+  test('story 1039: a page the change moved into what is below it here is said, and stays', async () => {
+    const [below, moved] = [crypto.randomUUID(), crypto.randomUUID()]
+    const made = await madeThere(
+      async (s, w) => {
+        await s.edit(moved, { title: 'Moved' }, w)
+        const into = { target: { id: below } }
+        const headers = { 'crombolo-workspace': w }
+        expect((await s.send('PUT', `${V1}/document/${moved}/move`, into, headers)).status).toBe(
+          200,
+        )
+      },
+      [],
+      async (s) => {
+        await s.page('Below', { title: 'Below' }, { key: below })
+        await s.page('Moved', { title: 'First' }, { key: moved })
+      },
+    )
+    const target = await site()
+    await target.page('Moved', { title: 'First' }, { key: moved })
+    await target.page('Below', { title: 'Below' }, { key: below, parent: moved })
+    const answer = await target.put(made.bundle)
+    expect(answer.status).toBe(409)
+    const { conflicts } = (await answer.json()) as { conflicts: Array<{ says: string }> }
+    expect(conflicts.map((c) => c.says).join(' ')).toContain('"Moved" could not be moved here.')
   }, 20_000)
 
   test('several changes staged together are applied together', async () => {

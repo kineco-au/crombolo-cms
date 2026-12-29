@@ -20,6 +20,7 @@ import {
   type Fault,
   type Item,
   type ItemKind,
+  type Labels,
   opened,
   PUBLISHED,
   putBack,
@@ -46,9 +47,11 @@ import {
   goesTo,
   isRefused,
   mayBe,
+  NOT_RECORDED,
   OPERATIONS,
   type Operation,
   type Place,
+  unrecorded,
   written,
 } from './operations.ts'
 import { expectUndamaged } from './undamaged.ts'
@@ -103,16 +106,6 @@ const placesOf = (where: Where): readonly [Place, Place] =>
         ? ['a workspace', 'Main']
         : ['Main', 'a workspace']
 
-const NO_MEDIA = 'media changed by hand in Main makes no change to undo (docs/changes.md)'
-/** Why Main has nothing to undo of an operation; one deleted for good waits for story 943. */
-function notRecorded(tree: Tree, operation: string): string | undefined {
-  if (tree === 'pages' || operation === 'import' || operation === 'delete') return undefined
-  if (tree === 'media') return NO_MEDIA
-  return operation === 'bin' || operation === 'undo'
-    ? undefined
-    : 'of the Library, Main records what is deleted (930, docs/changes.md)'
-}
-
 /** Why a pair isn't tried; undefined for one that is. */
 export function whyNot({ tree, where, subject, first, then, on }: Pair): string | undefined {
   const kind = kindOf(tree, subject)
@@ -143,11 +136,11 @@ export function whyNot({ tree, where, subject, first, then, on }: Pair): string 
     const into = on === 'it' && [first, then].find((each) => each === 'make' || each === 'import')
     if (into || first === 'make' || first === 'import') return 'a picture holds nothing'
   }
-  if (then === 'undo' && two === 'Main' && !across && on === 'it') {
-    const unrecorded = notRecorded(tree, first)
-    if (unrecorded) return unrecorded
+  if (then === 'undo' && two === 'Main' && !across && on === 'it' && first !== 'undo') {
+    const why = NOT_RECORDED[tree][first]
+    if (why) return why
   } else if ((then === 'undo' && two === 'Main') || (first === 'undo' && one === 'Main'))
-    if (tree === 'media') return NO_MEDIA
+    if (tree === 'media') return NOT_RECORDED.media.change
   if (two === 'a workspace' && first === 'move' && then === 'sort' && !across && on === 'it')
     return 'until it is published it is shown, and put in order, where Main has it'
   if (two === 'a workspace' && first === 'move' && !across && on === 'what it is in')
@@ -230,9 +223,11 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
     return under()
   }
   const is = now.get(key)
-  // One going with what it is in goes with it still.
+  // One going with what Main has it in goes with it still.
   const into = was.parent === null ? undefined : now.get(was.parent)
-  const goesAlong = is ? is.binned && is.parent !== null : was.parent !== null && !into
+  const goesAlong = is
+    ? is.binned && is.parent !== null && is.parent === was.parent
+    : was.parent !== null && !into
   if (goesAlong) {
     const { name, title, rule } = was
     if (is) next.set(key, { ...is, name, title, rule, live: after.get(key)?.live ?? null })
@@ -243,6 +238,14 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
   // What was binned in the workspace and moved out again is a draft, and so is what is below it.
   const above = into && s.movedThere.has(into.key) && !into.live && main.get(into.key)?.live
   next.set(key, { ...was, binned, live: binned || above ? null : was.live })
+  // What the workspace moved into it went to the bin with it, and comes back with it.
+  if (is?.binned && !binned)
+    for (const each of below(now, key)) {
+      const own = now.get(each) as Item
+      const moved = chain(now, each).some((i) => s.movedThere.has(i.key) && i.key !== key)
+      if (moved && main.has(each) && !below(main, key).includes(each))
+        next.set(each, { ...own, binned: false, live: after.get(each)?.live ?? null })
+    }
   if (!is || is.binned !== binned || (was.live && !is.live))
     for (const each of below(main, key)) {
       const between = chain(main, each).slice(0, -chain(main, key).length)
@@ -349,11 +352,14 @@ export async function step(
     if (workspace && whole.done && /^(undo|move)$/.test(operation)) s.removedThere.delete(key)
     if (!inWorkspace) noteBinned(s, now, after)
     const change = (await changesOf(s)).find((each) => !recorded.includes(each))
+    const wrote = !inWorkspace && whole.done && differs(labels, now, after).length > 0
+    if (wrote && !change && !unrecorded(s.tree, operation, now.get(key)))
+      faults.push({ rule: 'recorded', says: `${operation} is in no change` })
     return { made, before: now, after, change }
   }
   if (operation === 'undo') {
     const should = undoes
-      ? putBack(undoes.before, undoes.after, now)
+      ? putBack(undoes.before, undoes.after, now, s.goneAs)
       : undoneThere(s, now, main, key, after)
     if (whole.done) {
       const said = undoes
@@ -405,7 +411,7 @@ export async function step(
 const AN_IMPORT = /crombolo site revert/
 /** An undo may wait for a later change of the same things. */
 const LATER =
-  /^Something changed later touches the same things|^A page it changed was edited since|touched the same content afterwards|saved since the import/
+  /^Something changed later touches the same things|^A page it changed was edited since|touched the same content afterwards|(saved|moved) since the import/
 
 /** Both states with what a workspace is to move last where it goes: it is put there at the publish. */
 function toCome(
@@ -438,13 +444,16 @@ function movedOn({ before, after }: { before: State; after: State }, now: State)
     const [was, left, is] = [before, after, now].map((state) => JSON.stringify(state.get(key)))
     if (was === left) continue
     if (left !== is) return true
-    // What was put under what it made would go with it.
-    if (!before.has(key) && below(now, key).some((each) => !after.has(each))) return true
+    // What was put under what it made, or took out of the bin, would go with it.
+    const goes = !before.has(key) || (before.get(key)?.binned && after.get(key)?.binned === false)
+    if (goes && below(now, key).some((each) => !after.has(each))) return true
     const into = before.get(key)?.parent
     if (into && after.has(into) && !after.get(into)?.binned && now.get(into)?.binned !== false)
       return true
   }
-  return false
+  // One that left everything as it was touched something no state shows, which may be changed since.
+  const none: Labels = new Map()
+  return differs(none, before, after).length === 0 && differs(none, after, now).length > 0
 }
 
 /** What visitors get, held to what Main has live and to what only members could open. */

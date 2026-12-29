@@ -76,11 +76,16 @@ export interface PlannedGroup {
   starts: Record<StartTree, GroupStartNode>
 }
 
-type StartTree = 'document' | 'media' | 'element'
+type StartTree = 'document' | 'media' | 'element' | 'blueprint'
 const START_TREES = {
-  document: { type: ObjectTypes.Document, area: 'site', what: 'pages' },
-  media: { type: ObjectTypes.Media, area: 'media', what: 'media' },
-  element: { type: ObjectTypes.ElementContainer, area: 'library', what: 'the Library' },
+  document: { type: ObjectTypes.Document, areas: ['site'], what: 'pages' },
+  media: { type: ObjectTypes.Media, areas: ['media'], what: 'media' },
+  element: { type: ObjectTypes.ElementContainer, areas: ['library'], what: 'the Library' },
+  blueprint: {
+    type: ObjectTypes.DocumentBlueprintContainer,
+    areas: ['site', 'library', 'code'],
+    what: 'the blueprints',
+  },
 } as const
 const NO_START: GroupStartNode = { root: false, key: null }
 
@@ -460,7 +465,7 @@ async function plannedGroup(
     key: string | null | undefined,
     all: boolean | undefined,
   ): Promise<GroupStartNode> => {
-    const { type, area, what } = START_TREES[tree]
+    const { type, areas: opens, what } = START_TREES[tree]
     if (key) {
       const node = await nodes.byKey(key)
       if (node?.objectType === type) return { root: false, key: normaliseUuid(key) }
@@ -472,11 +477,23 @@ async function plannedGroup(
       return NO_START
     }
     if (all) return { root: true, key: null }
-    if (all === undefined && areas.includes(area))
+    if (all === undefined && opens.some((area) => areas.includes(area)))
       here.finding(
         'auto',
         'start-untold',
         `the file, of an earlier release, does not say whether the user group ${group.key} has all of ${what} or none: it has no access to ${what}`,
+      )
+    return NO_START
+  }
+  const blueprints = async (): Promise<GroupStartNode> => {
+    const { blueprintStartNodeKey: key, allBlueprints: all } = group
+    if (key || key === null) return start('blueprint', key, all ?? false)
+    if (all !== false) return { root: all ?? areas.includes('code'), key: null }
+    if (START_TREES.blueprint.areas.some((area) => areas.includes(area)))
+      here.finding(
+        'auto',
+        'start-untold',
+        `the file, of an earlier release, does not say whether the user group ${group.key} has one folder of the blueprints or none: it has none`,
       )
     return NO_START
   }
@@ -488,6 +505,7 @@ async function plannedGroup(
       document: await start('document', group.documentStartNodeKey, group.allDocuments),
       media: await start('media', group.mediaStartNodeKey, group.allMedia),
       element: await start('element', group.elementStartNodeKey, group.allElements),
+      blueprint: await blueprints(),
     },
   }
 }
@@ -705,7 +723,7 @@ export async function applyPeople(
       permissions: group.permissions,
       languages: [],
       granular: [],
-      starts: { document: NO_START, media: NO_START, element: NO_START },
+      starts: { document: NO_START, media: NO_START, element: NO_START, blueprint: NO_START },
     }
     // An item the plan counted on that the run then left out has nothing to hold a permission.
     const granular: GranularPermission[] = []
@@ -722,13 +740,7 @@ export async function applyPeople(
       languages: planned.languages,
       hasAccessToAllLanguages: group.hasAccessToAllLanguages,
       sharedFields: group.sharedFields ?? group.hasAccessToAllLanguages,
-      startNodes: {
-        ...planned.starts,
-        blueprint: {
-          root: group.allBlueprints ?? group.sections.map(currentArea).includes('code'),
-          key: null,
-        },
-      },
+      startNodes: planned.starts,
       permissions: planned.permissions,
       granular,
       startsAsGiven: true,
@@ -977,6 +989,7 @@ export async function exportPeople(
       allElements: g.startNodes.element.root,
       sharedFields: g.sharedFields,
       allBlueprints: g.startNodes.blueprint.root,
+      blueprintStartNodeKey: g.startNodes.blueprint.key,
       granular: bundleGranular(g.granular),
     }))
     const aliasOf = new Map(groups.map((g) => [g.key, g.alias]))

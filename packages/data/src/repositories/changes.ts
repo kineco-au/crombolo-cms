@@ -8,11 +8,13 @@
  */
 
 import { normaliseUuid } from '@crombolo/core'
+import { sql } from 'kysely'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { readKeyValue } from '../migrations.ts'
 import { grouped, inChunks } from '../read-ahead.ts'
 import { currentSchemaState } from '../schema-state.ts'
+import { ContentEventRepository } from './content-events.ts'
 import { fileHash, LostTextError, namingTexts, textsOf, withTexts } from './kept-texts.ts'
 import {
   BINNED_BELOW,
@@ -767,8 +769,50 @@ export class ChangeRepository {
         .where('i.path', 'in', some)
         .execute()
       for (const { id, finished_at } of open)
-        await this.#close(String(id), DbDate.fromDb(finished_at) ?? new Date())
+        await this.#closeUnfinished(String(id), DbDate.fromDb(finished_at) ?? new Date(), changeId)
     }
+  }
+
+  /**
+   * Closes an edit its author didn't finish. Story 1025: one that holds files or dictionary words is
+   * announced as theirs, as what follows it can't be passed on without it. One closed by its own
+   * undo is not, as an undo isn't announced either.
+   */
+  async #closeUnfinished(id: string, at: Date, takenBy?: string): Promise<void> {
+    await this.#db.transaction(async (tx) => {
+      const own = new ChangeRepository(tx)
+      const closed = await own.#close(id, at)
+      if (takenBy && (await own.byId(takenBy))?.revertsId === id) return
+      const holds = await tx.q
+        .selectFrom('change_item')
+        .select('id')
+        .where('run_id', '=', id)
+        .where('kind', 'like', 'file-%')
+        .where(sql<boolean>`coalesce(before_hash, '') <> coalesce(after_hash, '')`)
+        .limit(1)
+        .executeTakeFirst()
+      const userKey = (await own.byId(id))?.madeBy
+      if (!holds || !userKey) return
+      const person = await tx.q
+        .selectFrom('user_account')
+        .select('user_name')
+        .where(sql<string>`cast(key as text)`, '=', userKey)
+        .executeTakeFirst()
+      await new ContentEventRepository(tx).record({
+        kind: 'change-published',
+        entityType: 'Document',
+        entityKey: null,
+        facts: {
+          v: 1,
+          webhook: {
+            alias: 'Crombolo.ChangePublished',
+            key: '',
+            change: { ...closed, by: 'person' },
+          },
+        },
+        actor: { kind: 'user', name: String(person?.user_name ?? 'The command line'), userKey },
+      })
+    })
   }
 
   /**
@@ -789,37 +833,34 @@ export class ChangeRepository {
       .where('mine.action', 'not in', ['skip', 'unchanged'])
       .execute()
     for (const { id, finished_at } of open)
-      await this.#close(String(id), DbDate.fromDb(finished_at) ?? new Date())
+      await this.#closeUnfinished(String(id), DbDate.fromDb(finished_at) ?? new Date(), changeId)
   }
 
-  /** The edits still open, whoever's, that hold this path. */
-  async openHolding(path: string): Promise<string[]> {
-    const open = await this.#db.q
+  /** Whether another change took a page or a file since this one began. */
+  async #takenSince(
+    id: string,
+    { page, path }: { page?: string; path?: string },
+  ): Promise<boolean> {
+    const since = this.#db.q
       .selectFrom('content_transfer_run as r')
-      .innerJoin('change_item as i', 'i.run_id', 'r.id')
-      .select(['r.id', 'r.started_at'])
-      .distinct()
-      .where('r.change_kind', '=', 'edit')
-      .where('r.closed_at', 'is', null)
-      .where('i.path', '=', path)
-      .orderBy('r.started_at')
-      .execute()
-    return open.map(({ id }) => String(id))
-  }
-
-  /** Whether another change took a page since this one began. */
-  async #takenSince(id: string, pageKey: string): Promise<boolean> {
-    const row = await this.#db.q
-      .selectFrom('content_transfer_change as c')
-      .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
       .innerJoin('content_transfer_run as own', (join) => join.on('own.id', '=', id))
-      .select('c.id')
-      .where('c.node_key', '=', normaliseUuid(pageKey))
-      .where('c.run_id', '<>', id)
-      .where('c.action', 'not in', ['skip', 'unchanged'])
+      .select('r.id')
+      .where('r.id', '<>', id)
       .whereRef('r.finished_at', '>=', 'own.started_at')
       .limit(1)
-      .executeTakeFirst()
+    const row =
+      page !== undefined
+        ? await since
+            .innerJoin('content_transfer_change as c', 'c.run_id', 'r.id')
+            .where('c.node_key', '=', normaliseUuid(page))
+            .where('c.action', 'not in', ['skip', 'unchanged'])
+            .executeTakeFirst()
+        : path !== undefined
+          ? await since
+              .innerJoin('change_item as i', 'i.run_id', 'r.id')
+              .where('i.path', '=', path)
+              .executeTakeFirst()
+          : undefined
     return row !== undefined
   }
 
@@ -886,7 +927,7 @@ export class ChangeRepository {
    * opens. An item already there keeps its first "before" and takes the new "after".
    */
   async recordEdit(madeBy: string, input: ChangeItemInput, now = new Date()): Promise<string> {
-    const id = await this.#openEdit(madeBy, now)
+    const id = await this.#openEdit(madeBy, now, { path: input.path })
     const found = await this.#db.q
       .selectFrom('change_item')
       .select(['id', 'kind'])
@@ -926,7 +967,7 @@ export class ChangeRepository {
     stood: PageMarkers,
     now = new Date(),
   ) {
-    const id = await this.#openEdit(madeBy, now, page.key)
+    const id = await this.#openEdit(madeBy, now, { page: page.key })
     await this.#recordPage(id, page, stood)
     await this.#touch(id, now)
   }
@@ -942,7 +983,7 @@ export class ChangeRepository {
     stood: PageMarkers,
     now = new Date(),
   ): Promise<void> {
-    const id = await this.#openEdit(madeBy, now, page.key)
+    const id = await this.#openEdit(madeBy, now, { page: page.key })
     if (!(await this.#recordPage(id, page, stood))) return
     const path = `${SCHEDULE_PREFIX}${normaliseUuid(page.key)}`
     const after = JSON.stringify(entries)
@@ -969,11 +1010,74 @@ export class ChangeRepository {
     stood: PageMarkers,
     now = new Date(),
   ): Promise<boolean> {
-    const id = await this.#openEdit(madeBy, now, page.key)
+    const id = await this.#openEdit(madeBy, now, { page: page.key })
     if (!(await this.#recordPage(id, page, stood))) return false
     await this.#keepItem(id, `${PLACE_PREFIX}${normaliseUuid(page.key)}`, before, after)
     await this.#touch(id, now)
     return true
+  }
+
+  /**
+   * Story 1015: items a person made at once straight in Main, as a copy with what is below it is,
+   * or took out of the recycle bin together: in their open change, each as it is now.
+   */
+  async broughtBy(
+    madeBy: string,
+    items: ReadonlyArray<{ key: string; kind: string }>,
+    action: 'create' | 'unrecycle',
+    now = new Date(),
+  ): Promise<void> {
+    const id = await this.#openEdit(madeBy, now, { page: items[0]?.key })
+    for (const some of inChunks(items)) {
+      const keys = some.map(({ key }) => normaliseUuid(key))
+      const heads = new Map(
+        (
+          await this.#db.q
+            .selectFrom('node as n')
+            .innerJoin('content_version as v', 'v.node_id', 'n.id')
+            .select(['n.unique_id', (eb) => eb.fn.max('v.id').as('head')])
+            .where('n.unique_id', 'in', keys)
+            .where('n.workspace_id', 'is', null)
+            .where('v.workspace_id', 'is', null)
+            .groupBy('n.unique_id')
+            .execute()
+        ).map((row) => [normaliseUuid(String(row.unique_id)), Number(row.head)]),
+      )
+      await this.#keptNoMore(id, some)
+      await this.#db.q
+        .insertInto('content_transfer_change')
+        .values(
+          some.map(({ key, kind }) => {
+            const head = heads.get(normaliseUuid(key)) ?? null
+            return {
+              run_id: id,
+              node_key: normaliseUuid(key),
+              kind,
+              action,
+              before_event_id: action === 'create' ? null : head,
+              before_published_event_id: null,
+              event_id: head,
+            }
+          }),
+        )
+        .execute()
+    }
+    await this.closeEditsHolding(id)
+    await this.#touch(id, now)
+  }
+
+  /** Story 1015: that an item came out of the recycle bin, to where it is now, and with what. */
+  async cameOut(
+    madeBy: string,
+    key: string,
+    along: readonly string[],
+    after: PagePlace,
+    now = new Date(),
+  ): Promise<void> {
+    const id = await this.#openEdit(madeBy, now)
+    const before = { parentKey: null, published: after.published, trashed: true, along: [...along] }
+    await this.#keepItem(id, `${PLACE_PREFIX}${normaliseUuid(key)}`, before, after)
+    await this.#touch(id, now)
   }
 
   /**
@@ -988,7 +1092,7 @@ export class ChangeRepository {
     stood: PageMarkers,
     now = new Date(),
   ): Promise<boolean> {
-    const id = await this.#openEdit(madeBy, now, page.key)
+    const id = await this.#openEdit(madeBy, now, { page: page.key })
     if (!(await this.#recordPage(id, page, stood))) return false
     await this.#keepItem(id, `${ACCESS_PREFIX}${normaliseUuid(page.key)}`, before, after)
     await this.#touch(id, now)
@@ -1026,7 +1130,8 @@ export class ChangeRepository {
   /**
    * A page a person deleted straight in Main, to the recycle bin or for good (story
    * 411): in their open change as a removal, keeping the page as it stood, and what was below
-   * one deleted for good.
+   * one deleted for good. One the same change made went nowhere it was: undone, it stays in the
+   * bin (story 1018).
    */
   async removedBy(
     madeBy: string,
@@ -1039,14 +1144,21 @@ export class ChangeRepository {
     }: { stood?: PageMarkers; below?: KeptBelow; binned?: readonly BinnedWith[] } = {},
     now = new Date(),
   ): Promise<void> {
-    const id = await this.#openEdit(madeBy, now, page.key)
+    const id = await this.#openEdit(madeBy, now, { page: page.key })
     const nodeKey = normaliseUuid(page.key)
     const recorded = await this.#db.q
       .selectFrom('content_transfer_change')
-      .select('id')
+      .select(['id', 'action'])
       .where('run_id', '=', id)
       .where('node_key', '=', nodeKey)
       .execute()
+    if (stood && !below && recorded[0]?.action === 'create') {
+      const keys = [nodeKey, ...(binned ?? []).map((each) => each.key)]
+      if (await this.#madeAll(id, keys)) {
+        await this.#touch(id, now)
+        return
+      }
+    }
     // Gone for good, it cannot be read back: one the change already holds keeps its row.
     if (recorded.length === 0 && !(stood && (await this.#recordPage(id, page, stood))))
       await this.#db.q
@@ -1085,6 +1197,31 @@ export class ChangeRepository {
     if (below) await this.keptWith(id, nodeKey, below)
     if (binned) await this.binnedWith(id, binned)
     await this.#touch(id, now)
+  }
+
+  /** Whether a change made each of these, which it then keeps no version of. */
+  async #madeAll(id: string, keys: readonly string[]): Promise<boolean> {
+    for (const step of ['ask', 'write'] as const)
+      for (const some of inChunks(keys)) {
+        if (step === 'write') {
+          await this.#db.q
+            .updateTable('content_transfer_change')
+            .set({ event_id: null })
+            .where('run_id', '=', id)
+            .where('node_key', 'in', some)
+            .execute()
+          continue
+        }
+        const made = await this.#db.q
+          .selectFrom('content_transfer_change')
+          .select('id')
+          .where('run_id', '=', id)
+          .where('node_key', 'in', some)
+          .where('action', '=', 'create')
+          .execute()
+        if (made.length < some.length) return false
+      }
+    return true
   }
 
   /** Story 931: the change that moved an item to the recycle bin, last, keeping it as it stood. */
@@ -1364,7 +1501,7 @@ export class ChangeRepository {
     stood: PageMarkers,
     now = new Date(),
   ): Promise<{ key: string; name: string | null } | undefined> {
-    const id = await this.#openEdit(madeBy, now, page.key)
+    const id = await this.#openEdit(madeBy, now, { page: page.key })
     if (!(await this.#recordPage(id, page, stood))) return undefined
     return this.#close(id, now)
   }
@@ -1456,9 +1593,13 @@ export class ChangeRepository {
 
   /**
    * A person's open direct-edit change, closing it and opening another past the window or, for a
-   * page another change took since, at once (story 956).
+   * page or a file another change took since, at once (stories 956 and 1018).
    */
-  async #openEdit(madeBy: string, now: Date, pageKey?: string): Promise<string> {
+  async #openEdit(
+    madeBy: string,
+    now: Date,
+    takes: { page?: string; path?: string } = {},
+  ): Promise<string> {
     const open = await this.#db.q
       .selectFrom('content_transfer_run')
       .select(['id', 'finished_at'])
@@ -1472,13 +1613,9 @@ export class ChangeRepository {
     const over =
       last &&
       (now.getTime() - last.getTime() > EDIT_WINDOW_MS ||
-        (id !== undefined && pageKey !== undefined && (await this.#takenSince(id, pageKey))))
+        (id !== undefined && (await this.#takenSince(id, takes))))
     if (id && last && over) {
-      await this.#db.q
-        .updateTable('content_transfer_run')
-        .set({ closed_at: DbDate.toDb(last) })
-        .where('id', '=', id)
-        .execute()
+      await this.#closeUnfinished(id, last)
       id = undefined
     }
     return id ?? (await this.begin({ kind: 'edit', name: null, madeBy }))

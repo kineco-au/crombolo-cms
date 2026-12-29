@@ -1,6 +1,6 @@
 # 941 — A release is tried by others before it is out
 
-**Epic:** B — Packaging and upgrades · **Priority:** must · **Size:** M · **Release:** 0.117.0
+**Epic:** B — Packaging and upgrades · **Priority:** must · **Size:** M
 **Depends on:** —
 
 ## Story
@@ -28,13 +28,15 @@ Read in the code the same day:
 
 **Decided** (2026-12-28): a candidate waits three days, starting again when a fix goes in. A patch release has none. Going from a candidate to its release needs nothing done.
 
+**Taken out of 0.117.0** by the maintainer, 2026-12-29: it goes out with no candidate and no wait, and what is found later is fixed in 0.117.1. No release is set.
+
 ## Plan
 
 1. **Versions compared rightly,** with a test shown failing first; a candidate counts as the release it leads to where a range is asked.
 2. **`release:version` and `beside-versions.ts`** take a candidate, whose migrations name the release it leads to.
 3. **The workflow:** `next` on npm, the image under its own version alone, a GitHub release marked as a candidate, and nothing for the site about Crombolo.
 4. **From the release before to a candidate, to the next one, to the release,** tried in CI.
-5. **The release skill and the docs.** 0.117.0 is the first release to have one.
+5. **The release skill and the docs.** The first release to have one isn't decided.
 
 ## Acceptance criteria
 

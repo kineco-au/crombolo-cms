@@ -60,7 +60,7 @@ import {
   typedValue,
   valueWriter,
 } from './seed/index.ts'
-import { namedPath, pageReader, type ShownValue } from './undo.ts'
+import { namedPath, pageReader, type ShownValue, shownFor } from './undo.ts'
 
 export type MemberAdminKind =
   | 'not_found'
@@ -412,10 +412,8 @@ async function detailOf(
   const reader = pageReader(ports.db, ports.lookup)
   const values: ShownValue[] = []
   for (const v of member.values) {
-    if (v.segment) continue
     values.push({
-      property: v.alias,
-      culture: v.culture ?? null,
+      ...shownFor(v),
       value: await reader.shorthand(editors.get(v.alias)?.editor ?? '', v.value),
     })
   }

@@ -24,6 +24,7 @@ import {
   Locks,
   NodeRepository,
   nodePlaces,
+  type PageMarkers,
   type RollbackScope,
   UnknownLanguageError,
   UnknownPropertyError,
@@ -136,6 +137,8 @@ export interface ElementStore extends LanguageReads {
   rollbackElement(versionId: string, scope?: RollbackScope): Promise<string | undefined>
   /** Story 592: the languages a rollback would write, without writing it. */
   rollbackPlan(versionId: string, scope?: RollbackScope): Promise<RollbackPlan | undefined>
+  /** Which versions it stands at, for the change of a write that moves them. */
+  markers(key: string): Promise<PageMarkers | undefined>
   /** The element as it stands, for what a save changes. */
   byKey(key: string): Promise<DocumentAggregate | undefined>
   moveFolder(key: string, targetKey: string | null): Promise<{ ok: true } | StoreFailure>
@@ -587,8 +590,11 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'restore',
-        (store) => store.restore(key, targetKey),
-        () => ({ type: 'restored', key }),
+        async (store) => {
+          const back = await store.restore(key, targetKey)
+          return back.ok ? { ...back, came: await taking(store, actor, key) } : back
+        },
+        ({ came }) => ({ type: 'restored', key, came }),
         ['bin'],
       ),
 
@@ -596,8 +602,11 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'restore',
-        (store) => store.restoreFolder(key, targetKey),
-        () => ({ type: 'folderRestored', key }),
+        async (store) => {
+          const back = await store.restoreFolder(key, targetKey)
+          return back.ok ? { ...back, came: await taking(store, actor, key) } : back
+        },
+        ({ came }) => ({ type: 'folderRestored', key, came }),
         ['bin'],
       ),
 
@@ -645,7 +654,9 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'rollback',
-        async (store): Promise<{ ok: true; key: string } | StoreFailure> => {
+        async (
+          store,
+        ): Promise<{ ok: true; key: string; stood: PageMarkers | undefined } | StoreFailure> => {
           const plan = await store.rollbackPlan(versionId, scope)
           const barred =
             actor.kind === 'user'
@@ -661,12 +672,13 @@ export function createElementOperations(options: ElementOperationsOptions) {
             return { ok: false as const, status: 403, reason: FORBIDDEN }
           if (await sharedRestore(store, actor, plan))
             return { ok: false as const, status: 403, reason: SHARED_REFUSAL }
+          const stood = plan && (await store.markers(plan.key))
           const key = await store.rollbackElement(versionId, scope)
           return key
-            ? { ok: true as const, key }
+            ? { ok: true as const, key, stood }
             : { ok: false as const, reason: 'The version could not be found.', status: 404 }
         },
-        (done) => ({ type: 'rolledBack', key: done.key }),
+        ({ key, stood }) => ({ type: 'rolledBack', key, stood }),
         [],
       ),
 

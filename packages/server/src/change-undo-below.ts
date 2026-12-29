@@ -30,6 +30,7 @@ export type Why =
   | 'bin'
   | 'file'
   | 'under'
+  | 'deleted'
   | 'unknown'
   | 'drafts'
   | 'rule'
@@ -39,6 +40,12 @@ export type Why =
   | 'host'
   | 'hostLanguage'
   | 'hostHeld'
+  | 'folder'
+  | 'folderStays'
+  | 'outOfFolder'
+  | 'binAlone'
+  | 'binWith'
+  | 'fromBin'
 
 export interface Left {
   key: string
@@ -197,6 +204,7 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
   ['bin', (names) => `Left in the recycle bin: ${names}.`],
   ['file', (names) => `Not back, as its file was deleted for good: ${names}.`],
   ['under', (names) => `Not back, as what it was below isn’t back: ${names}.`],
+  ['deleted', (names) => `Not back, as it has been deleted for good since: ${names}.`],
   [
     'unknown',
     (names) =>
@@ -207,6 +215,12 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
     (names) =>
       `Anything live below ${names} comes back as a draft: this was deleted before changes kept that.`,
   ],
+  [
+    'binAlone',
+    (names) => `Back in the recycle bin by itself, not in what it was in there: ${names}.`,
+  ],
+  ['folderStays', (names) => `Left as it is, as something else is in it now: ${names}.`],
+  ['outOfFolder', (names) => `To the recycle bin by itself, without what it is in: ${names}.`],
   ['ruleChanged', (names) => `Left as it is, as it has been changed since: who may see ${names}.`],
   ['rule', (names) => `Back as a draft, as who could see it can’t be put back: ${names}.`],
   [
@@ -234,6 +248,17 @@ export function leftSaid(left: readonly Left[], inWorkspace: boolean): string[] 
     return names.length > 0 ? [says(listed(names))] : []
   })
   if (inWorkspace) {
+    const fromBin = named('fromBin')
+    if (fromBin.length > 0)
+      said.push(`Not back in the recycle bin, as that is done in Main only: ${listed(fromBin)}.`)
+    const alone = named('binWith')
+    if (alone.length > 0)
+      said.push(
+        `Left where it is in the recycle bin, as it is moved there in Main only: ${listed(alone)}.`,
+      )
+    const folders = named('folder')
+    if (folders.length > 0)
+      said.push(`These folders stay, as folders are changed in Main only: ${listed(folders)}.`)
     const hosts = named('host', 'hostLanguage', 'hostHeld')
     return hosts.length === 0
       ? said

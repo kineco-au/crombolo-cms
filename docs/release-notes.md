@@ -6,6 +6,58 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Updating from Main asks about languages only where both changed them (1002).** On a site with no `schema/languages.ts`, a workspace that added or changed a language was told by *Update from Main* of a conflict nobody had made. Answering it was refused with *That file has no conflict to answer*, and what Main had changed in its languages wasn’t taken.
+  It now takes what Main changed and asks only where both changed the same. No migration and no new command. `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do. Update an open workspace that shows the conflict once more, and it goes.
+
+- **A change copied to another workspace keeps where it was moved to (970).** A page, media or Library item moved to the top level, or beneath a page only the first workspace had, was copied or moved to another workspace without its move, and the answer said that it was done. **With *Move*, the move was then undone in the first workspace too.**
+  It now arrives where it was moved to, and a page only the first workspace has comes along, named in the question. Where it can’t be put there, as that is deleted or in the recycle bin in the second workspace, the copy is refused with both names and neither workspace changes.
+  An item that was made in the first and copied before is moved in the second when it is copied again. No migration and no new command. `docs/workspaces.md`, “Copying a change to another workspace”.
+
+  *Upgrading:* nothing to do. A move lost by an earlier copy has to be made again.
+
+- **A Library item in a folder is brought back in a workspace (1014).** Bringing back an item that was down in Main, in a workspace, was refused with *An ancestor is not published* unless the item was at the top level, as a folder is never published. It now goes live with the workspace wherever it is.
+  One in the recycle bin is refused with the folder that went there with it, and one deleted says so, where each said *There is no such page*. No migration and no new command. `docs/workspaces.md`, “What goes live”.
+
+  *Upgrading:* nothing to do.
+
+- **What is copied, put back or restored in Main is a change (1015).** A copy, and an earlier version put back, were in no change, so they couldn’t be undone. Media, a media folder, a Library item or a Library folder restored from the recycle bin was in none either, so **a site that takes this one’s changes never got it back**.
+  Each is now listed under *Changes* with who made it, and can be undone. A restore is announced once and carried to other sites with its files, its place and what is below it, and is made again where that site had deleted it. An undo that would also take what was put in it since is refused.
+  A page deleted by hand goes back to its place when that is undone, where it went last. No migration and no new command. `docs/changes.md`, “Direct edits”.
+
+  *Upgrading:* a host subscribed to `Crombolo.ChangePublished` now gets an event, `Kind: move`, for media and Library items and folders restored in Main, and one for a media item whose earlier version is put back. What was restored before the upgrade is in no change: a site that lacks it needs it sent by a replace, or restored there.
+
+- **A package imported in a workspace and in Main stays one (1039).** With the same package in both, publishing the workspace **could lose pages and media**: what the workspace had made in an imported page, and what was left below one after Main deleted another, was in no list afterwards.
+  Also, an imported page deleted in the workspace still showed Main’s there, what is below it couldn’t be put in order, and nothing was asked where the two had it in different places or Main had put it in the recycle bin. Pages, media and Library items that both have are now one item from the moment Main has them.
+  What only one side changed is taken, and what both changed is asked about, its place included. An item made in both by its id, or by two workspaces, is the same.
+  An item that has lost its place can be kept at the top level: move it there. An undo, or a change from another site, that needs a move which can’t be made is now refused or named; it said that it was done. No migration and no new command. `docs/workspaces.md`, “How it is stored”.
+
+  *Upgrading:* nothing to do. In a workspace open at the upgrade that already shares imported items with Main, those are published as before, but nothing below them is lost. An item lost earlier is named by `crombolo content check`: `--repair recycle-bin` puts it back in the lists.
+
+- **An undo puts each thing back where it was, or says why it can’t (1023).** Where what a page, media item or Library item was in had been deleted or put in the recycle bin, an undo put it at the top level or left it where it was, unsaid. It is now refused, before anything is done, and says what to take out of the bin or undo first.
+  What a publish did to an item in the recycle bin is undone too, its text and its place there. What was changed or taken down in the bin can have that undone, where it was refused as *changed again since*. Undoing a publish that changed nothing of an item no longer sets it live again after Main took it down.
+  No migration and no new command. `docs/changes.md`, "Reverting".
+
+  *Upgrading:* a script that undoes changes may now get a 409 where it got an undo that left something out of place.
+
+- **An undo puts back all of a change, or says what it leaves (958, 1018).** `crombolo site revert` moves back a page the import moved. `crombolo revert --to-workspace` reopens all of the change: Library items, media, deletions, moves, orders and who may see a page were left out, unsaid, words clashed with Main’s, and if the workspace failed the undo stood without it: now both are made or neither. What a workspace can't hold is now
+  named, before and after. Any number of imports are undone, newest first, and the next one compares with what is left. Two people's open edits of the same files no longer block each other's undo. What a publish deleted from the recycle bin goes back there. A page made and binned in one edit stays in the bin when that is undone. A blueprint an undo deleted comes back when
+  that is undone. `crombolo content history show`, `compare` and `keep` take `--workspace`, for a version made in one. No migration and no new command. `docs/changes.md`, "Reverting".
+
+  *Upgrading:* of imports made before the upgrade, the undo remembers one step back, as before.
+
+- **What is done in the recycle bin is kept, or refused (1017).** A Library item changed while in the bin lost that text, unsaid, when its move there was undone: the undo is now refused and names it. A page copied from the bin left out the pages below it, and now brings them. **A Library folder and what is
+  in it go to the bin and come back together**, with what was deleted out of it in the bin, where undoing an undo, `crombolo site revert` or the undo of a published import put each item in the bin by itself, or left the folder behind. No migration and no new command. `docs/changes.md`, "Below what went to the recycle bin".
+
+- **Replacing a site keeps what the file keeps (985).** With `crombolo site import --replace`, a page the file has, moved here into something it lacks, went to the recycle bin with that, and the undo left it there though it had been live. With `--replace-all` it was deleted and
+  made again, so its history was gone. The same held for media and Library items. They are now moved out first and keep their history, and the undo puts them back. Folders of the Library and of blueprints that the file lacks now go too, and the check counts them. Two media or Library items of
+  one name no longer stop a replace, nor does a fault in a value it is about to clear. **`crombolo site revert` now asks before it loses words** of the dictionary changed since the import: it put the whole dictionary back unsaid.
+  No migration and no new command. `docs/content-transfer.md`, "Replacing a site" and "Its own dry run".
+
+  *Upgrading:* a script that undoes imports may now stop with `dictionary-changed-since`. Add `--resolve dictionary=skip` to keep the words changed since, or `--resolve dictionary=discard` to put them back. An import made before the upgrade can't tell what was changed since, so its undo asks about every item that differs.
+  Empty folders in the Library that the file lacks now go to the recycle bin.
+
 - **What a workspace holds is not lost with what it was in (1021).** A page moved out of another in a workspace, and moved again after that other was deleted there, **was deleted from the live site** by the publish.
   It now stays where it was moved to, however often it is moved, and so do media. What was binned by itself in a workspace stays in the recycle bin by itself when what it was in is deleted, or taken out of the bin.
   A page, media item or Library item made in a workspace, in something Main then put in the recycle bin or deleted, was in no list or couldn't be moved. It is now at the top level of the workspace. Changes says that it has lost its place,
@@ -24,9 +76,10 @@ point at `docs/stories/`.
 
 - **Every change finished in Main is announced (1025).** A dictionary file imported into Main, and an empty Library folder moved to the recycle bin, left a finished change and raised no `Crombolo.ChangePublished`, so whoever passes changes on to another site didn’t hear of it and a later one was refused there: *content/dictionary.jsonl is not as the change found it*.
   Each now raises it once, in its own transaction. An import is one event however many words it brings, from the back office or `crombolo dictionary import`, and none where it changes nothing; the folder’s says `Kind: delete` with its name. An edit of words that an import finishes is announced before it.
+  So is any edit of files or words that its author left unfinished, once their next edit after ten minutes, or somebody else’s change, closes it. One that holds only drafts isn’t.
   Also, a member type changed in Main was listed again as *Changed outside the back office*, as if its file had been removed, once somebody opened a workspace. It no longer is. No migration and no new command. `docs/webhooks.md`.
 
-  *Upgrading:* a host subscribed to `Crombolo.ChangePublished` gets events with no page (`Page` and the page’s facts are absent) for a dictionary import, and `Kind: delete` for a folder. If a *Changed outside the back office* change says that a member type’s file was removed and it wasn’t, don’t apply that change to another site.
+  *Upgrading:* a host subscribed to `Crombolo.ChangePublished` gets events with no page (`Page` and the page’s facts are absent) for a dictionary import or an edit of files left unfinished, and `Kind: delete` for a folder. If a *Changed outside the back office* change says that a member type’s file was removed and it wasn’t, don’t apply that change to another site.
 
 - **What is made or moved goes only where it can be (1024).** Through the Management API, Main could make a page, media item or Library item in something only a workspace had, or in a Library item, and say that it was done: **the item was in no list**.
   A workspace could move two pages each into the other, or put in order, move into or delete what was in Main’s recycle bin, and then couldn’t be published. Each is now refused where it is done, saying what is wrong with the place.
@@ -53,6 +106,8 @@ point at `docs/stories/`.
 
   *Upgrading:* `crombolo restore` may take seven seconds longer, as it looks for servers still running.
 
+- **A save while a type is being saved is taken (1046).** For a few milliseconds after a type was saved, a server took itself to be out of date and refused
+  whatever was saved then: *writes are refused until it is upgraded*.
 - **What is restored or paused as it is deleted stays (1028).** A page taken out of the recycle bin as somebody else deleted it was deleted for good, with what was below it; it now stays, and the deletion is refused. **While editing was paused, much was still written:** pages, media and Library items could be
   moved to the bin, deleted for good and undone, and types, templates and Library folders changed, in Main and in workspaces. All are now refused with the reason. A queued move or deletion of media waits for editing to resume, where it was done during the pause or failed for good. So does any background job
   whose write is refused. No migration and no new command. `docs/operations.md`, "Pausing editing".
@@ -148,6 +203,12 @@ point at `docs/stories/`.
 
   *Upgrading:* run `crombolo content export` again for files whose blocks have text in several languages. **Files exported before hold one language of each**, and applying them can take the others away.
   Files with `languages`, `showIn`, `title#segment` or a media `.folder.ts` need this release to be applied. A script that reads `-o json` finds what isn't in the files in the new `unsaid`.
+
+- **An old content file takes no language away unasked (1038).** A content file exported before this release holds one language of a block whose list is shared by all of them. Applying it took the others away and nothing said so. `crombolo site apply` and
+  `crombolo content import` now stop, naming the block and the languages, until you keep what is here or take the file's. `crombolo content show` and a version's differences now say which segment and environment a value is for, where a segment's was left out.
+  A user group that starts in one folder of the blueprints arrives with that folder. No migration and no new command. `docs/bundles.md`, "Values".
+
+  *Upgrading:* a script that applies old content files may stop with `local-edit`. Export them again, or answer with `--resolve <key>/<property>=take-bundle`.
 
 - **An import and its undo leave what was changed since (1022).** After an import was undone, importing the file again wrote over a name somebody had given a page, media item or Library item meanwhile, and undoing an import moved media and Library items to the
   recycle bin though somebody had moved them elsewhere since. Both now stop and ask, as they do for a page's text. Importing the same package twice in a day without naming a workspace put the second in the first one's

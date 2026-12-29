@@ -14,6 +14,7 @@ import {
   type BundleFile,
   bundleIdFor,
   codePatternsOf,
+  MADE_BY_BUILD,
   type PublicFile,
   readCodeFiles,
   selectCodeFiles,
@@ -168,7 +169,7 @@ export async function buildBundleFromDirectory(
         manifest: {
           ...seed.set.manifest,
           label: config.siteName,
-          createdBy: 'crombolo site build',
+          createdBy: MADE_BY_BUILD,
         },
       }
       const publicFiles = publicSources(config.publicDir)

@@ -223,7 +223,16 @@ under `components/forms/`), and the dictionary, as the file a workspace holds
 it in (`content/dictionary.jsonl`, one item per line); a blueprint is listed as a page
 is (story 392). A Library item or folder a person deletes, to the recycle bin or for good, is recorded as a page they delete is
 (story 930): each item with what was live, each folder with its name and place (kind `element-folder`), as a folder has no versions.
-Media deleted by hand is not recorded. A person's edits gather in one change until ten minutes
+Media deleted by hand is not recorded.
+
+**Copied, put back or restored** (story 1015). A copy, with all that is below it, an earlier version put back, and what is taken out of the recycle bin are
+recorded for pages, media and the Library alike. What has to be published to be seen, a copy or a page or Library item put back as a draft, stays in the person's open change; the
+rest finishes it, and `Crombolo.ChangePublished` is raised once. Media and Library folders taken out of the bin come out whole at a site that takes the change, each with its file and in its place,
+and are made again there where that site had deleted them. Undoing it puts them back in the bin; it is refused where something was put in one since, as that would go too, or moved out of it and is still out of the bin.
+Other acts by hand on media and on what is live in the Library are in no change: making, changing, moving, putting in order and publishing. `NOT_RECORDED` in
+`tests/support/operations.ts` lists them, and the pairs and sequences of story 938 fail for any other write in Main that is in none.
+
+A person's edits gather in one change until ten minutes
 pass with none (`EDIT_WINDOW_MS`), or somebody else's change takes a page of theirs (story 956); then it closes and the next opens. Their page edits
 in that time are listed on it too (story 388): each page as it stood before their first
 save there and as they left it. A workflow saved in Main is not: it takes effect at once and
@@ -403,9 +412,10 @@ is refused where a later change, still applied, touched the same file or page, n
 them; a later change since reverted no longer stands in the way, and neither does a change's own undo that was undone. It is refused too where a file is not as the change left
 it and no later change says why (story 895): one a deploy or a hand edited, or one an earlier release recorded in two changes that
 were open together, which names the other. A definition only laid out differently is the same. With `toWorkspace`, the
-work is reopened as a workspace holding the change's files and pages as it left them,
-to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. An applied bundle is reverted with `crombolo content
-revert`.
+work is reopened as a workspace, to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. It holds what undoing the
+undo would put back (`reopenedInWorkspace`, stories `958` and `1018`): each file, word, page, media item and Library item as the change left it, what it moved, deleted, put
+in order or set who may see. The undo and the workspace are one transaction: where the workspace can't be made, nothing is undone. What a workspace can't hold (a workflow, a member type, a Library folder) is named in `left`, by the preview too
+(`?toWorkspace=true`). An applied bundle is reverted with `crombolo site revert`.
 
 A revert is whole or not at all (story 608): its pages, its files and its record are one
 transaction, under the locks a publish takes, and files already written are put back if it fails.
@@ -424,8 +434,23 @@ It also puts back where a page was, the order of the pages beside it, and a page
 to the recycle bin that has since been deleted for good, made again under its own key (story 833).
 A page it moved or deleted goes back to its own place among those beside it; one changed
 before 0.113.0 goes last, as its place was not kept.
-It is refused, 409, where one of its pages was moved, deleted or restored since, the page it goes
-back under is gone, or the pages beside it were sorted since.
+It is refused, 409, where one of its pages was moved, deleted or restored since, what one goes back under is inside it now,
+or the pages beside it were sorted since. A move the undo needs and can't make stops it, naming the page, in Main and in a workspace (story `1039`).
+
+Nothing is put at the top level because what it was in is gone (story `1023`). The undo is refused, naming the item, and so does the preview (`says`): what it goes back into is in
+the recycle bin, and has to come out first, or has been deleted, and that deletion has to be undone first. What it goes back into is named to someone who may open it.
+
+**In the recycle bin** (story `1023`):
+
+- what was changed there has that undone there, unless it was changed again since;
+- what a publish moved within the bin, or changed there, goes back to where it was in it, as it was. A workspace doesn't move what is in the bin, so an undo in one names it in `left`;
+- what a publish took out of something in the bin goes back to the bin by itself (story `935`), and `left` names it.
+
+A publish that left an item's text and what is served as they were has neither to undo, so one that Main has taken down since stays down, and one changed since is in the way of nothing.
+
+A Library folder the change made stays where something else has been put in it since. What the change put in it goes to the bin by itself, and `left` names both.
+
+A Library item, or a folder, moved out of its folder since is not put in the bin by undoing what took that folder out of it: the undo is refused and names it.
 
 A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
 good. The preview and the answer list it in `emptied`, and the preview's `items` say it becomes `empty`: a command line older
@@ -442,8 +467,12 @@ The changes made to one page, media item or Library item are undone one after th
 - a save by hand always counts, whatever it says.
 
 A person's open edit closes when somebody else's change takes a page it holds: a publish, an import, an undo or another person's save. What they save next is a change of its own, and so is their save of a page
-that somebody else has changed since their edit began. Before, the two could each be in the way of the other, and nobody could undo either. An import still asks about a save made by hand in an edit begun
+or a file (story `1018`) that somebody else has changed since their edit began. Before, the two could each be in the way of the other, and nobody could undo either. An import still asks about a save made by hand in an edit begun
 before it, and takes `discard` or `skip`; one made in an edit begun since is in its way, as it was.
+
+A page made and moved to the bin in one open edit stays in the bin when that edit is undone, as it wasn't on the site before it (story `1018`). One deleted for good comes back.
+
+What a publish deleted that was in the recycle bin before it, by itself or with something the workspace had moved it into, goes back to the bin (story `1018`). A workspace can't put it there, so an undo in one says it is left.
 
 A page deleted for good and put back has lost its versions, so the changes made to it before that can't be undone.
 
@@ -454,7 +483,8 @@ time one is undone, from the back office and the command line alike: every run t
 
 - it is marked as standing exactly when its content is here, so another site's copy of it is skipped, or taken again, as it should be;
 - `crombolo site revert --last`, `start --bundle` and the next import act as if neither the undo nor the undo of that had been done. A revert keeps what the import had left for the next one to compare with
-  (`imported/<key>`), so that is put back as well;
+  (`imported/<key>`), so that is put back as well. An import that writes over what another left, which had itself written over an earlier one's, keeps the whole
+  record it found (the class `over`), so any number of imports are undone, newest first (story `1018`). An undo in a workspace puts the record back as it is published. Of an import made before 0.117.0 one step back is kept;
 - what an undo took out of the recycle bin goes back there with all that is below it, and a page keeps its name, address and place;
 - the change names who undid it last.
 
@@ -498,6 +528,14 @@ The undo takes the branch out and serves each again by the versions it was serve
 the latest or the live one, it is brought back as a rollback brings it. One that has been moved elsewhere since is left there. Such an undo in Main keeps a row
 for each page that comes back, `unrecycle` or `create`, so that it can be undone in its turn. In a workspace, a page made beneath one that the workspace
 takes out of the bin goes there with it.
+
+One changed in the bin since is in the way, named, as its undo would lose that (story `1017`). So is a Library item changed there, whether it was
+binned by itself or with its folder. `crombolo site revert` asks about it as it does about any other (`edited-since`).
+
+**A Library folder goes to the bin whole and comes back whole** (story `1017`), whether the back office, an undo, `crombolo site revert` or a publish's undo moves it. A folder
+a publish made for what was imported is in its change, so the undo takes it too, unless something else has been put in it since: then it stays, and what
+the change made goes by itself. A workspace doesn't hold folders, so an undo put in one leaves them, and `left` names them. An item deleted out of the folder while it
+was in the bin comes back into it, live as it was, with any text it was given there.
 
 Restored by hand, a branch is all drafts (story `919`).
 
@@ -1146,8 +1184,10 @@ after any change it finished on the way, which are those still open that hold th
 folder moved to the bin or deleted is announced as a delete, though it held nothing. The
 change of an empty folder carries nothing, and a site that takes it records it and stays as it is.
 What only joins a person's open change, as words, types and folders edited one at a time do, is
-announced with the change once an act of theirs finishes it. One that no act finishes raises none: it
-is closed when ten minutes have passed at their next edit, or when another change takes a file or page it holds.
+announced with the change once an act of theirs finishes it. One that no act finishes
+is closed when ten minutes have passed at their next edit, or when another change takes a file or page it holds. It is
+announced then, as its author's, where it holds files or dictionary words. One that holds only drafts of pages, media or
+Library items raises none, nor does one closed by its own undo.
 `tests/every-change-has-a-place.test.ts` holds each act Main takes to this.
 
 An unpublish, a move, a reorder and a delete close the change and are announced the same

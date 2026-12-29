@@ -211,16 +211,24 @@ export class TakenFromMain {
       if (!node) {
         settled.add(key)
         const inBin = this.#deleted.get(key)
-        if (inBin) top(each, each.row.trashed ? {} : keptAbove({ inBin }))
+        const above = each.was.parentKey ? normaliseUuid(each.was.parentKey) : null
+        const wentWith = above !== null && this.#stood.has(above) && !now.has(above)
+        // It goes back to the bin, with what was below it there.
+        if (each.row.trashed && !wentWith) top(each, keptAbove({ inBin: [] }))
+        else if (inBin && !each.row.trashed) top(each, keptAbove({ inBin }))
         else if (each.whole) kept.push(...belowItems({ items: [{ key, was: each.whole }] }))
       } else if (node.trashed) {
         settled.add(key)
         if (each.row.trashed) {
           // It was in the bin already: what matters is whether it stands there as it did.
-          if (each.row.parentId === node.parentId) continue
+          const head = (await this.#shared.ofKind(each.kind).eventMarkers(key))?.head ?? null
+          if (each.row.parentId === node.parentId) {
+            // Edited there all the same, which undoing it puts back.
+            if (head !== each.was.head) row(each, { action: 'update', eventId: head })
+            continue
+          }
           const along = await this.#shared.nodes.below(node, [node.objectType as string])
-          const at = await this.#shared.ofKind(each.kind).eventMarkers(key)
-          row(each, { action: 'update', eventId: at?.head ?? null })
+          row(each, { action: 'update', eventId: head })
           kept.push(
             placeItem(
               key,

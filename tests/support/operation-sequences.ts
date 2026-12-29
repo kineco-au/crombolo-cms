@@ -19,7 +19,7 @@ import {
   stateOf,
 } from './operation-rules.ts'
 import { type SequenceSite, sequenceSite, TREES, type Tree } from './operation-site.ts'
-import { OPERATIONS, type Operation } from './operations.ts'
+import { NOT_RECORDED, OPERATIONS, type Operation } from './operations.ts'
 import { expectUndamaged } from './undamaged.ts'
 
 export const SEQUENCE_PLACES = ['Main', 'one workspace', 'another'] as const
@@ -117,12 +117,6 @@ const NAMED: Record<Tree, Readonly<Record<string, ItemKind>>> = {
   },
 }
 const PICTURES = ['Deep', 'Picture']
-/** What Main records of the Library is what is deleted, and what is imported (930). */
-const RECORDED: Record<Tree, readonly string[]> = {
-  pages: Object.keys(OPERATIONS),
-  media: ['import', 'undo'],
-  library: ['bin', 'import', 'undo'],
-}
 
 interface Thing {
   on: NonNullable<Planned['on']>
@@ -164,8 +158,7 @@ export function sequenceOf(seed: number): Sequence {
       const can = steps.filter(
         (s) =>
           !undone.has(s.id) &&
-          (s.operation === 'go live' ||
-            (s.place === 'Main' && RECORDED[tree].includes(s.operation))),
+          (s.operation === 'go live' || (s.place === 'Main' && !NOT_RECORDED[tree][s.operation])),
       )
       if (can.length === 0) continue
       const { id: undoes } = can.at(next() < 0.6 ? -1 : Math.floor(next() * can.length)) as Planned
@@ -240,6 +233,29 @@ function noteBase(
   }
 }
 
+/**
+ * What a workspace made and Main has now too is one item (1039): what both have alike is what each
+ * began from, and what they have otherwise neither did.
+ */
+function bothMade(base: Base, here: State, before: State, main: State): string[] {
+  const both = [...base].flatMap(([key, as]) =>
+    as === null && !before.has(key) && main.has(key) ? [key] : [],
+  )
+  for (const key of both) {
+    const [mine, theirs] = [here.get(key), main.get(key) as Item]
+    base.set(
+      key,
+      Object.fromEntries(
+        PARTS.flat().flatMap((field) => {
+          const alike = JSON.stringify(mine?.[field]) === JSON.stringify(theirs[field])
+          return alike ? [[field, theirs[field]]] : field === 'at' ? [] : [[field, 'neither']]
+        }),
+      ) as Partial<Item>,
+    )
+  }
+  return both
+}
+
 export interface Played {
   steps: string[]
   faults: Fault[]
@@ -286,6 +302,15 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
     return run
   }
 
+  /** Once Main has changed: what a workspace made there and it now has are one. */
+  const gained = async (before: State) => {
+    const now = await stateOf(s)
+    for (const { workspace, base, s: own } of open.values())
+      if (workspace)
+        for (const key of bothMade(base, await stateOf(s, workspace), before, now))
+          own.madeThere.delete(key)
+  }
+
   /** Publishes one; what Main does next is no longer that workspace's alone. */
   const live = async (place: SequencePlace): Promise<Step['undoes']> => {
     const run = open.get(place)
@@ -308,6 +333,7 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
     if (!published) return undefined
     open.delete(place)
     for (const each of open.values()) each.alone = false
+    await gained(now)
     return published
   }
 
@@ -358,7 +384,10 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       mayRefuse: /has not changed that page|Undo that first\.$/,
       ...(changed ? { undoes: { ...changed, followed: undoes !== lastDone } } : {}),
     })
-    if (!inWorkspace) for (const each of open.values()) each.alone = false
+    if (!inWorkspace) {
+      for (const each of open.values()) each.alone = false
+      await gained(mainWas)
+    }
     lastDone = id
     shared.steps[from] = String(shared.steps[from])
       .replace('in the workspace', place)

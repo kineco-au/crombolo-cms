@@ -1899,10 +1899,10 @@ export function createWorkspaceSchema(
     // In a transaction the files are read as they are: reconciling writes beside it.
     const kept =
       behind || handle !== db
-        ? (await new SiteFileRepository(db).currentTree()) !== undefined
+        ? (await new SiteFileRepository(handle).currentTree()) !== undefined
         : await reconcile()
     if (kept) {
-      const listed = await new SiteFileRepository(db).list()
+      const listed = await new SiteFileRepository(handle).list()
       for (const path of [...listed.keys()])
         if (isDatabaseFile(path) || isWorkflowKey(path)) listed.delete(path)
       await new WorkspaceFileRepository(handle).snapshotListed(workspaceId, listed)
@@ -2251,7 +2251,7 @@ export function createWorkspaceSchema(
             const there = own.get(to) ?? null
             const mine = there === null || moves.size === 0 ? there : toMain(to, there)
             const base = bases.has(key) ? (bases.get(key) ?? null) : mine
-            const now = theirs.get(key) ?? null
+            const now = await mainFor({ path: key, base }, theirs.get(key) ?? null, tx)
             if (now === base) continue
             const tree = definedKindOfKey(key) ? await shared.get() : undefined
             const deleted = to !== key && now === null

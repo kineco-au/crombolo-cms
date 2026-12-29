@@ -50,7 +50,8 @@ which.
   Main's stays as it is until the publish. A page whose rule the workspace never touched
   shows Main's.
 - **Copying a page** (story `627`), with the pages below it when asked: the copy is made in the
-  workspace, as the workspace has the page, without any page it deletes. It is for the people the
+  workspace, as the workspace has the page, without any page it deletes. One in the recycle bin is copied, there or in
+  Main, with what went there with it (story `1017`). It is for the people the
   page is for ([permissions](permissions.md#who-may-see-a-copy), story `1010`).
 - **Rolling back** (story `691`): [Rolling back in a workspace](#rolling-back-in-a-workspace-story-691).
 - **Not yet:** the recycle bin, hostnames and
@@ -136,6 +137,13 @@ wrote it.
     one sets is taken, and what they set differently is a conflict on that field, answered
     as any other. The copy goes when the workspace closes. The same change staged into two
     workspaces publishes in both, and is held once.
+- **What both made is one item** (story `1039`, `workspace-twins.ts`). Once Main gains an item under a key an open workspace made itself, by an import, the API or
+  another workspace's publish, the workspace's own copy becomes its change of Main's item, in the same transaction: its versions, comments and times,
+  and what it made below it, are held of Main's node, and its own node goes. From then on, what only one side changes is taken, and it can be deleted, binned, moved
+  and sorted there as any item of Main's. What the two had otherwise when they met is asked about at the publish, as neither came of the
+  other. So is its place: a pending move that began where it leads (`base_parent_id` the same as `target_parent_id`) says that it is in one place in the workspace
+  and in another in Main, until somebody moves it or undoes it. Binned in Main since, the publish asks about it even where the workspace changed nothing. A copy of another kind or type stays apart, as
+  do copies that met before 0.117.0; what is in one of those goes into Main's at the publish.
 - **Who may see a page** is `workspace_document.access` (story 460, migration 112): the
   rule the workspace set, as JSON (its sign-in and error pages by key, groups and members by
   name), `null` for one it removed, empty for one it never touched. `base_access` keeps
@@ -167,7 +175,7 @@ wrote it.
   since, its pending row goes. What a workspace takes out of the bin is last where it goes, after what it made there.
 - **What a workspace made in something Main bins or deletes** (story `1021`, `workspace-lost-places.ts`), a Library folder too, goes to the
   top of the workspace's tree with an `orphaned` row. The publish is refused until it is moved, the top level included, or deleted, and Changes
-  says that it has lost its place. The row holds what it was in while that is in the bin (`target_parent_id`), and it is in it again once Main
+  says that it has lost its place. Moved to the top level, by *Move to…* or `crombolo content move`, it is kept there (story `1039`). The row holds what it was in while that is in the bin (`target_parent_id`), and it is in it again once Main
   restores that. What the workspace has moved elsewhere itself keeps what was made in it. Undoing a move out of Main's bin puts back what was
   moved, and what was made in it meanwhile is at the top too.
 - **A package imported into a Library folder that Main then bins or deletes** goes to the top at the publish, in the folders it brought. The
@@ -319,7 +327,8 @@ wrote it.
   file published as a type likewise: each file
   Main changed since the workspace's base is published into the workspace's, which takes
   Main's as its new base; where the two overlap, the workspace keeps its own and the
-  file stays a conflict. A conflict is answered with `POST /{key}/files/resolve { path,
+  file stays a conflict. So is a setting of a type that both changed differently: neither is taken until it is answered. On a site with no
+  `schema/languages.ts`, the languages are compared with Main's as they are, as the publish compares them (story `1002`). A conflict is answered with `POST /{key}/files/resolve { path,
   side | text }`, which takes Main's file as the base and the workspace's, Main's
   or the given text as the workspace's.
 - **Where an item goes there is the workspace's types' to say** (story `912`): one is made, moved or copied
@@ -1099,6 +1108,8 @@ workspace, or needed in two, is not made again by hand.
     where the first workspace published it as it stands; one edited since arrives as a draft;
     one it unpublished is unpublished. Who may see it comes too, and a pending move, removal
     or delete is recorded again there. A new order alone is not copied, nor a schedule.
+  - **Where it was moved to** arrives too (story `970`), the top level included. A page only the first workspace holds comes along to be moved beneath. Where the second can't put it there, as that is
+    deleted or in the recycle bin there, the copy is refused with both names. The pages are written together or not at all, and a move out of the first comes after, so neither workspace changes.
   - **A file** takes the first workspace's text, keeping the second's base, so its publish still
     goes three ways against Main. A definition's rows are built again there; where they would
     not build, nothing is written.
@@ -1613,7 +1624,8 @@ remote protocol, several workspaces together, a request's last approval and a he
 - **Bringing one back:** `publishing/bring-back` with `Crombolo-Workspace`, `{ page, cultures? }`;
   `bringBack(page)`; or `crombolo content bring-back <page> --workspace <name>`, `--culture` for one
   language. It needs Publish, or a covering workflow, and undoes a take-down made there too. A page
-  that is live already is left as it is.
+  that is live already is left as it is. A Library item is brought back in whatever folder it is, as a folder is never live or down
+  (story `1014`). One in the recycle bin is refused, naming the folder that went there with it; one deleted, saying that it or what it was in is gone.
 - **The publishing request's own workspace** (*Publish to Main*, `--to-main`, a schedule to Main)
   publishes what was asked and nothing else (`Workspace.asPublished`). Kept after a conflict, or sent
   for approval, it is a workspace like any other.

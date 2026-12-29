@@ -27,8 +27,11 @@ type DocumentWrite =
   | { type: 'unpublished'; key: string; cultures: readonly string[] | null }
   /** Story 793: in a workspace: live again when it is published. */
   | { type: 'broughtBack'; key: string; cultures: readonly string[] | null }
-  /** `below`: what was below it, as each stood before (story 934). */
-  | { type: 'trashed'; key: string; below?: BinnedWith[] }
+  /**
+   * `below`: what was below it, as each stood before (story 934). `sortOrder`: its own place
+   * then, among those beside it.
+   */
+  | { type: 'trashed'; key: string; below?: BinnedWith[]; sortOrder?: number }
   /**
    * `name` is read before it went, since it cannot be read after. `was`: the page as it
    * stood, when it was deleted from outside the recycle bin (story 411), and `below` what was
@@ -371,14 +374,15 @@ export type ElementEvent =
       name?: string | null
       was?: readonly LibraryStood[] | undefined
     }
-  | { type: 'restored'; key: string }
+  /** Story 1015: `came`: what came out of the bin, as it stands since, the topmost first. */
+  | { type: 'restored'; key: string; came?: readonly LibraryStood[] | undefined }
   | { type: 'binEmptied'; keys: string[] }
-  | { type: 'rolledBack'; key: string }
+  | { type: 'rolledBack'; key: string; stood?: PageMarkers | undefined }
   | { type: 'folderCreated'; key: string }
   | { type: 'folderRenamed'; key: string }
   | { type: 'folderMoved'; key: string }
   | { type: 'folderTrashed'; key: string; was?: readonly LibraryStood[] | undefined }
-  | { type: 'folderRestored'; key: string }
+  | { type: 'folderRestored'; key: string; came?: readonly LibraryStood[] | undefined }
 
 /** Story 930: a Library folder, or an item with what it served, as it stood before it was deleted. */
 export type LibraryStood =

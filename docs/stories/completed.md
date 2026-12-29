@@ -424,6 +424,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `980` | A staged import keeps people’s edits, as the check says (0.117.0) | must | M | done | 979 |
 | `983` | Content files hold all of a block and of a media folder (0.117.0) | must | M | done | — |
 | `986` | A change sent to another site brings all of it (0.117.0) | should | S | done | — |
+| `1038` | A content file from before takes no language of a block away unsaid (0.117.0) | must | S | done | — |
+| `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | done | 836, 957 |
 
 ### Epic L — Routing
 
@@ -643,6 +645,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `964` | A job runs once, where it can (0.117.0) | must | M | done | — |
 | `965` | A translation interrupted is tried again (0.117.0) | should | S | done | — |
 | `1001` | A server that is behind says so and catches up (0.117.0) | must | M | done | — |
+| `1046` | A server is never behind its own types (0.117.0) | should | S | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -870,6 +873,16 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | done | — |
 | `971` | What was agreed to is what is published (0.117.0) | should | S | done | 967 |
 | `999` | A file is never written over a change nobody saw (0.117.0) | must | M | done | 971 |
+| `1039` | One package imported in a workspace and in Main stays one (0.117.0) | must | M | done | 1016, 1021 |
+| `1025` | Every change finished in Main is announced (0.117.0) | should | S | done | — |
+| `1015` | What is copied or put back in Main is a change like any other (0.117.0) | must | M | done | — |
+| `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | done | — |
+| `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | done | — |
+| `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | done | — |
+| `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | done | 957 |
+| `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | done | 956, 957 |
+| `1023` | An undo puts each thing back where it was (0.117.0) | should | M | done | 1017, 1018 |
+| `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | done | — |
 
 
 ### Epic T — Types and templates

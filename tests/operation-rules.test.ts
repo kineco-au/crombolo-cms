@@ -160,6 +160,18 @@ const FAULTS: Record<Rule, { fault: string; says: string; does(harm: boolean): P
       })
     },
   },
+  recorded: {
+    fault: 'a save in Main that is in no change',
+    says: 'change is in no change',
+    async does(harm) {
+      if (harm)
+        harmed(inIt('PUT'), async () => {
+          await s.db.exec("DELETE FROM content_transfer_run WHERE change_kind = 'edit'")
+          return undefined
+        })
+      await change()
+    },
+  },
   opened: {
     fault: 'an access rule lost by a save of what it is in',
     says: 'Members serves members’ “Members: Members” to anyone',

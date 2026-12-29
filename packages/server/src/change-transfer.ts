@@ -51,6 +51,7 @@ import {
   type DocumentRepositoryOptions,
   fromDbBool,
   grouped,
+  IMPORTED_PREFIX,
   InvalidParentError,
   inChunks,
   isDatabaseFile,
@@ -61,6 +62,7 @@ import {
   LEFT_OUT_PREFIX,
   type LinkedState,
   Locks,
+  MEDIA_ACCESS_PREFIX,
   type MediaTypesHere,
   mediaTypesHere,
   type Named,
@@ -237,6 +239,8 @@ const OF_PAGES = [
   PLACE_PREFIX,
   SIBLINGS_PREFIX,
   ORDER_PREFIX,
+  IMPORTED_PREFIX,
+  MEDIA_ACCESS_PREFIX,
 ]
 const isPageKind = (kind: string): kind is PageKind => (PAGE_KINDS as string[]).includes(kind)
 
@@ -1339,7 +1343,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   }): ChangeBundle {
     const added = new Set<string>()
     for (const page of input.pages) {
-      const before = carriedFilesIn(page.before)
+      // Story 1015: one out of the bin is made again where it was deleted, so its files go with it.
+      const before = page.restored ? new Set<string>() : carriedFilesIn(page.before)
       for (const url of carriedFilesIn(page.after)) if (!before.has(url)) added.add(url)
     }
     return {
@@ -1558,6 +1563,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       const place = places.get(normaliseUuid(row.nodeKey))
       if (place) placeOn(page, place)
+      if (row.action === 'unrecycle') page.restored = true
       // Story 782: read from the event the change left, as `before` is published as it is now.
       if (publishes && page.after?.published && !page.draft) {
         page.publishes = publishes
@@ -3026,6 +3032,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const label = `"${page.after?.name ?? page.before?.name ?? page.key}"`
 
     const node = await shared.nodes.byKey(page.key)
+    const move = (into: string | null) =>
+      doing('move', async () => {
+        if ((await here.move(page.key, into, { keepNames: true })) !== 'moved')
+          throw new InvalidParentError(
+            'What it was moved into is not here, is in the recycle bin, or is below it.',
+          )
+      })
     if (page.action === 'delete') {
       // Story 430: in this site's bin already, there it stays.
       if (!target || (node?.trashed && !(await comingOut(workspace, node)))) return
@@ -3119,9 +3132,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         return
       }
       const waits = await filing?.lacks(page)
-      await doing('move', () =>
-        here.move(page.key, waits ? null : page.parentKey, { keepNames: true }),
-      )
+      await move(waits ? null : page.parentKey)
       if (waits) await filing?.file(page, null)
       await doing('place', () => placeAmong(here, page, job))
       // Story 986: what the change did to it besides comes too.
@@ -3207,7 +3218,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (now.parentKey === page.beforeParentKey || outOfBin || (await excused())) {
         if (await filing?.lacks(page)) await filing?.file(page, now.parentKey)
         else {
-          await doing('move', () => here.move(page.key, page.parentKey, { keepNames: true }))
+          await move(page.parentKey)
           await doing('place', () => placeAmong(here, page, job))
         }
       } else {

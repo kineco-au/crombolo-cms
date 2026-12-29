@@ -744,6 +744,7 @@ export function createContentTypePort(
         if (fileBefore && !how.force && (await changedInAWorkspace(db, fileBefore.path)))
           return 'in-workspace' as const
         if (before) {
+          await repo.refuseSensitiveLoss(key)
           // There, what it deletes too does not keep it (story 604).
           const leaving = workspace
             ? await leavingIn(

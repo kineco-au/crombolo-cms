@@ -266,6 +266,60 @@ export function blocksCompared(value: unknown): unknown {
   })
 }
 
+/** A block, and the languages whose text a value would take from it. */
+export interface BlockLanguagesLost {
+  type: string
+  key: string
+  cultures: string[]
+}
+
+/**
+ * The blocks held with text in several languages that `given` has with one text and no language, as
+ * a content file from before 0.117.0 says it, each with the languages whose text goes (story 1038).
+ */
+export function blockLanguagesLost(given: unknown, held: unknown): BlockLanguagesLost[] {
+  const blocksIn = (value: unknown): BlockValue | undefined => {
+    const found = typeof value === 'string' ? parsed(value) : value
+    if (!isRecord(found)) return undefined
+    const { blocks: inside } = found
+    if (isBlockValue(found)) return found as BlockValue
+    return isBlockValue(inside) ? (inside as BlockValue) : undefined
+  }
+  const [theirs, mine] = [blocksIn(given), blocksIn(held)]
+  if (!theirs || !mine) return []
+  const dataOf = (value: BlockValue) => [
+    ...(value.contentData ?? []),
+    ...(value.settingsData ?? []),
+  ]
+  const here = new Map(dataOf(mine).map((block) => [lower(block.key), block]))
+  return dataOf(theirs).flatMap((block) => {
+    const values = here.get(lower(block.key))?.values ?? []
+    const cultures = new Set<string>()
+    const inside: BlockLanguagesLost[] = []
+    for (const own of block.values ?? []) {
+      const same = values.filter(
+        (v) => v.alias === own.alias && (v.segment ?? null) === (own.segment ?? null),
+      )
+      const said = same.filter((v) => v.culture && (v.value ?? '') !== '')
+      if (!own.culture && said.length > 1)
+        for (const v of said) {
+          if (!sameValue(blocksCompared(v.value), blocksCompared(own.value)))
+            cultures.add(v.culture as string)
+        }
+      else {
+        const beside = same.find((v) => lower(v.culture) === lower(own.culture))
+        inside.push(...blockLanguagesLost(own.value, beside?.value))
+      }
+    }
+    return [
+      ...(cultures.size > 0
+        ? [{ type: block.contentTypeKey, key: block.key, cultures: [...cultures].sort() }]
+        : []),
+      ...inside,
+    ]
+  })
+}
+
 /** Whether two values hold the same blocks, shown in the same languages, however each says so. */
 export function sameBlocks(a: unknown, b: unknown, cultures: Cultures): boolean {
   const said = (value: unknown) =>

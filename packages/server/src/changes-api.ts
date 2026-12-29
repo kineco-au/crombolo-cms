@@ -29,9 +29,7 @@ import {
   type TransferChange,
   TransferRunRepository,
   UserRepository,
-  WorkspaceFileRepository,
   WorkspaceRefusedError,
-  WorkspaceRepository,
 } from '@crombolo/data'
 import { importsForgotten, putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
@@ -45,8 +43,10 @@ import {
   languagesEmptied,
   type NotBack,
   notBackOf,
+  notReopened,
   placesBack,
   readUndo,
+  reopenedInWorkspace,
   type UndoItem,
   UndoRefused,
   undoAsks,
@@ -57,7 +57,6 @@ import {
   unscheduleDrafts,
 } from './change-undo.ts'
 import { belowIn, countsOf, type HoldsFile, leftSaid, topOfEach } from './change-undo-below.ts'
-import { isWorkflowKey } from './definition-tree.ts'
 import { TypeInUseRefused } from './file-merge-refused.ts'
 import { type LanguageGone, languageRefusals } from './language-refusals.ts'
 import { logger } from './logging.ts'
@@ -98,10 +97,12 @@ export async function openPagesOf(
 }
 
 /** A page the change wrote was edited since, so nothing of it is undone. */
+const EDITED_SINCE = 'A page it changed was edited since.'
+
 class RevertRefused extends Error {
   constructor(
     readonly findings: string[],
-    says = 'A page it changed was edited since.',
+    says = EDITED_SINCE,
   ) {
     super(says)
   }
@@ -436,6 +437,7 @@ export function createChangesApi(
     id: string,
     principal: Principal,
     inWorkspace: boolean,
+    toWorkspace: boolean,
   ): Promise<Response> {
     const found = await undoable(id, principal)
     if ('no' in found) return found.no
@@ -479,7 +481,10 @@ export function createChangesApi(
       says,
       notBack: await notBackOf(db, undo, mustHold || inWorkspace),
       emptied: namesOf(emptied),
-      left: leftSaid(undo.left, mustHold || inWorkspace),
+      left: [
+        ...leftSaid(undo.left, mustHold || inWorkspace),
+        ...(toWorkspace ? notReopened(undo) : []),
+      ],
     })
   }
 
@@ -551,10 +556,15 @@ export function createChangesApi(
         changes: way.changes,
         inTheWay: way.rows,
       })
-    if (way.moved.length > 0 || ((mustHold || asked.inWorkspace) && way.rows.length > 0))
+    if (way.moved.length > 0)
       return refused('Something it changed was changed again since.', 409, {
         inTheWay: way.rows,
         findings: way.rows.map((row) => row.name),
+      })
+    if (way.edited.length > 0)
+      return refused(EDITED_SINCE, 409, {
+        inTheWay: way.rows,
+        findings: way.edited.map((row) => row.name),
       })
     if (way.says.length > 0) return refused(way.says.join(' '), 409, { findings: way.says })
     if (mustHold || asked.inWorkspace) return hold(reading, principal, client)
@@ -567,13 +577,16 @@ export function createChangesApi(
       | { after(): Promise<void>; atEnd(): Promise<void>; left: readonly string[] }
       | undefined
     let revertId = ''
+    let reopened: { key: string; left: string[] } | undefined
     let written = false
+    // A workspace takes a copy of Main's files as it opens.
+    const withFiles = schema !== undefined && (items.length > 0 || asked.toWorkspace)
     const warnings: string[] = []
     let drafts: ReturnType<typeof draftsLeft> = []
     const notBack = await notBackOf(db, reading, false)
     const emptied = namesOf(await emptiedBy(reading))
     try {
-      revertId = await asOne(items.length > 0 && schema !== undefined, async (tx) => {
+      revertId = await asOne(withFiles, async (tx) => {
         const record = new ChangeRepository(tx)
         // Asked again under the locks: nothing that decides it has changed since.
         const standing = await record.byId(id)
@@ -583,8 +596,12 @@ export function createChangesApi(
         const now = await placed(undoing, principal, false, tx)
         if (now.refusals.length > 0) throw new UndoNotAllowed(now.refusals)
         const since = await undoInTheWay(tx, undoing, options.schema())
-        if (now.mustHold || since.changes.length > 0 || since.moved.length > 0)
+        if (
+          now.mustHold ||
+          [since.changes, since.moved, since.edited].some((one) => one.length > 0)
+        )
           throw new RevertRefused(since.rows.map((row) => row.name))
+        if (since.says.length > 0) throw new RevertRefused(since.says, since.says.join(' '))
         const going = now.plan
         if (going && going.refusals.length > 0)
           throw new LanguageNotAccepted(going.refusals.join(' '))
@@ -688,6 +705,14 @@ export function createChangesApi(
 
         await settleStanding(tx, reverting)
         await record.closeEditsHolding(reverting)
+        if (asked.toWorkspace)
+          reopened = await reopen(
+            tx,
+            asked.name ?? `Reopened: ${change.name ?? 'A change'}`,
+            reverting,
+            principal,
+            holds,
+          )
         await reached('publish:all-written')
         written = true
         return reverting
@@ -700,6 +725,8 @@ export function createChangesApi(
       if (revertId === '') {
         if (error instanceof UndoNotAllowed)
           return refused(error.message, 403, { refusals: error.refusals })
+        if (error instanceof UndoRefused)
+          return refused(`Its work can’t be reopened, so nothing was undone. ${error.message}`, 409)
         if (error instanceof RevertRefused)
           return refused(error.message, 409, { findings: error.findings })
         if (error instanceof TypeInUseRefused)
@@ -707,7 +734,8 @@ export function createChangesApi(
         if (
           error instanceof FileMergeRefused ||
           error instanceof LanguageNotAccepted ||
-          error instanceof WorkspaceRefusedError
+          error instanceof WorkspaceRefusedError ||
+          error instanceof UndoRefused
         )
           return refused(error.message, 409)
         throw error
@@ -728,23 +756,18 @@ export function createChangesApi(
         }),
       )
 
-    let reopened: string | undefined
-    if (asked.toWorkspace)
-      reopened = await reopen(
-        asked.name ?? `Reopened: ${change.name ?? 'A change'}`,
-        items,
-        pages,
-        principal,
-      )
     await audited(reading, principal, client, reopened ? ', its work reopened as a workspace' : '')
     await options.onReverted?.()
     return json({
       revertId,
-      ...(reopened ? { workspace: reopened } : {}),
+      ...(reopened ? { workspace: reopened.key } : {}),
       notBack,
       emptied,
       drafts,
-      left: leftSaid(reading.left, false),
+      left: [
+        ...leftSaid(reading.left, false),
+        ...(reopened ? [...notReopened(reading), ...reopened.left] : []),
+      ],
       ...(warnings.length > 0 ? { warnings } : {}),
     })
   }
@@ -761,40 +784,28 @@ export function createChangesApi(
       return change !== undefined && (await wasMade(tx, { workspaces: [], change }))
     })
 
-  /** A workspace holding what a change held: its files as it left them, its pages likewise. */
+  /** A workspace holding what a change held, now it is undone: its key, and what of it is left out. */
   async function reopen(
+    tx: Db,
     name: string,
-    items: Awaited<ReturnType<ChangeRepository['itemsOf']>>,
-    pages: Awaited<ReturnType<TransferRunRepository['changes']>>,
+    undone: string,
     principal: Principal,
-  ): Promise<string> {
-    const workspaces = new WorkspaceRepository(db)
-    const opened = await workspaces.open({ name, ownerKey: principal.id })
-    await options.schema()?.snapshot(opened.id)
-    const store = new WorkspaceFileRepository(db)
-    // Story 674: a workflow is set in Main, so the reopened workspace holds none.
-    for (const item of items)
-      if (!isWorkflowKey(item.path)) await store.write(opened.id, item.path, item.after, item.class)
-    const shared = new DocumentRepository(db, { nodeState: options.nodeState })
-    const own = shared.inWorkspace(opened.id)
-    for (const page of pages) {
-      if (page.eventId === null) continue
-      const held = await shared.atVersion(String(page.eventId))
-      if (!held) continue
-      const document = held.document
-      await own.update({
-        key: document.key,
-        contentTypeKey: document.contentTypeKey,
-        parentKey: document.parentKey,
-        values: document.values,
-        variants: document.variants.map((v) => ({
-          culture: v.culture,
-          segment: v.segment,
-          name: v.name,
-        })),
-      })
+    holds: HoldsFile,
+  ): Promise<{ key: string; left: string[] }> {
+    const change = await new ChangeRepository(tx).byId(undone)
+    if (!change) throw new Error(`The undo ${undone} was not recorded.`)
+    const undo = await readUndo(tx, change, principal, holds)
+    const { key, notBack } = await reopenedInWorkspace(tx, undo, principal, options.schema(), name)
+    const lost = (what: NotBack['what']) =>
+      notBack.flatMap((each) => (each.what === what ? [`"${each.name}"`] : [])).join(', ')
+    return {
+      key,
+      left: [
+        ...leftSaid(undo.left, true),
+        ...(lost('schedule') ? [`Reopened without their schedule: ${lost('schedule')}.`] : []),
+        ...(lost('draft') ? [`Reopened without their draft: ${lost('draft')}.`] : []),
+      ],
     }
-    return opened.key
   }
 
   interface Call {
@@ -868,6 +879,7 @@ export function createChangesApi(
         normaliseUuid(id as string),
         principal,
         url.searchParams.get('inWorkspace') === 'true',
+        url.searchParams.get('toWorkspace') === 'true',
       ),
     ),
     write('POST', ':id/revert', 'content', async ({ request, principal, client }, { id }) => {
