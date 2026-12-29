@@ -41,6 +41,29 @@ for (const way of WAYS)
       expect(await s.served(club)).toEqual({ name: 'Club', title: 'From the file' })
     })
 
+    test('members a file leaves out stay as they are here, and it opens a page to nobody (story 1019)', async () => {
+      const s = await importingSite(way)
+      const login = await s.make('plain', { name: 'Login' })
+      const club = await s.make('plain', { name: 'Club', title: 'From the file' })
+      const own = await s.make('plain', { name: 'Own', title: 'From the file' })
+      const named = { ...rule(login), memberGroups: [], memberUserNames: ['ada'] }
+      for (const key of [club, own]) await s.access.put(key, named)
+      const file = await s.packageOf([club, own], ({ access, ...node }) => {
+        if (!access) return node
+        const { memberUserNames: _, ...rest } = access
+        return { ...node, access: rest }
+      })
+      await s.save(club, { title: 'Edited' })
+      await s.publish(club)
+      await s.access.put(club, { ...named, memberUserNames: ['bo'] })
+      await s.remove(own)
+      await s.take(file)
+      expect((await s.served(club))?.title).toBe('From the file')
+      expect(await s.access.ruleOf(club)).toEqual({ ...named, memberUserNames: ['bo'] })
+      // New here, with nobody it can name: still closed.
+      expect(await s.access.ruleOf(own)).toEqual({ ...named, memberUserNames: [] })
+    })
+
     for (const type of ['plain', 'quote', 'photo'] as const)
       test(`a field and a time the file lacks stay (${type})`, async () => {
         const s = await importingSite(way)

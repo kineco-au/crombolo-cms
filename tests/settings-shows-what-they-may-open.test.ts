@@ -275,6 +275,43 @@ describe(`what Settings shows of what somebody may not open (${dialectUnderTest}
       ])
     }
   })
+
+  test('who may see a page names its members only to somebody with Members, and says so', async () => {
+    const put = await site.h.post(`${V1}/document/${theirs.page}/public-access`, {
+      loginDocument: { id: ours.page },
+      errorDocument: { id: ours.page },
+      memberUserNames: ['ada'],
+      memberGroupNames: [],
+    })
+    expect(put.status, await put.clone().text()).toBe(201)
+    const id = await definition('Members kit', {
+      contentNodeId: { id: theirs.page },
+      contentLoadChildNodes: true,
+    })
+    const given = async (answer: Response) => {
+      expect(answer.status, await answer.clone().text()).toBe(200)
+      const files = untar(new Uint8Array(await answer.clone().arrayBuffer()))
+      const texts = [...files].map(([path, bytes]) => [path, new TextDecoder().decode(bytes)])
+      const page = texts.find(
+        ([path, text]) => path?.includes(theirs.page) && text?.includes('loginNode'),
+      )
+      return {
+        said: answer.headers.get('crombolo-members-left-out'),
+        access: (JSON.parse(page?.[1] ?? '{}') as { access?: object }).access,
+        named: texts.some(([, text]) => /"ada"/.test(text ?? '')),
+      }
+    }
+    const rule = { loginNode: ours.page, errorNode: ours.page, memberGroups: [] }
+    for (const answer of await downloads(people.noCode.who, id))
+      expect(await given(answer)).toEqual({ said: '1', access: rule, named: false })
+    for (const who of [people.all.who, site.h])
+      for (const answer of await downloads(who, id))
+        expect(await given(answer)).toEqual({
+          said: '0',
+          access: { ...rule, memberUserNames: ['ada'] },
+          named: true,
+        })
+  })
 })
 
 test('every page of a provider’s answer is read, and one that ends early ends it', async () => {
