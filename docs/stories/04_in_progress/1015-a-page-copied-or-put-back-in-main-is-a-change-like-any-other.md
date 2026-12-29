@@ -46,4 +46,8 @@ An empty Library folder deleted without the bin (by the Management API only) is 
 
 The undo of an undo in the Library, on the waiting list for `1017`, passes with this and is off it.
 
+**Found by the sequences.** The undo of a Library folder's restore couldn't be undone: it named the folders in it outermost first, and they are put back in the opposite order. Mended, and kept in `tests/support/operation-sequences-kept.ts` with three more, whose expectations were wrong and not the site.
+
+**Still open.** A page deleted in Main, and put back after a workspace has published another order of what was beside it, goes back by its number. The sequences expect it one place later (`Main: delete Target` between a workspace's `sort Target` and its publish). With the others in another order, neither is its old place.
+
 **Runs,** 2026-12-29: `tests/put-back-in-main.test.ts`, the rules, the pairs in Main, the undos and the content events, on SQLite and Postgres.
