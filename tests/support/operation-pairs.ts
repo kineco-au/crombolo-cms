@@ -445,7 +445,10 @@ function movedOn({ before, after }: { before: State; after: State }, now: State)
     if (into && after.has(into) && !after.get(into)?.binned && now.get(into)?.binned !== false)
       return true
   }
-  return false
+  // One that left everything as it was touched something no state shows, which may be gone since.
+  return (
+    differs(new Map(), before, after).length === 0 && [...after.keys()].some((k) => !now.has(k))
+  )
 }
 
 /** What visitors get, held to what Main has live and to what only members could open. */

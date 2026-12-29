@@ -73,6 +73,7 @@ import { describeFileChange, type SchemaLanguage, saidOfText } from '@crombolo/s
 import {
   checkRevert,
   leftAsTheyWere,
+  movedSince,
   type RevertOptions,
   servedAgain,
   untouchedIn,
@@ -1119,8 +1120,22 @@ export async function undoInTheWay(
     ...undo.folders.filter((f) => !f.goes).map((f) => f.key),
     ...undo.remadeFolders,
   ])
+  const goingBack = new Set(undo.folders.flatMap((f) => (f.goes && f.node ? [f.node.id] : [])))
+  // What a Library folder holds goes back to the bin with it, unless somebody has moved it out.
+  const movedOut = await movedSince(
+    db,
+    goingBack.size === 0
+      ? []
+      : undo.pages.flatMap(({ key, row, node }) =>
+          row.action === 'unrecycle' && node && !node.trashed && !goingBack.has(node.parentId)
+            ? [key]
+            : [],
+        ),
+    undo.change.finishedAt ?? undo.change.startedAt,
+  )
   const stands = async (page: UndoPage): Promise<boolean> => {
     const { row, node } = page
+    if (movedOut.has(page.key)) return false
     if (row.action === 'create' || row.action === 'unrecycle') return true
     if (row.action === 'update') {
       if (!node) return false

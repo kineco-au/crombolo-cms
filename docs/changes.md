@@ -439,6 +439,8 @@ A publish that left an item's text and what is served as they were has neither t
 
 A Library folder the change made stays where something else has been put in it since. What the change put in it goes to the bin by itself, and `left` names both.
 
+A Library item moved out of its folder since is not put in the bin by undoing what took that folder out of it: the undo is refused and names it.
+
 A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
 good. The preview and the answer list it in `emptied`, and the preview's `items` say it becomes `empty`: a command line older
 than 0.116.0 prints that word as it is, and has none for a language in `notBack` (story `900`).
