@@ -266,6 +266,43 @@ export const KEPT: readonly Kept[] = [
     steps: ['Main: publish Below', 'Main: delete Item', 'Main: undo step 1'],
   },
   {
+    name: 'changed in a folder in the bin and deleted there, then the binning undone',
+    trees: ['library'],
+    steps: ['Main: bin Above', 'Main: change Down', 'Main: delete Down', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned by a publish, restored and deleted for good, then undone',
+    trees: ['media'],
+    steps: [
+      'one workspace: bin Item',
+      'one workspace: go live',
+      'Main: restore Item',
+      'Main: delete Item',
+      'Main: undo step 2',
+    ],
+  },
+  {
+    name: 'imported, binned and restored, then undone',
+    trees: ['media'],
+    steps: [
+      'Main: import Item',
+      'Main: bin what step 1 made',
+      'Main: restore what step 1 made',
+      'Main: undo step 1',
+    ],
+  },
+  {
+    name: 'moved in both to one place, then binned, then undone',
+    trees: ['media'],
+    steps: [
+      'another: move Deep',
+      'Main: move Deep',
+      'another: go live',
+      'Main: bin Deep',
+      'Main: undo step 3',
+    ],
+  },
+  {
     name: 'taken down in the bin, then undone',
     trees: ['pages'],
     steps: [

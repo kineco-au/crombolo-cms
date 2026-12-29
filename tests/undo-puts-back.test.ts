@@ -197,4 +197,17 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
     await undone(restored)
     expect([await where(stays), await where(goes)]).toEqual([box, box])
   })
+
+  test('a Library item deleted out of a folder in the bin comes back into it with the folder', async () => {
+    s = await operationsSite()
+    const box = await shelf('Box')
+    const item = await live('element', 'Winter', box)
+    await s.ok('PUT', `/element/folder/${box}/move-to-recycle-bin`)
+    const binned = await newest()
+    await s.ok('DELETE', `/recycle-bin/element/${item}`)
+    expect(await where(item)).toBeUndefined()
+    expect((await undone(binned)).left).toEqual([])
+    expect([await where(box), await where(item)]).toEqual([null, box])
+    expect(await nameOf('element', item)).toBe('Winter')
+  })
 })
