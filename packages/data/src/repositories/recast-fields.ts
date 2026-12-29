@@ -824,7 +824,6 @@ async function blockChanges(db: Db, changes: readonly FieldChange[]) {
 export const madeAgainApart = ({ was, is }: FieldChange): boolean =>
   !was.live && was.storage !== is.storage
 
-/** Refuses a change that would lose something, naming each field and the first items that hold it. */
 /** The fields these would lose something of, and that said in words. */
 export async function lostOf(
   db: Db,
@@ -872,6 +871,7 @@ export async function lostOf(
   return { messages, fields }
 }
 
+/** Refuses a change that would lose something, naming each field and the first items that hold it. */
 async function refuseLost(
   db: Db,
   recasts: readonly FieldRecast[],
