@@ -346,7 +346,7 @@ it.
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
 | `1036` | Something can be deleted permanently | should | L | backlog | 943 |
 | `1049` | The random runs carry each change to a second site (0.117.0) | must | M | backlog | 938, 1043 |
-| `1057` | The back office says what a restored item comes back without | could | S | backlog | 1041 |
+| `1057` | The back office says what a restored item comes back without | could | S | ready | 1041 |
 | `1059` | An undo puts an item back in its order after a later sort (0.117.0) | should | S | in progress | 1017 |
 | `1060` | An undo in Main after a later step leaves things as they were, or is refused (0.117.0) | must | M | in progress | 1017, 1053 |
 | `1061` | What a workspace sets live again has the workspace's text, not Main's newer (0.117.0) | must | S | in progress | 1051 |
@@ -383,7 +383,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `932` | A type file is imported from the back office (0.118.0) | should | M | ready | 923 |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | ready | — |
-| `1047` | A site converts a field’s values its own way (0.118.0) | should | M | backlog | 975 |
+| `1047` | A site converts a field’s values its own way (0.118.0) | should | M | ready | 975 |
 | `1062` | A start refused for a removed type and a lost value can be forced (0.117.0) | should | S | in progress | 975 |
 | `1063` | A block type in use isn't removed without a word (0.117.0) | must | M | in progress | 1026 |
 
