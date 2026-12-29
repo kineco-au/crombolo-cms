@@ -26,7 +26,7 @@ const everywhere = (name: string, trees = ['pages', 'media', 'library']) =>
 
 export const WAITING: readonly Waits[] = [
   {
-    story: 'one package imported in a workspace and in Main: two items under one key',
+    story: 1039,
     fault:
       /^(unasked: Imported|(published|meant|undone): (Imported|what (was made|step \d+ made)|in )|refused: sort was refused: The parent, or one of the items)/,
     pairs: [
@@ -38,28 +38,10 @@ export const WAITING: readonly Waits[] = [
     after: [/ in a workspace: import$/, / in Main: import$/],
   },
   {
-    story: 1022,
-    fault: /^meant: done, though what it brings is binned/,
-    pairs: everywhere('imported in a workspace over what is binned'),
-    after: /in a workspace: import$/,
-  },
-  {
     story: 1023,
     fault: /^undone: .* is (out of the bin|in .*, not the top)/,
     pairs: everywhere('put in a folder, whose binning is undone twice', ['library']),
     after: /^library in Main: undo$/,
-  },
-  {
-    story: 1022,
-    fault: /^meant: Imported .*has “Imported: null”, not /,
-    pairs: everywhere('imported over what was changed', ['media']),
-    after: /^media in Main: undo$/,
-  },
-  {
-    story: 1022,
-    fault: /^undone: Imported .*is in the top, not /,
-    pairs: everywhere('moved out of what was imported, then the import undone', ['media']),
-    after: /^media in Main: import$/,
   },
   {
     story: 1023,

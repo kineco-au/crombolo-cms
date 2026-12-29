@@ -76,8 +76,14 @@ test('a page writes each property as its editor takes it', () => {
       count: 3,
       metaTitle: 'Home',
       'title@production': 'Welcome, live',
+      'title#vip': 'Welcome back',
       blocks: [
-        { type: card, values: { heading: 'One', wide: true } },
+        {
+          type: card,
+          showIn: ['fr-FR'],
+          values: { heading: 'One', wide: true },
+          languages: { 'fr-FR': { heading: 'Un' } },
+        },
         { type: quote, key: 'b5b0f1c4-3c32-4a0f-9a77-3c1c0f6a2d11', values: { text: 'Two' } },
       ],
       'fr-FR': { title: 'Bienvenue', body: 'Un *texte*' },
@@ -94,6 +100,8 @@ test('a page refuses what its type has not got, or a value its editor cannot tak
   page(home, { values: { title: 3 } })
   // @ts-expect-error: a block's values are its element's
   page(home, { values: { blocks: [{ type: card, values: { text: 'x' } }] } })
+  // @ts-expect-error: in each language too
+  page(home, { values: { blocks: [{ type: card, languages: { 'fr-FR': { text: 'x' } } }] } })
   // @ts-expect-error: a language's values are the type's too
   page(home, { values: { 'fr-FR': { subtitle: 'x' } } })
   // @ts-expect-error: and so are those of a language named by its code alone
@@ -111,7 +119,7 @@ test('a Library element, a sidecar, a folder and the dictionary', () => {
     media({ name: 'Mark', focalPoint: { left: 0.5, top: 0.4 } }),
     media(photo, { values: { altText: 'A mark' } }),
     media(Image, { values: { anything: 'goes' } }),
-    folder({ name: 'Logos & marks' }),
+    folder({ name: 'Logos & marks', order: 2 }),
     dictionary({ Nav: { 'en-US': 'Navigation', 'Nav.Home': { 'en-US': 'Home' } } }),
   ]
   // @ts-expect-error: the media type has no caption

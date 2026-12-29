@@ -7,6 +7,7 @@ import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
+import { NodeRepository } from './nodes.ts'
 
 /** One node as an import left it. Values are keyed by `appliedValueKey`, names by culture. */
 export interface AppliedState {
@@ -62,12 +63,30 @@ export function appliedReader(
         }
 }
 
+/**
+ * Story 980: what a staged import brought of an item, by its key, held with its workspace until that
+ * is published. A null state forgets it: what an undo held in a workspace puts back.
+ */
+export type BroughtItems = Record<string, BroughtItem>
+export interface BroughtItem {
+  state: AppliedState | null
+  /** Its order here is what Main has once it is published. */
+  orderHere?: true
+}
+
 /** A node's row as it is kept by the change that put another in its place (story 957). */
 interface KeptRow {
   run: string
   state: string
   previousRun: string | null
   previous: string | null
+}
+
+type StoredRow = {
+  run_id: string
+  state: string
+  previous_run_id: string | null
+  previous_state: string | null
 }
 
 /** What a revert changed of it: the row there was and the one there is, null for none. */
@@ -139,6 +158,88 @@ export class ContentAppliedRepository {
       })
       .where('node_key', '=', nodeKey)
       .execute()
+  }
+
+  /**
+   * Story 980: records what a workspace brought as the change its publish made. An item whose record
+   * says the same already keeps it, so that undoing the import that made it forgets it still.
+   */
+  async published(brought: BroughtItems, runId: string): Promise<void> {
+    await this.#take(brought, (was) => ({
+      run_id: runId,
+      previous_run_id: was?.run_id ?? null,
+      previous_state: was?.state ?? null,
+    }))
+  }
+
+  /**
+   * Story 980: records what an import found the same here, which no change was made for: an item
+   * remembered already stays the import's that brought it.
+   */
+  async found(brought: BroughtItems): Promise<void> {
+    const run = crypto.randomUUID()
+    await this.#take(
+      brought,
+      (was) => was ?? { run_id: run, previous_run_id: null, previous_state: null },
+    )
+  }
+
+  async #take(
+    brought: BroughtItems,
+    kept: (was: StoredRow | undefined) => Omit<StoredRow, 'state'>,
+  ): Promise<void> {
+    const nodes = new NodeRepository(this.#db, { mainOnly: true })
+    const applied_at = DbDate.toDb(new Date())
+    const items = Object.entries(brought).map(([key, item]) => ({ key: normaliseUuid(key), item }))
+    for (const some of inChunks(items)) {
+      const keys = some.map(({ key }) => key)
+      const rows = new Map((await nodes.byKeys(keys)).map((row) => [normaliseUuid(row.key), row]))
+      const before = new Map(
+        (await this.#rows().where('node_key', 'in', keys).execute()).map((row) => [
+          normaliseUuid(String(row.node_key)),
+          {
+            run_id: String(row.run_id),
+            state: String(row.state),
+            previous_run_id: row.previous_run_id === null ? null : String(row.previous_run_id),
+            previous_state: row.previous_state === null ? null : String(row.previous_state),
+          },
+        ]),
+      )
+      const next = some.flatMap(({ key, item }) => {
+        const row = rows.get(key)
+        const was = before.get(key)
+        if (!row && item.state) return []
+        const state = JSON.stringify(
+          item.state && item.orderHere && row
+            ? { ...item.state, sortOrder: row.sortOrder }
+            : item.state,
+        )
+        if (state === (was?.state ?? 'null')) return []
+        const { run_id, previous_run_id, previous_state } = kept(was)
+        return [{ node_key: key, run_id, state, applied_at, previous_run_id, previous_state }]
+      })
+      if (next.length === 0) continue
+      await this.#db.q
+        .deleteFrom('content_applied')
+        .where(
+          'node_key',
+          'in',
+          next.map((row) => row.node_key),
+        )
+        .execute()
+      await this.#db.q.insertInto('content_applied').values(next).execute()
+    }
+  }
+
+  /** Story 980: each item a run recorded, as it was remembered before it. */
+  async before(runId: string): Promise<BroughtItems> {
+    const rows = await this.#rows().where('run_id', '=', runId).execute()
+    return Object.fromEntries(
+      rows.map((row) => [
+        normaliseUuid(String(row.node_key)),
+        { state: parse(row.previous_state) },
+      ]),
+    )
   }
 
   /**

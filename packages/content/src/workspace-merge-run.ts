@@ -10,8 +10,11 @@ import {
   ACCESS_PREFIX,
   type Arrival,
   appendCacheInstruction,
+  type BroughtItems,
   type ChangeItemInput,
   ChangeRepository,
+  ChangeSourceRepository,
+  ContentAppliedRepository,
   type ContentKind,
   ContentTypeRepository,
   type Db,
@@ -962,6 +965,7 @@ export async function runWorkspaceMerge(
     await locked(() =>
       documents.atomically(async (shared, tx) => {
         const workspaces = new WorkspaceRepository(tx)
+        const brought: BroughtItems = {}
         const first: Array<{ workspace: Workspace; plan: MergePlan }> = []
         for (const workspace of list) {
           const plan = await planFor(
@@ -1298,6 +1302,7 @@ export async function runWorkspaceMerge(
           // Story 414: its schedules set in Main, and held by its change.
           for (const page of schedules[n] ?? [])
             if (await schedule(shared, { ...page, kind: 'document' })) scheduled.push(page.key)
+          Object.assign(brought, await new ChangeSourceRepository(tx).broughtIn(workspace.id))
           await workspaces.closeMerged(workspace.id, options.userKey)
         }
         // What Main's definitions refuse of what was written: named, and all of it undone.
@@ -1307,6 +1312,8 @@ export async function runWorkspaceMerge(
         }
         // Story 381: the merge is a change, its files and pages each with before and after.
         const changeId = await recordChange(tx, list, options, items, pages, merged, done)
+        // Story 980: what an import brought is what the next compares with, once it is in Main.
+        await new ContentAppliedRepository(tx).published(brought, changeId)
         // Story 675: the workspaces' comments stay with their pages, closed and read only.
         await keepMergedComments(
           tx,

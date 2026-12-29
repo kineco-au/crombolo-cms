@@ -71,6 +71,8 @@ export interface StagedChange {
   beside?: string[]
   /** Story 739: the pages it brought that share a name with each other, as where they came from. */
   together?: string[]
+  /** Story 980: what an import with nothing remembered replaced, by item. */
+  replaced?: Array<{ key: string; name: string; says: string }>
   /** Story 604: pages only members see where it was made, whose rule it does not carry. */
   openPages?: Array<{ key: string; name: string }>
   /**
@@ -850,6 +852,20 @@ export class WorkspaceRepository {
       .set({ staged_changes: changes ? JSON.stringify({ readOnly, changes }) : null })
       .where('id', '=', id)
       .execute()
+  }
+
+  /** Story 980: what an import staged here replaced, said as the workspace is published. */
+  async sayReplaced(
+    id: number,
+    changeKey: string,
+    replaced: NonNullable<StagedChange['replaced']>,
+  ): Promise<void> {
+    const workspace = await this.byId(id)
+    if (!workspace?.stagedChanges) return
+    const changes = workspace.stagedChanges.map((change) =>
+      normaliseUuid(change.key) === normaliseUuid(changeKey) ? { ...change, replaced } : change,
+    )
+    await this.setStaged(id, changes, workspace.stagedAsCame)
   }
 
   /** Story 439: a page's staged bases, every change's together; none once answered. */

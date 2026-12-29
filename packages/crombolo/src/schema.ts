@@ -626,9 +626,11 @@ export interface WrittenEditors {
 
 type ElementOf<B> = B extends { readonly element: infer E } ? E : never
 type SettingsTypeOf<B> = B extends { readonly settings: infer S } ? S : never
-/** Values inside a block: its element's properties, with no language of their own. */
+/** Values inside a block: its element's properties, a language's own apart in `languages`. */
 type BlockValues<T> =
   unknown extends WrittenOfType<T> ? Readonly<Record<string, unknown>> : WrittenOfType<T>
+/** A block's text in each language: `{ 'fr-FR': { heading: 'Bonjour' } }`. */
+type BlockLanguages<T> = Readonly<Record<string, BlockValues<T>>>
 type GridPart<Grid, All> = Grid extends true
   ? {
       readonly columns?: number
@@ -642,13 +644,17 @@ type WrittenBlockEach<B, Grid, All> = B extends unknown
       readonly type: ElementOf<B>
       readonly key?: string
       readonly alias?: string
+      /** The languages it shows in, where not in all. */
+      readonly showIn?: readonly string[]
       readonly values?: BlockValues<ElementOf<B>>
+      readonly languages?: BlockLanguages<ElementOf<B>>
       readonly settings?: [SettingsTypeOf<B>] extends [never]
         ? never
         : {
             readonly type: SettingsTypeOf<B>
             readonly key?: string
             readonly values?: BlockValues<SettingsTypeOf<B>>
+            readonly languages?: BlockLanguages<SettingsTypeOf<B>>
           }
     } & GridPart<Grid, All>
   : never
@@ -656,11 +662,14 @@ type AnyBlock = {
   readonly type: BlockType
   readonly key?: string
   readonly alias?: string
+  readonly showIn?: readonly string[]
   readonly values?: Readonly<Record<string, unknown>>
+  readonly languages?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   readonly settings?: {
     readonly type: BlockType
     readonly key?: string
     readonly values?: Readonly<Record<string, unknown>>
+    readonly languages?: Readonly<Record<string, Readonly<Record<string, unknown>>>>
   }
   readonly columns?: number
   readonly rows?: number

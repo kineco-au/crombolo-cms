@@ -1,6 +1,6 @@
 /**
  * A content file in TypeScript (story 504): a page, a Library element, a media
- * sidecar, a Library folder or the dictionary, read into the data its builders take
+ * sidecar, a folder or the dictionary, read into the data its builders take
  * and never run. See docs/bundles.md, "Content files".
  */
 import { existsSync, readFileSync } from 'node:fs'
@@ -37,7 +37,7 @@ const HELPERS: Readonly<
     keys: ['name', 'key', 'order', 'published', 'values'],
   },
   media: { helper: 'media', type: 'media', keys: ['name', 'key', 'order', 'focalPoint', 'values'] },
-  folder: { helper: 'folder', keys: ['name', 'key'] },
+  folder: { helper: 'folder', keys: ['name', 'key', 'order'] },
   dictionary: { helper: 'dictionary', keys: [] },
 }
 

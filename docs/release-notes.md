@@ -85,6 +85,41 @@ point at `docs/stories/`.
   no folder above it. What is restored now stays, whether the bin is emptied in the back office, by its background job or with `crombolo recycle-bin empty`, and when one item is deleted. The command passes over what was restored since it listed it, where it
   stopped. Files left behind by a server that stopped are deleted when the job goes on. No migration and no new command. `docs/data-model.md`, "Emptying the media bin".
 
+- **A user group arrives with the places it works in (987).** A group with all of the pages or media arrived on another site with none, so its people signed in to nothing, and its place in the Library wasn't carried. A users file now
+  says all, one place or none for each. A place the other site lacks gives no access, and `crombolo users import` names it. A group with the Library section and no folder in it arrives with none of the Library; it was given all of it.
+  No migration and no new command. `docs/content-transfer.md`, "People".
+
+  *Upgrading:* a users file exported before the upgrade can't tell all from none. It gives none, and the import says so for each group: export it again, or choose the places in Users. A group that is already on a site is left as it is.
+
+- **A change sent to another site brings all of it (986).** A page taken out of the recycle bin and edited in one change arrived with its old text, and one restored in an open workspace was left out when that workspace was sent. What was
+  asked for since a date held no moves, deletions or restores, and a page made and then binned since arrived as a draft. None of this was said. All of it now arrives. What can't be carried, such as a media item moved elsewhere,
+  is named in the change and where it arrives. No migration and no new command. `docs/changes.md`, "Between sites".
+
+  *Upgrading:* upgrade the site that receives changes first: an earlier release still restores such a page without its edits. A script that takes `changes/since` now gets deletions in it: applying or publishing it asks you to accept them (`page-deleted`).
+  A change taken since a date from a site of an earlier release says in its notes that moves and deletions aren't in it.
+
+- **Content files hold all of a block and of a folder (983).** `crombolo content export` wrote a block's text in one language only, where its list is shared by all of them, and not which languages it shows in. It left out the value
+  for a segment, and a media folder's own name and key, so applying the files to the site they came from was refused. The order of folders was lost too. All are now in the files and come back: exported and applied to itself,
+  a site reads as unchanged. What a content file can't say, such as who may see a page or its hostnames, is named by the export. No migration and no new command. `docs/bundles.md`, "Values".
+
+  *Upgrading:* run `crombolo content export` again for files whose blocks have text in several languages. **Files exported before hold one language of each**, and applying them can take the others away.
+  Files with `languages`, `showIn`, `title#segment` or a media `.folder.ts` need this release to be applied. A script that reads `-o json` finds what isn't in the files in the new `unsaid`.
+
+- **An import and its undo leave what was changed since (1022).** After an import was undone, importing the file again wrote over a name somebody had given a page, media item or Library item meanwhile, and undoing an import moved media and Library items to the
+  recycle bin though somebody had moved them elsewhere since. Both now stop and ask, as they do for a page's text. Importing the same package twice in a day without naming a workspace put the second in the first one's
+  workspace; each now has its own, the second named with *(2)*. No migration and no new command. `docs/content-transfer.md`, "Reverting".
+
+  *Upgrading:* a script that undoes imports may now stop with `moved-since`. Add `--resolve <key>=discard` to undo it all the same, or `--resolve <key>=skip` to leave the item where it is.
+
+- **An import into a workspace keeps what editors changed (980).** Where a workflow covers an import, or Main takes changes only from a workspace, each import put its file's text back over whatever an editor had changed in Main since the
+  last one, with nobody asked, though the check said it would be kept. It now does what an import straight to Main does. What only an editor changed is kept, what only the file changed is taken, and where both changed the same
+  text, name, place or order it stops, names each, and stages nothing. What an import brought is remembered when its workspace is published, and forgotten if that is undone. No migration and no new command.
+  `docs/content-transfer.md`, "What a staged import remembers".
+
+  *Upgrading:* **a pipeline that imports into a workspace, or with `--to-main`, may now stop** with exit code 1 where an editor and the file both changed something. Add `--resolve-all take-bundle` for the file to win, or
+  `--resolve <key>/<property>=…` for one of them. The first import after upgrading has nothing to compare with: the file wins that once, and each value it replaces is listed in the dry run, in the answer and in the workspace. Run
+  `crombolo site apply <file> --dry-run` first to see them, and `--resolve <key>/<property>=keep-local` to keep one. An import waiting in a workspace opened before the upgrade isn't remembered when it is published.
+
 - **Several changes to one branch in a workspace publish and undo as one (1011).** Undoing a publish that had moved, changed and then deleted parts of one branch didn't give Main back what it had. A page came back with the workspace's
   text, or where the workspace had moved it. Below a branch moved into a page that was then deleted, nothing was live again and **its members-only rule was gone**. Other such undos were refused with *Something it changed was changed again since*, though nothing was.
   Each item is now kept as Main had it before the publish, and the undo puts it back with its place, order, address and rule. What a workspace deletes is also gone from its tree, lists and search at once, and can't be

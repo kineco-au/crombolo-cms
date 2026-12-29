@@ -787,6 +787,9 @@ Management API's (above, "Moving a change without the remote").
   pages only members see there, whose rule neither it nor a later change recorded. They are named
   in `notes` by the change itself, the stage and `check` answers and the publish, and by the
   commands. Nothing is closed for you.
+- **A page taken out of the recycle bin** by a change comes out of it on the other site too, with what the change did to it besides:
+  its edits, its rule, and whether it went live (story `986`). What the other site changed before it binned the page is a conflict
+  like any other. An open workspace's change holds what the workspace took out of the bin. A site of a release before 0.117.0 restores the page and leaves its edits, so upgrade the site that receives first.
 - **What no change carries is named as left out:** a page's earlier addresses, and, when a whole
   site is staged, who may see a media item.
 - **A type goes with its last pages** (story `604`). A change that removes a type and deletes its
@@ -842,7 +845,10 @@ Management API's (above, "Moving a change without the remote").
   each end's publish is a change of its own the other may take. Asked for with `linked=true`, an
   open workspace's change names in `asAgreed` what stands as the two agreed though it is not
   among its items.
-- **Page edits since a point** export as one change, each page as it stood then and now.
+- **Page edits since a point** export as one change, each page as it stood then and now. Pages, media and Library items moved, moved
+  to the recycle bin, deleted, restored, unpublished, given a time or put in order since come too (story `986`). One made and binned since doesn't, nor does one that was in the bin already. What it can't carry is named in `leftOut`, and
+  in `notes` where it arrives: a media item or Library item moved elsewhere, as nothing keeps where it stood, a folder of the Library moved or deleted, and media deleted for good. It holds no files: templates, definitions and stylesheets
+  move as changes. One taken from a release before 0.117.0 holds no moves and no deletions, and `notes` says so.
 - **A whole site** applied into a site with no pages is its first change (`bundle`); over
   one holding pages, it is recorded as `replace`.
 - **A copy holds the changes its source holds** (story `731`). A site export lists, in

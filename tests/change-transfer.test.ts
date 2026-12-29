@@ -1684,6 +1684,8 @@ function carried(bundle: Bytes) {
     kind: string
     includes?: string[]
     files?: Array<{ path: string; after: string | null }>
+    pages?: Array<{ key: string; action: string }>
+    leftOut?: string[]
   }
 }
 
@@ -4125,5 +4127,297 @@ export const varied = pageType({
       status: 200,
       body: { published: [], nothingToDo: true },
     })
+  }, 60_000)
+})
+
+describe(`a change sent to another site brings all of it (${dialectUnderTest}, story 986)`, () => {
+  const [ONE, TWO, THREE] = [
+    '6b2f1f0e-3c1d-4a8e-9f00-000000000981',
+    '6b2f1f0e-3c1d-4a8e-9f00-000000000982',
+    '6b2f1f0e-3c1d-4a8e-9f00-000000000983',
+  ] as const
+  /** A site with Home, One, Two under Home, and Three. */
+  async function three(second = false) {
+    const s = second ? await siteBeside() : await site()
+    await s.page('One', { title: 'One' }, { key: ONE })
+    await s.page('Two', { title: 'Two' }, { key: TWO, parent: HOME })
+    await s.page('Three', { title: 'Three' }, { key: THREE })
+    const ok = async (method: string, path: string, body?: unknown, workspace?: string) => {
+      const answer = await s.send(
+        method,
+        `${V1}/${path}`,
+        body,
+        workspace ? { 'crombolo-workspace': workspace } : {},
+      )
+      expect(answer.status, `${path}: ${await answer.clone().text()}`).toBeLessThan(300)
+    }
+    return {
+      ...s,
+      ok,
+      bin: (key: string, kind = 'document') => ok('PUT', `${kind}/${key}/move-to-recycle-bin`, {}),
+      move: (key: string, to: string | null, workspace?: string, kind = 'document') =>
+        ok('PUT', `${kind}/${key}/move`, { target: to ? { id: to } : null }, workspace),
+      restore: (key: string, to: string | null = null) =>
+        ok('PUT', `recycle-bin/document/${key}/restore`, { target: to ? { id: to } : null }),
+    }
+  }
+  type Three = Awaited<ReturnType<typeof three>>
+  const since = async () => {
+    await Bun.sleep(1100)
+    const at = new Date().toISOString()
+    await Bun.sleep(1100)
+    return `changes/since?at=${encodeURIComponent(at)}`
+  }
+  /** Staged with nothing in its way, then published: what it said of itself. */
+  async function arrives(s: Three, bundle: Bytes) {
+    const staged = await s.put(bundle, '?stage=true')
+    const body = (await staged.json()) as {
+      workspace: string
+      conflicts: unknown[]
+      notes?: Array<{ says: string }>
+    }
+    expect([staged.status, body.conflicts], JSON.stringify(body)).toEqual([200, []])
+    if (body.workspace) await s.merge(body.workspace, ['page-deleted'])
+    return (body.notes ?? []).map((n) => n.says)
+  }
+  const stands = async (s: Three, key: string) => {
+    const page = await s.read(key)
+    const parent = (await s.h.server.db.q
+      .selectFrom('node as n')
+      .innerJoin('node as p', 'p.id', 'n.parent_id')
+      .select(['p.unique_id as id', 'p.id as at'])
+      .where('n.unique_id', '=', key)
+      .executeTakeFirst()) as { id: string; at: number } | undefined
+    return {
+      title: page.values?.find((v) => v.alias === 'title')?.value,
+      binned: page.isTrashed,
+      under: parent && Number(parent.at) > 0 ? parent.id : null,
+    }
+  }
+  const pagesOf = (bundle: Bytes) =>
+    (carried(bundle).pages ?? []).map((p) => [p.key, p.action] as const)
+
+  test('a page taken out of the bin and edited in one workspace arrives edited', async () => {
+    const [source, target] = [await three(), await three(true)]
+    await source.bin(ONE)
+    await target.bin(ONE)
+    const w = (await source.opened('Back')).key
+    await source.move(ONE, null, w)
+    await source.edit(ONE, { title: 'Edited' }, w)
+    await source.merge(w)
+    expect(await stands(source, ONE)).toMatchObject({ title: 'Edited', binned: false })
+    await arrives(target, (await newest(source)).bundle)
+    expect(await stands(target, ONE)).toMatchObject({ title: 'Edited', binned: false })
+  }, 60_000)
+
+  test('restored by one change and edited by the next, sent back as one, it arrives edited', async () => {
+    const [source, target] = [await three(), await three(true)]
+    await source.bin(ONE)
+    await target.bin(ONE)
+    const bundles: Bytes[] = []
+    await source.restore(ONE)
+    bundles.push((await newest(source)).bundle)
+    const w = (await source.opened('Edit')).key
+    await source.edit(ONE, { title: 'Edited' }, w)
+    await source.merge(w)
+    bundles.push((await newest(source)).bundle)
+    const { merged } = await promote(target, bundles)
+    expect(merged.status, await merged.clone().text()).toBe(200)
+    expect(await stands(target, ONE)).toMatchObject({ title: 'Edited', binned: false })
+  }, 60_000)
+
+  test('one this site edited before it was binned here is asked about, not written over', async () => {
+    const [source, target] = [await three(), await three(true)]
+    await target.edit(ONE, { title: 'Ours' })
+    await source.bin(ONE)
+    await target.bin(ONE)
+    const w = (await source.opened('Back')).key
+    await source.move(ONE, null, w)
+    await source.edit(ONE, { title: 'Edited' }, w)
+    await source.merge(w)
+    const staged = await target.put((await newest(source)).bundle, '?stage=true')
+    const body = (await staged.json()) as { conflicts: Array<{ says: string }> }
+    expect(body.conflicts.map((c) => c.says).join()).toContain('was changed here since')
+  }, 60_000)
+
+  test('a page restored in an open workspace is in what is taken of it', async () => {
+    const [source, target] = [await three(), await three(true)]
+    await source.bin(ONE)
+    await target.bin(ONE)
+    const w = (await source.opened('Back')).key
+    await source.move(ONE, HOME, w)
+    const bundle = await source.take(`workspaces/${w}/change`)
+    expect(pagesOf(bundle)).toEqual([[ONE, 'update']])
+    await arrives(target, bundle)
+    expect(await stands(target, ONE)).toEqual({ title: 'One', binned: false, under: HOME })
+  }, 60_000)
+
+  test('and restored and edited there, with its edit', async () => {
+    const [source, target] = [await three(), await three(true)]
+    await source.bin(ONE)
+    await target.bin(ONE)
+    const w = (await source.opened('Back')).key
+    await source.move(ONE, null, w)
+    await source.edit(ONE, { title: 'Edited' }, w)
+    await arrives(target, await source.take(`workspaces/${w}/change`))
+    expect(await stands(target, ONE)).toMatchObject({ title: 'Edited', binned: false })
+  }, 60_000)
+
+  test('since a time: what was deleted, moved and restored', async () => {
+    const [source, target] = [await three(), await three(true)]
+    await source.bin(THREE)
+    await target.bin(THREE)
+    const taken = await since()
+    await source.bin(ONE)
+    await source.move(TWO, null)
+    await source.restore(THREE, HOME)
+    const bundle = await source.take(taken)
+    expect(new Map(pagesOf(bundle))).toEqual(
+      new Map([
+        [ONE, 'delete'],
+        [TWO, 'update'],
+        [THREE, 'update'],
+      ]),
+    )
+    expect(await arrives(target, bundle)).toEqual([])
+    expect(await stands(target, ONE)).toMatchObject({ binned: true })
+    expect(await stands(target, TWO)).toEqual({ title: 'Two', binned: false, under: null })
+    expect(await stands(target, THREE)).toEqual({ title: 'Three', binned: false, under: HOME })
+  }, 60_000)
+
+  test('since a time: moved by a workspace and edited, and one made and binned again', async () => {
+    const [source, target] = [await three(), await three(true)]
+    const taken = await since()
+    const w = (await source.opened('Tidy')).key
+    await source.move(TWO, ONE, w)
+    await source.edit(TWO, { title: 'Moved' }, w)
+    await source.merge(w)
+    const made = await source.page('Brief', { title: 'Brief' })
+    await source.bin(made)
+    const back = await source.page('Kept', { title: 'Kept' })
+    await source.move(back, HOME)
+    const bundle = await source.take(taken)
+    expect(new Map(pagesOf(bundle))).toEqual(
+      new Map([
+        [TWO, 'update'],
+        [back, 'create'],
+      ]),
+    )
+    await arrives(target, bundle)
+    expect(await stands(target, TWO)).toEqual({ title: 'Moved', binned: false, under: ONE })
+    expect(await stands(target, back)).toEqual({ title: 'Kept', binned: false, under: HOME })
+  }, 60_000)
+
+  test('since a time: moved and moved back, or binned and restored, it is not there', async () => {
+    const source = await three()
+    const taken = await since()
+    await source.move(TWO, ONE)
+    await source.move(TWO, HOME)
+    expect(pagesOf(await source.take(taken))).toEqual([])
+  }, 60_000)
+
+  test('sent back as one: restored and edited, then edited again', async () => {
+    const [source, target] = [await three(), await three(true)]
+    const theirs = (await source.opened('Theirs')).key
+    await source.edit(ONE, { title: 'Theirs' }, theirs)
+    await source.merge(theirs)
+    const { bundle } = await newest(source)
+    await source.bin(ONE)
+    await target.bin(ONE)
+    const w = (await target.opened('Back')).key
+    await target.move(ONE, null, w)
+    await target.edit(ONE, { title: 'Ours' }, w)
+    await target.merge(w)
+    await target.edit(ONE, { title: 'Ours again' })
+    const staged = await target.put(bundle, '?stage=true')
+    expect(staged.status).toBe(409)
+    const { workspace } = (await staged.json()) as { workspace: string }
+    const back = await bytesOf(await target.send('POST', `${WORKSPACES}/${workspace}/send-back`))
+    expect(carried(back).pages).toMatchObject([{ key: ONE, action: 'update', restored: true }])
+    const there = (await (await source.put(back, '?stage=true')).json()) as {
+      workspace: string
+      conflicts: Array<{ says: string }>
+    }
+    expect(there.conflicts.map((c) => c.says).join()).toContain('was changed here since')
+    expect(await source.fieldValue(ONE, 'title', there.workspace)).toBe('Ours again')
+  }, 60_000)
+
+  test('since a time: what was deleted for good', async () => {
+    const [source, target] = [await three(), await three(true)]
+    const taken = await since()
+    await source.bin(THREE)
+    await source.ok('DELETE', `recycle-bin/document/${THREE}`)
+    const bundle = await source.take(taken)
+    expect(pagesOf(bundle)).toEqual([[THREE, 'delete']])
+    await arrives(target, bundle)
+    expect(await stands(target, THREE)).toMatchObject({ binned: true })
+  }, 60_000)
+
+  test('since a time: put in order, taken down and given a time', async () => {
+    const [source, target] = [await three(), await three(true)]
+    const taken = await since()
+    await source.ok('PUT', 'document/sort', {
+      parent: null,
+      sorting: [THREE, ONE, HOME].map((id, sortOrder) => ({ id, sortOrder })),
+    })
+    await source.ok('PUT', `document/${ONE}/unpublish`, { cultures: null })
+    await source.ok('PUT', `document/${THREE}/publish`, {
+      publishSchedules: [
+        { culture: null, schedule: { publishTime: null, unpublishTime: '2031-05-01T09:00:00Z' } },
+      ],
+    })
+    await arrives(target, await source.take(taken))
+    const order = async (s: Three) =>
+      (
+        (await (await s.send('GET', `${V1}/tree/document/root?take=10`)).json()) as {
+          items: Array<{ id: string }>
+        }
+      ).items.map((i) => i.id)
+    expect(await order(target)).toEqual([THREE, ONE, HOME])
+    const state = async (key: string) =>
+      (
+        (await target.read(key)) as unknown as {
+          variants: Array<{ state: string; scheduledUnpublishDate: string | null }>
+        }
+      ).variants[0]
+    expect((await state(ONE))?.state).toBe('Draft')
+    expect((await state(THREE))?.scheduledUnpublishDate).toMatch(/^2031-05-01T09/)
+  }, 60_000)
+
+  test('since a time: media moved to the bin goes, and media moved elsewhere is named', async () => {
+    const [source, target] = [await three(), await three(true)]
+    const [gone, moved] = [await source.image('Gone'), await source.image('Moved')]
+    const folder = crypto.randomUUID()
+    await source.ok('POST', 'media', {
+      id: folder,
+      mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },
+      parent: null,
+      values: [],
+      variants: [{ culture: null, segment: null, name: 'Album' }],
+    })
+    const taken = await since()
+    await source.bin(gone.key, 'media')
+    await source.move(moved.key, folder, undefined, 'media')
+    const bundle = await source.take(taken)
+    expect(pagesOf(bundle)).toEqual([[gone.key, 'delete']])
+    expect(carried(bundle).leftOut?.join()).toContain('"Moved"')
+    const checked = (await (await target.put(bundle, '?check=true')).json()) as {
+      notes?: Array<{ says: string }>
+    }
+    expect(checked.notes?.map((n) => n.says).join()).toContain('"Moved"')
+  }, 60_000)
+
+  test('what an earlier release took since a time is said to hold no moves and no deletions', async () => {
+    const [source, target] = [await three(), await three(true)]
+    const taken = await since()
+    await source.edit(ONE, { title: 'Edited' })
+    const bundle = await source.take(taken)
+    const json = untar(bundle.bytes as Uint8Array<ArrayBuffer>).get('change.json')
+    const { places: _, ...change } = JSON.parse(new TextDecoder().decode(json)) as ChangeBundle & {
+      places?: true
+    }
+    const bytes = packChange(change as ChangeBundle, new Map())
+    const sha = new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+    expect((await arrives(target, { bytes, sha })).join()).toContain('moved or deleted')
   }, 60_000)
 })

@@ -15,6 +15,8 @@
  * - **auto** — what the import will do, reported so it is not a surprise.
  */
 import {
+  BLOCK_EDITORS,
+  blocksCompared,
   type DocumentAggregate,
   type DocumentValue,
   editorAlias18,
@@ -73,7 +75,9 @@ import {
 } from './model.ts'
 import { asShown, inBundleOrder } from './order.ts'
 import {
+  madeAndUndone,
   misplacedByImport,
+  orderHereWords,
   orderSide,
   type PlaceSide,
   placeLeftWords,
@@ -142,6 +146,11 @@ export function resolutionsFor(code: string): readonly string[] {
       return ['--resolve <key>/@parent=take-bundle to move it to where the bundle has it']
     case ORDER_LEFT:
       return ['--resolve <key>=take-bundle for each of them to take the bundle’s order']
+    case REPLACED_HERE:
+      return [
+        '--resolve <key>/<property>=keep-local to keep what is here for this property (@name and @parent for the name and place)',
+        '--resolve <key>=keep-local to keep all of it as it is',
+      ]
     case 'missing-template':
       return ['deploy the view, and the template attaches on the next save']
     case 'content-sealed':
@@ -235,6 +244,8 @@ const ANSWER_NAMES_NOTHING = 'answer-names-nothing'
 const PLACE_LEFT = 'place-left'
 /** Story 984: what is below one parent is in another order here, and no import put it so. */
 const ORDER_LEFT = 'order-left'
+/** Story 980: a staged import takes the bundle's side, with nothing remembered to compare with. */
+export const REPLACED_HERE = 'replaced-here'
 
 /** A check with the place it is refused for named. Pure. */
 export function placeNamed(check: TransferCheck, name: string): TransferCheck {
@@ -340,6 +351,11 @@ export interface CheckOptions {
    * one in the recycle bin here is taken back out of it rather than refused (story 476).
    */
   replace?: boolean
+  /**
+   * Story 980: it goes into a workspace. What the bundle has live is compared; where nothing is
+   * remembered of an item its side is taken, and named; and an order both changed is asked.
+   */
+  staged?: boolean
   /** Publish what the bundle says was live at the source. Without it, everything lands as a draft. */
   publish?: boolean
   /** Story 836: take down what is live here and the file has unpublished, as a replace that publishes does. */
@@ -383,6 +399,8 @@ export interface NodePlan {
   reorder?: boolean
   /** The site reordered it since the last import, and keeps its place. */
   keepOrder?: boolean
+  /** Story 980: of a staged import, whose order it takes among its siblings; absent, nobody's. */
+  order?: 'take' | 'keep'
   /** It is in the recycle bin here, and a replace takes it back out before writing it. */
   restore?: boolean
   /** Its names, where a page here the bundle does not carry has one of them already (story 739). */
@@ -404,6 +422,21 @@ export const takenDownIn = (plan: readonly NodePlan[]): TakenDown[] =>
       ? [{ key, name, kind, cultures: takeDown.cultures }]
       : [],
   )
+
+/** The set as it was live where it was made, which is what a staged import brings. Pure. */
+const asLive = (set: ContentSet): ContentSet => ({
+  ...set,
+  nodes: set.nodes.map(({ live, ...node }) => (live ? { ...node, ...live } : node)),
+})
+
+const left = (node: BundleNode, name: string, resolution: Resolution | undefined): NodePlan => ({
+  key: node.key,
+  name,
+  kind: node.kind,
+  action: 'skip',
+  changing: [],
+  resolution,
+})
 
 /**
  * One field compared three ways (story 163): the site, the bundle, and what the
@@ -452,7 +485,12 @@ export async function checkBundle(
   given: ContentSet,
   options: CheckOptions = {},
 ): Promise<TransferCheck> {
-  const { set, findings } = await fitSetMedia(db, given, options.mediaTypesAfter)
+  const { set, findings } = await fitSetMedia(
+    db,
+    options.staged ? asLive(given) : given,
+    options.mediaTypesAfter,
+  )
+  const fileNodes = new Map(given.nodes.map((node) => [node.key, node]))
   const plan: NodePlan[] = []
   const resolutions = options.resolutions ?? {}
   const link = (key: string) => documentLink(options.backOfficePath, key)
@@ -850,6 +888,10 @@ export async function checkBundle(
           db,
           atTop.map((row) => row.key),
         )
+  const undoneBefore = await madeAndUndone(
+    db,
+    set.nodes.flatMap((n) => (appliedBefore.has(n.key) ? [] : [n.key])),
+  )
 
   for (const node of set.nodes) {
     const name = node.variants[0]?.name ?? node.key
@@ -1173,15 +1215,20 @@ export async function checkBundle(
     )
     // An extension's own page takes the bundle's side of every difference (story 459), and
     // so does every node in a whole-site replace, however often the file was imported before.
-    const threeWay: typeof threeWayOf =
-      options.replace === true || options.takeBundle?.has(node.key)
-        ? (mine, theirs, base) => (threeWayOf(mine, theirs, base) === 'same' ? 'same' : 'take')
-        : threeWayOf
+    const takesAll = options.replace === true || options.takeBundle?.has(node.key) === true
+    const byBlocks = (value: unknown, editor: string | undefined) =>
+      BLOCK_EDITORS.has(editor ?? '') ? blocksCompared(value) : value
+    const threeWay: typeof threeWayOf = takesAll
+      ? (mine, theirs, base) => (threeWayOf(mine, theirs, base) === 'same' ? 'same' : 'take')
+      : threeWayOf
     const keepLocal: string[] = []
     const keepNames: string[] = []
     const changing = new Set<string>()
     const taken: string[] = []
     const kept: string[] = []
+    /** Of a staged import, what the bundle replaces with nothing remembered to compare with. */
+    const replaced: string[] = []
+    const heldHere = (value: unknown) => value !== undefined && value !== null && value !== ''
     let taking = false
     /** The languages a value is taken in. */
     const takenIn = new Set<string>()
@@ -1219,21 +1266,38 @@ export async function checkBundle(
       if (!editors.has(value.property)) continue
       const { culture, segment, environment } = value
       const key = appliedValueKey(value.property, culture, segment, environment)
-      const side = threeWay(
-        currentByKey.get(key)?.value,
-        value.value,
-        remembered({ alias: value.property, culture, segment, environment }),
+      const mine = currentByKey.get(key)?.value
+      const last = remembered({ alias: value.property, culture, segment, environment })
+      const editor = editors.get(value.property)
+      const compared = threeWay(
+        byBlocks(mine, editor),
+        byBlocks(value.value, editor),
+        last && { value: byBlocks(last.value, editor) },
       )
-      if (side === 'same') continue
+      if (compared === 'same') continue
+      const unsaid = options.staged === true && compared === 'ask' && last === undefined
+      const side = unsaid ? 'take' : compared
       changing.add(value.property)
       const handle = propertyHandle(value.property, culture, environment)
-      const decision = decide(answers.field(value.property, culture, environment), side, () =>
+      const answer = answers.field(value.property, culture, environment)
+      const decision = decide(answer, side, () =>
         ask(
           propertyHandle(value.property, null, environment),
           culture,
           environment ? `${value.property} for ${environment}` : value.property,
         ),
       )
+      if (unsaid) {
+        if (!answer && heldHere(mine))
+          replaced.push(
+            `${value.property}${environment ? ` for ${environment}` : ''}${culture ? ` (${culture})` : ''}`,
+          )
+        if (decision === 'take') {
+          taking = true
+          takenIn.add(culture ?? '')
+        } else keepLocal.push(handle)
+        continue
+      }
       if (decision === 'keep') {
         keepLocal.push(handle)
         if (side === 'keep') kept.push(handle)
@@ -1258,11 +1322,21 @@ export async function checkBundle(
       for (const variant of node.variants) {
         const culture = variant.culture ?? ''
         const mine = current.variants.find((v) => (v.culture ?? '') === culture)?.name
-        const side = base
+        const compared = base
           ? threeWay(mine, variant.name, { value: base.names[culture] })
           : mine === variant.name
             ? 'same'
             : 'take'
+        // Story 1022: what an import undone since had named is asked about, as its values are.
+        const side =
+          compared === 'take' &&
+          !base &&
+          !options.staged &&
+          !takesAll &&
+          mine !== undefined &&
+          undoneBefore.has(node.key)
+            ? 'ask'
+            : compared
         if (side === 'same') continue
         // A value taken in a language it isn't in here brings its name there too.
         const said =
@@ -1274,6 +1348,8 @@ export async function checkBundle(
         } else if (decision === 'take') {
           taking = true
           if (base && side === 'take') taken.push(propertyHandle(NAME_HANDLE, variant.culture))
+          else if (options.staged && !base && !said && !takesAll && heldHere(mine))
+            replaced.push(`name${variant.culture ? ` (${variant.culture})` : ''}`)
         }
       }
 
@@ -1283,7 +1359,6 @@ export async function checkBundle(
     let keepOrder = false
     if (!toldUnder(options, node.kind)) {
       const parentNow = current?.parentKey ?? null
-      const takesAll = options.replace === true || options.takeBundle?.has(node.key) === true
       const found = placeSide(parentNow, node.parent, base, misplacedBefore.has(node.key))
       const side = takesAll && found !== 'same' ? 'take' : found
       const answered = answers.place()
@@ -1291,7 +1366,9 @@ export async function checkBundle(
         side === 'same'
           ? 'same'
           : side === 'unsaid' && !answered
-            ? 'left'
+            ? options.staged
+              ? 'take'
+              : 'left'
             : decide(answered, side, () => ask(PARENT_HANDLE, null, 'place in the tree'))
       const there = found === 'same' || (await hasParent(node.parent))
       // One an import placed is moved or stops it, as it always has.
@@ -1310,8 +1387,10 @@ export async function checkBundle(
           link: link(node.key),
         })
       if (decision === 'take') {
+        // Story 980: what no import placed is named in its workspace where it isn't allowed.
         const refused =
-          node.kind === 'document' || node.kind === 'media'
+          (node.kind === 'document' || node.kind === 'media') &&
+          !(options.staged && side === 'unsaid')
             ? await misplacedUnder(
                 node,
                 node.parent,
@@ -1333,14 +1412,17 @@ export async function checkBundle(
         else {
           moveTo = node.parent
           taking = true
-          taken.push(PARENT_HANDLE)
+          if (options.staged && side === 'unsaid' && !answered) replaced.push('place')
+          else taken.push(PARENT_HANDLE)
         }
       } else if (side === 'keep' && decision === 'keep') kept.push(PARENT_HANDLE)
       const parentHere = moveTo !== undefined ? moveTo : parentNow
       if (parentHere === node.parent && isOrdered(node.kind)) {
         const order = orderSide(existing.sortOrder, node.sortOrder, base)
         orderSides.set(node.key, answered === 'take-bundle' && order === 'keep' ? 'take' : order)
-        keepOrder = answered ? answered === 'keep-local' : !takesAll && order === 'keep'
+        keepOrder = answered
+          ? answered === 'keep-local'
+          : !takesAll && !options.staged && order === 'keep'
       }
     }
 
@@ -1369,6 +1451,28 @@ export async function checkBundle(
         link: link(node.key),
       })
 
+    if (replaced.length > 0)
+      out.push({
+        kind: 'auto',
+        code: REPLACED_HERE,
+        subjectType,
+        subjectKey: node.key,
+        subjectName: name,
+        propertyAlias: null,
+        culture: null,
+        message: `"${name}" has the bundle's ${replaced.join(', ')} in place of what is here, as no earlier import of it is remembered`,
+        link: link(node.key),
+      })
+
+    if (options.staged) {
+      const stays = await staysDraft(node, current, answers, taken)
+      if (stays)
+        return {
+          plan: { ...left(node, name, resolution), draftStays: true },
+          findings: [draftFinding(node, name, stays.live)],
+        }
+    }
+
     // One kept but for a part of it is published only with that part, and where it is live.
     const goes =
       keepsRest && !(taking && current?.published)
@@ -1380,18 +1484,7 @@ export async function checkBundle(
                 answers.field(alias, culture, environment) !== 'keep-local' &&
                 !keepLocal.includes(propertyHandle(alias, culture, environment)),
           )
-    if (goes.draftStays)
-      out.push({
-        kind: 'auto',
-        code: 'draft-stays',
-        subjectType: node.kind === 'element' ? 'element' : 'document',
-        subjectKey: node.key,
-        subjectName: name,
-        propertyAlias: null,
-        culture: null,
-        message: draftStaysWords(name, current?.published === true),
-        link: link(node.key),
-      })
+    if (goes.draftStays) out.push(draftFinding(node, name, current?.published === true))
 
     const changes = taking || asked > 0 || goes.liveFirst === true
     return {
@@ -1405,12 +1498,47 @@ export async function checkBundle(
         keepLocal,
         ...(keepNames.length > 0 ? { keepNames } : {}),
         ...(moveTo !== undefined ? { moveTo } : {}),
-        ...(keepOrder ? { keepOrder } : {}),
+        ...(keepOrder ? { keepOrder, ...(options.staged ? { order: 'keep' as const } : {}) } : {}),
         ...(keepsRest ? { keepsRest } : {}),
         ...goes,
       },
       findings: out,
     }
+  }
+
+  function draftFinding(node: BundleNode, name: string, live: boolean): Finding {
+    return {
+      kind: 'auto',
+      code: 'draft-stays',
+      subjectType: node.kind === 'element' ? 'element' : 'document',
+      subjectKey: node.key,
+      subjectName: name,
+      propertyAlias: null,
+      culture: null,
+      message: draftStaysWords(name, live),
+      link: link(node.key),
+    }
+  }
+
+  /** Whether an item is left out of a staged import for a draft of it here, and if so whether it is live. */
+  async function staysDraft(
+    node: BundleNode,
+    draft: DocumentAggregate | undefined,
+    answers: ItemAnswers,
+    taken: readonly string[],
+  ): Promise<{ live: boolean } | undefined> {
+    if (options.replace || !draft || (node.kind !== 'document' && node.kind !== 'element')) return
+    if (!node.variants.some((v) => v.published) || (!draft.published && !options.publish)) return
+    if (answers.keepsRest && !answers.takesPart) return
+    if (set.manifest.snapshot === 'drafts' && !set.manifest.saysLive) return
+    if (draft.variants.every((v) => v.state === 'Published')) return
+    const here = { draft, live: await repoFor(node.kind).byKeyLive(node.key) }
+    const takes: Takes = (alias, culture, environment) =>
+      (alias === undefined ? answers.name(culture) : answers.field(alias, culture, environment)) ===
+        'take-bundle' || taken.includes(propertyHandle(alias ?? NAME_HANDLE, culture, environment))
+    return draftUnfinished(fileNodes.get(node.key) ?? node, here, takes)
+      ? { live: draft.published }
+      : undefined
   }
 
   /** Story 981: how an item that is here is published, where the import publishes it. */
@@ -1563,7 +1691,9 @@ export async function checkBundle(
       const now = asShown(here)
       const sides = new Set(group.map((node) => orderSides.get(node.key)))
       const ordered = inBundleOrder(here, group)
-      if (!options.replace && !sides.has('take')) {
+      if (options.staged && !options.replace) {
+        if (!(await stagedOrder(group, here, now, ordered, planned))) continue
+      } else if (!options.replace && !sides.has('take')) {
         const changed = ordered.some((row, index) => row !== now[index])
         if (!sides.has('unsaid') || !changed) continue
         const said = group.filter((node) => !node.orderUnsaid)
@@ -1592,6 +1722,85 @@ export async function checkBundle(
         if (entry.action === 'unchanged') entry.action = 'update'
       }
     }
+  }
+
+  /**
+   * Story 980: whether a staged import takes the bundle's order of some siblings. Each side's is
+   * compared with the order it had as they were last imported, and asked of where both changed.
+   */
+  async function stagedOrder(
+    group: readonly BundleNode[],
+    here: readonly NodeRow[],
+    now: readonly NodeRow[],
+    ordered: readonly NodeRow[],
+    planned: ReadonlyMap<string, NodePlan>,
+  ): Promise<boolean> {
+    if (ordered.every((row, index) => row === now[index])) return false
+    if (group.every((node) => node.orderUnsaid)) return false
+    const decided = (order: 'take' | 'keep') => {
+      for (const node of group) {
+        const entry = planned.get(node.key)
+        if (entry) entry.order = order
+      }
+      return order === 'take'
+    }
+    const parent = group[0]?.parent ?? null
+    const answered = new Map(group.map((node) => [node.key, answersTo(node.key, 'here').place()]))
+    if (group.some((node) => options.takeBundle?.has(node.key))) return decided('take')
+    const last = new Map(
+      here.flatMap((row) => {
+        const key = normaliseUuid(row.key)
+        const state = appliedBefore.get(key)
+        return state && (state.parent ?? null) === parent ? [[row, state] as const] : []
+      }),
+    )
+    const known = now.filter((row) => last.has(row))
+    const moved = (rows: readonly NodeRow[], at: 'sortOrder' | 'bundleSortOrder') =>
+      [...rows]
+        .sort((a, b) => (last.get(a)?.[at] ?? 0) - (last.get(b)?.[at] ?? 0))
+        .some((row, index) => row !== rows[index])
+    const mine = moved(known, 'sortOrder')
+    const theirs = moved(
+      ordered.filter((row) => last.has(row)),
+      'bundleSortOrder',
+    )
+    const above = await nameOf(parent)
+    const said = (code: string, message: string) =>
+      findings.push(bundleFinding('auto', code, message, above ?? undefined))
+    if ([...answered.values()].every((side) => side === 'take-bundle')) return decided('take')
+    if (known.length < 2) {
+      if (here.length - known.length > 1)
+        said(
+          REPLACED_HERE,
+          `What is ${above === null ? 'at the top level' : `under "${above}"`} has the bundle's order in place of the one here, as no earlier import of it is remembered.`,
+        )
+      return decided('take')
+    }
+    if (mine && theirs) {
+      const asked = ordered.filter(
+        (row, index) =>
+          row !== now[index] && last.has(row) && !answered.get(normaliseUuid(row.key)),
+      )
+      for (const row of asked) {
+        const name = planned.get(normaliseUuid(row.key))?.name ?? row.text ?? row.key
+        findings.push({
+          kind: 'person',
+          code: 'local-edit',
+          subjectType: group[0]?.kind === 'media' ? 'media' : 'document',
+          subjectKey: normaliseUuid(row.key),
+          subjectName: name,
+          propertyAlias: PARENT_HANDLE,
+          culture: null,
+          message: `"${name}" is already here and its order in the tree differs from the bundle's, and both changed since it was last imported`,
+          link: link(row.key),
+        })
+      }
+      return decided('take')
+    }
+    if (theirs) return decided('take')
+    if ([...answered.values()].includes('take-bundle')) return decided('take')
+    if (mine) said('local-kept', orderHereWords(above))
+    return decided('keep')
   }
 
   const staysLive: TakenDown[] = []

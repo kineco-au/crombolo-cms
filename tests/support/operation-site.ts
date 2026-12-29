@@ -372,6 +372,7 @@ export async function sequenceSite(tree: Tree): Promise<SequenceSite> {
         ...result.problems,
         ...result.check.outstanding.map((f) => f.message),
         ...result.publishFailures.map((f) => JSON.stringify(f)),
+        ...(result.notes ?? []),
       ]
       if (result.runId) imports.add(result.runId)
       // With nothing said it is all here already, so there was nothing to do.

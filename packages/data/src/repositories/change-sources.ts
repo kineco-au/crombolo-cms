@@ -6,6 +6,10 @@
  */
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import type { BroughtItems } from './content-applied.ts'
+
+/** Story 980: what the source of a workspace an undo is held in begins with; the rest is the change's id. */
+export const UNDO_SOURCE = 'undo:'
 
 export class ChangeSourceRepository {
   #db: Db
@@ -47,6 +51,17 @@ export class ChangeSourceRepository {
     return row ? { source: String(row.source), snapshot: String(row.snapshot) } : undefined
   }
 
+  /** Story 980: what publishing a workspace has the next import remember. */
+  async broughtIn(workspaceId: number): Promise<BroughtItems> {
+    const held = await this.stagedIn(workspaceId)
+    if (!held) return {}
+    const { undone, brought } = JSON.parse(held.snapshot) as {
+      undone?: BroughtItems
+      brought?: BroughtItems
+    }
+    return { ...undone, ...brought }
+  }
+
   /** What a workspace holds, staged from the source: its base once the workspace merges. */
   async staged(workspaceId: number, name: string, snapshot: string): Promise<void> {
     await this.#db.q
@@ -71,12 +86,20 @@ export class ChangeSourceRepository {
     // Story 877: of an import only that it was published is asked, by its file.
     const snapshot = String(row.snapshot)
     const kept = name.startsWith('import:') && 'staged' in JSON.parse(snapshot) ? '{}' : snapshot
+    if (name.startsWith(UNDO_SOURCE)) {
+      await this.#let(workspaceId)
+      return
+    }
     const now = DbDate.toDb(new Date())
     await this.#db.q.deleteFrom('change_source').where('name', '=', name).execute()
     await this.#db.q
       .insertInto('change_source')
       .values({ name, snapshot: kept, updated_at: now })
       .execute()
+    await this.#let(workspaceId)
+  }
+
+  async #let(workspaceId: number): Promise<void> {
     await this.#db.q
       .deleteFrom('change_source_staged')
       .where('workspace_id', '=', workspaceId)

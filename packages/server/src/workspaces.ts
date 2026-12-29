@@ -1330,7 +1330,7 @@ export async function chainsOf(db: Db, nodeIds: Iterable<number>): Promise<Map<n
 }
 
 /** The kind a node is, by its object type; undefined for one nobody changes in a workspace. */
-const KIND_OF: Record<string, ChangeKind> = {
+export const KIND_OF: Record<string, ChangeKind> = {
   [ObjectTypes.Document]: 'document',
   [ObjectTypes.WorkspaceDocument]: 'document',
   [ObjectTypes.Media]: 'media',
@@ -5167,6 +5167,7 @@ export function createWorkspacesApi(
             ...(found.stagedChanges ?? []).flatMap((change) =>
               (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),
             ),
+            ...(found.stagedChanges ?? []).flatMap((change) => change.replaced ?? []),
           ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []

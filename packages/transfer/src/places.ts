@@ -89,6 +89,43 @@ export async function misplacedByImport(db: Db, keys: readonly string[]): Promis
   return out
 }
 
+/** Story 1022: of some items, those an import made that was undone since. */
+export async function madeAndUndone(db: Db, keys: readonly string[]): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const some of inChunks(keys.map(normaliseUuid)))
+    for (const row of await db.q
+      .selectFrom('content_transfer_change as c')
+      .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+      .select('c.node_key')
+      .distinct()
+      .where('c.node_key', 'in', some)
+      .where('c.action', '=', 'create')
+      .where('r.direction', '=', 'import')
+      .where('r.status', '=', 'reverted')
+      .execute())
+      out.add(normaliseUuid(String(row.node_key)))
+  return out
+}
+
+/** Of some items, those somebody has moved in Main since a time, by the audit log. */
+export async function movedSince(db: Db, keys: readonly string[], at: Date): Promise<Set<string>> {
+  const out = new Set<string>()
+  for (const some of inChunks(keys.map(normaliseUuid)))
+    for (const row of await db.q
+      .selectFrom('audit_entry')
+      .select('entity_key')
+      .distinct()
+      .where('entity_key', 'in', some)
+      .where('action', 'in', ['Move', 'Restore'])
+      .where('occurred_at', '>', DbDate.toDb(at))
+      .where((eb) =>
+        eb.or([eb('detail', 'is', null), eb('detail', 'not like', 'In the workspace "%')]),
+      )
+      .execute())
+      out.add(normaliseUuid(String(row.entity_key)))
+  return out
+}
+
 const said = (name: string | null) => (name === null ? 'at the top level' : `under "${name}"`)
 
 /** An item whose parent is neither here nor brought, as it is named to a person. Pure. */
@@ -106,6 +143,9 @@ export const placeLeftWords = (
 /** One moved here since the last import, and not in the file. Pure. */
 export const movedHereWords = (name: string): string =>
   `"${name}" was moved here since it was last imported, and stays where it is.`
+/** An order somebody gave since the last import, and not in the file. Pure. */
+export const orderHereWords = (above: string | null): string =>
+  `What is ${above === null ? 'at the top level' : `under "${above}"`} was put in order here since it was last imported, and stays in that order.`
 /** One a staged import passes over. Pure. */
 export const inBinWords = (name: string, under?: string): string =>
   under === undefined
