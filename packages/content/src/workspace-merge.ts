@@ -294,7 +294,7 @@ function planPending(
   if (pending.kind === 'orphaned')
     return {
       pending,
-      conflict: `${lostPlace(pending)}: move "${pending.name}" somewhere in the workspace first.`,
+      conflict: `${lostPlace(pending)}: move "${pending.name}" somewhere in the workspace first. Move it to the top level to keep it there.`,
     }
   const now = shared.get(pending.nodeId)
   if (!now) return { pending, conflict: `"${pending.name}" is no longer in Main.` }

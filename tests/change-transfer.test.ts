@@ -802,7 +802,7 @@ export const part = composition({ name: 'Part', properties: {} })
     const answer = await target.put(made.bundle)
     expect(answer.status).toBe(409)
     const { conflicts } = (await answer.json()) as { conflicts: Array<{ says: string }> }
-    expect(conflicts.map((c) => c.says).join(' ')).toContain('"Moved" can’t be moved')
+    expect(conflicts.map((c) => c.says).join(' ')).toContain('"Moved" could not be moved here.')
   }, 20_000)
 
   test('several changes staged together are applied together', async () => {

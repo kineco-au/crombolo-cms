@@ -1052,6 +1052,13 @@ export async function undoInTheWay(
     ...undo.pages.filter((p) => p.row.action === 'recycle').map((p) => p.key),
     ...undo.folders.filter((f) => !f.goes).map((f) => f.key),
   ])
+  const goingBack = new Set(undo.pages.flatMap((p) => (p.backTo && p.node ? [p.node.id] : [])))
+  /** Whether what an item goes back into is outside it, or is once the undo has moved what is between. */
+  const goesFirst = (node: NodeRow, parent: NodeRow) => {
+    const above = parent.path.split(',').map(Number)
+    const at = above.indexOf(node.id)
+    return at < 0 || above.slice(at + 1).some((id) => goingBack.has(id))
+  }
   const stands = async (page: UndoPage): Promise<boolean> => {
     const { row, node, backTo } = page
     if (row.action === 'create' || row.action === 'unrecycle') return true
@@ -1074,6 +1081,7 @@ export async function undoInTheWay(
     if (backTo?.parentKey && !comingBack.has(backTo.parentKey)) {
       const parent = await nodes.byKey(backTo.parentKey)
       if (!parent || parent.trashed) return false
+      if (node && !goesFirst(node, parent)) return false
     }
     return true
   }
@@ -1200,11 +1208,12 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
     const item = undo.places.find((i) => i.path === `${PLACE_PREFIX}${key}`)
     if (item) record(item)
   }
-  const move = (documents: DocumentRepository, page: UndoPage) =>
-    documents.ofKind(page.kind).move(page.key, page.backTo?.parentKey ?? null, {
-      keepNames: true,
-      accessChecked: true,
-    })
+  const move = async (documents: DocumentRepository, page: UndoPage) => {
+    const moved = await documents
+      .ofKind(page.kind)
+      .move(page.key, page.backTo?.parentKey ?? null, { keepNames: true, accessChecked: true })
+    if (moved !== 'moved') throw new UndoRefused(cannotGoBack(page))
+  }
   // What the page goes back beneath is itself back first (stories 931 and 934).
   const back = new Set(undo.pages.flatMap((p) => (p.row.action === 'recycle' ? [p.key] : [])))
   const waits = new Set(
@@ -1531,6 +1540,9 @@ function parentsBackFirst(pages: readonly UndoPage[]): UndoPage[] {
   return [...pages].sort((a, b) => (depths.get(a) ?? 0) - (depths.get(b) ?? 0))
 }
 
+const cannotGoBack = ({ name }: UndoPage) =>
+  `"${name}" can’t go back to where it was. Move it by hand, then undo the rest.`
+
 /** One page as it was, in the workspace: live, a draft on top of that is not held. */
 async function pageBack(own: DocumentRepository, page: UndoPage): Promise<void> {
   const { key, backTo, remake } = page
@@ -1542,12 +1554,14 @@ async function pageBack(own: DocumentRepository, page: UndoPage): Promise<void> 
     else if (down.length > 0) await own.arrivesDown(key, down)
     return
   }
-  if (backTo)
-    await own.move(key, backTo.parentKey, {
+  if (backTo) {
+    const moved = await own.move(key, backTo.parentKey, {
       keepNames: true,
       accessChecked: true,
       sortOrder: backTo.sortOrder,
     })
+    if (moved !== 'moved') throw new UndoRefused(cannotGoBack(page))
+  }
   const bring = async (eventId: number, cultures?: string[]) => {
     const scope = { exact: true, ...(cultures ? { cultures } : {}) }
     const plan = await own.rollbackPlan(String(eventId), scope)

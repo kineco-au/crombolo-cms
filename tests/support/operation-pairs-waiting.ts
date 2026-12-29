@@ -51,12 +51,6 @@ export const WAITING: readonly Waits[] = [
   },
   {
     story: 1023,
-    fault: /^undone: .* is in (?!the top).*, not /,
-    pairs: everywhere('moved into what is binned, then what it was in binned', ['pages', 'media']),
-    after: /in Main: bin$/,
-  },
-  {
-    story: 1023,
     fault: /^undone: .* is in the top, not /,
     pairs: [
       ...everywhere('binned in both, apart, then undone', ['media']),

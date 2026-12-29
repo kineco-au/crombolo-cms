@@ -6186,7 +6186,7 @@ export class DocumentRepository {
    * Re-parents a node and its branch under `targetKey` (null: the root), last
    * among its new siblings. Refused when the target is the node or below it.
    */
-  /** Which of these Main pages have a move waiting for the workspace's merge. */
+  /** Which of these have a move waiting for the workspace's merge, or lost their place in it. */
   async waitingToMove(nodeIds: readonly number[]): Promise<Set<number>> {
     if (this.#workspace === undefined || nodeIds.length === 0) return new Set()
     const rows = await this.#db.q
@@ -6194,7 +6194,7 @@ export class DocumentRepository {
       .select('node_id')
       .where('workspace_id', '=', this.#workspace)
       .where('node_id', 'in', [...nodeIds])
-      .where('kind', '=', 'move')
+      .where('kind', 'in', ['move', 'orphaned'])
       .execute()
     return new Set(rows.map((row) => Number(row.node_id)))
   }
