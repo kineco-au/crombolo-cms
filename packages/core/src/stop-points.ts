@@ -10,6 +10,10 @@ export type StopPoint =
   | 'staging:files-held'
   /** A change moved to another workspace is there, and is still in the first. */
   | 'move:copied'
+  /** A revert has put the content back and committed, and none of the files, types and words. */
+  | 'revert:committed'
+  /** One step of what follows a revert's content is done, or is done and noted. */
+  | 'revert:step'
 
 let watching: ((point: StopPoint) => void | Promise<void>) | undefined
 

@@ -24,7 +24,7 @@ import {
   readBundlePackage,
   readPackageJson,
 } from '@crombolo/backoffice-host/registry'
-import { normaliseUuid, ObjectTypes, type WorkflowKind } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes, reached, type WorkflowKind } from '@crombolo/core'
 import {
   AccessPageError,
   allSchemaStates,
@@ -1827,19 +1827,23 @@ export async function revertSections(
   revertRunId?: string,
   answer: DictionaryAnswer = {},
 ): Promise<RevertedSections> {
+  await reached('revert:committed')
   const siteFiles = await siteFileSourceFor(db, config)
   await reconcileSiteFiles(db, siteFiles, { by: config.nodeId })
+  await reached('revert:step')
   const { installed, again } = await sectionsOf(db, runId)
   const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
   const swapped = swappedSections(config, installed)
   const touched = runFileSections(config, installed)
   const files = restoreSectionFiles(config, installed, again)
+  await reached('revert:step')
   await announceFiles(db, config, touched)
   let schema: string | undefined
   if (swapped.includes('schema')) {
     schema = (await syncReverted(db, config, runId)).action
     if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
   }
+  await reached('revert:step')
   const words = await dictionaryBack(db, config, installed, again)
   const keeps = words !== undefined && keepsWords(answer) && words.changed.length > 0
   if (words) {
@@ -1849,14 +1853,18 @@ export async function revertSections(
     const left = writeDictionaryUdt(await dictionaryToUdt(new DictionaryRepository(db)))
     keepDictionary(dir, left, 'left')
   }
+  await reached('revert:step')
   await reconcileSiteFiles(db, siteFiles, {
     ...(revertRunId ? { run: revertRunId } : {}),
     by: config.nodeId,
   })
   if (revertRunId) await markRunPending(db, revertRunId)
   else await unmarkRunPending(db, runId)
+  await reached('revert:step')
   const code = await revertCode(config, installed, again)
+  await reached('revert:step')
   const media = await revertMedia(await mediaStoreFor(config), dir, again)
+  await reached('revert:step')
   return {
     ...files,
     ...(media.length > 0 ? { media } : {}),

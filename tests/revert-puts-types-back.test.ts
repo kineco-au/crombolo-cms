@@ -6,20 +6,13 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { CliTokenPermissions, ObjectTypes, RemotePermissions } from '@crombolo/core'
-import {
-  ContentTypeRepository,
-  currentSchemaState,
-  type Db,
-  DocumentRepository,
-  FolderRepository,
-} from '@crombolo/data'
+import { currentSchemaState, type Db } from '@crombolo/data'
 import { type CromboloConfig, extractTarball, installBundleContent } from '@crombolo/server'
 import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { hostedContent } from './support/hosted-content.ts'
-import { cli, localSite, withSiteDb } from './support/local-site.ts'
 import { type Cleanup, folderSite } from './support/one-language-sites.ts'
-import { schemaTs, writeFiles } from './support/schema-files.ts'
+import { otherSite, shelved, siteOf } from './support/replaced-site.ts'
 import { BULLETIN, bulletinLive } from './support/two-languages.ts'
 
 setDefaultTimeout(300_000)
@@ -30,63 +23,6 @@ afterEach(async () => {
 })
 
 const GONE = /"Bulletin[^"]*" can’t be restored, because its type "Bulletin" has been deleted/
-
-const itemsIn = async (db: Db, kind: 'document' | 'element') => {
-  const { version, revision } = await currentSchemaState(db)
-  return new DocumentRepository(db, { kind, nodeState: { version, revision } })
-}
-
-/** A whole site's file, of another site: one page, of a type of its own. */
-async function otherSite(version = '1.0.0') {
-  const other = localSite('types-back-other')
-  cleanup.push(() => rmSync(other.dir, { recursive: true, force: true }))
-  writeFiles(other.dir, {
-    'schema/schema.ts': schemaTs(version),
-    'components/content-types/article.type.ts': `import { pageType, textstring } from '@crombolo/crombolo/schema'
-export const article = pageType({ name: 'Article', allowAtRoot: true, properties: { title: { type: textstring, name: 'Title' } } })
-`,
-    'components/content-types/article.tsx': 'export default () => <main />\n',
-  })
-  const synced = await cli(other, ['types', 'sync'])
-  expect(synced.code, synced.err).toBe(0)
-  await withSiteDb(other, async (db) => {
-    const pages = await itemsIn(db, 'document')
-    const type = await new ContentTypeRepository(db).byAlias('article')
-    const { key } = await pages.create({
-      key: crypto.randomUUID(),
-      contentTypeKey: type?.key as string,
-      parentKey: null,
-      values: [],
-      variants: [{ culture: null, segment: null, name: 'Their front page' }],
-    })
-    await pages.publish(key, null)
-  })
-  const file = join(other.dir, 'site-file.tgz')
-  const made = await cli(other, ['site', 'export', '--out', file])
-  expect(made.code, made.err).toBe(0)
-  const key = await cli(other, ['site', 'key', '-o', 'json'])
-  expect(key.code, key.err).toBe(0)
-  const said = JSON.parse(key.out)
-  return { file, key: (said.data ?? said).publicKey as string }
-}
-
-/** A Library item in a folder, which a replace puts in the recycle bin with it. */
-async function shelved(db: Db) {
-  const folder = crypto.randomUUID()
-  await new FolderRepository(db, ObjectTypes.ElementContainer, ObjectTypes.Element).create({
-    key: folder,
-    name: 'Shelf',
-    parentKey: null,
-  })
-  const type = await new ContentTypeRepository(db).byAlias('highlight')
-  await (await itemsIn(db, 'element')).create({
-    key: crypto.randomUUID(),
-    contentTypeKey: type?.key as string,
-    parentKey: folder,
-    values: [],
-    variants: [{ culture: null, segment: null, name: 'Offer' }],
-  })
-}
 
 interface Way {
   dir: string
@@ -171,43 +107,6 @@ async function hosted(trusted: string): Promise<Way> {
   }
 }
 
-const filesOf = (dir: string) =>
-  ['schema', 'components'].flatMap((folder) =>
-    readdirSync(join(dir, folder), { recursive: true, withFileTypes: true })
-      .filter((entry) => entry.isFile())
-      .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
-      .toSorted(),
-  )
-
-/** What the site has: its pages, media and Library, live or in the bin, its types and its files. */
-const siteOf = (way: Pick<Way, 'dir' | 'inDb'>) =>
-  way.inDb(async (db) => {
-    const nodes = await db.q
-      .selectFrom('node as n')
-      .leftJoin('content as c', 'c.node_id', 'n.id')
-      .leftJoin('content_type as t', 't.node_id', 'c.content_type_id')
-      .leftJoin('document as d', 'd.node_id', 'n.id')
-      .select(['n.text', 'n.trashed', 'd.published', 't.alias', 't.retired_at'])
-      .where('n.workspace_id', 'is', null)
-      .where('n.node_object_type', 'in', [
-        ObjectTypes.Document,
-        ObjectTypes.Element,
-        ObjectTypes.ElementContainer,
-      ])
-      .orderBy('n.text')
-      .orderBy('n.id')
-      .execute()
-    const here = nodes.filter(({ trashed }) => !trashed)
-    return {
-      here: here.map(({ text, published }) => [text, Boolean(published)]),
-      typeless: here.flatMap(({ text, alias, retired_at }) =>
-        alias !== null && retired_at !== null ? [text] : [],
-      ),
-      types: (await new ContentTypeRepository(db).all()).map(({ alias }) => alias).toSorted(),
-      files: filesOf(way.dir),
-    }
-  })
-
 const ways = [
   ['the command line', commandLine],
   ['the hosted route', hosted],
@@ -217,7 +116,7 @@ describe(`undoing a replace that removed types (${dialectUnderTest})`, () => {
   for (const [name, open] of ways) {
     for (const version of ['1.0.0', '2.0.0'])
       test(`${name}: undone, done again and undone, the file at ${version}`, async () => {
-        const { file, key } = await otherSite(version)
+        const { file, key } = await otherSite(cleanup, version)
         const way = await open(key)
         const before = await siteOf(way)
         expect(before.types).toContain('bulletin')
@@ -238,7 +137,7 @@ describe(`undoing a replace that removed types (${dialectUnderTest})`, () => {
       })
 
     test(`${name}: refused, with nothing changed, where a type stays gone`, async () => {
-      const { file, key } = await otherSite()
+      const { file, key } = await otherSite(cleanup)
       const way = await open(key)
       const replaced = await way.replace(file)
       const kept = join(way.dir, '.crombolo', 'transfer', replaced)
@@ -259,7 +158,7 @@ describe(`undoing a replace that removed types (${dialectUnderTest})`, () => {
   }
 
   test('the command line leaves in the bin what it is told to, and puts back the rest', async () => {
-    const { file } = await otherSite()
+    const { file } = await otherSite(cleanup)
     const place = await folderSite(cleanup, {}, false)
     await place.inDb(shelved)
     const way = { dir: place.here.dir, inDb: place.inDb }
@@ -292,7 +191,7 @@ describe(`undoing a replace that removed types (${dialectUnderTest})`, () => {
   })
 
   test('undone without its files, it is refused with nothing changed', async () => {
-    const { file, key } = await otherSite()
+    const { file, key } = await otherSite(cleanup)
     const way = await hosted(key)
     const replaced = await way.replace(file)
     const before = await siteOf(way)
