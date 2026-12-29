@@ -292,6 +292,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1033` | Random sequences are run each night | should | S | backlog | 938 |
 | `1035` | What changed is read through before each release | should | S | ready | — |
 | `1037` | The database refuses what the damage check looks for | should | L | ready | 940 |
+| `1042` | Two at once: a first visit, and an edit during a move (0.117.0) | should | S | ready | — |
 
 ### Epic S — Workspaces and changes
 
