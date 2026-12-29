@@ -3,6 +3,7 @@
  * and wherever its server stops.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { connect, Locks, WorkspaceRepository } from '@crombolo/data'
@@ -203,6 +204,8 @@ describe(`a published change's media files (${dialectUnderTest}, story 960)`, ()
   test('another server takes none that a staging not yet committed holds', async () => {
     const all = await ready()
     const { s, store } = all
+    // The other server holds none of the locks this one does.
+    const outside = AsyncLocalStorage.snapshot()
     const beside = await connect(
       dialectUnderTest === 'postgres'
         ? { dialect: 'postgres', lockTimeoutMs: 300 }
@@ -216,7 +219,7 @@ describe(`a published change's media files (${dialectUnderTest}, story 960)`, ()
             ownerKey: await s.keyOf(s.people.editor),
           })
           await holdStaged(store, made.key, 'bb000001/new.png', new TextEncoder().encode('new'))
-          await sweepStaged(beside, store)
+          await outside(() => sweepStaged(beside, store))
           return made
         }),
       )
