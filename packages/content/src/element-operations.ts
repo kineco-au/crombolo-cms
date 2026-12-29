@@ -27,6 +27,7 @@ import {
   type RollbackScope,
   UnknownLanguageError,
   UnknownPropertyError,
+  WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
 import { type Actor, actorUserKey } from './actor.ts'
@@ -320,7 +321,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
       if (error instanceof CheckedOnly) return { ok: true } as Result<T>
       if (error instanceof UnknownPropertyError || error instanceof UnknownLanguageError)
         return { ok: false, kind: 'invalid', status: 400, reason: error.message }
-      if (error instanceof WriteRejectedError)
+      if (error instanceof WriteRejectedError || error instanceof WorkspaceRefusedError)
         return { ok: false, kind: 'conflict', status: 409, reason: error.message }
       throw error
     }

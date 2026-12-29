@@ -139,7 +139,12 @@ import {
   withMainOnly,
 } from './definition-tree.ts'
 import { importedBySite } from './extension-process.ts'
-import { FileMergeRefused, type TypeInUse, TypeInUseRefused } from './file-merge-refused.ts'
+import {
+  FileMergeRefused,
+  type TypeInUse,
+  TypeInUseRefused,
+  typeWaitedFor,
+} from './file-merge-refused.ts'
 import { removeEmptied } from './file-moves.ts'
 import type { LanguageGone } from './language-refusals.ts'
 import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
@@ -214,6 +219,8 @@ export interface FileMergePlan {
   refusals: string[]
   /** Types it takes away that are still in use, which refuse it as well: `typeKeptTold` says each. */
   inUse?: TypeInUse[]
+  /** Those of the types it takes away that wait in the recycle bin for them: `waitingTold` names them. */
+  waiting?: TypeInUse[]
   /** The greatest class of the workspace's changes to definitions, which the version moves by. */
   change: ChangeClass
   /** Each item of the change against Main now, with how many it takes something from (stories 382, 832). */
@@ -826,6 +833,8 @@ export function createWorkspaceSchema(
     handle: Db,
     alias: string,
     leaving: Leaving,
+    /** Those that wait for it in the recycle bin, and not those that keep it. */
+    waiting = false,
   ): Promise<TypeInUse['items']> {
     const types = await handle.q
       .selectFrom('content_type as ct')
@@ -837,7 +846,9 @@ export function createWorkspaceSchema(
     const repo = new ContentTypeRepository(handle)
     const items: TypeInUse['items'] = []
     for (const type of types)
-      items.push(...(await repo.itemsStaying(String(type.unique_id), leaving)))
+      items.push(
+        ...(await repo[waiting ? 'itemsWaiting' : 'itemsStaying'](String(type.unique_id), leaving)),
+      )
     return items
   }
 
@@ -1543,10 +1554,18 @@ export function createWorkspaceSchema(
         )
     const leaving = await leavingWith(handle, workspaceId)
     const inUse: TypeInUse[] = []
+    const waiting: TypeInUse[] = []
     for (const found of costed)
       if (found.kind === 'type-retired' && found.type) {
         const items = await itemsOfType(handle, found.type, leaving)
         if (items.length > 0) inUse.push({ type: found.type, items })
+        const waits = {
+          type: found.type,
+          items: await itemsOfType(handle, found.type, leaving, true),
+        }
+        if (waits.items.length === 0) continue
+        waiting.push(waits)
+        found.says = `${found.says} ${typeWaitedFor(waits)}`
       }
     if (definitions.length > 0 && conflicts.length === 0 && !languagesOut?.refusals.length)
       refusals.push(
@@ -1567,6 +1586,7 @@ export function createWorkspaceSchema(
       ...(await mergedMiddleware(handle, workspaceId, writes, components.middleware)),
       refusals,
       ...(inUse.length > 0 ? { inUse } : {}),
+      ...(waiting.length > 0 ? { waiting } : {}),
       change,
       items: costed,
       befores,

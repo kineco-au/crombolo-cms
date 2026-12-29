@@ -78,9 +78,8 @@ async function usedBy(
     of
   const out: string[] = []
   const types = new ContentTypeRepository(options.db, { workspace: options.workspace })
-  const made = options.workspace
-    ? (await types.itemsStaying(key, new Set())).length
-    : await types.contentCount(key)
+  // Those in the recycle bin too: they would come out as another kind (story 1026).
+  const made = (await types.itemsStaying(key)).length + (await types.itemsWaiting(key)).length
   if (made > 0 && kind !== 'compositions')
     out.push(
       kind === 'pages'

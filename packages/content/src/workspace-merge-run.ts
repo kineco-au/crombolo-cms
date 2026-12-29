@@ -22,7 +22,6 @@ import {
   type DocumentRepositoryOptions,
   FolderRepository,
   goesWith,
-  goneWithTypes,
   isOrdered,
   type KeptValue,
   keepMergedComments,
@@ -59,6 +58,7 @@ import {
   type WorkspacePending,
   WorkspaceReleaseRepository,
   WorkspaceRepository,
+  whyNotOutOfBin,
 } from '@crombolo/data'
 import {
   accessFindings,
@@ -520,12 +520,11 @@ async function planFor(
     const schedule = times.get(normaliseUuid(page.key))
     if (schedule) page.schedule = schedule
   }
-  const asked = await workspaces.pending(workspace.id)
+  const pending = await workspaces.pending(workspace.id)
   // Story 789: one another took to the bin, settled as its own, comes back where it was.
   for (const page of pages)
     if (page.trashed && !page.made && settled(page.key, '@deleted')?.take === 'mine')
-      if (!asked.some((p) => p.nodeId === page.nodeId)) asked.push(await backFromBin(db, page))
-  const pending = await goneWithTypes(db, workspace.id, asked)
+      if (!pending.some((p) => p.nodeId === page.nodeId)) pending.push(await backFromBin(db, page))
   const where = new Map<number, InMain>()
   const reads = new ReadAhead()
   reads.expect(
@@ -1544,12 +1543,17 @@ async function apply(
     options: { accessChecked?: boolean } = {},
   ): Promise<{ to: string | null } | undefined> => {
     const to = await keyOf(targetParentId)
+    const shared = sharedAll.ofKind(objectKind ?? 'document')
+    const node = await shared.nodes.byKey(key as string)
+    const why = node?.trashed ? await whyNotOutOfBin(tx, node) : undefined
+    if (why) {
+      out.refuse(why)
+      return undefined
+    }
     const gone = to === null && targetParentId !== null && targetParentId !== SystemNodes.Root
     const moved = gone
       ? 'notFound'
-      : await sharedAll
-          .ofKind(objectKind ?? 'document')
-          .move(key as string, to, { ...options, keepNames: true })
+      : await shared.move(key as string, to, { ...options, keepNames: true })
     if (moved === 'moved') return { to }
     out.refuse(
       moved === 'notFound'

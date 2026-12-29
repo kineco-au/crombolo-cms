@@ -67,6 +67,7 @@ import {
   TransferRunRepository,
   UNDO_SOURCE,
   WorkspaceFileRepository,
+  WorkspaceRefusedError,
   WorkspaceRepository,
 } from '@crombolo/data'
 import { describeFileChange, type SchemaLanguage, saidOfText } from '@crombolo/schema'
@@ -1513,7 +1514,8 @@ export async function undoInWorkspace(
     await store.discard(opened.id)
     await workspaces.discard(opened.id, principal.id, { quiet: true })
     if (problems) throw new UndoRefused(new DefinitionsRefused(problems).message)
-    if (error instanceof InvalidParentError) throw new UndoRefused(error.message)
+    if (error instanceof InvalidParentError || error instanceof WorkspaceRefusedError)
+      throw new UndoRefused(error.message)
     throw error
   }
 }

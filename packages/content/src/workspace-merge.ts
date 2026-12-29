@@ -336,13 +336,12 @@ const BELOW = {
 
 /** Story 913: a deletion in words, with how many items go with it. */
 function deletedWith(
-  { name, kind, objectKind, typeGone }: WorkspacePending,
+  { name, kind, objectKind }: WorkspacePending,
   below: number,
   drafts?: string,
 ): Pick<MergeFinding, 'says' | 'counts'> {
   const [counts, one, many] = BELOW[objectKind as keyof typeof BELOW] ?? BELOW.document
-  const does =
-    kind === 'trash' ? 'moved to the recycle bin' : typeGone ? 'deleted for good' : 'deleted'
+  const does = kind === 'trash' ? 'moved to the recycle bin' : 'deleted'
   const along =
     below === 0
       ? ''
@@ -350,7 +349,7 @@ function deletedWith(
         ? `, with the ${one} below it`
         : `, with the ${below} ${many} below it`
   return {
-    says: `"${name}" is ${does}${along}${typeGone ? ', as its type is deleted' : ''}.${drafts ? ' Changes made in Main that were not published go with it.' : ''} Accept "page-deleted" to go ahead.`,
+    says: `"${name}" is ${does}${along}.${drafts ? ' Changes made in Main that were not published go with it.' : ''} Accept "page-deleted" to go ahead.`,
     counts: {
       pages: 0,
       media: 0,

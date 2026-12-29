@@ -2,9 +2,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { exportSite, type SyncReport, syncSchemaDirectory } from '@crombolo/server'
+import type { SyncReport } from '@crombolo/schema'
+import { exportSite, syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE } from './support/harness.ts'
 import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
 import { expectUndamaged } from './support/undamaged.ts'
 import { makeType, PAGE, type TypeKind } from './support/workspace-definition-tries.ts'
@@ -89,7 +89,6 @@ async function waits(s: OperationsSite, of: Kind, type: string, key: string, nam
     await restore(s, of, key),
     await s.send('PUT', `/${kind}/${key}/move`, { target: null }),
     await s.send('PUT', `/${kind}/${key}/move`, { target: null }, here),
-    await s.send('POST', `${BACKOFFICE}/crombolo/api/recycle-bin/${key}/restore`, { target: null }),
   ]) {
     const said = await answer.text()
     expect(`${answer.status} ${JSON.parse(said).detail ?? said}`).toContain(
@@ -140,15 +139,16 @@ describe(`a type goes with its items in the recycle bin (${dialectUnderTest}, st
       )
       const says = files.items.find((one) => one.kind === 'type-retired')?.says
       expect(says).toContain('in the recycle bin and can’t be restored until the type is back')
-      for (const name of ['Before', 'Binned', 'Made']) expect(says).toContain(`"${name}"`)
+      for (const name of ['Before', 'Binned']) expect(says).toContain(`"${name}"`)
       const answer = await s.send('POST', `${WORKSPACES}/${here}/publish`, { accept: ACCEPT })
       expect(answer.status, await answer.clone().text()).toBe(200)
 
       expect(await typeIsThere(s, of, type)).toBe(false)
-      expect((await s.binned(kind)).sort()).toEqual([before, binned, made].sort())
+      expect((await s.binned(kind)).sort()).toEqual([before, binned].sort())
       await waits(s, of, type, before, 'Before')
       await waits(s, of, type, binned, 'Binned')
-      await waits(s, of, type, made, 'Made')
+      // One made there went for good as it was binned there.
+      expect(await s.status(`/${kind}/${made}`)).toBe(404)
       await expectUndamaged(s.h)
 
       const back = await reverted(s, await lastChange(s))

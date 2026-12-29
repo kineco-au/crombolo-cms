@@ -141,6 +141,7 @@ import {
   openableNodes,
   problemsTold,
   typeKeptTold,
+  waitingTold,
 } from './openable.ts'
 import type { PageComments } from './page-comments.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
@@ -5227,7 +5228,11 @@ export function createWorkspacesApi(
           const covered = !found.approvedAt && (await coveredByWorkflow(found, undefined, whole))
           // Story 893: what someone looking round may not open is in none of what is said.
           const plan = heldToAccess ? await mayRead.plan(whole) : whole
-          const files = schema ? await schema.plan(found.id) : undefined
+          const planned = schema ? await schema.plan(found.id) : undefined
+          const files = planned && {
+            ...planned,
+            items: await waitingTold(db, principal, planned, found.id),
+          }
           // Story 458: in a staged workspace, the change here that last changed each item in conflict.
           const last = found.stagedChanges
             ? await options.changes?.()?.lastChanges(found)

@@ -11,6 +11,8 @@ import type { WorkspacePending } from './workspaces.ts'
 export interface Leaving extends ReadonlySet<string> {
   /** Those below one that goes which are moved out of it. */
   readonly stays?: ReadonlySet<string>
+  /** Those that go to the recycle bin, and not for good. */
+  readonly bins?: ReadonlySet<string>
 }
 
 const ITEMS = [
@@ -87,74 +89,6 @@ export async function leavingIn(
     pending.flatMap((p) => (p.key !== null && of(p) ? [p.key] : []))
   return Object.assign(new Set([...keys(({ nodeId }) => goes.has(nodeId)), ...more]), {
     stays: new Set(keys(({ kind, nodeId }) => kind === 'move' && !goes.has(nodeId))),
+    bins: new Set(keys(({ kind }) => kind === 'trash')),
   })
-}
-
-/**
- * Story 1026: what waits for a publish, with each item it moves to the bin whose type it deletes
- * deleted for good instead, once all else is done: the bin keeps nothing of a type that is gone.
- */
-export async function goneWithTypes(
-  db: Db,
-  workspace: number,
-  pending: readonly WorkspacePending[],
-): Promise<WorkspacePending[]> {
-  const retired = await db.q
-    .selectFrom('content_type as ct')
-    .innerJoin('node as n', (join) =>
-      join.on((eb) =>
-        eb.or([
-          eb('n.id', '=', eb.ref('ct.node_id')),
-          eb('n.unique_id', '=', eb.ref('ct.origin_key')),
-        ]),
-      ),
-    )
-    .select('n.id')
-    .where('ct.workspace_id', '=', workspace)
-    .where('ct.retired_at', 'is not', null)
-    .execute()
-  if (retired.length === 0) return [...pending]
-  const below = await goesWith(db, workspace, pending)
-  const found = new Map<number, { key: string; name: string; path: string }>()
-  for (const some of inChunks(new Set([...below.keys(), ...[...below.values()].flat()])))
-    for (const row of await db.q
-      .selectFrom('node as n')
-      .innerJoin('content as c', 'c.node_id', 'n.id')
-      .select(['n.id', 'n.unique_id', 'n.text', 'n.path'])
-      .where('n.id', 'in', some)
-      .where(
-        'c.content_type_id',
-        'in',
-        retired.map(({ id }) => Number(id)),
-      )
-      .execute())
-      found.set(Number(row.id), {
-        key: normaliseUuid(String(row.unique_id)),
-        name: String(row.text ?? ''),
-        path: String(row.path),
-      })
-  const deleted = new Set(pending.flatMap((p) => (p.kind === 'delete' ? [p.nodeId] : [])))
-  const gone: WorkspacePending[] = []
-  for (const [nodeId, { key, name, path }] of found) {
-    const asked = pending.find((p) => p.nodeId === nodeId && p.kind === 'trash')
-    const above = path.split(',').map(Number)
-    if (deleted.has(nodeId)) continue
-    // One below another of them goes with it.
-    if (!asked && above.some((id) => id !== nodeId && (found.has(id) || deleted.has(id)))) continue
-    gone.push({
-      key,
-      nodeId,
-      name,
-      targetParentId: null,
-      sortOrder: null,
-      baseParentId: null,
-      baseSortOrder: null,
-      baseEventId: null,
-      ...asked,
-      kind: 'delete',
-      typeGone: true,
-    })
-  }
-  const instead = new Set(gone.map(({ nodeId }) => nodeId))
-  return [...pending.filter((p) => p.kind !== 'trash' || !instead.has(p.nodeId)), ...gone]
 }

@@ -11,7 +11,6 @@ import {
   eachAffected,
   fromDbBool,
   goesWith,
-  goneWithTypes,
   inChunks,
   type WorkspaceDoing,
   WorkspaceRepository,
@@ -77,11 +76,7 @@ export async function deletedPages(
   workspaceId: number,
   key: string,
 ): Promise<LosingPages | undefined> {
-  const pending = await goneWithTypes(
-    db,
-    workspaceId,
-    await new WorkspaceRepository(db).pending(workspaceId),
-  )
+  const pending = await new WorkspaceRepository(db).pending(workspaceId)
   const going = pending.find(
     (p) => p.key === normaliseUuid(key) && (p.kind === 'trash' || p.kind === 'delete'),
   )

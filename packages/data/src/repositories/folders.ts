@@ -9,6 +9,7 @@ import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
+import { assertOutOfBin } from './binned-types.ts'
 import { InvalidParentError } from './documents.ts'
 import { languagesDown } from './languages-down.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
@@ -89,7 +90,10 @@ export class FolderRepository {
     if (parentKey && target?.objectType !== this.#objectType) return 'target-not-found'
     if (target && `${target.path},`.startsWith(`${node.path},`)) return 'below-itself'
     if (target?.trashed) return 'target-in-bin'
-    if (node.trashed) await this.#outOfBin(node)
+    if (node.trashed) {
+      await assertOutOfBin(this.#db, node)
+      await this.#outOfBin(node)
+    }
     await this.#nodes.move(node.id, target?.id ?? SystemNodes.Root)
     if (node.trashed) await putBackMade(this.#db, node)
     return 'moved'
@@ -182,12 +186,14 @@ export class FolderRepository {
   async restore(
     key: string,
     parentKey: string | null | undefined,
+    options: { typesLater?: boolean | undefined } = {},
   ): Promise<'restored' | 'not-found' | 'invalid'> {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== this.#objectType || !node.trashed) return 'not-found'
     const to = parentKey === undefined ? await this.originalParent(key) : parentKey
     const parent = to ? await this.#nodes.byKey(to) : undefined
     if (to && (parent?.objectType !== this.#objectType || parent.trashed)) return 'invalid'
+    if (!options.typesLater) await assertOutOfBin(this.#db, node)
     await this.#outOfBin(node)
     await this.#nodes.move(node.id, parent?.id ?? SystemNodes.Root)
     await putBackMade(this.#db, node)

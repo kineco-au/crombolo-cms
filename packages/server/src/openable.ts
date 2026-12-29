@@ -16,7 +16,7 @@ import {
 } from '@crombolo/data'
 import { opensEverything, reachOf } from './content-commands/reach.ts'
 import type { DefinitionProblem, DefinitionsRefused } from './definition-tree.ts'
-import { type TypeInUse, typeKept } from './file-merge-refused.ts'
+import { type TypeInUse, typeKept, typeWaitedFor } from './file-merge-refused.ts'
 
 export type ItemKind = 'page' | 'media' | 'library' | 'member' | 'other'
 
@@ -141,6 +141,30 @@ export async function namesTold(
     theirs.map((item) => item.name),
     items.length - theirs.length,
   )
+}
+
+/** The items of a plan, what waits in the bin for a type that goes named as this person may open it. */
+export async function waitingTold<T extends { kind: string; subject: string; says: string }>(
+  db: Db,
+  person: Principal,
+  { items, waiting = [] }: { items: readonly T[]; waiting?: readonly TypeInUse[] },
+  workspace?: number,
+): Promise<T[]> {
+  const told = new Map<string, [string, string]>()
+  for (const one of waiting) {
+    const theirs = await openable(db, person, one.items, workspace)
+    const few = theirs.slice(0, 5).map((item) => `"${item.name}"`)
+    const more = theirs.length - few.length
+    const names = [...few, ...(more > 0 ? [`${more} more`] : [])]
+    told.set(one.type, [
+      typeWaitedFor(one),
+      typeWaitedFor(one, namesJoined(names, one.items.length - theirs.length)),
+    ])
+  }
+  return items.map((item) => {
+    const said = item.kind === 'type-retired' ? told.get(item.subject) : undefined
+    return said ? { ...item, says: item.says.replace(said[0], () => said[1]) } : item
+  })
 }
 
 /** Why definitions are refused, the items still using a type named only where the person may open them. */

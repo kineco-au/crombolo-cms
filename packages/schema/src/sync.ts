@@ -586,7 +586,7 @@ export async function syncSchema(
             { key, alias, name }: { key: string; alias: string; name: string },
           ) => {
             // Story 677: named, whatever is leaving, so a person knows which to change.
-            const staying = await itemsStaying(kind.repo, key, options.leaving ?? new Set(), true)
+            const staying = await itemsStaying(kind.repo, key, options.leaving)
             if (staying.count > 0 && !options.forceRetireTypes)
               throw new SchemaSyncRefused(
                 `${kind.noun} "${alias}" was removed but ${staying.count} ${kind.items} of it exist${staying.named}; keep it, or retire it once they have gone`,
@@ -1047,10 +1047,7 @@ async function itemsStaying(
   repo: ContentTypeRepository,
   key: string,
   leaving: Leaving | undefined,
-  named = false,
 ): Promise<{ count: number; named: string; items: Array<{ id: number; name: string }> }> {
-  if (!named && (!leaving || leaving.size === 0))
-    return { count: await repo.contentCount(key), named: '', items: [] }
   const items = await repo.itemsStaying(key, leaving ?? new Set())
   const few = items.slice(0, 5).map((item) => JSON.stringify(item.name))
   const more = items.length - few.length

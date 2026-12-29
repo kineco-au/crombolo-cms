@@ -99,6 +99,7 @@ import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { nodeSlices } from '../tree-invariants.ts'
 import { fromStorage, toStorage } from '../value-columns.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
+import { assertOutOfBin, whyNotOutOfBin } from './binned-types.ts'
 import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
 import { languagesDown } from './languages-down.ts'
@@ -319,6 +320,8 @@ export interface PlacedOptions
   publishName?: boolean
   /** Story 833: in a workspace, its place among the pages there, taken as it is published. */
   sortOrder?: number | undefined
+  /** Restored though its type is deleted: whoever asks brings the type back after, and checks. */
+  typesLater?: boolean | undefined
 }
 
 /** A published document plus the values of its published version. */
@@ -6052,6 +6055,17 @@ export class DocumentRepository {
     return (await this.placesOf([node])).get(node.id) as WorkspacePlace
   }
 
+  /** Why the first of these in the bin can't come out of it, for its type (story 1026). */
+  async whyStaysInBin(nodes: readonly NodeRow[]): Promise<string | undefined> {
+    const places = await this.placesOf(nodes)
+    for (const node of nodes) {
+      const why =
+        places.get(node.id)?.binned && (await whyNotOutOfBin(this.#db, node, this.#workspace))
+      if (why) return why
+    }
+    return undefined
+  }
+
   /** The same for several, by their nodes. */
   async placesOf(nodes: readonly NodeRow[]): Promise<Map<number, WorkspacePlace>> {
     const places =
@@ -6200,6 +6214,7 @@ export class DocumentRepository {
         const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
         if (targetKey && (!target || !repo.#isThere(target))) return 'notFound'
         if (target && (await repo.whyNotInto(target, node))) return 'invalid'
+        if ((await repo.placeOf(node)).binned) await assertOutOfBin(tx, node, this.#workspace)
         if (this.#workspace !== undefined) {
           // A page made here moves; a Main page's move waits for the merge.
           if (node.workspaceId === this.#workspace) {
@@ -6488,6 +6503,7 @@ export class DocumentRepository {
           return 'invalid'
         if (!options.accessChecked) await repo.#assertAccess('restore', [node])
         await this.#assertMayWrite(tx)
+        if (!options.typesLater) await assertOutOfBin(tx, node)
         const parentId = parent?.id ?? SystemNodes.Root
         await repo.#outOfBin(node)
         await tx.q

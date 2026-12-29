@@ -62,6 +62,7 @@ const SAID_ONLY = new Set([
   'framework-migration',
   'mandatory-unfilled',
   'type-renamed',
+  'type-removed-from-binned',
   'property-renamed',
   'property-languages-dropped',
   'kept-as-text',
@@ -408,7 +409,23 @@ export async function runCheck(
         })
       if (inFiles.has(String(row.alias).toLowerCase()) || keysInFiles.has(key) || shipped.has(key))
         continue
-      const count = await repo.contentCount(key)
+      const count = (await repo.itemsStaying(key)).length
+      const waiting = await repo.itemsWaiting(key)
+      if (waiting.length > 0) {
+        const more = waiting.length - 5
+        const named = waiting.slice(0, 5).map(({ name }) => JSON.stringify(name))
+        findings.push({
+          kind: 'auto',
+          code: 'type-removed-from-binned',
+          subjectType: `${kind}-type` as const,
+          subjectKey: key,
+          subjectName: String(row.alias),
+          propertyAlias: null,
+          culture: null,
+          message: `${noun} "${row.alias}" was removed from schema/, and what is made of it in the recycle bin can’t be restored until it is back: ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
+          link: null,
+        })
+      }
       if (count === 0) continue
       findings.push({
         kind: 'blocking',

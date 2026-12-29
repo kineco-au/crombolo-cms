@@ -12,6 +12,7 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { MergeUndo, mayOpenPage, userActor } from '@crombolo/content'
 import { normaliseUuid, reached, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
+  assertOutOfBin,
   binnedIn,
   type ChangeItem,
   ChangeRepository,
@@ -29,6 +30,7 @@ import {
   TransferRunRepository,
   UserRepository,
   WorkspaceFileRepository,
+  WorkspaceRefusedError,
   WorkspaceRepository,
 } from '@crombolo/data'
 import { importsForgotten, putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
@@ -599,6 +601,7 @@ export function createChangesApi(
             mayOpen: mayOpenPage(tx, userActor(principal)),
             beside: besideRevert(undoing),
             drafts: new Set(drafts.map((page) => page.key)),
+            typesLater: true,
             limits: new Map(
               undoing.pages.flatMap((p) => (p.back && !p.remake ? [[p.key, p.back]] : [])),
             ),
@@ -672,6 +675,12 @@ export function createChangesApi(
             done.items.filter((item) => !own.has(item.path)),
           )
         }
+        // Its types are back by now, so one still without its type stays in the bin (story 1026).
+        for (const { nodeKey, action } of pages) {
+          const node =
+            action === 'recycle' ? await new NodeRepository(tx).byKey(nodeKey) : undefined
+          if (node && !node.trashed) await assertOutOfBin(tx, node)
+        }
 
         await record.items(reverting, await places.rest(reverting))
         await putRulesLater(tx, reverting, rulesLater)
@@ -696,7 +705,11 @@ export function createChangesApi(
           return refused(error.message, 409, { findings: error.findings })
         if (error instanceof TypeInUseRefused)
           return refused(await typeKeptTold(db, principal, error.inUse), 409)
-        if (error instanceof FileMergeRefused || error instanceof LanguageNotAccepted)
+        if (
+          error instanceof FileMergeRefused ||
+          error instanceof LanguageNotAccepted ||
+          error instanceof WorkspaceRefusedError
+        )
           return refused(error.message, 409)
         throw error
       }
