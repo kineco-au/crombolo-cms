@@ -68,6 +68,8 @@ export type SequenceSite = OperationsSite & {
   madeThere: Set<string>
   /** What was binned or deleted there by itself, so that undoing what it was in leaves it so. */
   removedThere: Set<string>
+  /** What it made in something it then deleted, by that. */
+  wentThere: Map<string, readonly string[]>
   /** What was moved in the workspace: it goes last where it goes, whatever Main does with it since. */
   movedThere: Set<string>
   /** What was set to go live there. */
@@ -365,6 +367,7 @@ export async function sequenceSite(
     bringBack: `${BACKOFFICE}/crombolo/api/publishing/bring-back`,
     madeThere: new Set(),
     removedThere: new Set(),
+    wentThere: new Map(),
     movedThere: new Set(),
     liveThere: new Set(),
     binnedFrom: new Map(),

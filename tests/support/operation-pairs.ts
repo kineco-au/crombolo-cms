@@ -210,11 +210,11 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
       const moved = chain(after, each).some((i) => s.movedThere.has(i.key) && i.key !== key)
       if (!main.has(each) || (moved && !next.has(each))) next.set(each, after.get(each) as Item)
     }
-    // Back in Main's bin, it leaves what was made in it at the top (1021).
+    // Back in Main's bin, it leaves what was made in it at the top (1021), deleted with it or not (1054).
     if (after.get(key)?.binned)
-      for (const each of below(now, key))
+      for (const each of [...below(now, key), ...(s.wentThere.get(key) ?? [])])
         if (!main.has(each) && after.get(each)?.parent === null)
-          for (const one of [each, ...below(now, each)]) next.set(one, after.get(one) as Item)
+          for (const one of [each, ...below(after, each)]) next.set(one, after.get(one) as Item)
     return next
   }
   if (!was) {
@@ -258,7 +258,6 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
       // What was moved out of it stays where it went.
       if (own && s.movedThere.has(each) && !chain(now, each).some((i) => i.key === key)) continue
       const item = main.get(each) as Item
-      const goes = binned || item.binned
       const down = own && !own.live && !after.get(each)?.live
       // What went with it is back as the workspace had written it.
       const back = own ? undefined : after.get(each)
@@ -268,8 +267,8 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
       const live = s.liveThere.has(each) ? (after.get(each)?.live ?? null) : asWritten || item.live
       next.set(each, {
         ...(own ?? { ...item, ...(back ? { name: back.name, title: back.title } : {}) }),
-        binned: goes,
-        live: goes || down ? null : live,
+        binned,
+        live: binned || down ? null : live,
       })
     }
   return under()
@@ -344,6 +343,11 @@ export async function step(
   say(whole.done ? 'done' : `refused: ${whole.reason}`)
 
   if (workspace && whole.done && /^(bin|delete)$/.test(operation)) s.removedThere.add(key)
+  if (workspace && whole.done && operation === 'delete')
+    s.wentThere.set(
+      key,
+      below(now, key).filter((each) => s.madeThere.has(each)),
+    )
   if (workspace && whole.done && operation === 'move') s.movedThere.add(key)
   if (workspace && whole.done && operation === 'publish') s.liveThere.add(key)
   if (workspace && whole.done && operation === 'undo')
