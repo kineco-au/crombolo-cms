@@ -9,6 +9,7 @@ import { ContentTypeRepository, FormEntryRepository } from '@crombolo/data'
 import { syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signedInServer, V1 } from './support/harness.ts'
+import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { formFiles } from './support/site-forms.ts'
 import {
@@ -37,6 +38,7 @@ const MEMBER: TypeKind = {
 }
 const [MAIN, TYPED, DANISH] = ['As in Main', 'Typed in the workspace', 'da-DK']
 const NUMERIC = '2e6d3631-066e-44b8-aec4-96f09099b2b5'
+const TRUE_FALSE = '92897bc6-a5f3-4ffe-ae27-f2e7e33dda49'
 
 let s: OperationsSite
 let english: string
@@ -502,6 +504,81 @@ describe(`what a workspace makes again itself (${dialectUnderTest})`, () => {
       expect(await extraOf(read)).toEqual([TYPED])
       await inStep(at)
     })
+
+  const asNumber = async (at: At, here: string) => {
+    const whole = await typeAt(PAGE, at.type, here)
+    const rest = whole.properties.filter((p) => p.alias !== 'extra')
+    await save(at, { ...whole, properties: rest }, here)
+    const again = { ...property('extra', 'Extra', NUMERIC), sortOrder: 1 }
+    await save(at, { ...whole, properties: [...rest, again] }, here)
+  }
+  const CHANGES = 'property-editor-changed'
+
+  test('stored another way while Main’s is live, it is asked about at the publish, and what Main’s held is kept', async () => {
+    const at = await made(PAGE)
+    const [typedIn, left, fits] = [await made1(at), await made1(at), await made1(at)]
+    await edit(at, fits, values(at, '42'))
+    await s.ok('PUT', `/document/${fits}/publish`, { publishSchedules: [{ culture: null }] })
+    const here = await s.opened()
+    await asNumber(at, here)
+    await s.ok(
+      'PUT',
+      `/document/${typedIn}`,
+      {
+        ...(await s.read<object>(`/document/${typedIn}`, here)),
+        values: values(at, MAIN).map((v) => (v.alias === 'extra' ? { ...v, value: 7 } : v)),
+      },
+      here,
+    )
+    const asked = await s.send('POST', `${WORKSPACES}/${here}/publish`, { accept: [] })
+    expect(`${asked.status} ${await asked.text()}`).toMatch(
+      /^409 .*changes from textstring to numeric.*Accept/s,
+    )
+    await publish(here, CHANGES)
+    expect(await extraOf(`/document/${typedIn}`)).toEqual([7])
+    expect(await extraOf(`/document/${left}`)).toEqual([])
+    expect(await extraOf(`/document/${fits}`)).toEqual([42])
+
+    const now = await typeAt(PAGE, at.type)
+    const text = property('extra', 'Extra').dataType
+    await save(at, {
+      ...now,
+      properties: now.properties.map((p) => (p.alias === 'extra' ? { ...p, dataType: text } : p)),
+    })
+    expect(await extraOf(`/document/${left}`)).toEqual([MAIN])
+  })
+
+  test('stored another way and changed once more there, it is saved and published the same', async () => {
+    const at = await made(PAGE)
+    const key = await made1(at)
+    const here = await s.opened()
+    await asNumber(at, here)
+    const whole = await typeAt(PAGE, at.type, here)
+    const dataType = { id: TRUE_FALSE }
+    await save(
+      at,
+      {
+        ...whole,
+        properties: whole.properties.map((p) => (p.alias === 'extra' ? { ...p, dataType } : p)),
+      },
+      here,
+    )
+    await publish(here, CHANGES)
+    expect(await extraOf(`/document/${key}`)).toEqual([])
+  })
+
+  test('undoing the publish of one stored another way gives Main back what it held', async () => {
+    const at = await made(PAGE)
+    const key = await made1(at)
+    const here = await s.opened()
+    await asNumber(at, here)
+    await publish(here, CHANGES)
+    await closeChanges(s)
+    const undone = await reverted(s, (await changesOf(s))[0] as string)
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(await extraOf(`/document/${key}`)).toEqual([MAIN])
+    await inStep(at)
+  })
 
   test('one of a name Main’s gains after stands for Main’s, with what was typed', async () => {
     const at = await made(PAGE)

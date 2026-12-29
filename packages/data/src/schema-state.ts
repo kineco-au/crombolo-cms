@@ -98,6 +98,18 @@ export async function currentSchemaState(db: Db, lock = false): Promise<SchemaSt
   }
 }
 
+/**
+ * The current state, held as it is until the transaction ends (story 1046). Read again once it is
+ * locked, as the lock may have waited for a later one.
+ */
+export async function heldSchemaState(tx: Db): Promise<SchemaStateRow> {
+  for (;;) {
+    const held = await currentSchemaState(tx, true)
+    const now = await currentSchemaState(tx)
+    if (now.id === held.id) return now
+  }
+}
+
 interface Noted {
   met: boolean
   within?: Noted

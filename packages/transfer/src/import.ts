@@ -46,11 +46,11 @@ import {
   ContentAppliedRepository,
   type ContentKind,
   ContentTypeRepository,
-  currentSchemaState,
   type Db,
   DocumentRepository,
   FolderRepository,
   fromDbBool,
+  heldSchemaState,
   insideTransaction,
   isOrdered,
   LEFT_OUT_PREFIX,
@@ -260,6 +260,7 @@ async function applyBundle(
   options: ImportOptions,
 ): Promise<ImportResult> {
   {
+    const state = await heldSchemaState(tx)
     const { set } = await fitSetMedia(tx, given, options.mediaTypesAfter)
     // The check runs again inside the lock, over the tree as it is now, so a
     // decision made against a stale read cannot slip through. Same discipline
@@ -275,7 +276,6 @@ async function applyBundle(
         rules: { access: 0, schedules: 0, redirects: 0 },
       }
 
-    const state = await currentSchemaState(tx)
     const nodeState = { version: state.version, revision: state.revision }
     const runs = new TransferRunRepository(tx)
     const types = new ContentTypeRepository(tx)

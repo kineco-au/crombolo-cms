@@ -18,6 +18,7 @@ import {
   appendCacheInstruction,
   appendSchemaState,
   BUILT_IN_MEDIA_TYPES,
+  type ContentTypeKind,
   ContentTypeRepository,
   compareStates,
   currentSchemaState,
@@ -33,11 +34,14 @@ import {
   FolderRepository,
   fieldForms,
   holdingItems,
+  type ItemsUsing,
+  itemsUsing,
   LanguageRepository,
   type Leaving,
   Locks,
   type LostField,
   latestPreparedState,
+  lostOf,
   makeStateCurrent,
   type NodeSchemaState,
   recastFields,
@@ -96,8 +100,15 @@ export interface SyncOptions {
    * though the database is at a newer version, or at the same one with other definitions.
    */
   takeFiles?: boolean
+  /**
+   * Story 1063: a type that only blocks use isn't refused here: whoever asks for this has pages
+   * still to write, and asks `itemsUsing` once they are.
+   */
+  blocksLater?: boolean
   /** Goes ahead though what an item holds of a field given another editor is lost, as agreed to. */
   keepLost?: boolean
+  /** Fields, by key, a workspace took away and made again: what Main's held is kept as it was. */
+  remade?: ReadonlySet<string>
   /** Compute the report and roll back: `types check`. */
   dryRun?: boolean
   /**
@@ -113,6 +124,13 @@ export interface SyncOptions {
    * template rows or cache instruction: those are the site's.
    */
   workspace?: WorkspaceScope
+}
+
+export interface RemovedInUse {
+  key: string
+  /** With the first few of the items by name, and with only how many. */
+  says: string
+  counted: string
 }
 
 export type SyncAction = 'applied' | 'would-apply' | 'skipped-older' | 'skipped-same' | 'refused'
@@ -168,6 +186,8 @@ export interface SyncReport {
   }
   /** Story 975: refused for what items hold in a field given another editor. */
   lost?: readonly LostField[]
+  /** Story 1062: each type these files remove that items out of the bin still use. */
+  removed?: readonly RemovedInUse[]
   /** Story 854: refused for a sensitive field of a member type that whoever asks may not change. */
   sensitive?: SensitiveFieldKept
 }
@@ -228,6 +248,41 @@ export async function syncSchema(
   node: SyncNode,
   options: SyncOptions,
 ): Promise<SyncReport> {
+  const report = await syncOnce(db, loaded, node, options)
+  if (report.action !== 'refused' || !report.removed || report.lost) return report
+  // Story 1062: refused for a type, it says what else would be in the way once that is agreed to.
+  const tried = await syncOnce(db, loaded, node, {
+    ...options,
+    forceRetireTypes: true,
+    dryRun: true,
+  })
+  const { fields } = await lostOf(db, tried.fields?.recasts ?? [])
+  return {
+    ...report,
+    ...(tried.removed ? { removed: tried.removed } : {}),
+    ...(fields.length > 0 ? { lost: fields } : {}),
+  }
+}
+
+/**
+ * Runs `fn` holding the items that taking these types in writes again. An install takes these
+ * before its own locks, as whatever holds more than one takes them in the same order (story 1069).
+ */
+export const holdingWhatChanges = async <T>(
+  db: Db,
+  set: LoadedSchema['set'],
+  fn: () => Promise<T>,
+): Promise<T> => {
+  const changing = set.contentTypes.map((type) => ({ type, properties: allProperties(type) }))
+  return holdingItems(db, changing, fn, changing.length > 0 && (await fieldsChange(db, set)))
+}
+
+async function syncOnce(
+  db: Db,
+  loaded: LoadedSchema,
+  node: SyncNode,
+  options: SyncOptions,
+): Promise<SyncReport> {
   const problems = [...loaded.problems, ...validateSchemaSet(loaded.set)]
   if (problems.length > 0)
     return emptySyncReport('refused', { reason: 'the schema has problems', problems })
@@ -236,14 +291,10 @@ export async function syncSchema(
   const hash = hashSchemaSet(set)
   const fileState: NodeSchemaState = { version: set.version, revision: node.revision }
 
+  const removed: RemovedInUse[] = []
   // Neither a workspace nor a prepared sync writes the items of a Main type.
-  const changing =
-    options.workspace || options.status === 'prepared'
-      ? []
-      : set.contentTypes.map((type) => ({ type, properties: allProperties(type) }))
-
-  const holding = async <T>(work: () => Promise<T>): Promise<T> =>
-    holdingItems(db, changing, work, changing.length > 0 && (await fieldsChange(db, set)))
+  const holding = <T>(work: () => Promise<T>): Promise<T> =>
+    options.workspace || options.status === 'prepared' ? work() : holdingWhatChanges(db, set, work)
 
   return db.locks
     .withLock(Locks.Schema, () =>
@@ -589,20 +640,23 @@ export async function syncSchema(
             { key, alias, name }: { key: string; alias: string; name: string },
           ) => {
             // Story 677: named, whatever is leaving, so a person knows which to change.
-            const staying = await itemsStaying(kind.repo, key, options.leaving)
+            const staying = await itemsStaying(tx, kind, key, options)
             if (staying.count > 0 && !options.forceRetireTypes)
               throw new SchemaSyncRefused(
-                `${kind.noun} "${alias}" was removed but ${staying.count} ${kind.items} of it exist${staying.named}; keep it, or retire it once they have gone`,
+                `${kind.noun} "${alias}" was removed but ${staying.counted}${staying.named}; keep it, or retire it once they have gone`,
                 { alias, name, items: staying.items, named: staying.named },
               )
             await kind.repo.delete(key)
             report.retiredTypes.push(alias)
           }
           const retireInMain = async (kind: Kind, key: string, alias: string) => {
-            const staying = await itemsStaying(kind.repo, key, options.leaving)
+            const staying = await itemsStaying(tx, kind, key, options)
+            const says = `${kind.noun} "${alias}" was removed from schema/ but ${staying.counted}`
+            if (staying.count > 0)
+              removed.push({ key, says: `${says}${staying.named}`, counted: says })
             if (staying.count > 0 && !options.forceRetireTypes)
               throw new SchemaSyncRefused(
-                `${kind.noun} "${alias}" was removed from schema/ but ${staying.count} ${kind.items} of it exist${staying.named}; restore the file, or retire it deliberately with \`crombolo types sync --force-retire-types\``,
+                `${says}${staying.named}; restore the file, or retire it deliberately with \`crombolo types sync --force-retire-types\``,
               )
             await kind.repo.refuseSensitiveLoss(key)
             await tx.q
@@ -960,7 +1014,12 @@ export async function syncSchema(
               const after = await fieldForms(tx)
               const recasts = await recastsOf(tx, fields, after, how)
               report.fields = { before: fields, after, recasts }
-            } else await recastFields(tx, fields, { ...how, keepLost: options.keepLost === true })
+            } else
+              await recastFields(tx, fields, {
+                ...how,
+                keepLost: options.keepLost === true,
+                ...(options.remade ? { remade: options.remade } : {}),
+              })
           }
           if (!(set.mediaTypes ?? []).some((t) => t.alias.toLowerCase() === 'folder'))
             await ensureSystemMediaTypes(tx, { linkFolderChildren: true })
@@ -974,7 +1033,7 @@ export async function syncSchema(
             by: node.nodeId,
           })
           if (options.dryRun) throw new DryRun(report)
-          return report
+          return removed.length > 0 ? { ...report, removed } : report
         }),
       ),
     )
@@ -983,12 +1042,22 @@ export async function syncSchema(
         return emptySyncReport('refused', {
           reason: error.message,
           ...(error.inUse ? { inUse: error.inUse } : {}),
+          ...(removed.length > 0 ? { removed } : {}),
         })
-      if (error instanceof DryRun) return { ...error.report, action: 'would-apply' as const }
+      if (error instanceof DryRun)
+        return {
+          ...error.report,
+          action: 'would-apply' as const,
+          ...(removed.length > 0 ? { removed } : {}),
+        }
       if (error instanceof AliasOfDeletedType)
         return emptySyncReport('refused', { reason: error.message })
       if (error instanceof FieldsNotKept)
-        return emptySyncReport('refused', { reason: error.message, lost: error.lost })
+        return emptySyncReport('refused', {
+          reason: error.message,
+          lost: error.lost,
+          ...(removed.length > 0 ? { removed } : {}),
+        })
       if (error instanceof SensitiveFieldKept)
         return emptySyncReport('refused', { reason: error.message, sensitive: error })
       throw error
@@ -1047,19 +1116,43 @@ export class SchemaSyncRefused extends Error {
   }
 }
 
-/** How many items keep a type, and the first few of them by name when some are leaving. */
+/** How many items use a type, made of it or with blocks of it. */
+export function usedBy(
+  { made, blocks }: Pick<ItemsUsing, 'made' | 'blocks'>,
+  items: string,
+): string {
+  return [
+    ...(made.length > 0 ? [`${made.length} ${items} of it exist`] : []),
+    ...(blocks.length > 0 ? [`${blocks.length} item(s) have blocks of it`] : []),
+  ].join(' and ')
+}
+
+/** The items that keep a type, how many there are in words, and the first few by name. */
 async function itemsStaying(
-  repo: ContentTypeRepository,
+  db: Db,
+  { name, items }: { name: ContentTypeKind; items: string },
   key: string,
-  leaving: Leaving | undefined,
-): Promise<{ count: number; named: string; items: Array<{ id: number; name: string }> }> {
-  const items = await repo.itemsStaying(key, leaving ?? new Set())
-  const few = items.slice(0, 5).map((item) => JSON.stringify(item.name))
-  const more = items.length - few.length
+  { workspace, leaving, blocksLater }: SyncOptions,
+): Promise<{
+  count: number
+  counted: string
+  named: string
+  items: Array<{ id: number; name: string }>
+}> {
+  const using = await itemsUsing(
+    db,
+    { key, kind: name },
+    { ...(workspace ? { workspace } : {}), ...(leaving ? { leaving } : {}) },
+  )
+  if (blocksLater) using.blocks = []
+  const all = [...using.made, ...using.blocks]
+  const few = all.slice(0, 5).map((item) => JSON.stringify(item.name))
+  const more = all.length - few.length
   return {
-    count: items.length,
-    items,
-    named: items.length > 0 ? ` (${few.join(', ')}${more > 0 ? ` and ${more} more` : ''})` : '',
+    count: all.length,
+    counted: usedBy(using, items),
+    items: all,
+    named: all.length > 0 ? ` (${few.join(', ')}${more > 0 ? ` and ${more} more` : ''})` : '',
   }
 }
 

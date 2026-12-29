@@ -2,9 +2,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assertNodeMayWrite } from '@crombolo/data'
+import { assertNodeMayWrite, TransferRunRepository } from '@crombolo/data'
 import { importSchema, syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
+import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
+import { typesSavedAt } from './support/types-meanwhile.ts'
+import { makeType, PAGE } from './support/workspace-definition-tries.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 describe(`a server and its own site's types (${dialectUnderTest}, story 1046)`, () => {
@@ -65,3 +68,32 @@ describe(`a server and its own site's types (${dialectUnderTest}, story 1046)`, 
     writeFileSync(file, text)
   })
 })
+
+test(`an undo is taken though the types move on while it runs (${dialectUnderTest})`, async () => {
+  const s = await operationsSite()
+  try {
+    const type = await makeType(s, PAGE)
+    const key = s.keyOf(
+      await s.ok('POST', '/document', {
+        documentType: { id: type },
+        parent: null,
+        values: [],
+        variants: [{ culture: null, segment: null, name: 'Binned' }],
+      }),
+    )
+    await closeChanges(s)
+    await s.ok('PUT', `/document/${key}/move-to-recycle-bin`)
+    const [change] = await changesOf(s)
+    const { answer: undone, meanwhile } = await typesSavedAt(
+      s.db,
+      s.h.server.schema.nodeState,
+      [TransferRunRepository.prototype, 'start'],
+      () => reverted(s, change as string),
+    )
+    expect(`${undone.status} ${await undone.text()}`).toStartWith('200')
+    expect(meanwhile).toBe(false)
+    expect(await s.binned('document')).not.toContain(key)
+  } finally {
+    await s.close()
+  }
+}, 120_000)

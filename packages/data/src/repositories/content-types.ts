@@ -236,7 +236,7 @@ export interface RetiredType {
   used: boolean
 }
 
-interface ItemNamed {
+export interface ItemNamed {
   id: number
   name: string
 }
@@ -651,6 +651,30 @@ export class ContentTypeRepository {
         .execute()
       if (same) await this.#valuesToMain(tx, same.id, [copy.id])
     }
+  }
+
+  /**
+   * Story 975: a copy's property taken away and made again stored another way gets a key not made
+   * from Main's, which `remadeIn` tells it by. Answers the key its row is under.
+   */
+  async #keyMadeAgain(tx: Db, key: string, dataTypeId: number): Promise<string> {
+    const row = await tx.q
+      .selectFrom('property_type as p')
+      .innerJoin('data_type as was', 'was.node_id', 'p.data_type_id')
+      .innerJoin('data_type as is', (join) => join.on('is.node_id', '=', dataTypeId))
+      .select('p.id')
+      .where('p.unique_id', '=', key)
+      .where('p.retired_at', 'is not', null)
+      .whereRef('was.db_type', '!=', 'is.db_type')
+      .executeTakeFirst()
+    if (!row) return key
+    const next = workspaceRowKey(key, 'made again')
+    await tx.q
+      .updateTable('property_type')
+      .set({ unique_id: next })
+      .where('id', '=', row.id)
+      .execute()
+    return next
   }
 
   /** What copies of a property of Main's hold on their own goes to it, where it is stored alike. */
@@ -1442,6 +1466,7 @@ export class ContentTypeRepository {
             keys.set(id, key)
           }
         }
+        if (this.#copiesOf !== undefined) key = await this.#keyMadeAgain(tx, key, dataTypeNode.id)
         kept.add(key)
         const groupId = property.containerKey
           ? (groupIdByKey.get(property.containerKey) ?? null)
@@ -2277,30 +2302,8 @@ export class ContentTypeRepository {
       .where('c.content_type_id', 'in', ids)
       .orderBy('n.id')
       .execute()
-    const idsOf = async (keys: ReadonlySet<string>) =>
-      new Set((await this.#nodes.byKeys([...keys])).map((n) => String(n.id)))
-    const [gone, stays, bins] = [
-      await idsOf(leaving),
-      await idsOf(leaving.stays ?? new Set()),
-      await idsOf(leaving.bins ?? new Set()),
-    ]
     // One only a workspace has is set aside in no other place, so nothing waits for it.
-    const inBin =
-      main && main.workspaceId === null && rows.some((r) => fromDbBool(r.trashed))
-        ? await waitingInBin(this.#db)
-        : () => false
-    const out = { stay: [] as ItemNamed[], wait: [] as ItemNamed[] }
-    for (const row of rows) {
-      const one = { id: Number(row.id), name: String(row.text ?? '') }
-      const nearest = String(row.path)
-        .split(',')
-        .findLast((id) => gone.has(id) || stays.has(id))
-      if (nearest !== undefined && gone.has(nearest)) {
-        if (bins.has(nearest)) out.wait.push(one)
-      } else if (inBin({ path: String(row.path), trashed: row.trashed })) out.wait.push(one)
-      else out.stay.push(one)
-    }
-    return out
+    return itemsApart(this.#db, this.#nodes, rows, leaving, main?.workspaceId === null)
   }
 
   /** Refused where taking the type away takes a sensitive field from someone it is kept from. */
@@ -2633,4 +2636,38 @@ export class ContentTypeRepository {
       parentKey: parentNode?.key ?? null,
     }
   }
+}
+
+/** Which of some items are, or will be, in the recycle bin or gone once `leaving` has: `wait`, or left out. */
+export async function itemsApart<
+  T extends { id: number; path: string; text: string | null; trashed: unknown },
+>(
+  db: Db,
+  nodes: NodeRepository,
+  rows: readonly T[],
+  leaving: Leaving,
+  /** Whether what they use is Main's, which one in the bin waits for. */
+  inMain: boolean,
+): Promise<{ stay: ItemNamed[]; wait: ItemNamed[] }> {
+  const idsOf = async (keys: ReadonlySet<string>) =>
+    new Set((await nodes.byKeys([...keys])).map((n) => String(n.id)))
+  const [gone, stays, bins] = [
+    await idsOf(leaving),
+    await idsOf(leaving.stays ?? new Set()),
+    await idsOf(leaving.bins ?? new Set()),
+  ]
+  const inBin =
+    inMain && rows.some((r) => fromDbBool(r.trashed)) ? await waitingInBin(db) : () => false
+  const out = { stay: [] as ItemNamed[], wait: [] as ItemNamed[] }
+  for (const row of rows) {
+    const one = { id: Number(row.id), name: String(row.text ?? '') }
+    const nearest = String(row.path)
+      .split(',')
+      .findLast((id) => gone.has(id) || stays.has(id))
+    if (nearest !== undefined && gone.has(nearest)) {
+      if (bins.has(nearest)) out.wait.push(one)
+    } else if (inBin({ path: String(row.path), trashed: row.trashed })) out.wait.push(one)
+    else out.stay.push(one)
+  }
+  return out
 }

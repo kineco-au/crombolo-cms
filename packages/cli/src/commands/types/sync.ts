@@ -1,4 +1,4 @@
-import { bootstrapDatabase, syncSchemaDirectory } from '@crombolo/server'
+import { bootstrapDatabase, schemaRefusal, syncSchemaDirectory } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { needsType } from '../../support/acting.ts'
@@ -51,7 +51,14 @@ export default class TypesSync extends BaseCommand {
       if (problems.length > 0) printProblems(this, problems)
       const summary = describeSync(report)
       if (report.action === 'refused')
-        this.fail('refused', `The schema was not applied: ${summary}.`, undefined, problems)
+        this.fail(
+          'refused',
+          report.lost
+            ? `The schema was not applied: ${schemaRefusal(report)}`
+            : `The schema was not applied: ${summary}.`,
+          undefined,
+          problems,
+        )
       this.say(summary)
       return {
         action: report.action,

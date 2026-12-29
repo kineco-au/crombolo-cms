@@ -27,12 +27,14 @@ Crombolo, with the damage check, while a candidate waits.
 3. **After the upgrade:** the damage check, each workspace published or refused with a reason, each approval and schedule, each earlier change undone.
 4. **The step for the hosts** in the release skill. Going through a candidate waits for `941`, which isn't in 0.117.0.
 
+**No candidate** (decided 2026-12-29): 0.117.0 goes out at once after the clear runs of `938`, and what is found later goes into 0.117.1.
+
 ## Acceptance criteria
 
 - [ ] A lived-in site of each of the last two releases is upgraded to this one, on SQLite and Postgres, on release builds, with the time it adds measured and written here.
 - [ ] After it: the damage check of `940` finds nothing, each open workspace publishes or says why not, each waiting approval and schedule still stands, and each
       earlier change is undone or names what it can’t bring back.
 - [ ] What the release notes say an upgrade leaves for a person to do is tried, and is all there is.
-- [ ] People who host Crombolo are asked to run the damage check on their sites while a candidate waits; the release skill says so.
+- [ ] People who host Crombolo are asked to run the damage check on their sites as the release is announced to them; the release skill says so.
 - [ ] Every fault found is fixed in 0.117.0, here or in a story of its own.
 - [ ] No new `crombolo` command: nothing a site does changes. `docs/testing.md` and `docs/packaging-and-upgrades.md` say so.

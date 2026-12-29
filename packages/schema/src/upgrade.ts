@@ -13,6 +13,7 @@ import {
   DocumentRepository,
   type Finding,
   holdingEveryItem,
+  Locks,
   latestPreparedState,
   type MigratedValue,
   migrate,
@@ -29,9 +30,11 @@ import {
   conversionLedgerName,
   culturesLacking,
   culturesOf,
-  fieldsGoingLive,
+  goingLive,
   runCheck,
   stopsChange,
+  syncRefused,
+  TYPE_IN_USE,
   typeNodeIdsCarrying,
 } from './check.ts'
 import type { LoadedSchema } from './load.ts'
@@ -90,7 +93,7 @@ export async function runFix(
     (await readLedger(db)).filter((r) => r.kind === 'value').map((r) => r.name),
   )
   const set = options.set ?? {}
-  const going = await fieldsGoingLive(db, loaded, node, options)
+  const going = (await goingLive(db, loaded, node, options)).fields
   const storageGoingLive = new Map(
     [...(going?.after.values() ?? [])].map((field) => [field.key, field.storage]),
   )
@@ -228,12 +231,16 @@ export interface UpgradeOptions extends CheckOptions {
   policy: UpgradePolicy
   /** Proceed over findings that need a person; recorded with this reason. */
   force?: string
+  /** Beside `force`: retires a type that items still use, which `force` alone never does (story 1062). */
+  forceRetireTypes?: boolean
 }
 
 export interface UpgradeReport {
   action: 'upgraded' | 'refused' | 'nothing'
   /** Why it refused. */
   reasons: Finding[]
+  /** What it was forced over. */
+  over?: Finding[]
   check: CheckReport
   frameworkApplied: string[]
   sync?: SyncReport
@@ -243,7 +250,7 @@ export interface UpgradeReport {
 /**
  * Refuses over anything outstanding, then: framework steps, the cut-over
  * (or a plain current sync when nothing was prepared early), the ledger.
- * Holds the content-tree lock so no write straddles the cut-over.
+ * Holds the types and every item, so nothing is saved between the check and the cut-over.
  */
 export async function runUpgrade(
   db: Db,
@@ -251,13 +258,15 @@ export async function runUpgrade(
   node: SyncNode,
   options: UpgradeOptions,
 ): Promise<UpgradeReport> {
-  return holdingEveryItem(db, async () => {
+  const upgrading = async (): Promise<UpgradeReport> => {
     // The framework's steps are expand-only and ledgered, so they run before the
     // check that may still refuse the site's change.
     const framework = await migrate(db, cromboloPlan, { by: options.by })
     await settled(db)
     const check = await runCheck(db, loaded, node, options)
+    const retiring = options.forceRetireTypes === true && options.force !== undefined
     const reasons = check.outstanding.filter((f) => {
+      if (f.code === TYPE_IN_USE) return !retiring
       if (f.kind === 'blocking') return true
       if (f.kind === 'auto') return true
       return (options.policy === 'strict' || stopsChange(f)) && !options.force
@@ -286,22 +295,40 @@ export async function runUpgrade(
       status: 'current',
       keepLost: options.policy === 'pending-allowed' || options.force !== undefined,
     })
+    // Story 1068: by something the check doesn't look at.
+    if (sync.action === 'refused') {
+      const refused = syncRefused(sync)
+      const findings = [...check.findings, refused]
+      const runId = await writeReport(db, findings, { source: 'upgrade' })
+      return {
+        action: 'refused',
+        reasons: [refused],
+        check: { ...check, findings, outstanding: [...check.outstanding, refused] },
+        frameworkApplied: framework.applied,
+        sync,
+        runId,
+      }
+    }
     await recordInLedger(db, {
       name: `upgrade ${loaded.set.version}+${node.revision}`,
       kind: 'upgrade',
       durationMs: Math.round(performance.now() - started),
       appliedBy: options.by,
-      note: options.force ? `forced: ${options.force}` : sync.action,
+      note: options.force
+        ? `forced: ${options.force}${retiring && sync.removed ? ` (${sync.removed.map(({ says }) => says).join('; ')})` : ''}`
+        : sync.action,
     })
     const after = await runCheck(db, loaded, node, options)
     const runId = await writeReport(db, after.findings, { source: 'upgrade' })
     return {
       action: 'upgraded',
       reasons: [],
+      over: options.force === undefined ? [] : check.outstanding,
       check: after,
       frameworkApplied: framework.applied,
       sync,
       runId,
     }
-  })
+  }
+  return db.locks.withLock(Locks.Schema, () => holdingEveryItem(db, upgrading))
 }

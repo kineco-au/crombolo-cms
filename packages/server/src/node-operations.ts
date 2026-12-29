@@ -614,16 +614,19 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             after,
           })),
         )
-        const applied = await workspaceSchema
-          .apply(tx, ready as FileMergePlan, undo)
-          .catch(async (error: unknown) => {
-            throw error instanceof TypeInUseRefused
-              ? new FileMergeRefused(await typeKeptTold(tx, told, error.inUse))
-              : error
-          })
+        const inUse = async (error: unknown): Promise<never> => {
+          throw error instanceof TypeInUseRefused
+            ? new FileMergeRefused(await typeKeptTold(tx, told, error.inUse))
+            : error
+        }
+        const applied = await workspaceSchema.apply(tx, ready as FileMergePlan, undo).catch(inUse)
         const written = Object.keys((ready as FileMergePlan).writes)
         return {
           ...applied,
+          async afterPages() {
+            await applied.typesFree().catch(inUse)
+            await applied.afterPages()
+          },
           // Story 400: once Main's files are in place, the workspaces still open hear of them.
           async after() {
             await applied.after()

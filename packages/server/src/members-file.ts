@@ -7,9 +7,10 @@
  */
 import {
   ContentTypeRepository,
-  currentSchemaState,
   type Db,
   type Finding,
+  heldSchemaState,
+  Locks,
   type TransferRun,
   TransferRunRepository,
 } from '@crombolo/data'
@@ -171,9 +172,9 @@ export async function importMembers(
       throw new CommandError('--send-reset needs e-mail, which this site has not set up.')
   }
 
-  const state = await currentSchemaState(db)
-  const nodeState = { version: state.version, revision: state.revision }
-  const decided = await renamingGroups(db, async (tx) => {
+  const applying = async (tx: Db) => {
+    const state = await heldSchemaState(tx)
+    const nodeState = { version: state.version, revision: state.revision }
     const planned = await planPeople(tx, people, {
       resolutions: options.resolutions ?? {},
       resolveAll: options.resolveAll,
@@ -199,7 +200,11 @@ export async function importMembers(
     })
     await runs.finish(runId, applied.length)
     return { planned, outstanding, runId }
-  })
+  }
+  // Before the transaction, which holds the types' version: a sync takes them in that order (story 1069).
+  const decided = await db.locks.withLock(Locks.ContentTree, () =>
+    db.locks.withLock(Locks.MemberTree, () => renamingGroups(db, applying)),
+  )
 
   const { planned } = decided
   const memberPlans = planned.plan.filter((p) => p.kind === 'member')

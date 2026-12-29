@@ -52,7 +52,7 @@ import {
   WorkspaceRefusedError,
   writeReport,
 } from '@crombolo/data'
-import type { SyncReport } from '@crombolo/schema'
+import { holdingWhatChanges, loadSchemaDirectory, type SyncReport } from '@crombolo/schema'
 import {
   type AnswersGiven,
   answersInBundle,
@@ -1470,7 +1470,11 @@ async function installBundleContentAs(
   let dictionary: SectionResult['dictionary']
   let result: ImportResult
   try {
-    result = await db.locks.withLock(Locks.Schema, () =>
+    const taken =
+      staged && (staged.next.schema || (staged.next.components && carriesTypes))
+        ? stagedConfig(config, staged)
+        : undefined
+    result = await holdingTypes(db, taken, () =>
       db.locks.withLock(Locks.ContentTree, () =>
         db.transaction(async (tx) => {
           // Story 383: replacing a site that holds pages is a change marked as replacing everything.
@@ -1763,6 +1767,18 @@ async function tried<T>(db: Db, work: (tx: Db) => Promise<T>): Promise<T> {
   return (given as { value: T }).value
 }
 
+/** Holds the types, and the items that taking a config's in writes again, in the order a sync does. */
+const holdingTypes = <T>(
+  db: Db,
+  config: CromboloConfig | undefined,
+  fn: () => Promise<T>,
+): Promise<T> =>
+  db.locks.withLock(Locks.Schema, () => {
+    if (!config) return fn()
+    const { schemaDir, componentsDir } = config
+    return holdingWhatChanges(db, loadSchemaDirectory(schemaDir, { componentsDir }).set, fn)
+  })
+
 /** Reads the definitions a run's revert puts back into the database. */
 async function syncReverted(db: Db, config: CromboloConfig, runId: string): Promise<SyncReport> {
   return syncSchemaDirectory(
@@ -1801,7 +1817,7 @@ async function typesReverted(
   if (!changes.some(({ action }) => action === 'recycle')) return undefined
   const definitions = definitionsReverted(config, installed, again)
   try {
-    return await db.locks.withLock(Locks.Schema, () =>
+    return await holdingTypes(db, definitions.config, () =>
       db.locks.withLock(Locks.ContentTree, () =>
         tried(db, async (tx) => {
           await syncReverted(tx, definitions.config, runId)
