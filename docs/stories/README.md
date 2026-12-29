@@ -360,6 +360,8 @@ it.
 | `1039` | One package imported in a workspace and in Main stays one (0.117.0) | must | M | in progress | 1016, 1021 |
 | `1040` | What is edited and then deleted in one workspace goes on the other site too (0.117.0) | must | S | ready | — |
 | `1041` | What is only in the recycle bin doesn’t stop a change from another site (0.117.0) | must | M | ready | 430, 604 |
+| `1043` | A page moved and taken down is taken down on the other site too (0.117.0) | must | S | ready | — |
+| `1044` | A draft in a language that isn’t published doesn’t stop a deletion on the other site (0.117.0) | must | S | ready | — |
 
 ### Epic T — Types and templates
 
