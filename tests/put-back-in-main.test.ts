@@ -2,7 +2,7 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
-import { ORIGIN } from './support/harness.ts'
+import { BACKOFFICE, ORIGIN } from './support/harness.ts'
 import { below, children, reasonOf, type State, stateOf } from './support/operation-rules.ts'
 import {
   CHANGES,
@@ -56,6 +56,14 @@ const acting = (s: SequenceSite, tree: Tree) => {
     state: () => stateOf(s),
     bin: (name: string) => s.ok('PUT', `/${at(name)}/${key(name)}/move-to-recycle-bin`),
     remove: (name: string) => s.ok('DELETE', `/${at(name)}/${key(name)}`),
+    /** Bins it, answering the change that holds that; none for media. */
+    async binned(name: string) {
+      await closeChanges(s)
+      const before = new Set((await changes()).map((c) => c.id))
+      await this.bin(name)
+      return (await changes()).find((c) => !before.has(c.id))?.id
+    },
+    emptyBin: () => s.ok('DELETE', `/recycle-bin/${of}`),
     restore: (name: string, to: string | null) =>
       s.ok('PUT', `/recycle-bin/${at(name)}/${key(name)}/restore`, {
         target: to && { id: key(to) },
@@ -108,7 +116,7 @@ const acting = (s: SequenceSite, tree: Tree) => {
       }
     },
     async apply(change: { body: Uint8Array<ArrayBuffer>; headers: Record<string, string> }) {
-      const answer = await remote('changes', { method: 'PUT', ...change })
+      const answer = await remote('changes?accept=page-deleted', { method: 'PUT', ...change })
       expect(answer.status, await answer.clone().text()).toBe(200)
     },
   }
@@ -125,11 +133,12 @@ async function inMain(tree: Tree, act: (t: ReturnType<typeof acting>) => Promise
 }
 
 /** What is at an item and below it: each name, what it is in, and whether it is in the bin and live. */
+/** By name, as what is in a Library folder has no order of its own. */
 const branch = (state: State, key: string) =>
-  [key, ...below(state, key)].map((each) => {
-    const item = state.get(each)
-    return item && [item.name, item.parent, item.binned, item.live !== null]
-  })
+  [key, ...below(state, key)]
+    .flatMap((each) => state.get(each) ?? [])
+    .map((item) => [item.name, item.parent, item.binned, item.live !== null])
+    .sort(([one], [other]) => String(one).localeCompare(String(other)))
 
 describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
   describe('copied', () => {
@@ -179,7 +188,13 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
             .orderBy('id', 'desc')
             .execute()
           const change = await changeOf(() =>
-            s.ok('POST', `/${of}-version/${versions[1]?.id}/rollback`),
+            s.ok(
+              'POST',
+              tree === 'media'
+                ? `${BACKOFFICE}/crombolo/api/media-history/${key(name)}/versions/${versions[1]?.id}/rollback`
+                : `/${of}-version/${versions[1]?.id}/rollback`,
+              tree === 'media' ? {} : undefined,
+            ),
           )
           // Media has no draft: what is put back is live at once.
           expect(change.announced).toEqual(tree === 'media' ? ['publish'] : [])
@@ -213,7 +228,10 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
         const here = acting(await sequenceSite(tree, REMOTE), tree)
         const there = acting(await sequenceSite(tree, REMOTE), tree)
         try {
-          for (const site of [here, there]) await site.bin(name)
+          const gone = await here.binned(name)
+          // Media binned by hand is in no change (docs/changes.md).
+          if (gone) await there.apply(await here.take(gone))
+          else await there.bin(name)
           const change = await here.changeOf(() => here.restore(name, from))
           await there.apply(await here.take(change.id))
           const [mine, theirs] = [await here.state(), await there.state()]
@@ -234,7 +252,8 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
           const there = acting(await sequenceSite(tree, REMOTE), tree)
           try {
             await here.bin(name)
-            await there.remove(name)
+            await there.bin(name)
+            await there.emptyBin()
             const change = await here.changeOf(() => here.restore(name, from))
             await there.apply(await here.take(change.id))
             const [mine, theirs] = [await here.state(), await there.state()]
@@ -257,7 +276,7 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
           await bin('item')
           const change = await changeOf(() => restore('item', 'above'))
           await s.make(KIND[tree], 'Since', key('below'))
-          expect(await undo(change.id)).toContain('Item')
+          expect(await undo(change.id)).toBe('Something it changed was changed again since.')
           expect((await state()).get(key('item'))?.binned).toBe(false)
         }))
   })

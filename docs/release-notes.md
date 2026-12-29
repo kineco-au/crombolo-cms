@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What is copied, put back or restored in Main is a change (1015).** A copy, and an earlier version put back, were in no change, so they couldn’t be undone. Media, a media folder, a Library item or a Library folder restored from the recycle bin was in none either, so **a site that takes this one’s changes never got it back**.
+  Each is now listed under *Changes* with who made it, and can be undone. A restore is announced once and carried to other sites with its files, its place and what is below it, and is made again where that site had deleted it. An undo that would also take what was put in it since is refused.
+  A page deleted by hand goes back to its place when that is undone, where it went last. No migration and no new command. `docs/changes.md`, “Direct edits”.
+
+  *Upgrading:* a host subscribed to `Crombolo.ChangePublished` now gets an event, `Kind: move`, for media and Library items and folders restored in Main, and one for a media item whose earlier version is put back. What was restored before the upgrade is in no change: a site that lacks it needs it sent by a replace, or restored there.
+
 - **A package imported in a workspace and in Main stays one (1039).** With the same package in both, publishing the workspace **could lose pages and media**: what the workspace had made in an imported page, and what was left below one after Main deleted another, was in no list afterwards.
   Also, an imported page deleted in the workspace still showed Main’s there, what is below it couldn’t be put in order, and nothing was asked where the two had it in different places or Main had put it in the recycle bin. Pages, media and Library items that both have are now one item from the moment Main has them.
   What only one side changed is taken, and what both changed is asked about, its place included. An item made in both by its id, or by two workspaces, is the same.

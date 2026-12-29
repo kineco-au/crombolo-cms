@@ -101,6 +101,7 @@ export function createElementPort(
     | 'valuesCompared'
     | 'folderHoldsItems'
     | 'restoreFolder'
+    | 'markers'
     | 'standing'
   > {
   const repo = new DocumentRepository(db, { ...options, kind: 'element' })
@@ -545,6 +546,8 @@ export function createElementPort(
       await changed()
       return { ok: true as const }
     },
+
+    markers: (key) => repo.eventMarkers(key),
 
     folderHoldsItems: (key) => folders.holdsItems(key),
 

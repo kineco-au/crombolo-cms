@@ -1339,7 +1339,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   }): ChangeBundle {
     const added = new Set<string>()
     for (const page of input.pages) {
-      const before = carriedFilesIn(page.before)
+      // Story 1015: one out of the bin is made again where it was deleted, so its files go with it.
+      const before = page.restored ? new Set<string>() : carriedFilesIn(page.before)
       for (const url of carriedFilesIn(page.after)) if (!before.has(url)) added.add(url)
     }
     return {
@@ -1558,6 +1559,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       const place = places.get(normaliseUuid(row.nodeKey))
       if (place) placeOn(page, place)
+      if (row.action === 'unrecycle') page.restored = true
       // Story 782: read from the event the change left, as `before` is published as it is now.
       if (publishes && page.after?.published && !page.draft) {
         page.publishes = publishes

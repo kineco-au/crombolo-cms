@@ -86,11 +86,6 @@ export const WAITING: readonly Waits[] = [
   },
   {
     story: 1017,
-    fault: /^undone: .* is in the top, not /,
-    pairs: ['library in Main: undo, then undo'],
-  },
-  {
-    story: 1017,
     fault: /^(undone: Imported)/,
     pairs: [
       'library in Main: import, then undo',
@@ -108,11 +103,6 @@ export const WAITING: readonly Waits[] = [
     ],
   },
   {
-    story: 1015,
-    fault: /^undone: no change was recorded/,
-    pairs: ['pages in Main: copy, then undo'],
-  },
-  {
     story: 1017,
     fault: /^meant: a copy of .* is gone/,
     after: /: (bin|undo)$/,
@@ -121,16 +111,6 @@ export const WAITING: readonly Waits[] = [
       'pages in Main: bin, then copy what is below it',
       'pages in a workspace then in Main: copy, then restore',
       'pages in Main then in a workspace: bin, then copy',
-    ],
-  },
-  {
-    story: 1015,
-    fault: /^undone: in .* the order is /,
-    after: /^pages in Main: (bin|delete)$/,
-    pairs: [
-      'pages in Main: bin, then undo',
-      'sequence 934',
-      ...everywhere('deleted beside what a workspace moves, then undone', ['pages']),
     ],
   },
   {

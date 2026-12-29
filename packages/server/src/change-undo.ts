@@ -8,6 +8,7 @@ import type { MergePlan, PageMergePlan } from '@crombolo/content'
 import {
   type DocumentAggregate,
   normaliseUuid,
+  ObjectTypes,
   SITE_SETTINGS_FILE,
   SystemNodes,
   sameButVersion,
@@ -1059,9 +1060,19 @@ export async function undoInTheWay(
     const at = above.indexOf(node.id)
     return at < 0 || above.slice(at + 1).some((id) => goingBack.has(id))
   }
+  /** Whether something is below what came out of the bin that didn't come with it. */
+  const holdsMore = async (key: string, node: NodeRow | undefined): Promise<boolean> => {
+    const item = undo.places.find((i) => i.path === `${PLACE_PREFIX}${key}`)
+    if (!item || !node) return false
+    const along = new Set(parsed<PagePlace>(item.before)?.along)
+    const kinds = [node.objectType as string, ObjectTypes.Element]
+    const below = await nodes.descendants(node, kinds)
+    return below.some((d) => !own.has(normaliseUuid(d.key)) && !along.has(normaliseUuid(d.key)))
+  }
   const stands = async (page: UndoPage): Promise<boolean> => {
     const { row, node, backTo } = page
-    if (row.action === 'create' || row.action === 'unrecycle') return true
+    if (row.action === 'unrecycle') return !(await holdsMore(page.key, node))
+    if (row.action === 'create') return true
     if (row.action === 'update') {
       if (!node) return false
       const item = undo.places.find((i) => i.path === `${PLACE_PREFIX}${page.key}`)
@@ -1069,12 +1080,7 @@ export async function undoInTheWay(
       if (node.trashed !== (after?.trashed === true)) return false
       if (after && !node.trashed && (await parentKeyOf(nodes, node)) !== after.parentKey)
         return false
-      if (page.wasInBin) {
-        const below = await nodes.descendants(node, [node.objectType as string])
-        const along = new Set(parsed<PagePlace>(item?.before ?? null)?.along)
-        const its = (key: string) => own.has(key) || along.has(key)
-        if (below.some((d) => !its(normaliseUuid(d.key)))) return false
-      }
+      if (page.wasInBin && (await holdsMore(page.key, node))) return false
     }
     if (row.action === 'recycle' && node && !node.trashed) return false
     if (row.action === 'recycle' && !node && !page.remake) return false
@@ -1086,7 +1092,7 @@ export async function undoInTheWay(
     return true
   }
   for (const folder of undo.folders)
-    if (!(await folderStands(db, folder, comingBack)))
+    if (!(await folderStands(db, folder, comingBack)) || (await holdsMore(folder.key, folder.node)))
       moved.push({ key: folder.key, name: folder.name, by: null })
   for (const page of undo.pages)
     if (!page.wentWith && !(await stands(page)))
@@ -1139,6 +1145,19 @@ async function placeBack(documents: DocumentRepository, pages: readonly UndoPage
     // One that is not there keeps none of the others from its place.
     if ((await repo.sort(parentKey, places)) === 'notFound')
       for (const place of places) await repo.sort(parentKey, [place])
+    // Something that took the same place since goes after it.
+    const at = new Map(places.map(({ key, sortOrder }) => [key, sortOrder]))
+    const { items } = await repo.children(parentKey, 0, 10_000)
+    const back = (item: { key: string }) => at.has(normaliseUuid(item.key))
+    const taken = new Set(at.values())
+    if (!items.some((item) => !back(item) && taken.has(item.sortOrder))) continue
+    const wanted = [...items].sort(
+      (a, b) => a.sortOrder - b.sortOrder || Number(back(b)) - Number(back(a)),
+    )
+    await repo.sort(
+      parentKey,
+      wanted.map((item, sortOrder) => ({ key: item.key, sortOrder })),
+    )
   }
 }
 

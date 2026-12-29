@@ -1006,6 +1006,69 @@ export class ChangeRepository {
   }
 
   /**
+   * Story 1015: items a person made at once straight in Main, as a copy with what is below it is,
+   * or took out of the recycle bin together: in their open change, each as it is now.
+   */
+  async broughtBy(
+    madeBy: string,
+    items: ReadonlyArray<{ key: string; kind: string }>,
+    action: 'create' | 'unrecycle',
+    now = new Date(),
+  ): Promise<void> {
+    const id = await this.#openEdit(madeBy, now, items[0]?.key)
+    for (const some of inChunks(items)) {
+      const keys = some.map(({ key }) => normaliseUuid(key))
+      const heads = new Map(
+        (
+          await this.#db.q
+            .selectFrom('node as n')
+            .innerJoin('content_version as v', 'v.node_id', 'n.id')
+            .select(['n.unique_id', (eb) => eb.fn.max('v.id').as('head')])
+            .where('n.unique_id', 'in', keys)
+            .where('n.workspace_id', 'is', null)
+            .where('v.workspace_id', 'is', null)
+            .groupBy('n.unique_id')
+            .execute()
+        ).map((row) => [normaliseUuid(String(row.unique_id)), Number(row.head)]),
+      )
+      await this.#keptNoMore(id, some)
+      await this.#db.q
+        .insertInto('content_transfer_change')
+        .values(
+          some.map(({ key, kind }) => {
+            const head = heads.get(normaliseUuid(key)) ?? null
+            return {
+              run_id: id,
+              node_key: normaliseUuid(key),
+              kind,
+              action,
+              before_event_id: action === 'create' ? null : head,
+              before_published_event_id: null,
+              event_id: head,
+            }
+          }),
+        )
+        .execute()
+    }
+    await this.closeEditsHolding(id)
+    await this.#touch(id, now)
+  }
+
+  /** Story 1015: that an item came out of the recycle bin, to where it is now, and with what. */
+  async cameOut(
+    madeBy: string,
+    key: string,
+    along: readonly string[],
+    after: PagePlace,
+    now = new Date(),
+  ): Promise<void> {
+    const id = await this.#openEdit(madeBy, now)
+    const before = { parentKey: null, published: after.published, trashed: true, along: [...along] }
+    await this.#keepItem(id, `${PLACE_PREFIX}${normaliseUuid(key)}`, before, after)
+    await this.#touch(id, now)
+  }
+
+  /**
    * Story 460: who may see a page, set, changed or removed by a person straight in Main:
    * in their open change with the page, its rule before their first such change and now.
    */

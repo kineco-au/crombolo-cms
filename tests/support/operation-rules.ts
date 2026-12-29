@@ -49,6 +49,7 @@ export const RULES = [
   'published',
   'unasked',
   'undone',
+  'recorded',
   'opened',
   'served',
   'damage',

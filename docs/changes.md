@@ -223,7 +223,16 @@ under `components/forms/`), and the dictionary, as the file a workspace holds
 it in (`content/dictionary.jsonl`, one item per line); a blueprint is listed as a page
 is (story 392). A Library item or folder a person deletes, to the recycle bin or for good, is recorded as a page they delete is
 (story 930): each item with what was live, each folder with its name and place (kind `element-folder`), as a folder has no versions.
-Media deleted by hand is not recorded. A person's edits gather in one change until ten minutes
+Media deleted by hand is not recorded.
+
+**Copied, put back or restored** (story 1015). A copy, with all that is below it, an earlier version put back, and what is taken out of the recycle bin are
+recorded for pages, media and the Library alike. What has to be published to be seen, a copy or a page or Library item put back as a draft, stays in the person's open change; the
+rest finishes it, and `Crombolo.ChangePublished` is raised once. Media and Library folders taken out of the bin come out whole at a site that takes the change, each with its file and in its place,
+and are made again there where that site had deleted them. Undoing it puts them back in the bin; it is refused where something was put in one since, as that would go too.
+Other acts by hand on media and on what is live in the Library are in no change: making, changing, moving, putting in order and publishing. `NOT_RECORDED` in
+`tests/support/operations.ts` lists them, and the pairs and sequences of story 938 fail for any other write in Main that is in none.
+
+A person's edits gather in one change until ten minutes
 pass with none (`EDIT_WINDOW_MS`), or somebody else's change takes a page of theirs (story 956); then it closes and the next opens. Their page edits
 in that time are listed on it too (story 388): each page as it stood before their first
 save there and as they left it. A workflow saved in Main is not: it takes effect at once and

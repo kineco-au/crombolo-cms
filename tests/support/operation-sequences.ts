@@ -19,7 +19,7 @@ import {
   stateOf,
 } from './operation-rules.ts'
 import { type SequenceSite, sequenceSite, TREES, type Tree } from './operation-site.ts'
-import { OPERATIONS, type Operation } from './operations.ts'
+import { NOT_RECORDED, OPERATIONS, type Operation } from './operations.ts'
 import { expectUndamaged } from './undamaged.ts'
 
 export const SEQUENCE_PLACES = ['Main', 'one workspace', 'another'] as const
@@ -117,12 +117,6 @@ const NAMED: Record<Tree, Readonly<Record<string, ItemKind>>> = {
   },
 }
 const PICTURES = ['Deep', 'Picture']
-/** What Main records of the Library is what is deleted, and what is imported (930). */
-const RECORDED: Record<Tree, readonly string[]> = {
-  pages: Object.keys(OPERATIONS),
-  media: ['import', 'undo'],
-  library: ['bin', 'import', 'undo'],
-}
 
 interface Thing {
   on: NonNullable<Planned['on']>
@@ -164,8 +158,7 @@ export function sequenceOf(seed: number): Sequence {
       const can = steps.filter(
         (s) =>
           !undone.has(s.id) &&
-          (s.operation === 'go live' ||
-            (s.place === 'Main' && RECORDED[tree].includes(s.operation))),
+          (s.operation === 'go live' || (s.place === 'Main' && !NOT_RECORDED[tree][s.operation])),
       )
       if (can.length === 0) continue
       const { id: undoes } = can.at(next() < 0.6 ? -1 : Math.floor(next() * can.length)) as Planned

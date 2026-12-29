@@ -46,9 +46,11 @@ import {
   goesTo,
   isRefused,
   mayBe,
+  NOT_RECORDED,
   OPERATIONS,
   type Operation,
   type Place,
+  unrecorded,
   written,
 } from './operations.ts'
 import { expectUndamaged } from './undamaged.ts'
@@ -103,16 +105,6 @@ const placesOf = (where: Where): readonly [Place, Place] =>
         ? ['a workspace', 'Main']
         : ['Main', 'a workspace']
 
-const NO_MEDIA = 'media changed by hand in Main makes no change to undo (docs/changes.md)'
-/** Why Main has nothing to undo of an operation; one deleted for good waits for story 943. */
-function notRecorded(tree: Tree, operation: string): string | undefined {
-  if (tree === 'pages' || operation === 'import' || operation === 'delete') return undefined
-  if (tree === 'media') return NO_MEDIA
-  return operation === 'bin' || operation === 'undo'
-    ? undefined
-    : 'of the Library, Main records what is deleted (930, docs/changes.md)'
-}
-
 /** Why a pair isn't tried; undefined for one that is. */
 export function whyNot({ tree, where, subject, first, then, on }: Pair): string | undefined {
   const kind = kindOf(tree, subject)
@@ -143,11 +135,11 @@ export function whyNot({ tree, where, subject, first, then, on }: Pair): string 
     const into = on === 'it' && [first, then].find((each) => each === 'make' || each === 'import')
     if (into || first === 'make' || first === 'import') return 'a picture holds nothing'
   }
-  if (then === 'undo' && two === 'Main' && !across && on === 'it') {
-    const unrecorded = notRecorded(tree, first)
-    if (unrecorded) return unrecorded
+  if (then === 'undo' && two === 'Main' && !across && on === 'it' && first !== 'undo') {
+    const why = NOT_RECORDED[tree][first]
+    if (why) return why
   } else if ((then === 'undo' && two === 'Main') || (first === 'undo' && one === 'Main'))
-    if (tree === 'media') return NO_MEDIA
+    if (tree === 'media') return NOT_RECORDED.media.change
   if (two === 'a workspace' && first === 'move' && then === 'sort' && !across && on === 'it')
     return 'until it is published it is shown, and put in order, where Main has it'
   if (two === 'a workspace' && first === 'move' && !across && on === 'what it is in')
@@ -349,6 +341,9 @@ export async function step(
     if (workspace && whole.done && /^(undo|move)$/.test(operation)) s.removedThere.delete(key)
     if (!inWorkspace) noteBinned(s, now, after)
     const change = (await changesOf(s)).find((each) => !recorded.includes(each))
+    const wrote = !inWorkspace && whole.done && differs(labels, now, after).length > 0
+    if (wrote && !change && !unrecorded(s.tree, operation, now.get(key)))
+      faults.push({ rule: 'recorded', says: `${operation} is in no change` })
     return { made, before: now, after, change }
   }
   if (operation === 'undo') {
