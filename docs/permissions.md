@@ -7,6 +7,11 @@ same thing (story `650`). The rule for a publish is simple to say:
 > A person may publish a workspace when they may work in it and could make every change
 > in it directly.
 
+A field with a permission of its own, and one every language shares, are the exception (story
+`992`): each is asked about as it is saved, and not again at the publish. Somebody who may not
+change such a field may publish a workspace in which somebody who may has changed it. Where a
+second person must agree to a value, use a workflow ([`workflows.md`](workflows.md)).
+
 ## Areas
 
 A group's areas are the places of the back office its people open. Each has one name
@@ -355,6 +360,7 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
   copy of the site* as well, to apply it, send it back or open it to work in.
 - **Each change it holds still needs its own permission,** as the table below says; a
   publish with any change the person could not make is refused whole, naming each one.
+  Protected fields and those every language shares were asked about as they were saved (story `992`).
 - **Applying a change in one step** (`PUT changes`, on the remote or the Management API)
   asks the same of whoever applies it, CI included (story `655`): Apply changes lets the
   change in, and each change in it needs what publishing it would.
@@ -563,6 +569,7 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | What a workspace holds | Changed directly | At a publish |
 | --- | --- | --- |
 | Pages | Pages, the page permission at its place, start place, languages | The same |
+| A field with a permission of its own, and one every language shares | Its own permission, or *Allow access to edit shared fields*, as it is saved, in Main or in the workspace | Not asked again (story `992`, `tests/publishes-what-was-saved.test.ts`) |
 | Who may see a page | `pages:public-access` | The same |
 | Media | Media, `media:update`, media start place, languages | The same |
 | Library items | Library, `library:*`, Library start folder, languages | The same |
