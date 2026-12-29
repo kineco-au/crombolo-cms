@@ -261,6 +261,7 @@ export function parseNode(
     contentType: { key: typeKey ?? '', alias: typeAlias },
     parent,
     sortOrder: typeof raw.sortOrder === 'number' ? raw.sortOrder : 0,
+    ...(raw.orderUnsaid === true ? { orderUnsaid: true as const } : {}),
     variants,
     values,
     ...(access ? { access } : {}),

@@ -1,0 +1,503 @@
+/**
+ * Story 938: sequences of operations chosen by a seed, across Main and two workspaces, held to the
+ * rules pairs are held to; and what fails cut down to the fewest steps that still do.
+ */
+import { settleAnswers } from './answers.ts'
+import { goLive, plain, type Run, type Step, step, visited } from './operation-pairs.ts'
+import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
+import {
+  below,
+  breaks,
+  children,
+  closedText,
+  differs,
+  type Fault,
+  type Item,
+  type ItemKind,
+  quiet,
+  type State,
+  stateOf,
+} from './operation-rules.ts'
+import { type SequenceSite, sequenceSite, TREES, type Tree } from './operation-site.ts'
+import { OPERATIONS, type Operation } from './operations.ts'
+import { expectUndamaged } from './undamaged.ts'
+
+export const SEQUENCE_PLACES = ['Main', 'one workspace', 'another'] as const
+export type SequencePlace = (typeof SEQUENCE_PLACES)[number]
+
+/** One step, naming what it is done to so that it stands when steps before it are taken out. */
+export interface Planned {
+  /** Its number, which later steps name it by. */
+  id: number
+  place: SequencePlace
+  /** One of `OPERATIONS`, or `go live`, which publishes the workspace. */
+  operation: string
+  /** An item of the site by its name, or what an earlier step made. */
+  on?: string | { madeBy: number; below?: true }
+  /** The earlier step an undo in Main undoes. */
+  undoes?: number
+}
+
+export interface Sequence {
+  tree: Tree
+  steps: Planned[]
+}
+
+const PLACE = new RegExp(`^(${SEQUENCE_PLACES.join('|')}): (.+)$`)
+const MADE = /^(what is below )?what step (\d+) made$/
+
+/** Steps as they are printed and kept: `one workspace: move what step 1 made`. */
+export const inWords = (steps: readonly Planned[]): string[] =>
+  steps.map(({ place, operation, on, undoes }, n) => {
+    const step = (id: number) => steps.findIndex((each) => each.id === id) + 1 || `${n + 1}, gone,`
+    const what =
+      typeof on === 'object'
+        ? ` ${on.below ? 'what is below ' : ''}what step ${step(on.madeBy)} made`
+        : on === undefined
+          ? ''
+          : ` ${on}`
+    return `${place}: ${operation}${undoes === undefined ? '' : ` step ${step(undoes)}`}${what}`
+  })
+
+export function fromWords(words: readonly string[]): Planned[] {
+  return words.map((says, n) => {
+    const [, place, rest = ''] = PLACE.exec(says) ?? []
+    if (!place) throw new Error(`“${says}” is no step: it begins with where it is done.`)
+    const base = { id: n + 1, place: place as SequencePlace }
+    if (rest === 'go live') return { ...base, operation: rest }
+    const undone = /^undo step (\d+)$/.exec(rest)?.[1]
+    if (undone) return { ...base, operation: 'undo', undoes: Number(undone) }
+    const [, operation = '', what = ''] = /^(\w+) (.+)$/.exec(rest) ?? []
+    if (!OPERATIONS[operation]) throw new Error(`“${says}” is no step: there is no such operation.`)
+    const made = MADE.exec(what)
+    const on = made
+      ? { madeBy: Number(made[2]), ...(made[1] ? { below: true as const } : {}) }
+      : what
+    return { ...base, operation, on }
+  })
+}
+
+/** Numbers from a seed, the same for the same seed. */
+export function numbers(seed: number): () => number {
+  // splitmix32, so that seeds next to each other have nothing in common.
+  let a = seed | 0
+  return () => {
+    a = (a + 0x9e3779b9) | 0
+    let t = a ^ (a >>> 16)
+    t = Math.imul(t, 0x21f0aaad)
+    t ^= t >>> 15
+    t = Math.imul(t, 0x735a2d97)
+    return ((t ^ (t >>> 15)) >>> 0) / 4294967296
+  }
+}
+
+const NAMED: Record<Tree, Readonly<Record<string, ItemKind>>> = {
+  pages: Object.fromEntries(
+    'Item Below Deep Above Target Spare Within Before Newer Never Down Members'
+      .split(' ')
+      .map((name) => [name, 'document']),
+  ),
+  media: Object.fromEntries(
+    'Item Below Deep Above Target Spare Within Before Picture'
+      .split(' ')
+      .map((name) => [name, 'media']),
+  ),
+  library: {
+    Item: 'folder',
+    Below: 'folder',
+    Above: 'folder',
+    Target: 'folder',
+    Spare: 'folder',
+    Within: 'folder',
+    Before: 'folder',
+    Deep: 'element',
+    Newer: 'element',
+    Never: 'element',
+    Down: 'element',
+  },
+}
+const PICTURES = ['Deep', 'Picture']
+/** What Main records of the Library is what is deleted, and what is imported (930). */
+const RECORDED: Record<Tree, readonly string[]> = {
+  pages: Object.keys(OPERATIONS),
+  media: ['import', 'undo'],
+  library: ['bin', 'import', 'undo'],
+}
+
+interface Thing {
+  on: NonNullable<Planned['on']>
+  kind: ItemKind
+  /** Where it can be found; Main's is everywhere. */
+  place: SequencePlace
+}
+
+/** Five to ten steps from a seed: most on what an earlier step was done to, as people work. */
+export function sequenceOf(seed: number): Sequence {
+  const next = numbers(seed)
+  const one = <T>(of: readonly T[]) => of[Math.floor(next() * of.length)] as T
+  const tree = one(TREES)
+  const things: Thing[] = Object.entries(NAMED[tree]).map(([on, kind]) => ({
+    on,
+    kind,
+    place: 'Main',
+  }))
+  const touched: Thing[] = [one(things.slice(0, 3))]
+  const steps: Planned[] = []
+  const undone = new Set<number>()
+  const binned: Thing[] = []
+  const length = 5 + Math.floor(next() * 6)
+  while (steps.length < length) {
+    const id = steps.length + 1
+    const place = one([...SEQUENCE_PLACES, 'Main', 'one workspace'] as const)
+    const inWorkspace = place !== 'Main'
+    const worked = steps.some((s) => s.place === place)
+    if (inWorkspace && worked && next() < 0.15) {
+      steps.push({ id, place, operation: 'go live' })
+      for (const thing of things) if (thing.place === place) thing.place = 'Main'
+      continue
+    }
+    const found = (thing: Thing) => thing.place === 'Main' || thing.place === place
+    const near = touched.filter(found)
+    const thing = near.length > 0 && next() < 0.65 ? one(near) : one(things.filter(found))
+    let operation = one(Object.keys(OPERATIONS))
+    if (operation === 'undo' && !inWorkspace) {
+      const can = steps.filter(
+        (s) =>
+          !undone.has(s.id) &&
+          (s.operation === 'go live' ||
+            (s.place === 'Main' && RECORDED[tree].includes(s.operation))),
+      )
+      if (can.length === 0) continue
+      const { id: undoes } = can.at(next() < 0.6 ? -1 : Math.floor(next() * can.length)) as Planned
+      undone.add(undoes)
+      steps.push({ id, place, operation, undoes })
+      continue
+    }
+    let to = thing
+    if (operation === 'restore' && binned.length > 0) to = one(binned)
+    else if (operation === 'restore' && next() < 0.9) operation = 'bin'
+    const held = tree === 'media' && PICTURES.includes(String(to.on))
+    if (held && (operation === 'make' || operation === 'import')) continue
+    const doing = OPERATIONS[operation] as Operation
+    if (doing.not?.(to.kind, inWorkspace ? 'a workspace' : 'Main', !worked)) continue
+    steps.push({ id, place, operation, on: to.on })
+    if (!touched.includes(to)) touched.push(to)
+    if (operation === 'bin' && !inWorkspace) binned.push(to)
+    if (!doing.makes) continue
+    const kind =
+      tree !== 'library'
+        ? to.kind
+        : operation === 'import'
+          ? ('folder' as const)
+          : ('element' as const)
+    const made: Thing = { on: { madeBy: id }, kind, place }
+    things.push(made)
+    touched.push(made)
+    if (tree !== 'library' && operation !== 'copy')
+      things.push({ on: { madeBy: id, below: true }, kind, place })
+  }
+  return { tree, steps }
+}
+
+/** What an item has that a workspace and Main may each change; where it is counts as one thing. */
+const PARTS = [
+  ['name', 'title'],
+  ['parent', 'binned'],
+  ['at'],
+  ['live'],
+  ['rule'],
+  ['file'],
+] as const
+/** Main's side of what a workspace changed, as it was when that was first changed; null for no item. */
+type Base = Map<string, Partial<Item> | null>
+
+/** Keeps Main's side of what a step in a workspace changed, all but where it is for `target`. */
+function noteBase(
+  base: Base,
+  target: string | undefined,
+  before: State,
+  after: State,
+  main: State,
+): void {
+  for (const key of new Set([...before.keys(), ...after.keys()])) {
+    const [was, is, theirs] = [before.get(key), after.get(key), main.get(key)]
+    const same = (part: readonly (keyof Item)[]) =>
+      part.every((field) => JSON.stringify(was?.[field]) === JSON.stringify(is?.[field]))
+    const place = (part: readonly string[]) => part.includes('parent') || part.includes('at')
+    const parts = PARTS.filter((part) => (key === target && !place(part)) || !same(part))
+    if (parts.length === 0 || base.get(key) === null) continue
+    if (!theirs) base.set(key, null)
+    else {
+      const taken = Object.fromEntries(
+        parts.flatMap((part) => part.map((field) => [field, theirs[field]])),
+      )
+      // Moved again, it is Main's place now that was seen.
+      const again = same(['parent', 'binned'])
+        ? {}
+        : { parent: theirs.parent, binned: theirs.binned }
+      base.set(key, { ...taken, ...base.get(key), ...again })
+    }
+  }
+}
+
+export interface Played {
+  steps: string[]
+  faults: Fault[]
+}
+
+interface Done {
+  made?: string | undefined
+  below?: string | undefined
+  changed?: Step['undoes']
+}
+
+/** Does a sequence, publishes what is left in its workspaces, and says each rule it broke. */
+export async function played({ tree, steps }: Sequence): Promise<Played> {
+  const s = await sequenceSite(tree)
+  const start = await stateOf(s)
+  const shared = { faults: [] as Fault[], steps: [] as string[], closed: closedText(start) }
+  const byName = new Map([...s.labels].map(([key, name]) => [name, key]))
+  const main: Run = { ...shared, s, began: start }
+  type Open = Run & { base: Base; alone: boolean; imported?: boolean }
+  const open = new Map<SequencePlace, Open>()
+  const done = new Map<number, Done>()
+  const nth = new Map<number, number>()
+  let lastDone: number | undefined
+
+  const keyOf = (on: Planned['on']) =>
+    typeof on === 'string'
+      ? byName.get(on)
+      : on && (on.below ? done.get(on.madeBy)?.below : done.get(on.madeBy)?.made)
+
+  /** Opens the workspace a place is, as it is first worked in. */
+  const opened = async (place: SequencePlace, importing: boolean) => {
+    const there = open.get(place)
+    if (there) return there
+    const own: SequenceSite = {
+      ...s,
+      madeThere: new Set(),
+      removedThere: new Set(),
+      movedThere: new Set(),
+      liveThere: new Set(),
+    }
+    const run: Open = { ...shared, s: own, began: await stateOf(s), base: new Map(), alone: true }
+    if (!importing) Object.assign(run, { workspace: await s.opened(place) })
+    open.set(place, run)
+    return run
+  }
+
+  /** Publishes one; what Main does next is no longer that workspace's alone. */
+  const live = async (place: SequencePlace): Promise<Step['undoes']> => {
+    const run = open.get(place)
+    if (!run?.workspace) return undefined
+    const now = await stateOf(s)
+    // What the workspace has done nothing to is read as Main has it now.
+    const began = new Map(now)
+    for (const [key, as] of run.base) {
+      const item = now.get(key)
+      if (as === null) began.delete(key)
+      else if (item) began.set(key, { ...item, ...as })
+      else if (as.name !== undefined) began.set(key, as as Item)
+    }
+    run.began = began
+    run.mixed = !run.alone
+    const before = shared.steps.length
+    const published = await goLive(run, run.alone)
+    for (let n = before; n < shared.steps.length; n++)
+      shared.steps[n] = `${place}, ${shared.steps[n]}`
+    if (!published) return undefined
+    open.delete(place)
+    for (const each of open.values()) each.alone = false
+    return published
+  }
+
+  const doStep = async (planned: Planned): Promise<void> => {
+    const { id, place, operation, on, undoes } = planned
+    const skip = (why: string) => shared.steps.push(`${place}, ${operation}: ${why}`)
+    if (operation === 'go live') {
+      const changed = await live(place)
+      if (changed) done.set(id, { changed })
+      lastDone = id
+      return
+    }
+    const inWorkspace = place !== 'Main'
+    const changed = undoes === undefined ? undefined : done.get(undoes)?.changed
+    if (undoes !== undefined && !changed?.change) return void skip('there is nothing to undo')
+    const key = undoes === undefined ? keyOf(on) : s.keys.item
+    if (!key) return void skip('what it is done to was never made')
+    const importing = inWorkspace && operation === 'import'
+    if (importing && open.has(place)) return void skip('an import has a workspace of its own (695)')
+    if (importing && [...open.values()].some((r) => r.imported))
+      return void skip('it goes into the workspace it is in already')
+    const run = inWorkspace ? await opened(place, importing) : main
+    const mainWas = await stateOf(s)
+    const was = run.workspace ? await stateOf(s, run.workspace) : mainWas
+    const kind = was.get(key)?.kind ?? mainWas.get(key)?.kind ?? start.get(key)?.kind
+    if (inWorkspace && !importing) {
+      const beside = (state: State, of: string | null) =>
+        children(state, of)
+          .map((item) => item.key)
+          .sort()
+          .join()
+      const parent = was.get(key)?.parent ?? null
+      if (operation === 'sort' && beside(was, parent) !== beside(mainWas, parent))
+        return void skip('what was moved is put in order where Main has it')
+      if (operation === 'copy' && differs(s.labels, mainWas, was).some((d) => / is in /.test(d)))
+        return void skip('what is to be moved is there once it is published')
+    }
+    const others = [...open.entries()].filter(([other, r]) => other !== place && r.workspace)
+    const theirs = inWorkspace
+      ? await Promise.all(others.map(async ([, r]) => stateOf(s, r.workspace)))
+      : []
+    const from = shared.steps.length
+    const did = await step(run, {
+      operation,
+      key,
+      kind: kind ?? (tree === 'pages' ? 'document' : tree === 'media' ? 'media' : 'element'),
+      inWorkspace,
+      mayRefuse: /has not changed that page/,
+      ...(changed ? { undoes: { ...changed, followed: undoes !== lastDone } } : {}),
+    })
+    if (!inWorkspace) for (const each of open.values()) each.alone = false
+    lastDone = id
+    shared.steps[from] = String(shared.steps[from])
+      .replace('in the workspace', place)
+      .replace('in Main', 'Main')
+      .replace(`undo Item`, undoes === undefined ? 'undo Item' : `undo step ${nth.get(undoes)}`)
+    if (importing) {
+      run.s.staged = s.staged as string
+      delete s.staged
+      if (run.workspace) (run as Open).imported = true
+      else open.delete(place)
+    }
+    if (inWorkspace) {
+      const { base } = run as Open
+      const refused = shared.steps.at(-1)?.includes(': refused')
+      if (refused) {
+        // It did nothing, which `step` has seen to.
+      } else if (operation === 'undo')
+        for (const each of [key, ...below(did.after, key)]) base.delete(each)
+      else {
+        // These take the whole item into the workspace; the others only what they change.
+        const whole = /^(change|publish|unpublish)$/.test(operation) ? key : undefined
+        noteBase(base, whole, did.before, did.after, await stateOf(s))
+      }
+      for (const [n, [other, r]] of others.entries())
+        shared.faults.push(
+          ...quiet(s.labels, other, theirs[n] as State, await stateOf(s, r.workspace)),
+        )
+    }
+    const under = did.made ? children(did.after, did.made)[0]?.key : undefined
+    if (did.made) {
+      const says = operation === 'copy' ? 'the copy' : 'what was made'
+      if (operation !== 'import') s.label(did.made, `${says} by step ${nth.get(id)}`)
+      if (under && operation === 'make') s.label(under, `what step ${nth.get(id)} made under it`)
+    }
+    done.set(id, {
+      made: did.made,
+      below: under,
+      ...(did.change && !inWorkspace
+        ? { changed: { change: did.change, before: did.before, after: did.after } }
+        : {}),
+    })
+  }
+
+  try {
+    for (const [n, planned] of steps.entries()) {
+      nth.set(planned.id, n + 1)
+      await doStep(planned)
+      if (shared.faults.length > 0) break
+    }
+    if (shared.faults.length === 0)
+      for (const place of [...open.keys()]) {
+        await live(place)
+        if (shared.faults.length > 0) break
+      }
+    if (shared.faults.length === 0) await visited(main, await stateOf(s))
+  } finally {
+    await expectUndamaged(s.h).catch((error: Error) => {
+      const [, ...says] = error.message.split('\n')
+      shared.faults.push(...breaks('damage', says.length > 0 ? says : [error.message]))
+    })
+    shared.faults.push(...breaks('server error', await settleAnswers()))
+    await s.close().catch(() => {})
+  }
+  return { steps: shared.steps, faults: plain(main, s) }
+}
+
+const placeOf = (place: SequencePlace) => (place === 'Main' ? 'Main' : 'a workspace')
+
+/** Whether a sequence holds the two operations of a pair, in its order and places. */
+function holds({ tree, steps }: Sequence, id: string): boolean {
+  const pair =
+    /^(\w+) in (Main|a workspace)(?: then in (Main|a workspace))?: (?:leaf: )?(\w+), then (\w+)/.exec(
+      id,
+    )
+  if (pair?.[1] !== tree) return false
+  const [, , one, two = one, first, then] = pair
+  return steps.some(
+    (a, n) =>
+      a.operation === first &&
+      placeOf(a.place) === one &&
+      steps
+        .slice(n + 1)
+        .some(
+          (b) =>
+            b.operation === then &&
+            placeOf(b.place) === two &&
+            (one !== two || a.place === b.place),
+        ),
+  )
+}
+
+const said = ({ rule, says }: Fault) => `${rule}: ${says}`
+
+/** Whether it has a step after which a story's fault shows. */
+const after = ({ tree, steps }: Sequence, which: RegExp) =>
+  steps.some(({ place, operation }) => which.test(`${tree} in ${placeOf(place)}: ${operation}`))
+
+/** The story each fault waits for, where a pair in the sequence fails so too; null for a new one. */
+export function waitsFor(sequence: Sequence, faults: readonly Fault[]) {
+  return faults
+    .filter((fault) => !EXCEPTED.some((e) => !e.pairs && e.fault.test(said(fault))))
+    .map((fault) => ({
+      fault: said(fault),
+      story:
+        WAITING.find(
+          (w) =>
+            w.fault.test(said(fault)) &&
+            (w.after ? after(sequence, w.after) : w.pairs.some((id) => holds(sequence, id))),
+        )?.story ?? null,
+    }))
+}
+
+/** What is new in what a sequence broke: nothing where the first to break waits for a story. */
+export function newIn(sequence: Sequence, faults: readonly Fault[]): string[] {
+  const all = waitsFor(sequence, faults)
+  return all.some((each) => each.story !== null) ? [] : all.map((each) => each.fault)
+}
+
+/** The fewest steps that still fail, each taken out in turn until none can be. */
+export async function shortened(
+  sequence: Sequence,
+  fails: (sequence: Sequence) => Promise<boolean>,
+): Promise<Sequence> {
+  let { steps } = sequence
+  for (let size = Math.ceil(steps.length / 2); size > 0; ) {
+    let less = false
+    for (let from = steps.length - size; from > -size; from -= size) {
+      const without = steps.filter((_, n) => n < from || n >= from + size)
+      if (without.length === steps.length || without.length === 0) continue
+      if (await fails({ ...sequence, steps: without })) {
+        steps = without
+        less = true
+      }
+    }
+    if (!less || size > 1) size = size === 1 ? 0 : Math.floor(size / 2)
+  }
+  return { ...sequence, steps }
+}
+
+/** What broke, by its rule and its words but for names, so that one cause is told once. */
+export const causeOf = (fault: string) =>
+  fault.replace(/“[^”]*”|"[^"]*"|\d+/g, '…').replace(/<[^>]*>/g, 'it')

@@ -3,7 +3,7 @@
  * 816): what removing, restoring or merging pages would do to them. docs/data-model.md.
  */
 
-import { normaliseUuid, SystemNodes } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes, SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { fromDbBool } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
@@ -17,6 +17,8 @@ export interface PageUsing {
   trashed: boolean
   /** The page of those asked about that it is in the way of. */
   of: string
+  /** A blueprint, which keeps the rule of the page it was made from (story 1010). */
+  blueprint?: true
 }
 
 /** What a change does to a page and all beneath it: where they end, or the parent they move to. */
@@ -30,6 +32,7 @@ export interface AccessPlace {
   name: string
   path: string
   trashed: boolean
+  blueprint?: true
 }
 
 /** A page's rule, with its sign-in page and its no-access page; undefined for one not there. */
@@ -38,6 +41,14 @@ export interface AccessUse {
   keys: [login: string, error: string]
   uses: [login: AccessPlace | undefined, error: AccessPlace | undefined]
 }
+
+export const usingOf = ({ key, name, trashed, blueprint }: AccessPlace, of: string): PageUsing => ({
+  key,
+  name,
+  trashed,
+  of,
+  ...(blueprint ? { blueprint } : {}),
+})
 
 const quoted = (name: string) => `"${name}"`
 const listed = (parts: readonly string[]) =>
@@ -56,14 +67,18 @@ export function accessPageWords(
     ...named.map((page) =>
       act === 'remove' && page.trashed
         ? `${quoted(page.name)} (in the recycle bin)`
-        : quoted(page.name),
+        : page.blueprint
+          ? `the blueprint ${quoted(page.name)}`
+          : quoted(page.name),
     ),
     ...(others === 0 ? [] : [others === 1 ? 'another page' : `${others} other pages`]),
   ])
   if (act === 'restore')
     return `The sign-in or no-access page of ${which} is in the recycle bin. Restore it first.`
-  const those = each.length === 1 ? 'that page' : 'those pages'
-  const binned = each.filter((page) => page.trashed).length
+  const what = each.every((page) => page.blueprint) ? 'blueprint' : 'page'
+  const those = each.length === 1 ? `that ${what}` : `those ${what}s`
+  // Who may see one of these can't be set anew.
+  const binned = each.filter((page) => page.trashed || page.blueprint).length
   const first =
     binned === 0
       ? `Give ${those} another first.`
@@ -100,7 +115,13 @@ const placeOf = (node: NodeRow): AccessPlace => ({
   name: node.text ?? node.key,
   path: node.path,
   trashed: node.trashed,
+  ...isBlueprint(node.objectType),
 })
+const BLUEPRINTS = [ObjectTypes.DocumentBlueprint, ObjectTypes.WorkspaceDocumentBlueprint]
+const isBlueprint = (objectType: string | null): Pick<AccessPlace, 'blueprint'> =>
+  objectType && BLUEPRINTS.some((type) => type === normaliseUuid(objectType))
+    ? { blueprint: true }
+    : {}
 
 /** The rules of Main's pages, or with a workspace, as it has them. */
 export async function accessUses(db: Db, workspace?: number): Promise<AccessUse[]> {
@@ -115,6 +136,7 @@ export async function accessUses(db: Db, workspace?: number): Promise<AccessUse[
       'n.text as n_text',
       'n.path as n_path',
       'n.trashed as n_trashed',
+      'n.node_object_type as n_type',
       'l.id as l_id',
       'l.unique_id as l_key',
       'l.text as l_text',
@@ -137,7 +159,11 @@ export async function accessUses(db: Db, workspace?: number): Promise<AccessUse[
   })
   const shared = rows.map((row): AccessUse => {
     const [login, error] = [read(row, 'l'), read(row, 'e')]
-    return { page: read(row, 'n'), keys: [login.key, error.key], uses: [login, error] }
+    return {
+      page: { ...read(row, 'n'), ...isBlueprint(row.n_type) },
+      keys: [login.key, error.key],
+      uses: [login, error],
+    }
   })
   if (workspace === undefined) return shared
   const own = await db.q
@@ -308,7 +334,7 @@ export async function inTheWay(
     fates.set(id, act === 'trash' ? 'bin' : act === 'delete' ? 'gone' : 'live')
   return (await leftWithout(db, uses, fates)).flatMap(({ page, pageBy, useBy }) => {
     const of = asked.get((act === 'restore' ? pageBy : useBy) ?? Number.NaN)
-    return of ? [{ key: page.key, name: page.name, trashed: page.trashed, of }] : []
+    return of ? [usingOf(page, of)] : []
   })
 }
 
@@ -332,12 +358,7 @@ export async function watchAccessPages(db: Db): Promise<() => Promise<void>> {
     )
     if (left.length === 0) return
     const taken = left.filter((one) => !binned.has(one.key))
-    const using = (taken.length > 0 ? taken : left).map(({ page, key }) => ({
-      key: page.key,
-      name: page.name,
-      trashed: page.trashed,
-      of: key,
-    }))
+    const using = (taken.length > 0 ? taken : left).map(({ page, key }) => usingOf(page, key))
     throw new AccessPageError(taken.length > 0 ? 'remove' : 'restore', using)
   }
 }

@@ -396,7 +396,8 @@ skipped — and findings in three kinds:
 | `language-missing` | blocking | the bundle has content in a culture this environment has no language for |
 | `missing-parent` | blocking | the parent it names is absent; `--under` answers it |
 | `place-in-bin` | blocking | what `--under`, or the package's own answers, name to import into is in the recycle bin, or inside something there (story `937`): nothing is staged or written, whatever the findings are answered. It is named to whoever may open it, never where the finding is listed for everyone |
-| `missing-dependency` | blocking | a node a value refers to is absent and not carried |
+| `place-in-workspace` | blocking | what `--under` names is only in a workspace, and the import goes straight to Main (story `1016`): it is refused naming the workspace |
+| `missing-dependency` | blocking | a node a value refers to is absent and not carried. Not raised where only values an answer keeps, accepts or leaves out refer to it (story `979`) |
 | `editor-mismatch` | blocking | the property's editor changed, so the value would be stored in the wrong shape. An editor Umbraco 19 split off counts as the one it came from, as both store the same values (story 634) |
 | `local-trashed` | blocking | the target is in the recycle bin here, and importing would revive it silently. Not raised by a replace for a node of the same type, which it takes back out of the bin (story `476`) |
 | `invalid-blocks` | blocking | the page would hold blocks a save refuses (story 456): one finding per problem, naming the page, the property and the path into its value, in Umbraco's words. Checked on what the page would hold once written — its values here with the bundle's laid over them — before anything is written ([`api-contract.md`](api-contract.md), "Blocks are validated as Umbraco's are") |
@@ -407,10 +408,14 @@ skipped — and findings in three kinds:
 | `live-not-said` | auto | the replace is given a file of drafts that doesn't say what was live, so what it names stays live here |
 | `name-collision` | auto for a page, person for the rest | a page takes a free name, "Team (1)", beside one here of its name that the bundle does not carry; two in the bundle keep theirs, and a replace keeps every name as the file has it (story 739). A media or Library item of a sibling's name asks a person |
 | `missing-blob` | person | the media file is not in this environment's store |
-| `unresolved-reference` | person | a value points at something that is neither here nor carried |
+| `unresolved-reference` | person | a value points at something that is neither here nor carried. Answering the node itself `take-bundle` brings it as it is |
+| `answer-names-nothing` | blocking | an answer is for a key or a property the bundle doesn't have (story `979`) |
 | `missing-property` | auto | the type here has no such property, retired or never had, so that value is left out and the rest of the page imported (story 563) |
 | `new-node` | auto | created — a draft for documents, live for media |
-| `misplaced` | auto | a new page placed where its type is not allowed, by the types as the import leaves them: it is placed as the bundle has it (story 492) |
+| `misplaced` | auto | a new page or media item placed where its type is not allowed, by the types as the import leaves them: it is placed as the bundle has it (story 492) |
+| `no-parent` | auto | what the item belongs under is neither here nor brought, as an answer leaves it out: it goes to the top level (story `984`) |
+| `place-left` | auto | it is under something else here than in the bundle, and no import put it there: it stays. `--resolve <key>/@parent=take-bundle` moves it (story `984`) |
+| `order-left` | auto | what is below one parent is in another order here, and no import put it so: it stays. `take-bundle` for each of them takes the bundle's (story `984`) |
 | `access-group-missing` | auto | a rule on who may see a page names a member group there is none of: the rule goes in, and nobody can see the page until the group exists. Where the live site holds the members (`liveSite`), the group is looked for there and the finding names that site (story 494) |
 | `access-groups-unchecked` | auto | the site that holds the members did not answer, so no rule's groups were looked up: one finding, naming the first five such pages and how many more (story 494) |
 | `publish-refused` | auto | with `--publish`, the page that publish would refuse, and why |
@@ -418,6 +423,11 @@ skipped — and findings in three kinds:
 **Re-importing a bundle exported from the same site is a no-op with nothing to
 decide.** That is the identity case, and it is what tells you the comparison is
 honest rather than reporting every node as changed.
+
+### What only a workspace has
+
+Story 1016. An import straight to Main is compared with Main alone. What a workspace made and hasn't published isn't in Main, so the same package goes in as new, for pages, media and Library items, however many workspaces hold it.
+Each publishes afterwards as a change to what Main then has. No command was added.
 
 ### Resolutions
 
@@ -437,11 +447,27 @@ crombolo site apply bundles/campaign-x --dry-run --resolve 9a1f…/heading@da-DK
 crombolo site apply bundles/campaign-x --dry-run --resolve-all take-bundle --save
 ```
 
+An answer holds straight to Main and into a workspace alike, for pages, media and Library items (story `979`). It decides
+wherever the bundle and the site differ, whoever changed what since the last import, and in a replace too. What has no answer is
+compared [three ways](#three-ways-what-the-last-import-applied).
+
 The most specific answer wins: a property in one culture, then the property, then
 the node (`"*"`), then `--resolve-all`. So `9a1f…=take-bundle` with
 `9a1f…/title=keep-local` takes everything from the bundle except the title. A
 mixed answer still writes **one** version holding each chosen value, and a revert
 undoes it whole. Keeping every property that differs writes nothing.
+
+- **A value for one environment** ([`environments.md`](environments.md)) is answered as `apiAddress@production` (story `982`). An answer for
+  `apiAddress` covers the shared value and each environment's that has no answer of its own.
+- **`@name`** answers a node's name, or `@name@da-DK` in one culture, and **`@parent`** where it is, with its order there.
+- **A node kept whole** (`keep-local`) keeps its place, who may see it, its times and earlier addresses, and whether it is
+  published. With one property answered `take-bundle`, that property arrives, and is published where the node is live here. The same
+  goes for a node left out (`skip`) that is here.
+- **A new node** arrives though everything is kept, as there is nothing here to keep. Answer it `skip` to leave it out.
+- **One in the recycle bin here** and kept stays there, and is left out.
+- **An answer that names nothing** refuses the import, naming it (`answer-names-nothing`): a key the bundle doesn't carry, or a
+  property neither the bundle's node nor the one here has. An answer the back office kept from an earlier check of the
+  bundle is dropped instead.
 
 ```json
 {
@@ -454,8 +480,8 @@ undoes it whole. Keeping every property that differs writes nothing.
 }
 ```
 
-Each node maps `"*"` or a property handle (`alias`, or `alias@culture`) to an
-answer. The earlier flat shape, a node key straight to an answer, is refused with
+Each node maps `"*"` or a property handle (`alias`, `alias@culture`, `alias@production` for one
+environment's value, or `alias@production@culture`) to an answer. The earlier flat shape, a node key straight to an answer, is refused with
 a message saying what is wanted.
 
 `--save` writes `resolutions.json` beside the bundle, **by node key**, so the
@@ -606,7 +632,7 @@ does as it did: a workspace somebody has opened is refused, and one nobody has o
 ### Three ways: what the last import applied
 
 Each run records, per node, what it applied (story 163): the bundle's values by
-property, culture and segment, its names, its parent, and its order (the
+property, culture, segment and environment, its names, its parent, and its order (the
 bundle's, and the one the node had here afterwards). They live in
 `content_applied` (migration 049), written in the run's transaction, with the
 state each row replaced so that `site revert` puts it back too.
@@ -632,10 +658,22 @@ The next check compares each field three ways:
   Library folders and blueprints have none: they are listed by name. The run records each parent's
   children as they stood (`orders/<parent>`), and its revert puts them back unless they were put in
   another order since.
-- **Into a workspace** (stories `709`, `947`), what the bundle makes or moves goes where it stands among its siblings
-  there. What was here already keeps its order, a replace's included.
-- **No record:** without one (a node imported before 0.28.0), names are taken
-  and place and order are left alone, as before.
+- **A new item** goes below its parent wherever that is: in the bundle, or here (story `984`). One whose parent is nowhere goes to
+  the top level, and is named first as `no-parent`. It stands among its siblings where the bundle has it.
+- **One an earlier release misplaced:** before 0.117.0 a new item went to the top level where its parent was here and not in the
+  bundle. The next import puts it in its place, unless somebody has moved it since. Where the audit log no longer reaches back to
+  when it was made, it stays, and is named.
+- **Into a workspace** (stories `709`, `947`, `984`) the same is done, for pages, media and Library items: places and orders are the
+  bundle's, and a bundle that changes only an order changes it there. A place or an order somebody changed in Main since the last
+  import is kept. An item in the recycle bin stays there and is named, unless this is a replace. Imported again into the
+  same workspace, an order made there is kept, or is a conflict where the bundle has another.
+- **A value for each environment** is compared by itself (story `982`): an edit to production's is kept, or asked about as
+  `apiAddress@production`, whatever became of the shared one. A record from before 0.117.0 kept one value for such a property and
+  doesn't say whose, so it counts as no record of it. The next import that writes the node records each.
+- **No record:** without one (a node no import has written), names are taken. Straight to Main its place and order stay, and are named
+  (`place-left`, `order-left`), unless it is answered `take-bundle`. Into a workspace they are the bundle's.
+- **A replace** puts every item where the bundle has it, in the bundle's order, whatever was imported before.
+- **Told where to go** with `--under`, what is here already keeps its place.
 
 Pulls, pushes, `start --bundle` and a site's content files
 ([`bundles.md`](bundles.md#content-files)) all compare this way.
@@ -927,7 +965,9 @@ its bundle's name, and offers each finding the answers its code allows
 | Finding | Offered |
 | --- | --- |
 | `local-edit` | use the incoming version, or keep this site's, for that property; or leave the item out |
-| `local-trashed`, `name-collision`, `unresolved-reference`, `missing-blob` | leave the item out |
+| `local-trashed`, `name-collision`, `missing-blob` | leave the item out |
+| `unresolved-reference` | use the incoming version, or leave the item out |
+| `move-refused` | keep it where it is, or leave the item out |
 | `missing-blob` | also: import even where a media file is missing, for the whole bundle |
 
 A blocking finding offers nothing to choose: it needs a deployment or a change
@@ -1025,9 +1065,8 @@ Two things a bundle carries were being dropped on import, and are not any more:
 
 - **Sort order.** Nodes arrived in the order the run happened to create them, so
   a site's navigation came out shuffled. The nodes a run creates are now placed
-  among themselves in the bundle's order; siblings that were already there keep
-  their places, so an import still appends rather than rearranging a tree. Pages
-  alone, until story `947`; a replace puts them among those already there.
+  among their siblings where the bundle has them, and those already there keep
+  their order among themselves (stories `947`, `984`).
 - **Media types.** A media node's type is a different object type, and both the
   check and the importer resolved content types only among content types — so
   any bundle carrying real media was refused with `missing-content-type` for a

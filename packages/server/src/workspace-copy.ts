@@ -22,6 +22,7 @@ import {
   NodeRepository,
   type NodeRow,
   namingTexts,
+  type PageAccess,
   textIfKept,
   textsOf,
   type Workspace,
@@ -361,7 +362,8 @@ export function createWorkspaceCopy(
     if (stands?.was && (!stands.live || cultures.some((c) => c.was))) acts.add('unpublish')
     if (!stands?.made && (stands?.live ? !stands.was : false)) acts.add('publish')
     if (cultures.some((c) => c.live)) acts.add('publish')
-    if ((await source.workspaceAccess(page.page)) !== undefined) acts.add('access')
+    const access = await source.workspaceAccess(page.page)
+    if (access !== undefined && !(await asCopied(source, page.page, access))) acts.add('access')
     return {
       acts: [...acts],
       cultures: cultures.map((c) => c.culture),
@@ -370,6 +372,10 @@ export function createWorkspaceCopy(
       ...(before ? { before } : {}),
     }
   }
+
+  /** Whether who may see a page made there is still as it was copied (story 1010). */
+  const asCopied = async (source: DocumentRepository, key: string, access: PageAccess | null) =>
+    access !== null && sameValue(access, await source.ruleCopied(key))
 
   /** One page as `from` has it, written into `to` as that workspace's own edit. */
   async function copyPage(from: Workspace, to: Workspace, page: CopiedPage) {
@@ -382,6 +388,7 @@ export function createWorkspaceCopy(
     const saved = versioned ? await savedAs(from, to, page, node) : undefined
     const stands = versioned ? await source.workspaceLiveness(page.page) : undefined
     const access = versioned ? await source.workspaceAccess(page.page) : undefined
+    const copied = access !== undefined && (await asCopied(source, page.page, access))
     const pending = (await workspaces.pending(from.id)).filter((p) => p.nodeId === node.id)
     const parentKeys = new Map<number, string>()
     for (const p of pending)
@@ -426,7 +433,10 @@ export function createWorkspaceCopy(
           if (whole ? !stands.was && !stands.made && stands.live : back.length > 0)
             await repo.bringBack(page.page, whole ? null : back, { beneathUnpublished: true })
         }
-        if (access !== undefined) await repo.setWorkspaceAccess(page.page, access)
+        if (access !== undefined)
+          await repo.setWorkspaceAccess(page.page, access, {
+            copied: copied && (!there || there.workspaceId === to.id),
+          })
         await repo.compareWith(
           page.page,
           fields.filter(

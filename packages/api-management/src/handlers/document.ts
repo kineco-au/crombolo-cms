@@ -192,6 +192,14 @@ export function toSaveDocument(key: string, body: Record<string, unknown>): Save
   }
 }
 
+/** Story 1010: the blueprint a new page starts from, whose rule on who may see it it keeps. */
+export const BLUEPRINT_HEADER = 'crombolo-blueprint'
+const newDocument = (ctx: RequestContext, body: Record<string, unknown>): SaveDocument => {
+  const key = typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID()
+  const blueprint = ctx.request.headers.get(BLUEPRINT_HEADER)
+  return { ...toSaveDocument(key, body), ...(blueprint ? { copyOf: blueprint } : {}) }
+}
+
 /** Cultures named in a publish request; an empty list means every culture. */
 /** Languages as sent: `null` is an item that does not vary, and names none. */
 const namedCultures = (sent: readonly unknown[]): string[] | null => {
@@ -473,8 +481,7 @@ export function registerDocumentHandlers(
 
   router.handle('PostDocumentCreateAndPublish', async (ctx) => {
     const body = await readBody(ctx)
-    const key = typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID()
-    const input = toSaveDocument(key, body)
+    const input = newDocument(ctx, body)
     const result = await operations.createAndPublish(actorOf(ctx), input, readCultures(body))
     if (!result.ok)
       return refused(result, 'Could not create the document', {
@@ -609,9 +616,7 @@ export function registerDocumentHandlers(
   })
 
   router.handle('PostDocument', async (ctx) => {
-    const body = await readBody(ctx)
-    const key = typeof body.id === 'string' && body.id ? body.id : crypto.randomUUID()
-    const input = toSaveDocument(key, body)
+    const input = newDocument(ctx, await readBody(ctx))
     const result = await operations.create(actorOf(ctx), input)
     if (!result.ok) return refused(result, 'Could not create the document', { sent: input.values })
     ctx.notifications.push({ message: 'Document created', category: 'Content', type: 'Success' })

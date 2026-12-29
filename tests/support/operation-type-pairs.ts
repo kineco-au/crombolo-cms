@@ -7,7 +7,7 @@ import { WorkspaceRepository } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { dialectUnderTest } from './db.ts'
 import { settled, type Where } from './operation-pairs.ts'
-import { breaks, type Fault, type Rule, reasonOf } from './operation-rules.ts'
+import { breaks, type Fault, type Rule, readOnce, reasonOf } from './operation-rules.ts'
 import { changesOf, closeChanges, reverted, savedStart } from './operation-site.ts'
 import { expectUndamaged } from './undamaged.ts'
 import { makeType, PAGE, property, type TypeKind } from './workspace-definition-tries.ts'
@@ -80,7 +80,12 @@ async function valuesAt(s: OperationsSite, path: string, workspace: string | und
 }
 
 /** The fields, words apart, that have an item's text. */
-async function linesOf(t: TypeSite, workspace?: string): Promise<Lines> {
+const linesOf = (t: TypeSite, workspace?: string): Promise<Lines> =>
+  readOnce(t.s, `lines ${[workspace, t.type, ...t.items, '', ...t.madeThere]}`, () =>
+    readLines(t, workspace),
+  )
+
+async function readLines(t: TypeSite, workspace?: string): Promise<Lines> {
   const { s } = t
   const lines = new Map<string, string>()
   const answer = await s.send('GET', `${at(t)}/${t.type}`, undefined, workspace)

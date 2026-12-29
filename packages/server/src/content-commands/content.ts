@@ -199,6 +199,7 @@ export async function newContent(asked: ContentAsked, input: NewContent): Promis
       parentKey: parent?.doc.key ?? null,
       values,
       variants,
+      ...(blueprint ? { copyOf: blueprint.key } : {}),
     }
     const actor = asked.actor()
     return makeOnce(before, async () => {

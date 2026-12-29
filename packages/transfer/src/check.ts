@@ -18,6 +18,7 @@ import {
   type DocumentAggregate,
   type DocumentValue,
   editorAlias18,
+  forEnvironment,
   normaliseUuid,
   ObjectTypes,
   SystemNodes,
@@ -28,6 +29,7 @@ import {
 import {
   type AppliedState,
   type Arrival,
+  appliedReader,
   appliedValueKey,
   ContentAppliedRepository,
   ContentTypeRepository,
@@ -44,72 +46,43 @@ import {
   nameTakenWords,
   SYSTEM_CONTENT_TYPES,
   systemContentTypeAggregate,
+  WorkspaceRepository,
 } from '@crombolo/data'
-import { draftStaysWords, draftUnfinished, liveAlready } from './go-live.ts'
+import {
+  answersNamingNothing,
+  type Found,
+  type ItemAnswers,
+  NAME_HANDLE,
+  type NodeResolutions,
+  PARENT_HANDLE,
+  propertyHandle,
+  type Resolution,
+  readAnswers,
+  type Side,
+  WHOLE_NODE,
+} from './answers.ts'
+import { draftStaysWords, draftUnfinished, liveAlready, type Takes } from './go-live.ts'
 import { fitSetMedia } from './media-fit.ts'
 import {
   BUNDLE_FOLDERS,
   type BundleFolderKind,
   type BundleNode,
+  type BundleValue,
   type ContentSet,
   isBundleFolder,
 } from './model.ts'
 import { asShown, inBundleOrder } from './order.ts'
+import {
+  misplacedByImport,
+  orderSide,
+  type PlaceSide,
+  placeLeftWords,
+  placeSide,
+  topLevelWords,
+} from './places.ts'
 import { referenceCandidates } from './references.ts'
 import { type RuleLeft, ruleLeftWords, rulesLeftBy, saysNoRule } from './rules-left.ts'
 import { saidLive, saysWhatWasLive, type TakenDown, takenDownBy } from './take-down.ts'
-
-/** What a person can decide about a node the destination already has. */
-export type Resolution = 'take-bundle' | 'keep-local' | 'skip'
-
-export const RESOLUTIONS: readonly Resolution[] = ['take-bundle', 'keep-local', 'skip']
-
-export const isResolution = (value: string): value is Resolution =>
-  (RESOLUTIONS as readonly string[]).includes(value)
-
-/**
- * The answers for one node. `"*"` answers the whole node; `"<alias>"` or
- * `"<alias>@<culture>"` answers one property, and wins over `"*"` for it.
- */
-export type NodeResolutions = Readonly<Record<string, Resolution>>
-
-/** The node itself, in a node's answers. */
-export const WHOLE_NODE = '*'
-
-/** How a property is named in a node's answers and in `--resolve`. */
-export const propertyHandle = (alias: string, culture: string | null | undefined): string =>
-  culture ? `${alias}@${culture}` : alias
-
-/** The answer for one property: its own, its alias's across cultures, the node's, then everyone's. Pure. */
-export function answerFor(
-  answers: NodeResolutions | undefined,
-  alias: string,
-  culture: string | null | undefined,
-  all: Resolution | undefined,
-): Resolution | undefined {
-  return (
-    (culture ? answers?.[propertyHandle(alias, culture)] : undefined) ??
-    answers?.[alias] ??
-    answers?.[WHOLE_NODE] ??
-    all
-  )
-}
-
-/** Why a node's answers cannot be used: `skip` belongs to a whole node, not a property. Pure. */
-export function nodeResolutionProblems(key: string, answers: Record<string, unknown>): string[] {
-  const problems: string[] = []
-  for (const [handle, answer] of Object.entries(answers)) {
-    if (typeof answer !== 'string' || !isResolution(answer))
-      problems.push(
-        `"${key}" answers ${handle} with "${String(answer)}", which is not one of ${RESOLUTIONS.join(', ')}`,
-      )
-    else if (handle !== WHOLE_NODE && answer === 'skip')
-      problems.push(
-        `"${key}" answers ${handle} with skip, which leaves a whole node alone, not one property`,
-      )
-  }
-  return problems
-}
 
 /**
  * What to suggest for a finding, as a function of its code — so the table keeps
@@ -131,6 +104,8 @@ export function resolutionsFor(code: string): readonly string[] {
       ]
     case PLACE_IN_BIN:
       return ['restore it from the recycle bin', '--under <path|uuid> to place it somewhere else']
+    case PLACE_IN_WORKSPACE:
+      return ['publish that workspace first', '--under <path|uuid> to place it somewhere else']
     case 'missing-dependency':
       return ['transfer the missing node first', 'or remove the value that refers to it']
     case 'missing-content-type':
@@ -147,14 +122,24 @@ export function resolutionsFor(code: string): readonly string[] {
         '--allow-missing-blobs to import the metadata anyway',
       ]
     case 'unresolved-reference':
-      return ['transfer the node it refers to', 'or accept a value that points at nothing']
+      return [
+        'transfer the node it refers to',
+        '--resolve <key>=take-bundle to bring it as it is, pointing at nothing',
+        '--resolve <key>=skip to leave it out',
+      ]
     case 'name-collision':
       return ['rename one of them, or --resolve <key>=skip']
+    case ANSWER_NAMES_NOTHING:
+      return ['correct the key or the property, or take the answer away']
     case 'move-refused':
       return [
         'allow its type under the new parent in schema/, then import again',
         '--resolve <key>/@parent=keep-local to leave it where it is',
       ]
+    case PLACE_LEFT:
+      return ['--resolve <key>/@parent=take-bundle to move it to where the bundle has it']
+    case ORDER_LEFT:
+      return ['--resolve <key>=take-bundle for each of them to take the bundle’s order']
     case 'missing-template':
       return ['deploy the view, and the template attaches on the next save']
     case 'content-sealed':
@@ -204,10 +189,13 @@ export function choicesFor(finding: {
     }
     case 'person-conflict':
       return [{ handle: WHOLE_NODE, resolution: 'take-bundle' }, LEAVE_OUT]
+    case 'move-refused':
+      return [{ handle: PARENT_HANDLE, resolution: 'keep-local' }, LEAVE_OUT]
+    case 'unresolved-reference':
+      return [{ handle: WHOLE_NODE, resolution: 'take-bundle' }, LEAVE_OUT]
     case 'local-trashed':
     case 'missing-blob':
     case 'name-collision':
-    case 'unresolved-reference':
       return [LEAVE_OUT]
     default:
       return []
@@ -229,6 +217,17 @@ export const placeInBin = (bundleId: string): Finding => ({
   message: 'What it is imported into is in the recycle bin. Restore it, or choose another place.',
   link: null,
 })
+
+/** Story 1016: what an import straight to Main is told to go into is only in a workspace. */
+export const PLACE_IN_WORKSPACE = 'place-in-workspace'
+
+/** Story 979: an answer given is for something the bundle doesn't have. */
+const ANSWER_NAMES_NOTHING = 'answer-names-nothing'
+
+/** Story 984: it stands elsewhere here, and no import put it there. */
+const PLACE_LEFT = 'place-left'
+/** Story 984: what is below one parent is in another order here, and no import put it so. */
+const ORDER_LEFT = 'order-left'
 
 /** A check with the place it is refused for named. Pure. */
 export function placeNamed(check: TransferCheck, name: string): TransferCheck {
@@ -348,6 +347,8 @@ export interface NodePlan {
   restore?: boolean
   /** Its names, where a page here the bundle does not carry has one of them already (story 739). */
   names?: Named[]
+  /** Story 979: only what an answer takes is written: its state, rule and times stay as they are here. */
+  keepsRest?: boolean
   /** Story 836: live here and unpublished in the file: taken down whole, or in these languages. */
   takeDown?: { cultures: string[] | null }
   /** Story 981: with `publish`, not published: a draft here would go live with it. */
@@ -363,11 +364,6 @@ export const takenDownIn = (plan: readonly NodePlan[]): TakenDown[] =>
       ? [{ key, name, kind, cultures: takeDown.cultures }]
       : [],
   )
-
-/** The handle a node's name takes in findings and `--resolve`. */
-export const NAME_HANDLE = '@name'
-/** The handle a node's parent takes in findings and `--resolve`. */
-export const PARENT_HANDLE = '@parent'
 
 /**
  * One field compared three ways (story 163): the site, the bundle, and what the
@@ -425,7 +421,7 @@ export async function checkBundle(
   // comes back empty and the check reports a clean import of nothing.
   const state = await currentSchemaState(db)
   const nodeState = { version: state.version, revision: state.revision }
-  const docs = new DocumentRepository(db, { nodeState })
+  const docs = new DocumentRepository(db, { nodeState, mainOnly: true })
   const nodes = docs.nodes
   // Each kind reads through its own repository, as the import writes it: a
   // document repository reads an element or a media item back without values,
@@ -436,6 +432,7 @@ export async function checkBundle(
     if (found) return found
     const repo = new DocumentRepository(db, {
       nodeState,
+      mainOnly: true,
       kind: isBundleFolder(kind) ? BUNDLE_FOLDERS[kind].holds : kind,
     })
     byKind.set(kind, repo)
@@ -490,6 +487,16 @@ export async function checkBundle(
   const place = options.under ?? options.pagesUnder
   // Read again: it may have gone there since it was chosen.
   if (place && (await nodes.byKey(place.key))?.trashed) findings.push(placeInBin(set.manifest.id))
+  else if (typeof place?.workspaceId === 'number') {
+    const workspace = await new WorkspaceRepository(db).byId(place.workspaceId)
+    findings.push(
+      bundleFinding(
+        'blocking',
+        PLACE_IN_WORKSPACE,
+        `"${place.text}", which it is imported into, is only in the workspace "${workspace?.name}". Publish that first, or choose another place.`,
+      ),
+    )
+  }
   if (set.manifest.content === 'omitted')
     findings.push(
       bundleFinding(
@@ -743,17 +750,59 @@ export async function checkBundle(
     return planned('create')
   }
 
+  const answersTo = readAnswers(options)
+  const foundAs = (row: NodeRow | undefined): Found =>
+    !row ? 'nowhere' : row.trashed ? 'bin' : 'here'
+
+  /** Whether what a node belongs under is here, or is brought. */
+  const hasParent = async (key: string | null): Promise<boolean> => {
+    if (key === null) return true
+    const brought = carriedNodes.has(key)
+    const here = await nodes.byKey(key)
+    if (brought && !answersTo(key, foundAs(here)).skips) return true
+    return here !== undefined && !here.trashed
+  }
+  const nameOf = async (key: string | null): Promise<string | null> =>
+    key === null
+      ? null
+      : (carriedNodes.get(key)?.variants[0]?.name ?? (await nodes.byKey(key))?.text ?? key)
+  const orderSides = new Map<string, PlaceSide>()
+
+  /** What a value that is written refers to, where no answer accepts that it may be missing. */
+  const needed = new Set<string>()
+
+  findings.push(...(await answersInVain(db, set, options.resolutions ?? {})))
+
   const siblingNames = new Map<string, Set<string>>()
   /** Where each page that is here stands, and what it is called (story 739). */
   const standing = new Map<string, { parentKey: string | null; names: Named[] }>()
   // What earlier imports applied: the third side of every comparison below.
   const appliedBefore = await new ContentAppliedRepository(db).byKeys(set.nodes.map((n) => n.key))
+  const mayBeMisplaced = new Set(
+    set.nodes.flatMap((n) =>
+      appliedBefore.get(n.key)?.parent === n.parent && n.parent ? [n.key] : [],
+    ),
+  )
+  const atTop = (await nodes.byKeys([...mayBeMisplaced])).filter(
+    (row) => row.parentId === SystemNodes.Root && !row.trashed,
+  )
+  const misplacedBefore =
+    options.replace || atTop.length === 0
+      ? new Set<string>()
+      : await misplacedByImport(
+          db,
+          atTop.map((row) => row.key),
+        )
 
   for (const node of set.nodes) {
     const name = node.variants[0]?.name ?? node.key
-    const answers = resolutions[node.key]
-    const resolution = answers?.[WHOLE_NODE] ?? options.resolveAll
     const existing = await nodes.byKey(node.key)
+    const answers = answersTo(node.key, foundAs(existing))
+    const resolution = answers.whole
+    const here = existing !== undefined && !existing.trashed
+    /** Whether an answer keeps a field as it is here, so nothing the bundle has of it is written. */
+    const keeps = (v: BundleValue) =>
+      here && answers.field(v.property, v.culture, v.environment) === 'keep-local'
     if (isBundleFolder(node.kind)) {
       plan.push(await checkFolder(node, node.kind, name, existing, resolution))
       continue
@@ -761,7 +810,7 @@ export async function checkBundle(
     const editors = await editorsFor(node.contentType.alias)
     const typeMissing = !(await typeFor(node.contentType))
 
-    if (resolution === 'skip') {
+    if (answers.skips) {
       plan.push({ key: node.key, name, kind: node.kind, action: 'skip', changing: [], resolution })
       continue
     }
@@ -783,6 +832,7 @@ export async function checkBundle(
       })
 
     for (const variant of node.variants) {
+      if (answers.keepsRest && !answers.takesPart) continue
       if (variant.culture && !languages.has(variant.culture.toLowerCase()))
         findings.push({
           kind: 'blocking',
@@ -802,6 +852,7 @@ export async function checkBundle(
     // editor is a value it would store in the wrong shape, so that one blocks.
     if (!typeMissing) {
       for (const value of node.values) {
+        if (keeps(value)) continue
         const editor = editors.get(value.property)
         if (editor === undefined) {
           findings.push({
@@ -835,9 +886,11 @@ export async function checkBundle(
 
     // References inside values that resolve to nothing here and are not carried.
     const referenced = new Set<string>()
-    for (const value of node.values)
+    for (const value of node.values.filter((v) => !keeps(v)))
       for (const key of value.references ?? referenceCandidates(value.value)) referenced.add(key)
     const outside = [...referenced].filter((key) => !carried.has(key))
+    const accepted = resolutions[node.key]?.[WHOLE_NODE] === 'take-bundle'
+    if (!accepted) for (const key of outside) needed.add(key)
     const present = new Set((await nodes.byKeys(outside)).map((r) => r.key))
     for (const key of outside) {
       if (present.has(key)) continue
@@ -845,7 +898,7 @@ export async function checkBundle(
       // the exporter never resolved was never a reference.
       if (!set.manifest.dependencies.expected.some((e) => e.key === key)) continue
       findings.push({
-        kind: 'person',
+        kind: accepted ? 'auto' : 'person',
         code: 'unresolved-reference',
         subjectType: node.kind === 'media' ? 'media' : 'document',
         subjectKey: node.key,
@@ -857,7 +910,12 @@ export async function checkBundle(
       })
     }
 
-    if (node.kind === 'media' && options.hasBlob && !options.allowMissingBlobs) {
+    if (
+      node.kind === 'media' &&
+      options.hasBlob &&
+      !options.allowMissingBlobs &&
+      !(answers.keepsRest && !answers.takesPart)
+    ) {
       for (const blob of set.manifest.blobs.filter((b) => b.node === node.key)) {
         if (blob.included || (await options.hasBlob(blob.key))) continue
         findings.push({
@@ -875,8 +933,23 @@ export async function checkBundle(
     }
 
     if (!existing) {
+      const under = underOf(options, node.kind)?.key
+      const placed = await hasParent(node.parent)
+      // Story 984: one not brought by choice has a blocking finding of its own.
+      if (!placed && !under && carriedNodes.has(node.parent as string))
+        findings.push({
+          kind: 'auto',
+          code: 'no-parent',
+          subjectType: node.kind === 'media' ? 'media' : 'document',
+          subjectKey: node.key,
+          subjectName: name,
+          propertyAlias: null,
+          culture: null,
+          message: topLevelWords(name),
+          link: null,
+        })
       // A sibling of the same name is a URL clash, which is a person's call. A blueprint has no URL.
-      const parentKey = underOf(options, node.kind)?.key ?? node.parent
+      const parentKey = under ?? (placed ? node.parent : null)
       const beside = `${parentKey ?? ''} ${name}`
       const siblings =
         siblingNames.get(beside) ??
@@ -904,14 +977,14 @@ export async function checkBundle(
           message: `something called "${name}" is already here, so the two would share a URL`,
           link: null,
         })
-      // Story 492: a page placed where its type is not allowed still arrives, and is named.
-      if (node.kind === 'document') {
+      // Stories 492, 984: one placed where its type is not allowed still arrives, and is named.
+      if (node.kind === 'document' || node.kind === 'media') {
         const misplaced = await misplacedUnder(node, parentKey ?? null)
         if (misplaced)
           findings.push({
             kind: 'auto',
             code: 'misplaced',
-            subjectType: 'document',
+            subjectType: node.kind,
             subjectKey: node.key,
             subjectName: name,
             propertyAlias: null,
@@ -968,9 +1041,35 @@ export async function checkBundle(
       continue
     }
 
-    const decided = await threeWayPlan(node, name, existing, appliedBefore.get(node.key), editors)
+    const decided = await threeWayPlan(
+      node,
+      name,
+      existing,
+      appliedBefore.get(node.key),
+      editors,
+      answers,
+    )
     findings.push(...decided.findings)
     plan.push(revive ? { ...decided.plan, restore: true } : decided.plan)
+  }
+
+  // Story 979: what only a value answered for refers to, or one left out, isn't waited for.
+  {
+    const written = new Set(plan.flatMap((p) => (p.action === 'skip' ? [] : [p.key])))
+    const referred = new Set<string>()
+    for (const node of set.nodes) {
+      for (const value of node.values)
+        for (const key of value.references ?? referenceCandidates(value.value)) referred.add(key)
+      if (node.access && written.has(node.key))
+        for (const key of [node.access.loginNode, node.access.errorNode]) needed.add(key)
+    }
+    for (const finding of findings.splice(0))
+      if (
+        finding.code !== 'missing-dependency' ||
+        needed.has(finding.subjectKey as string) ||
+        !referred.has(finding.subjectKey as string)
+      )
+        findings.push(finding)
   }
 
   /**
@@ -985,10 +1084,10 @@ export async function checkBundle(
     existing: NodeRow,
     base: AppliedState | undefined,
     editors: ReadonlyMap<string, string>,
+    answers: ItemAnswers,
   ): Promise<{ plan: NodePlan; findings: Finding[] }> {
     const out: Finding[] = []
-    const answers = resolutions[node.key]
-    const resolution = answers?.[WHOLE_NODE] ?? options.resolveAll
+    const { whole: resolution, keepsRest } = answers
     const subjectType = node.kind === 'media' ? 'media' : 'document'
     const current = await repoFor(node.kind).byKey(node.key)
     if (current)
@@ -997,7 +1096,10 @@ export async function checkBundle(
         names: current.variants.map(({ culture, name }) => ({ culture, name })),
       })
     const currentByKey = new Map(
-      (current?.values ?? []).map((v) => [appliedValueKey(v.alias, v.culture, v.segment), v]),
+      (current?.values ?? []).map((v) => [
+        appliedValueKey(v.alias, v.culture, v.segment, v.environment),
+        v,
+      ]),
     )
     // An extension's own page takes the bundle's side of every difference (story 459), and
     // so does every node in a whole-site replace, however often the file was imported before.
@@ -1011,12 +1113,10 @@ export async function checkBundle(
     const taken: string[] = []
     const kept: string[] = []
     let taking = false
+    /** The languages a value is taken in. */
+    const takenIn = new Set<string>()
     let asked = 0
     const ask = (alias: string, culture: string | null, what: string) => {
-      const handle = propertyHandle(alias, culture)
-      const answer = answerFor(answers, alias, culture, options.resolveAll)
-      if (answer === 'keep-local') return 'keep' as const
-      if (answer === 'take-bundle') return 'take' as const
       asked += 1
       out.push({
         kind: 'person',
@@ -1029,61 +1129,116 @@ export async function checkBundle(
         message: `"${name}" is already here and its ${what}${culture ? ` (${culture})` : ''} differs from the bundle's${base ? ', and both changed since it was last imported' : ''}`,
         link: link(node.key),
       })
-      return handle
+      return 'asked' as const
     }
+    /** What becomes of a difference: an answer decides it, whoever changed what since the last import. */
+    const decide = (said: Side | undefined, side: PlaceSide, unanswered: () => 'asked') =>
+      said === 'keep-local'
+        ? 'keep'
+        : said === 'take-bundle'
+          ? 'take'
+          : side === 'ask'
+            ? unanswered()
+            : side
 
+    const remembered = appliedReader(base, [
+      ...(current?.values ?? []),
+      ...node.values.map((v) => ({ ...v, alias: v.property })),
+    ])
     for (const value of node.values) {
       if (!editors.has(value.property)) continue
-      const key = appliedValueKey(value.property, value.culture, value.segment)
+      const { culture, segment, environment } = value
+      const key = appliedValueKey(value.property, culture, segment, environment)
       const side = threeWay(
         currentByKey.get(key)?.value,
         value.value,
-        base ? { value: base.values[key] } : undefined,
+        remembered({ alias: value.property, culture, segment, environment }),
       )
       if (side === 'same') continue
       changing.add(value.property)
-      const handle = propertyHandle(value.property, value.culture)
-      const decision = side === 'ask' ? ask(value.property, value.culture, value.property) : side
+      const handle = propertyHandle(value.property, culture, environment)
+      const decision = decide(answers.field(value.property, culture, environment), side, () =>
+        ask(
+          propertyHandle(value.property, null, environment),
+          culture,
+          environment ? `${value.property} for ${environment}` : value.property,
+        ),
+      )
       if (decision === 'keep') {
         keepLocal.push(handle)
         if (side === 'keep') kept.push(handle)
       } else if (decision === 'take') {
         taking = true
+        takenIn.add(value.culture ?? '')
         if (side === 'take') taken.push(handle)
       }
     }
+    // A replace clears what the bundle lacks, but for what an answer keeps.
+    if (options.replace) {
+      const carries = new Set(
+        node.values.map((v) => appliedValueKey(v.property, v.culture, v.segment, v.environment)),
+      )
+      for (const [key, { alias, culture, environment }] of currentByKey)
+        if (!carries.has(key) && answers.field(alias, culture, environment) === 'keep-local')
+          keepLocal.push(propertyHandle(alias, culture, environment))
+    }
 
     // Names: a node no import has recorded takes the bundle's, as it always has.
-    if (!base && current)
-      for (const variant of node.variants) {
-        const mine = current.variants.find((v) => (v.culture ?? '') === (variant.culture ?? ''))
-        if (mine?.name !== variant.name) taking = true
-      }
-    if (base && current)
+    if (current)
       for (const variant of node.variants) {
         const culture = variant.culture ?? ''
         const mine = current.variants.find((v) => (v.culture ?? '') === culture)?.name
-        const side = threeWay(mine, variant.name, { value: base.names[culture] })
+        const side = base
+          ? threeWay(mine, variant.name, { value: base.names[culture] })
+          : mine === variant.name
+            ? 'same'
+            : 'take'
         if (side === 'same') continue
-        const decision = side === 'ask' ? ask(NAME_HANDLE, variant.culture, 'name') : side
+        // A value taken in a language it isn't in here brings its name there too.
+        const said =
+          mine === undefined && takenIn.has(culture) ? 'take-bundle' : answers.name(variant.culture)
+        const decision = decide(said, side, () => ask(NAME_HANDLE, variant.culture, 'name'))
         if (decision === 'keep') {
           keepNames.push(culture)
           if (side === 'keep') kept.push(propertyHandle(NAME_HANDLE, variant.culture))
         } else if (decision === 'take') {
           taking = true
-          if (side === 'take') taken.push(propertyHandle(NAME_HANDLE, variant.culture))
+          if (base && side === 'take') taken.push(propertyHandle(NAME_HANDLE, variant.culture))
         }
       }
 
-    // Place and order follow the bundle only where an import recorded them, and
-    // only where the bundle is placed where it says.
+    // Place and order follow the bundle where an import recorded them or a replace takes them,
+    // and only where the bundle is placed where it says.
     let moveTo: string | null | undefined
-    let reorder = false
     let keepOrder = false
-    if (base && !underOf(options, node.kind)) {
+    if (!underOf(options, node.kind)) {
       const parentNow = current?.parentKey ?? null
-      const side = threeWay(parentNow, node.parent, { value: base.parent })
-      const decision = side === 'ask' ? ask(PARENT_HANDLE, null, 'place in the tree') : side
+      const takesAll = options.replace === true || options.takeBundle?.has(node.key) === true
+      const found = placeSide(parentNow, node.parent, base, misplacedBefore.has(node.key))
+      const side = takesAll && found !== 'same' ? 'take' : found
+      const answered = answers.place()
+      const wanted =
+        side === 'same'
+          ? 'same'
+          : side === 'unsaid' && !answered
+            ? 'left'
+            : decide(answered, side, () => ask(PARENT_HANDLE, null, 'place in the tree'))
+      const there = found === 'same' || (await hasParent(node.parent))
+      // One an import placed is moved or stops it, as it always has.
+      const decision =
+        wanted === 'take' && !there && (takesAll || side === 'unsaid' || answered) ? 'left' : wanted
+      if (decision === 'left')
+        out.push({
+          kind: 'auto',
+          code: PLACE_LEFT,
+          subjectType,
+          subjectKey: node.key,
+          subjectName: name,
+          propertyAlias: null,
+          culture: null,
+          message: placeLeftWords(name, await nameOf(parentNow), await nameOf(node.parent), there),
+          link: link(node.key),
+        })
       if (decision === 'take') {
         const refused =
           node.kind === 'document' || node.kind === 'media'
@@ -1110,14 +1265,12 @@ export async function checkBundle(
           taking = true
           taken.push(PARENT_HANDLE)
         }
-      } else if (side === 'keep') kept.push(PARENT_HANDLE)
+      } else if (side === 'keep' && decision === 'keep') kept.push(PARENT_HANDLE)
       const parentHere = moveTo !== undefined ? moveTo : parentNow
-      if (!options.replace && parentHere === node.parent && isOrdered(node.kind)) {
-        const bundleMoved = node.sortOrder !== base.bundleSortOrder
-        const siteMoved = existing.sortOrder !== base.sortOrder
-        if (bundleMoved && !siteMoved) reorder = true
-        else if (siteMoved) keepOrder = true
-        if (reorder) taking = true
+      if (parentHere === node.parent && isOrdered(node.kind)) {
+        const order = orderSide(existing.sortOrder, node.sortOrder, base)
+        orderSides.set(node.key, answered === 'take-bundle' && order === 'keep' ? 'take' : order)
+        keepOrder = answered ? answered === 'keep-local' : !takesAll && order === 'keep'
       }
     }
 
@@ -1146,11 +1299,17 @@ export async function checkBundle(
         link: link(node.key),
       })
 
-    const goes = await goesLive(node, current, (alias, culture) =>
-      alias === undefined
-        ? resolution !== 'keep-local' && !keepNames.includes(culture ?? '')
-        : editors.has(alias) && !keepLocal.includes(propertyHandle(alias, culture)),
-    )
+    // One kept but for a part of it is published only with that part, and where it is live.
+    const goes =
+      keepsRest && !(taking && current?.published)
+        ? {}
+        : await goesLive(node, current, (alias, culture, environment) =>
+            alias === undefined
+              ? !keepNames.includes(culture ?? '')
+              : editors.has(alias) &&
+                answers.field(alias, culture, environment) !== 'keep-local' &&
+                !keepLocal.includes(propertyHandle(alias, culture, environment)),
+          )
     if (goes.draftStays)
       out.push({
         kind: 'auto',
@@ -1164,7 +1323,7 @@ export async function checkBundle(
         link: link(node.key),
       })
 
-    const changes = taking || asked > 0 || reorder || goes.liveFirst === true
+    const changes = taking || asked > 0 || goes.liveFirst === true
     return {
       plan: {
         key: node.key,
@@ -1176,8 +1335,8 @@ export async function checkBundle(
         keepLocal,
         ...(keepNames.length > 0 ? { keepNames } : {}),
         ...(moveTo !== undefined ? { moveTo } : {}),
-        ...(reorder ? { reorder } : {}),
         ...(keepOrder ? { keepOrder } : {}),
+        ...(keepsRest ? { keepsRest } : {}),
         ...goes,
       },
       findings: out,
@@ -1188,7 +1347,7 @@ export async function checkBundle(
   async function goesLive(
     node: BundleNode,
     draft: DocumentAggregate | undefined,
-    takes: (alias: string | undefined, culture: string | null) => boolean,
+    takes: Takes,
   ): Promise<Pick<NodePlan, 'draftStays' | 'liveFirst'>> {
     if (!options.publish || !draft || node.kind === 'media') return {}
     if (!node.variants.some((v) => v.published)) return {}
@@ -1219,8 +1378,7 @@ export async function checkBundle(
         arrivals.push({ key: node.key, parentKey: above, names })
         continue
       }
-      const kept = (n: Named) =>
-        entry.resolution === 'keep-local' || entry.keepNames?.includes(n.culture ?? '') === true
+      const kept = (n: Named) => entry.keepNames?.includes(n.culture ?? '') === true
       arrivals.push({
         key: node.key,
         parentKey: entry.moveTo === undefined ? here.parentKey : entry.moveTo,
@@ -1260,35 +1418,35 @@ export async function checkBundle(
     const type = await typeFor(node.contentType)
     if (!type) continue
     const keep = new Set(entry.keepLocal ?? [])
-    const handle = (alias: string, culture: string | null | undefined, segment?: string | null) =>
-      appliedValueKey(alias, culture ?? null, segment ?? null)
     const merged = new Map<string, DocumentValue>()
+    const put = (v: DocumentValue) =>
+      merged.set(appliedValueKey(v.alias, v.culture, v.segment, v.environment), v)
     if (entry.action === 'update')
-      for (const v of (await repoFor(node.kind).byKey(node.key))?.values ?? [])
-        merged.set(handle(v.alias, v.culture, v.segment), v)
-    for (const v of node.values) {
-      if (v.environment !== undefined || v.value === undefined) continue
-      if (keep.has(propertyHandle(v.property, v.culture))) continue
-      merged.set(handle(v.property, v.culture, v.segment), {
-        alias: v.property,
-        culture: v.culture,
-        segment: v.segment,
-        value: v.value,
-      })
-    }
-    const errors = await repoFor(node.kind).validate(
-      {
-        contentTypeKey: type.key,
-        values: [...merged.values()],
-        variants: node.variants.map((v) => ({
-          culture: v.culture,
-          segment: v.segment,
-          name: v.name,
-        })),
-      },
-      null,
-      'blocks',
-    )
+      for (const v of (await repoFor(node.kind).byKey(node.key))?.values ?? []) put(v)
+    for (const { property, references: _, editor: __, ...v } of node.values)
+      if (v.value !== undefined && !keep.has(propertyHandle(property, v.culture, v.environment)))
+        put({ ...v, alias: property })
+    const held = [...merged.values()]
+    const problems = async (environment: string | undefined) =>
+      repoFor(node.kind).validate(
+        {
+          contentTypeKey: type.key,
+          values: forEnvironment(held, environment),
+          variants: node.variants.map((v) => ({
+            culture: v.culture,
+            segment: v.segment,
+            name: v.name,
+          })),
+        },
+        null,
+        'blocks',
+      )
+    const errors = await problems(undefined)
+    const told = new Set(errors.map((error) => JSON.stringify(error)))
+    for (const environment of new Set(held.flatMap((v) => v.environment ?? [])))
+      for (const error of await problems(environment))
+        if (!told.has(JSON.stringify(error)))
+          errors.push({ ...error, alias: propertyHandle(error.alias, null, environment) })
     const name = node.variants[0]?.name ?? node.key
     for (const error of errors)
       findings.push({
@@ -1304,12 +1462,18 @@ export async function checkBundle(
       })
   }
 
-  // Story 947: a replace takes the bundle's order among those it carries, whoever moved one.
-  if (options.replace) {
+  // The bundle's order among those it carries: a replace takes it whoever moved one (story 947),
+  // and an import where it changed since the last one, and not here.
+  {
     const planned = new Map(plan.map((entry) => [entry.key, entry]))
     const carried = set.nodes.filter((node) => {
       const entry = planned.get(node.key)
-      return isOrdered(node.kind) && entry?.action !== 'skip' && entry?.resolution !== 'keep-local'
+      return (
+        isOrdered(node.kind) &&
+        entry?.action !== 'skip' &&
+        !entry?.keepOrder &&
+        (options.replace === true || orderSides.has(node.key))
+      )
     })
     const rows = new Map(
       (
@@ -1327,7 +1491,31 @@ export async function checkBundle(
         return row && !row.trashed && row.parentId === parentId ? [row] : []
       })
       const now = asShown(here)
-      for (const [index, row] of inBundleOrder(here, group).entries()) {
+      const sides = new Set(group.map((node) => orderSides.get(node.key)))
+      const ordered = inBundleOrder(here, group)
+      if (!options.replace && !sides.has('take')) {
+        const changed = ordered.some((row, index) => row !== now[index])
+        if (!sides.has('unsaid') || !changed) continue
+        const said = group.filter((node) => !node.orderUnsaid)
+        if (said.length === 0) continue
+        if (!said.every((n) => answersTo(n.key, 'here').place() === 'take-bundle')) {
+          const above = await nameOf(parent ?? null)
+          findings.push(
+            bundleFinding(
+              'auto',
+              ORDER_LEFT,
+              `What is ${above === null ? 'at the top level' : `under "${above}"`} is in another order here than in the bundle. No import put it in order here, so it stays.`,
+              above ?? undefined,
+            ),
+          )
+          continue
+        }
+      }
+      for (const node of group) {
+        const entry = planned.get(node.key)
+        if (entry?.moveTo !== undefined) entry.reorder = true
+      }
+      for (const [index, row] of ordered.entries()) {
         const entry = planned.get(normaliseUuid(row.key))
         if (!entry || row === now[index]) continue
         entry.reorder = true
@@ -1341,7 +1529,7 @@ export async function checkBundle(
     const planned = new Map(plan.map((entry) => [normaliseUuid(entry.key), entry]))
     for (const down of await takenDownBy(db, saidLive(set.nodes))) {
       const entry = planned.get(down.key)
-      if (!entry || entry.action === 'skip' || entry.resolution === 'keep-local') continue
+      if (!entry || entry.action === 'skip' || entry.keepsRest) continue
       if (!saysWhatWasLive(set.manifest)) {
         staysLive.push(down)
         continue
@@ -1372,7 +1560,9 @@ export async function checkBundle(
 
   let rulesLeft: RuleLeft[] = []
   if (options.replace) {
-    const written = new Set(plan.flatMap((p) => (p.action === 'skip' ? [] : [p.key])))
+    const written = new Set(
+      plan.flatMap((p) => (p.action === 'skip' || p.keepsRest ? [] : [p.key])),
+    )
     rulesLeft = await rulesLeftBy(db, saysNoRule(set.nodes.filter((node) => written.has(node.key))))
     for (const left of rulesLeft)
       findings.push({
@@ -1409,7 +1599,7 @@ export async function checkBundle(
               ).map((row) => String(row.text)),
         )
   const unchecked: string[] = []
-  const skipped = new Set(plan.filter((p) => p.action === 'skip').map((p) => p.key))
+  const skipped = new Set(plan.filter((p) => p.action === 'skip' || p.keepsRest).map((p) => p.key))
   for (const node of set.nodes) {
     if (!node.access || skipped.has(node.key)) continue
     const name = node.variants[0]?.name ?? node.key
@@ -1467,4 +1657,88 @@ export async function checkBundle(
     ...(staysLive.length > 0 ? { staysLive } : {}),
     ...(rulesLeft.length > 0 ? { rulesLeft } : {}),
   }
+}
+
+/**
+ * Story 979: a finding for each answer that names nothing the bundle has, so that nothing is
+ * written by an import somebody meant to hold back.
+ */
+export async function answersInVain(
+  db: Db,
+  set: ContentSet,
+  resolutions: Readonly<Record<string, NodeResolutions>>,
+): Promise<Finding[]> {
+  return (await inVain(db, set, resolutions)).map((answer) => ({
+    kind: 'blocking',
+    code: ANSWER_NAMES_NOTHING,
+    subjectType: 'bundle',
+    subjectKey: set.manifest.id,
+    subjectName: answer,
+    propertyAlias: null,
+    culture: null,
+    message: `There is an answer for ${answer}, which names nothing in the bundle`,
+    link: null,
+  }))
+}
+
+/** Answers kept from an earlier check of the bundle, without those for what it no longer has. */
+export async function answersInBundle(
+  db: Db,
+  set: ContentSet,
+  resolutions: Readonly<Record<string, NodeResolutions>>,
+): Promise<Record<string, NodeResolutions>> {
+  const vain = new Set(await inVain(db, set, resolutions))
+  return Object.fromEntries(
+    Object.entries(resolutions).flatMap(([key, answers]) => {
+      const left = Object.entries(answers).filter(([handle]) => !vain.has(`${key}/${handle}`))
+      return vain.has(key) || left.length === 0 ? [] : [[key, Object.fromEntries(left)]]
+    }),
+  )
+}
+
+/** The answers that name nothing in the bundle, or in what is here of its items. */
+async function inVain(
+  db: Db,
+  set: ContentSet,
+  resolutions: Readonly<Record<string, NodeResolutions>>,
+): Promise<string[]> {
+  if (set.nodes.length === 0) return []
+  const answered = new Set(Object.keys(resolutions).map(normaliseUuid))
+  const nodes = set.nodes.filter((node) => answered.has(normaliseUuid(node.key)))
+  const here = new Map<string, DocumentAggregate>()
+  const { version, revision } = await currentSchemaState(db)
+  for (const node of nodes) {
+    if (isBundleFolder(node.kind)) continue
+    const found = await new DocumentRepository(db, {
+      nodeState: { version, revision },
+      kind: node.kind,
+      mainOnly: true,
+    }).byKey(node.key)
+    if (found) here.set(node.key, found)
+  }
+  return answersNamingNothing(
+    resolutions,
+    nodes.map((node) => {
+      const mine = here.get(node.key)
+      return {
+        key: node.key,
+        // What the bundle lacks and is here, a replace would clear.
+        properties: new Set([
+          ...node.values.flatMap((v) => [
+            v.property,
+            propertyHandle(v.property, null, v.environment),
+          ]),
+          ...(mine?.values.flatMap((v) => [
+            v.alias,
+            propertyHandle(v.alias, null, v.environment),
+          ]) ?? []),
+        ]),
+        cultures: new Set(
+          [...node.variants, ...node.values, ...(mine?.variants ?? []), ...(mine?.values ?? [])]
+            .flatMap((v) => v.culture ?? [])
+            .map((culture) => culture.toLowerCase()),
+        ),
+      }
+    }),
+  )
 }

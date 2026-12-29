@@ -1434,7 +1434,9 @@ export async function mergeRefusals(
     const fields = take.filter((f) => f !== access)
     if (page.made) acts.push('create')
     else if (fields.length > 0) acts.push('update')
-    if (access && (!page.made || access.mine != null)) acts.push('access')
+    // A copy may keep the rule it was copied with (story 1010).
+    const asCopied = page.made && sameValue(access?.mine ?? null, page.ruleCopied ?? null)
+    if (access && !asCopied) acts.push('access')
     if (publish && !approves(page.key, 'publish') && !may(kind, page.nodeId, ['publish']))
       unpublishable.push(name)
     if (unpublish && !approves(page.key, 'unpublish')) acts.push('unpublish')

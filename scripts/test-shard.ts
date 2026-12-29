@@ -26,6 +26,13 @@ export function testFiles(suite: Suite = 'unit'): string[] {
     .sort()
 }
 
+/** The pairs of operations (story 938), which CI leaves out on Postgres but for a release. */
+export const PAIRS = /^tests\/operation-pairs-/
+
+/** The files a CI job shares out: all, or all but the pairs where `CROMBOLO_TEST_PAIRS` is false. */
+export const ciFiles = (files: readonly string[], env: Record<string, string | undefined>) =>
+  files.filter((file) => env.CROMBOLO_TEST_PAIRS !== 'false' || !PAIRS.test(file))
+
 /** Every file in exactly one of `total` shards, heaviest first onto the lightest. */
 export function shards(
   files: readonly string[],

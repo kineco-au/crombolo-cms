@@ -49,6 +49,9 @@ import {
   writeReport,
 } from '@crombolo/data'
 import {
+  type AnswersGiven,
+  answersInBundle,
+  answersInVain,
   BlobChangedError,
   BUNDLE_SECTIONS,
   type CheckOptions,
@@ -71,7 +74,6 @@ import {
   rehearsePublish,
   SealedFileError,
   type TransferCheck,
-  WHOLE_NODE,
   WrongPassphraseError,
   writeResolutions,
 } from '@crombolo/transfer'
@@ -530,10 +532,11 @@ export async function transferOptions(
 ): Promise<{ options: CheckOptions; under: NodeRow | undefined; problems: string[] }> {
   const saved = loadResolutions(bundle.payloadDir, bundle.set.manifest.id)
   const answers = new TransferAnswerRepository(db)
-  const given = answersByNode(await answers.answers(bundle.set.manifest.id)) as Record<
-    string,
-    NodeResolutions
-  >
+  const given = await answersInBundle(
+    db,
+    bundle.set,
+    answersByNode(await answers.answers(bundle.set.manifest.id)) as Record<string, NodeResolutions>,
+  )
   const pending = await answers.pending(bundle.set.manifest.id)
   const resolutions = mergeResolutions(
     mergeResolutions(saved.file?.byNode ?? {}, given),
@@ -747,28 +750,11 @@ export async function coveredInBundle(
   return [...found.carried, ...found.kept]
 }
 
-/**
- * Story 695: what an import's answers keep as Main has it, as staging honours them: whole items
- * kept or left out, and fields kept, by page. Story 981: and those that take the file's whole.
- */
-export function leftByAnswers(
-  options: CheckOptions,
-): Pick<ImportToStage, 'leave' | 'keep' | 'take'> {
-  const leave = new Set<string>()
-  const take = new Set<string>()
-  const keep = new Map<string, Set<string>>()
-  for (const [key, answers] of Object.entries(options.resolutions ?? {}))
-    for (const [handle, answer] of Object.entries(answers)) {
-      if (answer === 'take-bundle') {
-        if (handle === WHOLE_NODE) take.add(normaliseUuid(key))
-        continue
-      }
-      if (handle === WHOLE_NODE) leave.add(normaliseUuid(key))
-      else if (answer === 'keep-local')
-        keep.set(normaliseUuid(key), (keep.get(normaliseUuid(key)) ?? new Set()).add(handle))
-    }
-  return { leave, keep, take: options.resolveAll === 'take-bundle' ? 'all' : take }
-}
+/** Story 979: the answers an import is staged with. */
+export const answersGiven = ({ resolutions, resolveAll }: CheckOptions): AnswersGiven => ({
+  resolutions,
+  resolveAll,
+})
 
 /** Story 669: covered pages written to Main without approval, on the record. */
 export async function recordWorkflowsSkipped(
@@ -836,7 +822,7 @@ export async function checkBundleContent(
           replace: Boolean(input.replace),
           publish: input.publish ?? Boolean(input.replace),
           under: prepared.under?.key ?? null,
-          ...leftByAnswers(prepared.options),
+          answers: answersGiven(prepared.options),
           deleteFiles: input.deleteFiles,
           ...(input.keepEdits ? { keepEdits: true } : {}),
           check: true,
@@ -1207,6 +1193,13 @@ async function installBundleContentAs(
     const check = { ...emptyCheck(manifest.id), findings, outstanding: findings }
     return { ...(await outstanding(check)), provenance }
   }
+  // Story 979: an answer that names nothing holds the import back, staged or not.
+  const inVain = await answersInVain(db, set, prepared.options.resolutions ?? {})
+  if (inVain.length > 0)
+    return {
+      ...(await outstanding({ ...emptyCheck(manifest.id), findings: inVain, outstanding: inVain })),
+      provenance,
+    }
   // Story 695: what a workflow covers, or anything under Main merge-only, is staged whole into
   // a workspace and sent for approval, unless an administrator skips the workflows.
   const covered = await coveredOf(db, set, prepared.under, replace, { config, carried })
@@ -1245,7 +1238,7 @@ async function installBundleContentAs(
       replace: Boolean(replace),
       publish: effective.publish ?? false,
       under: prepared.under?.key ?? null,
-      ...leftByAnswers(prepared.options),
+      answers: answersGiven(prepared.options),
       ...(deleteFiles.length > 0 ? { deleteFiles } : {}),
       ...(keepEdits ? { keepEdits } : {}),
     })

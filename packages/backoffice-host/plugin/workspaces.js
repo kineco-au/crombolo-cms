@@ -9,6 +9,7 @@
  */
 import { umbHttpClient } from '@umbraco-cms/backoffice/http-client'
 import { UMB_MODAL_MANAGER_CONTEXT } from '@umbraco-cms/backoffice/modal'
+import { saysBlueprint } from './blueprint-of-page.js'
 import { LOCKED_WORKSPACES } from './content-locked.js'
 import { openedIn } from './covered-save-model.js'
 import { reopenSection } from './live-site.js'
@@ -186,6 +187,8 @@ export const onInit = async (host, extensionRegistry) => {
     .then(async (mine) =>
       !mine?.enabled || (await startsInWorkspace(mine, host)) ? mine : new Promise(() => {}),
     )
+  // Before the covered prompt keeps its copy of a request, so that one sent again says it too.
+  umbHttpClient.interceptors.request.use((request) => saysBlueprint(request, location.pathname))
   umbHttpClient.interceptors.request.use(onceKnown(asked))
   const mine = await asked
   if (!mine?.enabled) return
