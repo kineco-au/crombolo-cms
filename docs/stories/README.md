@@ -350,7 +350,7 @@ it.
 | `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | ready | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
 | `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | ready | — |
-| `1015` | A page copied or put back in Main is a change like any other (0.117.0) | should | S | ready | — |
+| `1015` | What is copied or put back in Main is a change like any other (0.117.0) | must | M | ready | — |
 | `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | in progress | 957 |
 | `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | in progress | 956, 957 |
 | `1020` | Member types can be changed where a change was reported served (0.117.0) | must | S | in progress | — |
