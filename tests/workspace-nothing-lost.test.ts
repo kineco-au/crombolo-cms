@@ -2,78 +2,9 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { reasonOf, stateOf } from './support/operation-rules.ts'
-import { type Name, type SequenceSite, sequenceSite, type Tree } from './support/operation-site.ts'
-import { expectUndamaged } from './support/undamaged.ts'
+import { using } from './support/placed-in-a-workspace.ts'
 
 setDefaultTimeout(60_000)
-
-/** Above holds Item, which holds Below, which holds Deep; and Target and Spare stand beside it. */
-async function using(tree: Tree, act: (t: ReturnType<typeof trying>) => Promise<void>) {
-  const s = await sequenceSite(tree)
-  try {
-    await act(trying(s, tree, await s.opened('Here')))
-    await expectUndamaged(s.h)
-  } finally {
-    await s.close()
-  }
-}
-function trying(s: SequenceSite, tree: Tree, here: string) {
-  const of = tree === 'pages' ? 'document' : tree === 'media' ? 'media' : 'element'
-  const key = (name: string) => s.keys[name as Name] ?? name
-  /** The Library's folders are Main's, and Deep is an item in one. */
-  const at = (name: string) =>
-    of === 'element' && name !== 'deep' && name in s.keys ? `${of}/folder` : of
-  const send = (method: string, name: string, act: string, body?: unknown, workspace?: string) =>
-    s.send(method, `/${at(name)}/${key(name)}${act}`, body, workspace)
-  const done = async (answer: Promise<Response>) =>
-    expect(await answer.then(async (a) => (a.ok ? '' : reasonOf(a)))).toBe('')
-  const into = (to: string | null) => ({ target: to && { id: key(to) } })
-  const places = (where?: string) => ({
-    make: (name: string, parent: string) => s.make(of, name, key(parent), where),
-    move: (name: string, to: string | null) => done(send('PUT', name, '/move', into(to), where)),
-    bin: (name: string) => done(send('PUT', name, '/move-to-recycle-bin', undefined, where)),
-    remove: (name: string) => done(send('DELETE', name, '', undefined, where)),
-  })
-  /** What an item is in, `bin` for the recycle bin itself, or `gone`. */
-  const isIn = async (name: string, where?: string) => {
-    const item = (await stateOf(s, where)).get(key(name))
-    if (!item) return 'gone'
-    if (item.parent === null) return item.binned ? 'bin' : 'top'
-    const parent = Object.entries(s.keys).find(([, each]) => each === item.parent)?.[0]
-    return `${item.binned ? 'binned in ' : ''}${parent ?? item.parent}`
-  }
-  const changes = async () =>
-    (
-      await s.read<{ items: Array<{ key: string; kind: string }> }>(
-        `${s.workspaces}/${here}/changes`,
-      )
-    ).items
-  return {
-    s,
-    of,
-    here,
-    key,
-    there: places(here),
-    main: places(),
-    isIn,
-    changes,
-    restore: (name: string, to: string | null) =>
-      done(s.send('PUT', `/recycle-bin/${at(name)}/${key(name)}/restore`, into(to))),
-    undo: (name: string) =>
-      s.send('DELETE', `${s.workspaces}/${here}/changes`, { page: key(name) }),
-    publish: () => s.publishing(here),
-    refusal: async () => reasonOf(await s.send('POST', `${s.workspaces}/${here}/publish`, {})),
-    /** Whether a list of the workspace’s shows it. */
-    listed: async (name: string, parent: string | null) => {
-      const path = parent ? `children?parentId=${key(parent)}&` : 'root?'
-      const { items } = await s.read<{ items: Array<{ id: string }> }>(
-        `/tree/${of}/${path}skip=0&take=100`,
-        here,
-      )
-      return items.some(({ id }) => id === key(name))
-    },
-  }
-}
 
 describe(`what a workspace holds is not lost with what it was in (${dialectUnderTest}, story 1021)`, () => {
   for (const tree of ['pages', 'media'] as const)

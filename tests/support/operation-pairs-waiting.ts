@@ -26,51 +26,10 @@ const everywhere = (name: string, trees = ['pages', 'media', 'library']) =>
 
 export const WAITING: readonly Waits[] = [
   {
-    story: 1024,
-    fault:
-      /^(meant: .* (is (in the bin|out of the bin|in .*, not )|serves nothing, not )|meant: done, though what it is in is not live|published: .*: binned is true, not false)/,
-    pairs: [
-      ...everywhere('binned, then moved to where Main has it', ['pages', 'media']),
-      ...everywhere('taken out of the bin, then binned again', ['pages', 'media']),
-    ],
-    after: /in a workspace: bin$/,
-  },
-  {
-    story: 1024,
-    fault:
-      /^(meant: done, though it is gone: |damage: in-no-list: .*under something that can’t hold it)/,
-    pairs: [
-      ...everywhere('imported into what a workspace made', ['pages', 'media']),
-      ...everywhere('made in what a workspace made', ['pages', 'media']),
-    ],
-    after: /in Main: (make|import)$/,
-  },
-  {
     story: 1022,
     fault: /^meant: done, though what it brings is binned/,
     pairs: everywhere('imported in a workspace over what is binned'),
     after: /in a workspace: import$/,
-  },
-  {
-    story: 1024,
-    fault:
-      /^refused: (publish|move|make|copy) was refused: (There is no such page|.*recycle bin|An ancestor is not published)/,
-    pairs: [
-      ...everywhere('taken out of the bin, then set to go live', ['pages', 'library']),
-      ...everywhere('taken out of the bin, then moved into', ['pages', 'media']),
-      ...everywhere('moved out of what is taken down, then set to go live', ['pages']),
-    ],
-    after: /in a workspace: move$/,
-  },
-  {
-    story: 1024,
-    fault:
-      /^refused: publishing was refused: .*(is in the recycle bin in Main|was moved to is in the recycle bin)/,
-    pairs: [
-      ...everywhere('put in order in Main’s bin', ['pages', 'media']),
-      ...everywhere('moved into a folder in Main’s bin', ['library']),
-    ],
-    after: /: bin$|in Main: undo$/,
   },
   {
     story: 1023,
@@ -89,18 +48,6 @@ export const WAITING: readonly Waits[] = [
     fault: /^undone: Imported .*is in the top, not /,
     pairs: everywhere('moved out of what was imported, then the import undone', ['media']),
     after: /^media in Main: import$/,
-  },
-  {
-    story: 1024,
-    fault: /^published: in .* the order is /,
-    pairs: everywhere('taken out of the bin after something is made there', ['pages', 'media']),
-    after: /in Main: bin$/,
-  },
-  {
-    story: 1024,
-    fault: /^meant: done, though it goes into itself/,
-    pairs: everywhere('moved each into the other', ['pages', 'media']),
-    after: /in a workspace: move$/,
   },
   {
     story: 1023,
