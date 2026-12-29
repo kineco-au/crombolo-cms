@@ -142,7 +142,7 @@ point at `docs/stories/`.
   *Upgrading:* `crombolo restore` may take seven seconds longer, as it looks for servers still running.
 
 - **A save while a type is being saved is taken (1046).** For a few milliseconds after a type was saved, a server took itself to be out of date and refused
-  whatever was saved then: *writes are refused until it is upgraded*.
+  whatever was saved then: *writes are refused until it is upgraded*. An undo in the list of changes was refused in the same way on Postgres, where a type went in while it ran. It is taken now.
 - **What is restored or paused as it is deleted stays (1028).** A page taken out of the recycle bin as somebody else deleted it was deleted for good, with what was below it; it now stays, and the deletion is refused. **While editing was paused, much was still written:** pages, media and Library items could be
   moved to the bin, deleted for good and undone, and types, templates and Library folders changed, in Main and in workspaces. All are now refused with the reason. A queued move or deletion of media waits for editing to resume, where it was done during the pause or failed for good. So does any background job
   whose write is refused. No migration and no new command. `docs/operations.md`, "Pausing editing".

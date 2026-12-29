@@ -19,6 +19,7 @@ import {
   type ChangeSource,
   type Db,
   DocumentRepository,
+  heldSchemaState,
   LEFT_OUT_PREFIX,
   Locks,
   NodeRepository,
@@ -357,7 +358,12 @@ export function createChangesApi(
   function asOne<T>(files: boolean, fn: (tx: Db) => Promise<T>): Promise<T> {
     const content = () =>
       db.locks.withLock(Locks.MediaTree, () =>
-        db.locks.withLock(Locks.ContentTree, () => db.transaction(fn)),
+        db.locks.withLock(Locks.ContentTree, () =>
+          db.transaction(async (tx) => {
+            await heldSchemaState(tx)
+            return fn(tx)
+          }),
+        ),
       )
     if (!files) return content()
     return db.locks.withLock(Locks.Schema, async () => {

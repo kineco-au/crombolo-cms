@@ -36,6 +36,7 @@ import {
   editGoesOn,
   type Finding,
   FolderRepository,
+  heldSchemaState,
   IMPORTED_PREFIX,
   isAsLeft,
   keptBinned,
@@ -1482,6 +1483,7 @@ export async function revertRun(
 ): Promise<RevertResult> {
   return db.locks.withLock(Locks.ContentTree, async () =>
     db.transaction(async (tx) => {
+      const state = await heldSchemaState(tx)
       const check = await checkRevert(tx, runId, options)
       if (check.outstanding.length > 0)
         return {
@@ -1499,7 +1501,6 @@ export async function revertRun(
       const runs = new TransferRunRepository(tx)
       const original = (await runs.byId(runId)) as TransferRun
       const changes = await runs.changes(runId)
-      const state = await currentSchemaState(tx)
       const nodeState = { version: state.version, revision: state.revision }
       const repo = (kind: string) => repoFor(tx, nodeState, kind, true)
 
