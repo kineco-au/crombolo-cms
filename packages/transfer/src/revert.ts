@@ -1372,11 +1372,12 @@ export async function revertRun(
         const its = new Set(rows.map((row) => normaliseUuid(row.key)))
         if ([...its].some((key) => !outOfBin.has(key))) continue
         const folders = foldersOf(change.kind)
-        for (const each of folderChanges) {
+        // Deepest first, as a run records the folders it takes.
+        for (const each of inTreeOrder(folderChanges).reverse()) {
           const key = normaliseUuid(each.nodeKey)
           if (key !== normaliseUuid(change.nodeKey) && !its.has(key)) continue
           const parent = (await folders.byKey(each.nodeKey))?.parentKey ?? null
-          goneFolders.unshift({ key: each.nodeKey, kind: each.kind, parent })
+          goneFolders.push({ key: each.nodeKey, kind: each.kind, parent })
         }
         await folders.toRecycleBin(change.nodeKey, SystemNodes.ElementRecycleBin)
         const own = (c: TransferChange) => its.has(normaliseUuid(c.nodeKey))
