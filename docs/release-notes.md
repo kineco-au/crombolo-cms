@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Updating from Main asks about languages only where both changed them (1002).** On a site with no `schema/languages.ts`, a workspace that added or changed a language was told by *Update from Main* of a conflict nobody had made. Answering it was refused with *That file has no conflict to answer*, and what Main had changed in its languages wasn’t taken.
+  It now takes what Main changed and asks only where both changed the same. No migration and no new command. `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do. Update an open workspace that shows the conflict once more, and it goes.
+
 - **A change copied to another workspace keeps where it was moved to (970).** A page, media or Library item moved to the top level, or beneath a page only the first workspace had, was copied or moved to another workspace without its move, and the answer said that it was done. **With *Move*, the move was then undone in the first workspace too.**
   It now arrives where it was moved to, and a page only the first workspace has comes along, named in the question. Where it can’t be put there, as that is deleted or in the recycle bin in the second workspace, the copy is refused with both names and neither workspace changes.
   An item that was made in the first and copied before is moved in the second when it is copied again. No migration and no new command. `docs/workspaces.md`, “Copying a change to another workspace”.

@@ -322,7 +322,8 @@ wrote it.
   file published as a type likewise: each file
   Main changed since the workspace's base is published into the workspace's, which takes
   Main's as its new base; where the two overlap, the workspace keeps its own and the
-  file stays a conflict. A conflict is answered with `POST /{key}/files/resolve { path,
+  file stays a conflict. So is a setting of a type that both changed differently: neither is taken until it is answered. On a site with no
+  `schema/languages.ts`, the languages are compared with Main's as they are, as the publish compares them (story `1002`). A conflict is answered with `POST /{key}/files/resolve { path,
   side | text }`, which takes Main's file as the base and the workspace's, Main's
   or the given text as the workspace's.
 - **Where an item goes there is the workspace's types' to say** (story `912`): one is made, moved or copied
