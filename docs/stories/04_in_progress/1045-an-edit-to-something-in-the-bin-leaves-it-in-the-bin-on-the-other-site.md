@@ -17,9 +17,9 @@ Media in the recycle bin comes out of it on the second site, live, when an edit 
 
 Pages and Library items done the same way stay in the bin on both.
 
-**Likely cause, read and not yet traced:** `stagePage` in `change-transfer.ts` moves whatever is in this site’s bin out of it for any change that updates it, without asking whether the change restored it (`page.restored`). Why pages and Library items are spared isn’t known yet, and may be chance.
+**Likely cause, read and not yet traced:** `stagePage` in `change-transfer.ts` moves whatever is in this site’s bin out of it for any change that updates it, without asking whether the change restored it (`page.restored`). Pages and Library items turned out to do the same, but come out as drafts.
 
-The fault is one of an item in the bin on both sites. Both need the fix: the first says that the item is in its bin, and the second leaves it in its own.
+The fault is an item in the bin on **both** sites: the change has to say that it was in the bin where it was made, so both sites need the fix. One that only the second site has in its bin comes out, as `430` chose.
 
 ## Acceptance criteria
 

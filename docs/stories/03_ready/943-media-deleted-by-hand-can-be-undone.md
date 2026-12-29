@@ -24,7 +24,7 @@ media back, and says so.
 2. **Its files move to a held place** that no `/media/` address reaches, with when they go; the undo moves them back.
 3. **A daily job** deletes held files whose time is up, on one server. Files a publish deleted before the upgrade are given the same time from the upgrade on, and
    only those that no item, page or version still names.
-4. **Deleting them at once,** from the back office and the command line, then the docs.
+4. **Deleting them at once,** from the back office and the command line, then the docs. It is called **Delete permanently**, and the command’s flag is `--permanently`, as in `1036`.
 
 A store that serves its files itself, such as a public bucket, serves a held one to whoever knows its new place. That place isn't guessable, and the docs say so.
 
