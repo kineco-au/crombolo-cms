@@ -205,6 +205,18 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
   })
 
   describe('restored', () => {
+    // Moving media and Library items is in no change, so nothing later says that they moved.
+    for (const tree of ['media', 'library'] as const)
+      test(`${tree}: something moved out of it since stops the undo, and stays where it is`, () =>
+        inMain(tree, async ({ bin, restore, changeOf, undo, state, key, s }) => {
+          await bin('item')
+          const change = await changeOf(() => restore('item', 'above'))
+          await s.ok('PUT', `/${KIND[tree]}/${key('deep')}/move`, { target: { id: key('target') } })
+          expect(await undo(change.id)).toBe('Something it changed was changed again since.')
+          const deep = (await state()).get(key('deep'))
+          expect([deep?.parent, deep?.binned]).toEqual([key('target'), false])
+        }))
+
     for (const [tree, name, from] of [
       ['pages', 'item', 'above'],
       ['media', 'item', 'above'],
