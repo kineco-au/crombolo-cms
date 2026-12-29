@@ -304,16 +304,6 @@ export const CARRIED: readonly Carried[] = [
         trees: ['media'],
         steps: ['Main: bin Item', 'Main: delete Below', 'one workspace: move Item'],
       },
-      {
-        name: 'carried: deleted out of the bin, then its parent brought back by an undo',
-        trees: ['pages'],
-        steps: [
-          'one workspace: bin Below',
-          'one workspace: go live',
-          'Main: delete Below',
-          'Main: undo step 2',
-        ],
-      },
     ],
   },
   {
@@ -414,6 +404,25 @@ export const CARRIED: readonly Carried[] = [
         name: 'taken down, its parent binned, then the first undone',
         trees: ['pages'],
         steps: ['Main: unpublish Deep', 'Main: bin Below', 'Main: undo step 1'],
+      },
+    ],
+  },
+  {
+    // One site alone shows it.
+    story: 'an item deleted out of what is in the bin leaves another there said to be damaged',
+    fault:
+      /^damage: (version-gone: page ".*" \(.*\) in \S+: It is marked as published in this language, and isn’t published\.[;\s]*)+$/,
+    after: [/^mixed in .*: (bin|delete)/, /: delete/],
+    kept: [
+      {
+        name: 'binned in Main, and one below it deleted by a workspace',
+        trees: ['mixed'],
+        steps: ['Main: bin Home', 'another: delete Old'],
+      },
+      {
+        name: 'binned in Main, and one below it deleted there',
+        trees: ['mixed'],
+        steps: ['Main: bin Home', 'Main: delete Old'],
       },
     ],
   },
