@@ -541,8 +541,9 @@ export function putBack(
     // What was deleted for good from the bin comes back with what it was put there with (934).
     if (!left || (!is && left.binned && !was.binned)) {
       const last = left && gone.get(key)
-      const same = last && last.name === left.name && last.title === left.title
-      out.set(key, last && !same ? { ...was, name: last.name, title: last.title } : was)
+      const given =
+        last && last.kind !== 'folder' && (last.name !== left.name || last.title !== left.title)
+      out.set(key, given ? { ...was, name: last.name, title: last.title } : was)
       continue
     }
     if (!is) continue

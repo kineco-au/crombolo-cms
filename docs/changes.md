@@ -523,7 +523,8 @@ binned by itself or with its folder. `crombolo site revert` asks about it as it 
 
 **A Library folder goes to the bin whole and comes back whole** (story `1017`), whether the back office, an undo, `crombolo site revert` or a publish's undo moves it. A folder
 a publish made for what was imported is in its change, so the undo takes it too, unless something else has been put in it since: then it stays, and what
-the change made goes by itself. A workspace doesn't hold folders, so an undo put in one leaves them, and `left` names them.
+the change made goes by itself. A workspace doesn't hold folders, so an undo put in one leaves them, and `left` names them. An item deleted out of the folder while it
+was in the bin comes back into it, live as it was, with any text it was given there.
 
 Restored by hand, a branch is all drafts (story `919`).
 

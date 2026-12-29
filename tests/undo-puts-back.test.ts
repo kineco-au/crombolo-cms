@@ -209,5 +209,7 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
     expect((await undone(binned)).left).toEqual([])
     expect([await where(box), await where(item)]).toEqual([null, box])
     expect(await nameOf('element', item)).toBe('Winter')
+    const { variants } = await s.read<{ variants: Array<{ state: string }> }>(`/element/${item}`)
+    expect(variants[0]?.state).toBe('Published')
   })
 })

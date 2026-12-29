@@ -19,7 +19,7 @@ point at `docs/stories/`.
   *Upgrading:* of imports made before the upgrade, the undo remembers one step back, as before.
 
 - **What is done in the recycle bin is kept, or refused (1017).** A Library item changed while in the bin lost that text, unsaid, when its move there was undone: the undo is now refused and names it. A page copied from the bin left out the pages below it, and now brings them. **A Library folder and what is
-  in it go to the bin and come back together**, where undoing an undo, `crombolo site revert` or the undo of a published import put each item in the bin by itself, or left the folder behind. No migration and no new command. `docs/changes.md`, "Below what went to the recycle bin".
+  in it go to the bin and come back together**, with what was deleted out of it in the bin, where undoing an undo, `crombolo site revert` or the undo of a published import put each item in the bin by itself, or left the folder behind. No migration and no new command. `docs/changes.md`, "Below what went to the recycle bin".
 
 - **Replacing a site keeps what the file keeps (985).** With `crombolo site import --replace`, a page the file has, moved here into something it lacks, went to the recycle bin with that, and the undo left it there though it had been live. With `--replace-all` it was deleted and
   made again, so its history was gone. The same held for media and Library items. They are now moved out first and keep their history, and the undo puts them back. Folders of the Library and of blueprints that the file lacks now go too, and the check counts them. Two media or Library items of
