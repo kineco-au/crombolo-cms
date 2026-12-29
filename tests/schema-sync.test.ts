@@ -561,6 +561,11 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
     expect(report.action).toBe('applied')
     expect([report.renamed, report.retired]).toEqual([['article.summary to intro'], []])
     expect(report.created.properties).toBe(1)
+    const type = await new ContentTypeRepository(db).byAlias('article')
+    const keys = new Map(type?.properties.map((p) => [p.alias, p.key]))
+    expect([...keys.keys()]).toEqual(['title', 'summary', 'intro'])
+    expect([keys.get('title'), keys.get('intro')]).toEqual([KEYS.title, KEYS.summary])
+    expect(keys.get('summary')).not.toBe(KEYS.summary)
   })
 
   test('a prepared sync leaves a renamed field for the cut-over, named once (story 977)', async () => {

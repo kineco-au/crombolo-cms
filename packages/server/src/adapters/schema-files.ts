@@ -232,9 +232,9 @@ export async function refusedCompositions(
   const kinds = kindsIn(loaded)
   const lists = { document: 'contentTypes', media: 'mediaTypes', member: 'memberTypes' } as const
   const types = loaded?.set[lists[kind]] ?? []
-  const varying = new Set(types.filter((one) => varyingField(one)).map(({ alias }) => alias))
+  const byAlias = new Map(types.map((one) => [one.alias, one]))
   return (alias) =>
-    (!type.varies && varying.has(alias)) ||
+    (!type.varies && varyingField(alias, byAlias) !== undefined) ||
     (type.isForm && kinds.has(alias) && !mayName('form', 'composition', kinds.get(alias)))
 }
 

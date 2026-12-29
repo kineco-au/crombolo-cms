@@ -50,9 +50,30 @@ export const CONTENT_HELPERS: ReadonlySet<string> = new Set([
   'html',
 ])
 
-/** A field of a composition that varies by language, which a type that doesn't cannot take on. */
-export const varyingField = (type: SchemaContentType | undefined): SchemaProperty | undefined =>
-  type && declaredProperties(type).find((p) => p.variesByCulture)
+/**
+ * A field that varies by language in a composition, or in one of its own however far down, which a
+ * type that doesn't vary cannot take on, and the compositions it comes through.
+ */
+export function varyingField(
+  alias: string,
+  types: ReadonlyMap<string, SchemaContentType>,
+): { field: SchemaProperty; through: string[] } | undefined {
+  const seen = new Set<string>()
+  const walk = (at: string, above: string[]): ReturnType<typeof varyingField> => {
+    const type = types.get(at)
+    if (!type || seen.has(at)) return undefined
+    seen.add(at)
+    const through = [...above, at]
+    const field = declaredProperties(type).find((p) => p.variesByCulture)
+    if (field) return { field, through }
+    for (const next of type.compositions) {
+      const found = walk(next, through)
+      if (found) return found
+    }
+    return undefined
+  }
+  return walk(alias, [])
+}
 
 export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {}): SchemaProblem[] {
   const problems: SchemaProblem[] = []
@@ -225,13 +246,16 @@ export function validateSchemaSet(set: SchemaSet, options: ValidateOptions = {})
         if (!known(c)) add(file, `${header}.compositions`, `unknown type "${c}"`)
         // Values are stored by the property's own variance, so a culture-varying
         // field on a type that does not vary would split one page's value by language.
-        const varying = t.variesByCulture ? undefined : varyingField(byAlias.get(c))
-        if (varying)
+        const varying = t.variesByCulture ? undefined : varyingField(c, byAlias)
+        if (varying) {
+          const { field, through } = varying
+          const way = through.length > 1 ? ` (${through.join(' -> ')})` : ''
           add(
             file,
             `${header}.compositions`,
-            `"${c}" has a field that varies by language, "${varying.name}", so this type must vary by language too`,
+            `"${through.at(-1)}" has a field that varies by language, "${field.name}"${way}, so this type must vary by language too`,
           )
+        }
       }
       for (const message of compositionClashes(set, t, header))
         add(file, message.path, message.text)

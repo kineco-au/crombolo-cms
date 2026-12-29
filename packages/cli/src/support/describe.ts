@@ -72,6 +72,7 @@ export function describeSync(report: SyncReport): string {
         `${c.languages} language(s)`,
       ]
       const extra = [
+        report.renamed.length > 0 ? `renamed ${report.renamed.join(', ')}` : '',
         report.retired.length > 0 ? `retired ${report.retired.join(', ')}` : '',
         report.retiredTypes.length > 0 ? `retired types ${report.retiredTypes.join(', ')}` : '',
         report.retiredDataTypes.length > 0

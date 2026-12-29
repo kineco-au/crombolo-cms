@@ -516,7 +516,7 @@ export const intro = composition({
       expect(await s.composedOf(varied, at)).toEqual(['intro'])
     })
 
-    test('one that takes such a field from its own composition is too (story 977)', async () => {
+    test('one that takes such a field from its own composition is refused with the way to it (story 977)', async () => {
       const s = await site({
         ...VARIED,
         ...type(
@@ -529,8 +529,8 @@ export const intro = composition({
       const at = await inPlace(s)
       const names = async (more: Omit<Offering, 'isElement'>) =>
         (await s.offered({ isElement: false, ...more }, at)).map((one) => one.name)
+      // What is composed of others is in no list, as in Umbraco's, and may be named.
       expect(await names({ variesByCulture: false })).not.toContain('hero')
-      expect(await names({ variesByCulture: true })).toContain('hero')
       const plain = await s.type('plain', [], {}, at)
       const hero = await s.keyOf('hero', at)
       const refused = await s.compose(plain, [hero], at)
