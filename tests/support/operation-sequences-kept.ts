@@ -739,4 +739,39 @@ export const KEPT: readonly Kept[] = [
       'one workspace: undo Item',
     ],
   },
+  {
+    name: 'binned with what it is in, moved out, then the first undone',
+    trees: ['pages', 'library'],
+    steps: ['Main: bin Item', 'Main: move Below', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned with what it is in, moved out and binned by itself, then the first undone',
+    trees: ['pages', 'library'],
+    steps: ['Main: bin Below', 'Main: move Deep', 'Main: bin Deep', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned there, and in Main with what it is in, then Main’s undone',
+    trees: ['pages', 'library'],
+    steps: [
+      'one workspace: bin Deep',
+      'Main: bin Below',
+      'one workspace: go live',
+      'Main: undo step 2',
+    ],
+  },
+  {
+    name: 'restored, binned with what it is in, then the restore undone',
+    trees: ['pages', 'media', 'library'],
+    steps: ['Main: bin Item', 'Main: restore Item', 'Main: bin Above', 'Main: undo step 2'],
+  },
+  {
+    name: 'binned with what it is in, changed and deleted there, then the first undone',
+    trees: ['pages', 'library'],
+    steps: ['Main: bin Above', 'Main: change Deep', 'Main: delete Deep', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned by itself, changed and deleted there, then the first undone',
+    trees: ['pages', 'library'],
+    steps: ['Main: bin Deep', 'Main: change Deep', 'Main: delete Deep', 'Main: undo step 1'],
+  },
 ]
