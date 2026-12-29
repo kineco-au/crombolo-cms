@@ -108,7 +108,12 @@ export async function madeAndUndone(db: Db, keys: readonly string[]): Promise<Se
 }
 
 /** Of some items, those somebody has moved in Main since a time, by the audit log. */
-export async function movedSince(db: Db, keys: readonly string[], at: Date): Promise<Set<string>> {
+export async function movedSince(
+  db: Db,
+  keys: readonly string[],
+  at: Date,
+  actions: ReadonlyArray<'Move' | 'Restore'> = ['Move', 'Restore'],
+): Promise<Set<string>> {
   const out = new Set<string>()
   for (const some of inChunks(keys.map(normaliseUuid)))
     for (const row of await db.q
@@ -116,7 +121,7 @@ export async function movedSince(db: Db, keys: readonly string[], at: Date): Pro
       .select('entity_key')
       .distinct()
       .where('entity_key', 'in', some)
-      .where('action', 'in', ['Move', 'Restore'])
+      .where('action', 'in', [...actions])
       .where('occurred_at', '>', DbDate.toDb(at))
       .where((eb) =>
         eb.or([eb('detail', 'is', null), eb('detail', 'not like', 'In the workspace "%')]),

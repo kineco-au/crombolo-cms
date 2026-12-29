@@ -40,6 +40,7 @@ import {
   ELEMENT_FOLDER_TYPE,
   hashFile,
   hashFileInto,
+  MADE_BY_APPLY,
   type MediaOnDisk,
   referenceCandidates,
   writeBundle,
@@ -697,7 +698,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
       id,
       label: 'Content files',
       createdAt: new Date(0).toISOString(),
-      createdBy: 'crombolo site apply',
+      createdBy: MADE_BY_APPLY,
       integrity: '',
       snapshot: 'drafts',
       // Each file says what its page is, live or not.

@@ -133,7 +133,11 @@ export default class Revert extends BaseCommand {
       if (!flags.yes) {
         const answered = await site.call(
           'GET',
-          flags['in-workspace'] ? `${path}?inWorkspace=true` : path,
+          flags['in-workspace']
+            ? `${path}?inWorkspace=true`
+            : flags['to-workspace']
+              ? `${path}?toWorkspace=true`
+              : path,
         )
         // A site from before 0.113.0 has no such route.
         const preview = answered.status === 404 ? undefined : await jsonOf<Preview>(answered)
@@ -165,8 +169,7 @@ export default class Revert extends BaseCommand {
       })
       if (done.undoWorkspace)
         this.say(`  put in the workspace "${done.undoWorkspace.name}": Main is as it was`)
-      else
-        this.say(flags['to-workspace'] ? `  reopened as "${flags['to-workspace']}"` : '  reverted')
+      else this.say(done.workspace ? `  reopened as "${flags['to-workspace']}"` : '  reverted')
       for (const page of done.drafts ?? []) this.say(`  "${page.name}": ${BECOMES.unpublished}`)
       this.#left(lost(done), done.left)
       for (const warning of done.warnings ?? []) this.say(`  ${warning}`)

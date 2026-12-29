@@ -1609,6 +1609,7 @@ harness's own calls, which is held to server errors but not to refusals.
 | File | Test | Why |
 | --- | --- | --- |
 | `tests/large-change.test.ts` | a merge that fails at its end leaves Main, its records and the workspace as they were | the database fails part-way on purpose, to see nothing left of the merge |
+| `tests/reopened-whole.test.ts` | is not undone where the workspace can’t be made | the workspace fails to open on purpose, to see nothing undone |
 | `tests/islands.test.ts` | a function as a prop is a template error naming it | what a page may not give an island fails the page |
 | `tests/developer-preview.test.ts` | of a template that throws carries the script, and its report what threw | a page's template throws, to see its report |
 | `tests/users.test.ts` | invitations: without a way to send them, nobody can be invited | an invitation that cannot be sent is answered 500, as Umbraco's API answers it |

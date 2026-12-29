@@ -10,25 +10,36 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, sep } from 'node:path'
 import { discoverBundles } from '@crombolo/backoffice-host/registry'
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import {
   type ChangeItemInput,
   ChangeRepository,
   currentSchemaState,
   type Db,
   DocumentRepository,
+  FolderRepository,
   inChunks,
   inTheWay,
   keptBinned,
+  keptFolder,
   NodeRepository,
   type NodeRow,
   ObjectTypes,
+  type PagePlace,
+  PLACE_PREFIX,
   type ServedLanguage,
   TransferRunRepository,
   watchAccessPages,
 } from '@crombolo/data'
 import { loadSchemaDirectory, syncSchema } from '@crombolo/schema'
-import type { BundleManifest, ContentSet, RuleLeft, TakenDown } from '@crombolo/transfer'
+import {
+  type BundleFolderKind,
+  type BundleManifest,
+  type ContentSet,
+  placesOf,
+  type RuleLeft,
+  type TakenDown,
+} from '@crombolo/transfer'
 import {
   type CarriedSections,
   FOLDER_KEEPER,
@@ -62,16 +73,30 @@ export function requiresProblems(manifest: BundleManifest, siteDir: string): str
   return problems
 }
 
-const PRUNED_KINDS = [
+interface PrunedKind {
+  objectType: string
+  kind: 'document' | 'media' | 'element' | 'blueprint'
+  folders?: { objectType: string; kind: BundleFolderKind }
+}
+
+const PRUNED_KINDS: readonly PrunedKind[] = [
   { objectType: ObjectTypes.Document, kind: 'document' },
   { objectType: ObjectTypes.Media, kind: 'media' },
-  { objectType: ObjectTypes.Element, kind: 'element' },
-  { objectType: ObjectTypes.DocumentBlueprint, kind: 'blueprint' },
-] as const
+  {
+    objectType: ObjectTypes.Element,
+    kind: 'element',
+    folders: { objectType: ObjectTypes.ElementContainer, kind: 'element-folder' },
+  },
+  {
+    objectType: ObjectTypes.DocumentBlueprint,
+    kind: 'blueprint',
+    folders: { objectType: ObjectTypes.DocumentBlueprintContainer, kind: 'blueprint-folder' },
+  },
+]
 
 export interface PrunedNode {
   key: string
-  kind: (typeof PRUNED_KINDS)[number]['kind']
+  kind: PrunedKind['kind'] | BundleFolderKind
   head: number | undefined
   published: number | undefined
   served?: ServedLanguage[]
@@ -79,12 +104,23 @@ export interface PrunedNode {
   kept: ChangeItemInput[]
 }
 
+/** What a replace takes out, and what it moved out of that first, as the file has it. */
+export interface Pruned {
+  pruned: PrunedNode[]
+  /** Where each page, file or item it moved stood. */
+  stood: ReadonlyMap<string, PagePlace>
+  /** The same of folders, which the import has no record of. */
+  folders: Array<{ key: string; name: string; before: PagePlace }>
+  finish: () => Promise<ChangeItemInput[]>
+}
+
 /**
- * Takes out what the site has and the file does not: the topmost of each such
- * branch, recycled or deleted, inside the caller's transaction. Answers what
- * was recycled, for the run to record so its revert can bring it back, and the
- * rest of a `replace-all`, for once the file's pages are in: pages that one it
- * keeps signs in on until the file gives it another (story 816).
+ * Takes out what the site has and the file does not: the topmost of each such branch, recycled or
+ * deleted, inside the caller's transaction. What the file keeps below one is moved to where the
+ * file has it first, so it is never recycled or deleted with it (story 985). Answers what was
+ * recycled, for the run to record so its revert can bring it back, and the rest, for once the
+ * file's pages are in: of a `replace-all`, pages that one it keeps signs in on until the file
+ * gives it another (story 816), and folders whose place the file made.
  */
 export async function pruneSite(
   tx: Db,
@@ -93,67 +129,165 @@ export async function pruneSite(
   nodeId: string,
   /** Story 669: pages a workflow covers, kept with every page above them. */
   keep: ReadonlySet<string> = new Set(),
-): Promise<{ pruned: PrunedNode[]; finish: () => Promise<void> }> {
-  const inFile = new Set(set.nodes.map((node) => node.key.toLowerCase()))
+): Promise<Pruned> {
+  const inFile = new Map(set.nodes.map((node) => [normaliseUuid(node.key), node]))
   const state = await currentSchemaState(tx)
   const nodeState = { version: state.version, revision: state.revision }
+  const nodes = new NodeRepository(tx)
   const pruned: PrunedNode[] = []
+  const stood = new Map<string, PagePlace>()
+  const folderMoves: Pruned['folders'] = []
   const nothingLeftWithout = await watchAccessPages(tx)
   const later: Array<() => Promise<unknown>> = []
-  for (const { objectType, kind } of PRUNED_KINDS) {
+  for (const { objectType, kind, folders: inFolders } of PRUNED_KINDS) {
     const rows = await tx.q
       .selectFrom('node')
-      .select(['id', 'unique_id', 'parent_id', 'path'])
-      .where('node_object_type', '=', objectType)
+      .select(['id', 'unique_id', 'parent_id', 'path', 'node_object_type'])
+      .where('node_object_type', 'in', [objectType, ...(inFolders ? [inFolders.objectType] : [])])
       .where('trashed', '=', tx.dialect.boolValue(false) as boolean)
+      .orderBy('level')
+      .orderBy('id')
       .execute()
+    const keyOf = (row: (typeof rows)[number]) => normaliseUuid(String(row.unique_id))
+    const isFolder = (row: (typeof rows)[number]) =>
+      normaliseUuid(String(row.node_object_type)) !== normaliseUuid(objectType)
     const held = new Set(
-      rows
-        .filter((row) => keep.has(String(row.unique_id).toLowerCase()))
-        .flatMap((row) => String(row.path).split(',')),
+      rows.filter((row) => keep.has(keyOf(row))).flatMap((row) => String(row.path).split(',')),
     )
-    const leaving = rows.filter(
-      (row) => !inFile.has(String(row.unique_id).toLowerCase()) && !held.has(String(row.id)),
-    )
+    const leaving = rows.filter((row) => !inFile.has(keyOf(row)) && !held.has(String(row.id)))
     const leavingIds = new Set(leaving.map((row) => Number(row.id)))
-    // The top of each branch: recycling or deleting it takes its children too.
-    const tops = leaving.filter((row) => !leavingIds.has(Number(row.parent_id)))
     const repo = new DocumentRepository(tx, { kind, nodeState, nodeId, inTreeLock: true })
-    const used =
-      mode === 'replace-all' && kind === 'document'
-        ? await pagesInUse(
-            tx,
-            tops.map((row) => String(row.unique_id)),
-          )
-        : new Set<string>()
-    if (mode === 'replace-all') await repo.dropAccess(tops.map((row) => String(row.unique_id)))
-    for (const row of tops) {
-      const key = String(row.unique_id)
-      if (mode === 'replace-all') {
-        if (used.has(normaliseUuid(key))) {
-          await repo.moveToRecycleBin(key, { accessChecked: true })
-          later.push(() => repo.delete(key))
-        } else await repo.delete(key, { accessChecked: true })
+    const folders = inFolders && new FolderRepository(tx, inFolders.objectType, objectType)
+
+    const freed = rows.filter(
+      (row) => !leavingIds.has(Number(row.id)) && leavingIds.has(Number(row.parent_id)),
+    )
+    const places = await placesOf(tx, freed.map(keyOf))
+    /** Where the file has it, where that is here and stays: the import moves the rest on. */
+    const goesTo = async (row: (typeof rows)[number]): Promise<string | null> => {
+      const wanted = inFile.get(keyOf(row))?.parent
+      const parent = wanted ? await nodes.byKey(wanted) : undefined
+      const stays =
+        parent !== undefined &&
+        !parent.trashed &&
+        !parent.path.split(',').some((id) => id === String(row.id) || leavingIds.has(Number(id)))
+      return stays ? (parent as NodeRow).key : null
+    }
+    for (const row of freed) {
+      const key = keyOf(row)
+      const to = await goesTo(row)
+      if (folders && isFolder(row)) {
+        const was = await folders.byKey(key)
+        if (!was) continue
+        folderMoves.push({
+          key,
+          name: was.name,
+          before: { parentKey: was.parentKey, published: false },
+        })
+        await folders.move(key, to)
         continue
       }
+      stood.set(key, places.get(key) as PagePlace)
+      await repo.move(key, to, { keepNames: true, accessChecked: true })
+    }
+
+    // The top of each branch: recycling or deleting it takes its children too.
+    const tops = leaving.filter((row) => !leavingIds.has(Number(row.parent_id)))
+    const used =
+      mode === 'replace-all' && kind === 'document'
+        ? await pagesInUse(tx, tops.map(keyOf))
+        : new Set<string>()
+    if (mode === 'replace-all') await repo.dropAccess(tops.map((row) => String(row.unique_id)))
+
+    const record = async (key: string, isFolderRow: boolean) => {
+      if (isFolderRow) {
+        const was = await folders?.byKey(key)
+        if (was && inFolders)
+          pruned.push({
+            key,
+            kind: inFolders.kind,
+            head: undefined,
+            published: undefined,
+            kept: [keptFolder(was)],
+          })
+        return
+      }
       const markers = await repo.eventMarkers(key)
-      const kept = await keptBinned(tx, repo, key)
-      await repo.moveToRecycleBin(key, { accessChecked: true })
       pruned.push({
         key,
         kind,
         head: markers?.head,
         published: markers?.published,
         served: markers?.served,
-        kept,
+        kept: await keptBinned(tx, repo, key),
       })
+    }
+    const removeItem = async (key: string) => {
+      if (mode === 'replace-all') {
+        if (used.has(key)) {
+          await repo.moveToRecycleBin(key, { accessChecked: true })
+          later.push(() => repo.delete(key))
+        } else await repo.delete(key, { accessChecked: true })
+        return
+      }
+      await record(key, false)
+      // A blueprint has no recycle bin: its change keeps it.
+      if (kind === 'blueprint') await repo.delete(key, { accessChecked: true })
+      else await repo.moveToRecycleBin(key, { accessChecked: true })
+    }
+
+    for (const row of tops) {
+      if (!folders || !isFolder(row)) {
+        await removeItem(keyOf(row))
+        continue
+      }
+      const branch = leaving.filter((each) =>
+        `${String(each.path)},`.startsWith(`${String(row.path)},`),
+      )
+      const items = branch.filter((each) => !isFolder(each))
+      // Deepest first, as a run records the folders it takes.
+      const inside = branch.filter(isFolder).reverse()
+      if (kind === 'element' && mode === 'replace') {
+        for (const each of items) await record(keyOf(each), false)
+        for (const each of inside) await record(keyOf(each), true)
+        await folders.toRecycleBin(keyOf(row), SystemNodes.ElementRecycleBin)
+        continue
+      }
+      for (const each of items) await removeItem(keyOf(each))
+      for (const each of inside) {
+        if (mode === 'replace') await record(keyOf(each), true)
+        await folders.delete(keyOf(each))
+      }
     }
   }
   return {
     pruned,
+    stood,
+    folders: folderMoves,
     async finish() {
       await nothingLeftWithout()
       for (const remove of later) await remove()
+      const items: ChangeItemInput[] = []
+      for (const { key, before } of folderMoves) {
+        const kind = inFile.get(key)?.kind
+        const at = PRUNED_KINDS.find((each) => each.folders?.kind === kind)
+        if (!at?.folders) continue
+        const folders = new FolderRepository(tx, at.folders.objectType, at.objectType)
+        const wanted = inFile.get(key)?.parent ?? null
+        const now = await folders.byKey(key)
+        if (now && wanted && now.parentKey !== wanted) await folders.move(key, wanted)
+        items.push({
+          path: `${PLACE_PREFIX}${key}`,
+          kind: 'page',
+          class: 'none',
+          before: JSON.stringify(before),
+          after: JSON.stringify({
+            parentKey: (await folders.byKey(key))?.parentKey ?? null,
+            published: false,
+          }),
+        })
+      }
+      return items
     },
   }
 }
@@ -166,7 +300,12 @@ async function pagesInUse(tx: Db, keys: readonly string[]): Promise<Set<string>>
 }
 
 /** Records what a replace recycled on its run, so `site revert` brings it back. */
-export async function recordPruned(tx: Db, runId: string, pruned: PrunedNode[]): Promise<void> {
+export async function recordPruned(
+  tx: Db,
+  runId: string,
+  pruned: PrunedNode[],
+  moves: readonly ChangeItemInput[] = [],
+): Promise<void> {
   const runs = new TransferRunRepository(tx)
   for (const node of pruned)
     await runs.record({
@@ -179,10 +318,7 @@ export async function recordPruned(tx: Db, runId: string, pruned: PrunedNode[]):
       servedBefore: node.served,
       eventId: null,
     })
-  await new ChangeRepository(tx).items(
-    runId,
-    pruned.flatMap(({ kept }) => kept),
-  )
+  await new ChangeRepository(tx).items(runId, [...pruned.flatMap(({ kept }) => kept), ...moves])
 }
 
 /** Why a replace from a file with no schema is refused (story 424). */
@@ -244,7 +380,7 @@ export async function replaceSchema(
 }
 
 export interface ReplaceSummary {
-  /** What the site has that the file does not, by kind: recycled, or deleted. */
+  /** What the site has that the file does not, by kind, its folders too: recycled, or deleted. */
   leaving: Record<string, number>
   /** Files in the site's folders that the file does not carry. */
   filesRemoved: string[]
@@ -269,7 +405,11 @@ export async function replaceSummary(
 ): Promise<Pick<ReplaceSummary, 'leaving' | 'filesRemoved'>> {
   const inFile = new Set(set.nodes.map((node) => node.key.toLowerCase()))
   const leaving: Record<string, number> = {}
-  for (const { objectType, kind } of PRUNED_KINDS) {
+  const counted = PRUNED_KINDS.flatMap(({ objectType, kind, folders }) => [
+    { objectType, kind },
+    ...(folders ? [folders] : []),
+  ])
+  for (const { objectType, kind } of counted) {
     const rows = await db.q
       .selectFrom('node')
       .select('unique_id')

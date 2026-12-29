@@ -40,6 +40,7 @@ import {
   type AppliedState,
   appendCacheInstruction,
   appliedValueKey,
+  type ChangeItemInput,
   ChangeRepository,
   ContentAppliedRepository,
   type ContentKind,
@@ -100,14 +101,21 @@ export const earlierAddressesOf = (node: BundleNode): string =>
   `earlier addresses of ${JSON.stringify(node.variants[0]?.name ?? node.key)}`
 
 /** Where each page stands and whether it is published, by key. */
-async function placesOf(tx: Db, keys: readonly string[]): Promise<Map<string, PagePlace>> {
+export async function placesOf(tx: Db, keys: readonly string[]): Promise<Map<string, PagePlace>> {
   const out = new Map<string, PagePlace>()
   for (let at = 0; at < keys.length; at += 500) {
     const rows = await tx.q
       .selectFrom('node as n')
       .innerJoin('document as d', 'd.node_id', 'n.id')
       .leftJoin('node as p', 'p.id', 'n.parent_id')
-      .select(['n.unique_id', 'n.trashed', 'd.published', 'n.parent_id', 'p.unique_id as parent'])
+      .select([
+        'n.unique_id',
+        'n.trashed',
+        'n.sort_order',
+        'd.published',
+        'n.parent_id',
+        'p.unique_id as parent',
+      ])
       .where('n.workspace_id', 'is', null)
       .where('n.unique_id', 'in', keys.slice(at, at + 500).map(normaliseUuid))
       .execute()
@@ -119,7 +127,7 @@ async function placesOf(tx: Db, keys: readonly string[]): Promise<Map<string, Pa
             ? null
             : normaliseUuid(String(row.parent)),
         published: fromDbBool(row.published),
-        ...(trashed ? { trashed: true } : {}),
+        ...(trashed ? { trashed: true } : { sortOrder: Number(row.sort_order) }),
       })
     }
   }
@@ -136,6 +144,8 @@ const CONTENT_KIND: Record<BundleKind, ContentKind> = {
 }
 
 export interface ImportOptions extends CheckOptions {
+  /** Where the pages a replace moved out of what goes stood before it (story 985). */
+  stood?: ReadonlyMap<string, PagePlace>
   /** Recorded as who applied the run. */
   nodeId?: string
   /** A human label for the run listing. */
@@ -844,6 +854,7 @@ async function applyBundle(
         row,
       ]),
     )
+    const wroteOver: ChangeItemInput[] = []
     for (const node of ordered) {
       const row = rowsNow.get(node.key)
       if (!row) continue
@@ -862,13 +873,19 @@ async function applyBundle(
           ? (earlier.get(node.key)?.sortOrder ?? row.sortOrder)
           : row.sortOrder,
       }
-      await appliedRecords.record(node.key, runId, state)
+      wroteOver.push(...(await appliedRecords.record(node.key, runId, state)))
     }
+    await new ChangeRepository(tx).items(runId, wroteOver)
 
     // Story 604: where each page it moved, restored or published stood, and stands.
     for (const [key, now] of await placesOf(tx, [...placesBefore.keys()])) {
-      const was = placesBefore.get(key)
-      if (was && JSON.stringify(was) !== JSON.stringify(now))
+      const was = options.stood?.get(key) ?? placesBefore.get(key)
+      if (
+        was &&
+        (was.parentKey !== now.parentKey ||
+          was.published !== now.published ||
+          was.trashed !== now.trashed)
+      )
         await keep(`${PLACE_PREFIX}${normaliseUuid(key)}`, was, now)
     }
 

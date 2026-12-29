@@ -3646,7 +3646,7 @@ crombolo content history 3f2a…  --profile production -o json
 Two of a page's versions compared, property by property, or one with the draft. Changes nothing.
 
 ```
-crombolo content history compare <page> <from> [<to>] [--culture <culture>] [--all] [--profile <profile>] [--env <env>]
+crombolo content history compare <page> <from> [<to>] [--culture <culture>] [--all] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3656,6 +3656,7 @@ crombolo content history compare <page> <from> [<to>] [--culture <culture>] [--a
 | `to` | string | The later version; the draft when left out. |
 | `--culture` | string | One language by its code, or `shared` for what every language shares. |
 | `--all` | boolean | List what is the same too, not only what differs. |
+| `--workspace` | string | In this open workspace, by its name or key. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3687,7 +3688,7 @@ crombolo content history compare /Home 1040 1042 --culture fr-FR
 Keep a version from cleanup, or with --off stop keeping it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content history keep <page> <version> [--off] [--profile <profile>] [--env <env>]
+crombolo content history keep <page> <version> [--off] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3695,6 +3696,7 @@ crombolo content history keep <page> <version> [--off] [--profile <profile>] [--
 | `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
 | `version` | string | The version: its key, `previous` or `latest-published`. Required. |
 | `--off` | boolean | Stop keeping it. |
+| `--workspace` | string | In this open workspace, by its name or key. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -3721,7 +3723,7 @@ crombolo content history keep /Home 1042 --off
 One of a page's versions: its values and blocks, or with --diff what differs from the draft. Changes nothing.
 
 ```
-crombolo content history show <page> <version> [--diff] [--profile <profile>] [--env <env>]
+crombolo content history show <page> <version> [--diff] [--workspace <workspace>] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -3729,6 +3731,7 @@ crombolo content history show <page> <version> [--diff] [--profile <profile>] [-
 | `page` | string | The page: a path or a uuid; a uuid on a hosted site. Required. |
 | `version` | string | The version: its key, `previous` or `latest-published`. Required. |
 | `--diff` | boolean | Only what differs from the current draft. |
+| `--workspace` | string | In this open workspace, by its name or key. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
 
@@ -8082,6 +8085,7 @@ crombolo site revert [<run>] [--accept <accept>] [--last] [--resolve <resolve>] 
 - `recycled` (array of string)
 - `asDrafts` (array of string)
 - `rulesLeft` (array of string)
+- `placesLeft` (array of string)
 - `files` (object)
 - `backup` (string)
 

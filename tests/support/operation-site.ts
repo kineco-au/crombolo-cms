@@ -12,7 +12,7 @@ import { exportBundle, revertRun, writeBundle, writeBundlePackage } from '@cromb
 import { someone } from './content-site.ts'
 import { dialectUnderTest } from './db.ts'
 import { BACKOFFICE, V1 } from './harness.ts'
-import type { ItemKind, State } from './operation-rules.ts'
+import type { Item, ItemKind, State } from './operation-rules.ts'
 import type { Done } from './operations.ts'
 import {
   type ContentKind,
@@ -85,6 +85,8 @@ export type SequenceSite = OperationsSite & {
   liveThere: Set<string>
   /** What each thing in the bin was in. */
   binnedFrom: Map<string, string | null>
+  /** What was deleted from the bin, as it was then. */
+  goneAs: Map<string, Item>
   /** The imports made, which are undone by a command of their own. */
   imports: Set<string>
   /** The Library folder a workspace's import goes into, once it is published. */
@@ -353,6 +355,7 @@ export async function sequenceSite(
     movedThere: new Set(),
     liveThere: new Set(),
     binnedFrom: new Map(),
+    goneAs: new Map(),
     imports,
     brings: () => start.brought,
     async importInto(kind, key, workspace) {
@@ -433,6 +436,7 @@ export async function reverted(
 
 /** What an item is in, kept for when it is restored. */
 export function noteBinned(s: SequenceSite, before: State, after: State): void {
+  for (const [key, item] of before) if (item.binned && !after.has(key)) s.goneAs.set(key, item)
   for (const [key, item] of after) {
     const was = before.get(key)
     if (item.binned && item.parent === null && was && !(was.binned && was.parent === null))

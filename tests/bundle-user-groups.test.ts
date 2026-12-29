@@ -362,6 +362,43 @@ describe(`a bundle's user groups (${dialectUnderTest})`, () => {
       })
     })
 
+    test('one folder of the blueprints, where it is here; a file that can’t say it says so (story 1038)', async () => {
+      const source = await site()
+      const page = await createPage(source, 'Home')
+      const pages = await pagesOf(source, [page])
+      const folder = await made(source, ObjectTypes.DocumentBlueprintContainer)
+      const groups = new UserGroupRepository(source.h.server.db)
+      expect(await save(source, { document: 'all', media: 'none', element: 'none' })).toBe('saved')
+      const held = await groups.byKey(GROUP)
+      if (!held) throw new Error('no group')
+      const starting = (blueprint: { root: boolean; key: string | null }) =>
+        groups.save({ ...held, startNodes: { ...held.startNodes, blueprint } })
+      expect(await starting({ root: false, key: folder })).toBe('saved')
+      const one = await exported(source)
+      expect(await starting({ root: false, key: null })).toBe('saved')
+      const none = await exported(source)
+      const { blueprintStartNodeKey: _, ...older } = one
+
+      const destination = await site()
+      const arrives = async (file: BundleUserGroup) => {
+        await new UserGroupRepository(destination.h.server.db).delete(GROUP)
+        const { check } = await applyGroups(destination, pages, [file])
+        expect(check.outstanding).toEqual([])
+        const here = await new UserGroupRepository(destination.h.server.db).byKey(GROUP)
+        return [here?.startNodes.blueprint, said(check).map((f) => f.code)] as const
+      }
+      const nothing = { root: false, key: null }
+      expect(await arrives(one)).toEqual([nothing, ['missing-start']])
+      await made(destination, ObjectTypes.DocumentBlueprintContainer, folder)
+      expect(await arrives(one)).toEqual([{ root: false, key: folder }, []])
+      expect(await arrives(none)).toEqual([nothing, []])
+      expect(await arrives(older)).toEqual([nothing, ['start-untold']])
+      expect(await arrives({ ...older, allBlueprints: true })).toEqual([
+        { root: true, key: null },
+        [],
+      ])
+    })
+
     test('a file of an earlier release says one place or nothing: nothing gives none, and is said', async () => {
       const source = await site()
       const page = await createPage(source, 'Home')

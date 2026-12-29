@@ -53,6 +53,29 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. In a workspace open at the upgrade that already shares imported items with Main, those are published as before, but nothing below them is lost. An item lost earlier is named by `crombolo content check`: `--repair recycle-bin` puts it back in the lists.
 
+- **An undo puts each thing back where it was, or says why it can’t (1023).** Where what a page, media item or Library item was in had been deleted or put in the recycle bin, an undo put it at the top level or left it where it was, unsaid. It is now refused, before anything is done, and says what to take out of the bin or undo first.
+  What a publish did to an item in the recycle bin is undone too, its text and its place there. What was changed or taken down in the bin can have that undone, where it was refused as *changed again since*. Undoing a publish that changed nothing of an item no longer sets it live again after Main took it down.
+  No migration and no new command. `docs/changes.md`, "Reverting".
+
+  *Upgrading:* a script that undoes changes may now get a 409 where it got an undo that left something out of place.
+
+- **An undo puts back all of a change, or says what it leaves (958, 1018).** `crombolo site revert` moves back a page the import moved. `crombolo revert --to-workspace` reopens all of the change: Library items, media, deletions, moves, orders and who may see a page were left out, unsaid, words clashed with Main’s, and if the workspace failed the undo stood without it: now both are made or neither. What a workspace can't hold is now
+  named, before and after. Any number of imports are undone, newest first, and the next one compares with what is left. Two people's open edits of the same files no longer block each other's undo. What a publish deleted from the recycle bin goes back there. A page made and binned in one edit stays in the bin when that is undone. A blueprint an undo deleted comes back when
+  that is undone. `crombolo content history show`, `compare` and `keep` take `--workspace`, for a version made in one. No migration and no new command. `docs/changes.md`, "Reverting".
+
+  *Upgrading:* of imports made before the upgrade, the undo remembers one step back, as before.
+
+- **What is done in the recycle bin is kept, or refused (1017).** A Library item changed while in the bin lost that text, unsaid, when its move there was undone: the undo is now refused and names it. A page copied from the bin left out the pages below it, and now brings them. **A Library folder and what is
+  in it go to the bin and come back together**, with what was deleted out of it in the bin, where undoing an undo, `crombolo site revert` or the undo of a published import put each item in the bin by itself, or left the folder behind. No migration and no new command. `docs/changes.md`, "Below what went to the recycle bin".
+
+- **Replacing a site keeps what the file keeps (985).** With `crombolo site import --replace`, a page the file has, moved here into something it lacks, went to the recycle bin with that, and the undo left it there though it had been live. With `--replace-all` it was deleted and
+  made again, so its history was gone. The same held for media and Library items. They are now moved out first and keep their history, and the undo puts them back. Folders of the Library and of blueprints that the file lacks now go too, and the check counts them. Two media or Library items of
+  one name no longer stop a replace, nor does a fault in a value it is about to clear. **`crombolo site revert` now asks before it loses words** of the dictionary changed since the import: it put the whole dictionary back unsaid.
+  No migration and no new command. `docs/content-transfer.md`, "Replacing a site" and "Its own dry run".
+
+  *Upgrading:* a script that undoes imports may now stop with `dictionary-changed-since`. Add `--resolve dictionary=skip` to keep the words changed since, or `--resolve dictionary=discard` to put them back. An import made before the upgrade can't tell what was changed since, so its undo asks about every item that differs.
+  Empty folders in the Library that the file lacks now go to the recycle bin.
+
 - **What a workspace holds is not lost with what it was in (1021).** A page moved out of another in a workspace, and moved again after that other was deleted there, **was deleted from the live site** by the publish.
   It now stays where it was moved to, however often it is moved, and so do media. What was binned by itself in a workspace stays in the recycle bin by itself when what it was in is deleted, or taken out of the bin.
   A page, media item or Library item made in a workspace, in something Main then put in the recycle bin or deleted, was in no list or couldn't be moved. It is now at the top level of the workspace. Changes says that it has lost its place,
@@ -178,6 +201,12 @@ point at `docs/stories/`.
 
   *Upgrading:* run `crombolo content export` again for files whose blocks have text in several languages. **Files exported before hold one language of each**, and applying them can take the others away.
   Files with `languages`, `showIn`, `title#segment` or a media `.folder.ts` need this release to be applied. A script that reads `-o json` finds what isn't in the files in the new `unsaid`.
+
+- **An old content file takes no language away unasked (1038).** A content file exported before this release holds one language of a block whose list is shared by all of them. Applying it took the others away and nothing said so. `crombolo site apply` and
+  `crombolo content import` now stop, naming the block and the languages, until you keep what is here or take the file's. `crombolo content show` and a version's differences now say which segment and environment a value is for, where a segment's was left out.
+  A user group that starts in one folder of the blueprints arrives with that folder. No migration and no new command. `docs/bundles.md`, "Values".
+
+  *Upgrading:* a script that applies old content files may stop with `local-edit`. Export them again, or answer with `--resolve <key>/<property>=take-bundle`.
 
 - **An import and its undo leave what was changed since (1022).** After an import was undone, importing the file again wrote over a name somebody had given a page, media item or Library item meanwhile, and undoing an import moved media and Library items to the
   recycle bin though somebody had moved them elsewhere since. Both now stop and ask, as they do for a page's text. Importing the same package twice in a day without naming a workspace put the second in the first one's

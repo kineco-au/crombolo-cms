@@ -61,6 +61,8 @@ export interface BundleUserGroup {
   sharedFields?: boolean
   /** Whether it has every blueprint; absent in older bundles. */
   allBlueprints?: boolean
+  /** The folder its blueprints start in (story 1038); absent in older bundles. */
+  blueprintStartNodeKey?: string | null
   /** Its verbs on single pages, Library items and fields (story 393); absent in older bundles. */
   granular?: BundleGranular[]
 }

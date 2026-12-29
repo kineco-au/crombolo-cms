@@ -424,6 +424,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `980` | A staged import keeps people’s edits, as the check says (0.117.0) | must | M | done | 979 |
 | `983` | Content files hold all of a block and of a media folder (0.117.0) | must | M | done | — |
 | `986` | A change sent to another site brings all of it (0.117.0) | should | S | done | — |
+| `1038` | A content file from before takes no language of a block away unsaid (0.117.0) | must | S | done | — |
+| `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | done | 836, 957 |
 
 ### Epic L — Routing
 
@@ -877,6 +879,10 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | done | — |
 | `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | done | — |
 | `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | done | — |
+| `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | done | 957 |
+| `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | done | 956, 957 |
+| `1023` | An undo puts each thing back where it was (0.117.0) | should | M | done | 1017, 1018 |
+| `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | done | — |
 
 
 ### Epic T — Types and templates

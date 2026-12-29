@@ -45,6 +45,7 @@ import {
   askOfRevert,
   CommandError,
   installBundleContent,
+  KEEPING_WORDS,
   revertSections,
 } from './bundle-install.ts'
 import { componentsWritten } from './bundle-sections.ts'
@@ -761,7 +762,7 @@ export function createBundleAdmin(options: {
       // The order is the story's: content, stop, revoke, files, then data.
       if (dropContent) {
         if (run) {
-          await askOfRevert(db, config, run.id)
+          await askOfRevert(db, config, run.id, KEEPING_WORDS)
           const reverted = await revertRun(db, run.id, {
             nodeId: config.nodeId,
             backOfficePath: config.backOfficePath,
@@ -773,7 +774,7 @@ export function createBundleAdmin(options: {
               ok: false,
               message: `${name}'s content could not be put back, so it was not removed: ${reverted.check.findings.map((finding) => finding.message).join('; ')}`,
             }
-          await revertSections(db, config, run.id, reverted.runId)
+          await revertSections(db, config, run.id, reverted.runId, KEEPING_WORDS)
         }
       }
       if (id) {
