@@ -101,7 +101,8 @@ describe(`an import under what can hold it (${dialectUnderTest}, story 1024)`, (
       const key = await make(kind, 'Winter')
       const set = await taken([kind, key])
       const under = await make(place, 'Place')
-      expect(await refusedUnder(set, under)).toEqual([['place-holds-none', message]])
+      const named = message.replace('Place', (await row(under)).text as string)
+      expect(await refusedUnder(set, under)).toEqual([['place-holds-none', named]])
       expect(await nodes.byKey(key)).toBeUndefined()
     })
 
