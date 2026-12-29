@@ -397,6 +397,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | in progress | — |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | ready | — |
 | `1047` | A site converts a field’s values its own way (0.118.0) | should | M | backlog | 975 |
+| `1062` | A start refused for a removed type and a lost value can be forced (0.117.0) | should | S | in progress | 975 |
 
 ### Epic U — The Components tab
 
