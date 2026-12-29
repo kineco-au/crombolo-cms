@@ -654,6 +654,10 @@ const NEWER_DRAFT_KEPT =
 const STAYS_BINNED = 'is in the recycle bin here, and stays there.'
 const NOT_LIVE_KEPT = "is not live where it came from, so this site's is left as it is."
 
+/** The language a field is in, as `fieldOf` names it. */
+const cultureOf = (field: string) =>
+  field.startsWith('@name:') ? field.slice('@name:'.length) : field.split('|')[1]
+
 /**
  * Story 793: what a change does to whether a page here is live, each language by itself. A
  * page or language it carries that was not live there never changes one that is live here.
@@ -674,7 +678,27 @@ export function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
   if (!goes) {
     // Taken down by the change, it comes down with what the change leaves.
     if (here.published && was && !page.draft) return { ...none, off: null }
-    return here.published ? { ...none, kept: true, keeps: (f: string) => f !== ACCESS_FIELD } : none
+    if (!here.published) return none
+    // Story 1044: what isn't live in either is the change's; the rest stays as it is here.
+    const [there, before, live] = [liveIn(after), liveIn(page.before), liveIn(here)]
+    const known = new Set(now.variants.flatMap((v) => v.culture?.toLowerCase() ?? []))
+    const languages = Object.keys(after.names ?? {})
+    const off = languages.filter((culture) => {
+      const c = culture.toLowerCase()
+      return page.draft && live.has(c) && before.has(c) && !there.has(c)
+    })
+    const down = new Set(off.map((culture) => culture.toLowerCase()))
+    return {
+      ...none,
+      kept: true,
+      keeps: (field: string) => {
+        if (field === ACCESS_FIELD) return false
+        const culture = cultureOf(field)?.toLowerCase()
+        return !culture || there.has(culture) || (live.has(culture) && !down.has(culture))
+      },
+      off: off.length > 0 ? off : undefined,
+      arrives: languages.filter((c) => !known.has(c.toLowerCase()) && !there.has(c.toLowerCase())),
+    }
   }
   const languages = Object.keys(after.names ?? {})
   if (languages.length === 0) return { ...none, back: !here.published && !was ? null : undefined }
@@ -698,7 +722,7 @@ export function liveOn(page: ChangeBundlePage, now: DocumentAggregate) {
   return {
     kept: keep.size > 0,
     keeps: (field: string) => {
-      const culture = field.startsWith('@name:') ? field.slice(6) : field.split('|')[1]
+      const culture = cultureOf(field)
       return !!culture && keep.has(culture.toLowerCase())
     },
     back: back.length > 0 ? back : undefined,
@@ -1561,17 +1585,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ]),
     )
     // Story 411: where each page stood before and after, and the orders it set.
-    const places = new Map(
-      items
-        .filter((i) => i.path.startsWith(PLACE_PREFIX) && i.before && i.after)
-        .map((i) => [
-          normaliseUuid(i.path.slice(PLACE_PREFIX.length)),
-          {
-            before: JSON.parse(i.before as string) as PagePlace,
-            after: JSON.parse(i.after as string) as PagePlace,
-          },
-        ]),
-    )
+    const places = new Map<string, { before: PagePlace; after: PagePlace }>()
+    for (const i of items) {
+      if (!i.path.startsWith(PLACE_PREFIX) || !i.before || !i.after) continue
+      const key = normaliseUuid(i.path.slice(PLACE_PREFIX.length))
+      const before = JSON.parse(i.before) as PagePlace
+      // Story 1043: before 0.117.0, one taken down and moved was kept twice, first as it came down.
+      const down = places.get(key)?.before.published === true
+      places.set(key, {
+        before: down ? { ...before, published: true } : before,
+        after: JSON.parse(i.after) as PagePlace,
+      })
+    }
     // Story 425: the order each parent's children stood in when it made or moved a page there.
     const siblings = new Map(
       items
@@ -1663,6 +1688,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       const place = places.get(normaliseUuid(row.nodeKey))
       if (place) placeOn(page, place)
+      // Story 1043: a language taken down beside a draft, which `before` has as it is now.
+      if (place && page.draft && page.before && row.servedBefore) servedBefore(page.before, row)
       // Story 782: read from the event the change left, as `before` is published as it is now.
       if (publishes && page.after?.published && !page.draft) {
         page.publishes = publishes
@@ -3142,7 +3169,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const nowFields = fieldsOf(stateOf(target))
       if (page.before?.access !== undefined)
         nowFields.set(ACCESS_FIELD, await accessHere(here, page.key))
-      if (!same([...nowFields].sort(), [...fieldsOf(page.before)].sort()) && !(await excused())) {
+      if (
+        !same([...nowFields].sort(), [...fieldsOf(page.before)].sort()) &&
+        !(await excused()) &&
+        !(await leftBehind(page, await shared.eventMarkers(page.key)))
+      ) {
         moved(label)
         conflict(label, `${label} was changed here since, so it is not deleted.`)
         return
@@ -3255,13 +3286,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       for (const fields of [nowFields, beforeFields, afterFields]) fields.delete('@name')
     const taken = new Map<string, unknown>()
     const live = liveOn(page, now)
-    if (page.newerDraft) job.leave(page, NEWER_DRAFT_LEFT)
-    else if (live.kept) job.leave(page, page.draft ? NEWER_DRAFT_KEPT : NOT_LIVE_KEPT)
+    let kept = 0
     for (const field of new Set([...beforeFields.keys(), ...afterFields.keys()])) {
-      if (live.keeps(field)) continue
       const b = beforeFields.get(field)
       const a = afterFields.get(field)
       if (same(a, b)) continue
+      if (live.keeps(field)) {
+        kept += 1
+        continue
+      }
       const n = nowFields.get(field)
       if (same(n, a)) continue
       if (same(n, b) || (await excused())) taken.set(field, a)
@@ -3277,6 +3310,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         )
       }
     }
+    if (page.newerDraft) job.leave(page, NEWER_DRAFT_LEFT)
+    else if (live.kept && (kept > 0 || taken.size === 0))
+      job.leave(page, page.draft ? NEWER_DRAFT_KEPT : NOT_LIVE_KEPT)
     // Story 460: the rule goes on the staged copy as it is, beside the page's content.
     const rule = taken.get(ACCESS_FIELD) as PageAccess | null | undefined
     const ruleTaken = taken.delete(ACCESS_FIELD)
@@ -3458,6 +3494,44 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const branch = new Set(node.path.split(',').map(Number)).add(node.id)
     return (await new WorkspaceRepository(db).pending(workspace.id)).some(
       (p) => p.kind === 'move' && branch.has(p.nodeId),
+    )
+  }
+
+  /**
+   * Story 1044: whether a page differs from what a change found only by what an earlier release
+   * left out: this site holds the change before it, and what it has of the page was written by
+   * one it took whole from another site.
+   */
+  async function leftBehind(
+    page: ChangeBundlePage,
+    stands: { head?: number | null } | undefined,
+  ): Promise<boolean> {
+    if (!page.lastChange || !stands?.head) return false
+    const last = await db.q
+      .selectFrom('content_transfer_change as c')
+      .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
+      .select('r.change_key')
+      .where('c.node_key', '=', normaliseUuid(page.key))
+      .where('r.status', '=', 'applied')
+      .where('c.event_id', '=', stands.head)
+      // One that only took it down, or moved it, found the text there.
+      .where((eb) =>
+        eb.or([
+          eb('c.before_event_id', 'is', null),
+          eb('c.before_event_id', '<>', eb.ref('c.event_id')),
+        ]),
+      )
+      .orderBy('c.id', 'desc')
+      .limit(1)
+      .executeTakeFirst()
+    if (!last?.change_key) return false
+    const changes = new ChangeRepository(db)
+    const [held, taken] = [
+      await changes.held([page.lastChange]),
+      await changes.takenFromElsewhere([String(last.change_key)]),
+    ]
+    return (
+      held.has(normaliseUuid(page.lastChange)) && taken.has(normaliseUuid(String(last.change_key)))
     )
   }
 

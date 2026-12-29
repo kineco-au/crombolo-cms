@@ -4892,6 +4892,7 @@ export const varied = ${of}({
     test(`${kind}: one whose draft an earlier release left out is deleted`, async () => {
       const sites = await both(kind)
       const [source, target] = sites
+      await carry(sites, 'Start', (w) => source.write(DA, 'Dansk', w))
       await carry(sites, 'Down', (w) => source.unpublish([DA], w))
       const { key } = await source.opened('Write')
       await source.write(DA, 'Kladde', key)
@@ -4906,6 +4907,7 @@ export const varied = ${of}({
 
     test(`${kind}: a draft written on the other site is a conflict, named`, async () => {
       const sites = await both(kind)
+      await carry(sites, 'Start', (w) => sites[0].write(DA, 'Dansk', w))
       await carry(sites, 'Down', (w) => sites[0].unpublish([DA], w))
       await sites[1].write(DA, 'Her')
       const said = await staged(sites, 'Delete', (w) => sites[0].delete(w), DELETED)
