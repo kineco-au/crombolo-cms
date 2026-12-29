@@ -16,7 +16,7 @@ point at `docs/stories/`.
   asked for since a date held no moves, deletions or restores, and a page made and then binned since arrived as a draft. None of this was said. All of it now arrives. What can't be carried, such as a media item moved elsewhere,
   is named in the change and where it arrives. No migration and no new command. `docs/changes.md`, "Between sites".
 
-  *Upgrading:* upgrade the site that receives changes first: an earlier release still restores such a page without its edits. A script that takes `changes/since` now gets deletions in it, which staging asks you to accept (`page-deleted`).
+  *Upgrading:* upgrade the site that receives changes first: an earlier release still restores such a page without its edits. A script that takes `changes/since` now gets deletions in it: applying or publishing it asks you to accept them (`page-deleted`).
   A change taken since a date from a site of an earlier release says in its notes that moves and deletions aren't in it.
 
 - **Content files hold all of a block and of a folder (983).** `crombolo content export` wrote a block's text in one language only, where its list is shared by all of them, and not which languages it shows in. It left out the value
