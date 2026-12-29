@@ -167,6 +167,8 @@ requests, only server-side and build-time front ends can call it.
 | `942` | The riskiest code is read through (0.117.0) | must | L | in progress | — |
 | `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | ready | 991 |
 | `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | ready | 993, 994, 995 |
+| `1031` | No route answers odd input with a server error | should | M | ready | — |
+| `1034` | Every route is tried as every kind of person | must | L | ready | — |
 
 ### Epic J — Forms
 
@@ -287,6 +289,12 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
 | `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | ready | 940 |
 | `1001` | A server that is behind says so and catches up (0.117.0) | must | M | in progress | — |
+| `1029` | The pairs and sequences try big branches, more set-ups and slow work | should | M | backlog | 938, 939 |
+| `1030` | What the screens send is tried in the sequences | should | M | backlog | 938 |
+| `1032` | A test notices code broken on purpose | should | M | ready | — |
+| `1033` | Random sequences are run each night | should | S | backlog | 938 |
+| `1035` | What changed is read through before each release | should | S | ready | — |
+| `1037` | The database refuses what the damage check looks for | should | L | ready | 940 |
 
 ### Epic S — Workspaces and changes
 
@@ -353,6 +361,7 @@ it.
 | `1023` | An undo puts each thing back where it was (0.117.0) | should | M | backlog | 1017, 1018 |
 | `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | in progress | — |
 | `1025` | Every change finished in Main is announced (0.117.0) | should | S | in progress | — |
+| `1036` | What is deleted for good can be brought back for 30 days | should | L | backlog | 943 |
 
 ### Epic T — Types and templates
 
