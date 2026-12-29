@@ -13,6 +13,11 @@ point at `docs/stories/`.
   *Upgrading:* upgrade both sites, the one that receives first. **Then look for a page left public, or something that came back out of the bin,** on each site that takes changes from another: export the site the changes come from with `crombolo site export`, and on the other run
   `crombolo changes stage <file> --into check --source <name> --base now --prune --dry-run`. It names every item that differs, and those the first site no longer has, and writes nothing. Take down, move or delete what it names, or run it without `--dry-run` to do so in a workspace.
 
+- **What is named in several languages is compared by those names (1048).** A change that deleted or edited a page, media item or Library item in several languages could be refused on another site, *“…” was changed here since*, though nobody had touched it there, and every retry said the same.
+  The two sites had taken its name from different languages. Its name in each language is compared now, and what is said of an item names it in the site’s default language. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade the site that receives. Then take again a change that was refused so.
+
 - **What is only in the recycle bin doesn’t stop a change from another site (1041).** A change that removed a type was refused where the only items of it were in the bin, and one that deleted a picture where only a page in the bin used it. Both now go through. The items stay in the bin, and the publish view names them.
   An item or a use anywhere else still stops the change, and is now named. An item whose type is gone can’t be restored until the type is back, and says so. `crombolo recycle-bin list` and `restore` say what an item would come back without: its type, or what it uses that is in the bin too. No migration and no new command.
   `docs/changes.md`, “Between sites”.

@@ -58,6 +58,7 @@ import {
   isWorkspaceMember,
   itemsChangedSince,
   LANGUAGE_ADDED_PREFIX,
+  LanguageRepository,
   LEFT_OUT_PREFIX,
   type LinkedState,
   Locks,
@@ -1010,11 +1011,28 @@ function wasElsewhere(page: ChangeBundlePage, stood: StoodThen): boolean {
   return moved || down
 }
 
-/** Every field of a page's state, values and names alike, by one key. */
+/** Story 1048: a change's pages, each called what it is in this language, where it has a name in it. */
+const calledIn = (pages: readonly ChangeBundlePage[], language?: string): ChangeBundlePage[] => {
+  const called = <S extends ChangePageState | null>(state: S): S => {
+    const own = Object.entries(state?.names ?? {}).find(
+      ([culture]) => culture.toLowerCase() === language?.toLowerCase(),
+    )
+    return state && own ? { ...state, name: own[1] } : state
+  }
+  return pages.map((page) => ({ ...page, before: called(page.before), after: called(page.after) }))
+}
+
+const namedByLanguage = (state: ChangePageState | null | undefined) =>
+  Object.keys(state?.names ?? {}).length > 0
+
+/**
+ * Every field of a page's state, values and names alike, by one key. One named in languages has no
+ * single name (story 1048): which of them that is, is each site's own.
+ */
 export function fieldsOf(state: ChangePageState | null): Map<string, unknown> {
   const out = new Map<string, unknown>()
   if (!state) return out
-  out.set('@name', state.name)
+  if (!namedByLanguage(state)) out.set('@name', state.name)
   for (const [culture, name] of Object.entries(state.names ?? {})) out.set(`@name:${culture}`, name)
   for (const v of state.values) out.set(fieldOf(v), v.value)
   // Story 460: who may see it, where the change touched it.
@@ -2141,6 +2159,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const skipped = keys.filter((k) => held.has(normaliseUuid(k)))
     const versioned = await atVersion()
     const versionNotes: ChangeConflict[] = []
+    const main = (await new LanguageRepository(db).all()).find((l) => l.isDefault)?.isoCode
     const todo = bundles
       .filter((b) => !held.has(normaliseUuid(b.change.key)))
       .map((b) => {
@@ -2149,7 +2168,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const set = settings && versionSaid(settings.after) !== versionSaid(settings.before)
         const says = set ? versionNotTaken(settings.after, versioned.main) : undefined
         if (says) versionNotes.push({ change: b.change.key, item: SITE_SETTINGS_FILE, says })
-        return { ...b, change: { ...b.change, files: versioned.files(b.change.files) } }
+        const files = versioned.files(b.change.files)
+        return { ...b, change: { ...b.change, files, pages: calledIn(b.change.pages, main) } }
       })
     const conflicts: ChangeConflict[] = []
     const accept: string[] = []
@@ -3332,9 +3352,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       nowFields.set(ACCESS_FIELD, await accessHere(here, page.key))
     const beforeFields = fieldsOf(page.before)
     const afterFields = fieldsOf(after)
-    // An item in languages is named in each: which comes first is each site's own.
-    if (page.kind === 'media' && after.names)
-      for (const fields of [nowFields, beforeFields, afterFields]) fields.delete('@name')
+    // Named in languages by the change, its single name from before or here says nothing.
+    if (namedByLanguage(after))
+      for (const fields of [nowFields, beforeFields]) fields.delete('@name')
     const taken = new Map<string, unknown>()
     const live = liveOn(page, now)
     let kept = 0

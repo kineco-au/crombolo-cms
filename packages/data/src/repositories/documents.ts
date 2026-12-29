@@ -1666,6 +1666,8 @@ export class DocumentRepository {
             ])
             .where('wdc.workspace_id', '=', workspace)
             .where('wdc.node_id', 'in', ids)
+            .orderBy('l.is_default', 'desc')
+            .orderBy('l.id')
             .execute(),
           (each) => Number(each.node_id),
         ),
@@ -6753,6 +6755,7 @@ export class DocumentRepository {
             .innerJoin('language as l', 'l.id', 'v.language_id')
             .select(['v.version_id', 'l.iso_code', 'v.name'])
             .where('v.version_id', 'in', ids)
+            .orderBy('l.is_default', 'desc')
             .orderBy('l.id')
             .execute(),
           (row) => Number(row.version_id),
@@ -6806,6 +6809,7 @@ export class DocumentRepository {
             )
             .innerJoin('language as l', 'l.id', 'named.language_id')
             .select(['before.id', 'named.language_id', 'l.iso_code', 'named.name'])
+            .orderBy('l.is_default', 'desc')
             .orderBy('l.id')
             .execute(),
           (row) => Number(row.id),
@@ -9739,6 +9743,8 @@ export class DocumentRepository {
               'l.iso_code',
             ])
             .where('dcv.node_id', 'in', ids)
+            .orderBy('l.is_default', 'desc')
+            .orderBy('l.id')
             .execute(),
           (row) => Number(row.node_id),
         ),

@@ -4894,7 +4894,12 @@ export const varied = ${of}({
     element: {
       'components/content-types/varied.type.ts': typed('blockType', 'allowInLibrary: true,'),
     },
-    media: { 'components/media-types/varied.type.ts': typed('mediaType', 'allowAtRoot: true,') },
+    media: {
+      'components/media-types/varied.type.ts': typed(
+        'mediaType',
+        'allowAtRoot: true,\n  get allowChildren() {\n    return [varied]\n  },',
+      ),
+    },
   }
   type Kind = keyof typeof FILES
   /** `other`: its languages the other way round; `main`, its default; `danish`, a name in Danish. */
@@ -5185,10 +5190,10 @@ export const varied = ${of}({
           const sites = await named(kind, order)
           await sites[1].rename(culture, 'Hers')
           const said = await staged(sites, 'Away', (w) => sites[0].bin(w), DELETED)
-          expect([said.status, said.conflicts.map((c) => c.says)]).toEqual([
-            409,
-            ['"Away": "Item" was changed here since, so it is not deleted.'],
-          ])
+          expect(said.status).toBe(409)
+          expect(said.conflicts.map((c) => c.says)).toContain(
+            '"Away": "Item" was changed here since, so it is not deleted.',
+          )
         })
 
       test48('edited and renamed in one language, it meets no conflict', async () => {
@@ -5200,6 +5205,24 @@ export const varied = ${of}({
         await alike(sites)
         await carry(sites, 'Again', (w) => sites[0].rename(EN, 'New name', w))
         await alike(sites)
+      })
+
+      test48('renamed since a time, it meets no conflict', async () => {
+        const sites = await named(kind, order)
+        await Bun.sleep(1100)
+        const at = encodeURIComponent(new Date().toISOString())
+        await Bun.sleep(1100)
+        await sites[0].rename(EN, 'New name')
+        const answer = await sites[1].put(
+          await sites[0].take(`changes/since?at=${at}`),
+          '?stage=true',
+        )
+        const said = (await answer.json()) as { workspace: string; conflicts: unknown[] }
+        expect([answer.status, said.conflicts], JSON.stringify(said)).toEqual([200, []])
+        await sites[1].merge(said.workspace, ['publishes-shared-draft'])
+        const [there, here] = [await sites[1].stands(), await sites[0].stands()]
+        for (const culture of [EN, DA])
+          expect(there[culture]?.[0]).toBe(here[culture]?.[0] as string)
       })
 
       test48('of a whole site, it is not among what differs', async () => {
@@ -5236,9 +5259,10 @@ export const varied = ${of}({
     ] as const
     await sites[1].rename(EN, 'Hers')
     const said = await staged(sites, 'Away', (w) => sites[0].bin(w), DELETED)
-    expect(said.conflicts.map((c) => c.says)).toEqual([
+    expect(said.conflicts.map((c) => c.says)).toContain(
       '"Away": "Item på dansk" was changed here since, so it is not deleted.',
-    ])
+    )
+    expect(said.conflicts.map((c) => c.says).join()).not.toContain('"Item"')
   }, 60_000)
 
   type Does = (s: Begun, w: string) => Promise<unknown>

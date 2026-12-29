@@ -798,6 +798,8 @@ Management API's (above, "Moving a change without the remote").
 - **A draft in a language that isn't published** arrives as a draft, with what else the change did (story `1044`). What is live on the other site and wasn't where the change was made is left as it is, and named in `notes`.
   A page whose draft an earlier release left out is deleted with nothing asked: the site knows that the change before the deletion was applied there and that nothing has been written to the page since. Where several changes were
   applied at once it can't tell, and the deletion is a conflict, as it is for a draft somebody wrote there.
+- **An item in several languages** is compared by its name in each (story `1048`). A change also gives it one `name`, for what is said of it, and each site has its own idea of which language that is in, so that name is compared only for an item with no languages.
+  Where the change is taken, what is said names the item in that site's default language, if it has a name in it.
 - **A change that does nothing of what it holds** says so in `notes`, *changes nothing here, so it is not counted as applied*, and can be taken again (story `1043`). One whose result the site has already is still counted.
 - **Edited and then deleted in one workspace,** an item goes as a deletion alone, `before` being what Main had, from an open workspace as from a published change (story `1040`).
 - **What no change carries is named as left out:** a page's earlier addresses, and, when a whole
