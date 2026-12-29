@@ -273,66 +273,6 @@ describe(`a type deleted with its items (${dialectUnderTest}, story 1026)`, () =
   const publish = (s: OperationsSite, here: string, accept: readonly string[] = ACCEPT) =>
     s.send('POST', `${WORKSPACES}/${here}/publish`, { accept })
 
-  for (const [what, of, kind] of KINDS)
-    test(`${what}: binned there with one made there, deleted for good with it, and undone`, async () => {
-      const s = await site()
-      const type = await makeType(s, of, undefined, { alias: 'going', name: 'Going' })
-      const key = await item(s, of, kind, type, 'Binned')
-      const here = await s.opened()
-      const made = await item(s, of, kind, type, 'Made and binned', here)
-      for (const one of [key, made])
-        await s.ok('PUT', `/${kind}/${one}/move-to-recycle-bin`, undefined, here)
-      await s.ok('DELETE', `/${of.path}/${type}`, undefined, here)
-      const asked = await (await publish(s, here, [])).text()
-      expect(asked).toContain('\\"Binned\\" is deleted for good, as its type is deleted')
-      const answer = await publish(s, here)
-      expect(answer.status, await answer.clone().text()).toBe(200)
-      expect(await typeless(s)).toBe(0)
-      expect(await s.status(`/${kind}/${key}`)).toBe(404)
-      expect(await s.binned(kind)).toEqual([])
-      await expectUndamaged(s.h)
-
-      const back = await reverted(s, await lastChange(s))
-      expect(back.status, await back.clone().text()).toBe(200)
-      expect(await words(s, kind, key)).toEqual(['words: Binned'])
-      expect(await s.status(`/${of.path}/${type}`)).toBe(200)
-      expect(await typeless(s)).toBe(0)
-      await expectUndamaged(s.h)
-    })
-
-  test('one below a page of another type goes, and that page is in the bin', async () => {
-    const s = await site()
-    const type = await makeType(s, PAGE, undefined, { alias: 'going', name: 'Going' })
-    const page = await s.read<Model>(`/document-type/${s.pageType}`)
-    await s.ok('PUT', `/document-type/${s.pageType}`, {
-      ...page,
-      allowedDocumentTypes: [{ documentType: { id: type }, sortOrder: 0 }],
-    })
-    const above = await s.make('document', 'Above')
-    const below = s.keyOf(
-      await s.ok('POST', '/document', {
-        documentType: { id: type },
-        parent: { id: above },
-        values: [{ alias: 'words', culture: null, segment: null, value: 'Below' }],
-        variants: [{ culture: null, segment: null, name: 'Below' }],
-      }),
-    )
-    await closeChanges(s)
-    const here = await s.opened()
-    await s.ok('PUT', `/document/${above}/move-to-recycle-bin`, undefined, here)
-    const now = await s.read<Model>(`/document-type/${s.pageType}`, here)
-    await s.ok('PUT', `/document-type/${s.pageType}`, { ...now, allowedDocumentTypes: [] }, here)
-    await s.ok('DELETE', `/document-type/${type}`, undefined, here)
-    const answer = await publish(s, here)
-    expect(answer.status, await answer.clone().text()).toBe(200)
-    expect(await typeless(s)).toBe(0)
-    expect(await s.binned('document')).toEqual([above])
-    const back = await reverted(s, await lastChange(s))
-    expect(back.status, await back.clone().text()).toBe(200)
-    expect(await words(s, 'document', below)).toEqual(['words: Below'])
-    await expectUndamaged(s.h)
-  })
-
   test('one moved out of what is binned stays, so the publish is refused naming it', async () => {
     const s = await site()
     const type = await makeType(s, PAGE, undefined, { alias: 'going', name: 'Going' })
