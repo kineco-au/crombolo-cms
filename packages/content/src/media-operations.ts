@@ -37,6 +37,7 @@ import {
   filesToDelete,
   forgetFiles,
   InvalidParentError,
+  inBinAlready,
   isOfType,
   keepBelowInBin,
   MediaAccessRepository,
@@ -49,6 +50,7 @@ import {
   ruleOf,
   UnknownLanguageError,
   UnknownPropertyError,
+  WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
 import { actorName, actorUserKey, type MediaActor } from './actor.ts'
@@ -332,7 +334,8 @@ class MediaRefusedError extends Error {
 
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof MediaRefusedError) return error.refusal
-  if (error instanceof WriteRejectedError) return refuse('conflict', 409, error.message)
+  if (error instanceof WriteRejectedError || error instanceof WorkspaceRefusedError)
+    return refuse('conflict', 409, error.message)
   if (error instanceof InvalidParentError || error instanceof IdInUse)
     return refuse('invalid', 400, error.message)
   if (error instanceof UnknownPropertyError || error instanceof UnknownLanguageError)
@@ -662,7 +665,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     const before = await repo.byKey(key)
     if (!before) return refuse('notFound', 404, NOT_FOUND)
     if (!(await permits(actor, key))) return forbidden()
-    if ((await nodes.byKey(key))?.trashed) return refuse('conflict', 409, IN_BIN)
+    const node = await nodes.byKey(key)
+    if (node && (await repo.placeOf(node)).binned) return refuse('conflict', 409, IN_BIN)
     const version = await repo.atVersion(versionId)
     if (!version || version.document.key !== before.key)
       return refuse('notFound', 404, 'The version could not be found.')
@@ -812,7 +816,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     const blocked: Array<{ key: string; reasons: string[] }> = []
     for (const node of targets) {
       const reasons: string[] = []
-      if (target && (target.id === node.id || `${target.path},`.startsWith(`${node.path},`)))
+      if (target && (await repo.whyNotInto(target, node)) === 'below-itself')
         reasons.push('A media item cannot move below itself.')
       const type = await typeOf(node.key)
       const misplaced = type ? await placement(actor, type, target?.key ?? null) : undefined
@@ -1117,11 +1121,14 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (!Array.isArray(found)) return found
       const denied = await deniedOf(actor, found, 'You may not delete this media item.')
       if (denied) return denied
+      const places = await repo.placesOf(found)
+      const there = (node: NodeRow) =>
+        inBinAlready(places.get(node.id), options.repository?.workspace)
       const covered = (node: NodeRow) =>
-        found.some((other) => other.id !== node.id && `${node.path},`.startsWith(`${other.path},`))
-      const writes = found.filter((node) => !node.trashed && !covered(node))
-      const unchanged = found.filter((node) => node.trashed).map((node) => node.key)
-      const changedKeys = found.filter((node) => !node.trashed).map((node) => node.key)
+        found.some((other) => other.id !== node.id && places.get(node.id)?.ids.includes(other.id))
+      const writes = found.filter((node) => !there(node) && !covered(node))
+      const unchanged = found.filter(there).map((node) => node.key)
+      const changedKeys = found.filter((node) => !there(node)).map((node) => node.key)
       if (many.dryRun || writes.length === 0) return { ok: true, changed: changedKeys, unchanged }
       const queued = await queueWhenLarge(actor, writes, many.inline, MEDIA_JOBS.trash, {
         keys: writes.map((node) => node.key),
@@ -1130,16 +1137,20 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       // One made in a workspace has no bin to go to: it is deleted, and its file with it.
       const made = writes.filter((node) => node.objectType !== ObjectTypes.Media)
       const paths = (await Promise.all(made.map(filesIn))).flat()
-      await commit(
-        actor,
-        async (tx) => {
-          const out: string[] = []
-          for (const node of writes) if (await tx.moveToRecycleBin(node.key)) out.push(node.key)
-          return out
-        },
-        (done) => done.map((key): MediaEvent => ({ type: 'trashed', key })),
-        () => branches(writes),
-      )
+      try {
+        await commit(
+          actor,
+          async (tx) => {
+            const out: string[] = []
+            for (const node of writes) if (await tx.moveToRecycleBin(node.key)) out.push(node.key)
+            return out
+          },
+          (done) => done.map((key): MediaEvent => ({ type: 'trashed', key })),
+          () => branches(writes),
+        )
+      } catch (error) {
+        return refusalFrom(error, options.refusalReason)
+      }
       await removeFiles(paths)
       return { ok: true, changed: changedKeys, unchanged }
     },
@@ -1161,7 +1172,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         fromBin: deleting.fromBin === true,
       })
       if (queued) return { ok: true, queued }
-      const { gone, inBin } = await commitDeleting(
+      const done = await commitDeleting(
         actor,
         async (tx, txDb) => {
           const now = await tx.nodes.byKey(key)
@@ -1172,7 +1183,9 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         },
         ({ gone }) => (gone ? [{ type: 'deleted', key, name: gone.text ?? null }] : []),
         ({ gone }) => branches([gone ?? node]),
-      )
+      ).catch((error: unknown) => refusalFrom(error, options.refusalReason))
+      if ('ok' in done) return done
+      const { gone, inBin } = done
       if (inBin === false) return refuse('invalid', 400, NOT_IN_BIN)
       if (!gone) return refuse('notFound', 404, NOT_FOUND)
       return { ok: true }
@@ -1276,7 +1289,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       const target = targetKey ? await nodes.byKey(targetKey) : undefined
       if (targetKey && (!target || !isMedia(target)))
         return refuse('notFound', 404, 'The media item or target could not be found.')
-      if (target?.trashed) return refuse('invalid', 400, "Media can't move into the recycle bin.")
+      if (target && (await repo.whyNotInto(target)) === 'in-bin')
+        return refuse('invalid', 400, "Media can't move into the recycle bin.")
       if (!(await permits(actor, target?.key ?? 'root'))) return forbidden()
       const denied = await deniedOf(actor, found, 'You may not move this media item.')
       if (denied) return denied
@@ -1292,8 +1306,9 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         }
       const parentId = target?.id ?? SystemNodes.Root
       const waiting = await repo.waitingToMove(found.map((node) => node.id))
+      const places = await repo.placesOf(found)
       const stays = (node: NodeRow) =>
-        !node.trashed && node.parentId === parentId && !waiting.has(node.id)
+        !places.get(node.id)?.binned && node.parentId === parentId && !waiting.has(node.id)
       const writes = found.filter((node) => !stays(node))
       const unchanged = found.filter(stays).map((node) => node.key)
       if (many.dryRun || writes.length === 0)
@@ -1340,12 +1355,17 @@ export function createMediaOperations(options: MediaOperationsOptions) {
           ? { ok: true }
           : refuse('notFound', 404, 'The parent, or one of the items, could not be found under it.')
       }
-      const result = await commit(
-        actor,
-        (tx) => tx.sort(parentKey, sorting),
-        (done) => (done === 'sorted' ? [{ type: 'sorted', parentKey }] : []),
-        () => ({ keys: sorting.map((item) => item.key), moved: [] }),
-      )
+      let result: 'sorted' | 'notFound'
+      try {
+        result = await commit(
+          actor,
+          (tx) => tx.sort(parentKey, sorting),
+          (done) => (done === 'sorted' ? [{ type: 'sorted', parentKey }] : []),
+          () => ({ keys: sorting.map((item) => item.key), moved: [] }),
+        )
+      } catch (error) {
+        return refusalFrom(error, options.refusalReason)
+      }
       return result === 'sorted'
         ? { ok: true }
         : refuse('notFound', 404, 'The parent, or one of the items, could not be found under it.')

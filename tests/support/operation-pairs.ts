@@ -212,8 +212,16 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
     return next
   }
   const under = () => {
-    for (const each of below(after, key))
-      if (!main.has(each)) next.set(each, after.get(each) as Item)
+    for (const each of below(after, key)) {
+      // What was moved into it went with it, and is back in it.
+      const moved = chain(after, each).some((i) => s.movedThere.has(i.key) && i.key !== key)
+      if (!main.has(each) || (moved && !next.has(each))) next.set(each, after.get(each) as Item)
+    }
+    // Back in Main's bin, it leaves what was made in it at the top (1021).
+    if (after.get(key)?.binned)
+      for (const each of below(now, key))
+        if (!main.has(each) && after.get(each)?.parent === null)
+          for (const one of [each, ...below(now, each)]) next.set(one, after.get(one) as Item)
     return next
   }
   if (!was) {
@@ -230,7 +238,8 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
     if (is) next.set(key, { ...is, name, title, rule, live: after.get(key)?.live ?? null })
     return under()
   }
-  const binned = was.binned || into?.binned === true
+  // Out of Main's bin with what it is in, where the workspace took that out.
+  const binned = into ? into.binned : was.binned
   // What was binned in the workspace and moved out again is a draft, and so is what is below it.
   const above = into && s.movedThere.has(into.key) && !into.live && main.get(into.key)?.live
   next.set(key, { ...was, binned, live: binned || above ? null : was.live })
@@ -243,11 +252,22 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
         continue
       }
       const own = now.get(each)
+      // What was moved out of it stays where it went.
+      if (own && s.movedThere.has(each) && !chain(now, each).some((i) => i.key === key)) continue
       const item = main.get(each) as Item
       const goes = binned || item.binned
       const down = own && !own.live && !after.get(each)?.live
-      const live = s.liveThere.has(each) ? (after.get(each)?.live ?? null) : item.live
-      next.set(each, { ...(own ?? item), binned: goes, live: goes || down ? null : live })
+      // What went with it is back as the workspace had written it.
+      const back = own ? undefined : after.get(each)
+      const text = own ?? back ?? item
+      const written = text.name !== item.name || text.title !== item.title
+      const asWritten = item.live && written && { name: text.name, title: text.title }
+      const live = s.liveThere.has(each) ? (after.get(each)?.live ?? null) : asWritten || item.live
+      next.set(each, {
+        ...(own ?? { ...item, ...(back ? { name: back.name, title: back.title } : {}) }),
+        binned: goes,
+        live: goes || down ? null : live,
+      })
     }
   return under()
 }
@@ -479,16 +499,23 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
   await closeChanges(s)
   faults.push(...quiet(s.labels, 'another workspace', others, OTHERS(s, await stateOf(s, s.other))))
   if (!whole.done) {
-    if (alone && whole.faults.length === 0)
+    // What has lost its place waits for somebody to say where it goes (1021).
+    const lost = /Its parent [^:]*: move "/.test(whole.reason)
+    if (alone && !lost && whole.faults.length === 0)
       faults.push({ rule: 'refused', says: `publishing was refused: ${whole.reason}` })
     return undefined
   }
   const after = await stateOf(s)
   // The publish makes the folders an import brought, and puts what was in them there (616).
+  // One that went, or is in the bin, holds them no more: they are at the top (1021).
+  const into = s.staged && main.get(s.staged)?.binned === false ? s.staged : null
   for (const { key, name, parent } of s.staged ? s.brings('folder') : []) {
     const made = after.get(key)
+    const mains = main.get(key)
     if (parent) here.set(key, { ...(here.get(key) as Item), parent })
-    else if (made) here.set(key, { ...made, name, parent: s.staged ?? null, binned: false })
+    // A folder Main has by now is Main's, and stays as it is.
+    else if (mains) here.set(key, mains)
+    else if (made) here.set(key, { ...made, name, parent: into, binned: false })
   }
   faults.push(
     ...asPublished(s.labels, { began: run.began, here, main }, after, asked.length > 0).filter(

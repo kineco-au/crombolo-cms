@@ -1477,7 +1477,7 @@ export async function undoInWorkspace(
         going.map((p) => p.key),
       )
     const media = new MediaAccessRepository(db, { workspace: opened.id })
-    for (const page of undo.pages) {
+    for (const page of parentsBackFirst(undo.pages)) {
       if (goesAway(page)) continue
       await pageBack(own.ofKind(page.kind), page)
       if (page.back?.access) await own.setWorkspaceAccess(page.key, page.back.access)
@@ -1522,6 +1522,19 @@ export async function undoInWorkspace(
     if (error instanceof InvalidParentError) throw new UndoRefused(error.message)
     throw error
   }
+}
+
+/** Each after what it goes back beneath, which may be coming out of the bin (story 1024). */
+function parentsBackFirst(pages: readonly UndoPage[]): UndoPage[] {
+  const byKey = new Map(pages.map((page) => [page.key, page]))
+  const depthOf = (page: UndoPage): number => {
+    let depth = 0
+    for (let at: UndoPage | undefined = page; at && depth <= pages.length; depth++)
+      at = byKey.get((at.backTo ?? at.wentWith)?.parentKey ?? '')
+    return depth
+  }
+  const depths = new Map(pages.map((page) => [page, depthOf(page)]))
+  return [...pages].sort((a, b) => (depths.get(a) ?? 0) - (depths.get(b) ?? 0))
 }
 
 /** One page as it was, in the workspace: live, a draft on top of that is not held. */

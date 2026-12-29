@@ -863,6 +863,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `967` | Workspaces published together keep each other’s work (0.117.0) | must | M | done | — |
 | `968` | Clearing out idle workspaces leaves the ones in use (0.117.0) | must | S | done | — |
 | `969` | A scheduled release publishes at its time (0.117.0) | must | S | done | — |
+| `1020` | Member types can be changed where a change was reported served (0.117.0) | must | S | done | — |
+| `1021` | Nothing a workspace holds is lost with what it was in (0.117.0) | must | M | done | — |
+| `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | done | — |
 
 
 ### Epic T — Types and templates

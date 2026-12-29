@@ -6,14 +6,17 @@ import {
   LanguageRepository,
 } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
+import { announceFinished } from '../content-events.ts'
 import { readDictionaryFile } from '../dictionary-file.ts'
 import {
   applyDictionaryEntries,
+  type DictionaryWriting,
   dictionaryToUdt,
   importDictionaryUdt,
   writingDictionary,
 } from '../dictionary-transfer.ts'
 import type { UdtItem } from '../udt.ts'
+import { createWebhookService } from '../webhooks.ts'
 import type { CommandSite, ContentAsked } from './asked.ts'
 
 type Language = Awaited<ReturnType<LanguageRepository['all']>>[number]
@@ -246,8 +249,19 @@ export async function importDictionary(
 ): Promise<DictionaryImported> {
   const { file, text, dryRun } = input
   const format = dictionaryFormat(file)
-  return asked.withSite(async ({ db, by }) => {
-    const writing = { dryRun, by, madeBy: asked.principal.id, alone: true }
+  return asked.withSite(async ({ db, config, by }) => {
+    const webhooks = createWebhookService({
+      db,
+      secretKey: config.secretKey,
+      bundles: config.bundles,
+    })
+    const writing: DictionaryWriting = {
+      dryRun,
+      by,
+      madeBy: asked.principal.id,
+      alone: true,
+      finished: (tx, change, at) => announceFinished(tx, change, webhooks, at),
+    }
     if (format === 'udt') {
       const outcome = await writingDictionary(
         db,

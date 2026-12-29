@@ -15,6 +15,7 @@ import {
   actorNote,
   actorUserKey,
   auditEntryFor,
+  type ContentPrincipal,
   type DocumentEvent,
   type ElementEvent,
   type ElementEventSink,
@@ -27,6 +28,7 @@ import {
   mediaAuditEntryFor,
   mediaWebhookFor,
   notificationFor,
+  userActor,
   webhookFor,
 } from '@crombolo/content'
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
@@ -326,6 +328,30 @@ function changeAnnouncer(options: { webhooks?: Pick<WebhookService, 'factsFor'> 
       at,
     )
   }
+}
+
+/** Story 1025: a change finished with no page or Library item to name, announced as its author's. */
+export async function announceFinished(
+  tx: Db,
+  id: string,
+  webhooks: Pick<WebhookService, 'factsFor'>,
+  at?: Date,
+): Promise<void> {
+  const change = await new ChangeRepository(tx).byId(id)
+  if (!change?.madeBy) return
+  const person = await tx.q
+    .selectFrom('user_account')
+    .select('user_name')
+    .where('key', '=', change.madeBy)
+    .executeTakeFirst()
+  const by = { id: change.madeBy, name: String(person?.user_name ?? 'The command line') }
+  await changeAnnouncer({ webhooks })(
+    tx,
+    null,
+    { key: change.key, name: change.name },
+    userActor(by as unknown as ContentPrincipal),
+    at,
+  )
 }
 
 export function createContentEventSink(options: ContentEventSinkOptions): EventSink {
@@ -717,8 +743,7 @@ export function createElementEventSink(
         )
     }
     const closed = await changes.closeOpen(userKey)
-    // Another site has its own folders: one with nothing in it is no news there.
-    if (!closed || !taken.some((one) => 'was' in one)) return
+    if (!closed) return
     const page =
       'was' in top
         ? { key: top.was.key, name: top.was.variants[0]?.name ?? null }

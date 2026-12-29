@@ -1,14 +1,22 @@
 /** The dictionary port over the repository, with `.udt` import and export. */
 import type { DictionaryPort } from '@crombolo/api-management/domain'
 import { appendCacheInstruction, type Db, DictionaryRepository } from '@crombolo/data'
-import { importDictionaryUdt, writingDictionary } from '../dictionary-transfer.ts'
+import {
+  type DictionaryWriting,
+  importDictionaryUdt,
+  writingDictionary,
+} from '../dictionary-transfer.ts'
 import type { MediaFileStore } from '../media-files.ts'
 import { readUdt, type UdtItem, writeUdt } from '../udt.ts'
 
 export function createDictionaryPort(
   db: Db,
   files: MediaFileStore,
-  options: { onChange?: () => void; nodeId?: string } = {},
+  options: {
+    onChange?: () => void
+    nodeId?: string
+    finished?: DictionaryWriting['finished']
+  } = {},
 ): DictionaryPort {
   const repo = new DictionaryRepository(db)
   /** Every node is told in the change's own transaction (story 174). */
@@ -75,7 +83,7 @@ export function createDictionaryPort(
       // The same implementation `crombolo dictionary import` uses.
       const outcome = await writingDictionary(
         db,
-        { by: options.nodeId, madeBy: by, alone: true },
+        { by: options.nodeId, madeBy: by, alone: true, finished: options.finished },
         (tx) => importDictionaryUdt(tx, text, parentKey ?? null),
         (result) => result.imported > 0,
       )

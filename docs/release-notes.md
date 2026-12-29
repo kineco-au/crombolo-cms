@@ -17,6 +17,35 @@ point at `docs/stories/`.
   *Upgrading:* a script that undoes imports may now stop with `dictionary-changed-since`. Add `--resolve dictionary=skip` to keep the words changed since, or `--resolve dictionary=discard` to put them back. An import made before the upgrade can't tell what was changed since, so its undo asks about every item that differs.
   Empty folders in the Library that the file lacks now go to the recycle bin.
 
+- **What a workspace holds is not lost with what it was in (1021).** A page moved out of another in a workspace, and moved again after that other was deleted there, **was deleted from the live site** by the publish.
+  It now stays where it was moved to, however often it is moved, and so do media. What was binned by itself in a workspace stays in the recycle bin by itself when what it was in is deleted, or taken out of the bin.
+  A page, media item or Library item made in a workspace, in something Main then put in the recycle bin or deleted, was in no list or couldn't be moved. It is now at the top level of the workspace. Changes says that it has lost its place,
+  and the publish waits until it is moved or deleted. It goes back by itself if Main restores what it was in. A page binned in a workspace and then moved out again stays live when that is published; it became a draft.
+  A package imported into a Library folder that Main then binned or deleted goes to the top in its own folders, and that folder isn’t made again. A workspace can delete what Main has binned since.
+  An undo in a workspace that would delete the item is refused, saying what to undo first. No migration and no new command. `docs/workspaces.md`, "How it is stored".
+
+  *Upgrading:* nothing to do. In a workspace open at the upgrade, what was moved out of something deleted is kept too. An item an earlier release lost from the lists, as what it was in was deleted, is named by `crombolo content check`:
+  `--repair recycle-bin` puts it back in them.
+
+- **Member types can be changed where a change was reported served (1020).** On a site whose host reports what is live, a member type couldn’t be made, changed, copied, imported, moved or deleted by anyone: Main refused it, *Build this in a workspace*, and no workspace takes one.
+  Moving a type of any kind, or a data type, in its tree was refused too. Main takes them again, under the site’s other rules: where a workflow covers types, an administrator still gives a reason. Other types, data types, templates, components, stylesheets and scripts are
+  changed in a workspace there as before, and the refusal now says so without supposing how the site publishes. No migration and no new command. `docs/workspaces.md`, “Which place takes what”.
+
+  *Upgrading:* nothing to do.
+
+- **Every change finished in Main is announced (1025).** A dictionary file imported into Main, and an empty Library folder moved to the recycle bin, left a finished change and raised no `Crombolo.ChangePublished`, so whoever passes changes on to another site didn’t hear of it and a later one was refused there: *content/dictionary.jsonl is not as the change found it*.
+  Each now raises it once, in its own transaction. An import is one event however many words it brings, from the back office or `crombolo dictionary import`, and none where it changes nothing; the folder’s says `Kind: delete` with its name. An edit of words that an import finishes is announced before it.
+  Also, a member type changed in Main was listed again as *Changed outside the back office*, as if its file had been removed, once somebody opened a workspace. It no longer is. No migration and no new command. `docs/webhooks.md`.
+
+  *Upgrading:* a host subscribed to `Crombolo.ChangePublished` gets events with no page (`Page` and the page’s facts are absent) for a dictionary import, and `Kind: delete` for a folder. If a *Changed outside the back office* change says that a member type’s file was removed and it wasn’t, don’t apply that change to another site.
+
+- **What is made or moved goes only where it can be (1024).** Through the Management API, Main could make a page, media item or Library item in something only a workspace had, or in a Library item, and say that it was done: **the item was in no list**.
+  A workspace could move two pages each into the other, or put in order, move into or delete what was in Main’s recycle bin, and then couldn’t be published. Each is now refused where it is done, saying what is wrong with the place.
+  A page a workspace takes out of the recycle bin, or out of a page that is taken down, can be set to go live there: it was refused with *There is no such page*. Put back where Main has it, an item is no longer a change of the workspace’s.
+  What was taken out of the recycle bin is last where it goes, as anything moved is. An item that Main has put in the bin since is said to be in the bin, not to be gone. `site apply --under` a page put a package’s media inside the page, where the media library doesn’t show it: media now go where the package has them, and a place that can hold nothing of the package is refused. No migration and no new command. `docs/workspaces.md`, “How it is stored”.
+
+  *Upgrading:* nothing to do. An item already lost from the lists is named by `crombolo content check`. Code that makes an item in a Library item through the Management API gets a 400.
+
 - **Workspaces published together keep each other's work (967).** Publishing several at once checked each against Main, but not against what the others had just done. An edit in one was published and deleted by another in one go, two moves of a page left the last one's, and nothing said so.
   Together they are now refused, or asked about, wherever publishing them one after the other in that order would be, for pages, media, Library items and the dictionary. The answer names both workspaces, and nothing is written. `crombolo workspace publish "A,B"` says so before anything is published, and a release
   does where two of its workspaces were not settled. No migration and no new command. `docs/workspaces.md`, "Several at once".

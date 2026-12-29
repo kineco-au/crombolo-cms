@@ -511,7 +511,7 @@ A change recorded before 0.116.0 names none of those below. They come out as dra
 
 #### Changed more than once by one publish (story 1011)
 
-A workspace can edit, move, bin and delete parts of one branch, and its publish does those one after the other. Its change keeps each item
+A workspace can edit, move, bin and delete parts of one branch, and its publish does those one after the other, the moves first (story `1021`). Its change keeps each item
 as Main had it before the first of them, whatever was done to it on the way. `TakenFromMain` (`workspace-merge-taken.ts` in `@crombolo/content`)
 reads all the publish may take away before it writes anything, and once it is done records what became of each:
 
@@ -521,7 +521,6 @@ reads all the publish may take away before it writes anything, and once it is do
 | deleted with something above it | an item with the class `below` |
 | in the bin below another that went there | an item with the class `binned` |
 | in the bin as before, elsewhere in it | an `update` row and its place |
-| out of the bin again, moved out of what went there | an `update` row and its place: it is a draft in Main, as after a restore |
 
 So the undo puts each back where Main had it, under what it was below, with what it served and its members-only rule. One that went to the bin
 below something the workspace made comes out alone, and what was made stays in the bin. Where the page it was in is gone for good and isn't coming
@@ -1147,6 +1146,16 @@ what they changed and is finished, and raises `Crombolo.ChangePublished` naming 
 (`changes/{id}/bundle`) and apply it to the serving copy at once. Their next edit starts
 another change.
 
+So does every act in Main that leaves a finished change (story `1025`): a dictionary file
+imported, from the back office or the command line, is a change of its own and announced once,
+after any change it finished on the way, which are those still open that hold the dictionary; and a Library
+folder moved to the bin or deleted is announced as a delete, though it held nothing. The
+change of an empty folder carries nothing, and a site that takes it records it and stays as it is.
+What only joins a person's open change, as words, types and folders edited one at a time do, is
+announced with the change once an act of theirs finishes it. One that no act finishes raises none: it
+is closed when ten minutes have passed at their next edit, or when another change takes a file or page it holds.
+`tests/every-change-has-a-place.test.ts` holds each act Main takes to this.
+
 An unpublish, a move, a reorder and a delete close the change and are announced the same
 way, with `Change.Kind` saying which (story `411`):
 
@@ -1220,7 +1229,8 @@ which ones it applied (story `395`), so editors there are offered only what is l
 - **From the first report, schema is built in a named workspace.** A change to a type,
   data type, template, component, stylesheet or script with no workspace, or in a
   person's own, is refused (409, "Build this in a workspace"). The command line and
-  installed code are not refused.
+  installed code are not refused. What no workspace takes is still changed in Main (story
+  `1020`): member types by any act, a type or data type moved in its tree, and folders.
 - **Schema published but not served** stays in the Settings tree. Outside a named
   workspace it is left out of the types offered for a new page or Library item
   (`allowed-at-root`, `allowed-children`, `allowed-in-library`), and, for a request
