@@ -3,9 +3,15 @@
  * are kept for a time where nobody is served them.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { NodeRepository } from '@crombolo/data'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { ChangeRepository, NodeRepository } from '@crombolo/data'
+import {
+  type CromboloConfig,
+  clearDeletedMedia,
+  deletedMedia,
+  MediaFileStore,
+} from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import {
@@ -19,6 +25,8 @@ import {
 
 setDefaultTimeout(60_000)
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
+const DAY = 86_400_000
+const GONE = 'Not back, as its file was deleted for good: "Front".'
 const HISTORY = `${BACKOFFICE}/crombolo/api/media-history`
 
 const open: MediaLanguageSite[] = []
@@ -28,8 +36,8 @@ afterEach(async () => {
 
 interface Listed {
   id: string
-  name: string | null
-  pages: number
+  madeBy: string | null
+  closedAt: string | null
 }
 
 const SHELF = `import { mediaType } from '@crombolo/crombolo/schema'
@@ -45,17 +53,20 @@ export const shelf = mediaType({
 })
 `
 
-async function site(varies = false) {
+async function site(varies = false, config: Partial<CromboloConfig> = {}) {
   const s = await mediaLanguageSite({
     type: { varies },
+    config,
     files: { 'components/media-types/shelf.type.ts': SHELF },
   })
   open.push(s)
   const shelf = async (name: string, parent?: string) =>
     s.create(name, [], { type: await s.typeKey('shelf', 'media'), ...(parent ? { parent } : {}) })
   const changes = async () => (await s.h.json<{ items: Listed[] }>(CHANGES)).items
-  /** The change an act makes. */
+  /** The change an act makes, apart from what the site's own types and items were made in. */
   const change = async (act: () => Promise<Response>) => {
+    for (const { closedAt, madeBy } of await changes())
+      if (!closedAt && madeBy) await new ChangeRepository(s.db).closeOpen(madeBy)
     const before = new Set((await changes()).map(({ id }) => id))
     await s.done(await act())
     const made = (await changes()).filter(({ id }) => !before.has(id))
@@ -73,14 +84,9 @@ async function site(varies = false) {
   const versions = async (key: string) =>
     (
       (await s.h.json(`${HISTORY}/${key}/history`)) as {
-        versions: Array<{
-          id: string
-          at: string
-          by: unknown
-          files: Array<{ src: string; kept: boolean }>
-        }>
+        versions: Array<{ id: string; before: { date: string } | null }>
       }
-    ).versions.map(({ id: _, ...rest }) => rest)
+    ).versions.map(({ id: _, before, ...rest }) => ({ ...rest, before: before?.date }))
   const parentKey = async (key: string) => {
     const parent = await new NodeRepository(s.db).byId((await node(key))?.parentId ?? 0)
     return parent && parent.id > 0 ? parent.key : null
@@ -91,7 +97,27 @@ async function site(varies = false) {
     expect(await s.served(src)).toBe(404)
     expect((await s.h.call(src)).status).toBe(404)
   }
-  return { ...s, shelf, changes, change, bin, undo, undone, says, node, versions, parentKey, away }
+  /** What the hourly job does, `days` from now. */
+  const later = (days: number) => {
+    const files = new MediaFileStore(s.h.server.config.mediaDir)
+    const kept = deletedMedia(s.db, files, s.h.server.config.deletedMediaDays)
+    return clearDeletedMedia({ ...kept, finish: async () => {} }, new Date(Date.now() + days * DAY))
+  }
+  return {
+    ...s,
+    later,
+    shelf,
+    changes,
+    change,
+    bin,
+    undo,
+    undone,
+    says,
+    node,
+    versions,
+    parentKey,
+    away,
+  }
 }
 
 describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
@@ -104,12 +130,12 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
       [await s.file(EN, 'old.png', { body: picture(20, 10) }), await s.file(DE, 'alt.png')],
       { parent: folder },
     )
-    const old = await s.src(key, EN)
+    const first = [await s.src(key, EN), await s.src(key, DE)]
     await s.save(key, names, [
       await s.file(EN, 'new.png', { body: picture(30, 12) }),
       ...s.text('altText', { [EN]: 'The front', [DE]: 'Die Fassade' }),
     ])
-    const files = [old, await s.src(key, EN), await s.src(key, DE)]
+    const files = [await s.src(key, EN), ...first]
     const [held, history] = [await s.held(key), await s.versions(key)]
     expect(history).toHaveLength(2)
 
@@ -122,8 +148,8 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
     expect(await s.parentKey(key)).toBe(folder)
     expect(await s.versions(key)).toEqual(history)
     for (const src of files) expect(s.stored(src)).toBe(true)
-    expect(await s.served(files[1] as string)).toBe(200)
-    expect(await s.served(old)).toBe(404)
+    expect(await s.served(files[0] as string)).toBe(200)
+    expect(await s.served(files[1] as string)).toBe(404)
   })
 
   test('a folder: all below it comes back, with who may see it', async () => {
@@ -210,12 +236,84 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
     const key = await s.create('Front', [await s.file(null, 'front.png')])
     const change = await s.change(() => s.h.del(`${V1}/media/${key}`))
     rmSync(join(s.root, 'media', '.deleted'), { recursive: true })
-    const gone = 'Not back, as its file was deleted for good: "Front".'
-    expect((await s.says(change)).says).toContain(gone)
+    expect((await s.says(change)).says).toContain(GONE)
     const refused = await s.undo(change)
     expect([refused.status, ((await refused.json()) as { message: string }).message]).toEqual([
       409,
-      gone,
+      GONE,
     ])
+  })
+
+  test('one with earlier versions, undone in a workspace, says they are not back', async () => {
+    const s = await site()
+    const key = await s.create('Front', [await s.file(null, 'old.png')])
+    await s.save(key, 'Front', [await s.file(null, 'new.png')])
+    const change = await s.change(() => s.h.del(`${V1}/media/${key}`))
+    const says = 'Back without its earlier versions, as a workspace holds none: "Front".'
+    const undone = await s.undone(change, { inWorkspace: true })
+    expect(undone.left).toContain(says)
+    const { left } = await s.says(change)
+    expect(left).not.toContain(says)
+  })
+
+  test('files go once their time is up, and those an undo brought back do not', async () => {
+    const s = await site()
+    const [front, other] = [
+      await s.create('Front', [await s.file(null, 'front.png')]),
+      await s.create('Other', [await s.file(null, 'other.png')]),
+    ]
+    const back = await s.src(other)
+    const change = await s.change(() => s.h.del(`${V1}/media/${front}`))
+    const undone = await s.change(() => s.h.del(`${V1}/media/${other}`))
+    await s.undone(undone)
+    expect(await s.later(29)).toBe(0)
+    expect((await s.says(change)).says).not.toContain(GONE)
+    expect(await s.later(31)).toBe(2)
+    expect((await s.says(change)).says).toContain(GONE)
+    expect(await s.served(back)).toBe(200)
+  })
+
+  test('a file an undo put back and never finished is taken away again', async () => {
+    const s = await site()
+    const key = await s.create('Front', [await s.file(null, 'front.png')])
+    const src = await s.src(key)
+    const change = await s.change(() => s.h.del(`${V1}/media/${key}`))
+    const files = new MediaFileStore(s.h.server.config.mediaDir)
+    await deletedMedia(s.db, files, 30).bringBack([src])
+    expect(s.stored(src)).toBe(true)
+    await s.later(1)
+    await s.away(src)
+    await s.undone(change)
+    expect(await s.served(src)).toBe(200)
+  })
+
+  test('kept for no days, they go at once', async () => {
+    const s = await site(false, { deletedMediaDays: 0 })
+    const key = await s.create('Front', [await s.file(null, 'front.png')])
+    const change = await s.change(() => s.h.del(`${V1}/media/${key}`))
+    expect(existsSync(join(s.root, 'media', '.deleted'))).toBe(false)
+    expect((await s.says(change)).says).toContain(GONE)
+  })
+
+  test('files publishes left before 0.117.0 are kept from the upgrade on, those in use are not', async () => {
+    const s = await site()
+    const [front, other] = [
+      await s.create('Front', [await s.file(null, 'front.png')]),
+      await s.create('Other', [await s.file(null, 'other.png')]),
+    ]
+    const files = [await s.src(front), await s.src(other)] as const
+    const was = files.map((src) => readFileSync(join(s.root, src)))
+    const change = await s.change(() => s.h.del(`${V1}/media/${front}`))
+    await s.undone(await s.change(() => s.h.del(`${V1}/media/${other}`)))
+    // As such a release leaves it: the file where it was, and nothing said of it.
+    await s.db.q.deleteFrom('key_value').where('key', 'like', 'Crombolo.MediaFile%').execute()
+    rmSync(join(s.root, 'media', '.deleted'), { recursive: true })
+    mkdirSync(dirname(join(s.root, files[0])), { recursive: true })
+    writeFileSync(join(s.root, files[0]), was[0] as Uint8Array)
+    expect(await s.later(0)).toBe(0)
+    await s.away(files[0])
+    expect(await s.served(files[1])).toBe(200)
+    await s.undone(change)
+    expect(await s.served(files[0])).toBe(200)
   })
 })

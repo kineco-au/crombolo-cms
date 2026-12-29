@@ -398,6 +398,7 @@ async function hostedAt(
       // An older site publishes every language, whichever is named.
       if (SAVES_AS_NAMED.has(name) && publish && culture !== undefined)
         needs('content-one-language')
+      if ((input as { permanently?: boolean }).permanently) needs('recycle-bin-permanently')
       const method = route.method ?? 'POST'
       const nothing =
         method === 'GET' ||

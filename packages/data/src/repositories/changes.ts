@@ -1233,7 +1233,7 @@ export class ChangeRepository {
       .innerJoin('change_item as i', (join) =>
         join.onRef('i.run_id', '=', 'r.id').on('i.path', '=', `pages/${nodeKey}`),
       )
-      .select('r.id')
+      .select(['r.id', 'c.id as row'])
       .where('c.node_key', '=', nodeKey)
       .where('c.action', '=', 'recycle')
       .where('r.status', '=', 'applied')
@@ -1241,7 +1241,17 @@ export class ChangeRepository {
       .orderBy('c.id', 'desc')
       .limit(1)
       .executeTakeFirst()
-    return row && String(row.id)
+    if (!row) return undefined
+    // Taken out of the bin since, it was put back there by hand, which for media is in no change.
+    const since = await this.#db.q
+      .selectFrom('content_transfer_change')
+      .select('id')
+      .where('node_key', '=', nodeKey)
+      .where('action', '=', 'unrecycle')
+      .where('id', '>', Number(row.row))
+      .limit(1)
+      .executeTakeFirst()
+    return since ? undefined : String(row.id)
   }
 
   /**
@@ -1253,7 +1263,7 @@ export class ChangeRepository {
     top: string,
     below: KeptBelow,
     /** What the one at the top served, and its text where that is newer, where it goes too. */
-    stood: Partial<Pick<RemovedTop, 'live' | 'values' | 'variants'>> = {},
+    stood: Partial<Pick<RemovedTop, 'live' | 'values' | 'variants' | 'versions'>> = {},
   ): Promise<void> {
     await this.#keptNoMore(changeId, below.items)
     await this.items(changeId, belowItems(below))

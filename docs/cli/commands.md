@@ -7512,7 +7512,7 @@ crombolo synonyms update delivery --take-out postage --culture all
 Delete what is in the recycle bin, for good. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--older-than <older-than>] [--yes] [--dry-run] [--profile <profile>] [--env <env>]
+crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--older-than <older-than>] [--permanently] [--yes] [--dry-run] [--profile <profile>] [--env <env>]
 ```
 
 | Argument | Type | What it is |
@@ -7521,6 +7521,7 @@ crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--older-th
 | `--content` | boolean | Only pages. |
 | `--media` | boolean | Only media, with their files. |
 | `--older-than` | string | Only what was trashed more than this many days ago. |
+| `--permanently` | boolean | Delete the files of media at once, so that nothing brings it back. |
 | `--yes` | boolean | Don't ask. |
 | `--dry-run` | boolean | Say what it would do, and change nothing. |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
@@ -7535,6 +7536,7 @@ crombolo recycle-bin empty [--accept <accept>] [--content] [--media] [--older-th
   - `trashedAt` (string)
 - `kept` (integer)
 - `hidden` (integer)
+- `files` (integer)
 - `changed` (boolean)
 
 **Fails with:** `usage`, `internal`, `confirmation_required`, `refused`.

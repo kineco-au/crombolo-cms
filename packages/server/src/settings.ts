@@ -251,6 +251,14 @@ const DECLARED = [
       'How many days what each extension did is kept for its Activity view in Settings, under Extensions. `0` keeps nothing.',
   },
   {
+    env: 'CROMBOLO_DELETED_MEDIA_DAYS',
+    kind: 'number',
+    default: '30',
+    section: 'Database',
+    description:
+      'How many days the files of media deleted for good are kept, so that undoing the deletion brings them back. Nobody is served them meanwhile. `0` deletes them at once.',
+  },
+  {
     env: 'CROMBOLO_EVENT_RETENTION_DAYS',
     kind: 'number',
     default: '30',

@@ -7,6 +7,7 @@ import { mayChangeAt, type Principal } from '@crombolo/api-management/domain'
 import type { MergePlan, PageMergePlan } from '@crombolo/content'
 import {
   type DocumentAggregate,
+  mediaFiles,
   normaliseUuid,
   ObjectTypes,
   SITE_SETTINGS_FILE,
@@ -37,6 +38,7 @@ import {
   inChunks,
   isOrdered,
   type KeptLimits,
+  type KeptVersion,
   LANGUAGE_ADDED_PREFIX,
   LanguageRepository,
   LEVELLED,
@@ -156,7 +158,7 @@ interface UndoPage {
   /** Its type goes too, or that of what it is in, so it is deleted for good (story 1013). */
   forGood?: true
   /** Deleted for good, and made again as the change kept it. */
-  remake?: RemovedItem
+  remake?: RemovedItem & { versions?: KeptVersion[] }
   /** It went with what was above it (story 931): the item the change deleted, where it comes back. */
   wentWith?: { top: string | null; parentKey: string | null }
   /** Deleted by a release that kept its newer draft alone, not what was live: a draft again (story 926). */
@@ -703,6 +705,8 @@ export async function readUndo(
   await sayLimits(db, change.id, pages, left)
   for (const { key, name, wasInBin, remake, wentWith } of pages)
     if (wasInBin && remake && !wentWith) left.push({ key, name, why: 'fromBin' })
+  for (const { key, name, remake } of pages)
+    if ((remake?.versions?.length ?? 0) > 1) left.push({ key, name, why: 'versions' })
   for (const { key, name, accessLeft } of pages)
     if (accessLeft) left.push({ key, name, why: 'ruleChanged' })
   const orders: ChangeUndo['orders'] = []
@@ -1280,6 +1284,26 @@ export async function undoInTheWay(
   }
 }
 
+/** The text and names of the first of its versions, where it has more than one kept. */
+const firstOf = ({ versions = [] }: { versions?: KeptVersion[] }) => {
+  const [first] = versions
+  return first?.values && first.variants && versions.length > 1
+    ? { values: first.values, variants: first.variants }
+    : {}
+}
+
+/** The files an undo brings back with the media it makes again, those of earlier versions too. */
+export const filesBack = (undo: ChangeUndo): Set<string> =>
+  new Set(
+    undo.pages.flatMap(({ kind, remake }) =>
+      kind === 'media' && remake
+        ? [remake, ...(remake.versions ?? [])].flatMap(({ values = [] }) =>
+            mediaFiles(values).map(({ src }) => src),
+          )
+        : [],
+    ),
+  )
+
 const saveOf = (doc: DocumentAggregate) => ({
   key: doc.key,
   contentTypeKey: doc.contentTypeKey,
@@ -1451,7 +1475,7 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
         if (page.remake) {
           const live = backAsDraft(page) ? [] : liveOf(page.before)
           const newer = live.length > 0 ? page.remake.live : undefined
-          await repo.make(saveOf(newer ?? page.remake))
+          await repo.make({ ...saveOf(newer ?? page.remake), ...firstOf(page.remake) })
           if (live.length > 0)
             await repo.publish(page.key, culturesOf(live), { beneathUnpublished: true })
           if (newer) await repo.update(saveOf(page.remake), { answer: false })
@@ -1470,6 +1494,9 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
       await documents.finishPages()
       // Once all that was below each is there, to go with it.
       const settled = await pagesNow()
+      for (const { kind, remake } of again)
+        if (remake?.versions)
+          await settled.ofKind(kind).versionsBack(saveOf(remake), remake.versions)
       for (const { key, kind, wentWith } of again.filter((page) => page.wasInBin)) {
         if (wentWith) continue
         await settled.ofKind(kind).moveToRecycleBin(key, { accessChecked: true })

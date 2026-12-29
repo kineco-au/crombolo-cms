@@ -116,6 +116,7 @@ import {
 import { attachDatabase, bootstrapDatabase, UpgradePendingError } from './database.ts'
 import { workspaceDefinitions } from './definition-tree.ts'
 import { createDefinitionsNow } from './definitions-now.ts'
+import { deletedMedia } from './deleted-media.ts'
 import { createDiagnostics } from './diagnostics.ts'
 import { emailReady } from './email.ts'
 import { siteEmail } from './email-settings.ts'
@@ -1760,6 +1761,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     auditRetentionDays: config.auditRetentionDays,
     removeOldSearches: (now) => removeOldSearches(db, config, now),
     extensionActivityDays: config.extensionActivityDays,
+    deletedMedia: {
+      ...deletedMedia(db, mediaFiles, config.deletedMediaDays),
+      finish: operations.media.finishDeleting,
+    },
     mediaFiles,
     sweepPictures: (stopped) => personPictures.sweep(stopped),
     webhooks,

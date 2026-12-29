@@ -15,6 +15,7 @@ import {
   WorkspacesNeedNewOwner,
 } from '@crombolo/api-management'
 import { AuthStore } from '@crombolo/auth'
+import { COMMAND_LINE_KEY } from '@crombolo/content'
 import { KNOWN_PERMISSIONS, ROOT_ACCESS } from '@crombolo/core'
 import {
   type Db,
@@ -42,9 +43,6 @@ import {
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { signedInPerson } from './acting.ts'
-
-/** The operator: an administrator who is nobody in particular, so no rule about acting on oneself applies. */
-const CLI_PRINCIPAL_ID = '00000000-0000-4000-8000-0000000c1c1e'
 
 const principal = (id: string): Principal =>
   ({
@@ -74,7 +72,7 @@ const principal = (id: string): Principal =>
 /** Sees every user, the built-in administrator included, as only that administrator may. */
 export const OBSERVER = principal(SUPER_USER_KEY)
 /** Acts on any user, the built-in administrator included. */
-export const OPERATOR = principal(CLI_PRINCIPAL_ID)
+export const OPERATOR = principal(COMMAND_LINE_KEY)
 
 /** Whom a `users` command acts as (story 356): the person signed in, or the command line. */
 export const actingPrincipal = (): Principal => signedInPerson() ?? OPERATOR

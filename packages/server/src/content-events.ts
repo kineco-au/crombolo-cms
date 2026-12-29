@@ -15,6 +15,7 @@ import {
   actorNote,
   actorUserKey,
   auditEntryFor,
+  COMMAND_LINE_KEY,
   type ContentPrincipal,
   type DocumentEvent,
   type ElementEvent,
@@ -44,6 +45,8 @@ import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  keptBelow,
+  keptLimits,
   limitsBeforeBin,
   type NewContentEvent,
   NOTHING_BEFORE,
@@ -53,6 +56,7 @@ import {
   ReadAhead,
   ReferenceRepository,
   readWorkflows,
+  removedWith,
 } from '@crombolo/data'
 import { currentInterceptPlace } from '@crombolo/render'
 import type { ContentNotifier } from './content-notifications.ts'
@@ -687,16 +691,35 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
 export function createMediaEventSink(options: {
   webhooks?: Pick<WebhookService, 'factsFor'>
   nudge?(): void
-  /** Story 1015: what a person puts back in Main is a change of theirs, finished as it is made. */
-  changes?: boolean
+  /**
+   * Story 1015: what a person puts back in Main is a change of theirs, finished as it is made.
+   * `deletions`: only what is deleted for good is, for the command line, whose own it is where
+   * nobody is signed in (story 943).
+   */
+  changes?: boolean | 'deletions'
 }): MediaEventSink {
   const announceChange = changeAnnouncer(options)
 
+  // A large branch is written by a job, for the person whose request it was.
+  const theirs = (actor: MediaActor) =>
+    actor.kind === 'user' ? !actor.origin.via : actor.origin.source === 'job'
+
+  async function announceClosed(
+    tx: Db,
+    userKey: string,
+    says: { key: string | null; kind?: ChangeKind; page?: { key: string; name: string | null } },
+    actor: MediaActor,
+  ) {
+    const { key, ...rest } = says
+    const closed = await new ChangeRepository(tx).closeOpen(userKey)
+    if (closed)
+      await announceChange(tx, key, { ...closed, ...rest }, actor as Actor, new Date(), 'Media')
+  }
+
   async function recordInChange(tx: Db, event: MediaEvent, actor: MediaActor) {
     const userKey = actorUserKey(actor)
-    // A large branch is restored by a job, for the person whose request it was.
-    const theirs = actor.kind === 'user' ? !actor.origin.via : actor.origin.source === 'job'
-    if (!userKey || !theirs || (event.type !== 'restored' && event.type !== 'rolledBack')) return
+    if (!userKey || !theirs(actor) || (event.type !== 'restored' && event.type !== 'rolledBack'))
+      return
     const changes = new ChangeRepository(tx)
     const media = new DocumentRepository(tx, { kind: 'media' })
     const doc = await media.byKey(event.key)
@@ -720,21 +743,54 @@ export function createMediaEventSink(options: {
         beside.map((node) => normaliseUuid(node.key)),
       )
     }
-    const closed = await changes.closeOpen(userKey)
-    if (closed)
-      await announceChange(
-        tx,
-        event.key,
-        { ...closed, ...(event.type === 'restored' ? { kind: 'move' as const } : {}) },
-        actor as Actor,
-        new Date(),
-        'Media',
-      )
+    await announceClosed(
+      tx,
+      userKey,
+      { key: event.key, ...(event.type === 'restored' ? { kind: 'move' } : {}) },
+      actor,
+    )
   }
 
   return {
+    async removed(tx, nodes, actor, { more }) {
+      if (!options.changes) return false
+      const userKey = actor.kind === 'operator' ? COMMAND_LINE_KEY : actorUserKey(actor)
+      if (!userKey || !(actor.kind === 'operator' || theirs(actor))) return false
+      const { version, revision } = await currentSchemaState(tx)
+      const media = new DocumentRepository(tx, {
+        kind: 'media',
+        nodeState: { version, revision },
+      })
+      const changes = new ChangeRepository(tx)
+      const limits = await keptLimits(tx, nodes)
+      for (const node of nodes) {
+        const was = await removedWith(media, node.key, limits.get(normaliseUuid(node.key)))
+        if (!was) continue
+        await changes.removedBy(
+          userKey,
+          { key: node.key, kind: 'media' },
+          { ...was, isTrashed: node.trashed },
+          { below: await keptBelow(tx, media, node) },
+        )
+      }
+      if (more) return true
+      const [only] = nodes
+      await announceClosed(
+        tx,
+        userKey,
+        {
+          key: nodes.length === 1 && only ? only.key : null,
+          kind: 'delete',
+          ...(nodes.length === 1 && only
+            ? { page: { key: only.key, name: only.text ?? null } }
+            : {}),
+        },
+        actor,
+      )
+      return true
+    },
     async record(tx: Db, event, actor) {
-      if (options.changes) await recordInChange(tx, event, actor)
+      if (options.changes === true) await recordInChange(tx, event, actor)
       const entry = mediaAuditEntryFor(event, actor)
       const audit = new AuditLog(tx)
       const subject =

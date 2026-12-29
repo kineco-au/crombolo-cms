@@ -17545,6 +17545,12 @@
           "description": "ones you may not open, which stay"
         },
         {
+          "name": "files",
+          "type": "integer",
+          "nullable": true,
+          "description": "with --permanently: files kept of media deleted before, which go too"
+        },
+        {
           "name": "changed",
           "type": "boolean"
         }
@@ -17571,6 +17577,11 @@
           "name": "--older-than",
           "type": "string",
           "description": "only what was trashed more than this many days ago"
+        },
+        {
+          "name": "--permanently",
+          "type": "boolean",
+          "description": "delete the files of media at once, so that nothing brings it back"
         },
         {
           "name": "--yes",

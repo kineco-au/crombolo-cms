@@ -38,6 +38,8 @@ export const CONTENT_CAPABILITIES = [
   'media-changes',
   'dictionary',
   'recycle-bin-empty',
+  // Story 943: `permanently` deletes the files of media at once.
+  'recycle-bin-permanently',
 ] as const
 
 const NO_STORE = { 'cache-control': 'no-store' }
@@ -647,11 +649,16 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
           commands.planEmptyBin(asked, {
             kinds: a.kinds('kinds'),
             ...given('olderThan', a.days('olderThan')),
+            permanently: a.flag('permanently'),
           }),
         ),
         post('recycle-bin/empty', BIN, async (asked, a, context) => {
-          const done = await commands.emptyBin(asked, { items: a.items('items') })
-          if (done.deleted.length > 0)
+          const done = await commands.emptyBin(asked, {
+            items: a.items('items'),
+            ...given('olderThan', a.days('olderThan')),
+            permanently: a.flag('permanently'),
+          })
+          if (done.deleted.length > 0 || (done.files ?? 0) > 0)
             await record(context, {
               category: 'content',
               action: 'EmptyRecycleBin',

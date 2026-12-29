@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Media deleted for good can be undone (943).** A page deleted for good could be brought back from *Changes*; media could not, and its file was deleted at once. Deleting media for good is now a change: one item, a folder with all below it, or the whole recycle bin.
+  Its undo brings back each item with its file, versions, names and who may see it, in Main or in a workspace, here or with `--profile`. The files are kept for 30 days, where nobody is served them; after that an undo says that they are gone before it does anything. Set `CROMBOLO_DELETED_MEDIA_DAYS` for another time; `0` deletes them at once.
+  Media deleted by a publish has its files kept for the same time and then deleted; they were never deleted before. `crombolo recycle-bin empty --media --permanently` deletes the files at once, with those still kept of media deleted before. No migration. `docs/changes.md`, “The files of deleted media”.
+
+  *Upgrading:* the media store holds the files of deleted media for 30 days longer than before, under `.deleted/`. **If your store serves its files itself, as a public bucket does,** close that folder to the public where you can. To free the space or to erase a file at once, use `--permanently`.
+  The files that earlier publishes left behind are kept for 30 days from the upgrade and then deleted, unless something still uses them.
+
 - **What was in the recycle bin by itself goes back there by itself (1065).** Undoing the move of a Library folder to the bin also brings back what had been binned out of it by itself. Undoing that undo put it in the bin inside the folder; it is at the top of the bin again, where it was.
   No migration and no new command. `docs/changes.md`, “Reverting”.
 

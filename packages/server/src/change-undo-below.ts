@@ -47,6 +47,7 @@ export type Why =
   | 'binAlone'
   | 'binWith'
   | 'fromBin'
+  | 'versions'
 
 export interface Left {
   key: string
@@ -256,6 +257,11 @@ export function leftSaid(left: readonly Left[], inWorkspace: boolean): string[] 
     const fromBin = named('fromBin')
     if (fromBin.length > 0)
       said.push(`Not back in the recycle bin, as that is done in Main only: ${listed(fromBin)}.`)
+    const versions = named('versions')
+    if (versions.length > 0)
+      said.push(
+        `Back without its earlier versions, as a workspace holds none: ${listed(versions)}.`,
+      )
     const alone = named('binWith')
     if (alone.length > 0)
       said.push(

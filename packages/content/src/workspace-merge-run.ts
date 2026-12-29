@@ -21,6 +21,7 @@ import {
   DocumentRepository,
   type DocumentRepositoryOptions,
   FolderRepository,
+  filesOfNodes,
   goesWith,
   isOrdered,
   type KeptValue,
@@ -33,6 +34,7 @@ import {
   type NodeRow,
   nameTakenWords,
   newerDrafts,
+  noteFilesToDelete,
   type OrderedKind,
   orderedKindOf,
   orderedUnder,
@@ -2011,6 +2013,9 @@ async function apply(
           still.flatMap((p) => (p.kind === kind ? [p.key as string] : []))
         await sharedAll.ofKind('document').dropAccess(of('delete'), of('move'))
       }
+      const node = pending.objectKind === 'media' ? await shared.nodes.byKey(key) : undefined
+      const files = node ? await filesOfNodes(tx, { branch: node }) : []
+      if (files.length > 0) await noteFilesToDelete(tx, files, { keep: true })
       // One deleted in Main since, or with what it was beneath, is gone already.
       if (!(await shared.delete(key, { accessChecked: true })) && (await shared.nodes.byKey(key))) {
         out.refuse(`"${pending.name}": it could not be deleted in Main.`)

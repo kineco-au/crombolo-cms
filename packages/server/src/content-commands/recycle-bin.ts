@@ -20,6 +20,8 @@ export interface BinItem {
 export interface BinEmptied {
   /** The keys of what went. */
   deleted: string[]
+  /** How many files went that were kept from media deleted before. */
+  files?: number
 }
 
 export interface BinPlan {
@@ -28,6 +30,8 @@ export interface BinPlan {
   kept: number
   /** How many whoever asks may not open, which stay. */
   hidden: number
+  /** How many files are kept of media deleted before, where they are asked to go too. */
+  files?: number
 }
 
 /** Whether whoever asks may empty a kind's bin: theirs only who starts at the top of its tree. */
@@ -66,7 +70,7 @@ async function deletePages(
 /** What would go, `olderThan` days in the bin or more; refused where its pages may not be deleted. */
 export const planEmptyBin = (
   asked: ContentAsked,
-  input: { kinds: readonly BinKind[]; olderThan?: number },
+  input: { kinds: readonly BinKind[]; olderThan?: number; permanently?: boolean },
 ): Promise<BinPlan> =>
   asked.withSite(async (site) => {
     needBin(asked, input.kinds)
@@ -103,11 +107,13 @@ export const planEmptyBin = (
       }
     }
     await deletePages(asked, site, plan.items, true, plan)
+    if (clearsKept(input)) plan.files = await (await site.media()).filesKept()
     return plan
   })
 
-const restored = async (db: CommandSite['db'], key: string) =>
-  (await new NodeRepository(db).byKey(key))?.trashed === false
+/** Nothing is left of deleted media: not that of what was deleted before either, unless by date. */
+const clearsKept = (input: { permanently?: boolean; olderThan?: number }) =>
+  input.permanently === true && input.olderThan === undefined
 
 /**
  * The items planned, deleted for good through the operations: each is recorded and announced as a
@@ -116,30 +122,43 @@ const restored = async (db: CommandSite['db'], key: string) =>
  */
 export const emptyBin = (
   asked: ContentAsked,
-  input: { items: ReadonlyArray<Pick<BinItem, 'key' | 'kind'>> },
+  input: {
+    items: ReadonlyArray<Pick<BinItem, 'key' | 'kind'>>
+    /** Media goes with its files at once, so that no undo brings it back (story 943). */
+    permanently?: boolean
+    olderThan?: number
+  },
 ): Promise<BinEmptied> =>
   asked.withSite(async (site) => {
-    needBin(asked, [...new Set(input.items.map(({ kind }) => kind))])
-    const there = await new NodeRepository(site.db).byKeys(input.items.map(({ key }) => key))
-    const names = new Map(
-      there.filter((node) => node.trashed).map((node) => [node.key, node.text ?? node.key]),
+    needBin(asked, [
+      ...new Set([
+        ...input.items.map(({ kind }) => kind),
+        ...(input.permanently ? (['media'] as const) : []),
+      ]),
+    ])
+    const there = new Set(
+      (await new NodeRepository(site.db).byKeys(input.items.map(({ key }) => key)))
+        .filter((node) => node.trashed)
+        .map((node) => node.key),
     )
-    const items = input.items.filter(({ key }) => names.has(normaliseUuid(key)))
+    const items = input.items.filter(({ key }) => there.has(normaliseUuid(key)))
     await deletePages(asked, site, items, false)
     const deleted = items.filter(({ kind }) => kind === 'content').map(({ key }) => key)
-    const chosen = items.filter(({ kind }) => kind === 'media')
-    const media = chosen.length > 0 ? await site.media() : undefined
-    for (const { key } of chosen) {
-      const gone = await media?.delete(asked.actor(), key, { fromBin: true })
-      if (gone && !gone.ok && (await restored(site.db, key))) continue
-      if (gone && !gone.ok && gone.kind !== 'notFound')
-        throw new CommandRefusal(
-          kindOf(gone.kind),
-          `${names.get(normaliseUuid(key))} was not deleted: ${gone.reason}`,
-          undefined,
-          { done: { deleted } satisfies BinEmptied },
-        )
-      deleted.push(key)
+    const refused = (gone: { kind: string; reason: string }) =>
+      new CommandRefusal(kindOf(gone.kind), gone.reason, undefined, {
+        done: { deleted } satisfies BinEmptied,
+      })
+    const chosen = items.flatMap(({ key, kind }) => (kind === 'media' ? [key] : []))
+    const permanently = input.permanently === true
+    if (chosen.length > 0) {
+      const media = await site.media()
+      const gone = await media.deleteFromBin(asked.actor(), chosen, { permanently })
+      if (!gone.ok) throw refused(gone)
+      const went = new Set(gone.deleted)
+      deleted.push(...chosen.filter((key) => went.has(normaliseUuid(key))))
     }
-    return { deleted }
+    if (!clearsKept(input)) return { deleted }
+    const files = await (await site.media()).deleteFilesKept(asked.actor())
+    if (!files.ok) throw refused(files)
+    return { deleted, files: files.files }
   })
