@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Checking Main starts no compiler (1058).** `crombolo changes check`, and the check of Main after a publish, started the TypeScript compiler, waited for it and dropped its answer. It takes some 650 MB, so on a small server the site could be stopped for memory. Neither that check nor a workspace’s starts one now, and both report what they did.
+  A site in development, which does check types as files change, runs one check at a time, and where it knows its memory limit starts one only with 700 MB of it free; otherwise it says that types were not checked, and why. `crombolo components check`, `crombolo types check` and `crombolo upgrade definitions` check types as before. No migration and no new command.
+  `docs/changes.md`, “Main checked since a change”, and `docs/writing-components.md`, “The development loop”.
+
+  *Upgrading:* nothing to do.
+
 - **What is done to one item arrives whole on another site (1043, 1045, 1044, 1040).** **A page moved and taken down in one workspace stayed public on the site its change was taken to,** at its old address, though the change said it was applied. **An edit to something in the recycle bin took it out of the bin there.**
   Both now arrive as they were done, for pages, media and Library items, in one language or all. A draft in a language that isn’t published arrives as a draft; it was left out, and the page couldn’t be deleted there later. What was edited, moved or closed and then deleted in one workspace goes as a deletion alone, from an open workspace too, where a deleted media
   or Library item wasn’t sent at all. A change that does nothing of what it holds now says so, and isn’t counted as applied, so it can be taken again. No migration and no new command. `docs/changes.md`, “Between sites”.

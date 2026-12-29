@@ -355,7 +355,7 @@ import { refuseActionsBefore } from './actions-before.ts'
 import { cartToCheckOut, deliveryCommerce } from './commerce-site.ts'
 import { COMMERCE_WEBHOOK_PATH, handleCommerceWebhook } from './commerce-webhooks.ts'
 import { createWithFolders } from './component-folders.ts'
-import { checkComponents, checkTypes, siteLayouts } from './components.ts'
+import { checkComponents, siteLayouts } from './components.ts'
 import {
   type CromboloConfig,
   contentFilesLocked,
@@ -789,6 +789,7 @@ import {
   SearchCounter,
   SITE_SEARCHES,
 } from './site-searches.ts'
+import { createSiteTypes } from './site-types.ts'
 import {
   genericStatusPage,
   previewRedirectNotice,
@@ -1804,9 +1805,13 @@ export async function createServer(
         })
       : undefined
   const typesLog = logger('types')
+  const siteTypes = createSiteTypes({
+    siteDir: config.siteDir,
+    room: async () => core.memory?.room(),
+  })
   const typeWatch = live
     ? createTypeWatch({
-        check: (signal) => checkTypes(config.siteDir, { signal }),
+        check: (signal) => siteTypes.check(signal),
         onFindings: ({ problems, types }) => {
           if (types.count === 0) typesLog.info('The components type-check cleanly')
           else for (const problem of problems) typesLog.warning('{problem}', { problem })
@@ -1828,7 +1833,7 @@ export async function createServer(
     : config.development
       ? {
           latest: () => notChecked('live reload is off'),
-          settled: async () => typeFindings(await checkTypes(config.siteDir)),
+          settled: async () => typeFindings(await siteTypes.check()),
         }
       : TYPES_OFF
   // The site's own redirects are code, so the database follows the file: rules it
@@ -3940,6 +3945,7 @@ export async function createServer(
       const report = await checkComponents({
         componentsDir: config.componentsDir,
         siteDir: config.siteDir,
+        types: false,
       })
       return report.problems.map((p) => `${p.file}: ${p.message}`)
     },

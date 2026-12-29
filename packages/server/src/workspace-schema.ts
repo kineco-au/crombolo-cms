@@ -746,6 +746,7 @@ export function createWorkspaceSchema(
         siteDir: dir,
         routesBeside: routesBeside(config),
         backOfficePath: config.backOfficePath,
+        types: false,
       })
       // Story 723: a component still importing an action the merge removes, said as that.
       const removed = own.filter(([key, text]) => text === null && isActionPath(key))

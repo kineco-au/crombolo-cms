@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { DeveloperReport } from '@crombolo/common'
 import { ContentTypeRepository } from '@crombolo/data'
-import { DEFAULTS, REMOTE_API_PATH } from '@crombolo/server'
+import { loadConfig, REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -50,7 +50,7 @@ export const plainPage = pageType({ name: 'Plain page', allowAtRoot: true })
       developerTools: true,
       development: true,
       liveReload: false,
-      memory: { ...DEFAULTS.memory, limitMb: usedMb ? 1024 : undefined },
+      memory: { ...loadConfig().memory, limitMb: usedMb ? 1024 : undefined },
       remote: {
         enabled: true,
         environment: 'production',

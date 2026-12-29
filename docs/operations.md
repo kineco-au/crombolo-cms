@@ -140,6 +140,9 @@ activity, notifications, uploads and kept analytics figures) and translation ser
 Neither do scheduled publishing, approvals, webhooks and events, the site's and its
 extensions' own jobs, or an import, install, backup or export somebody asks for.
 
+**A type check** by a site in development starts only with 700 MB of the limit free (story `1058`,
+[`writing-components.md`](writing-components.md#the-development-loop)). No other server starts one.
+
 **Restarting itself.** Still over after five minutes (`CROMBOLO_MEMORY_RESTART_MINUTES`) with
 nothing left to give up, a site with `CROMBOLO_SUPERVISED=true` takes no more requests, finishes
 those in hand (up to a minute), returns its jobs to the queue and exits with code **75**.
