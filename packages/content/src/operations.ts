@@ -28,6 +28,8 @@ import {
   AccessPageError,
   AuditLog,
   appendCacheInstruction,
+  assertNodeMayWrite,
+  BASELINE_NODE_STATE,
   type BinnedWith,
   binnedBelow,
   type Db,
@@ -408,6 +410,7 @@ export type PublicAccessStatus =
   | 'forbidden'
 
 const NOT_FOUND = 'The document could not be found.'
+const NOT_IN_BIN = 'The document is not in the recycle bin'
 const STALE =
   'Someone else changed this page after you opened it. Your changes have not been saved; copy what you need, then reload the page to see theirs.'
 const REVISION_REQUIRED =
@@ -431,6 +434,9 @@ const refuse = (kind: Refusal['kind'], status: number, reason: string): Refusal 
 /** Where a write that only checks stops: every check passed, and nothing is written. */
 class CheckedOnly extends Error {}
 
+/** Where a delete from the recycle bin stops, as it isn't there. */
+class NotInBin extends Error {}
+
 /** Where a publish stops until the addresses of these pages, which it could change, are read. */
 class AddressesMove extends Error {
   constructor(readonly keys: readonly string[]) {
@@ -441,6 +447,7 @@ class AddressesMove extends Error {
 /** A write the repository refused as a rule, as a refusal; anything else is thrown on. */
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof CheckedOnly) return { ok: true } as never
+  if (error instanceof NotInBin) return refuse('invalid', 400, NOT_IN_BIN)
   if (error instanceof WriteRejectedError)
     return { ...refuse('conflict', 409, error.message), passing: true }
   if (error instanceof InvalidParentError || error instanceof IdInUse)
@@ -540,6 +547,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (options.checkOnly) throw new CheckedOnly()
     const recorded: DocumentEvent[] = []
     const result = await repo.atomically(async (tx, txDb) => {
+      await assertNodeMayWrite(txDb, options.repository?.nodeState ?? BASELINE_NODE_STATE)
       const stood = new Map<string, PageMarkers>()
       if (workspace === undefined)
         for (const key of writes) {
@@ -649,8 +657,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       return await write()
     } catch (error) {
       if (error instanceof AccessPageError) return accessRefusal(error, actor)
-      if (error instanceof WorkspaceRefusedError) return refusalFrom(error)
-      throw error
+      return refusalFrom(error, options.refusalReason)
     }
   }
 
@@ -1862,8 +1869,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async delete(actor: Actor, key: string, options_: { fromBin?: boolean } = {}): Promise<Result> {
       const node = await nodes.byKey(key)
       if (!node || !repo.sees(node)) return refuse('notFound', 404, NOT_FOUND)
-      if (options_.fromBin && !node.trashed)
-        return refuse('invalid', 400, 'The document is not in the recycle bin')
+      if (options_.fromBin && !node.trashed) return refuse('invalid', 400, NOT_IN_BIN)
       const guarded = await protectedRefusal([node], 'delete')
       if (guarded) return guarded
       if (!(await permits(actor, 'delete', options_.fromBin ? 'bin' : key))) return forbidden()
@@ -1877,6 +1883,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         commit(
           actor,
           async (tx, txDb) => {
+            if (options_.fromBin && !(await tx.nodes.byKey(key))?.trashed) throw new NotInBin()
             const inMain = workspace === undefined
             const limits = inMain ? await keptLimits(txDb, [node]) : undefined
             const was = node.trashed
@@ -1934,8 +1941,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         return refuse('conflict', 409, 'The recycle bin is Main’s: empty it there.')
       const found = await pagesFor(keys)
       if (!Array.isArray(found)) return found
-      if (found.some((node) => !node.trashed))
-        return refuse('invalid', 400, 'The document is not in the recycle bin')
+      if (found.some((node) => !node.trashed)) return refuse('invalid', 400, NOT_IN_BIN)
       const guarded = await protectedRefusal(found, 'delete')
       if (guarded) return guarded
       if (!(await permits(actor, 'delete', 'bin'))) return forbidden()
@@ -1944,7 +1950,12 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const deleted = await heldByAccess(actor, () =>
         commit(
           actor,
-          (tx) => deleteTogether(tx, found),
+          async (tx) => {
+            // Asked again under the lock: one restored since stays, and so do the rest.
+            const now = await tx.nodes.byKeys(found.map((node) => node.key))
+            if (now.length < found.length || now.some((node) => !node.trashed)) throw new NotInBin()
+            return deleteTogether(tx, now)
+          },
           (gone) => gone.map((node): DocumentEvent => ({ type: 'deleted', ...node })),
         ),
       )

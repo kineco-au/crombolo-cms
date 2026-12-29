@@ -28,6 +28,7 @@ import {
   type RollbackScope,
   UnknownLanguageError,
   UnknownPropertyError,
+  WriteRejectedError,
 } from '@crombolo/data'
 import { type Actor, actorUserKey } from './actor.ts'
 import type { ElementEvent, ElementEventSink, LibraryStood } from './events.ts'
@@ -79,6 +80,8 @@ export interface StoreFailure {
 
 /** The writes beneath the operations, on one database handle: the elements adapter. */
 export interface ElementStore extends LanguageReads {
+  /** Throws where this server may not write now: behind the database, or editing paused. */
+  mayWrite(): Promise<void>
   create(
     input: ElementInput,
     author: ElementAuthor,
@@ -302,7 +305,9 @@ export function createElementOperations(options: ElementOperationsOptions) {
       // The tree lock before the transaction, as every page and element write takes them.
       const done = await db.locks.withLock(Locks.ContentTree, () =>
         db.transaction(async (tx) => {
-          const result = await write(options.store(tx))
+          const store = options.store(tx)
+          await store.mayWrite()
+          const result = await write(store)
           if (!result.ok) throw new Refused(refusalOf(result))
           if (options.checkOnly) throw new CheckedOnly()
           event = announce(result)
@@ -318,6 +323,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
       if (error instanceof CheckedOnly) return { ok: true } as Result<T>
       if (error instanceof UnknownPropertyError || error instanceof UnknownLanguageError)
         return { ok: false, kind: 'invalid', status: 400, reason: error.message }
+      if (error instanceof WriteRejectedError)
+        return { ok: false, kind: 'conflict', status: 409, reason: error.message }
       throw error
     }
   }

@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { connect, copySqliteFile, ownerFile } from '@crombolo/data'
+import { connect, copySqliteFile, liveNodes, ownerFile, putBackSqlite } from '@crombolo/data'
 import type { BunFile } from 'bun'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { type PgTools, PgToolsMissingError, pgTools, postgresUrl } from './pg-tools.ts'
@@ -490,6 +490,42 @@ export function restoreProblem(
   return undefined
 }
 
+/** A server seen this long ago may be one still running: whether it is, is watched for. */
+const MAY_RUN_MS = 5 * 60_000
+
+/**
+ * Story 1001: the servers still running on this site's database, by their role: each says it is
+ * there every few seconds, so one that says so again as it is watched is. A database that can't
+ * be read has none to name.
+ */
+export async function serversRunning(
+  config: CromboloConfig,
+  options: { watchMs?: number } = {},
+): Promise<Array<{ nodeId: string; role: string | null }>> {
+  if (config.dialect === 'sqlite' && !existsSync(config.sqliteFile)) return []
+  try {
+    const db = await connect({ file: config.sqliteFile })
+    try {
+      const before = await liveNodes(db, { seenWithinMs: MAY_RUN_MS })
+      const running = new Map<string, { nodeId: string; role: string | null }>()
+      const until = Date.now() + (options.watchMs ?? 7_000)
+      while (running.size < before.length && Date.now() < until) {
+        await Bun.sleep(500)
+        for (const node of await liveNodes(db, { seenWithinMs: MAY_RUN_MS })) {
+          const was = before.find(({ nodeId }) => nodeId === node.nodeId)
+          if (!was || node.lastSeen > was.lastSeen)
+            running.set(node.nodeId, { nodeId: node.nodeId, role: node.role })
+        }
+      }
+      return [...running.values()]
+    } finally {
+      await db.close()
+    }
+  } catch {
+    return []
+  }
+}
+
 /**
  * Puts a backup back: first a backup of the site as it is, then the database, the site's
  * files and its media as the backup holds them. Nothing may be serving the site meanwhile.
@@ -497,7 +533,7 @@ export function restoreProblem(
 export async function restoreBackup(
   config: CromboloConfig,
   backup: BackupEntry,
-  options: { keep?: number; tools?: PgTools } = {},
+  options: { keep?: number; tools?: PgTools; inUse?: boolean } = {},
 ): Promise<RestoreResult> {
   const manifest = await readBackupManifest(backup.path)
   const problem = restoreProblem(config, manifest)
@@ -525,6 +561,10 @@ export async function restoreBackup(
         ...owners.map((name) => [name, join(beside, name)]),
       ] as const
       for (const [name, target] of targets) {
+        if (options.inUse && existsSync(target)) {
+          putBackSqlite(join(work, 'database', name), target)
+          continue
+        }
         for (const suffix of ['-wal', '-shm', '-journal'])
           rmSync(`${target}${suffix}`, { force: true })
         copyFileSync(join(work, 'database', name), target)

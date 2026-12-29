@@ -61,6 +61,7 @@ import {
 import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
 import { allPlaces, placeMade } from '../child-order.ts'
 import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
+import { AnswerOutdatedError, shownAs } from '../conflict-shown.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { HeldWrites, heldWritesOf, holdingWrites } from '../held-writes.ts'
@@ -2704,6 +2705,8 @@ export class DocumentRepository {
   async rebaseWorkspacePage(
     key: string,
     asked: Readonly<Record<string, 'mine' | 'theirs'>>,
+    /** What each was shown with (`shownAs`), where whoever answers says: another now is refused. */
+    against: Readonly<Record<string, unknown>> = {},
   ): Promise<boolean> {
     const workspace = this.#workspace
     if (workspace === undefined) throw new WorkspaceRefusedError('Only a workspace rebases a page.')
@@ -2714,6 +2717,11 @@ export class DocumentRepository {
         const wd = node ? await repo.#workspaceDocument(node.id) : undefined
         if (!node || !wd || wd.created) return false
         const merge = await repo.#mergePage(node, wd)
+        const outdated = Object.keys(asked).filter((name) => {
+          const now = merge.fields.find((f) => f.field === name)
+          return against[name] !== undefined && against[name] !== shownAs(now?.mine, now?.theirs)
+        })
+        if (outdated.length > 0) throw new AnswerOutdatedError(outdated)
         // Story 463: what Main changed and the workspace did not is Main's, as the merge
         // would take it, before the base moves past it; the person's answers decide the rest.
         const answers: Record<string, 'mine' | 'theirs'> = {}

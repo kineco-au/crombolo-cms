@@ -5,7 +5,7 @@
  * docs/workspaces.md.
  */
 import { sameValue, threeWay } from '@crombolo/core'
-import type { MergeField } from '@crombolo/data'
+import { type MergeField, shownAs } from '@crombolo/data'
 import { diff3Merge, diffIndices } from 'node-diff3'
 
 /** One field or block of lines, as Main has it and as the workspace does. */
@@ -16,6 +16,8 @@ export interface UpdateCard {
   field: string
   theirs: string
   mine: string
+  /** Names what both sides are, for an answer to carry (story 971). */
+  against?: string
 }
 
 /** How a clash is answered: one side, or a text written for it (a file's only). */
@@ -79,6 +81,7 @@ export function pageClashes(
       field: fieldLabel(f.field, names),
       theirs: shownValue(f.theirs),
       mine: shownValue(f.mine),
+      against: shownAs(f.mine, f.theirs),
     }))
 }
 
@@ -152,6 +155,7 @@ export function fileClashes(
           : linesLabel(clash.bIndex + 1, clash.b.length),
       theirs: clash.b.join('\n'),
       mine: clash.a.join('\n'),
+      against: shownAs(clash.a, clash.b),
     })
   }
   return out

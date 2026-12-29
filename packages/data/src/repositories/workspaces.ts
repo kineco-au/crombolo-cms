@@ -8,6 +8,7 @@ import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import { releasesChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { asServer } from '../editing.ts'
 import { Locks } from '../locks.ts'
 import { deleteKeyValue } from '../migrations.ts'
 import { nowLiveOf } from '../now-live.ts'
@@ -627,11 +628,18 @@ export class WorkspaceRepository {
     }))
   }
 
+  /** `quiet` is a workspace its own request opened and takes away: no edit, so a pause lets it. */
   async discard(id: number, by?: string | null, options: { quiet?: boolean } = {}): Promise<void> {
+    await (options.quiet
+      ? asServer(() => this.#discard(id, by, true))
+      : this.#discard(id, by, false))
+  }
+
+  async #discard(id: number, by: string | null | undefined, quiet: boolean): Promise<void> {
     await this.#db.locks.withLock(Locks.ContentTree, () =>
       this.#db.transaction(async (tx) => {
         const gone = await new WorkspaceRepository(tx).byId(id)
-        if (gone && !options.quiet)
+        if (gone && !quiet)
           await recordWorkspaceEvent(tx, WORKSPACE_DISCARDED, factsOf(gone), { by })
         if (gone) await new LinkedWorkspaceRepository(tx).end(gone, 'discarded')
         const versions = () =>

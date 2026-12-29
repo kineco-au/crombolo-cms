@@ -23,6 +23,7 @@ import {
 } from '@crombolo/content'
 import { type DocumentValue, normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
+  asServer,
   type Db,
   DocumentRepository,
   goingAhead,
@@ -1094,7 +1095,7 @@ export function createPublishing(deps: PublishingDeps) {
         { keptIn: placeOf(workspace) },
       )
     } finally {
-      if (!holds) await deps.discard(workspace, principal).catch(() => {})
+      if (!holds) await asServer(() => deps.discard(workspace, principal)).catch(() => {})
     }
   }
 
