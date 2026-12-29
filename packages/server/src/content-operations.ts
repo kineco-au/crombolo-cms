@@ -16,6 +16,7 @@ import {
   type AuditEntryInput,
   currentSchemaState,
   type Db,
+  followingState,
   type Workspace,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -79,8 +80,7 @@ export async function siteDocumentOperations(
     workspace?: Workspace
   } = {},
 ): Promise<SiteOperations> {
-  const state = await currentSchemaState(db)
-  const nodeState = { version: state.version, revision: state.revision }
+  const nodeState = await followingState(db)
   const email = await siteEmail(db, config)
   const notifier = createContentNotifier(db, { canSend: () => emailReady(email) })
   const webhooks = createWebhookService({
@@ -132,7 +132,6 @@ export async function siteMediaOperations(
     asked?: boolean
   } = {},
 ): Promise<MediaOperations> {
-  const state = await currentSchemaState(db)
   const files = new MediaFileStore(await mediaStoreFor(config))
   const webhooks = createWebhookService({
     db,
@@ -142,7 +141,7 @@ export async function siteMediaOperations(
   const made = createNodeOperations({
     db,
     config,
-    nodeState: { version: state.version, revision: state.revision },
+    nodeState: await followingState(db),
     nodeId: config.nodeId,
     mediaFiles: files,
     webhooks,
@@ -158,11 +157,10 @@ export async function siteUnopenedOperations(
   config: CromboloConfig,
   name: string,
 ): Promise<UnopenedOperations> {
-  const state = await currentSchemaState(db)
   return createNodeOperations({
     db,
     config,
-    nodeState: { version: state.version, revision: state.revision },
+    nodeState: await followingState(db),
     nodeId: config.nodeId,
     instructedBy: `cli:${config.nodeId}`,
     mediaFiles: new MediaFileStore(await mediaStoreFor(config)),
@@ -182,11 +180,10 @@ export async function siteElementOperations(
     workspace?: Workspace
   } = {},
 ): Promise<ElementOperations> {
-  const state = await currentSchemaState(db)
   const made = createNodeOperations({
     db,
     config,
-    nodeState: { version: state.version, revision: state.revision },
+    nodeState: await followingState(db),
     nodeId: config.nodeId,
     instructedBy: `cli:${config.nodeId}`,
     mediaFiles: new MediaFileStore(await mediaStoreFor(config)),

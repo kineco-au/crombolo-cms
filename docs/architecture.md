@@ -241,6 +241,10 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
      (`assertNodeMayWrite`) and by what works on a copy of the version (`heldSchemaState`: an import, an undo,
      a members or users file, an extension's root page), and alone by a sync, before it writes any type.
 
+  What writes in many transactions, such as an import of media or a script, can hold none of these throughout. It has
+  no definitions of its own either, so its version moves on to the database's as each write begins (`followingState`,
+  story `1074`). A server's own doesn't: it is where its files are, and its writes are refused while it is behind.
+
   A sync takes the trees only where it writes items again (`holdingWhatChanges` in
   `packages/schema/src/sync.ts`). An install that carries types takes them the same way first, as its own
   transaction holds `ContentTree`. `crombolo upgrade` takes the first four for all of its check and cut-over, so

@@ -1533,6 +1533,11 @@ differ is reported and left. `--dry-run` says what it would create. `crombolo
 media export [<folder>] --out <dir>` writes the files back out as folders, and
 run again fetches only what is missing or differs.
 
+Types may be saved while an import runs (story 1074): the files after it go in as the types are by then. Where the media type
+that files of one ending were made as is changed or removed, so that the next would be made as another or not at all, the import
+stops at that file and names it, with the type. What went in stays: run it again to go on. A script that writes through
+`siteDocumentOperations`, `siteElementOperations` and the member operations goes on the same way.
+
 Both take `--profile` for a hosted site (story 845), as the person signed in to it:
 
 - **An import** asks about each file by its hash and sends only those the site has not got, one at a time. A file over

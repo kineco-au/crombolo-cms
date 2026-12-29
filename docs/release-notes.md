@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A long import of media goes on though a type is saved beside it (1074).** Each file after the save was refused with *This server is at schema 1.0.0+0 but the database is at 2.0.0+0; writes are refused until it is upgraded*, here and with `--profile`. They now go in, as the types are by then.
+  Where the media type that files of one kind were made as is changed or removed meanwhile, the import stops at the next of them and names the file and the type. What went in stays, and running it again goes on. A site’s script that makes many changes, linking members, and the import of products had the same fault. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* nothing to do.
+
 - **The check of types finds a field that varies by language however far down, and a renamed field is said once (977).** A type that doesn’t vary by language could be composed of a composition whose own composition has such a field, and nothing refused it. The check, a save and an import of types now do, with the way to the field: *"intro" has a field that varies by language, "Opening words" (hero -> intro), so this type must vary by language too*.
   A field renamed in its file was said to be both added and *retired*, as if it had been removed. The sync now says *renamed article.summary to intro*, and counts it neither as added nor as retired. No migration and no new command. `docs/schema-as-code.md`.
 

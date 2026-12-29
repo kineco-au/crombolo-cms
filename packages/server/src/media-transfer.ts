@@ -22,6 +22,7 @@ import {
   currentSchemaState,
   type Db,
   DocumentRepository,
+  followingState,
   IMAGE_ALT_TEXT_ALIAS,
   LanguageRepository,
   NodeRepository,
@@ -89,6 +90,8 @@ export interface FileImported {
   action: 'created' | 'skipped' | 'updated' | 'differs' | 'unsupported' | 'too-large'
   /** The media type's name. */
   type?: string
+  /** Its key, for a file made as one. */
+  typeKey?: string
   /** Nothing is written yet: the file itself is needed. */
   send?: true
 }
@@ -117,6 +120,28 @@ const failed = (refusal: Refusal, shown?: string): MediaLibraryError =>
       : `${shown} was not imported. ${refusal.reason}`,
   )
 
+/**
+ * Refuses a new file that would be made as another media type than one like it was, put in the same
+ * place earlier in the import: the type was changed or removed meanwhile (story 1074).
+ */
+export function lastingMediaTypes() {
+  const made = new Map<string, { key: string; name: string }>()
+  return (
+    asked: ImportInto & Pick<ImportFile, 'fileName' | 'shown'>,
+    type: { key: string; name: string } | undefined,
+  ): void => {
+    const like = JSON.stringify([asked.parent, extname(asked.fileName).toLowerCase()])
+    const was = made.get(like)
+    if (!was) {
+      if (type) made.set(like, type)
+    } else if (was.key !== type?.key)
+      throw new MediaLibraryError(
+        'refused',
+        `${asked.shown} was not imported. The media type "${was.name}", which others like it were made as, was changed or removed while the import ran.`,
+      )
+  }
+}
+
 /** A stored file's hash, read as it is hashed. */
 export async function hashOfStored(file: StoredFile): Promise<string> {
   const hash = new Bun.CryptoHasher('sha256')
@@ -130,13 +155,8 @@ export function createMediaImport(place: ImportPlace, actor: Actor) {
   const port = createMediaPort(db, { workspace })
   let opened: Promise<DocumentRepository> | undefined
   const documents = () => {
-    opened ??= currentSchemaState(db).then(
-      ({ version, revision }) =>
-        new DocumentRepository(db, {
-          kind: 'media',
-          workspace,
-          nodeState: { version, revision },
-        }),
+    opened ??= followingState(db).then(
+      (nodeState) => new DocumentRepository(db, { kind: 'media', workspace, nodeState }),
     )
     return opened
   }
@@ -146,6 +166,7 @@ export function createMediaImport(place: ImportPlace, actor: Actor) {
     if (!type) throw new MediaLibraryError('refused', NO_FOLDER_TYPE)
     return type
   }
+  const lasting = lastingMediaTypes()
   let folderType: ReturnType<typeof folderTypeOf> | undefined
   const folders = () => {
     folderType ??= folderTypeOf()
@@ -155,6 +176,17 @@ export function createMediaImport(place: ImportPlace, actor: Actor) {
   const typesFor = new Map<string, FileType[]>()
   const mediaTypes = new ContentTypeRepository(db, { kind: 'media' })
   const allowedBelow = new Map<string, Promise<Set<string>>>()
+  let readAt: string | undefined
+  /** The types are read again once one was saved: an import may outlast them (story 1074). */
+  const typesAsNow = async () => {
+    const { id, version, revision, hash } = await currentSchemaState(db)
+    const now = [id, version, revision, hash].join()
+    if (now === readAt) return
+    readAt = now
+    folderType = undefined
+    typesFor.clear()
+    allowedBelow.clear()
+  }
   /** Whether a type may go at the top, or in a folder, one not made yet included. */
   const allowedIn = async (into: ImportInto, type: string): Promise<boolean> => {
     if (into.parent === null && !into.below)
@@ -300,6 +332,7 @@ export function createMediaImport(place: ImportPlace, actor: Actor) {
       asked: ImportInto & { name: string; shown: string; dryRun?: boolean },
     ): Promise<{ key: string | null; made: boolean }> {
       checkName(asked.name)
+      await typesAsNow()
       const parent = await folderAt(asked.parent)
       const there = asked.below ? undefined : await childCalled(parent, asked.name)
       if (there) {
@@ -366,6 +399,7 @@ export function createMediaImport(place: ImportPlace, actor: Actor) {
       bytes?: Blob,
     ): Promise<FileImported> {
       checkName(asked.name)
+      await typesAsNow()
       const fileName = safeFileName(asked.fileName)
       if (!isUploadAllowed(fileName, DEFAULT_UPLOAD_SETTINGS)) return { action: 'unsupported' }
       const parent = await folderAt(asked.parent)
@@ -378,6 +412,7 @@ export function createMediaImport(place: ImportPlace, actor: Actor) {
         asked,
         culture ? doc?.contentTypeKey : undefined,
       )
+      if (!doc) lasting(asked, type)
       if (!type) return { action: 'unsupported' }
       if (culture && !(await repo.mediaTypeLanguages({ typeKey: type.key })))
         throw new MediaLibraryError(
@@ -408,6 +443,7 @@ export function createMediaImport(place: ImportPlace, actor: Actor) {
         segment: null,
         value,
       })
+      const as = { type: type.name, typeKey: type.key }
       const input = {
         contentTypeKey: type.key,
         parentKey: asked.parent,
@@ -426,13 +462,13 @@ export function createMediaImport(place: ImportPlace, actor: Actor) {
           anyPlace: place.anyPlace || asked.below,
         })
         if (!checked.ok) throw failed(checked, shown)
-        return { action: 'created', type: type.name, ...(asked.dryRun ? {} : { send: true }) }
+        return { action: 'created', ...as, ...(asked.dryRun ? {} : { send: true }) }
       }
       const made = await uploaded(upload, asked, bytes, () =>
         media.create(actor, { key: crypto.randomUUID(), ...input, anyPlace: place.anyPlace }),
       )
       if (!made.ok) throw failed(made, shown)
-      return { action: 'created', type: type.name }
+      return { action: 'created', ...as }
     },
   }
 }
