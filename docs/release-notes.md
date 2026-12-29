@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What is taken down on one site stays down on the other (1076).** Three things went live again, or stayed live, on a site that takes changes from another copy of the site:
+  a language taken down, with the next change to the page; a page whose publish was undone; and a page taken down, put back by an undo, and taken down again by undoing that. Each is now as it is where the change was made.
+  An undo that puts an earlier version live also brings the draft it leaves beside it. What is down on the other site alone still stays down. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade the site that changes are taken **from**; the draft beside what is live needs the other one upgraded too. A page that went live by mistake before the upgrade is not taken down for you: look for pages and languages that are down on the first site and live on the second.
+
 - **Undoing an undo puts an item back in its place in the order (1070).** Where a page or media item had been copied or moved there since, the one put back went after it. It now goes before it, as it stood. No migration and no new command. `docs/changes.md`, “Reverting”.
 
   *Upgrading:* nothing to do. Undoing an undo made before the upgrade still puts the item last.

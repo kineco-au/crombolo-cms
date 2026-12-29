@@ -20,6 +20,7 @@ import {
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
+  draftOver,
   FolderRepository,
   filesOfNodes,
   goesWith,
@@ -1272,6 +1273,28 @@ export async function runWorkspaceMerge(
           for (const change of workspace.stagedChanges ?? [])
             if (applying.has(change.key))
               folders.push(...(await fileInFolders(shared, tx, change.filed ?? [])))
+          // Story 1076: a draft it leaves beside what went live, unless that is no longer what it goes beside.
+          for (const change of workspace.stagedChanges ?? [])
+            for (const draft of applying.has(change.key) ? (change.drafts ?? []) : []) {
+              const page = pages.find((p) => normaliseUuid(p.key) === normaliseUuid(draft.key))
+              const repo = shared.ofKind(draft.kind as ContentKind)
+              const now = page && (await repo.byKey(draft.key))
+              if (!page || !now?.published || now.isTrashed || draftOver(now) !== draft.over)
+                continue
+              await repo.update(
+                {
+                  key: now.key,
+                  contentTypeKey: now.contentTypeKey,
+                  parentKey: now.parentKey,
+                  values: draft.values,
+                  variants: draft.variants,
+                  keepNames: true,
+                } as SaveDocumentInput,
+                { answer: false },
+              )
+              await record({ type: 'saved', key: now.key })
+              page.eventId = (await repo.eventMarkers(now.key))?.head ?? page.eventId
+            }
           // Story 544: settings name media the workspace made, so they follow its pages.
           await afterPages?.()
           // Story 425: each page it made or moved, with its parent's children in order now.

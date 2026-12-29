@@ -4,7 +4,7 @@
  * row; discarding one removes every row that carries it.
  */
 
-import { normaliseUuid, SystemNodes } from '@crombolo/core'
+import { type DocumentValue, normaliseUuid, SystemNodes } from '@crombolo/core'
 import { releasesChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
@@ -43,6 +43,27 @@ import { OPEN_REQUEST_STATES } from './workspace-requests.ts'
 export const MAIN_WORKSPACE_KEY = 'main'
 
 export const TOUCHED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
+
+export interface StagedDraft {
+  key: string
+  kind: string
+  /** What it goes beside, as `draftOver` says it: one that isn't what went live leaves no draft. */
+  over: string
+  values: DocumentValue[]
+  variants: Array<{ culture: string | null; segment: string | null; name: string }>
+}
+
+/** What an item says, whoever may see it and wherever it is. Pure. */
+export const draftOver = (item: {
+  values: readonly DocumentValue[]
+  variants: ReadonlyArray<{ culture: string | null; name: string }>
+}): string =>
+  JSON.stringify([
+    item.values
+      .map((v) => [v.alias, v.culture, v.segment, v.environment ?? null, v.value ?? null])
+      .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)),
+    item.variants.map((v) => [v.culture, v.name]).sort(([a], [b]) => (`${a}` < `${b}` ? -1 : 1)),
+  ])
 
 export interface StagedChange {
   key: string
@@ -87,6 +108,8 @@ export interface StagedChange {
     /** `here` is one Main had then: it is never made again (story 1021). */
     folders: Array<{ key: string; name: string; here?: true }>
   }>
+  /** Story 1076: the drafts it leaves beside what it makes live, written once it is published. */
+  drafts?: StagedDraft[]
   schedules?: Array<{
     key: string
     kind: string

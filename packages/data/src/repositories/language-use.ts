@@ -355,6 +355,19 @@ export function stagedWithout(change: StagedChange, iso: string): StagedChange {
           })),
         }
       : {}),
+    ...(change.drafts
+      ? {
+          drafts: change.drafts.map((draft) => ({
+            ...draft,
+            values: draft.values.flatMap((v) =>
+              v.culture !== null && sameIso(v.culture, iso)
+                ? []
+                : [{ ...v, value: withoutBlockLanguage(v.value, iso) }],
+            ),
+            variants: draft.variants.filter((v) => v.culture === null || !sameIso(v.culture, iso)),
+          })),
+        }
+      : {}),
     ...(change.bases
       ? {
           bases: Object.fromEntries(

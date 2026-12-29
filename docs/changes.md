@@ -872,6 +872,10 @@ Management API's (above, "Moving a change without the remote").
   0.117.0, is treated as before, and an older site ignores the mark, so upgrade both. A change that edits an item and then bins it carries the deletion: the other site's bin keeps the item as it was there.
 - **Moved and taken down by one change,** an item is moved and down on the other site too, for all its languages or for one (story `1043`). A change published by an earlier release kept the item's place twice; it is read right
   when it is taken from a site on 0.117.0.
+- **What is live is told as the change left it** (story `1076`), not as it is when the change is taken: from what each language served when the next change to the page found it. So a change says that it publishes only the languages it
+  published, one taken down stays down through what is done to the page next, and a change taken after a later one still says what it did itself. Something nobody recorded since, on a page the change published, is left out of it.
+- **An undo that puts an earlier version live again** sends what is live, and the draft it leaves beside it as `draftAfter` (story `1076`). The other site publishes the one and then saves the other over it, as part of the same publish, so its change undoes both. The draft
+  is dropped where what went live there isn't what was staged, as when somebody edits the staged workspace. An older site ignores it, and has what is live alone.
 - **A draft in a language that isn't published** arrives as a draft, with what else the change did (story `1044`). What is live on the other site and wasn't where the change was made is left as it is, and named in `notes`.
   A page whose draft an earlier release left out is deleted with nothing asked: the site knows that the change before the deletion was applied there and that nothing has been written to the page since. Where several changes were
   applied at once it can't tell, and the deletion is a conflict, as it is for a draft somebody wrote there.

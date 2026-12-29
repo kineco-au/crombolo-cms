@@ -937,7 +937,7 @@ async function pendingWorkspaces(db: Db): Promise<PendingWorkspace[]> {
         createdAt: w.createdAt.toISOString(),
         lastActivity: at.toISOString(),
         ageDays: Math.floor((now - w.createdAt.getTime()) / 86_400_000),
-        staged: w.stagedChanges,
+        staged: w.stagedChanges?.map(({ drafts: _, ...change }) => change) ?? null,
       }
     })
     .sort((a, b) => a.lastActivity.localeCompare(b.lastActivity))

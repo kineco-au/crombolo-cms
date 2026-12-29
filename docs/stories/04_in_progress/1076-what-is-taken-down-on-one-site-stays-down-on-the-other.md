@@ -19,11 +19,26 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] A change to a page never brings back a language that is down on the site it came from and that the change doesn't bring back.
-- [ ] An undo that takes something down takes it down on the other site.
-- [ ] `793` holds: what is down on the other site alone stays down.
+- [x] A test shows each fault first, committed failing.
+- [x] A change to a page never brings back a language that is down on the site it came from and that the change doesn't bring back.
+- [x] An undo that takes something down takes it down on the other site.
+- [x] `793` holds: what is down on the other site alone stays down.
 - [ ] Each sequence kept for these passes and is off the list, and stays as a test.
-- [ ] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
-- [ ] No operation is added; the pairs and sequences of 938 already carry these to a second site.
+- [x] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
+- [x] No operation is added; the pairs and sequences of 938 already carry these to a second site.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## What the tests showed
+
+`tests/change-same-live.test.ts`, on SQLite, before the fix: five of its six tests failed, and the five kept sequences. The sixth is `793`, which held. Two causes:
+
+- **`publishes` named what the version published, not what the change did.** A page's rule, its place or a take-down makes no version, so the change was sent with the languages of the last publish, one taken down since among them.
+- **What was live before was read only for a change that published.** An undo that took a page down was sent as *not live, before or after*, which `793` leaves alone. One that put an earlier version live was sent with its draft, as an edit nobody had published.
+
+## Implementation
+
+- **`standingAfter`** (`transfer-runs.ts`) reads how the next change found each page, which is how this one left it; with none since, it is as it is now. `liveOf` (`change-transfer.ts`) compares that with what the change found (`servedBefore`, 594), language by language: a different version is live, or none is.
+- **Where something went live,** `before` and `after` are the page as it was live, each language at its own version, and what languages share as last published. This also mends some of `1075`, whose own tests are with it.
+- **An undo's draft** goes as `draftAfter`. A workspace holds no draft beside what it makes live, so it is kept with the staged change (`StagedChange.drafts`) and written by the publish, in the same transaction and change. No migration. A language deleted meanwhile is taken out of it, as of the rest.
+- **A change with an older version's bundle** has neither, and is taken as before: a test takes an undo without them, and gets what is live alone.
+- **Changes made before the upgrade** are sent right too, as nothing new is recorded.
