@@ -1176,11 +1176,9 @@ way, with `Change.Kind` saying which (story `411`):
 - **A delete arrives in the recycle bin** (story `430`), with the page's history and the
   branch below it, whether it was moved to the bin or deleted for good where it was made. A
   change destroys nothing: removing a page for good is done on each site, by emptying its
-  bin. A blueprint has no bin and is deleted. One already in the bin stays there. A
-  restore, a revert of the deletion or a page made again takes it out; one that publishes it asks first, as for any page with
-  edits not published. **Any other change leaves it in the bin** (story `1045`), whoever put it there: its text is changed where it is, and staging says
-  that it is in the recycle bin here. Before 0.117.0 every change to it took it out. A site before 0.117.0 doesn't say which of its changes undo a
-  deletion, so what one brings back stays in the bin: upgrade the site that sends too, or restore it here. A page named by a
+  bin. A blueprint has no bin and is deleted. One already in the bin stays there, and a
+  restore, a revert or a later change to a page in the bin takes it out; one that publishes it asks first, as for any page with
+  edits not published. A page named by a
   value in use outside its own branch, draft or published, is not deleted.
 - **A page keeps its place** (story `425`). A change that makes a page, or moves one to
   another parent, holds that parent's children in order then (`siblings/<key>`,

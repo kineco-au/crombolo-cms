@@ -1442,15 +1442,16 @@ describe(`a promoted delete goes to the recycle bin (${dialectUnderTest}, story 
     expect((await nodeOf(was, GAMMA))?.trashed).toBe(true)
   }, 60_000)
 
-  test('a later change to a page binned here leaves it in the bin, edited, and says so (story 1045)', async () => {
+  test('a later change to a page binned here takes it out, edited and published', async () => {
     const [edited] = await made((s) => s.edit(GAMMA, { title: 'Later' }))
     const s = await target()
     await bin(s)
-    const staged = await s.put(edited as Bytes, '?check=true')
-    expect(await staged.text()).toContain('is in the recycle bin here, and stays there')
-    await apply(s, edited as Bytes, '')
-    expect((await nodeOf(s, GAMMA))?.trashed).toBe(true)
+    // Binned, it counts as edited since it was published: publishing it is asked for.
+    await apply(s, edited as Bytes, `?accept=publishes-shared-draft:${GAMMA}`)
+    expect((await nodeOf(s, GAMMA))?.trashed).toBe(false)
+    expect(await parentOf(s, GAMMA)).toBe(HOME)
     expect(await s.fieldValue(GAMMA, 'title')).toBe('Later')
+    expect(await stateOf(s, GAMMA)).toBe('Published')
   }, 60_000)
 
   const CARD = {

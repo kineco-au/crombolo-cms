@@ -4595,21 +4595,23 @@ export const note = blockType({
       await taken(sites, ['page-deleted'])
       expect(await target.isBinned()).toBe(true)
       await source.merge(second.key, ['in-recycle-bin'])
-      await taken(sites, ['in-recycle-bin'])
+      expect(await taken(sites)).toContain('is in the recycle bin here, and stays there')
       for (const s of sites)
         expect([await s.isBinned(), (await s.stands()).name]).toEqual([true, 'Renamed'])
     }, 60_000)
 
-    test(`${kind}: put in the bin on the other site, an edit leaves it there and says so`, async () => {
+    test(`${kind}: in the bin on the other site alone, an edit takes it out (story 430)`, async () => {
       const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
       const [source, target] = sites
       await target.bin()
       const { key } = await source.opened('Rename')
       await source.rename(key)
       await source.merge(key)
-      const said = await taken(sites, ['in-recycle-bin'])
-      expect(await target.isBinned()).toBe(true)
-      expect(said).toContain('is in the recycle bin here')
+      await taken(sites, ['publishes-shared-draft'])
+      expect([await target.isBinned(), await target.stands()]).toEqual([
+        false,
+        await source.stands(),
+      ])
     }, 60_000)
   }
 })

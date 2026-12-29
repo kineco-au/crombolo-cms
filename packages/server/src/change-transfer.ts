@@ -652,6 +652,7 @@ const NEWER_DRAFT_LEFT = 'has a newer draft where it came from, which is left th
 const NEWER_DRAFT_KEPT =
   "was not live as it is here where it came from, so this site's is left as it is."
 const STAYS_BINNED = 'is in the recycle bin here, and stays there.'
+const GONE_BINNED = 'is in the recycle bin where it came from and gone here, so it is left out.'
 const NOT_LIVE_KEPT = "is not live where it came from, so this site's is left as it is."
 
 /**
@@ -1390,6 +1391,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       before: before ? stateOf(before) : null,
       after: after ? stateOf(after) : null,
       lastChange,
+      ...(after?.isTrashed ? { binned: true as const } : {}),
     }
   }
 
@@ -1559,7 +1561,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       const place = places.get(normaliseUuid(row.nodeKey))
       if (place) placeOn(page, place)
-      if (row.action === 'unrecycle') page.restored = true
       // Story 782: read from the event the change left, as `before` is published as it is now.
       if (publishes && page.after?.published && !page.draft) {
         page.publishes = publishes
@@ -3056,6 +3057,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Changed by the change, and never made here: the change that made it is missing.
       // Story 411: one restored from the bin, deleted here for good, is made again.
       if (page.action === 'update' && page.before && !page.restored && moved(label)) return
+      if (page.action === 'update' && page.binned && !page.restored) {
+        job.leave(page, GONE_BINNED)
+        return
+      }
       const waits = await filing?.lacks(page)
       // Story 739: a page's is seen once all of them are staged (`namesMet`).
       const clash =
@@ -3109,7 +3114,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
     // Story 430: an earlier change staged here that bins it is undone by one that brings it back.
     const own = await held.nodes.byKey(page.key)
-    const comesOut = page.restored === true || page.action === 'create'
+    const comesOut = page.restored === true || page.action === 'create' || !page.binned
     if (comesOut)
       for (const id of new Set([node, own].flatMap((each) => each?.id ?? [])))
         if (await job.waitsForBin(id))
@@ -3117,7 +3122,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // Story 411: restored from the bin there, and in this site's bin, it comes out here too.
     const inBin = node?.trashed === true && !(await comingOut(workspace, node))
     const binned = inBin && comesOut
-    // Story 1045: any other change to what is in the bin here leaves it there.
+    // Story 1045: in the bin where it was changed too, it stays in this one.
     const stays = inBin && !comesOut
     if (node && binned) {
       const parent = page.parentKey ? await shared.nodes.byKey(page.parentKey) : undefined
@@ -4564,7 +4569,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           before: before?.state ?? null,
           after: now?.state ?? null,
           lastChange: null,
-          ...(before?.binned && now && !now.binned ? { restored: true as const } : {}),
           ...(now?.state.published && drafts.has(key) ? { draft: true as const } : {}),
           ...(now?.state.published && newer.has(key) ? { newerDraft: true as const } : {}),
         })

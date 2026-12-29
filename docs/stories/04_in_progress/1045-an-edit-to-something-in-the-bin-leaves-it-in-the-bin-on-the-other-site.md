@@ -19,13 +19,15 @@ Pages and Library items done the same way stay in the bin on both.
 
 **Likely cause, read and not yet traced:** `stagePage` in `change-transfer.ts` moves whatever is in this site’s bin out of it for any change that updates it, without asking whether the change restored it (`page.restored`). Why pages and Library items are spared isn’t known yet, and may be chance.
 
+The fault is one of an item in the bin on both sites. Both need the fix: the first says that the item is in its bin, and the second leaves it in its own.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.
 - [ ] An edit to media in the bin, its name, fields, file or languages, is carried and leaves it in the bin, for one published in a workspace and one made in Main.
 - [ ] The same for pages and Library items, and for what is in the bin because something above it is.
 - [ ] Something a change restores still comes out of the bin on the second site, with its edits (`411`, `986`).
-- [ ] What the second site’s own editors put in the bin isn’t taken out by an edit carried to it, and the answer says that it is in the bin there.
+- [ ] Something only the second site has in its bin is taken out by an edit carried to it, as `430` decided.
 - [ ] The test of `1043` that carries every two operations also tries an operation on what another workspace has put in the bin.
 - [ ] The release notes say how to find what came back this way, and the check of a site against another names it.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
