@@ -119,16 +119,24 @@ export interface ElementStore extends LanguageReads {
     options: { includeDescendants: boolean; key?: string },
     author: ElementAuthor,
   ): Promise<{ ok: true; key: string } | StoreFailure>
-  move(key: string, targetKey: string | null): Promise<{ ok: true } | StoreFailure>
+  /** `fromBin`: it came out of the recycle bin. */
+  move(
+    key: string,
+    targetKey: string | null,
+  ): Promise<{ ok: true; fromBin?: boolean } | StoreFailure>
   moveToRecycleBin(key: string): Promise<boolean>
   /** Story 440: deleted for good, from the bin. */
   remove(key: string): Promise<boolean>
-  restore(key: string, targetKey: string | null | undefined): Promise<{ ok: true } | StoreFailure>
+  /** `binnedFrom`: what it had been in before the bin. */
+  restore(
+    key: string,
+    targetKey: string | null | undefined,
+  ): Promise<{ ok: true; binnedFrom?: string | null | undefined } | StoreFailure>
   /** Story 930: a folder out of the bin, with what is in it. */
   restoreFolder(
     key: string,
     targetKey: string | null | undefined,
-  ): Promise<{ ok: true } | StoreFailure>
+  ): Promise<{ ok: true; binnedFrom?: string | null | undefined } | StoreFailure>
   /** Story 930: an item, or a folder with all below it, as it stands; none for one in the bin. */
   standing(key: string): Promise<LibraryStood[] | undefined>
   /** Story 440: the bin emptied, answering every item it deleted by key. */
@@ -141,7 +149,10 @@ export interface ElementStore extends LanguageReads {
   markers(key: string): Promise<PageMarkers | undefined>
   /** The element as it stands, for what a save changes. */
   byKey(key: string): Promise<DocumentAggregate | undefined>
-  moveFolder(key: string, targetKey: string | null): Promise<{ ok: true } | StoreFailure>
+  moveFolder(
+    key: string,
+    targetKey: string | null,
+  ): Promise<{ ok: true; fromBin?: boolean } | StoreFailure>
   folderToRecycleBin(key: string): Promise<boolean>
   /** Story 906: whether any item, Main's or a workspace's, is in the folder or one below it. */
   folderHoldsItems(key: string): Promise<boolean>
@@ -541,7 +552,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         actor,
         'move',
         (store) => store.move(key, targetKey),
-        () => ({ type: 'moved', key }),
+        ({ fromBin }) => ({ type: 'moved', key, fromBin }),
         [key, targetKey],
       ),
 
@@ -594,7 +605,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
           const back = await store.restore(key, targetKey)
           return back.ok ? { ...back, came: await taking(store, actor, key) } : back
         },
-        ({ came }) => ({ type: 'restored', key, came }),
+        ({ came, binnedFrom }) => ({ type: 'restored', key, came, binnedFrom }),
         ['bin'],
       ),
 
@@ -606,7 +617,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
           const back = await store.restoreFolder(key, targetKey)
           return back.ok ? { ...back, came: await taking(store, actor, key) } : back
         },
-        ({ came }) => ({ type: 'folderRestored', key, came }),
+        ({ came, binnedFrom }) => ({ type: 'folderRestored', key, came, binnedFrom }),
         ['bin'],
       ),
 
@@ -706,7 +717,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         actor,
         'moveFolder',
         (store) => store.moveFolder(key, targetKey),
-        () => ({ type: 'folderMoved', key }),
+        ({ fromBin }) => ({ type: 'folderMoved', key, fromBin }),
         [key, targetKey],
       ),
 

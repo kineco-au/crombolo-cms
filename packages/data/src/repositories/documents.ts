@@ -99,6 +99,7 @@ import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { nodeSlices } from '../tree-invariants.ts'
 import { fromStorage, toStorage } from '../value-columns.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
+import { binnedFrom } from './binned-from.ts'
 import { assertOutOfBin, whyNotOutOfBin } from './binned-types.ts'
 import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
@@ -9686,6 +9687,11 @@ export class DocumentRepository {
       })
     }
     return items
+  }
+
+  /** What an item in the bin was in when it was binned: `binnedFrom`. */
+  binnedFrom(key: string): Promise<string | null | undefined> {
+    return binnedFrom(this.#db, key)
   }
 
   /** Where a trashed document was before the bin, when it was not at the root. */
