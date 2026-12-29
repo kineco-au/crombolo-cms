@@ -179,7 +179,6 @@ export const NOT_RECORDED: Readonly<Record<Tree, Readonly<Record<string, string>
 export function unrecorded(tree: Tree, operation: string, item?: Item): string | undefined {
   if (/^(bin|delete)$/.test(operation) && item?.binned)
     return 'it is in the change that put it in the bin'
-  if (operation === 'delete' && item?.kind === 'media') return 'waits for story 943'
   if (operation === 'delete' && item?.kind === 'folder')
     return 'only an empty folder goes without the bin, and there is nothing in it to put back'
   return NOT_RECORDED[tree][operation]
