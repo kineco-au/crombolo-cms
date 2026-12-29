@@ -39,7 +39,8 @@ An undo copied the version of the site's types without holding it, so on Postgre
 | --- | --- |
 | `applyBundle` (`packages/transfer/src/import.ts`) | Mended, for an import and for one only tried out |
 | `placeExtensionRoot` (`extension-root.ts`) | Mended: placed on its own, it holds only the pages |
-| `importMembers`, `importUsers` (`members-file.ts`, `users-file.ts`) | Mended: they copied it before their change began |
+| `importMembers` (`members-file.ts`) | Mended: it copied it before its change began |
+| `importUsers` (`users-file.ts`) | Copied it the same way, so holds it too. Never refused: saving a user doesn't look at the version |
 | `revertRun`, an undo (`revert.ts`, `changes-api.ts`), and so `placesBack` (`change-undo.ts`) | Mended by `1046` |
 | `pruneSite` (`site-replace.ts`) | Nothing needed: only a replacement calls it, holding the types |
 | `applyOf` (`workspace-schema.ts`), `giveSchemaFiles` (`site-schema.ts`), a type's save (`content-types.ts`) | Nothing needed: they hold the types |
