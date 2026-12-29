@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Nothing made in a workspace is left out of every list (1050).** A page or media item made in something a workspace had taken out of Main’s recycle bin, and then binned there again, **was in no list**: not in the tree, nor in the recycle bin.
+  So was one made in something that was moved into what Main then put in the bin. The first is now in the workspace’s recycle bin with what it was made in; the second is at the top level of the workspace, where Changes says that it has lost its place, and goes back if Main restores that. No migration and no new command. `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do. An item already lost from the lists is named by `crombolo content check`.
+
+- **A workspace keeps its own name for what it sets to go live (1051).** A page or Library item that a workspace had taken down, and Main renamed meanwhile, took Main’s new name when the workspace set it to go live again, without a word. It keeps the name it has there. No migration and no new command. `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do.
+
+- **An import under something that isn’t there is refused (1052).** Imported in a workspace, under something only another workspace has, a package was said to be done and nothing arrived. It is refused before anything is opened or written, *What it is imported into isn’t here. Choose another place.*, from the back office, the command line and the Management API. No migration and no new command. `docs/content-transfer.md`.
+
+  *Upgrading:* a script that applies a package this way now fails.
+
 - **What is brought back in a workspace goes live, or is refused (1055).** A page or Library item taken down in a workspace, and then in Main too, was said to be brought back there, and stayed down when the workspace was published. It now goes live with it, once the question that Main took it down since is
   accepted. Beneath a page that is down it is refused, as publishing it in Main is. No migration and no new command. `docs/workspaces.md`, “What goes live”.
 

@@ -1465,6 +1465,8 @@ FOUND seed 604, 3 of 5 steps:
   or `sequenceOf` changes. On Postgres, use `cms-test`.
 - **Keep what it finds:** add the printed steps, under a name that says what goes wrong, to `tests/support/operation-sequences-kept.ts`. It then runs with the suite,
   on both databases. Fix the fault; or, where that is for later, add it to `operation-pairs-waiting.ts` under its story, as a pair is.
+- **What the rules remember of an undo and a refused publish** (story `1051`): undoing a step on an item leaves what is below it as its own steps left it, and a
+  conflict answered at a publish that was then refused isn't expected again while Main has the item as it was.
 - **A fault that waits** ends a sequence and isn't reported, so nothing stops a release that is already known. `after` in the list says after which steps it is
   taken for that one, or all of several. Keep it narrow, and take the whole entry off with the fix.
 - **On a release commit** CI runs them for ten minutes on each database, from a seed that follows from the run's number: a new push tries new ones, and a job

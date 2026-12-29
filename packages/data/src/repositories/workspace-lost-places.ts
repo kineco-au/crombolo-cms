@@ -7,7 +7,7 @@ import { SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
-import { placesIn, type WorkspacePlaces } from './workspace-places.ts'
+import { placeInMain, placesIn, type WorkspacePlaces } from './workspace-places.ts'
 
 type Branch = Pick<NodeRow, 'id' | 'path'>
 
@@ -19,13 +19,29 @@ interface Made {
   workspace: number
 }
 
-/** The topmost items any workspace made below a branch of Main's, or directly in some of its items. */
-async function madeIn(db: Db, among: Branch | { ids: readonly number[] }): Promise<Made[]> {
+const madeFrom = (row: Record<string, unknown>): Made => ({
+  id: Number(row.id),
+  parentId: Number(row.parent_id),
+  path: String(row.path),
+  sortOrder: Number(row.sort_order),
+  workspace: Number(row.workspace_id),
+})
+
+/** The topmost items any workspace, or this one, made below a branch of Main's, or directly in some of its items. */
+async function madeIn(
+  db: Db,
+  among: Pick<Branch, 'path'> | { ids: readonly number[] },
+  workspace?: number,
+): Promise<Made[]> {
   // One query for them all, as each of a delete's is: emptying a bin asks at every chunk (story 246).
   const rows = await db.q
     .selectFrom('node')
     .select(['id', 'parent_id', 'path', 'sort_order', 'workspace_id'])
-    .where('workspace_id', 'is not', null)
+    .where((eb) =>
+      workspace === undefined
+        ? eb('workspace_id', 'is not', null)
+        : eb('workspace_id', '=', workspace),
+    )
     .where((eb) =>
       'ids' in among
         ? eb('parent_id', 'in', [...among.ids])
@@ -37,19 +53,48 @@ async function madeIn(db: Db, among: Branch | { ids: readonly number[] }): Promi
   const own = new Set('ids' in among ? among.ids : [])
   const all = new Set(rows.map((row) => Number(row.id)))
   return rows.flatMap((row) => {
-    const [id, parentId] = [Number(row.id), Number(row.parent_id)]
-    if (own.has(id) || all.has(parentId)) return []
-    return [
-      {
-        id,
-        parentId,
-        path: String(row.path),
-        sortOrder: Number(row.sort_order),
-        workspace: Number(row.workspace_id),
-      },
-    ]
+    const made = madeFrom(row)
+    return own.has(made.id) || all.has(made.parentId) ? [] : [made]
   })
 }
+
+/** Main's items that workspaces, or this one, move into a branch, each with whose move it is. */
+async function movedInto(db: Db, { id, path }: Branch, workspace?: number) {
+  const rows = await db.q
+    .selectFrom('workspace_pending as p')
+    .innerJoin('node as n', 'n.id', 'p.node_id')
+    .innerJoin('node as t', 't.id', 'p.target_parent_id')
+    .select(['p.workspace_id', 'n.id', 'n.path'])
+    .where('p.kind', '=', 'move')
+    .$if(workspace !== undefined, (q) => q.where('p.workspace_id', '=', workspace as number))
+    .where((eb) => eb.or([eb('t.id', '=', id), eb('t.path', 'like', `${path},%`)]))
+    .execute()
+  return rows.map((row) => ({
+    id: Number(row.id),
+    path: String(row.path),
+    workspace: Number(row.workspace_id),
+  }))
+}
+
+/** What was made in a branch, and in what each workspace moves into it, however deep (story 1050). */
+async function madeThrough(db: Db, branch: Branch): Promise<Made[]> {
+  const out = new Map((await madeIn(db, branch)).map((made) => [made.id, made]))
+  const seen = new Set<string>()
+  const left = await movedInto(db, branch)
+  for (let moved = left.pop(); moved; moved = left.pop()) {
+    const asked = `${moved.workspace}|${moved.id}`
+    if (seen.has(asked)) continue
+    seen.add(asked)
+    for (const made of await madeIn(db, moved, moved.workspace)) out.set(made.id, made)
+    left.push(...(await movedInto(db, moved, moved.workspace)))
+  }
+  return [...out.values()]
+}
+
+/** Whether a workspace made something in a branch, or moves something into it. */
+export const holdsOwn = async (db: Db, workspace: number, branch: Branch): Promise<boolean> =>
+  (await madeIn(db, branch, workspace)).length > 0 ||
+  (await movedInto(db, branch, workspace)).length > 0
 
 /** Marks an item, and all below it, as in the recycle bin or out of it. */
 export async function markTrashed(db: Db, id: number, is: boolean): Promise<void> {
@@ -95,19 +140,20 @@ const placesOf = (db: Db) => {
 }
 
 /**
- * Once Main has binned a branch: what a workspace made in it that it hasn't moved out itself goes
- * to the top, and remembers what it was in.
+ * Once a branch is in Main's bin, or a workspace has put it back there: what a workspace made in it
+ * goes to the top, and remembers what it was in, unless it has that elsewhere or binned it itself.
  */
 export async function keepFromBin(db: Db, branch: Pick<NodeRow, 'id'>): Promise<void> {
   const now = await new NodeRepository(db).byId(branch.id)
   if (!now) return
   const places = placesOf(db)
-  for (const made of await madeIn(db, now)) {
+  for (const made of await madeThrough(db, now)) {
     const { binned, binnedHere, gone } = (await places(made.workspace)).of(made)
-    // What the workspace bins itself takes along what it made there.
-    if (gone || binnedHere) continue
-    if (binned) await toTheTop(db, made, made.parentId)
-    else await markTrashed(db, made.id, false)
+    if (gone) continue
+    const inMainsBin = placeInMain(made).binned
+    if (binned && !binnedHere && inMainsBin) await toTheTop(db, made, made.parentId)
+    // What the workspace bins itself takes along what it made there, and is listed where it is.
+    else await markTrashed(db, made.id, binnedHere && inMainsBin)
   }
 }
 
@@ -121,12 +167,16 @@ export async function putBackMade(db: Db, branch: Pick<NodeRow, 'id'>): Promise<
     .innerJoin('node as was', 'was.id', 'p.target_parent_id')
     .select(['p.id', 'p.workspace_id', 'p.node_id', 'p.sort_order', 'was.id as into', 'was.path'])
     .where('p.kind', '=', 'orphaned')
-    .where((eb) => eb.or([eb('was.id', '=', now.id), eb('was.path', 'like', `${now.path},%`)]))
     .orderBy('p.id')
     .execute()
   const places = placesOf(db)
   for (const row of lost) {
-    const at = (await places(Number(row.workspace_id))).of({ path: String(row.path) })
+    const path = String(row.path)
+    const at = (await places(Number(row.workspace_id))).of({ path })
+    // Below it in Main, or by what the workspace moved (story 1050).
+    if (!at.ids.includes(now.id) && !`${path},`.startsWith(`${now.path},`)) continue
+    // What the workspace moved it into is in Main's bin still.
+    if (at.binned && !at.binnedHere) continue
     if (at.gone || at.binned) {
       // The workspace has done away with it meanwhile: it is not to go with it.
       await db.q
@@ -179,5 +229,5 @@ export async function markedByWorkspace(db: Db, id: number): Promise<boolean> {
     .executeTakeFirst()
   if (row?.workspace_id === null || row?.workspace_id === undefined) return false
   const place = (await placesIn(db, Number(row.workspace_id))).of({ path: String(row.path) })
-  return place.gone || place.binnedHere || place.binned === fromDbBool(row.trashed)
+  return place.gone || (!place.binnedHere && place.binned === fromDbBool(row.trashed))
 }
