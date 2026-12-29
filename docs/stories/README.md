@@ -359,6 +359,7 @@ it.
 | `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | in progress | — |
 | `1025` | Every change finished in Main is announced (0.117.0) | should | S | in progress | — |
 | `1036` | What is deleted for good can be brought back for 30 days | should | L | backlog | 943 |
+| `1039` | One package imported in a workspace and in Main stays one (0.117.0) | must | M | ready | 1016, 1021 |
 
 ### Epic T — Types and templates
 
