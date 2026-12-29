@@ -485,7 +485,7 @@ export async function recastInWorkspace(
     if (mainId === undefined || !theirs || !apart.has(mainId)) continue
     mine.set(mainId, { was: theirs, is })
     goes.set(mainId, to)
-    shared.set(mainId, { was: theirs, is })
+    if (!madeAgainApart({ was, is })) shared.set(mainId, { was: theirs, is })
   }
   if (mine.size === 0) return
   const after = new Map([...main, ...own])
@@ -769,12 +769,20 @@ async function blockChanges(db: Db, changes: readonly FieldChange[]) {
   }
 }
 
+/**
+ * Whether a change makes a removed field again, stored another way: what the old one held stays as
+ * it was stored, and a publish asks about it (story 922), so nothing is lost by it.
+ */
+export const madeAgainApart = ({ was, is }: FieldChange): boolean =>
+  !was.live && was.storage !== is.storage
+
 /** Refuses a change that would lose something, naming each field and the first items that hold it. */
 async function refuseLost(db: Db, recasts: readonly FieldRecast[]): Promise<void> {
   const messages: string[] = []
-  for (const { is, lost } of recasts) {
+  for (const field of recasts) {
+    const { is, lost } = field
     const [first] = lost
-    if (!first) continue
+    if (!first || madeAgainApart(field)) continue
     const nodes = [...new Set(lost.map((one) => one.nodeId))]
     const rows = await db.q
       .selectFrom('node')

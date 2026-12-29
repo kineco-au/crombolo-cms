@@ -25,6 +25,7 @@ import {
   itemsLosingLanguages,
   LanguageRepository,
   latestPreparedState,
+  madeAgainApart,
   readLedger,
   SYSTEM_CONTENT_TYPES,
   SYSTEM_MEDIA_TYPES,
@@ -564,6 +565,7 @@ export async function runCheck(
   )
   for (const { was, is, lost, converts } of recasts) {
     if (!is.live) continue
+    const kept = madeAgainApart({ was, is })
     breaking = true
     const property = {
       subjectType: 'property' as const,
@@ -604,7 +606,7 @@ export async function runCheck(
       findings.push({
         ...finding,
         kind: 'person',
-        code: hasOwnConverter(was.editor, is.editor) ? 'value-conversion' : VALUE_LOST,
+        code: kept || hasOwnConverter(was.editor, is.editor) ? 'value-conversion' : VALUE_LOST,
         message: `"${is.name}" on "${name}"${said}${where} cannot be converted from ${was.editor} to ${is.editor}: ${value.why}`,
       })
     }
