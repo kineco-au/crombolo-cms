@@ -341,25 +341,22 @@ it.
 | `949` | Both databases end the same (0.117.0) | must | S | backlog | 938 |
 | `950` | A site comes back the same (0.117.0) | must | S | backlog | 938, 940 |
 | `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
-| `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | ready | — |
+| `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | in progress | — |
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | ready | 955 |
-| `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | ready | — |
+| `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | in progress | — |
 | `971` | What was agreed to is what is published (0.117.0) | should | S | in progress | 967 |
 | `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | in progress | — |
 | `999` | A file is never written over a change nobody saw (0.117.0) | must | M | in progress | 971 |
 | `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | ready | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
-| `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | ready | — |
-| `1015` | What is copied or put back in Main is a change like any other (0.117.0) | must | M | ready | — |
+| `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | in progress | — |
+| `1015` | What is copied or put back in Main is a change like any other (0.117.0) | must | M | in progress | — |
 | `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | in progress | 957 |
 | `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | in progress | 956, 957 |
-| `1020` | Member types can be changed where a change was reported served (0.117.0) | must | S | in progress | — |
-| `1021` | Nothing a workspace holds is lost with what it was in (0.117.0) | must | M | in progress | — |
 | `1023` | An undo puts each thing back where it was (0.117.0) | should | M | in progress | 1017, 1018 |
-| `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | in progress | — |
 | `1025` | Every change finished in Main is announced (0.117.0) | should | S | in progress | — |
 | `1036` | What is deleted for good can be brought back for 30 days | should | L | backlog | 943 |
-| `1039` | One package imported in a workspace and in Main stays one (0.117.0) | must | M | ready | 1016, 1021 |
+| `1039` | One package imported in a workspace and in Main stays one (0.117.0) | must | M | in progress | 1016, 1021 |
 
 ### Epic T — Types and templates
 

@@ -38,3 +38,5 @@ Reported by people who host Crombolo, 2026-12-29, who tried each on 0.116.0 and 
 **Still not announced:** an open edit that no act finishes. It is closed without an event when its ten minutes have passed at the person’s next edit, or when another change, such as a workspace’s publish, takes a file or page it holds. A draft saved in Main and left would be announced with it, which changes what a host is told, so it needs a decision.
 
 **Runs,** 2026-12-29: `tests/changes-announced.test.ts`, `tests/every-change-has-a-place.test.ts`, `tests/content-locked.test.ts` and `tests/dictionary-changes-cli.test.ts`, on SQLite and Postgres. The second criterion stays open for what is still not announced, above.
+
+**Chosen, 2026-12-29,** unless the maintainer says otherwise: an open edit that is closed without anybody finishing it is announced where it holds files or dictionary words, as those are what a host is refused for later. One that holds only pages, media or Library items saved as drafts is not.

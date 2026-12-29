@@ -20,9 +20,16 @@ Since `1016` a package that waits in a workspace can be imported in Main too. Bo
 - **Imported in both, then binned in Main** (the Library): nothing is asked.
 - **Imported in the workspace, while Main imports, changes, bins or deletes the same items:** the publish asks nothing. Five minutes of sequences for `1022` found most of these.
 
+**Left by `1021`, 2026-12-29,** from reading the code:
+
+- An item that has lost its place stands at the top level, and can’t be kept there: moving it to the top level changes nothing, so the mark stays and the publish is still refused (`stays` in `packages/content/src/operations.ts`, and media’s own).
+- A refused move is passed over unsaid in `pageBack` (`packages/server/src/change-undo.ts`) and where a change from another site is staged (`packages/server/src/change-transfer.ts`).
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.
+- [ ] An item that has lost its place can be kept at the top level, in the back office and with `crombolo`, and the publish then goes through.
+- [ ] A move an undo or a staging needs and can’t make stops it, or is said, and is never passed over.
 - [ ] Something imported on both sides is one item in the workspace and at the publish: what only one side changed is taken, and what both changed is asked about, its place included.
 - [ ] Deleted, binned, moved or sorted in the workspace after both have it, that is what the publish does, or it asks.
 - [ ] The same for pages, media, Library items and folders, and where the import in Main came first.
