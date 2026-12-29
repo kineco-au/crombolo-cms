@@ -225,7 +225,7 @@ for (const beside of [false, true])
       expect(filesUnder(s.config.mediaDir)).toHaveLength(1)
     })
 
-    test('media deleted, and the bin emptied, leave no file', async () => {
+    test('media deleted, and the bin emptied, leave no file served, and an undo has it', async () => {
       const s = await stoppable(cleanup, beside)
       const make = mediaMaker(s.h)
       const [one, two] = [await make.image('One'), await make.image('Two')]
@@ -241,6 +241,16 @@ for (const beside of [false, true])
         }),
       ).toBe(true)
       expect(await s.started((h) => gone(h, one))).toEqual([404, false])
+      // Finished by the start, it is kept for the undo, not deleted (story 943).
+      expect(filesUnder(join(s.config.mediaDir, '.deleted'))).toHaveLength(1)
+      expect(
+        await s.started(async (h) => {
+          const changes = `${BACKOFFICE}/crombolo/api/changes`
+          const { items } = await h.json<{ items: Array<{ id: string }> }>(changes)
+          await h.post(`${changes}/${items[0]?.id}/revert`, {})
+          return gone(h, one)
+        }),
+      ).toEqual([200, true])
       expect(
         await s.killed({
           point: 'media:files-to-delete',
