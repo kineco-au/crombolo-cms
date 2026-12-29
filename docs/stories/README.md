@@ -362,6 +362,10 @@ it.
 | `1045` | An edit to something in the bin leaves it in the bin on the other site (0.117.0) | must | S | in progress | — |
 | `1048` | What is named in several languages is compared by those names (0.117.0) | must | S | in progress | — |
 | `1049` | The random runs carry each change to a second site (0.117.0) | must | M | backlog | 938, 1043 |
+| `1050` | Nothing is left out of every list (0.117.0) | must | M | ready | 1015, 1039 |
+| `1051` | What a workspace has of an item is what it shows and publishes (0.117.0) | must | M | ready | 1015, 1039 |
+| `1052` | An import that changes nothing doesn’t say that it is done (0.117.0) | should | S | ready | 1015, 1039 |
+| `1053` | Undoing a restore of a Library folder leaves what was moved out of it (0.117.0) | should | S | ready | 1015, 1018 |
 
 ### Epic T — Types and templates
 
