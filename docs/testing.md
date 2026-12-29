@@ -271,6 +271,9 @@ calls the functions directly.
   design turns on — the running release keeps serving its own values while the
   next one's data work is prepared underneath it — needs two node states and a
   request, not one process calling functions.
+- `refused-start.integration.ts` — story `975`'s development start. A change that would lose what
+  items hold is refused as it is saved and at the next start, naming them, and each command the message
+  gives is run on that site while no server runs. A removed type with an item is tried the same way.
 
 - `server-roles.integration.ts` — a split deployment as separate processes: the api node
   migrates and a web node refuses until it has, each answers only for what it serves, and a
@@ -1448,6 +1451,9 @@ shows it fails, so the fix takes it off:
 4. Run `tests/operation-pairs.test.ts` and the files of the kinds the fix touches whole, as it may have put right pairs of another story, or broken one.
 
 `-e CROMBOLO_PAIRS=say` prints every pair with its steps and what broke.
+
+**Carried to a second site.** `tests/operation-pairs-carried.test.ts` does every two operations on one item in one workspace of a site, takes the published change to a copy of that site, and compares the two (stories `1043` and `1045`). It does the same for an
+operation on what another workspace put in the bin. A new operation joins it by being in the pairs. `tests/support/operation-carried.ts` says what may differ and why.
 
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
 step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Pages, media and the Library are in them; types are in the

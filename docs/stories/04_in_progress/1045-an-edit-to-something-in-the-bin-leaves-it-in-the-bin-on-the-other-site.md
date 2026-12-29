@@ -23,11 +23,22 @@ The fault is an item in the bin on **both** sites: the change has to say that it
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] An edit to media in the bin, its name, fields, file or languages, is carried and leaves it in the bin, for one published in a workspace and one made in Main.
-- [ ] The same for pages and Library items, and for what is in the bin because something above it is.
-- [ ] Something a change restores still comes out of the bin on the second site, with its edits (`411`, `986`).
-- [ ] Something only the second site has in its bin is taken out by an edit carried to it, as `430` decided.
-- [ ] The test of `1043` that carries every two operations also tries an operation on what another workspace has put in the bin.
-- [ ] The release notes say how to find what came back this way, and the check of a site against another names it.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] An edit to media in the bin, its name, fields, file or languages, is carried and leaves it in the bin, for one published in a workspace and one made in Main.
+- [x] The same for pages and Library items, and for what is in the bin because something above it is.
+- [x] Something a change restores still comes out of the bin on the second site, with its edits (`411`, `986`).
+- [x] Something only the second site has in its bin is taken out by an edit carried to it, as `430` decided.
+- [x] The test of `1043` that carries every two operations also tries an operation on what another workspace has put in the bin.
+- [x] The release notes say how to find what came back this way, and the check of a site against another names it.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- **`binned`** on each item of a change says that it was in the recycle bin where the change was made, by itself or in something else, once the change was done. `binnedAfter` works that out from what was moved to the bin and restored since, so a change exported later says the same.
+- **Staging** leaves such an item in the bin where this site has it there too, edits it there, and says so. An item only this site has in its bin is taken out, as `430` decided. `restored` wins over `binned`.
+- **No mark**, from an earlier release, is treated as before. An older site ignores the mark.
+- An item deleted by itself out of what is in the bin goes as a deletion.
+
+**Made in Main:** only a page's edit saved in Main is a change of its own, and it is carried so. Media and Library items saved in Main are recorded in no change (`docs/changes.md`, "Direct edits"), so there is none to carry.
+
+Edits since a time and a whole site hold nothing that is in the bin (story `986`), so neither carries such an edit.

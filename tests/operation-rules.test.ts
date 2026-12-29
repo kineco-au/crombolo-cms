@@ -141,6 +141,21 @@ const FAULTS: Record<Rule, { fault: string; says: string; does(harm: boolean): P
       s.send = send
     },
   },
+  carried: {
+    fault: 'a site that is not the same once it has taken a change',
+    says: 'Target is in the bin',
+    async does(harm) {
+      const second = await sequenceSite('pages')
+      try {
+        run.workspace = await s.opened()
+        await change(true)
+        if (harm) await second.ok('PUT', `/document/${s.keys.target}/move-to-recycle-bin`)
+        await publish(run, true, second)
+      } finally {
+        await second.close()
+      }
+    },
+  },
   undone: {
     fault: 'an undo that leaves the text as it was changed',
     says: 'Item has “',

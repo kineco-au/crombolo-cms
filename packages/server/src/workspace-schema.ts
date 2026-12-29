@@ -51,8 +51,10 @@ import {
   isSettingsFile,
   isTableRowsFile,
   LanguageRepository,
+  type Leaving,
   Locks,
   languageAdded,
+  leavingIn,
   lostTextWords,
   type NodeSchemaState,
   SETTINGS_SYNONYMS_FILE,
@@ -91,7 +93,7 @@ import {
   removedActionsInUse,
 } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
-import { keepingFiles, WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
+import { definitionsRoot, keepingFiles, WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import {
   applyDictionaryLines,
   dictionaryRefusals,
@@ -116,6 +118,7 @@ import {
   mergeDatabaseFile,
   mergeKeyedLines,
 } from './database-files.ts'
+import { identitiesOf, movesBetween } from './definition-identity.ts'
 import { mergeText, mergeTypeDefinition } from './definition-merge.ts'
 import {
   componentDefinitionFiles,
@@ -136,7 +139,13 @@ import {
   withMainOnly,
 } from './definition-tree.ts'
 import { importedBySite } from './extension-process.ts'
-import { FileMergeRefused, type TypeInUse, TypeInUseRefused } from './file-merge-refused.ts'
+import {
+  FileMergeRefused,
+  type TypeInUse,
+  TypeInUseRefused,
+  typeWaitedFor,
+} from './file-merge-refused.ts'
+import { removeEmptied } from './file-moves.ts'
 import type { LanguageGone } from './language-refusals.ts'
 import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
 import { logger } from './logging.ts'
@@ -160,6 +169,7 @@ import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { SERVER_BEHIND } from './staging-unavailable.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
+import { foldersGone, isRowKind, type MovedFolder, moveFolders, placeByFiles } from './type-tree.ts'
 import {
   groupFilesWithout,
   importedLanguages,
@@ -170,6 +180,7 @@ import {
 import { type Costed, withLosses } from './workspace-losses.ts'
 import { fileName } from './workspace-marks.ts'
 import { mergeTurnedOff, readWorkspaceTurned, workspaceOff } from './workspace-middleware-switch.ts'
+import { createPlaces, type Placed } from './workspace-places.ts'
 import {
   fileAnswered,
   fileClashes,
@@ -208,6 +219,8 @@ export interface FileMergePlan {
   refusals: string[]
   /** Types it takes away that are still in use, which refuse it as well: `typeKeptTold` says each. */
   inUse?: TypeInUse[]
+  /** Those of the types it takes away that wait in the recycle bin for them: `waitingTold` names them. */
+  waiting?: TypeInUse[]
   /** The greatest class of the workspace's changes to definitions, which the version moves by. */
   change: ChangeClass
   /** Each item of the change against Main now, with how many it takes something from (stories 382, 832). */
@@ -215,7 +228,7 @@ export interface FileMergePlan {
   /** Main's text of each written file before the merge, for the change it records (story 381). */
   befores: Record<string, string | null>
   /** Story 604: the pages the merge deletes, by key. */
-  leaving?: string[]
+  leaving?: Leaving
   /** Story 888: the languages the workspace removed, deleted from Main with all they hold. */
   languages?: LanguageGone[]
   /** `domains.ts` without the hostnames of those. */
@@ -224,6 +237,17 @@ export interface FileMergePlan {
   onTopOf?: readonly FileMergePlan[]
   /** The file the definitions' version is in, as applying this wrote it. */
   versioned?: readonly [key: string, text: string | null]
+}
+
+/** A file a workspace changed beside Main's; `from` is where Main has it and `main` its text there. */
+interface FileAgainstMain {
+  key: string
+  base: string | null
+  mine: string | null
+  now: string | null
+  behind: boolean
+  from: string
+  main: string | null
 }
 
 /** What undoing a change writes, by path, with the languages that go (story 900). */
@@ -408,6 +432,9 @@ export function createWorkspaceSchema(
     }
     return over.size > 0 ? laid.run(over, work) : work()
   }
+  /** Main taken as it is with these files laid over it. */
+  const over = <T>(files: ReadonlyMap<string, string | null>, work: () => Promise<T>): Promise<T> =>
+    laid.run(new Map([...(laid.getStore() ?? []), ...files]), work)
   const layOver = (files: Map<string, string>, keyOf: (key: string) => string | undefined) => {
     for (const [key, text] of laid.getStore() ?? []) {
       const own = keyOf(key)
@@ -499,6 +526,18 @@ export function createWorkspaceSchema(
     }
     return out
   }
+
+  /** Each side's files with every type known by its key, wherever it is (story 996). */
+  const places = createPlaces({
+    open: (files) => treeOf(withMainOnly(files, config.schemaDir, config.componentsDir)),
+    definitions: (handle) => sharedDefinitions(handle),
+    async paths(handle) {
+      const members = [...(await sharedDefinitions(handle))].filter(([key]) => isMemberTypeKey(key))
+      return new Set(
+        layOver(new Map([...(await sharedCopied(handle)), ...members]), (key) => key).keys(),
+      )
+    },
+  })
 
   /** The definitions and modules a workspace has not changed that Main has since, each with Main's now. */
   async function behindShared(
@@ -793,7 +832,9 @@ export function createWorkspaceSchema(
   async function itemsOfType(
     handle: Db,
     alias: string,
-    leaving: ReadonlySet<string>,
+    leaving: Leaving,
+    /** Those that wait for it in the recycle bin, and not those that keep it. */
+    waiting = false,
   ): Promise<TypeInUse['items']> {
     const types = await handle.q
       .selectFrom('content_type as ct')
@@ -805,16 +846,20 @@ export function createWorkspaceSchema(
     const repo = new ContentTypeRepository(handle)
     const items: TypeInUse['items'] = []
     for (const type of types)
-      items.push(...(await repo.itemsStaying(String(type.unique_id), leaving)))
+      items.push(
+        ...(await repo[waiting ? 'itemsWaiting' : 'itemsStaying'](String(type.unique_id), leaving)),
+      )
     return items
   }
 
   /** Story 604: the pages the workspace's merge deletes, which do not keep a type it removes. */
-  async function leavingWith(handle: Db, workspaceId: number): Promise<Set<string>> {
+  async function leavingWith(
+    handle: Db,
+    workspaceId: number,
+    deleting: readonly string[] = [],
+  ): Promise<Leaving> {
     const pending = await new WorkspaceRepository(handle).pending(workspaceId)
-    return new Set(
-      pending.flatMap((p) => ((p.kind === 'trash' || p.kind === 'delete') && p.key ? [p.key] : [])),
-    )
+    return leavingIn(handle, workspaceId, pending, deleting)
   }
 
   /**
@@ -826,7 +871,7 @@ export function createWorkspaceSchema(
     handle: Db = db,
     deleting: readonly string[] = [],
   ): Promise<void> {
-    const leaving = new Set([...(await leavingWith(handle, workspace.id)), ...deleting])
+    const leaving = await leavingWith(handle, workspace.id, deleting)
     const definitions = withMainOnly(
       await new WorkspaceFileRepository(handle).files(workspace.id, isDefinitionKey),
       config.schemaDir,
@@ -868,10 +913,25 @@ export function createWorkspaceSchema(
     tx: Db,
     workspaceId: number,
     which: (key: string) => boolean = () => true,
+    options: { modulesOnly?: boolean } = {},
   ): Promise<string[]> => {
+    if (!options.modulesOnly) await places.settle(tx, workspaceId)
     const files = (await behindShared(tx, workspaceId)).filter(([key]) => which(key))
     const store = new WorkspaceFileRepository(tx)
     for (const [key, now] of files) await store.follow(workspaceId, key, now)
+    if (options.modulesOnly || files.every(([, now]) => now === null)) return files.map(([k]) => k)
+    // What came names a type the workspace moved by where Main has it.
+    const { own, toOwn, close } = await places.placed(tx, workspaceId)
+    try {
+      if (own.size > 0)
+        for (const [key] of files) {
+          const text = (await store.held(workspaceId, key))?.text ?? null
+          const next = text === null ? null : toOwn(key, text)
+          if (next !== text) await store.rebase(workspaceId, key, text, next)
+        }
+    } finally {
+      close()
+    }
     return files.map(([key]) => key)
   }
 
@@ -949,7 +1009,7 @@ export function createWorkspaceSchema(
     handle: Db,
     writes: Record<string, string | null>,
     beforeOf: (key: string) => string | null,
-  ): Promise<Map<string, ChangeItem[]>> {
+  ): Promise<{ said: Map<string, ChangeItem[]>; moved: ReadonlyMap<string, string> }> {
     const out = new Map<string, ChangeItem[]>()
     const typed = Object.keys(writes).filter((key) => isDefinitionKey(key) && key.endsWith('.ts'))
     const asFiles = (key: string, text: string | null, from = key) =>
@@ -961,17 +1021,13 @@ export function createWorkspaceSchema(
     const gone = Object.keys(writes).filter((k) => writes[k] === null && beforeOf(k) !== null)
     const come = Object.keys(writes).filter((k) => writes[k] !== null && beforeOf(k) === null)
     for (const to of come) {
-      const from = gone.filter((k) => area(k) === area(to) && name(k) === name(to))
-      if (
-        from.length === 1 &&
-        come.filter((k) => area(k) === area(to) && name(k) === name(to)).length === 1
-      )
-        moved.set(to, from[0] as string)
+      const like = (k: string) => area(k) === area(to) && name(k) === name(to)
+      const from = gone.filter(like)
+      if (from.length === 1 && come.filter(like).length === 1) moved.set(to, from[0] as string)
     }
-    const movedFrom = new Set(moved.values())
     if (typed.length === 0 && moved.size === 0) {
       for (const [key, text] of Object.entries(writes)) out.set(key, asFiles(key, text))
-      return out
+      return { said: out, moved }
     }
     const shared = await sharedDefinitions(handle)
     const unfiled = typed.includes(WORKSPACE_LANGUAGES) && !shared.has(WORKSPACE_LANGUAGES)
@@ -984,6 +1040,13 @@ export function createWorkspaceSchema(
       }
     await inTree(shared, (was) =>
       inTree(merged, (now) => {
+        // A type is known by its key, so one renamed is moved too, and another of its name is not it.
+        const [before, after] = [identitiesOf(was), identitiesOf(now)]
+        const known = new Set([...before.values(), ...after.values()].map(({ path }) => path))
+        for (const [to, from] of moved) if (known.has(to) || known.has(from)) moved.delete(to)
+        for (const [from, to] of movesBetween(before, after))
+          if (gone.includes(from) && come.includes(to) && known.has(to)) moved.set(to, from)
+        const movedFrom = new Set(moved.values())
         for (const [key, text] of Object.entries(writes)) {
           if (movedFrom.has(key)) {
             out.set(key, [])
@@ -994,18 +1057,18 @@ export function createWorkspaceSchema(
             out.set(key, asFiles(key, text, from))
             continue
           }
-          const known = beforeOf(from) !== null || (unfiled && key === WORKSPACE_LANGUAGES)
-          const before = known ? saidOf(was, from) : null
-          const after = text === null ? null : saidOf(now, key)
-          if (before === undefined || after === undefined || (!before && !after)) {
+          const there = beforeOf(from) !== null || (unfiled && key === WORKSPACE_LANGUAGES)
+          const said = there ? saidOf(was, from) : null
+          const says = text === null ? null : saidOf(now, key)
+          if (said === undefined || says === undefined || (!said && !says)) {
             out.set(key, asFiles(key, text, from))
             continue
           }
-          out.set(key, describeDefinitionChange(shown(key), before, after))
+          out.set(key, describeDefinitionChange(shown(key), said, says))
         }
       }),
     )
-    return out
+    return { said: out, moved }
   }
 
   /** Writes files where they live, returning how to put them back. */
@@ -1085,20 +1148,53 @@ export function createWorkspaceSchema(
   async function fileAgainstMain(
     workspaceId: number,
     path: string,
-  ): Promise<
-    | { key: string; base: string | null; mine: string | null; now: string | null; behind: boolean }
-    | undefined
-  > {
-    const key = keyFor(path)
-    if (key.startsWith('site/') || !isPlainFilePath(key)) return undefined
-    const change = (await new WorkspaceFileRepository(db).changes(workspaceId, key)).find(
-      (c) => c.path === key,
-    )
-    if (!change) return undefined
-    const now = await mainFor(change, await sharedTextNow(key))
-    const [base, mine] = [atVersionOf(key, change.base, now), atVersionOf(key, change.now, now)]
-    return { key, base, mine, now, behind: now !== base }
+  ): Promise<FileAgainstMain | undefined> {
+    const said = keyFor(path)
+    if (said.startsWith('site/') || !isPlainFilePath(said)) return undefined
+    const { changes, moved, own, toOwn, close } = await places.placed(db, workspaceId)
+    try {
+      const key = moved.get(said) ?? said
+      const change = changes.find((c) => c.path === key)
+      if (!change) return undefined
+      // One the workspace moved began where Main has it, and is shown as it is there.
+      const from = [...own].find(([, to]) => to.path === key)?.[0] ?? key
+      const began = changes.find((c) => c.path === from) ?? change
+      const main = await mainFor(began, await sharedTextNow(from))
+      const as = (text: string | null) => (text === null ? null : toOwn(from, text))
+      const now = as(main)
+      const [base, mine] = [
+        atVersionOf(key, as(began.base), now),
+        atVersionOf(key, change.now, now),
+      ]
+      return { key, base, mine, now, behind: now !== base, from, main }
+    } finally {
+      close()
+    }
   }
+
+  /** A file brought up to Main's: where the workspace moved it, what it began from is where Main has it. */
+  const bring = async (
+    store: WorkspaceFileRepository,
+    workspaceId: number,
+    { key, from, main }: Pick<FileAgainstMain, 'key' | 'from' | 'main'>,
+    text: string | null,
+  ) => {
+    if (from === key) return store.rebase(workspaceId, key, main, text)
+    await store.rebase(workspaceId, from, main, null)
+    await store.rebase(workspaceId, key, null, text)
+  }
+
+  /** What Main moved is moved in the workspace, before one of its files is written on its own. */
+  const settled = (workspace: WorkspaceScope) =>
+    db.locks.withLock(Locks.Schema, () =>
+      db.transaction(async (tx) => {
+        if (
+          (await places.settle(tx, workspace.id)) &&
+          (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
+        )
+          await build(workspace, tx)
+      }),
+    )
 
   /** Story 679: one file merged as *Update from Main* merges it; undefined where it does not. */
   async function mergedForUpdate(found: {
@@ -1173,11 +1269,41 @@ export function createWorkspaceSchema(
     )
   }
 
+  /** Whether an open workspace but `except` changed the file Main has at `path`, wherever it was then. */
+  async function changedElsewhere(handle: Db, path: string, except?: number): Promise<boolean> {
+    if (await new WorkspaceFileRepository(handle).changedInOpenWorkspace(path, except)) return true
+    if (!definedKindOfKey(path)) return false
+    const open = (await new WorkspaceRepository(handle).all()).filter(
+      (w) => w.state === 'open' && w.id !== except,
+    )
+    for (const { id } of open) {
+      const { changes, moved, close } = await places.placed(handle, id)
+      close()
+      if (moved.size > 0 && changes.some((c) => c.path === path)) return true
+    }
+    return false
+  }
+
   /** Each changed file merged with Main's now: what would be written, and what conflicts. */
   async function planOf(workspaceId: number, handle: Db): Promise<FileMergePlan> {
-    const held = await new WorkspaceFileRepository(handle).changes(workspaceId)
+    const { own, toMain, toOwn, close, ...standing } = await places.placed(handle, workspaceId)
+    try {
+      return await planOver(workspaceId, handle, { own, toMain, toOwn, changes: standing.changes })
+    } finally {
+      close()
+    }
+  }
+
+  async function planOver(
+    workspaceId: number,
+    handle: Db,
+    { own, toMain, toOwn, changes: held }: Pick<Placed, 'own' | 'toMain' | 'toOwn' | 'changes'>,
+  ): Promise<FileMergePlan> {
     // Story 674: a workflow is set in Main; a copy a workspace holds from before is never merged.
     const changes = held.filter((c) => !isWorkflowKey(c.path))
+    const thereNow = new Map(changes.map((c) => [c.path, c.now]))
+    const arrived = new Set([...own.values()].map(({ path }) => path))
+    const gone: string[] = []
     const answers = new Map(
       changes.length === 0
         ? []
@@ -1218,7 +1344,12 @@ export function createWorkspaceSchema(
     try {
       for (const held of changes) {
         if (misplaced.includes(held.path) || lost.includes(held)) continue
+        // One the workspace moved is told where Main has it.
+        if (arrived.has(held.path)) continue
         const now = nowOf(held.path)
+        const to = own.get(held.path)?.path ?? held.path
+        const there = thereNow.get(to) ?? null
+        const mine = there === null || own.size === 0 ? there : toMain(to, there)
         const c =
           held.path === SITE_SETTINGS_FILE
             ? {
@@ -1226,10 +1357,13 @@ export function createWorkspaceSchema(
                 base: atVersionOf(held.path, held.base, now),
                 now: atVersionOf(held.path, held.now, now),
               }
-            : held
+            : { ...held, now: mine }
+        if (held.base !== null && there === null && now === null && !isDatabaseFile(held.path))
+          gone.push(held.path)
         const definition = isDefinitionKey(c.path)
         const tree = definedKindOfKey(c.path) ? await shared.get() : undefined
-        let merged = mergeOf(c.path, c.base, c.now, now, 'merge', tree)
+        const deleted = to !== held.path && now === null
+        let merged = deleted ? undefined : mergeOf(c.path, c.base, c.now, now, 'merge', tree)
         // Story 544: a locked site takes its settings whole from where content is made,
         // once someone accepts it; otherwise the change goes back.
         if (!merged && locked && isSettingsFile(c.path)) {
@@ -1248,22 +1382,24 @@ export function createWorkspaceSchema(
           }
         }
         // Story 789: settled with the workspace it went live after, while its text stands.
-        const settled = merged ? undefined : answers.get(c.path)
+        const settled = merged ? undefined : answers.get(to)
         if (settled && settled.theirs === valueHash(now))
           merged = { text: takingFile(c.path, c.base, c.now, now, settled.take) }
         if (!merged) {
+          const shownThere = (text: string | null) => text && toOwn(c.path, text)
+          const mineThere = own.size === 0 ? c.now : there
           conflicts.push({
-            path: shown(c.path),
+            path: shown(to),
             definition,
-            base: c.base,
-            mine: c.now,
-            theirs: now,
-            against: shownAs(c.now, now),
+            base: shownThere(c.base),
+            mine: mineThere,
+            theirs: shownThere(now),
+            against: shownAs(mineThere, shownThere(now)),
             ...(otherTypeOf(c.path, c.base, c.now, now, tree) ? { otherType: true } : {}),
           })
           continue
         }
-        if (c === languages && merged.text !== null) {
+        if (held === languages && merged.text !== null) {
           published = await languagesPublished({
             base: c.base,
             mine: c.now,
@@ -1273,11 +1409,27 @@ export function createWorkspaceSchema(
           })
           merged = { text: published.text }
         }
-        if (merged.text !== now) writes[c.path] = merged.text
+        if (own.size > 0 && merged.text !== null)
+          merged = { text: merged.text === c.now ? there : toOwn(c.path, merged.text) }
+        if (to !== c.path) {
+          writes[to] = merged.text
+          writes[c.path] = null
+        } else if (merged.text !== now) writes[c.path] = merged.text
         if (!definition) continue
-        const own = (c.class ?? 'additive') as ChangeClass
-        if (RANK[own] > RANK[change]) change = own
+        const cls = (c.class ?? 'additive') as ChangeClass
+        if (RANK[cls] > RANK[change]) change = cls
       }
+      // What Main alone has that names a type the workspace moved.
+      if (own.size > 0)
+        for (const [path, text] of [
+          ...(await sharedCopied(handle)),
+          ...(await sharedDefinitions(handle)),
+        ]) {
+          if (!/\.tsx?$/.test(path) || own.has(path) || thereNow.has(path) || path in writes)
+            continue
+          const next = toOwn(path, text)
+          if (next !== text) writes[path] = next
+        }
     } finally {
       shared.close()
     }
@@ -1294,7 +1446,8 @@ export function createWorkspaceSchema(
         ? 'the languages'
         : fileName(writes[key] ?? befores[key] ?? null, key),
     })
-    const described = [...(await describeWrites(handle, writes, nowOf))].flatMap(([key, items]) =>
+    const { said: says } = await describeWrites(handle, writes, nowOf)
+    const described = [...says].flatMap(([key, items]) =>
       items
         // One an import did not bring is still Main's.
         .filter((i) => i.kind !== 'language-removed' || !published?.lacked.includes(i.subject))
@@ -1327,6 +1480,15 @@ export function createWorkspaceSchema(
         subject: path,
         accept: false,
         says,
+      })
+    for (const path of gone)
+      costed.push({
+        id: `gone-from-main:${shown(path)}`,
+        kind: 'gone-from-main',
+        class: 'none',
+        subject: shown(path),
+        accept: false,
+        says: `${shown(path)} is already gone from Main.`,
       })
     if (published || SETTINGS_SYNONYMS_FILE in writes)
       for (const { isoCode, says } of await synonymsLeftBy(
@@ -1380,18 +1542,30 @@ export function createWorkspaceSchema(
     const words = writes[WORKSPACE_DICTIONARY]
     if (typeof words === 'string') refusals.push(...dictionaryRefusals(words))
     // A definition removed that another open workspace changed, as a Main delete is refused.
-    const files = new WorkspaceFileRepository(handle)
     for (const [key, text] of definitions)
-      if (text === null && (await files.changedInOpenWorkspace(key, workspaceId)))
+      if (
+        text === null &&
+        // One moved or renamed says nothing here: it is told where it is now.
+        says.get(key)?.length !== 0 &&
+        (await changedElsewhere(handle, key, workspaceId))
+      )
         refusals.push(
           `The definition ${shown(key)} is being changed in another workspace, so it cannot be removed until that work is published or discarded.`,
         )
     const leaving = await leavingWith(handle, workspaceId)
     const inUse: TypeInUse[] = []
+    const waiting: TypeInUse[] = []
     for (const found of costed)
       if (found.kind === 'type-retired' && found.type) {
         const items = await itemsOfType(handle, found.type, leaving)
         if (items.length > 0) inUse.push({ type: found.type, items })
+        const waits = {
+          type: found.type,
+          items: await itemsOfType(handle, found.type, leaving, true),
+        }
+        if (waits.items.length === 0) continue
+        waiting.push(waits)
+        found.says = `${found.says} ${typeWaitedFor(waits)}`
       }
     if (definitions.length > 0 && conflicts.length === 0 && !languagesOut?.refusals.length)
       refusals.push(
@@ -1412,10 +1586,11 @@ export function createWorkspaceSchema(
       ...(await mergedMiddleware(handle, workspaceId, writes, components.middleware)),
       refusals,
       ...(inUse.length > 0 ? { inUse } : {}),
+      ...(waiting.length > 0 ? { waiting } : {}),
       change,
       items: costed,
       befores,
-      leaving: [...leaving],
+      leaving,
       ...(languagesOut ? { languages: languagesOut.gone, domains: languagesOut.domains } : {}),
     }
   }
@@ -1510,7 +1685,11 @@ export function createWorkspaceSchema(
       undo.keep(() => writeOut(entries))
     }
     // Each file as the change records it (story 381): its text before and after.
-    const described = await describeWrites(tx, plan.writes, (key) => plan.befores[key] ?? null)
+    const { said: described, moved } = await describeWrites(
+      tx,
+      plan.writes,
+      (key) => plan.befores[key] ?? null,
+    )
     const items: ChangeItemInput[] = Object.entries(plan.writes).map(([key, text]) => {
       const before = plan.befores[key] ?? null
       const own = described.get(key) ?? []
@@ -1527,13 +1706,14 @@ export function createWorkspaceSchema(
         after: text,
       }
     })
-    const leaving = new Set(plan.leaving ?? [])
+    const leaving = plan.leaving ?? new Set<string>()
     for (const { kind, type } of [...described.values()].flat()) {
       if (kind !== 'type-retired' || !type) continue
       const inUse = await itemsOfType(tx, type, leaving)
       if (inUse.length > 0) throw new TypeInUseRefused({ type, items: inUse })
     }
     const definitions = definitionWrites(plan.writes)
+    let folders: MovedFolder[] = []
     // Story 900: the languages it adds, which undoing it takes out again.
     if (plan.writes[WORKSPACE_LANGUAGES]) {
       const here = await new LanguageRepository(tx).all()
@@ -1555,8 +1735,10 @@ export function createWorkspaceSchema(
         throw new WriteRejectedError(boot.nodeState, current)
       const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
       plan.versioned = [settings, files.get(settings) ?? null]
+      folders = await foldersGone(tx, moved, new Set(files.keys()))
+      await moveFolders(tx, folders)
       const report = await inTree(files, async (tree) => {
-        return syncSchema(
+        const report = await syncSchema(
           tx,
           tree.loaded,
           { nodeId: boot.nodeId, version: next, revision: config.schemaRevision },
@@ -1565,6 +1747,12 @@ export function createWorkspaceSchema(
             leaving,
           },
         )
+        if (report.action !== 'applied') return report
+        const landed = definitions.flatMap(([key, text]) =>
+          text !== null && (plan.befores[key] ?? null) === null ? [tree.fileOf(key)] : [],
+        )
+        await placeByFiles(tx, { ...tree.dirs, writable: false }, tree.loaded, new Set(landed))
+        return report
       })
       if (report.action === 'skipped-older') throw new FileMergeRefused(SERVER_BEHIND)
       if (report.action !== 'applied')
@@ -1633,6 +1821,10 @@ export function createWorkspaceSchema(
       },
       async after() {
         for (const [key] of settings) await afterDatabaseFile(db, key)
+        for (const { of, from } of folders) {
+          const at = join(definitionsRoot(config, isRowKind(of) ? of : 'document'), ...from)
+          if (existsSync(at)) removeEmptied(at)
+        }
         if (settings.length > 0) boot.settingsPublished?.()
         // One the site's code imports reads its settings only as the site starts.
         const extensions = settings
@@ -1740,6 +1932,9 @@ export function createWorkspaceSchema(
     textNow: sharedTextNow,
     standsAt,
 
+    /** Story 996: whether an open workspace changed the file Main has at a path, wherever it was then. */
+    changedElsewhere: (path: string, handle: Db = db) => changedElsewhere(handle, path),
+
     /** Story 837: whether a file of an area is a link on this site's disk, or below one. */
     throughLink(key: string): boolean {
       const area = areaOf(key)
@@ -1837,6 +2032,7 @@ export function createWorkspaceSchema(
               tx,
               workspace.id,
               (key) => !modulesOnly || isModuleKey(key),
+              { modulesOnly },
             )
             if (files.length === 0) return false
             if (
@@ -1880,11 +2076,6 @@ export function createWorkspaceSchema(
       handle: Db = db,
     ): Promise<string[]> {
       const by = new Map(writes.map((w) => [w.path, w]))
-      // One whose text is lost is not published, so nothing written to Main is in its way.
-      const held = (await new WorkspaceFileRepository(handle).changes(workspaceId)).filter(
-        (c) => by.has(c.path) && !c.lost,
-      )
-      if (held.length === 0) return []
       const answers = (await new WorkspaceGoLiveRepository(handle).answers(workspaceId)).filter(
         (a) => a.kind === 'file',
       )
@@ -1893,6 +2084,41 @@ export function createWorkspaceSchema(
         answers.some(
           (a) => a.key === path && (a.take === 'theirs' || a.theirs === valueHash(after)),
         )
+      const placedNow = async () => {
+        const { moved, own, close } = await places.placed(handle, workspaceId)
+        close()
+        return { moved, own }
+      }
+      const { moved, own } = await placedNow()
+      const elsewhere = new Set([...moved.values(), ...own.keys()])
+      // A definition gone from its place may be in another: Main is taken as each side has it.
+      if (
+        writes.some((w) => (w.after === null && definedKindOfKey(w.path)) || elsewhere.has(w.path))
+      ) {
+        const conflicting = async (side: 'before' | 'after') =>
+          over(new Map(writes.map((w) => [w.path, w[side]])), async () => [
+            ...(await planOf(workspaceId, handle)).conflicts.map(({ path }) => keyFor(path)),
+            // One it moves too goes back where it puts it (story 996).
+            ...(side === 'after'
+              ? [...(await placedNow()).own].flatMap(([from, to]) =>
+                  by.get(from)?.before === null && to.path !== from ? [from] : [],
+                )
+              : []),
+          ])
+        const before = new Set(await conflicting('before'))
+        const listed = new Map([...moved].map(([was, is]) => [is, was]))
+        return [...new Set(await conflicting('after'))].filter(
+          (path) =>
+            !before.has(path) &&
+            !settled(listed.get(path) ?? path, by.get(path)?.after ?? null) &&
+            !settled(path, by.get(path)?.after ?? null),
+        )
+      }
+      // One whose text is lost is not published, so nothing written to Main is in its way.
+      const held = (await new WorkspaceFileRepository(handle).changes(workspaceId)).filter(
+        (c) => by.has(c.path) && !c.lost,
+      )
+      if (held.length === 0) return []
       const shared = lazyTree(() => sharedDefinitions(handle))
       try {
         const out: string[] = []
@@ -1929,8 +2155,27 @@ export function createWorkspaceSchema(
       firstId: number,
       both: readonly WorkspaceFileChange[],
       handle: Db = db,
+      laterId?: number,
     ): Promise<Array<{ path: string; name: string; mine: string | null; theirs: string | null }>> {
       const first = await this.plan(firstId, handle)
+      const elsewhere = async (id: number) => {
+        const { moved, own: moves, close } = await places.placed(handle, id)
+        close()
+        return moved.size + moves.size > 0
+      }
+      // A type either moved is at one path in the first and another in the later (story 996).
+      if (laterId !== undefined && ((await elsewhere(firstId)) || (await elsewhere(laterId)))) {
+        const alone = new Set((await this.plan(laterId, handle)).conflicts.map((c) => c.path))
+        const { conflicts } = await this.plan(laterId, handle, [first])
+        return conflicts
+          .filter((c) => !alone.has(c.path))
+          .map((c) => ({
+            path: keyFor(c.path),
+            name: this.labelOf(keyFor(c.path)),
+            mine: c.mine,
+            theirs: c.theirs,
+          }))
+      }
       const own = await new WorkspaceFileRepository(handle).changes(firstId)
       const shared = lazyTree(() => sharedDefinitions(handle))
       try {
@@ -1982,6 +2227,7 @@ export function createWorkspaceSchema(
       let updated: string[] = []
       let conflicts: FileConflict[] = []
       await rebuilt(workspace, async (tx) => {
+        await places.settle(tx, workspace.id)
         const store = new WorkspaceFileRepository(tx)
         const theirs = await sharedCopied()
         const all = await store.files(workspace.id)
@@ -1996,30 +2242,43 @@ export function createWorkspaceSchema(
         updated = []
         conflicts = []
         const shared = lazyTree(() => sharedDefinitions())
+        const { own: moves, toMain, toOwn, close } = await places.placed(tx, workspace.id)
+        const arrived = new Set([...moves.values()].map(({ path }) => path))
         try {
           for (const key of new Set([...theirs.keys(), ...own.keys(), ...bases.keys()])) {
-            if (key.startsWith('site/')) continue
-            const mine = own.get(key) ?? null
+            if (key.startsWith('site/') || arrived.has(key)) continue
+            const to = moves.get(key)?.path ?? key
+            const there = own.get(to) ?? null
+            const mine = there === null || moves.size === 0 ? there : toMain(to, there)
             const base = bases.has(key) ? (bases.get(key) ?? null) : mine
             const now = await mainFor({ path: key, base }, theirs.get(key) ?? null, tx)
             if (now === base) continue
             const tree = definedKindOfKey(key) ? await shared.get() : undefined
-            const merged = mergeOf(key, base, mine, now, 'update', tree)
+            const deleted = to !== key && now === null
+            const merged = deleted ? undefined : mergeOf(key, base, mine, now, 'update', tree)
             if (!merged) {
+              const as = (text: string | null) => text && toOwn(key, text)
               conflicts.push({
-                path: shown(key),
+                path: shown(to),
                 definition: isDefinitionKey(key),
-                base,
-                mine,
-                theirs: now,
-                against: shownAs(mine, now),
+                base: as(base),
+                mine: there,
+                theirs: as(now),
+                against: shownAs(there, as(now)),
               })
               continue
             }
-            await store.rebase(workspace.id, key, now, merged.text)
-            if (!sameButVersion(key, base, now)) updated.push(shown(key))
+            const text =
+              merged.text === null || moves.size === 0
+                ? merged.text
+                : merged.text === mine
+                  ? there
+                  : toOwn(key, merged.text)
+            await bring(store, workspace.id, { key: to, from: key, main: now }, text)
+            if (!sameButVersion(key, base, now)) updated.push(shown(to))
           }
         } finally {
+          close()
           shared.close()
         }
         return (
@@ -2040,15 +2299,20 @@ export function createWorkspaceSchema(
     /** Story 679: the files the workspace changed that Main has changed since, by key. */
     async behindMain(workspaceId: number): Promise<Set<string>> {
       const out = new Set<string>()
-      const changes = await new WorkspaceFileRepository(db).changes(workspaceId)
+      const { changes, moved, own, close } = await places.placed(db, workspaceId)
+      close()
       if (changes.length === 0) return out
       const schema = await sharedFiles()
+      const listed = new Map([...moved].map(([from, to]) => [to, from]))
+      const arrived = new Set([...own.values()].map(({ path }) => path))
       for (const c of changes) {
+        if (arrived.has(c.path)) continue
         if (c.lost || c.path.startsWith('site/') || !isPlainFilePath(c.path)) continue
         const now = isDatabaseFile(c.path)
           ? await databaseFileText(db, c.path)
           : await mainFor(c, sharedText(c.path, schema))
-        if (!sameButVersion(c.path, c.base, now)) out.add(c.path)
+        const at = own.get(c.path)?.path ?? c.path
+        if (!sameButVersion(c.path, c.base, now)) out.add(at).add(listed.get(at) ?? at)
       }
       return out
     },
@@ -2085,6 +2349,7 @@ export function createWorkspaceSchema(
       /** What each was shown with (story 999): one over other lines now is unanswered. */
       against: Readonly<Record<string, unknown>> = {},
     ): Promise<{ unanswered: UpdateCard[]; outdated: boolean } | boolean> {
+      await settled(workspace)
       let done: { unanswered: UpdateCard[]; outdated: boolean } | boolean = false
       await rebuilt(workspace, async (tx) => {
         done = false
@@ -2107,7 +2372,7 @@ export function createWorkspaceSchema(
           }
           text = fileAnswered(found.base, found.mine, found.now, answers, whole)
         }
-        await new WorkspaceFileRepository(tx).rebase(workspace.id, found.key, found.now, text)
+        await bring(new WorkspaceFileRepository(tx), workspace.id, found, text)
         done = true
         return (
           isDefinitionKey(found.key) &&
@@ -2255,22 +2520,26 @@ export function createWorkspaceSchema(
       /** What the conflict was shown with (story 999): another now is refused. */
       against?: string,
     ): Promise<boolean> {
-      const key = keyFor(path)
       if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text)) return false
+      const key = (await fileAgainstMain(workspace.id, path))?.key ?? keyFor(path)
+      await settled(workspace)
       await rebuilt(workspace, async (tx) => {
         const store = new WorkspaceFileRepository(tx)
+        // As it was shown: where the workspace has what Main has elsewhere.
+        const found = await fileAgainstMain(workspace.id, key)
         const [held] = await store.changes(workspace.id, key)
-        const theirs = isDatabaseFile(key)
+        const main = isDatabaseFile(key)
           ? await databaseFileText(tx, key)
           : await mainFor(
               { path: key, base: held?.path === key ? held.base : null },
               sharedText(key, await sharedFiles()),
             )
+        const theirs = found ? found.now : main
         const mine = (await store.held(workspace.id, key))?.text ?? null
-        if (against !== undefined && against !== shownAs(mine, theirs))
-          throw new AnswerOutdatedError([path])
+        const shown = [shownAs(mine, theirs), ...(found ? [shownAs(found.mine, theirs)] : [])]
+        if (against !== undefined && !shown.includes(against)) throw new AnswerOutdatedError([path])
         const text = 'text' in answer ? answer.text : answer.side === 'mine' ? mine : theirs
-        await store.rebase(workspace.id, key, theirs, text)
+        await bring(store, workspace.id, found ?? { key, from: key, main }, text)
         return isDefinitionKey(key) && (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
       })
       return true

@@ -17663,6 +17663,29 @@
                     "description": "the place has been deleted, or is in the bin too"
                   }
                 ]
+              },
+              {
+                "name": "lacks",
+                "type": "object",
+                "description": "what it would come back without; absent where nothing",
+                "fields": [
+                  {
+                    "name": "types",
+                    "type": "array",
+                    "description": "removed types it is made of: it is not restored until they are back",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  {
+                    "name": "uses",
+                    "type": "array",
+                    "description": "what it uses that is in the bin too, by name",
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                ]
               }
             ]
           }

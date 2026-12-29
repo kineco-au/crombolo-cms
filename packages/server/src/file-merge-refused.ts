@@ -7,6 +7,10 @@ export interface TypeInUse {
   items: Array<{ id: number; name: string }>
 }
 
+/** What waits in the recycle bin for a type that goes, `names` in place of how many (story 1026). */
+export const typeWaitedFor = ({ items }: TypeInUse, names?: string): string =>
+  `${names ?? `${items.length} ${items.length === 1 ? 'item' : 'items'}`} ${items.length === 1 ? 'stays' : 'stay'} in the recycle bin and can’t be restored until the type is back.`
+
 /** Refused for a type still in use: said without names until it is known who reads it (story 920). */
 export class TypeInUseRefused extends FileMergeRefused {
   constructor(readonly inUse: TypeInUse) {

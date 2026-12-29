@@ -1402,7 +1402,7 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
 | `crombolo content history show <page> <version> [--diff]` | that version's name, in each language it had, and its values and blocks, as `content show` gives them; `--diff` only what differs from the draft |
 | `crombolo content rollback <page> <version> [--dry-run] [--publish] [--workspace <name>]` | makes the version the page's draft, saying first what else that changes where the page type has changed since; `--dry-run` stops there; `--publish` then publishes it as `content publish` does, approvals included. A page or Library item a workflow covers is refused in Main, naming the workflow and `--workspace <name>`; with it, the rollback is made in that workspace, opened if there is none, as its newest version (story 691) |
 | `crombolo content history keep <page> <version> [--off]` | keeps a version from cleanup, or stops keeping it |
-| `crombolo recycle-bin list [--content\|--media\|--library] [--older-than <days>]` | what is in the bin: name, when, by whom, and where it came from |
+| `crombolo recycle-bin list [--content\|--media\|--library] [--older-than <days>]` | what is in the bin: name, when, by whom, where it came from, and what it would come back without: its type, or what it uses that is in the bin too (story 1041) |
 | `crombolo recycle-bin restore <item> [--to <parent>]` | puts it back with what was below it |
 
 - **A version** is named by its key, which `content history` prints, or by

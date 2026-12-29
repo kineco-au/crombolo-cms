@@ -53,7 +53,18 @@ export interface Brought {
   parent: string | null
 }
 
-const CONFIG = { deliveryApi: { enabled: true, publicAccess: true } }
+const CONFIG = {
+  deliveryApi: { enabled: true, publicAccess: true },
+  // One site takes another's changes (story 1043).
+  remote: {
+    enabled: true,
+    environment: 'production',
+    protected: false,
+    approvals: false,
+    maxUploadBytes: 16 * 1024 ** 2,
+    access: 'all' as const,
+  },
+}
 
 export type SequenceSite = OperationsSite & {
   tree: Tree

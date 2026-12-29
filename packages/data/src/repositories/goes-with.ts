@@ -7,6 +7,14 @@ import type { Db } from '../database.ts'
 import { inChunks } from '../read-ahead.ts'
 import type { WorkspacePending } from './workspaces.ts'
 
+/** Items that go, by key, with all that is below them but `stays`. */
+export interface Leaving extends ReadonlySet<string> {
+  /** Those below one that goes which are moved out of it. */
+  readonly stays?: ReadonlySet<string>
+  /** Those that go to the recycle bin, and not for good. */
+  readonly bins?: ReadonlySet<string>
+}
+
 const ITEMS = [
   ObjectTypes.Document,
   ObjectTypes.WorkspaceDocument,
@@ -66,4 +74,21 @@ export async function goesWith(
       return [nodeId, [...all]]
     }),
   )
+}
+
+/** The items a workspace's publish deletes or moves to the bin, each move of its own counted. */
+export async function leavingIn(
+  db: Db,
+  workspace: number,
+  pending: readonly WorkspacePending[],
+  more: readonly string[] = [],
+): Promise<Leaving> {
+  const below = await goesWith(db, workspace, pending)
+  const goes = new Set([...below.keys(), ...[...below.values()].flat()])
+  const keys = (of: (p: WorkspacePending) => boolean) =>
+    pending.flatMap((p) => (p.key !== null && of(p) ? [p.key] : []))
+  return Object.assign(new Set([...keys(({ nodeId }) => goes.has(nodeId)), ...more]), {
+    stays: new Set(keys(({ kind, nodeId }) => kind === 'move' && !goes.has(nodeId))),
+    bins: new Set(keys(({ kind }) => kind === 'trash')),
+  })
 }

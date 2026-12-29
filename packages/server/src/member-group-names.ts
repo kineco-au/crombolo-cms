@@ -35,6 +35,7 @@ import {
 } from '@crombolo/data'
 import { databaseFileText, mergeDatabaseFile } from './database-files.ts'
 import { readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
+import { holdsStillStand } from './workspace-remembered.ts'
 import { workspaceCoverage } from './workspace-requests.ts'
 
 export interface GroupRename {
@@ -150,20 +151,7 @@ async function remembered(tx: Db): Promise<Workspace[]> {
 
 /** What was true of a workspace as it was stays true of it: only a group's name has moved. */
 async function stillStands(tx: Db, id: number, before: Standing, after: Standing): Promise<void> {
-  if (before.holds !== after.holds) {
-    await tx.q
-      .updateTable('workspace')
-      .set({ go_live_holds: after.holds })
-      .where('id', '=', id)
-      .where('go_live_holds', '=', before.holds)
-      .execute()
-    await tx.q
-      .updateTable('workspace_request')
-      .set({ approved_holds: after.holds })
-      .where('workspace_id', '=', id)
-      .where('approved_holds', '=', before.holds)
-      .execute()
-  }
+  await holdsStillStand(tx, id, before.holds, after.holds)
   for (const mark of await tx.q
     .selectFrom('workspace_mark')
     .select(['id', 'item_kind', 'item_key', 'version'])

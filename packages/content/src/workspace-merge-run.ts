@@ -59,6 +59,7 @@ import {
   type WorkspacePending,
   WorkspaceReleaseRepository,
   WorkspaceRepository,
+  whyNotOutOfBin,
 } from '@crombolo/data'
 import {
   accessFindings,
@@ -176,6 +177,8 @@ export interface WorkspaceFileMerging {
     conflicts: string[]
     findings: Array<{ id: string; kind: string; says: string; counts?: LossCounts }>
     ready: unknown
+    /** Story 996: what the publish says and doesn't ask, as what was gone from Main already. */
+    says?: readonly string[]
   }>
   /**
    * Writes them, each through `undo` so an undone merge puts it back; `items` are
@@ -1001,12 +1004,14 @@ export async function runWorkspaceMerge(
           })
         }
         const filePlans: unknown[] = []
+        const fileSays: string[] = []
         const fileBlockers: string[] = []
         for (const [n, workspace] of list.entries()) {
           const planned = files
             ? await files.plan(workspace.id, tx, [...filePlans])
             : { conflicts: [], findings: [], ready: null }
           filePlans.push(planned.ready)
+          fileSays.push(...(planned.says ?? []))
           const accepted = options.accepted ?? []
           const saidOf = (plan: typeof planned) => [
             ...plan.conflicts,
@@ -1372,10 +1377,13 @@ export async function runWorkspaceMerge(
           done,
           rehearsed: options.rehearse === true,
           changeId,
-          ...(merged.length + done.length + items.length === 0
+          ...(merged.length + done.length + items.length + fileSays.length === 0
             ? { nothingToDo: true as const }
             : {}),
-          ...(named.length > 0 ? { named, warnings: named.map(nameTakenWords) } : {}),
+          ...(named.length > 0 ? { named } : {}),
+          ...(named.length + fileSays.length > 0
+            ? { warnings: [...named.map(nameTakenWords), ...fileSays] }
+            : {}),
         }
         if (options.rehearse) {
           await lookAtCheckpoint()
@@ -1573,12 +1581,17 @@ async function apply(
     options: { accessChecked?: boolean } = {},
   ): Promise<{ to: string | null } | undefined> => {
     const to = await keyOf(targetParentId)
+    const shared = sharedAll.ofKind(objectKind ?? 'document')
+    const node = await shared.nodes.byKey(key as string)
+    const why = node?.trashed ? await whyNotOutOfBin(tx, node) : undefined
+    if (why) {
+      out.refuse(why)
+      return undefined
+    }
     const gone = to === null && targetParentId !== null && targetParentId !== SystemNodes.Root
     const moved = gone
       ? 'notFound'
-      : await sharedAll
-          .ofKind(objectKind ?? 'document')
-          .move(key as string, to, { ...options, keepNames: true })
+      : await shared.move(key as string, to, { ...options, keepNames: true })
     if (moved === 'moved') return { to }
     out.refuse(
       moved === 'notFound'
@@ -1682,6 +1695,15 @@ async function apply(
     refused[action]
       ? refused[action].get(normaliseUuid(key))
       : options.publishRefusal?.(key, action)
+  /** Story 1043: one for each page, from where it stood before the first thing done to it. */
+  const keepPlace = (...[key, before, after]: Parameters<typeof placeItem>) => {
+    const { path } = placeItem(key, before, after)
+    const held = out.removed.findIndex((i) => i.path === path)
+    const first = held < 0 ? {} : JSON.parse(out.removed[held]?.before ?? '{}')
+    const item = placeItem(key, { ...before, ...first }, after)
+    if (held < 0) out.removed.push(item)
+    else out.removed[held] = item
+  }
   const takenDown: string[] = []
   // Nothing moves until every page is written, so where each is and its type are read once.
   await sharedAll.writingTogether(keys, async (writer) => {
@@ -1793,12 +1815,10 @@ async function apply(
     // Story 411: its change says it was taken down, as the page read back cannot.
     const now = await end.ofKind(page.kind).byKey(page.key)
     if (now)
-      out.removed.push(
-        placeItem(
-          page.key,
-          { parentKey: now.parentKey, published: true },
-          { parentKey: now.parentKey, published: now.published },
-        ),
+      keepPlace(
+        page.key,
+        { parentKey: now.parentKey, published: true },
+        { parentKey: now.parentKey, published: now.published },
       )
   }
 
@@ -1966,17 +1986,15 @@ async function apply(
       if (pending.sortOrder !== null) await shared.sort(to, [{ key, sortOrder: pending.sortOrder }])
       if ((pending.objectKind ?? 'document') === 'document') await misplaced(key, pending.name)
       const published = (await shared.byKey(key))?.published ?? false
-      out.removed.push(
-        placeItem(
-          key,
-          {
-            ...from,
-            published: from.trashed ? false : published,
-            ...(from.trashed ? { trashed: true } : {}),
-            ...(left ? { along: left.along } : {}),
-          },
-          { parentKey: to, published },
-        ),
+      keepPlace(
+        key,
+        {
+          ...from,
+          published: from.trashed ? false : published,
+          ...(from.trashed ? { trashed: true } : {}),
+          ...(left ? { along: left.along } : {}),
+        },
+        { parentKey: to, published },
       )
     } else if (pending.kind === 'trash') {
       // By itself, also where what it was in is there already (story 1021).
@@ -2037,12 +2055,11 @@ async function apply(
   await taken.record({ pages: out.pages, items: out.removed, from })
   if (madeAndBinned) {
     const left = new Set<string>()
-    for (const page of out.pages)
-      if (
-        page.action === 'create' &&
-        (await sharedAll.ofKind(page.kind as ContentKind).nodes.byKey(page.key))?.trashed
-      )
-        left.add(normaliseUuid(page.key))
+    for (const page of out.pages) {
+      if (page.action !== 'create') continue
+      const node = await sharedAll.ofKind(page.kind as ContentKind).nodes.byKey(page.key)
+      if (!node || node.trashed) left.add(normaliseUuid(page.key))
+    }
     const keep = <T>(list: T[], key: (item: T) => string) => {
       const kept = list.filter((item) => !left.has(normaliseUuid(key(item))))
       list.splice(0, list.length, ...kept)

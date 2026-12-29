@@ -40,6 +40,7 @@ import {
   NodeRepository,
   type NodeRow,
   PublishBlockedError,
+  WorkspaceRefusedError,
 } from '@crombolo/data'
 import { URL_NAME_ALIAS, urlSegmentFor } from '@crombolo/render'
 import {
@@ -242,6 +243,8 @@ export async function placeExtensionRoot(
     try {
       await repo.restore(key, parent.node.key)
     } catch (error) {
+      if (error instanceof WorkspaceRefusedError)
+        return { problem: `${pkg.name} cannot be installed at ${root.path}. ${error.message}` }
       if (!(error instanceof AccessPageError)) throw error
       const why = await error.said(async (page) => page === normaliseUuid(key))
       return { problem: `${pkg.name} cannot be installed at ${root.path}. ${why}` }

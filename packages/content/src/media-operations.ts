@@ -1251,12 +1251,14 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       run: { inline?: boolean } = {},
     ): Promise<Result<{ queued?: string }>> {
       if (!(await permits(actor, 'bin'))) return forbidden()
+      const before = await nodes.byKey(key)
+      const waits = before && (await repo.whyStaysInBin([before]))
+      if (waits) return refuse('conflict', 409, waits)
       if (targetKey !== undefined) {
         const type = await typeOf(key)
         const misplaced = type ? await placement(actor, type, targetKey) : undefined
         if (misplaced) return refuse('invalid', 400, misplaced)
       }
-      const before = await nodes.byKey(key)
       const queued = before
         ? await queueWhenLarge(actor, [before], run.inline, MEDIA_JOBS.restore, { key, targetKey })
         : undefined
@@ -1266,7 +1268,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         (tx) => tx.restore(key, targetKey),
         (done) => (done === 'restored' ? [{ type: 'restored', key }] : []),
         () => (before ? branches([before]) : { keys: [key], moved: [] }),
-      )
+      ).catch((error: unknown) => refusalFrom(error, options.refusalReason))
+      if (typeof result !== 'string') return result
       if (result === 'notFound')
         return refuse('notFound', 404, 'The media item is not in the recycle bin.')
       if (result === 'invalid')
@@ -1305,6 +1308,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (!(await permits(actor, target?.key ?? 'root'))) return forbidden()
       const denied = await deniedOf(actor, found, 'You may not move this media item.')
       if (denied) return denied
+      const waits = await repo.whyStaysInBin(found)
+      if (waits) return refuse('conflict', 409, waits)
       const blocked = await moveBlockers(actor, found, target)
       if (blocked.length > 0)
         return {

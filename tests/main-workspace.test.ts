@@ -36,6 +36,7 @@ import {
   scratchRecordsMigration,
   translationServiceMigration,
   userHandlesMigration,
+  valuesAsTheyAreMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workflowsInMainMigration,
@@ -170,7 +171,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
     await undoMainWorkspace(db)
     // Undoing 137 undoes what came after it too.
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         mainWorkspaceMigration.from,
         mainWorkspaceMigration.to,
@@ -205,6 +206,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         personPicturesMigration.to,
         userHandlesMigration.to,
         compositionOrderMigration.to,
+        valuesAsTheyAreMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

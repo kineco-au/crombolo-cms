@@ -26,6 +26,7 @@ import {
   type SliceNode,
   type TreeRule,
 } from '../tree-invariants.ts'
+import { waitingInBin } from './binned-types.ts'
 import { propertyAliasOf } from './content-types.ts'
 import { markedByWorkspace } from './workspace-lost-places.ts'
 
@@ -685,15 +686,23 @@ async function typeDamage(db: Db, types: Types): Promise<Found[]> {
     key: normaliseUuid(String(key)),
     name: String(name ?? ''),
   })
-  const used = await db.q
+  const held = await db.q
     .selectFrom('content_type as ct')
     .innerJoin('node as t', 't.id', 'ct.node_id')
     .innerJoin('content as c', 'c.content_type_id', 'ct.node_id')
-    .select((eb) => ['t.id', 't.unique_id', 't.text', eb.fn.countAll().as('items')])
+    .innerJoin('node as n', 'n.id', 'c.node_id')
+    .select(['t.id', 't.unique_id', 't.text', 'n.path', 'n.trashed'])
     .where('ct.retired_at', 'is not', null)
     .where('ct.workspace_id', 'is', null)
-    .groupBy(['t.id', 't.unique_id', 't.text'])
     .execute()
+  // One in the recycle bin waits there for its type (story 1026).
+  const waits = held.length > 0 ? await waitingInBin(db) : () => true
+  const used = [
+    ...Map.groupBy(
+      held.filter((row) => !waits({ path: String(row.path), trashed: row.trashed })),
+      (row) => row.id,
+    ).values(),
+  ].flatMap((rows) => (rows[0] ? [{ ...rows[0], items: rows.length }] : []))
   for (const row of used)
     out.push(
       found(

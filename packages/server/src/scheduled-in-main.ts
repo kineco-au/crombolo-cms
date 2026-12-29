@@ -65,6 +65,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import type { CromboloConfig } from './config.ts'
+import { definedKindOfKey } from './definition-tree.ts'
 import { sensitiveFieldsAsked } from './sensitive-in-files.ts'
 import { siteFileSchemaFor } from './site-file-source.ts'
 import { approverIn } from './workspace-approvers.ts'
@@ -425,9 +426,11 @@ export async function betweenScheduled(
   const both = mine.filter(
     (c) => !c.lost && theirs.some((t) => t.path === c.path && !t.lost && t.now !== c.now),
   )
-  const schema = both.length > 0 ? await schemaOf(db) : undefined
+  // One either moved is not at the path the other has it at (story 996).
+  const types = [theirs, mine].every((all) => all.some((c) => definedKindOfKey(c.path)))
+  const schema = both.length > 0 || types ? await schemaOf(db) : undefined
   if (schema)
-    for (const c of await schema.betweenFiles(first.workspace.id, both, db))
+    for (const c of await schema.betweenFiles(first.workspace.id, both, db, later.workspace.id))
       conflicts.push({ kind: 'file', key: c.path, field: '@file', ...c })
   return {
     conflicts,
@@ -1024,6 +1027,14 @@ async function schemaOf(db: Db): Promise<WorkspaceSchema | undefined> {
   const holding = given.get(db.locks)
   if (holding && !holding.schema && holding.makeSchema) holding.schema = await holding.makeSchema()
   return holding?.schema
+}
+
+/** Whether an open workspace changed the file Main has at `path`, wherever it was then (story 996). */
+export async function changedInAWorkspace(db: Db, path: string): Promise<boolean> {
+  const schema = await schemaOf(db)
+  return schema
+    ? schema.changedElsewhere(path, db)
+    : new WorkspaceFileRepository(db).changedInOpenWorkspace(path)
 }
 
 /** The files a workspace published since a write began, which it would write over. */

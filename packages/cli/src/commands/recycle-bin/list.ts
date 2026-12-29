@@ -1,7 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { profileFlags } from '../../support/remote.ts'
-import { ago, withUndo } from '../../support/undo.ts'
+import { ago, lacksSaid, withUndo } from '../../support/undo.ts'
 
 const KIND = { content: 'page', media: 'media', library: 'library' } as const
 
@@ -35,6 +35,26 @@ const binItemFields = [
         name: 'gone',
         type: 'boolean',
         description: 'the place has been deleted, or is in the bin too',
+      },
+    ],
+  },
+  {
+    name: 'lacks',
+    type: 'object',
+    optional: true,
+    description: 'what it would come back without; absent where nothing',
+    fields: [
+      {
+        name: 'types',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'removed types it is made of: it is not restored until they are back',
+      },
+      {
+        name: 'uses',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'what it uses that is in the bin too, by name',
       },
     ],
   },
@@ -88,6 +108,7 @@ export default class RecycleBinList extends BaseCommand {
         this.say(
           `  ${KIND[item.kind].padEnd(7)} ${item.name.padEnd(24)} ${from.padEnd(28)} trashed${by}, ${ago(item.trashedAt, now)}`,
         )
+        for (const says of lacksSaid(item)) this.say(`          ${says}`)
       }
       if (items.length === 0) this.say('  The recycle bin is empty.')
       return { items }

@@ -368,6 +368,7 @@ test(`the upgrade puts right a folder an earlier release moved out (${dialectUnd
   expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
     'AddFoldersInBin',
     'AddCompositionOrder',
+    'KeepValuesAsTheyAre',
   ])
   expect(await s.inFolder(shelf)).toEqual([box])
   expect((await s.inFolder(box)).sort()).toEqual([inner, autumn].sort())

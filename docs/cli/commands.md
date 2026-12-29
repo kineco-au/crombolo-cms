@@ -7577,6 +7577,9 @@ crombolo recycle-bin list --media --older-than 30 --profile production
     - `key` (string)
     - `path` (string)
     - `gone` (boolean)
+  - `lacks` (object)
+    - `types` (array of string)
+    - `uses` (array of string)
 
 **Fails with:** `usage`, `internal`, `refused`, `unavailable`.
 

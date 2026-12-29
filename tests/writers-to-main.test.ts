@@ -401,6 +401,14 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
     )
   })
 
+  /** Moved there too: a type only changed there may be moved in Main (story 996). */
+  const movedThere = async (
+    s: Awaited<ReturnType<typeof held>>,
+    inIt: Record<string, string>,
+    of: 'pages' | 'data',
+    alias: string,
+  ) => s.ok(await s.send('POST', `${API}/types/tree-move`, { of, alias, folder: 'there' }, inIt))
+
   test('each write of the Management API to what a scheduled one changes is refused, then made', async () => {
     const s = await held()
     const space = await scheduled(s)
@@ -416,8 +424,10 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
     const danish = { name: 'Dansk', isDefault: false, isMandatory: false, fallbackIsoCode: null }
     await s.ok(await s.send('PUT', 'language/da-DK', danish, space.inIt))
     await space.change('components/data-types/shortText.type.ts', 'maxChars: 20', 'maxChars: 30')
+    await movedThere(s, space.inIt, 'data', 'shortText')
     await space.change('components/content-types/note.tsx', '<main />', '<main>Sale</main>')
     await space.change('components/content-types/spare.type.ts', "'Spare'", "'Extra'")
+    await movedThere(s, space.inIt, 'pages', 'spare')
     await space.change('components/media-types/podcast.type.ts', "'Podcast'", "'Show'")
     await space.change('schema/member-types/patron.type.ts', "'Patron'", "'Donor'")
     await schedule(s, space.key)
@@ -624,6 +634,7 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
     await space.change('components/content-types/note.tsx', '<main />', '<main>Sale</main>')
     await space.change('content/dictionary.jsonl', 'Hello', 'Hiya')
     await space.change('components/content-types/spare.type.ts', "'Spare'", "'Extra'")
+    await movedThere(s, space.inIt, 'pages', 'spare')
     await schedule(s, space.key)
 
     const source = readFileSync(

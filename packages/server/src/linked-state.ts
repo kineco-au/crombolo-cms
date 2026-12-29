@@ -61,9 +61,7 @@ const alike = (a: Held, b: Held) => (a && b ? sameValue(a.value, b.value) : !a &
 
 /** A page's fields by the names a merge knows them by; a page in languages has no single name. */
 export function pageFields(state: ChangePageState | null): Map<string, unknown> {
-  const out = new Map([...fieldsOf(state)].map(([f, v]) => [mergeFieldOf(f), v] as const))
-  if (state?.names && Object.keys(state.names).length > 0) out.delete('@name')
-  return out
+  return new Map([...fieldsOf(state)].map(([f, v]) => [mergeFieldOf(f), v] as const))
 }
 
 /** What a workspace's change says it changed, as a state. */

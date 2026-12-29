@@ -416,7 +416,7 @@ export function registerFolderHandlers(
   router.handle(`Get${area}FolderById`, async ({ params }) => {
     const folder = await folders.folder(params.id as string)
     if (!folder) return problemResponse(notFound('The folder could not be found'))
-    return Response.json({ id: folder.key, name: folder.name, isTrashed: false })
+    return Response.json({ id: folder.key, name: folder.name, isTrashed: folder.isTrashed })
   })
   router.handle(`Post${area}Folder`, async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
@@ -441,7 +441,7 @@ export function registerFolderHandlers(
   router.handle(`Put${area}FolderById`, async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
     const ok = await folderChange('Could not rename the folder', () =>
-      folders.renameFolder(ctx.params.id as string, String(body.name ?? '')),
+      folders.renameFolder(ctx.params.id as string, String(body.name ?? ''), ctx.principal?.id),
     )
     if (ok instanceof Response) return ok
     if (!ok) return problemResponse(notFound('The folder could not be found'))
@@ -468,7 +468,7 @@ export function registerFolderHandlers(
     router.handle(`Put${area}FolderByIdMove`, async (ctx) => {
       const body = (await ctx.request.json()) as Record<string, unknown>
       const result = await folderChange('Could not move the folder', () =>
-        folders.moveFolder(ctx.params.id as string, refOf(body.target)),
+        folders.moveFolder(ctx.params.id as string, refOf(body.target), ctx.principal?.id),
       )
       if (result instanceof Response) return result
       if (result === 'not-found') return problemResponse(notFound('The folder could not be found'))
@@ -908,7 +908,7 @@ export function registerContentTypeHandlers(
 
   handle(`Put${T}ByIdMove`, async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
-    const moved = await port.move(ctx.params.id as string, refOf(body.target))
+    const moved = await port.move(ctx.params.id as string, refOf(body.target), ctx.principal?.id)
     if (typeof moved === 'object')
       return problemResponse(
         problemDetails({

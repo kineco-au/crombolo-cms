@@ -19,7 +19,6 @@ import {
   type DocumentValue,
   type DocumentVariant,
   type DocumentVersionSummary,
-  dateFromText,
   fileAddress,
   fileIconFor,
   variesByCulture as flagVariesByCulture,
@@ -28,6 +27,7 @@ import {
   isEmptyValue,
   isFileType,
   isNamed,
+  isRecast,
   MEDIA_FILE_PROPERTIES,
   type MediaItemAccess,
   type MediaLanguages,
@@ -97,7 +97,9 @@ import { recordSearchRemovals, searchesOutsideDatabase } from '../search-provide
 import type { CoreTables } from '../tables.gen.ts'
 import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { nodeSlices } from '../tree-invariants.ts'
+import { fromStorage, toStorage } from '../value-columns.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
+import { assertOutOfBin, whyNotOutOfBin } from './binned-types.ts'
 import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
 import { languagesDown } from './languages-down.ts'
@@ -105,6 +107,7 @@ import { putOwnMediaLimits } from './limits-opened.ts'
 import { fileOwners, recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
+import { readInWorkspace } from './recast-fields.ts'
 import { mediaLimitsOfCopy, pageRuleOfCopy } from './rule-of-copy.ts'
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
 import { workedIn } from './workspace-activity.ts'
@@ -118,6 +121,7 @@ import {
   putBackMade,
 } from './workspace-lost-places.ts'
 import { placeInMain, placesIn, type WorkspacePlace } from './workspace-places.ts'
+import { WorkspaceRefusedError } from './workspace-refused.ts'
 import { intoMains, settleTwins } from './workspace-twins.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
@@ -324,6 +328,8 @@ export interface PlacedOptions
   publishName?: boolean
   /** Story 833: in a workspace, its place among the pages there, taken as it is published. */
   sortOrder?: number | undefined
+  /** Out of the bin though its type is deleted: whoever asks brings the type back after, and asks `assertTypesBack`, or asked first. */
+  typesLater?: boolean | undefined
 }
 
 /** A published document plus the values of its published version. */
@@ -603,8 +609,7 @@ export interface WorkspaceLiveness {
   cultures: Array<{ culture: string; live: boolean; was: boolean; made: boolean }>
 }
 
-/** Something a workspace cannot hold yet (story 375), said in the editor's words. */
-export class WorkspaceRefusedError extends Error {}
+export { WorkspaceRefusedError }
 
 const ITEM_NOUN: Record<ContentKind, string> = {
   document: 'document',
@@ -905,6 +910,7 @@ export class DocumentRepository {
   #intake: ValueIntake | undefined
   #inTreeLock: boolean
   #workspace: number | undefined
+  #here: ((row: Record<string, unknown>) => Record<string, unknown>) | undefined
   #mainOnly: boolean | undefined
   #reads: SharedReads | undefined
   #taken: NameTaken[] | undefined
@@ -1541,6 +1547,7 @@ export class DocumentRepository {
     /** Only the workspace's own rows up to this event: what it published (story 379). */
     upTo?: number,
   ): Promise<ValueRow[]> {
+    await this.#asHere()
     const rows =
       (await this.#read('id', 'workspace-values', nodeId, async (ids) =>
         grouped(
@@ -1678,6 +1685,8 @@ export class DocumentRepository {
             ])
             .where('wdc.workspace_id', '=', workspace)
             .where('wdc.node_id', 'in', ids)
+            .orderBy('l.is_default', 'desc')
+            .orderBy('l.id')
             .execute(),
           (each) => Number(each.node_id),
         ),
@@ -3845,6 +3854,7 @@ export class DocumentRepository {
    * reading an older schema state, the latest at or before it. Read in slices.
    */
   async #currentValueRowsFor(ids: number[]): Promise<Map<number, ValueRow[]>> {
+    await this.#asHere()
     const t = this.#db.dialect.boolValue(true) as boolean
     const stateId = await visibleStateIdFor(this.#db, this.#nodeState)
     const rowsById = new Map<number, ValueRow[]>()
@@ -4853,7 +4863,9 @@ export class DocumentRepository {
             : (await reader.#propertyTypes(type)).filter((p) => !p.pending && givesAddress(p)),
         )
       }
-      const propertyIds = new Set([...typesOf.values()].flatMap((types) => types.map((p) => p.id)))
+      const propertyIds = new Set(
+        [...typesOf.values()].flatMap((types) => types.flatMap((p) => [p.id, p.standsFor ?? p.id])),
+      )
       const history =
         propertyIds.size > 0
           ? await this.#valueHistoryFor(ids, undefined, [...propertyIds])
@@ -6124,6 +6136,17 @@ export class DocumentRepository {
     return (await this.placesOf([node])).get(node.id) as WorkspacePlace
   }
 
+  /** Why the first of these in the bin can't come out of it, for its type (story 1026). */
+  async whyStaysInBin(nodes: readonly NodeRow[]): Promise<string | undefined> {
+    const places = await this.placesOf(nodes)
+    for (const node of nodes) {
+      const why =
+        places.get(node.id)?.binned && (await whyNotOutOfBin(this.#db, node, this.#workspace))
+      if (why) return why
+    }
+    return undefined
+  }
+
   /** The same for several, by their nodes. */
   async placesOf(nodes: readonly NodeRow[]): Promise<Map<number, WorkspacePlace>> {
     const places =
@@ -6272,6 +6295,8 @@ export class DocumentRepository {
         const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
         if (targetKey && (!target || !repo.#isThere(target))) return 'notFound'
         if (target && (await repo.whyNotInto(target, node))) return 'invalid'
+        if (!options.typesLater && (await repo.placeOf(node)).binned)
+          await assertOutOfBin(tx, node, this.#workspace)
         if (this.#workspace !== undefined) {
           // A page made here moves; a Main page's move waits for the merge.
           if (node.workspaceId === this.#workspace) {
@@ -6570,6 +6595,7 @@ export class DocumentRepository {
           return 'invalid'
         if (!options.accessChecked) await repo.#assertAccess('restore', [node])
         await this.#assertMayWrite(tx)
+        if (!options.typesLater) await assertOutOfBin(tx, node)
         const parentId = parent?.id ?? SystemNodes.Root
         await repo.#outOfBin(node)
         await tx.q
@@ -6836,6 +6862,7 @@ export class DocumentRepository {
             .innerJoin('language as l', 'l.id', 'v.language_id')
             .select(['v.version_id', 'l.iso_code', 'v.name'])
             .where('v.version_id', 'in', ids)
+            .orderBy('l.is_default', 'desc')
             .orderBy('l.id')
             .execute(),
           (row) => Number(row.version_id),
@@ -6889,6 +6916,7 @@ export class DocumentRepository {
             )
             .innerJoin('language as l', 'l.id', 'named.language_id')
             .select(['before.id', 'named.language_id', 'l.iso_code', 'named.name'])
+            .orderBy('l.is_default', 'desc')
             .orderBy('l.id')
             .execute(),
           (row) => Number(row.id),
@@ -8438,13 +8466,14 @@ export class DocumentRepository {
       .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
       .leftJoin('schema_state as ss', 'ss.id', 'p.since_state_id')
       // A workspace's copy of a property reads and writes Main's values while
-      // they are stored the same way; a changed storage reads empty (story 376). One that
+      // they are kept the same way, and its own beside Main's converted where not (story 975). One that
       // varies otherwise than Main's is read across (stories 599 and 974).
       .leftJoin('property_type as sp', 'sp.unique_id', 'p.origin_key')
       .leftJoin('data_type as sd', 'sd.node_id', 'sp.data_type_id')
       .select([
         'sp.id as shared_id',
         'sd.db_type as shared_db_type',
+        'sd.editor_alias as shared_editor_alias',
         'sp.variations as shared_variations',
         'p.id',
         'p.alias',
@@ -8479,7 +8508,8 @@ export class DocumentRepository {
     const shares = (row: (typeof rows)[number]) =>
       row.shared_id !== null &&
       row.shared_id !== undefined &&
-      String(row.shared_db_type) === String(row.db_type)
+      String(row.shared_db_type) === String(row.db_type) &&
+      !isRecast(String(row.shared_editor_alias), String(row.editor_alias))
     const apart = await this.#holdingTheirOwn(
       rows
         .filter(
@@ -8544,6 +8574,7 @@ export class DocumentRepository {
   }
 
   async #currentValueRows(nodeId: number): Promise<ValueRow[]> {
+    await this.#asHere()
     const rows =
       (await this.#read('id', 'current-values', nodeId, async (ids) =>
         grouped(
@@ -8577,6 +8608,7 @@ export class DocumentRepository {
     nodeId: number,
     asOf: { eventId?: number; schemaStateId?: number },
   ): Promise<ValueRow[]> {
+    await this.#asHere()
     const { eventId, schemaStateId } = asOf
     if (this.#reads?.pages && eventId !== undefined && schemaStateId === undefined) {
       const found = await this.#read('event', 'values-at', eventId, (ids) =>
@@ -8698,7 +8730,17 @@ export class DocumentRepository {
     return [...rows.filter((r) => !both.includes(r.propertyTypeId)), ...latest.values()]
   }
 
-  #toValueRow(row: Record<string, unknown>): ValueRow {
+  /** Has the rows read after it as this workspace's fields are, where it gave one another editor. */
+  async #asHere(): Promise<void> {
+    if (this.#workspace === undefined) return
+    const workspace = this.#workspace
+    this.#here = await this.#settled('read-in-workspace', () =>
+      readInWorkspace(this.#db, workspace),
+    )
+  }
+
+  #toValueRow(kept: Record<string, unknown>): ValueRow {
+    const row = this.#here?.(kept) ?? kept
     return {
       id: Number(row.id),
       propertyTypeId: Number(row.property_type_id),
@@ -8788,35 +8830,11 @@ export class DocumentRepository {
   }
 
   #fromStorage(raw: unknown, storage: ValueStorageTypeName): unknown {
-    if (raw === null || raw === undefined) return null
-    switch (storage) {
-      case 'Integer':
-      case 'Decimal':
-        return Number(raw)
-      case 'Date':
-        return DbDate.fromDb(raw)?.toISOString() ?? null
-      default:
-        return raw
-    }
+    return fromStorage(raw, storage)
   }
 
   #toStorage(value: unknown, storage: ValueStorageTypeName): unknown {
-    if (value === null || value === undefined) return null
-    switch (storage) {
-      case 'Integer':
-        return typeof value === 'boolean' ? (value ? 1 : 0) : Number(value)
-      case 'Decimal':
-        return String(Number(value))
-      case 'Date': {
-        if (value instanceof Date) return DbDate.toDb(value)
-        // The date pickers send wall-clock time with no zone ("2026-01-02 03:04:05");
-        // it is kept as that wall-clock time, not shifted by the server's zone.
-        const date = dateFromText(String(value))
-        return date ? DbDate.toDb(date) : null
-      }
-      default:
-        return typeof value === 'string' ? value : JSON.stringify(value)
-    }
+    return toStorage(value, storage)
   }
 
   /** Whether a stored cell already holds an incoming value, so an unchanged value appends nothing. */
@@ -9822,6 +9840,8 @@ export class DocumentRepository {
               'l.iso_code',
             ])
             .where('dcv.node_id', 'in', ids)
+            .orderBy('l.is_default', 'desc')
+            .orderBy('l.id')
             .execute(),
           (row) => Number(row.node_id),
         ),
@@ -10279,6 +10299,7 @@ export class DocumentRepository {
     schemaStateId?: number,
     propertyTypeIds?: readonly number[],
   ): Promise<Map<number, ValueRow[]>> {
+    await this.#asHere()
     const out = new Map<number, ValueRow[]>()
     if (ids.length === 0) return out
     const rows = await this.#db.q

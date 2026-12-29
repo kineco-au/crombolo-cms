@@ -8,6 +8,7 @@ import {
   ContentTypeRepository,
   type Db,
   itemsWithBlocksOf,
+  type Leaving,
   type WorkspaceScope,
   workspaceTypesComposedOf,
 } from '@crombolo/data'
@@ -70,7 +71,7 @@ function definitionsUsing(set: SchemaSet, { alias, kind }: TypeAsked): TypeUse[]
 export async function typeContent(
   db: Db,
   { key, kind }: TypeAsked,
-  options: { workspace?: WorkspaceScope; leaving?: ReadonlySet<string> } = {},
+  options: { workspace?: WorkspaceScope; leaving?: Leaving } = {},
 ): Promise<TypeUse[]> {
   if (!key) return []
   const { workspace, leaving = new Set() } = options
@@ -88,7 +89,7 @@ export async function typeUses(
   db: Db,
   type: TypeAsked,
   set: SchemaSet,
-  options: { workspace?: WorkspaceScope; leaving?: ReadonlySet<string> } = {},
+  options: { workspace?: WorkspaceScope; leaving?: Leaving } = {},
 ): Promise<TypeUse[]> {
   const elsewhere =
     type.key && !options.workspace ? await workspaceTypesComposedOf(db, type.key) : []

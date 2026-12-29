@@ -355,7 +355,8 @@ export default defineValueMigration({
 
 Written once in development, committed with the schema change it belongs to,
 and run by `check --fix` in **every** environment against that environment's
-content. Framework converters are the same construct, shipped by the framework.
+content. What the framework converts for a field given another editor is
+[built in](schema-as-code.md#a-field-given-another-editor).
 The ledger records which have run where. What is left for people is only what
 is genuinely editorial — a value someone has to decide — and defaults and
 `--set` shrink even that.
@@ -606,6 +607,10 @@ These refine Part 2 rather than change it; stories `012`–`015` are the slices.
   under the prepared state, filed against the event of the row they convert,
   so a published version keeps reading as one version on either side of the
   cut-over.
+- **A field given another editor is converted by what is there, not by the ledger** (story `975`): what the
+  field was and will be, and which of its values have no twin yet. So one changed back and forth is converted each time,
+  and the ledger's row for it says only that it was done. The rules are in
+  [schema as code](schema-as-code.md#a-field-given-another-editor).
 - **Reads are as-of the node's state, drafts included.** An old node's editor
   shows old-format values, its renderer renders them, and re-saving an
   unchanged value appends nothing. What it *changes* becomes an

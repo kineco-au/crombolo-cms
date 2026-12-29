@@ -286,7 +286,9 @@ wrote it.
 - **Pages read through it.** A page's type resolves to the workspace's copy where it has
   one, and a copied property reads and writes the Main property's values while they
   are stored the same way, so Main's values show through and a publish maps nothing. A
-  property whose storage changed reads empty there, as its class says; one that varies otherwise than Main's,
+  property given another editor there reads Main's values as that editor's (story `975`), and has rows of its own for
+  what is changed. The publish converts Main's, or is refused, naming the items, where one would be lost
+  ([schema as code](schema-as-code.md#a-field-given-another-editor)). One that varies otherwise than Main's,
   by segment or environment too, still reads and writes Main's (story `974`).
 - **A save writes the copy of its file,** canonically, as Main's back office writes
   Main's, with the class of the change (`none`, `additive`, `data-requiring`,
@@ -342,6 +344,8 @@ wrote it.
   Main's answer (`types-as-placed.ts`).
 - **A type written from the command line with `--workspace` is there at once** (story `912`): the workspace's
   types are built with it, so a page of it can be made next, and definitions that would not build are refused.
+- **A type stays in its folder there** (story `997`). A workspace has no folders of its own, only its files', so a save writes a
+  definition where its file is. One made, copied or imported into a folder is published there however often it was saved.
 - **What is in use is not deleted there,** 409, as in Main: a type while anything there uses it (story `972`):
   an item of it or with a block of it, its own or Main's, leaving out those it deletes too, or a definition that names it; a data type while a type there names it (story `892`).
   What uses a data type, what a type composes and where it may go are read there as well.
@@ -353,6 +357,12 @@ wrote it.
 - **What a workspace deleted leaves Main** at the publish: a type or data type is in no list, and nothing is
   made of it, there or in a workspace opened after (story `903`). What kept values or items still need is
   retired ([schema-as-code](schema-as-code.md), "Removal is retirement").
+- **What is in the recycle bin doesn't keep its type** (story `1026`). The type is set aside and the items stay in the bin,
+  those the workspace bins and those already there. The publish names them, and says that they can't be restored
+  until the type is back. An item out of the bin, in a draft or an open workspace, still stops the deletion, named.
+  So does one moved out of what is binned. See [schema-as-code](schema-as-code.md), "Removal is retirement".
+- **A type renamed there is the same type** (story `1026`): it is known by its key (`definition-identity.ts`), so
+  its publish takes Main's items with it, those in the recycle bin too, and asks only about the new name (`type-renamed`).
 - **A Main delete of a type or data type an open workspace changed** is refused, 409,
   naming no workspace; an administrator may force it (`?force=true`), and the
   workspace's publish then finds the file changed on its side and removed on Main's: a
@@ -363,6 +373,29 @@ wrote it.
   are: in Main, in a workspace or in the recycle bin. The delete answers 409 `InUse`.
 - **Discarding or publishing** removes the workspace's copies, its file list, and every
   kept text no list names.
+
+### A type is known by its key (story 996)
+
+A workspace lists its files by path, and Main moves or renames a type at once. So wherever a workspace's
+definitions are held against Main's, each file is first put where Main has that type, by the key it has
+(`workspace-places.ts`, `definition-identity.ts`). The plan, *Update from Main*, the publish, what is said to be in the
+way and a file's own diff all ask there.
+
+- **A type Main moved** is published where Main has it, with what the workspace changed, whether it was moved by itself,
+  with its folder, or by its folder's rename. One the workspace deleted is deleted there. A file that imports it is made to
+  import it from where it is; so is one that uses a member type, which is Main's alone.
+- **One the workspace moved** takes what Main changed in it since. Nothing is asked in either case.
+- **Moved or renamed on both sides** differently, it goes where the workspace put it, under the name the workspace gave it. The
+  publish shows the move.
+- **What is asked is as before:** a field, a setting or a place in the layout both changed differently, by the file as Main has it now; and a
+  type one side deleted that the other changed.
+- **Deleted on both sides,** the publish says that it is gone from Main already (`gone-from-main`, a warning in its answer), and
+  never that there was nothing to do.
+- **What a scheduled workspace is warned of** (story `789`) is still what would stop it. Moving a type it only changes no longer does,
+  so nobody is asked; moving one it moves too does, and so does a change to the type wherever Main has it.
+- **Nothing is written to find out.** A plan and a release's rehearsal work it out in memory. The workspace's own list is
+  put right when it is next written: as it follows Main, is updated from it, or has a conflict answered. That is
+  nobody's work, so what it was approved as, its time, its marks and the answers given for it still stand (`workspace-remembered.ts`).
 
 ## Definitions in TypeScript (story 505)
 

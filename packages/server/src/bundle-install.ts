@@ -27,6 +27,7 @@ import {
 import { normaliseUuid, ObjectTypes, type WorkflowKind } from '@crombolo/core'
 import {
   AccessPageError,
+  allSchemaStates,
   answersByNode,
   ChangeRepository,
   currentSchemaState,
@@ -45,9 +46,13 @@ import {
   recordInLedger,
   resolveNodeRef,
   TransferAnswerRepository,
+  TransferRunRepository,
   TrustedSignerRepository,
+  typesThere,
+  WorkspaceRefusedError,
   writeReport,
 } from '@crombolo/data'
+import type { SyncReport } from '@crombolo/schema'
 import {
   type AnswersGiven,
   answersInBundle,
@@ -72,6 +77,7 @@ import {
   placeNamed,
   REPLACED_HERE,
   type Resolution,
+  type RevertOptions,
   type RevertResolution,
   rehearsePublish,
   SealedFileError,
@@ -99,6 +105,7 @@ import {
   carriesSections,
   changedFileSections,
   componentChanges,
+  definitionsReverted,
   type FileAction,
   type KeptDictionary,
   keepCoveredFiles,
@@ -1539,6 +1546,7 @@ async function installBundleContentAs(
     await undoStage()
     // Story 816: only a replace asks, of a site its operator has the whole of.
     if (error instanceof AccessPageError) return refuse([await error.said('everyone')], backup)
+    if (error instanceof WorkspaceRefusedError) return refuse([error.message], backup)
     if (!(error instanceof InstallRefused)) throw error
     if (!error.result) return refuse(error.problems, backup)
     return outstanding(error.result.check, backup)
@@ -1710,18 +1718,20 @@ const keepsWords = ({ resolutions, resolveAll }: DictionaryAnswer) =>
 
 /**
  * Story 789: refuses the files and dictionary a run's revert writes where they are in the way
- * of a scheduled workspace, before anything is put back. Answers what it would lose of the
- * dictionary, where nothing says what to do with that, for `revertRun` to ask about.
+ * of a scheduled workspace, before anything is put back. Answers what `revertRun` is to know of
+ * them: what it would lose of the dictionary, where nothing says what to do with that, and the
+ * types there will be.
  */
 export async function askOfRevert(
   db: Db,
   config: CromboloConfig,
   runId: string,
   answer: DictionaryAnswer = {},
-): Promise<Finding[]> {
+): Promise<Pick<RevertOptions, 'asks' | 'types'>> {
   const { installed, again } = await sectionsOf(db, runId)
   const writes = revertWrites(config, installed, again)
   await sensitiveFieldsAsked(db, config, writes)
+  const types = await typesReverted(db, config, runId, installed, again)
   const words = await dictionaryBack(db, config, installed, again)
   const asks =
     words &&
@@ -1729,20 +1739,79 @@ export async function askOfRevert(
     (answer.resolutions?.[DICTIONARY_SUBJECT] ?? answer.resolveAll) === undefined
       ? [dictionaryFinding(words.changed, words.told)]
       : []
-  if (!(await anythingScheduled(db))) return asks
+  const answered = { asks, ...(types ? { types } : {}) }
+  if (!(await anythingScheduled(db))) return answered
   await filesInTheWay(db, writes)
-  if (words === undefined) return asks
+  if (words === undefined) return answered
   const kept = keepsWords(answer) ? words.keeping : words.back
+  await tried(db, (tx) => heldDictionary(tx, () => putDictionaryBack(tx, kept)))
+  return answered
+}
+
+/** What something done in the database gives, with the database left as it was. */
+async function tried<T>(db: Db, work: (tx: Db) => Promise<T>): Promise<T> {
   const undone = new Error('undone')
+  let given: { value: T } | undefined
   await db
     .transaction(async (tx) => {
-      await heldDictionary(tx, () => putDictionaryBack(tx, kept))
+      given = { value: await work(tx) }
       throw undone
     })
     .catch((error) => {
       if (error !== undone) throw error
     })
-  return asks
+  return (given as { value: T }).value
+}
+
+/** Reads the definitions a run's revert puts back into the database. */
+async function syncReverted(db: Db, config: CromboloConfig, runId: string): Promise<SyncReport> {
+  return syncSchemaDirectory(
+    db,
+    config,
+    { nodeId: config.nodeId, revision: config.schemaRevision },
+    // A type the install brought has content only in the bin by now, which is
+    // what retiring it here is for.
+    { forceRetireTypes: true, takeFiles: await definitionsStand(db, runId) },
+  )
+}
+
+/**
+ * Whether the definitions are still those a run left, so that reverting it puts back those from
+ * before it whatever their version (stories 424, 1041). A revert's are read once it is recorded.
+ */
+async function definitionsStand(db: Db, runId: string): Promise<boolean> {
+  const run = await new TransferRunRepository(db).byId(runId)
+  if (!run) return false
+  const states = (await allSchemaStates(db)).filter(({ status }) => status === 'current')
+  const own = states.find(({ id }) => id === run.schemaStateId)
+  const left = run.revertsRunId ? (states.find(({ id }) => id > run.schemaStateId) ?? own) : own
+  return left !== undefined && left.hash === (await currentSchemaState(db)).hash
+}
+
+/** Story 1041: the types there once a run's files are back, where it brings something out of the bin. */
+async function typesReverted(
+  db: Db,
+  config: CromboloConfig,
+  runId: string,
+  installed: string,
+  again: boolean,
+): Promise<ReadonlySet<string> | undefined> {
+  if (!swappedSections(config, installed).includes('schema')) return undefined
+  const changes = await new TransferRunRepository(db).changes(runId)
+  if (!changes.some(({ action }) => action === 'recycle')) return undefined
+  const definitions = definitionsReverted(config, installed, again)
+  try {
+    return await db.locks.withLock(Locks.Schema, () =>
+      db.locks.withLock(Locks.ContentTree, () =>
+        tried(db, async (tx) => {
+          await syncReverted(tx, definitions.config, runId)
+          return typesThere(tx)
+        }),
+      ),
+    )
+  } finally {
+    definitions.close()
+  }
 }
 
 /**
@@ -1768,15 +1837,7 @@ export async function revertSections(
   await announceFiles(db, config, touched)
   let schema: string | undefined
   if (swapped.includes('schema')) {
-    // A type the install brought has content only in the bin by now, which is
-    // what retiring it here is for.
-    const report = await syncSchemaDirectory(
-      db,
-      config,
-      { nodeId: config.nodeId, revision: config.schemaRevision },
-      { forceRetireTypes: true },
-    )
-    schema = report.action
+    schema = (await syncReverted(db, config, runId)).action
     if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
   }
   const words = await dictionaryBack(db, config, installed, again)

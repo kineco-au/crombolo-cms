@@ -385,7 +385,7 @@ describe(`upgrade: check, fix, cut over (${dialectUnderTest})`, () => {
     const dashboard = await readReport(db)
     expect(dashboard).toHaveLength(8)
 
-    // 4. people resolve the rest in the live backoffice: fill in summaries, fix the bad teasers
+    // 4. people resolve the rest in the live backoffice: fill in summaries, fix the bad teasers, and publish
     const typeKey = onOld?.key as string
     for (const [i, key] of keys.entries()) {
       const teaser = ['fine', 'now good', 'also fine', 'now good too', 'and this'][i] as string
@@ -401,6 +401,7 @@ describe(`upgrade: check, fix, cut over (${dialectUnderTest})`, () => {
           { alias: 'summary', culture: null, segment: null, value: `summary ${i}` },
         ],
       })
+      await oldNode.publish(key, null)
     }
     const afterEdits = await runCheck(db, loadSchemaDirectory(v2), node(S2), options)
     expect(codes(afterEdits)).toEqual({ 'unconverted-value': 3 })
