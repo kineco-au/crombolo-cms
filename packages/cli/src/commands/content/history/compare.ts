@@ -1,6 +1,7 @@
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { shownValue } from '../../../support/describe.ts'
+import { workspaceFlag } from '../../../support/in-workspace.ts'
 import { profileFlags } from '../../../support/remote.ts'
 import { pickVersion, withUndo } from '../../../support/undo.ts'
 
@@ -35,6 +36,7 @@ export default class ContentHistoryCompare extends BaseCommand {
       summary: 'one language by its code, or `shared` for what every language shares',
     }),
     all: Flags.boolean({ summary: 'list what is the same too, not only what differs' }),
+    workspace: { ...workspaceFlag, summary: 'in this open workspace, by its name or key' },
     ...profileFlags,
   }
   static override access = 'site' as const
@@ -73,28 +75,34 @@ export default class ContentHistoryCompare extends BaseCommand {
 
   async run() {
     const { args, flags } = await this.parse(ContentHistoryCompare)
-    return withUndo(flags, 'content-history', async (site) => {
-      const history = await site.history(args.page)
-      const from = pickVersion(history, args.from).id
-      const to = args.to ? pickVersion(history, args.to).id : undefined
-      const compared = await site.compare(history.page, from, to, flags.culture ?? 'all')
-      this.say(
-        `${history.page.name}: version ${from} against ${to ? `version ${to}` : 'the draft'}`,
-      )
-      const rows = flags.all ? compared.rows : compared.rows.filter((r) => !r.same)
-      for (const row of rows) {
-        const label =
-          `${row.name}${row.culture ? ` (${row.culture})` : ''}${row.removed ? ', no longer on the page' : ''}`.padEnd(
-            24,
-          )
+    const inWorkspace = flags.workspace ? { named: flags.workspace, reading: true } : undefined
+    return withUndo(
+      flags,
+      'content-history',
+      async (site) => {
+        const history = await site.history(args.page)
+        const from = pickVersion(history, args.from).id
+        const to = args.to ? pickVersion(history, args.to).id : undefined
+        const compared = await site.compare(history.page, from, to, flags.culture ?? 'all')
         this.say(
-          row.same
-            ? `  ${label} the same: ${shown(row.from)}`
-            : `  ${label} ${shown(row.from)}  →  ${shown(row.to)}`,
+          `${history.page.name}: version ${from} against ${to ? `version ${to}` : 'the draft'}`,
         )
-      }
-      if (rows.length === 0) this.say('  Nothing differs.')
-      return { ...compared, rows }
-    })
+        const rows = flags.all ? compared.rows : compared.rows.filter((r) => !r.same)
+        for (const row of rows) {
+          const label =
+            `${row.name}${row.culture ? ` (${row.culture})` : ''}${row.removed ? ', no longer on the page' : ''}`.padEnd(
+              24,
+            )
+          this.say(
+            row.same
+              ? `  ${label} the same: ${shown(row.from)}`
+              : `  ${label} ${shown(row.from)}  →  ${shown(row.to)}`,
+          )
+        }
+        if (rows.length === 0) this.say('  Nothing differs.')
+        return { ...compared, rows }
+      },
+      inWorkspace,
+    )
   }
 }

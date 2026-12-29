@@ -51,6 +51,7 @@ import {
   type DocumentRepositoryOptions,
   fromDbBool,
   grouped,
+  IMPORTED_PREFIX,
   InvalidParentError,
   inChunks,
   isDatabaseFile,
@@ -61,6 +62,7 @@ import {
   LEFT_OUT_PREFIX,
   type LinkedState,
   Locks,
+  MEDIA_ACCESS_PREFIX,
   type MediaTypesHere,
   mediaTypesHere,
   type Named,
@@ -237,6 +239,8 @@ const OF_PAGES = [
   PLACE_PREFIX,
   SIBLINGS_PREFIX,
   ORDER_PREFIX,
+  IMPORTED_PREFIX,
+  MEDIA_ACCESS_PREFIX,
 ]
 const isPageKind = (kind: string): kind is PageKind => (PAGE_KINDS as string[]).includes(kind)
 

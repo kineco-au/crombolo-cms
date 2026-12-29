@@ -40,6 +40,7 @@ import {
   type AppliedState,
   appendCacheInstruction,
   appliedValueKey,
+  type ChangeItemInput,
   ChangeRepository,
   ContentAppliedRepository,
   type ContentKind,
@@ -847,6 +848,7 @@ async function applyBundle(
         row,
       ]),
     )
+    const wroteOver: ChangeItemInput[] = []
     for (const node of ordered) {
       const row = rowsNow.get(node.key)
       if (!row) continue
@@ -865,8 +867,9 @@ async function applyBundle(
           ? (earlier.get(node.key)?.sortOrder ?? row.sortOrder)
           : row.sortOrder,
       }
-      await appliedRecords.record(node.key, runId, state)
+      wroteOver.push(...(await appliedRecords.record(node.key, runId, state)))
     }
+    await new ChangeRepository(tx).items(runId, wroteOver)
 
     // Story 604: where each page it moved, restored or published stood, and stands.
     for (const [key, now] of await placesOf(tx, [...placesBefore.keys()])) {

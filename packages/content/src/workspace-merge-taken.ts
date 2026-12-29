@@ -211,7 +211,8 @@ export class TakenFromMain {
       if (!node) {
         settled.add(key)
         const inBin = this.#deleted.get(key)
-        if (inBin) top(each, each.row.trashed ? {} : keptAbove({ inBin }))
+        if (each.row.trashed) top(each)
+        else if (inBin) top(each, keptAbove({ inBin }))
         else if (each.whole) kept.push(...belowItems({ items: [{ key, was: each.whole }] }))
       } else if (node.trashed) {
         settled.add(key)

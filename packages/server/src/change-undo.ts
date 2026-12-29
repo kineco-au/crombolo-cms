@@ -82,7 +82,7 @@ import {
   topOfEach,
   whatComesBack,
 } from './change-undo-below.ts'
-import { DefinitionsRefused, isDefinitionKey } from './definition-tree.ts'
+import { DefinitionsRefused, isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
 import {
   folderStands,
   foldersRemade,
@@ -170,6 +170,8 @@ export interface ChangeUndo {
   pages: UndoPage[]
   /** The Library folders it deleted, or an undo brought back, outermost first (story 930). */
   folders: UndoFolder[]
+  /** The folders of blueprints it deleted, by key, which a run's revert makes again. */
+  remadeFolders: ReadonlySet<string>
   places: ChangeItem[]
   orders: Array<{
     item: ChangeItem
@@ -519,7 +521,9 @@ export async function readUndo(
       ...(row.action === 'recycle' && (!node || inBinItself(node) || besideOthers)
         ? {
             backTo: {
-              parentKey: (node ? await cameFrom(repo, key, was) : was?.parentKey) ?? null,
+              parentKey:
+                (node ? await cameFrom(repo, key, was) : was?.isTrashed ? null : was?.parentKey) ??
+                null,
               ...(was && !was.isTrashed ? { sortOrder: was.sortOrder } : {}),
             },
           }
@@ -527,10 +531,11 @@ export async function readUndo(
           ? { backTo: { parentKey: place?.parentKey ?? null, sortOrder: place?.sortOrder } }
           : {}),
       wasInBin:
-        row.action === 'unrecycle' || (row.action === 'update' && moved && place?.trashed === true),
+        row.action === 'unrecycle' ||
+        (row.action === 'update' && moved && place?.trashed === true) ||
+        (row.action === 'recycle' && !node && was?.isTrashed === true),
       staysDraft: false,
-      // One kept as it was in the bin, before 0.113.0, does not say where it stood.
-      ...(row.action === 'recycle' && !node && was && !was.isTrashed ? { remake: was } : {}),
+      ...(row.action === 'recycle' && !node && was ? { remake: was } : {}),
       onlyDraft:
         row.action === 'recycle' && !node && was !== undefined && !was.live && hasNewerDraft(was),
       before:
@@ -612,6 +617,8 @@ export async function readUndo(
   )
   for (const { key, name, made } of folders) if (made) left.push({ key, name, why: 'folder' })
   await sayLimits(db, change.id, pages, left)
+  for (const { key, name, wasInBin, remake } of pages)
+    if (wasInBin && remake) left.push({ key, name, why: 'fromBin' })
   for (const { key, name, accessLeft } of pages)
     if (accessLeft) left.push({ key, name, why: 'ruleChanged' })
   const orders: ChangeUndo['orders'] = []
@@ -635,6 +642,13 @@ export async function readUndo(
       .map((i) => i.path.slice(LANGUAGE_ADDED_PREFIX.length)),
     pages: pages.sort((a, b) => level(a) - level(b)),
     folders,
+    remadeFolders: new Set(
+      rows.flatMap((row) =>
+        row.kind === 'blueprint-folder' && row.action === 'recycle'
+          ? [normaliseUuid(row.nodeKey)]
+          : [],
+      ),
+    ),
     places: [...places.values()],
     orders,
     scheduled: new Map(
@@ -1057,6 +1071,7 @@ export async function undoInTheWay(
   const comingBack = new Set([
     ...undo.pages.filter((p) => p.row.action === 'recycle').map((p) => p.key),
     ...undo.folders.filter((f) => !f.goes).map((f) => f.key),
+    ...undo.remadeFolders,
   ])
   const stands = async (page: UndoPage): Promise<boolean> => {
     const { row, node, backTo } = page
@@ -1255,6 +1270,7 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
           if (live.length > 0)
             await repo.publish(page.key, culturesOf(live), { beneathUnpublished: true })
           if (newer) await repo.update(saveOf(page.remake), { answer: false })
+          if (page.wasInBin) await repo.moveToRecycleBin(page.key, { accessChecked: true })
           again.push(page)
           continue
         }
@@ -1435,24 +1451,60 @@ export function cannotHold(undo: ChangeUndo): string | undefined {
   return undefined
 }
 
-/** Opens a workspace holding everything the change touched as it was before it. */
+/** What of a change its work reopened in a workspace leaves out, as a workspace holds none (story 1018). */
+export const notReopened = (undo: ChangeUndo): string[] => {
+  const names = [
+    ...undo.folders.map(({ name }) => name),
+    ...undo.files.flatMap(({ path }) => (heldThere(path) ? [] : [shownPath(path)])),
+  ].map((name) => `"${name}"`)
+  return names.length === 0
+    ? []
+    : [`Not in the reopened workspace, as these are changed in Main only: ${names.join(', ')}.`]
+}
+
+const heldThere = (path: string) => !isWorkflowKey(path) && changeFileProblem(path) === undefined
+
+/**
+ * Stories 958 and 1018: a workspace holding what a change held, once it has been undone: what
+ * undoing that would put back, but for what `notReopened` says. On the undo's own transaction.
+ */
+export function reopenedInWorkspace(
+  db: Db,
+  undone: ChangeUndo,
+  principal: Principal,
+  schema: WorkspaceSchema | undefined,
+  name: string,
+) {
+  const files = undone.files.filter(({ path }) => heldThere(path))
+  const work = { ...undone, files, folders: [] }
+  return undoInWorkspace(db, work, principal, schema, { name, within: true })
+}
+
+/**
+ * Opens a workspace holding everything the change touched as it was before it. `within` is a
+ * transaction of the caller's, which takes the workspace away again where this fails.
+ */
 export async function undoInWorkspace(
   db: Db,
   undo: ChangeUndo,
   principal: Principal,
   schema: WorkspaceSchema | undefined,
+  {
+    name = `Undo ${undo.change.name ?? 'a change'}`,
+    within = false,
+  }: { name?: string; within?: boolean } = {},
 ): Promise<{ key: string; name: string; notBack: NotBack[] }> {
   const why = cannotHold(undo)
   if (why) throw new UndoRefused(why)
   const workspaces = new WorkspaceRepository(db)
   const store = new WorkspaceFileRepository(db)
   const opened = await workspaces.open({
-    name: `Undo ${undo.change.name ?? 'a change'}`.slice(0, 255),
+    name: name.slice(0, 255),
     ownerKey: principal.id,
   })
   const notBack = await notBackOf(db, undo, true)
   try {
-    await schema?.snapshot(opened.id)
+    await (within ? schema?.snapshot(opened.id, db) : schema?.snapshot(opened.id))
     for (const file of undo.files) {
       await store.rebase(opened.id, file.path, file.after, file.after)
       const before =
@@ -1503,7 +1555,8 @@ export async function undoInWorkspace(
     await madeInPlace(own, undo.pages)
     for (const { kind, parentKey, before } of undo.orders)
       await sortBack(own.ofKind(kind), parentKey, before)
-    const undone = await new ContentAppliedRepository(db).before(undo.change.id)
+    const items = await new ChangeRepository(db).itemsOf(undo.change.id, { pages: true })
+    const undone = await new ContentAppliedRepository(db).before(undo.change.id, items)
     if (Object.keys(undone).length > 0)
       await new ChangeSourceRepository(db).staged(
         opened.id,
@@ -1516,8 +1569,10 @@ export async function undoInWorkspace(
       error instanceof DefinitionsRefused
         ? await problemsTold(db, principal, error, opened.id)
         : undefined
-    await store.discard(opened.id)
-    await workspaces.discard(opened.id, principal.id, { quiet: true })
+    if (!within) {
+      await store.discard(opened.id)
+      await workspaces.discard(opened.id, principal.id, { quiet: true })
+    }
     if (problems) throw new UndoRefused(new DefinitionsRefused(problems).message)
     if (error instanceof InvalidParentError) throw new UndoRefused(error.message)
     throw error

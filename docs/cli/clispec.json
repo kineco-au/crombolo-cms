@@ -7289,6 +7289,11 @@
           "description": "list what is the same too, not only what differs"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this open workspace, by its name or key"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -7353,6 +7358,11 @@
           "description": "stop keeping it"
         },
         {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this open workspace, by its name or key"
+        },
+        {
           "name": "--profile",
           "type": "string",
           "description": "act on the site this profile names, rather than this one"
@@ -7388,6 +7398,11 @@
           "name": "--diff",
           "type": "boolean",
           "description": "only what differs from the current draft"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this open workspace, by its name or key"
         },
         {
           "name": "--profile",
@@ -21419,6 +21434,14 @@
           "name": "rulesLeft",
           "type": "array",
           "description": "the pages and media whose access was changed since, and stays as it is",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "placesLeft",
+          "type": "array",
+          "description": "what stays where it is, as what it was in is gone, and why",
           "items": {
             "type": "string"
           }

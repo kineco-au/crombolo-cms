@@ -1,6 +1,7 @@
 /** Story 958: a change reopened as a workspace holds all of it, or nothing is undone. */
 import { afterEach, describe, expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { WorkspaceRepository } from '@crombolo/data'
+import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
@@ -76,9 +77,10 @@ describe(`a change reopened as a workspace (${dialectUnderTest}, story 958)`, ()
     const open = spyOn(WorkspaceRepository.prototype, 'open').mockImplementation(async () => {
       throw new Error('no workspace')
     })
+    expectServerError('no workspace')
     try {
       const answer = await s.send('POST', `${CHANGES}/${change}/revert`, { toWorkspace: true })
-      expect(answer.status).toBeGreaterThanOrEqual(400)
+      expect(answer.status).toBe(500)
     } finally {
       open.mockRestore()
     }

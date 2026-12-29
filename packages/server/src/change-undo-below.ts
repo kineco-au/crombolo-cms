@@ -40,6 +40,7 @@ export type Why =
   | 'hostLanguage'
   | 'hostHeld'
   | 'folder'
+  | 'fromBin'
 
 export interface Left {
   key: string
@@ -235,6 +236,9 @@ export function leftSaid(left: readonly Left[], inWorkspace: boolean): string[] 
     return names.length > 0 ? [says(listed(names))] : []
   })
   if (inWorkspace) {
+    const fromBin = named('fromBin')
+    if (fromBin.length > 0)
+      said.push(`Not back in the recycle bin, as that is done in Main only: ${listed(fromBin)}.`)
     const folders = named('folder')
     if (folders.length > 0)
       said.push(`These folders stay, as folders are changed in Main only: ${listed(folders)}.`)

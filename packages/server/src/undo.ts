@@ -230,24 +230,27 @@ export function diffValues(draft: readonly ShownValue[], version: readonly Shown
 export async function pageVersion(
   db: Db,
   versionId: string,
-  options: { diff?: boolean } = {},
+  /** With a workspace, by its id, one of its own versions too, against its own draft (story 1018). */
+  { diff, workspace }: { diff?: boolean; workspace?: number | undefined } = {},
 ): Promise<PageVersion | undefined> {
   // Story 592: a Library item's version as well as a page's.
   const found =
-    (await (await documents(db)).atVersion(versionId)) ??
-    (await (await documents(db, 'element')).atVersion(versionId))
+    (await (await documents(db, 'document', workspace)).atVersion(versionId)) ??
+    (await (await documents(db, 'element', workspace)).atVersion(versionId))
   if (!found) return undefined
   const repo = await documents(
     db,
-    (await new NodeRepository(db).byKey(found.document.key))?.objectType === ObjectTypes.Element
+    (await new NodeRepository(db, { workspace }).byKey(found.document.key))?.objectType ===
+      ObjectTypes.Element
       ? 'element'
       : 'document',
+    workspace,
   )
   const doc = found.document
   const values = await shownValues(db, doc)
   const name = doc.variants.find((v) => v.culture === null)?.name ?? doc.variants[0]?.name ?? ''
   const names = doc.variants.flatMap((v) => (v.culture ? [[v.culture, v.name] as const] : []))
-  const node = await new NodeRepository(db).byKey(normaliseUuid(doc.key))
+  const node = await new NodeRepository(db, { workspace }).byKey(normaliseUuid(doc.key))
   const out: PageVersion = {
     id: found.versionId,
     page: { key: doc.key, name: node?.text ?? name },
@@ -255,7 +258,7 @@ export async function pageVersion(
     ...(names.length > 0 ? { names: Object.fromEntries(names) } : {}),
     values,
   }
-  if (options.diff) {
+  if (diff) {
     const draft = await repo.byKey(doc.key)
     out.diff = diffValues(draft ? await shownValues(db, draft) : [], values)
   }

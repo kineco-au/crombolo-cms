@@ -1328,7 +1328,8 @@ export async function runWorkspaceMerge(
         // Story 381: the merge is a change, its files and pages each with before and after.
         const changeId = await recordChange(tx, list, options, items, pages, merged, done, folders)
         // Story 980: what an import brought is what the next compares with, once it is in Main.
-        await new ContentAppliedRepository(tx).published(brought, changeId)
+        const remembered = await new ContentAppliedRepository(tx).published(brought, changeId)
+        await new ChangeRepository(tx).items(changeId, remembered)
         // Story 675: the workspaces' comments stay with their pages, closed and read only.
         await keepMergedComments(
           tx,

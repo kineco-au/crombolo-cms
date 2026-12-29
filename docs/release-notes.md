@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An undo puts back all of a change, or says what it leaves (958, 1018).** `crombolo site revert` moves back a page the import moved. `crombolo revert --to-workspace` reopens all of the change: Library items, media, deletions, moves, orders and who may see a page were left out, unsaid, words clashed with Main’s, and if the workspace failed the undo stood without it: now both are made or neither. What a workspace can't hold is now
+  named, before and after. Any number of imports are undone, newest first, and the next one compares with what is left. Two people's open edits of the same files no longer block each other's undo. What a publish deleted from the recycle bin goes back there. A page made and binned in one edit stays in the bin when that is undone. A blueprint an undo deleted comes back when
+  that is undone. `crombolo content history show`, `compare` and `keep` take `--workspace`, for a version made in one. No migration and no new command. `docs/changes.md`, "Reverting".
+
+  *Upgrading:* of imports made before the upgrade, the undo remembers one step back, as before.
+
 - **What is done in the recycle bin is kept, or refused (1017).** A Library item changed while in the bin lost that text, unsaid, when its move there was undone: the undo is now refused and names it. A page copied from the bin left out the pages below it, and now brings them. **A Library folder and what is
   in it go to the bin and come back together**, where undoing an undo, `crombolo site revert` or the undo of a published import put each item in the bin by itself, or left the folder behind. No migration and no new command. `docs/changes.md`, "Below what went to the recycle bin".
 

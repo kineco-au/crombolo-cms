@@ -403,9 +403,10 @@ is refused where a later change, still applied, touched the same file or page, n
 them; a later change since reverted no longer stands in the way, and neither does a change's own undo that was undone. It is refused too where a file is not as the change left
 it and no later change says why (story 895): one a deploy or a hand edited, or one an earlier release recorded in two changes that
 were open together, which names the other. A definition only laid out differently is the same. With `toWorkspace`, the
-work is reopened as a workspace holding the change's files and pages as it left them,
-to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. An applied bundle is reverted with `crombolo content
-revert`.
+work is reopened as a workspace, to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. It holds what undoing the
+undo would put back (`reopenedInWorkspace`, stories `958` and `1018`): each file, word, page, media item and Library item as the change left it, what it moved, deleted, put
+in order or set who may see. The undo and the workspace are one transaction: where the workspace can't be made, nothing is undone. What a workspace can't hold (a workflow, a member type, a Library folder) is named in `left`, by the preview too
+(`?toWorkspace=true`). An applied bundle is reverted with `crombolo site revert`.
 
 A revert is whole or not at all (story 608): its pages, its files and its record are one
 transaction, under the locks a publish takes, and files already written are put back if it fails.
@@ -441,8 +442,12 @@ The changes made to one page, media item or Library item are undone one after th
 - a save by hand always counts, whatever it says.
 
 A person's open edit closes when somebody else's change takes a page it holds: a publish, an import, an undo or another person's save. What they save next is a change of its own, and so is their save of a page
-that somebody else has changed since their edit began. Before, the two could each be in the way of the other, and nobody could undo either. An import still asks about a save made by hand in an edit begun
+or a file (story `1018`) that somebody else has changed since their edit began. Before, the two could each be in the way of the other, and nobody could undo either. An import still asks about a save made by hand in an edit begun
 before it, and takes `discard` or `skip`; one made in an edit begun since is in its way, as it was.
+
+A page made and moved to the bin in one open edit stays in the bin when that edit is undone, as it wasn't on the site before it (story `1018`). One deleted for good comes back.
+
+What a publish deleted that was in the recycle bin before it, by itself or with something the workspace had moved it into, goes back to the bin (story `1018`). A workspace can't put it there, so an undo in one says it is left.
 
 A page deleted for good and put back has lost its versions, so the changes made to it before that can't be undone.
 
@@ -453,7 +458,8 @@ time one is undone, from the back office and the command line alike: every run t
 
 - it is marked as standing exactly when its content is here, so another site's copy of it is skipped, or taken again, as it should be;
 - `crombolo site revert --last`, `start --bundle` and the next import act as if neither the undo nor the undo of that had been done. A revert keeps what the import had left for the next one to compare with
-  (`imported/<key>`), so that is put back as well;
+  (`imported/<key>`), so that is put back as well. An import that writes over what another left, which had itself written over an earlier one's, keeps the whole
+  record it found (the class `over`), so any number of imports are undone, newest first (story `1018`). An undo in a workspace puts the record back as it is published. Of an import made before 0.117.0 one step back is kept;
 - what an undo took out of the recycle bin goes back there with all that is below it, and a page keeps its name, address and place;
 - the change names who undid it last.
 

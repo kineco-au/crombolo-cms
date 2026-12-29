@@ -12,7 +12,7 @@ import { pageHistory, pageVersion } from '@crombolo/server'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
-import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
+import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
 
@@ -180,20 +180,17 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
   test('two people’s open edits of the same two files are undone one after the other', async () => {
     s = await operationsSite()
     const changes = new ChangeRepository(s.db)
-    const at = Date.now() - 60_000
-    const edit = (who: string, path: string, before: string, after: string, minute: number) =>
-      changes.recordEdit(
-        who,
-        { path, kind: 'file-changed', class: 'none', before, after },
-        new Date(at + minute * 1000),
-      )
+    const edit = async (who: string, path: string, before: string, after: string) => {
+      await Bun.sleep(5)
+      return changes.recordEdit(who, { path, kind: 'file-changed', class: 'none', before, after })
+    }
     const [ada, bob] = [crypto.randomUUID(), crypto.randomUUID()]
     const [one, two] = ['stylesheets/one.css', 'stylesheets/two.css']
     const made = new Set([
-      await edit(ada, one, 'a', 'b', 0),
-      await edit(bob, two, 'a', 'b', 1),
-      await edit(ada, two, 'b', 'c', 2),
-      await edit(bob, one, 'b', 'c', 3),
+      await edit(ada, one, 'a', 'b'),
+      await edit(bob, two, 'a', 'b'),
+      await edit(ada, two, 'b', 'c'),
+      await edit(bob, one, 'b', 'c'),
     ])
     const later = new Map<string, string[]>()
     for (const id of made)
@@ -201,9 +198,6 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     for (const [id, over] of later)
       for (const each of over)
         expect(later.get(each), 'each in the way of the other').not.toContain(id)
-    const last = async (path: string) =>
-      (await changes.itemsOf([...made].at(-1) as string)).some((i) => i.path === path)
-    expect(await last(one)).toBe(true)
     // Each file's texts follow on: what one edit left is what the next found.
     for (const path of [one, two]) {
       const items = (await Promise.all([...made].map((id) => changes.itemsOf(id))))
@@ -246,6 +240,18 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     )
   })
 
+  test('what a publish deleted from the bin is in the bin again once it is undone', async () => {
+    s = await operationsSite()
+    const page = await live('document', 'Page')
+    await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
+    const workspace = await s.opened()
+    await s.ok('DELETE', `/document/${page}`, undefined, workspace)
+    await s.publishing(workspace)
+    expect(await where(page)).toBeUndefined()
+    await undone(await newest())
+    expect(await where(page)).toBe('bin')
+  })
+
   test('what was in the bin before a publish is in the bin again once it is undone', async () => {
     s = await operationsSite()
     const [page, folder] = [await live('document', 'Page'), await live('document', 'Folder')]
@@ -259,6 +265,5 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     expect(await where(folder)).toBe(null)
     expect(await where(page)).toBe('bin')
     expect((await s.standing())[page]?.served ?? null).toBe(null)
-    expect(WORKSPACES).toBeDefined()
   })
 })

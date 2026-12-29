@@ -1267,17 +1267,7 @@ export async function importsForgotten(
   runId: string,
   wasAt: readonly ChangeItem[] = [],
 ): Promise<ChangeItemInput[]> {
-  const applied = new ContentAppliedRepository(tx)
-  const moves = [
-    ...(await applied.revert(runId)),
-    ...(await applied.putBack(
-      wasAt.flatMap(({ path, before, after }) =>
-        path.startsWith(IMPORTED_PREFIX)
-          ? [{ key: path.slice(IMPORTED_PREFIX.length), before, after }]
-          : [],
-      ),
-    )),
-  ]
+  const moves = await new ContentAppliedRepository(tx).revert(runId, wasAt)
   return moves.map(({ key, before, after }) => ({
     path: `${IMPORTED_PREFIX}${key}`,
     kind: 'page',
