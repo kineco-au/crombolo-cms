@@ -80,6 +80,8 @@ import {
   PublishBlockedError,
   pageAccess,
   ReadAhead,
+  ReferenceRepository,
+  recycleBinKeys,
   SCHEDULE_PREFIX,
   type SharedReads,
   SIBLINGS_PREFIX,
@@ -162,6 +164,7 @@ import {
   type InstalledExtension,
   itemsCarried,
 } from './extension-versions.ts'
+import type { TypeInUse } from './file-merge-refused.ts'
 import { GROUPS_NEED_ADMINISTRATOR, mayChangeGroups } from './group-files.ts'
 import {
   type DeletesFrom,
@@ -174,7 +177,7 @@ import { atMainsVersion, versionNotTaken } from './mains-version.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
-import { problemsTold } from './openable.ts'
+import { binnedTold, namesJoined, openable, problemsTold } from './openable.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
   IMPORT_SOURCE,
@@ -862,6 +865,8 @@ export interface ChangeTransferOptions {
           items?: ReadonlyArray<{ kind: string; subject: string }>
           /** Story 655: each file the merge writes, asked of the person applying it. */
           writes?: Record<string, unknown>
+          /** Story 1041: what stays in the recycle bin of the types it removes. */
+          binned?: TypeInUse[]
         }>
       }
     | undefined
@@ -2352,11 +2357,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 434: the types a change makes are there before its pages, which may be of them.
       if (typesChanged)
         try {
-          await options.schema()?.build(
-            { id: workspace.id, key: workspace.key },
-            db,
-            change.pages.filter((p) => p.action === 'delete').map((p) => p.key),
-          )
+          await options.schema()?.build({ id: workspace.id, key: workspace.key }, db, [
+            ...change.pages.filter((p) => p.action === 'delete').map((p) => p.key),
+            // Story 1041: what is in the bin here doesn't keep a type the change removes.
+            ...(await recycleBinKeys(db)),
+          ])
         } catch (error) {
           if (!(error instanceof DefinitionsRefused)) throw error
           // One behind its database may not read the definitions either.
@@ -2430,7 +2435,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         }
         return n
       }
-      const job = stagingJob(workspace, change, madeHere)
+      const job = stagingJob(workspace, change, madeHere, principal)
       const ordered =
         change.kind === 'site'
           ? [
@@ -2531,6 +2536,16 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             `${label} holds what a save refuses, at ${validationPath(error)}: ${error.messages.join(' ')}`,
           )
       }
+    }
+    // Story 1041: what stays in the recycle bin of a type it removes.
+    const taking = todo.filter(({ change }) =>
+      change.files.some((file) => isDefinitionKey(file.path) && file.after === null),
+    )
+    const last = taking.at(-1)?.change
+    if (last) {
+      const plan = await options.schema()?.plan?.(workspace.id)
+      for (const { type, says } of await binnedTold(db, principal, plan?.binned ?? []))
+        liveNotes.push({ change: last.key, item: type, says })
     }
     // Story 739: seen once all are staged, as one may rename, move or bin what another met.
     const names = await namesMet(
@@ -2861,7 +2876,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
    * What staging a change's pages reads of them all, once (story 607). A page is read ahead as
    * it was before the change reached it; one the job has written is read again.
    */
-  function stagingJob(workspace: Workspace, change: ChangeBundle, madeHere: Set<string>) {
+  function stagingJob(
+    workspace: Workspace,
+    change: ChangeBundle,
+    madeHere: Set<string>,
+    person: Principal,
+  ) {
     const settled = new ReadAhead()
     const reads = { ...expecting(change.pages.map((p) => p.key)), settled }
     reads.pages.expect(
@@ -2894,6 +2914,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     /** Story 1043: the pages with something of the change's not taken here. */
     const keptBack = new Set<string>()
     const job = {
+      person,
       settled,
       keptBack,
       notLive,
@@ -3207,8 +3228,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         conflict(label, `${label} was changed here since, so it is not deleted.`)
         return
       }
-      if (await stillUsed(page)) {
-        conflict(label, `${label} is still used here, so it is not deleted.`)
+      const users = await usersOf(page, workspace, job.person)
+      if (users) {
+        conflict(label, `${label} is still used here by ${users}, so it is not deleted.`)
         return
       }
       // Story 430: a change destroys nothing; a blueprint has no bin.
@@ -3566,10 +3588,20 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
   }
 
-  /** Whether a value in use outside the page and its branch, draft or published, names the page. */
-  async function stillUsed(page: ChangeBundlePage): Promise<boolean> {
+  /**
+   * What names the page in a value in use outside it and its branch, draft or published, or in
+   * another open workspace, named where they may open it; undefined for nothing. Not what is in
+   * the recycle bin (story 1041).
+   */
+  async function usersOf(
+    page: ChangeBundlePage,
+    workspace: Workspace,
+    person: Principal,
+  ): Promise<string | undefined> {
+    const users = new Map<number, string>()
     const plain = normaliseUuid(page.key)
     const going = await repo(page.kind).nodes.byKey(page.key)
+    const inside = (path: string) => going && `${path},`.startsWith(`${going.path},`)
     const rows = await db.q
       .selectFrom('property_value as v')
       .innerJoin('node as n', 'n.id', 'v.node_id')
@@ -3584,8 +3616,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         'v.is_current',
         'n.unique_id',
         'n.path',
+        'n.text',
       ])
       .where('v.workspace_id', 'is', null)
+      .where('n.trashed', '=', db.dialect.boolValue(false) as boolean)
       .where((eb) =>
         eb.or([
           eb('v.varchar_value', 'like', `%${plain}%`),
@@ -3595,8 +3629,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       )
       .execute()
     for (const row of rows) {
-      if (going && `${row.path},`.startsWith(`${going.path},`)) continue
-      if (fromDbBool(row.is_current)) return true
+      if (inside(String(row.path))) continue
+      const id = Number(row.node_id)
+      if (users.has(id)) continue
+      const name = JSON.stringify(row.text ?? String(row.unique_id))
+      if (fromDbBool(row.is_current)) {
+        users.set(id, name)
+        continue
+      }
       const published = (await repo('document').eventMarkers(String(row.unique_id)))?.published
       if (published === undefined || Number(row.event_id) > published) continue
       // The published value is the latest at or before the published event.
@@ -3612,9 +3652,40 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         .where('event_id', '<=', published)
         .where('id', '>', row.id)
         .executeTakeFirst()
-      if (!later) return true
+      if (!later) users.set(id, name)
     }
-    return false
+    const theirs = await db.q
+      .selectFrom('property_value as v')
+      .innerJoin('workspace as w', 'w.id', 'v.workspace_id')
+      .select('w.id')
+      .distinct()
+      .where('w.state', '=', 'open')
+      .where('w.id', '<>', workspace.id)
+      .where((eb) =>
+        eb.or(
+          [plain, plain.replaceAll('-', '')].flatMap((key) => [
+            eb('v.varchar_value', 'like', `%${key}%`),
+            eb('v.text_value', 'like', `%${key}%`),
+          ]),
+        ),
+      )
+      .execute()
+    for (const other of theirs) {
+      const scope = { workspace: Number(other.id) }
+      const nodes = new NodeRepository(db, scope)
+      for (const user of (await new ReferenceRepository(db, scope).referencedBy(page.key, 0, 50))
+        .items) {
+        const own = await nodes.byKey(user.key)
+        if (!own || own.trashed || inside(own.path) || users.has(own.id)) continue
+        users.set(own.id, `${JSON.stringify(user.name ?? user.key)} in another workspace`)
+      }
+    }
+    if (users.size === 0) return undefined
+    const all = [...users].map(([id, name]) => ({ id, name }))
+    const open = await openable(db, person, all)
+    const few = open.slice(0, 5).map(({ name }) => name)
+    const more = open.length - few.length
+    return namesJoined([...few, ...(more > 0 ? [`${more} more`] : [])], all.length - open.length)
   }
 
   /** The name of another item already at the address a new one would take. */

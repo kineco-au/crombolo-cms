@@ -56,6 +56,7 @@ import {
   WorkspaceGoLiveRepository,
   type WorkspacePageMerge,
   type WorkspacePending,
+  WorkspaceRefusedError,
   WorkspaceReleaseRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -1536,11 +1537,18 @@ async function apply(
   ): Promise<{ to: string | null } | undefined> => {
     const to = await keyOf(targetParentId)
     const gone = to === null && targetParentId !== null && targetParentId !== SystemNodes.Root
-    const moved = gone
-      ? 'notFound'
-      : await sharedAll
-          .ofKind(objectKind ?? 'document')
-          .move(key as string, to, { ...options, keepNames: true })
+    let moved: Awaited<ReturnType<DocumentRepository['move']>>
+    try {
+      moved = gone
+        ? 'notFound'
+        : await sharedAll
+            .ofKind(objectKind ?? 'document')
+            .move(key as string, to, { ...options, keepNames: true })
+    } catch (error) {
+      if (!(error instanceof WorkspaceRefusedError)) throw error
+      out.refuse(error.message)
+      return undefined
+    }
     if (moved === 'moved') return { to }
     out.refuse(
       moved === 'notFound'

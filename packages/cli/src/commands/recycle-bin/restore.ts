@@ -3,7 +3,7 @@ import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
 import { profileFlags } from '../../support/remote.ts'
 import { TOP } from '../../support/tree.ts'
-import { pickBinItem, refuseGonePlace, withUndo } from '../../support/undo.ts'
+import { lacksSaid, pickBinItem, refuseGonePlace, withUndo } from '../../support/undo.ts'
 
 /** A page, media item, Library item or folder back out of the recycle bin, with what was below it (story 353). */
 export default class RecycleBinRestore extends BaseCommand {
@@ -76,6 +76,7 @@ export default class RecycleBinRestore extends BaseCommand {
       const item = pickBinItem(await site.bin(kinds), args.item)
       const named = flags.to === undefined ? undefined : await site.place(item.kind, flags.to)
       if (named === undefined) refuseGonePlace(item)
+      for (const says of lacksSaid(item)) this.say(`  ${item.name}: ${says}`)
       const { name = item.name, warnings = [] } = await site.restore(this, item, named)
       const to =
         named !== undefined

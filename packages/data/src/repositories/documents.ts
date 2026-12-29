@@ -98,6 +98,7 @@ import type { CoreTables } from '../tables.gen.ts'
 import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { nodeSlices } from '../tree-invariants.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
+import { assertTypesThere } from './bin-lacks.ts'
 import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
 import { languagesDown } from './languages-down.ts'
@@ -112,6 +113,7 @@ import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goneIn } from './workspace-gone.ts'
 import { keepFromBin, keepFromDelete, markTrashed, putBackMade } from './workspace-lost-places.ts'
 import { placeInMain, placesIn, type WorkspacePlace } from './workspace-places.ts'
+import { WorkspaceRefusedError } from './workspace-refused.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
@@ -313,6 +315,8 @@ export interface ServedAgain {
 export interface PlacedOptions
   extends Pick<SaveDocumentInput, 'keepNames' | 'userId'>,
     RemovalOptions {
+  /** Story 1041: the caller puts removed types back after it, and asks `assertTypesBack`. */
+  typesLater?: boolean
   /** Whether a name it takes there is published with it, where it is live as it stands. */
   publishName?: boolean
   /** Story 833: in a workspace, its place among the pages there, taken as it is published. */
@@ -594,8 +598,7 @@ export interface WorkspaceLiveness {
   cultures: Array<{ culture: string; live: boolean; was: boolean; made: boolean }>
 }
 
-/** Something a workspace cannot hold yet (story 375), said in the editor's words. */
-export class WorkspaceRefusedError extends Error {}
+export { WorkspaceRefusedError }
 
 const ITEM_NOUN: Record<ContentKind, string> = {
   document: 'document',
@@ -6193,6 +6196,8 @@ export class DocumentRepository {
         const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
         if (targetKey && (!target || !repo.#isThere(target))) return 'notFound'
         if (target && (await repo.whyNotInto(target, node))) return 'invalid'
+        if (node.trashed && !node.workspaceId && !options.typesLater)
+          await assertTypesThere(tx, node, this.#workspace)
         if (this.#workspace !== undefined) {
           // A page made here moves; a Main page's move waits for the merge.
           if (node.workspaceId === this.#workspace) {
@@ -6472,6 +6477,7 @@ export class DocumentRepository {
         const repo = this.#child(tx)
         const node = await repo.nodes.byKey(key)
         if (!node || node.objectType !== this.objectType || !node.trashed) return 'notFound'
+        if (!options.typesLater) await assertTypesThere(tx, node)
         let parentKey: string | null
         if (targetKey !== undefined && targetKey !== null) parentKey = targetKey
         else if (targetKey === null) parentKey = null

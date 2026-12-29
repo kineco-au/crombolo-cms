@@ -134,6 +134,7 @@ import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import {
+  binnedTold,
   HIDDEN_ITEM,
   namesJoined,
   namesTold,
@@ -5241,6 +5242,11 @@ export function createWorkspacesApi(
               (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),
             ),
             ...(found.stagedChanges ?? []).flatMap((change) => change.replaced ?? []),
+            ...(await binnedTold(db, principal, files?.binned ?? [])).map(({ type, says }) => ({
+              key: type,
+              name: type,
+              says,
+            })),
           ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []

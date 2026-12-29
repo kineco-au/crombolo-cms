@@ -67,6 +67,7 @@ import {
   TransferRunRepository,
   UNDO_SOURCE,
   WorkspaceFileRepository,
+  WorkspaceRefusedError,
   WorkspaceRepository,
 } from '@crombolo/data'
 import { describeFileChange, type SchemaLanguage, saidOfText } from '@crombolo/schema'
@@ -1204,6 +1205,7 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
     documents.ofKind(page.kind).move(page.key, page.backTo?.parentKey ?? null, {
       keepNames: true,
       accessChecked: true,
+      typesLater: true,
     })
   // What the page goes back beneath is itself back first (stories 931 and 934).
   const back = new Set(undo.pages.flatMap((p) => (p.row.action === 'recycle' ? [p.key] : [])))
@@ -1513,7 +1515,8 @@ export async function undoInWorkspace(
     await store.discard(opened.id)
     await workspaces.discard(opened.id, principal.id, { quiet: true })
     if (problems) throw new UndoRefused(new DefinitionsRefused(problems).message)
-    if (error instanceof InvalidParentError) throw new UndoRefused(error.message)
+    if (error instanceof InvalidParentError || error instanceof WorkspaceRefusedError)
+      throw new UndoRefused(error.message)
     throw error
   }
 }

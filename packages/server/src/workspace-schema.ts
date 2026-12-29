@@ -55,6 +55,7 @@ import {
   languageAdded,
   lostTextWords,
   type NodeSchemaState,
+  recycleBinKeys,
   SETTINGS_SYNONYMS_FILE,
   SiteFileRepository,
   sameIso,
@@ -208,13 +209,15 @@ export interface FileMergePlan {
   refusals: string[]
   /** Types it takes away that are still in use, which refuse it as well: `typeKeptTold` says each. */
   inUse?: TypeInUse[]
+  /** Story 1041: types it takes away, with what is made of them in the recycle bin, which stays: `binnedTold`. */
+  binned?: TypeInUse[]
   /** The greatest class of the workspace's changes to definitions, which the version moves by. */
   change: ChangeClass
   /** Each item of the change against Main now, with how many it takes something from (stories 382, 832). */
   items: Array<Costed<ChangeItem> & { file?: { path: string; name: string } }>
   /** Main's text of each written file before the merge, for the change it records (story 381). */
   befores: Record<string, string | null>
-  /** Story 604: the pages the merge deletes, by key. */
+  /** Story 604: the pages the merge deletes, by key, and the bins where what is in them stays (story 1041). */
   leaving?: string[]
   /** Story 888: the languages the workspace removed, deleted from Main with all they hold. */
   languages?: LanguageGone[]
@@ -794,7 +797,7 @@ export function createWorkspaceSchema(
     handle: Db,
     alias: string,
     leaving: ReadonlySet<string>,
-  ): Promise<TypeInUse['items']> {
+  ): Promise<Array<TypeInUse['items'][number] & { trashed: boolean }>> {
     const types = await handle.q
       .selectFrom('content_type as ct')
       .innerJoin('node as n', 'n.id', 'ct.node_id')
@@ -803,18 +806,26 @@ export function createWorkspaceSchema(
       .where('ct.workspace_id', 'is', null)
       .execute()
     const repo = new ContentTypeRepository(handle)
-    const items: TypeInUse['items'] = []
+    const items: Awaited<ReturnType<typeof itemsOfType>> = []
     for (const type of types)
       items.push(...(await repo.itemsStaying(String(type.unique_id), leaving)))
     return items
   }
 
-  /** Story 604: the pages the workspace's merge deletes, which do not keep a type it removes. */
+  /**
+   * Story 604: the pages the workspace's merge deletes, which do not keep a type it removes. Story
+   * 1041: nor does what is in the recycle bin, where another site's change removes it.
+   */
   async function leavingWith(handle: Db, workspaceId: number): Promise<Set<string>> {
-    const pending = await new WorkspaceRepository(handle).pending(workspaceId)
-    return new Set(
-      pending.flatMap((p) => ((p.kind === 'trash' || p.kind === 'delete') && p.key ? [p.key] : [])),
-    )
+    const workspaces = new WorkspaceRepository(handle)
+    const pending = await workspaces.pending(workspaceId)
+    const staged = (await workspaces.byId(workspaceId))?.stagedChanges?.length
+    return new Set([
+      ...pending.flatMap((p) =>
+        (p.kind === 'trash' || p.kind === 'delete') && p.key ? [p.key] : [],
+      ),
+      ...(staged ? await recycleBinKeys(handle) : []),
+    ])
   }
 
   /**
@@ -1388,10 +1399,13 @@ export function createWorkspaceSchema(
         )
     const leaving = await leavingWith(handle, workspaceId)
     const inUse: TypeInUse[] = []
+    const binned: TypeInUse[] = []
     for (const found of costed)
       if (found.kind === 'type-retired' && found.type) {
         const items = await itemsOfType(handle, found.type, leaving)
         if (items.length > 0) inUse.push({ type: found.type, items })
+        const stay = (await itemsOfType(handle, found.type, new Set())).filter((i) => i.trashed)
+        if (stay.length > 0) binned.push({ type: found.type, items: stay })
       }
     if (definitions.length > 0 && conflicts.length === 0 && !languagesOut?.refusals.length)
       refusals.push(
@@ -1412,6 +1426,7 @@ export function createWorkspaceSchema(
       ...(await mergedMiddleware(handle, workspaceId, writes, components.middleware)),
       refusals,
       ...(inUse.length > 0 ? { inUse } : {}),
+      ...(binned.length > 0 ? { binned } : {}),
       change,
       items: costed,
       befores,

@@ -2239,7 +2239,7 @@ export class ContentTypeRepository {
   async itemsStaying(
     typeKey: string,
     leaving: ReadonlySet<string>,
-  ): Promise<Array<{ id: number; name: string }>> {
+  ): Promise<Array<{ id: number; name: string; trashed: boolean }>> {
     // Story 677: in a workspace, its copy of the type is a node of its own, its pages' type.
     const ids = [
       (await this.#nodes.byKey(typeKey))?.id,
@@ -2249,7 +2249,7 @@ export class ContentTypeRepository {
     const rows = await this.#db.q
       .selectFrom('content as c')
       .innerJoin('node as n', 'n.id', 'c.node_id')
-      .select(['n.id', 'n.path', 'n.text'])
+      .select(['n.id', 'n.path', 'n.text', 'n.trashed'])
       .where('c.content_type_id', 'in', ids)
       .orderBy('n.id')
       .execute()
@@ -2261,7 +2261,11 @@ export class ContentTypeRepository {
             .split(',')
             .some((id) => gone.has(id)),
       )
-      .map((r) => ({ id: Number(r.id), name: String(r.text ?? '') }))
+      .map((r) => ({
+        id: Number(r.id),
+        name: String(r.text ?? ''),
+        trashed: fromDbBool(r.trashed),
+      }))
   }
 
   /** Refused where taking the type away takes a sensitive field from someone it is kept from. */

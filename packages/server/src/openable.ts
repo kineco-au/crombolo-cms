@@ -163,6 +163,29 @@ export async function problemsTold(
   }))
 }
 
+/** Story 1041: what is in the recycle bin of the types taken away, the first few they may open named. */
+export async function binnedTold(
+  db: Db,
+  person: Principal,
+  binned: readonly TypeInUse[],
+): Promise<Array<{ type: string; says: string }>> {
+  return Promise.all(
+    binned.map(async ({ type, items }) => {
+      const theirs = await openable(db, person, items)
+      const few = theirs.slice(0, 5).map((item) => JSON.stringify(item.name))
+      const more = theirs.length - few.length
+      const names = namesJoined(
+        [...few, ...(more > 0 ? [`${more} more`] : [])],
+        items.length - theirs.length,
+      )
+      return {
+        type,
+        says: `In the recycle bin, of the type "${type}" that is removed: ${names}. What is there stays there, and can't be restored until the type is back.`,
+      }
+    }),
+  )
+}
+
 /**
  * Why a type taken away is kept, naming the first few of what is made of it that this person may
  * open; for `null`, where more than one may read it, only how many there are (story 920).

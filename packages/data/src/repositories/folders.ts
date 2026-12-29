@@ -9,6 +9,7 @@ import { SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
+import { assertTypesThere } from './bin-lacks.ts'
 import { InvalidParentError } from './documents.ts'
 import { languagesDown } from './languages-down.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
@@ -180,12 +181,14 @@ export class FolderRepository {
   async restore(
     key: string,
     parentKey: string | null | undefined,
+    { typesLater = false }: { typesLater?: boolean } = {},
   ): Promise<'restored' | 'not-found' | 'invalid'> {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== this.#objectType || !node.trashed) return 'not-found'
     const to = parentKey === undefined ? await this.originalParent(key) : parentKey
     const parent = to ? await this.#nodes.byKey(to) : undefined
     if (to && (parent?.objectType !== this.#objectType || parent.trashed)) return 'invalid'
+    if (!typesLater) await assertTypesThere(this.#db, node)
     await this.#outOfBin(node)
     await this.#nodes.move(node.id, parent?.id ?? SystemNodes.Root)
     await putBackMade(this.#db, node)

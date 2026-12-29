@@ -141,7 +141,7 @@ export interface RevertOptions {
     madeAgain?: ReadonlySet<string>
     /** Where it moves pages and media back to. */
     moved?: ReadonlyMap<string, string | null>
-    /** It puts the change's files back too. */
+    /** It puts the change's files back too, after this, and asks `assertTypesBack`. */
     files?: boolean
   }
 }
@@ -1216,13 +1216,15 @@ export async function revertRun(
       // Folders the previous revert recycled come back first, so what was in them
       // has somewhere to return to. It recorded them deepest first, so this is
       // parents first, and it kept where each one was.
+      const typesLater = options.beside?.files === true
       const backFolders: Array<{ key: string; kind: BundleFolderKind }> = []
       for (const change of [...folderChanges].reverse()) {
         if (change.action !== 'recycle') continue
         const folders = foldersOf(change.kind)
         const node = byKey.get(change.nodeKey)
         const to = node ? await folderPlace(tx, folders, node) : null
-        if ((await folders.restore(change.nodeKey, to)) === 'invalid') throw stillInBin(change)
+        if ((await folders.restore(change.nodeKey, to, { typesLater })) === 'invalid')
+          throw stillInBin(change)
         restored.push(change.nodeKey)
         backFolders.push({ key: change.nodeKey, kind: change.kind })
       }
@@ -1240,6 +1242,7 @@ export async function revertRun(
         const back = await repo(change.kind).restore(change.nodeKey, undefined, {
           keepNames: true,
           accessChecked: true,
+          typesLater,
         })
         if (back === 'invalid') throw stillInBin(change)
         restored.push(change.nodeKey)

@@ -88,6 +88,17 @@ const DEFINITIONS: readonly string[] = [
   ObjectTypes.DataType,
 ]
 
+/** The recycle bins' own keys: everything in one is below it. */
+export async function recycleBinKeys(db: Db): Promise<string[]> {
+  const bins = [
+    SystemNodes.ContentRecycleBin,
+    SystemNodes.MediaRecycleBin,
+    SystemNodes.ElementRecycleBin,
+  ]
+  const rows = await db.q.selectFrom('node').select('unique_id').where('id', 'in', bins).execute()
+  return rows.map((row) => normaliseUuid(String(row.unique_id)))
+}
+
 /** Story 903: of a list with types or data types in it, those not deleted: a retired one is kept, and not listed. */
 const listed = (objectTypes: readonly string[]) => (eb: ExpressionBuilder<CoreTables, 'node'>) =>
   objectTypes.some((type) => DEFINITIONS.includes(type))
