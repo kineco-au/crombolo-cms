@@ -144,6 +144,14 @@ export default class Upgrade extends BaseCommand {
     })
     if (result.backup.path) this.progress(`  backup   ${result.backup.path}`)
     for (const server of result.older) this.say(`  server   ${describeOlderServer(server)}`)
+    const sayApplied = (ran: {
+      frameworkApplied: readonly string[]
+      bundlesApplied: ReadonlyArray<{ id: string; applied: readonly string[] }>
+    }) => {
+      for (const name of ran.frameworkApplied) this.say(`  applied  ${name}`)
+      for (const bundle of ran.bundlesApplied)
+        for (const name of bundle.applied) this.say(`  applied  [${bundle.id}] ${name}`)
+    }
     const olderServers = result.older.map((server) => ({
       nodeId: server.nodeId,
       role: server.role,
@@ -153,13 +161,15 @@ export default class Upgrade extends BaseCommand {
       bytes: server.held?.bytes ?? null,
       fallback: server.held?.fallback ?? null,
     }))
-    if (result.action === 'refused')
+    if (result.action === 'refused') {
+      sayApplied(result)
       this.fail(
         'refused',
         `upgrade refused: ${result.reasons.length} outstanding finding(s).`,
         howOn(result.reasons),
         findingsOf(result.reasons),
       )
+    }
     if (result.action === 'nothing') {
       this.say('Nothing to upgrade: the database is at this version.')
       return {
@@ -176,9 +186,7 @@ export default class Upgrade extends BaseCommand {
         olderServers,
       }
     }
-    for (const name of result.frameworkApplied) this.say(`  applied  ${name}`)
-    for (const bundle of result.bundlesApplied)
-      for (const name of bundle.applied) this.say(`  applied  [${bundle.id}] ${name}`)
+    sayApplied(result)
     for (const message of result.blockMinimums) this.say(`  check    ${message}`)
     for (const held of result.groupsLosing) this.say(`  group    ${groupLosingSays(held)}`)
     for (const message of result.forcedOver) this.say(`  forced   ${message}`)

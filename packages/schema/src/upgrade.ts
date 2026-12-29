@@ -13,6 +13,7 @@ import {
   DocumentRepository,
   type Finding,
   holdingEveryItem,
+  Locks,
   latestPreparedState,
   type MigratedValue,
   migrate,
@@ -32,6 +33,7 @@ import {
   goingLive,
   runCheck,
   stopsChange,
+  syncRefused,
   TYPE_IN_USE,
   typeNodeIdsCarrying,
 } from './check.ts'
@@ -248,7 +250,7 @@ export interface UpgradeReport {
 /**
  * Refuses over anything outstanding, then: framework steps, the cut-over
  * (or a plain current sync when nothing was prepared early), the ledger.
- * Holds the content-tree lock so no write straddles the cut-over.
+ * Holds the types and every item, so nothing is saved between the check and the cut-over.
  */
 export async function runUpgrade(
   db: Db,
@@ -256,7 +258,7 @@ export async function runUpgrade(
   node: SyncNode,
   options: UpgradeOptions,
 ): Promise<UpgradeReport> {
-  return holdingEveryItem(db, async () => {
+  const upgrading = async (): Promise<UpgradeReport> => {
     // The framework's steps are expand-only and ledgered, so they run before the
     // check that may still refuse the site's change.
     const framework = await migrate(db, cromboloPlan, { by: options.by })
@@ -293,6 +295,20 @@ export async function runUpgrade(
       status: 'current',
       keepLost: options.policy === 'pending-allowed' || options.force !== undefined,
     })
+    // Story 1068: by something the check doesn't look at.
+    if (sync.action === 'refused') {
+      const refused = syncRefused(sync)
+      const findings = [...check.findings, refused]
+      const runId = await writeReport(db, findings, { source: 'upgrade' })
+      return {
+        action: 'refused',
+        reasons: [refused],
+        check: { ...check, findings, outstanding: [...check.outstanding, refused] },
+        frameworkApplied: framework.applied,
+        sync,
+        runId,
+      }
+    }
     await recordInLedger(db, {
       name: `upgrade ${loaded.set.version}+${node.revision}`,
       kind: 'upgrade',
@@ -313,5 +329,6 @@ export async function runUpgrade(
       sync,
       runId,
     }
-  })
+  }
+  return db.locks.withLock(Locks.Schema, () => holdingEveryItem(db, upgrading))
 }

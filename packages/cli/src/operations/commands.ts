@@ -805,6 +805,9 @@ export type UpgradeRunResult = UpgradeOlderServers &
         action: 'refused'
         backup: BackupResult
         reasons: { kind: string; code?: string; message: string; link: string | null }[]
+        /** What had run by then, and stays (story 1068). */
+        frameworkApplied: string[]
+        bundlesApplied: { id: string; applied: string[] }[]
       }
     | { action: 'nothing'; backup: BackupResult }
     | {
@@ -909,6 +912,8 @@ export async function upgradeRun(
       breaking: [],
       action: 'refused',
       backup: { kind: 'none' },
+      frameworkApplied: [],
+      bundlesApplied: [],
       reasons: forms.map((message) => ({ kind: 'blocking', message, link: null })),
     }
   const backup = await backupBefore(config, { reason: 'upgrade', backupTaken: input.backupTaken })
@@ -959,11 +964,14 @@ export async function upgradeRun(
       forceRetireTypes: input.forceRetireTypes,
     })
     finished = result.action !== 'refused'
+    const frameworkApplied = [...corePending, ...result.frameworkApplied]
     if (result.action === 'refused')
       return {
         ...seen,
         action: 'refused',
         backup,
+        frameworkApplied,
+        bundlesApplied,
         reasons: result.reasons.map((f) => ({
           kind: f.kind,
           code: f.code,
@@ -971,7 +979,6 @@ export async function upgradeRun(
           link: f.link,
         })),
       }
-    const frameworkApplied = [...corePending, ...result.frameworkApplied]
     if (result.action === 'nothing' && frameworkApplied.length === 0 && bundlesApplied.length === 0)
       return { ...seen, action: 'nothing', backup }
     return {

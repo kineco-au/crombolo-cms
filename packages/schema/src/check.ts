@@ -251,8 +251,8 @@ async function itemsOf(db: Db, values: readonly FieldValue[]) {
 }
 
 /**
- * What these files do to what items hold and which types they remove, from trying them: what `check --fix` has converted already
- * is left out.
+ * What these files do to what items hold and which types they remove, from trying them: what
+ * `check --fix` has converted already is left out.
  */
 export async function goingLive(
   db: Db,
@@ -264,6 +264,22 @@ export async function goingLive(
   const how = { ...options, forceRetireTypes: true, dryRun: true, status: 'current' as const }
   return syncSchema(db, loaded, node, how)
 }
+
+/** The files refused as a whole, as a finding. */
+export const syncRefused = ({ reason, problems }: SyncReport): Finding => ({
+  kind: 'blocking',
+  code: 'sync-refused',
+  subjectType: 'file',
+  subjectKey: 'schema',
+  subjectName: 'schema/',
+  propertyAlias: null,
+  culture: null,
+  message: [
+    reason ?? 'the sync refused',
+    ...problems.map(({ file, message }) => `${file}: ${message}`),
+  ].join('; '),
+  link: null,
+})
 
 export async function runCheck(
   db: Db,
@@ -335,18 +351,7 @@ export async function runCheck(
       message: problem.message,
       link: null,
     })
-  if (sync.action === 'refused' && sync.problems.length === 0)
-    findings.push({
-      kind: 'blocking',
-      code: 'sync-refused',
-      subjectType: 'file',
-      subjectKey: 'schema',
-      subjectName: 'schema/',
-      propertyAlias: null,
-      culture: null,
-      message: sync.reason ?? 'the sync refused',
-      link: null,
-    })
+  if (sync.action === 'refused' && sync.problems.length === 0) findings.push(syncRefused(sync))
 
   const types = new ContentTypeRepository(db)
   const docs = new DocumentRepository(db)

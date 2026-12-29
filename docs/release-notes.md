@@ -141,6 +141,8 @@ point at `docs/stories/`.
 
   *Upgrading:* `crombolo restore` may take seven seconds longer, as it looks for servers still running.
 
+- **An upgrade refused at its last step says so (1068).** Where the site's files passed `crombolo upgrade`'s check and were then refused as they were taken in, it said the site was upgraded, recorded it and exited 0. It now ends as a refusal, with the reason, isn't recorded, and lists the framework steps that had run. Nothing can be saved between the check and that step any more. **A deploy script that went on after such an upgrade now stops.**
+- **An import isn't refused for a type saved beside it (1069).** On Postgres, trying an import out with `--publish`, a members file, a users file and the placing of an extension's page were refused with *writes are refused until it is upgraded* where a type was saved in the middle. They now go through, and the type is saved after them. `crombolo upgrade` beside a type being saved could leave each waiting for the other until one gave up after 15 seconds. They now go one after the other. No migration and no new command.
 - **A save while a type is being saved is taken (1046).** For a few milliseconds after a type was saved, a server took itself to be out of date and refused
   whatever was saved then: *writes are refused until it is upgraded*. An undo in the list of changes was refused in the same way on Postgres, where a type went in while it ran. It is taken now.
 - **What is restored or paused as it is deleted stays (1028).** A page taken out of the recycle bin as somebody else deleted it was deleted for good, with what was below it; it now stays, and the deletion is refused. **While editing was paused, much was still written:** pages, media and Library items could be
