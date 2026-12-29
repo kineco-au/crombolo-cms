@@ -242,6 +242,15 @@ one language publishes that one alone.
   (`AddFoldersInBin`) adds the two columns and clears the marks of Library items and folders that aren't under the bin.
 - In a workspace the Library's folders and its bin are Main's, so a folder is taken out in Main only.
 
+### Emptying the media bin
+
+Story 961. Media over 5,000 items is emptied by a background job, up to 5,000 in a transaction. Each part asks again whether what it deletes is still in the bin, under the lock a restore takes, so what
+was restored meanwhile stays, with its files and what is below it. So do the emptying of a smaller bin, `crombolo recycle-bin empty` and deleting one item. A folder of more than 5,000 restored between
+two of its parts comes back with what was not deleted yet.
+
+The files go once their items' deletion has committed. They are noted in that transaction (`Crombolo.MediaFilesToDelete:<id>` in `key_value`, `files-to-delete.ts`), so those a stopped server left are deleted when
+its job goes on, or at the next deletion from the bin.
+
 ## What a type is composed of, in order
 
 Story 936. `content_type_composition.sort_order` is the order a type's compositions were saved in, which is the order its file names them and a form asks their

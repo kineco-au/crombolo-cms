@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Emptying the media bin leaves what was restored (961).** A picture or folder taken out of the recycle bin while somebody emptied it was deleted for good, with its file, though restoring it said it worked. What was in a restored folder was left with
+  no folder above it. What is restored now stays, whether the bin is emptied in the back office, by its background job or with `crombolo recycle-bin empty`, and when one item is deleted. The command passes over what was restored since it listed it, where it
+  stopped. Files left behind by a server that stopped are deleted when the job goes on. No migration and no new command. `docs/data-model.md`, "Emptying the media bin".
+
 - **Several changes to one branch in a workspace publish and undo as one (1011).** Undoing a publish that had moved, changed and then deleted parts of one branch didn't give Main back what it had. A page came back with the workspace's
   text, or where the workspace had moved it. Below a branch moved into a page that was then deleted, nothing was live again and **its members-only rule was gone**. Other such undos were refused with *Something it changed was changed again since*, though nothing was.
   Each item is now kept as Main had it before the publish, and the undo puts it back with its place, order, address and rule. What a workspace deletes is also gone from its tree, lists and search at once, and can't be

@@ -51,12 +51,14 @@ function beforeLock(db: Db, then: () => Promise<unknown>): Db {
 const operationsOn = (
   db: Db = h.server.db,
   remove: (path: string) => Promise<void> = async (path) => rmSync(fileOf(path), { force: true }),
+  emptyBinChunk?: number,
 ) =>
   createMediaOperations({
     db,
     repository: { nodeState: h.server.schema.nodeState },
     events: createMediaEventSink({}),
     files: { remove },
+    emptyBinChunk,
   })
 
 const restore = async (key: string, to?: string | null) =>
@@ -162,6 +164,16 @@ for (const [way, empty] of WAYS)
       expect(await node(folder)).toBeUndefined()
     })
   })
+
+test(`a folder too large for one part, restored between two, stays with what is left (${dialectUnderTest}, story 961)`, async () => {
+  const folder = await make.folder('Folder')
+  const files = [await make.file('One', folder), await make.file('Two', folder)] as const
+  await bin(folder)
+  await emptiedByJob(operationsOn(h.server.db, undefined, 1), () => restore(folder))
+  await gone(files[0])
+  await stays(files[1], folder)
+  expect((await node(folder))?.trashed).toBe(false)
+})
 
 describe(`one item deleted from the media bin (${dialectUnderTest}, story 961)`, () => {
   test('restored as it is deleted, it stays', async () => {
