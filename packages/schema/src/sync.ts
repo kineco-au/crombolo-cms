@@ -264,6 +264,19 @@ export async function syncSchema(
   }
 }
 
+/**
+ * Runs `fn` holding the items that taking these types in writes again. An install takes these
+ * before its own locks, as whatever holds more than one takes them in the same order (story 1069).
+ */
+export const holdingWhatChanges = async <T>(
+  db: Db,
+  set: LoadedSchema['set'],
+  fn: () => Promise<T>,
+): Promise<T> => {
+  const changing = set.contentTypes.map((type) => ({ type, properties: allProperties(type) }))
+  return holdingItems(db, changing, fn, changing.length > 0 && (await fieldsChange(db, set)))
+}
+
 async function syncOnce(
   db: Db,
   loaded: LoadedSchema,
@@ -278,15 +291,10 @@ async function syncOnce(
   const hash = hashSchemaSet(set)
   const fileState: NodeSchemaState = { version: set.version, revision: node.revision }
 
-  // Neither a workspace nor a prepared sync writes the items of a Main type.
-  const changing =
-    options.workspace || options.status === 'prepared'
-      ? []
-      : set.contentTypes.map((type) => ({ type, properties: allProperties(type) }))
-
   const removed: RemovedInUse[] = []
-  const holding = async <T>(work: () => Promise<T>): Promise<T> =>
-    holdingItems(db, changing, work, changing.length > 0 && (await fieldsChange(db, set)))
+  // Neither a workspace nor a prepared sync writes the items of a Main type.
+  const holding = <T>(work: () => Promise<T>): Promise<T> =>
+    options.workspace || options.status === 'prepared' ? work() : holdingWhatChanges(db, set, work)
 
   return db.locks
     .withLock(Locks.Schema, () =>

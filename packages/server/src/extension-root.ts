@@ -35,6 +35,7 @@ import {
   type ExtensionItem,
   type ExtensionItemKind,
   ExtensionItemRepository,
+  heldSchemaState,
   itemsUsing,
   LanguageRepository,
   Locks,
@@ -225,7 +226,7 @@ export async function placeExtensionRoot(
   nodeId: string,
 ): Promise<{ node: NodeRow } | { problem: string }> {
   const key = extensionRootKey(pkg.packageName)
-  const state = await currentSchemaState(tx)
+  const state = await heldSchemaState(tx)
   const repo = new DocumentRepository(tx, {
     nodeState: { version: state.version, revision: state.revision },
     nodeId,
