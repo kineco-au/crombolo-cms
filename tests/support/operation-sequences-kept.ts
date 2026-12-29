@@ -822,4 +822,28 @@ export const KEPT: readonly Kept[] = [
       'one workspace: publish Deep',
     ],
   },
+  {
+    name: 'binned and moved out there, binned in Main, then moved there again',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: bin Item',
+      'one workspace: move Item',
+      'Main: bin Item',
+      'one workspace: move Item',
+    ],
+  },
+  {
+    name: 'binned with what it is in, both restored, then the first undone',
+    trees: ['pages', 'media', 'library'],
+    steps: ['Main: bin Item', 'Main: bin Newer', 'Main: undo step 1', 'Main: undo step 3'],
+  },
+  {
+    name: 'made in what is for members, binned, then copied',
+    trees: ['pages'],
+    steps: [
+      'Main: make Members',
+      'Main: bin what step 1 made',
+      'one workspace: copy what step 1 made',
+    ],
+  },
 ]
