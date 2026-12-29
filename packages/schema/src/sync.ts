@@ -38,6 +38,7 @@ import {
   Locks,
   type LostField,
   latestPreparedState,
+  lostOf,
   makeStateCurrent,
   type NodeSchemaState,
   recastFields,
@@ -168,6 +169,8 @@ export interface SyncReport {
   }
   /** Story 975: refused for what items hold in a field given another editor. */
   lost?: readonly LostField[]
+  /** Story 1062: each type these files remove that items out of the bin still use, as said of it. */
+  removed?: readonly string[]
   /** Story 854: refused for a sensitive field of a member type that whoever asks may not change. */
   sensitive?: SensitiveFieldKept
 }
@@ -228,6 +231,28 @@ export async function syncSchema(
   node: SyncNode,
   options: SyncOptions,
 ): Promise<SyncReport> {
+  const report = await syncOnce(db, loaded, node, options)
+  if (report.action !== 'refused' || !report.removed || report.lost) return report
+  // Story 1062: refused for a type, it says what else would be in the way once that is agreed to.
+  const tried = await syncOnce(db, loaded, node, {
+    ...options,
+    forceRetireTypes: true,
+    dryRun: true,
+  })
+  const { fields } = await lostOf(db, tried.fields?.recasts ?? [])
+  return {
+    ...report,
+    ...(tried.removed ? { removed: tried.removed } : {}),
+    ...(fields.length > 0 ? { lost: fields } : {}),
+  }
+}
+
+async function syncOnce(
+  db: Db,
+  loaded: LoadedSchema,
+  node: SyncNode,
+  options: SyncOptions,
+): Promise<SyncReport> {
   const problems = [...loaded.problems, ...validateSchemaSet(loaded.set)]
   if (problems.length > 0)
     return emptySyncReport('refused', { reason: 'the schema has problems', problems })
@@ -242,6 +267,7 @@ export async function syncSchema(
       ? []
       : set.contentTypes.map((type) => ({ type, properties: allProperties(type) }))
 
+  const removed: string[] = []
   const holding = async <T>(work: () => Promise<T>): Promise<T> =>
     holdingItems(db, changing, work, changing.length > 0 && (await fieldsChange(db, set)))
 
@@ -600,9 +626,13 @@ export async function syncSchema(
           }
           const retireInMain = async (kind: Kind, key: string, alias: string) => {
             const staying = await itemsStaying(kind.repo, key, options.leaving)
+            if (staying.count > 0)
+              removed.push(
+                `${kind.noun} "${alias}" was removed from schema/ but ${staying.count} ${kind.items} of it exist${staying.named}`,
+              )
             if (staying.count > 0 && !options.forceRetireTypes)
               throw new SchemaSyncRefused(
-                `${kind.noun} "${alias}" was removed from schema/ but ${staying.count} ${kind.items} of it exist${staying.named}; restore the file, or retire it deliberately with \`crombolo types sync --force-retire-types\``,
+                `${removed.at(-1)}; restore the file, or retire it deliberately with \`crombolo types sync --force-retire-types\``,
               )
             await kind.repo.refuseSensitiveLoss(key)
             await tx.q
@@ -974,7 +1004,7 @@ export async function syncSchema(
             by: node.nodeId,
           })
           if (options.dryRun) throw new DryRun(report)
-          return report
+          return removed.length > 0 ? { ...report, removed } : report
         }),
       ),
     )
@@ -983,12 +1013,22 @@ export async function syncSchema(
         return emptySyncReport('refused', {
           reason: error.message,
           ...(error.inUse ? { inUse: error.inUse } : {}),
+          ...(removed.length > 0 ? { removed } : {}),
         })
-      if (error instanceof DryRun) return { ...error.report, action: 'would-apply' as const }
+      if (error instanceof DryRun)
+        return {
+          ...error.report,
+          action: 'would-apply' as const,
+          ...(removed.length > 0 ? { removed } : {}),
+        }
       if (error instanceof AliasOfDeletedType)
         return emptySyncReport('refused', { reason: error.message })
       if (error instanceof FieldsNotKept)
-        return emptySyncReport('refused', { reason: error.message, lost: error.lost })
+        return emptySyncReport('refused', {
+          reason: error.message,
+          lost: error.lost,
+          ...(removed.length > 0 ? { removed } : {}),
+        })
       if (error instanceof SensitiveFieldKept)
         return emptySyncReport('refused', { reason: error.message, sensitive: error })
       throw error

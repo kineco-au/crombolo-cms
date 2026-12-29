@@ -794,7 +794,11 @@ export const madeAgainApart = ({ was, is }: FieldChange): boolean =>
   !was.live && was.storage !== is.storage
 
 /** Refuses a change that would lose something, naming each field and the first items that hold it. */
-async function refuseLost(db: Db, recasts: readonly FieldRecast[]): Promise<void> {
+/** The fields these would lose something of, and that said in words. */
+export async function lostOf(
+  db: Db,
+  recasts: readonly FieldRecast[],
+): Promise<{ messages: string[]; fields: LostField[] }> {
   const messages: string[] = []
   const fields: LostField[] = []
   for (const field of recasts) {
@@ -834,5 +838,10 @@ async function refuseLost(db: Db, recasts: readonly FieldRecast[]): Promise<void
       } first, or add a new field.`.replace(/ {2,}/g, ' '),
     )
   }
+  return { messages, fields }
+}
+
+async function refuseLost(db: Db, recasts: readonly FieldRecast[]): Promise<void> {
+  const { messages, fields } = await lostOf(db, recasts)
   if (messages.length > 0) throw new FieldsNotKept(messages.join(' '), fields)
 }

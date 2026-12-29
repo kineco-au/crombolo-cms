@@ -32,6 +32,7 @@ import {
   fieldsGoingLive,
   runCheck,
   stopsChange,
+  TYPE_IN_USE,
   typeNodeIdsCarrying,
 } from './check.ts'
 import type { LoadedSchema } from './load.ts'
@@ -228,12 +229,16 @@ export interface UpgradeOptions extends CheckOptions {
   policy: UpgradePolicy
   /** Proceed over findings that need a person; recorded with this reason. */
   force?: string
+  /** Beside `force`: retires a type that items still use, which `force` alone never does (story 1062). */
+  forceRetireTypes?: boolean
 }
 
 export interface UpgradeReport {
   action: 'upgraded' | 'refused' | 'nothing'
   /** Why it refused. */
   reasons: Finding[]
+  /** What it was forced over. */
+  over?: Finding[]
   check: CheckReport
   frameworkApplied: string[]
   sync?: SyncReport
@@ -257,7 +262,9 @@ export async function runUpgrade(
     const framework = await migrate(db, cromboloPlan, { by: options.by })
     await settled(db)
     const check = await runCheck(db, loaded, node, options)
+    const retiring = options.forceRetireTypes === true && options.force !== undefined
     const reasons = check.outstanding.filter((f) => {
+      if (f.code === TYPE_IN_USE) return !retiring
       if (f.kind === 'blocking') return true
       if (f.kind === 'auto') return true
       return (options.policy === 'strict' || stopsChange(f)) && !options.force
@@ -291,13 +298,16 @@ export async function runUpgrade(
       kind: 'upgrade',
       durationMs: Math.round(performance.now() - started),
       appliedBy: options.by,
-      note: options.force ? `forced: ${options.force}` : sync.action,
+      note: options.force
+        ? `forced: ${options.force}${retiring && sync.removed ? ` (${sync.removed.join('; ')})` : ''}`
+        : sync.action,
     })
     const after = await runCheck(db, loaded, node, options)
     const runId = await writeReport(db, after.findings, { source: 'upgrade' })
     return {
       action: 'upgraded',
       reasons: [],
+      over: options.force === undefined ? [] : check.outstanding,
       check: after,
       frameworkApplied: framework.applied,
       sync,

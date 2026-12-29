@@ -53,6 +53,9 @@ import {
 /** A value a field given another editor can't keep: only `--force` upgrades over one, whatever the policy. */
 const VALUE_LOST = 'value-lost'
 
+/** A type the files no longer have, with items out of the bin: only agreed to by name (story 1062). */
+export const TYPE_IN_USE = 'type-removed-with-content'
+
 /** Whether a finding stops the change until it is settled, whatever the site's policy. */
 export const stopsChange = (finding: Pick<Finding, 'kind' | 'code'>): boolean =>
   finding.kind === 'blocking' || finding.code === VALUE_LOST
@@ -429,7 +432,7 @@ export async function runCheck(
       if (count === 0) continue
       findings.push({
         kind: 'blocking',
-        code: 'type-removed-with-content',
+        code: TYPE_IN_USE,
         subjectType: `${kind}-type` as const,
         subjectKey: key,
         subjectName: String(row.alias),

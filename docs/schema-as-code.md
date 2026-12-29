@@ -1289,6 +1289,10 @@ change is refused before anything is written, naming the first items and why:
   and why. Both work while no server runs. Saved while a development server runs, the change is refused with the same message in its log,
   and the server goes on with the definitions it had. A removed type with items out of the bin is named in the same way, and goes by
   `crombolo types sync --force-retire-types`.
+- **Refused for a removed type and a lost value at once** (story `1062`), the start names both, and
+  `crombolo upgrade --force "<reason>" --force-retire-types` goes ahead with both. `--force` alone never retires a type that items
+  use, and `types sync --force-retire-types` alone never loses a value. The upgrade prints each thing it went over, and its row in
+  the ledger says who, why and which types were retired.
 - **A field removed and made again, stored another way,** is refused by none of this: what the old one held is kept as it was
   stored, and a publish asks about it (story `922`).
 - **History that can't be converted** stays as it was written, and doesn't stop the change.

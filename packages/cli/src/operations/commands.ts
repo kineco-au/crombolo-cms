@@ -804,7 +804,7 @@ export type UpgradeRunResult = UpgradeOlderServers &
     | {
         action: 'refused'
         backup: BackupResult
-        reasons: { kind: string; message: string; link: string | null }[]
+        reasons: { kind: string; code?: string; message: string; link: string | null }[]
       }
     | { action: 'nothing'; backup: BackupResult }
     | {
@@ -817,6 +817,8 @@ export type UpgradeRunResult = UpgradeOlderServers &
         blockMinimums: string[]
         /** Each group the upgrade took something from (story 854). */
         groupsLosing: GroupLosing[]
+        /** Each finding it was forced over (story 1062). */
+        forcedOver: string[]
         schema: { action: string; version: string | null; revision: string | null } | null
       }
   )
@@ -892,7 +894,12 @@ async function untilStopped<T>(run: (signal: AbortSignal) => Promise<T>): Promis
 /** Re-check, back up, apply framework steps, cut over, ledger. */
 export async function upgradeRun(
   config: CromboloConfig,
-  input: { force?: string; set?: Record<string, unknown>; backupTaken?: boolean } = {},
+  input: {
+    force?: string
+    forceRetireTypes?: boolean
+    set?: Record<string, unknown>
+    backupTaken?: boolean
+  } = {},
 ): Promise<UpgradeRunResult> {
   // Stories 751 and 765: what a form of before still holds is settled first, whatever is forced.
   const forms = await formsInTheWay(config)
@@ -949,6 +956,7 @@ export async function upgradeRun(
       by: config.nodeId,
       policy: config.upgradePolicy,
       force: input.force,
+      forceRetireTypes: input.forceRetireTypes,
     })
     finished = result.action !== 'refused'
     if (result.action === 'refused')
@@ -956,7 +964,12 @@ export async function upgradeRun(
         ...seen,
         action: 'refused',
         backup,
-        reasons: result.reasons.map((f) => ({ kind: f.kind, message: f.message, link: f.link })),
+        reasons: result.reasons.map((f) => ({
+          kind: f.kind,
+          code: f.code,
+          message: f.message,
+          link: f.link,
+        })),
       }
     const frameworkApplied = [...corePending, ...result.frameworkApplied]
     if (result.action === 'nothing' && frameworkApplied.length === 0 && bundlesApplied.length === 0)
@@ -969,6 +982,7 @@ export async function upgradeRun(
       bundlesApplied,
       blockMinimums: minimums,
       groupsLosing: losing,
+      forcedOver: (result.over ?? []).map((finding) => finding.message),
       schema: result.sync
         ? {
             action: result.sync.action,
