@@ -159,6 +159,7 @@ import { workflowsCovering } from './kinds-in-main.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
+import { RevertProgress, revertFinished } from './revert-progress.ts'
 import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
@@ -1713,7 +1714,7 @@ export interface DictionaryAnswer {
 }
 /** Uninstalling asks nothing, so it keeps them. */
 export const KEEPING_WORDS: DictionaryAnswer = { resolutions: { [DICTIONARY_SUBJECT]: 'skip' } }
-const keepsWords = ({ resolutions, resolveAll }: DictionaryAnswer) =>
+export const keepsWords = ({ resolutions, resolveAll }: DictionaryAnswer) =>
   (resolutions?.[DICTIONARY_SUBJECT] ?? resolveAll) === 'skip'
 
 /**
@@ -1764,14 +1765,19 @@ async function tried<T>(db: Db, work: (tx: Db) => Promise<T>): Promise<T> {
 }
 
 /** Reads the definitions a run's revert puts back into the database. */
-async function syncReverted(db: Db, config: CromboloConfig, runId: string): Promise<SyncReport> {
+async function syncReverted(
+  db: Db,
+  config: CromboloConfig,
+  runId: string,
+  stand?: boolean,
+): Promise<SyncReport> {
   return syncSchemaDirectory(
     db,
     config,
     { nodeId: config.nodeId, revision: config.schemaRevision },
     // A type the install brought has content only in the bin by now, which is
     // what retiring it here is for.
-    { forceRetireTypes: true, takeFiles: await definitionsStand(db, runId) },
+    { forceRetireTypes: true, takeFiles: stand ?? (await definitionsStand(db, runId)) },
   )
 }
 
@@ -1817,60 +1823,114 @@ async function typesReverted(
 /**
  * What an install did beyond its content, undone once `revertRun` has put the
  * content back (story 105): the folders swapped back, the schema re-synced to
- * them, and the dictionary restored as the run found it.
+ * them, and the dictionary restored as the run found it. Each step is noted, so one
+ * cut short goes on from there (story 1064). Undefined where `begin` made no revert.
  */
+export async function sectionsAfter(
+  db: Db,
+  config: CromboloConfig,
+  runId: string,
+  /**
+   * Answers the run that put the content back, which the files put back belong to (story 493),
+   * having made it or found it. The schema lock is held from then until the files are back.
+   */
+  begin: () => Promise<{ run: string | undefined } | undefined>,
+  answer: DictionaryAnswer = {},
+): Promise<RevertedSections | undefined> {
+  const started = await db.locks.withLock(Locks.Schema, async () => {
+    const begun = await begin()
+    if (!begun) return undefined
+    const revertRunId = begun.run
+    await reached('revert:committed')
+    const { installed, again } = await sectionsOf(db, runId)
+    const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
+    const progress = new RevertProgress(dir, revertRunId)
+    const back = await filesAndWordsBack(db, config, {
+      ...{ runId, revertRunId, installed, again, dir, progress },
+      keep: keepsWords(answer),
+    })
+    return { revertRunId, installed, again, dir, progress, back }
+  })
+  if (!started) return undefined
+  // Not under the lock: installing the site's packages can take minutes.
+  const { revertRunId, installed, again, dir, progress, back } = started
+  const code = await revertCode(config, installed, again, progress)
+  const media = await revertMedia(await mediaStoreFor(config), dir, again, progress)
+  if (revertRunId) await revertFinished(db, revertRunId)
+  progress.over()
+  return {
+    ...back,
+    ...(media.length > 0 ? { media } : {}),
+    ...(code.restored.length + code.removed.length > 0 ? { code } : {}),
+  }
+}
+
+/** The same for a content already put back, by the run named. */
 export async function revertSections(
   db: Db,
   config: CromboloConfig,
   runId: string,
-  /** The run that put the content back, which the files put back belong to (story 493). */
   revertRunId?: string,
   answer: DictionaryAnswer = {},
 ): Promise<RevertedSections> {
-  await reached('revert:committed')
+  const begin = async () => ({ run: revertRunId })
+  return (await sectionsAfter(db, config, runId, begin, answer)) as RevertedSections
+}
+
+/** The part of it done under the schema lock: folders, definitions, dictionary and the site's list of files. */
+async function filesAndWordsBack(
+  db: Db,
+  config: CromboloConfig,
+  revert: {
+    runId: string
+    revertRunId: string | undefined
+    installed: string
+    again: boolean
+    dir: string
+    progress: RevertProgress
+    keep: boolean
+  },
+): Promise<RevertedSections> {
+  const { runId, revertRunId, installed, again, dir, progress } = revert
   const siteFiles = await siteFileSourceFor(db, config)
-  await reconcileSiteFiles(db, siteFiles, { by: config.nodeId })
-  await reached('revert:step')
-  const { installed, again } = await sectionsOf(db, runId)
-  const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
+  await progress.step('looked', () => reconcileSiteFiles(db, siteFiles, { by: config.nodeId }))
   const swapped = swappedSections(config, installed)
   const touched = runFileSections(config, installed)
-  const files = restoreSectionFiles(config, installed, again)
-  await reached('revert:step')
+  const stand = await progress.once('stand', () => definitionsStand(db, runId))
+  const files = await restoreSectionFiles(config, installed, again, progress)
   await announceFiles(db, config, touched)
   let schema: string | undefined
   if (swapped.includes('schema')) {
-    schema = (await syncReverted(db, config, runId)).action
+    schema = (await syncReverted(db, config, runId, stand)).action
+    await reached('revert:step')
     if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
   }
-  await reached('revert:step')
-  const words = await dictionaryBack(db, config, installed, again)
-  const keeps = words !== undefined && keepsWords(answer) && words.changed.length > 0
-  if (words) {
+  const words = await progress.once('words', async () => {
+    const found = await dictionaryBack(db, config, installed, again)
+    if (!found) return undefined
     // Each way, what the next revert puts back is what this one found.
-    keepDictionary(dir, words.now, again ? 'before' : 'reverted')
-    await db.transaction((tx) => putDictionaryBack(tx, keeps ? words.keeping : words.back))
-    const left = writeDictionaryUdt(await dictionaryToUdt(new DictionaryRepository(db)))
-    keepDictionary(dir, left, 'left')
-  }
-  await reached('revert:step')
+    keepDictionary(dir, found.now, again ? 'before' : 'reverted')
+    return revert.keep && found.changed.length > 0
+      ? { put: found.keeping, kept: found.changed }
+      : { put: found.back, kept: [] }
+  })
+  if (words)
+    await progress.step('put words', async () => {
+      await db.transaction((tx) => putDictionaryBack(tx, words.put))
+      const left = writeDictionaryUdt(await dictionaryToUdt(new DictionaryRepository(db)))
+      keepDictionary(dir, left, 'left')
+    })
   await reconcileSiteFiles(db, siteFiles, {
     ...(revertRunId ? { run: revertRunId } : {}),
     by: config.nodeId,
   })
+  await reached('revert:step')
   if (revertRunId) await markRunPending(db, revertRunId)
   else await unmarkRunPending(db, runId)
-  await reached('revert:step')
-  const code = await revertCode(config, installed, again)
-  await reached('revert:step')
-  const media = await revertMedia(await mediaStoreFor(config), dir, again)
-  await reached('revert:step')
   return {
     ...files,
-    ...(media.length > 0 ? { media } : {}),
     schema,
     dictionary: words !== undefined,
-    ...(keeps ? { wordsKept: words.changed } : {}),
-    ...(code.restored.length + code.removed.length > 0 ? { code } : {}),
+    ...(words && words.kept.length > 0 ? { wordsKept: words.kept } : {}),
   }
 }

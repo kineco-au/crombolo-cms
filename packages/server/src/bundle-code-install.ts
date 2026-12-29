@@ -13,6 +13,7 @@ import type { CarriedSections, FileAction, SectionFile } from './bundle-sections
 import { RUN_BACKUP_DIR } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { markRestartPending } from './restart-pending.ts'
+import type { RevertProgress } from './revert-progress.ts'
 
 /** Where a run keeps the code it replaced, and what it did to each file. */
 const CODE_RUN_DIR = 'code'
@@ -165,35 +166,44 @@ export interface CodeRevert {
 export async function revertCode(
   config: CromboloConfig,
   runId: string,
-  again = false,
+  again: boolean,
+  progress: RevertProgress,
 ): Promise<CodeRevert> {
   const result: CodeRevert = { restored: [], removed: [], installed: false, problems: [] }
   const record = codeRecord(config, runId)
   if (!record || record.files.length === 0) return result
-  const keep = join(config.siteDir, RUN_BACKUP_DIR, runId, CODE_RUN_DIR)
-  for (const file of record.files) {
-    const target = join(config.siteDir, file.path)
-    const taken = join(config.siteDir, RUN_BACKUP_DIR, runId, CODE_REVERTED_DIR, file.path)
-    if (!again && existsSync(target)) {
-      mkdirSync(dirname(taken), { recursive: true })
-      copyFileSync(target, taken)
-    }
-    if (again || file.action === 'overwrite') {
-      const kept = again ? taken : join(keep, file.path)
-      if (!existsSync(kept)) continue
-      mkdirSync(dirname(target), { recursive: true })
-      copyFileSync(kept, target)
-      result.restored.push(target)
-    } else if (file.action === 'create' && existsSync(target)) {
-      rmSync(target, { force: true })
-      result.removed.push(target)
-    }
+  const run = join(config.siteDir, RUN_BACKUP_DIR, runId)
+  const files = record.files.map((file) => ({
+    ...file,
+    target: join(config.siteDir, file.path),
+    taken: join(run, CODE_REVERTED_DIR, file.path),
+  }))
+  const copy = (from: string, to: string) => {
+    mkdirSync(dirname(to), { recursive: true })
+    copyFileSync(from, to)
   }
-  if (record.installed) {
-    const failed = await installFromLockfile(config.siteDir)
-    if (failed) result.problems.push(failed)
-    else result.installed = true
-  }
+  if (!again)
+    await progress.step('taken code', () => {
+      for (const { target, taken } of files) if (existsSync(target)) copy(target, taken)
+    })
+  await progress.step('put code', () => {
+    for (const { path, action, target, taken } of files)
+      if (again || action === 'overwrite') {
+        const kept = again ? taken : join(run, CODE_RUN_DIR, path)
+        if (!existsSync(kept)) continue
+        copy(kept, target)
+        result.restored.push(target)
+      } else if (action === 'create' && existsSync(target)) {
+        rmSync(target, { force: true })
+        result.removed.push(target)
+      }
+  })
+  if (record.installed)
+    await progress.step('installed code', async () => {
+      const failed = await installFromLockfile(config.siteDir)
+      if (failed) result.problems.push(failed)
+      else result.installed = true
+    })
   markRestartPending(
     config.siteDir,
     again ? `run ${runId} put back, and its code` : `run ${runId} reverted: its code put back`,

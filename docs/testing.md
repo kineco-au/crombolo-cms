@@ -1489,6 +1489,7 @@ FOUND seed 604, 3 of 5 steps:
 - `meanwhile(point, then, work)` runs something else there, then lets the work go on.
 
 The points are the `StopPoint` type's. `publish:all-written` is inside the transaction with every file on disk, for a publish and an undo; `publish:committed` is just after it.
+`revert:committed` is an import's undo with its content back and nothing else, and `revert:step` comes after each step that follows, before and after it is noted.
 
 A stop inside a transaction needs a process of its own (`tests/support/stops-publishing.ts`), as one left open here would hold its locks. A new point goes in the
 `StopPoint` type with what is true there.

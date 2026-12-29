@@ -436,7 +436,7 @@ describe('reverting the files an install wrote', () => {
     const kept = promoteBackups(config, staging, RUN)
     expect(kept).toBeDefined()
 
-    const restored = restoreSectionFiles(config, RUN)
+    const restored = await restoreSectionFiles(config, RUN)
     expect(readFileSync(replacedTarget, 'utf8')).toBe('.brochure { color: blue }\n')
     expect(restored.restored).toContain(replacedTarget)
     // A file the install created goes away again; nothing else put it there.
@@ -446,7 +446,7 @@ describe('reverting the files an install wrote', () => {
 
   test('a run that replaced nothing restores nothing, and does not throw', async () => {
     const { config } = await site()
-    expect(restoreSectionFiles(config, 'no-such-run')).toEqual({ restored: [], removed: [] })
+    expect(await restoreSectionFiles(config, 'no-such-run')).toEqual({ restored: [], removed: [] })
   })
 
   /**

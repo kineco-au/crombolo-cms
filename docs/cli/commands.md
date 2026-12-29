@@ -8088,6 +8088,7 @@ crombolo site revert [<run>] [--accept <accept>] [--last] [--resolve <resolve>] 
 - `placesLeft` (array of string)
 - `files` (object)
 - `backup` (string)
+- `finished` (boolean)
 
 **Fails with:** `usage`, `internal`, `refused`, `not_found`.
 

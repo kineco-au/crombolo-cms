@@ -173,6 +173,7 @@ import { createPersonPictures } from './person-pictures.ts'
 import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
 import { createRedirectTracker } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
+import { finishReverts } from './revert-import.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
 import { useSchemaStore } from './schema-store.ts'
@@ -588,6 +589,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     await datingWork(db)
     await recoverPublishes(db, config, config.nodeId).catch((error: unknown) =>
       logger('publish').error('A publish left files that could not be put right: {error}', {
+        error: String(error),
+      }),
+    )
+    // Story 1064: and the files and types of an import's revert that was cut short.
+    await finishReverts(db, config).catch((error: unknown) =>
+      logger('revert').error('A revert that was cut short could not be finished: {error}', {
         error: String(error),
       }),
     )

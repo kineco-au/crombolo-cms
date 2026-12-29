@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An undo of an import that was cut short is finished (1064).** `crombolo site revert`, or a server undoing an import, puts the pages back first and then the files, types, dictionary, code and media files. Stopped between the two, it left pages whose types were gone, and running it again was refused.
+  The next start of the site finishes it now, and so does the same command run again, which says so and undoes nothing else (`finished` with `-o json`). `crombolo content check` names a page left without its type. No migration and no new command. `docs/content-transfer.md`, “Cut short”.
+
+  *Upgrading:* nothing to do. An undo that an earlier release left halfway isn’t known to be so: undo that undo, and start again.
+
 - **What happens at the same moment comes out right (1042).** Two first visits to a new site at once could answer one of them with an error. Every setting the site keeps is now written so that any number may write it at once, and the first to make one is who made it for all.
   A page or file saved while its change was being moved to another workspace lost that edit. It now stays in the first workspace as well, and the dialog and `crombolo workspace copy --move` say so (`changedSince` with `-o json`).
   A site’s own SQL step with `kind: 'contract'` always stopped `crombolo upgrade`, as it had no way to name what it removes. It names it with `removes`, and is refused as it is read where it doesn’t. No migration and no new command. `docs/workspaces.md`, “Copying a change to another workspace”, and `docs/data-model.md`.

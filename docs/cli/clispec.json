@@ -21485,6 +21485,11 @@
           "name": "backup",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "finished",
+          "type": "boolean",
+          "description": "whether this finished a revert that had been cut short"
         }
       ],
       "args": [
