@@ -17,6 +17,7 @@ import {
 } from '@crombolo/data'
 import { loadSchemaDirectory, runCheck, runFix, runUpgrade, syncSchema } from '@crombolo/schema'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
+import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 import { makeType, PAGE, property } from './support/workspace-definition-tries.ts'
 import { ACCEPT, type OperationsSite, operationsSite } from './support/workspace-operations.ts'
@@ -517,6 +518,41 @@ describe(`a data type’s editor in the back office (${dialectUnderTest}, story 
       })
       expect(await heldIn()).toEqual(after as never)
     })
+
+  const given = async (s: OperationsSite, page: string, value: unknown, here?: string) => {
+    const now = await s.read<Item>(`/document/${page}`, here)
+    const values = now.values.map((v) => (v.alias === 'held' ? { ...v, value } : v))
+    await s.ok('PUT', `/document/${page}`, { ...now, values }, here)
+  }
+
+  test('what is typed there after it is published as typed, and undoing it gives Main back what it had', async () => {
+    const s = await started()
+    const { kept, page, heldIn } = await paged(s, TEXT, '5')
+    const here = await s.opened('Here')
+    await s.ok('PUT', `/data-type/${kept}`, dataType(NUMBER), here)
+    await given(s, page, 9, here)
+    expect([await heldIn(), await heldIn(here)]).toEqual(['5', 9])
+    await s.ok('POST', `/crombolo/crombolo/api/workspaces/${here}/publish`, {
+      accept: [...ACCEPT, 'publishes-shared-draft'],
+    })
+    expect(await heldIn()).toBe(9)
+    await closeChanges(s)
+    const undone = await reverted(s, (await changesOf(s))[0] as string)
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(await heldIn()).toBe('5')
+  })
+
+  test('given another in Main, what a workspace holds of it is converted, or it is refused', async () => {
+    const s = await started()
+    const { kept, page, heldIn } = await paged(s, TEXT, '5')
+    const here = await s.opened('Here')
+    await given(s, page, 'nine', here)
+    await s.refused('\\"One\\"', 'PUT', `/data-type/${kept}`, dataType(NUMBER))
+    expect([await heldIn(), await heldIn(here)]).toEqual(['5', 'nine'])
+    await given(s, page, '9', here)
+    await s.ok('PUT', `/data-type/${kept}`, dataType(NUMBER))
+    expect([await heldIn(), await heldIn(here)]).toEqual([5, 9])
+  })
 
   test('one that would lose what Main’s pages hold is refused in a workspace too', async () => {
     const s = await started()

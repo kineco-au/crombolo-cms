@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
-import { editorAlias18 } from '@crombolo/core'
+import { editorAlias18, VALUE_EDITORS } from '@crombolo/core'
 import {
   ContentTypeRepository,
   cromboloPlan,
@@ -275,6 +275,10 @@ describe(`an editor given to a field of another (${dialectUnderTest}, story 975)
   beforeAll(async () => {
     if (!(await canConnect())) throw new Error(`cannot connect to ${dialectUnderTest}`)
   })
+  test('every built-in editor with a value is tried', () => {
+    expect(VALUE_EDITORS.filter((editor) => !EDITORS.includes(editor))).toEqual([])
+  })
+
   for (const to of EDITORS)
     test(`${to}: old and new values are read right, or it is refused`, async () => {
       const found = await given(to)
