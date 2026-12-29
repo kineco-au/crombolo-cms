@@ -27,11 +27,40 @@ Edits made on both sites, and a different release on each, stay with `1029`.
 
 ## Acceptance criteria
 
-- [ ] The sequences carry each change to a second site and compare the two at the end. A failure prints the seed and the fewest steps, and is kept as a test by name.
-- [ ] The faults of `1040`, `1041`, `1043`, `1044`, `1045` and `1048` are each found by it, or by the test of `1043`, with their fix taken out.
-- [ ] A run from SQLite to Postgres and one from Postgres to SQLite are among them, on release builds.
-- [ ] Each rule of what may differ names its story, and a test shows it failing on a fault put there on purpose.
-- [ ] How long it adds is measured and written in `938`. The ten minutes of a release are lengthened if fewer sequences are tried than before.
+- [x] The sequences carry each change to a second site and compare the two at the end. A failure prints the seed and the fewest steps, and is kept as a test by name. — `tests/support/second-site.ts`; `operation-sequences-kept.ts` keeps each by name with `carried: true`.
+- [x] The faults of `1040`, `1041`, `1043`, `1044`, `1045` and `1048` are each found by it, or by the test of `1043`, with their fix taken out. — The table below says what found each.
+- [x] A run from SQLite to Postgres and one from Postgres to SQLite are among them, on release builds. — One seed in three each way on Postgres (`betweenOf`), and the `sequences` job of a release runs there.
+- [x] Each rule of what may differ names its story, and a test shows it failing on a fault put there on purpose. — `tests/second-site.test.ts`.
+- [x] How long it adds is measured and written in `938`. The ten minutes of a release are lengthened if fewer sequences are tried than before. — `938`, “How long it takes”; the job runs 20 minutes.
 - [ ] Each fault found is a story of its own in 0.117.0.
-- [ ] `docs/testing.md` says how a seed is run again with its second site.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] `docs/testing.md` says how a seed is run again with its second site. — “Operations one after another”.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes. — It adds tests only; `docs/testing.md` and the release notes say so.
+
+## Implementation
+
+- **The second site** (`tests/support/second-site.ts`) takes each change as a person's site does: `GET …/changes/{id}/bundle` from the first, `PUT …/changes?stage=true` to the
+  second, then the publish of the workspace that opens. What Main records in no change is done by hand on both. A conflict, an item that isn't there or a server error is a fault.
+- **The comparison** (`whole-site.ts`) reads both whole: items, places, order, languages, what is live, drafts, who may see a page, times, types, words, files and the bin. It goes
+  by what each item is, as their ids differ.
+- **It isn't a perfect copy.** Its languages have each other's ids, its types and items others, it reads them in another order, and it has a page and an item of its own in its bin
+  that use what arrives. On Postgres one seed in three goes to SQLite and one comes from it.
+- **A site with more in it** (`operation-mixed.ts`): two languages, items that use one another, words, times and types. One seed in four is on it.
+- **Taken while open:** one seed in five sends each workspace before the first site publishes it. The fault of `1040` is only there.
+- **What may differ** is four rules: a deletion for good arrives in the bin (`430`), what the first site still uses isn't deleted (`1043`), an edit not yet live is left as the
+  answer says (`793`), and the version of the definitions is each site's own (`927`).
+
+**What found each fault, with its fix taken out** (SQLite):
+
+| Story | Found by |
+|---|---|
+| `1040` | The sequence kept for it, on pages, media and the Library, taken while open. Neither the test of `1043` nor a published change shows it |
+| `1041` | Two sequences kept for it: a type deleted that only the second's bin has an item of, and media used there alone |
+| `1043` | A page moved and taken down at once |
+| `1044` | An edit in a language that is down |
+| `1045` | Changed by a workspace while it is in Main's bin, for pages and media, and 12 of `1043`'s own |
+| `1048` | Two sequences kept for it, and the random seeds of two minutes |
+
+**What it found** is in `tests/support/operation-second-waiting.ts`: each fault with the sequences that show it, waiting for a story of its own. A seed that meets one ends there, so
+what lies behind them isn't seen until they are fixed.
+
+**Not covered:** edits made on both sites, and another release on each (`1029`).
