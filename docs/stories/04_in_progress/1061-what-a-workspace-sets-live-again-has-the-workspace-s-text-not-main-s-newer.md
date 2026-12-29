@@ -20,8 +20,22 @@ To settle first: whether the workspace should keep its version, as 1051 decided 
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.
-- [ ] The name, the text and the languages of what is set live again come from one version, as `docs/workspaces.md` says.
-- [ ] Where Main has changed it since, the publish asks as it does of any item changed in both.
-- [ ] The sequence is kept by name and passes for pages and the Library.
-- [ ] No operation is added, so nothing else joins the pairs and sequences of 938.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] The name, the text and the languages of what is set live again come from one version, as `docs/workspaces.md` says.
+- [x] Where Main has changed it since, the publish asks as it does of any item changed in both.
+- [x] The sequence is kept by name and passes for pages and the Library.
+- [x] No operation is added, so nothing else joins the pairs and sequences of 938.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**It no longer fails: `1051` mended it.** The workspace had *Changed 1: Deep*, which is Main's new name over the workspace's own text. The text was read from the version the workspace began from already, and only the name wasn't. It was found on a branch without `1051`. With both joined, the steps as filed and as first found pass, for pages and the Library, so no failing test was committed.
+
+**The workspace keeps its version,** as `1051` decided of the name. `tests/workspace-keeps-its-text.test.ts` holds the name, the text and what is live there to one version, and the same in one language and in every language of a page.
+
+**What the publish asks.** Where only Main changed the text, nothing: Main's is live already, and the workspace changed none of it, so it stays. Where the workspace changed it too, it is a conflict. Where Main has a newer draft, the publish asks before that goes live.
+
+**Kept** as *down, taken down there, changed and published in Main, then set to go live* and *changed in another, down, taken down there, the other published, then set to go live*.
+
+**Operations of `938`:** none is new. Nothing changed for people running a site, so there is no release note of its own.
+
+**Runs,** 2026-12-29: its own tests, the kept sequences and the undo, revert, replace and workspace files on SQLite and Postgres; the pairs all on SQLite, and those of a workspace, and of pages and the Library across, on Postgres. Five minutes of sequences on each found nothing of this story's.
