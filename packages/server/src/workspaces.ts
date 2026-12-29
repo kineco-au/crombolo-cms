@@ -52,6 +52,7 @@ import {
   problemDetails,
   problemResponse,
   RemotePermissions,
+  reached,
   sameValue,
   type WorkflowKind,
 } from '@crombolo/core'
@@ -3474,6 +3475,7 @@ export function createWorkspacesApi(
     const kept: string[] = []
     const told = (c: Copied) => (closed.has(c) ? HIDDEN_ITEM : c.name)
     if (move) {
+      await reached('move:copied')
       const undone = isCopiedPage(item)
         ? await undoPage(found, principal, item.page)
         : await undoFile(found, principal, schema?.shown(item.path) ?? item.path)

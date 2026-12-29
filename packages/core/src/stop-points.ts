@@ -8,6 +8,8 @@ export type StopPoint =
   | 'publish:media-file-live'
   /** A staging holds its media files, and its transaction hasn't committed. */
   | 'staging:files-held'
+  /** A change moved to another workspace is there, and is still in the first. */
+  | 'move:copied'
 
 let watching: ((point: StopPoint) => void | Promise<void>) | undefined
 
