@@ -191,6 +191,121 @@ describe(`the page edits since a time (${dialectUnderTest})`, () => {
   }, 60_000)
 })
 
+/** Pages, media and Library items out of and into the recycle bin, by who starts at Inside. */
+describe(`what is or was in the recycle bin (${dialectUnderTest})`, () => {
+  const TREES = ['document', 'media', 'element'] as const
+  async function binSite(kind: (typeof TREES)[number]) {
+    const s = await workspaceSite()
+    const inside = await s.folder(kind, 'Inside')
+    const outside = await s.folder(kind, 'Outside')
+    const { member, everyone, admin } = await people(s, kind, inside)
+    const put = async (key: string, to: string, body: object, workspace?: string) => {
+      const done = await s.send(s.h, 'PUT', `${V1}/${kind}/${key}/${to}`, body, workspace)
+      expect(done.status, await done.clone().text()).toBe(200)
+    }
+    const bin = (key: string) => put(key, 'move-to-recycle-bin', {})
+    const restore = async (key: string, to: string) => {
+      const path = `${V1}/recycle-bin/${kind}/${key}/restore`
+      const done = await s.send(s.h, 'PUT', path, { target: { id: to } })
+      expect(done.status, await done.clone().text()).toBe(200)
+    }
+    const since = async () => {
+      await Bun.sleep(1100)
+      const path = `changes/since?at=${encodeURIComponent(new Date().toISOString())}`
+      await Bun.sleep(1100)
+      return path
+    }
+    /** Made in a change that is closed, as a deletion closes it. */
+    const made = async (name: string, parent: string) => {
+      const key = await s.make(kind, name, parent)
+      await bin(await s.make(kind, `After ${name}`, inside))
+      return key
+    }
+    const edit = async (key: string, name: string) =>
+      expect(await s.status(s.h, 'PUT', `${V1}/${kind}/${key}`, s.body(kind, name, null))).toBe(200)
+    return { s, inside, outside, member, everyone, admin, put, bin, restore, since, made, edit }
+  }
+
+  for (const kind of TREES) {
+    test(`${kind}: in the bin now, it is judged by where it stood`, async () => {
+      const { s, inside, outside, member, everyone, bin, since, made } = await binSite(kind)
+      // Made in the change that bins them, and in one before it.
+      const own = [await made('Own', inside), await s.make(kind, 'New', inside)]
+      const theirs = [await made('Theirs', outside), await s.make(kind, 'Their new', outside)]
+      for (const [mine, closed] of [own, theirs].map((_, i) => [own[i], theirs[i]] as const)) {
+        const first = await since()
+        await bin(mine as string)
+        await given(await member(first))
+        const second = await since()
+        await bin(closed as string)
+        await refusedNaming(await member(second), closed === theirs[0] ? 'Theirs' : 'Their new')
+        await given(await everyone(second))
+      }
+    }, 60_000)
+
+    test(`${kind}: in the bin then, it is judged by where it was binned from`, async () => {
+      const { inside, outside, member, everyone, bin, restore, since, made } = await binSite(kind)
+      const own = await made('Own', inside)
+      const theirs = await made('Theirs', outside)
+      await bin(own)
+      await bin(theirs)
+      const first = await since()
+      await restore(own, inside)
+      await given(await member(first))
+      await bin(own)
+      await given(await member(first))
+      const second = await since()
+      await restore(theirs, inside)
+      await refusedNaming(await member(second), 'Theirs')
+      await given(await everyone(second))
+      // In the bin both then and now, with where it came from last being theirs.
+      await bin(theirs)
+      await refusedNaming(await member(second), 'Theirs')
+      await given(await everyone(second))
+    }, 60_000)
+
+    test(`${kind}: a change that takes one out of the bin, by where it was binned from`, async () => {
+      const { inside, outside, member, everyone, admin, bin, restore, made } = await binSite(kind)
+      const own = await made('Own', inside)
+      const theirs = await made('Theirs', outside)
+      await bin(own)
+      await bin(theirs)
+      const closing = async () => `changes/${await latest(admin)}/bundle`
+      await restore(own, inside)
+      await given(await member(await closing()))
+      await restore(theirs, inside)
+      const restoring = await closing()
+      await refusedNaming(await member(restoring), 'Theirs')
+      await given(await everyone(restoring))
+    }, 60_000)
+  }
+
+  test('what is below a page binned since stands where that stood', async () => {
+    const { inside, outside, member, everyone, bin, since, made, edit } = await binSite('document')
+    const [mine, closed] = [await made('Section', inside), await made('Closed section', outside)]
+    const [below, theirs] = [await made('Below', mine), await made('Their page', closed)]
+    const first = await since()
+    await edit(below, 'Below, edited')
+    await bin(mine)
+    await given(await member(first))
+    const second = await since()
+    await edit(theirs, 'Their page, edited')
+    await bin(closed)
+    await refusedNaming(await member(second), 'Closed section')
+    await given(await everyone(second))
+  }, 60_000)
+
+  test('moved in from elsewhere since and then binned, it is not given', async () => {
+    const { inside, outside, member, everyone, put, bin, since, made } = await binSite('document')
+    const moved = await made('Moved', outside)
+    const at = await since()
+    await put(moved, 'move', { target: { id: inside } })
+    await bin(moved)
+    await refusedNaming(await member(at), 'Moved')
+    await given(await everyone(at))
+  }, 60_000)
+})
+
 describe(`a conflict's id (${dialectUnderTest})`, () => {
   const guess = (value: string) =>
     new Bun.CryptoHasher('sha256').update(value).digest('hex').slice(0, 32)
