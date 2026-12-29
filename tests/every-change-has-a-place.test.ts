@@ -54,6 +54,7 @@ async function eachFinishedIsAnnounced(db: Db) {
   )
   const edits = await new ChangeRepository(db).list(0, 500)
   const finished = edits.items.filter((c) => c.kind === 'edit' && c.closedAt !== null)
+  expect(edits.items.filter((c) => c.kind === 'outside')).toEqual([])
   expect(told.sort()).toEqual(finished.map((c) => c.key).sort())
 }
 afterAll(() => {

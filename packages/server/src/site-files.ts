@@ -22,6 +22,7 @@ import {
 } from '@crombolo/data'
 import { fileClass } from './adapters/change-recording.ts'
 import { databaseFilesNow, databaseFileText } from './database-files.ts'
+import { isMainOnlyKey } from './definition-tree.ts'
 import { versionAlone } from './mains-version.ts'
 import { knowsTableOwners, tableRowsPaths } from './table-rows-files.ts'
 
@@ -104,6 +105,12 @@ export async function siteFilesNow(source: SiteFileSource, db: Db): Promise<Map<
     if (isListedSiteFile(path, text)) files.set(path, text)
   for (const [path, text] of await databaseFilesNow(db))
     if (isListedSiteFile(path, text)) files.set(path, text)
+  // A member type or a workflow is no workspace's to copy, so it is read by itself.
+  for (const path of (await new SiteFileRepository(db).list()).keys()) {
+    if (files.has(path) || !isMainOnlyKey(path)) continue
+    const text = await source.textNow(path)
+    if (text !== null && isListedSiteFile(path, text)) files.set(path, text)
+  }
   return files
 }
 

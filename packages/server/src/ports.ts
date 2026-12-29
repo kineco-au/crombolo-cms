@@ -132,6 +132,7 @@ import {
   VERSION,
   workspacesOn,
 } from './config.ts'
+import { announceFinished } from './content-events.ts'
 import type { ContentNotifier } from './content-notifications.ts'
 import { type EmailPort, emailReady, resolveEmailPort } from './email.ts'
 import { createFileIntake } from './file-intake.ts'
@@ -994,14 +995,14 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       : undefined
     deps.references = createReferencePort(options.db)
     deps.relations = createRelationPort(options.db)
-    deps.webhooks = createWebhookPort(
+    const webhooks =
       options.webhooks ??
-        createWebhookService({
-          db: options.db,
-          secretKey: options.config.secretKey,
-          bundles: options.config.bundles,
-        }),
-    )
+      createWebhookService({
+        db: options.db,
+        secretKey: options.config.secretKey,
+        bundles: options.config.bundles,
+      })
+    deps.webhooks = createWebhookPort(webhooks)
     // Story 568: a shop's events are offered only where a shop is named.
     if (!options.config.commerce)
       deps.webhooks.events = () =>
@@ -1063,8 +1064,12 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
       recordingDictionaryPort(
         options.db as Db,
         createDictionaryPort(options.db, mediaFiles, {
-          onChange: () => options.cache?.invalidate(),
+          onChange: () => {
+            options.cache?.invalidate()
+            options.nudgeEvents?.()
+          },
           nodeId: options.schema?.nodeId,
+          finished: (tx, change, at) => announceFinished(tx, change, webhooks, at),
         }),
         async (by, before, after, tx) => {
           await recordEdit(tx ?? (options.db as Db), by, WORKSPACE_DICTIONARY, before, after)

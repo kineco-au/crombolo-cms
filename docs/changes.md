@@ -1114,6 +1114,16 @@ what they changed and is finished, and raises `Crombolo.ChangePublished` naming 
 (`changes/{id}/bundle`) and apply it to the serving copy at once. Their next edit starts
 another change.
 
+So does every act in Main that leaves a finished change (story `1025`): a dictionary file
+imported, from the back office or the command line, is a change of its own and announced once,
+after any change it finished on the way, which are those still open that hold the dictionary; and a Library
+folder moved to the bin or deleted is announced as a delete, though it held nothing. The
+change of an empty folder carries nothing, and a site that takes it records it and stays as it is.
+What only joins a person's open change, as words, types and folders edited one at a time do, is
+announced with the change once an act of theirs finishes it. One that no act finishes raises none: it
+is closed when ten minutes have passed at their next edit, or when another change takes a file or page it holds.
+`tests/every-change-has-a-place.test.ts` holds each act Main takes to this.
+
 An unpublish, a move, a reorder and a delete close the change and are announced the same
 way, with `Change.Kind` saying which (story `411`):
 

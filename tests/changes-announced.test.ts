@@ -39,7 +39,7 @@ async function site() {
         .selectFrom('content_transfer_run')
         .select(['change_key', 'closed_at'])
         .where('change_kind', '=', 'edit')
-        .orderBy('id')
+        .orderBy('started_at')
         .execute()
     ).map((row) => ({ key: String(row.change_key), finished: row.closed_at !== null }))
   const made = async (path: string, body: object) => {
