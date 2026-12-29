@@ -18,12 +18,12 @@ Reported by people who host Crombolo, 2026-12-29, who tried each on 0.116.0 and 
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
+- [x] A test shows each fault first, committed failing.
 - [ ] Every change made in Main that ends finished raises `Crombolo.ChangePublished` once, in its own transaction, with `By`, `Tool`, `Kind` and `Needs` as `388`, `395` and `411` have them. A binned folder is `Kind: delete` with its name, empty or not.
-- [ ] A dictionary import is announced once however many words it brings, and not at all where it changes none.
-- [ ] `tests/every-change-has-a-place.test.ts` holds every act Main alone takes to it: one that leaves a finished change leaves its event, so a new act can’t miss it.
-- [ ] An act that is refused, or a change still open, raises none.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A dictionary import is announced once however many words it brings, and not at all where it changes none.
+- [x] `tests/every-change-has-a-place.test.ts` holds every act Main alone takes to it: one that leaves a finished change leaves its event, so a new act can’t miss it.
+- [x] An act that is refused, or a change still open, raises none.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
@@ -36,3 +36,5 @@ Reported by people who host Crombolo, 2026-12-29, who tried each on 0.116.0 and 
 **The change nobody made.** The site’s list of files had a member type’s file once an edit recorded it, but what the list is compared with is what a workspace copies, and no workspace copies a member type or a workflow. So opening a workspace recorded *Changed outside the back office* with the file removed, and that finished the person’s edit. `siteFilesNow` (`site-files.ts`) now reads those files by themselves.
 
 **Still not announced:** an open edit that no act finishes. It is closed without an event when its ten minutes have passed at the person’s next edit, or when another change, such as a workspace’s publish, takes a file or page it holds. A draft saved in Main and left would be announced with it, which changes what a host is told, so it needs a decision.
+
+**Runs,** 2026-12-29: `tests/changes-announced.test.ts`, `tests/every-change-has-a-place.test.ts`, `tests/content-locked.test.ts` and `tests/dictionary-changes-cli.test.ts`, on SQLite and Postgres. The second criterion stays open for what is still not announced, above.

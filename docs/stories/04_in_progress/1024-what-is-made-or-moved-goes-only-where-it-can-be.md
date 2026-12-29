@@ -21,14 +21,14 @@ Found by the random sequences of `938`, 2026-12-29. Each fault is reproduced, in
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] Nothing is made, moved, copied or imported under something the place it is done in hasn’t, that is in the bin there, that can hold none, or that is below itself. It is refused, saying which.
-- [ ] A workspace judges what it holds by where the workspace has it, for a move, going live, a time and an order.
-- [ ] Put back to how Main has it, an item is no change of the workspace’s.
-- [ ] A workspace that says each step is done can be published, unless Main changed since, and the reason given is the real one.
-- [ ] What is taken out of the bin goes last, as anything moved does.
-- [ ] Its tests are off the waiting list of `938`, and pass, and five minutes of `bun run docker:test:sequences` find nothing more of its kind.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] Nothing is made, moved, copied or imported under something the place it is done in hasn’t, that is in the bin there, that can hold none, or that is below itself. It is refused, saying which.
+- [x] A workspace judges what it holds by where the workspace has it, for a move, going live, a time and an order.
+- [x] Put back to how Main has it, an item is no change of the workspace’s.
+- [x] A workspace that says each step is done can be published, unless Main changed since, and the reason given is the real one.
+- [x] What is taken out of the bin goes last, as anything moved does.
+- [x] Its tests are off the waiting list of `938`, and pass, and five minutes of `bun run docker:test:sequences` find nothing more of its kind.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
@@ -43,3 +43,5 @@ Found by the random sequences of `938`, 2026-12-29. Each fault is reproduced, in
 **Imports.** `--under` puts there only what the place can hold (`underOf` in `packages/transfer/src/check.ts`). Where it can hold nothing the package brings, the import is refused (`place-holds-none`), saying what to choose. Where a package brings pages and the media they use, and `--under` names a page, the pages go there and each media item goes where the file has it, with a finding that says so (`not-under`). Refusing the whole package would have left no way to import such pages under a page.
 
 **Left to `1014`:** a Library item in a folder can’t be set to go live in a workspace, taken out of the bin or not, because a folder is never published. The Library’s half of *taken out of the bin, then set to go live* waits for it.
+
+**Runs,** 2026-12-29. SQLite: the story’s tests, all the pairs and the sequences kept. Postgres: the story’s tests and the sequences kept. The last five minutes of sequences did 10,081 and found nothing of this kind. What Main has binned since can be deleted by a workspace, so two published together (`967`) no longer refuse *bin, then delete*, as one after the other doesn’t.

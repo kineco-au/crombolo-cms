@@ -18,12 +18,12 @@ Found by the random sequences of `938`, 2026-12-29. Each fault is reproduced, in
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] What was moved out of something before it is deleted is never deleted with it, however often it is moved, in a workspace and by its publish.
-- [ ] What a workspace made below something Main bins or deletes stays in the workspace’s lists, is said to have lost its place, and can be moved, published where it goes, or deleted. The same for the Library’s folders.
-- [ ] What was binned by itself stays in the bin by itself, whatever becomes of what it was in, and can be taken out and undone.
-- [ ] Its tests are off the waiting list of `938`, and pass, and five minutes of `bun run docker:test:sequences` find nothing more of its kind.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] What was moved out of something before it is deleted is never deleted with it, however often it is moved, in a workspace and by its publish.
+- [x] What a workspace made below something Main bins or deletes stays in the workspace’s lists, is said to have lost its place, and can be moved, published where it goes, or deleted. The same for the Library’s folders.
+- [x] What was binned by itself stays in the bin by itself, whatever becomes of what it was in, and can be taken out and undone.
+- [x] Its tests are off the waiting list of `938`, and pass, and five minutes of `bun run docker:test:sequences` find nothing more of its kind.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
@@ -45,3 +45,7 @@ nothing goes with what it left.
 
 - **What was made in something the workspace took out of Main’s bin** was marked binned when that move was undone, and was in no list. It is at the top, with its place lost, as if Main had just binned what it was in.
 - **A package imported into a Library folder that Main then binned** lost its own folder: the publish left its items loose at the top. One whose folder Main *deleted* brought that folder back, at the top. Now what was brought goes to the top in its own folders, and Main’s folder stays as Main has it.
+
+**Runs,** 2026-12-29. SQLite: the story’s tests, all the pairs and the sequences kept, with the files round them. Postgres: the story’s tests and the sequences kept. The last five minutes of sequences did 10,081 and found nothing of this kind; what they found before that is in `1015`, `1017` and `1023`, and below.
+
+**A new cause, with no story yet:** one package imported in a workspace and in Main too (`1016` allows it) is two items under one key. The publish leaves Main’s where it is and says nothing of the workspace’s place, and what is deleted in one of them shows the other’s. It is on the waiting list of `938` under those words.

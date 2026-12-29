@@ -10,6 +10,7 @@ point at `docs/stories/`.
   It now stays where it was moved to, however often it is moved, and so do media. What was binned by itself in a workspace stays in the recycle bin by itself when what it was in is deleted, or taken out of the bin.
   A page, media item or Library item made in a workspace, in something Main then put in the recycle bin or deleted, was in no list or couldn't be moved. It is now at the top level of the workspace. Changes says that it has lost its place,
   and the publish waits until it is moved or deleted. It goes back by itself if Main restores what it was in. A page binned in a workspace and then moved out again stays live when that is published; it became a draft.
+  A package imported into a Library folder that Main then binned or deleted goes to the top in its own folders, and that folder isn’t made again. A workspace can delete what Main has binned since.
   An undo in a workspace that would delete the item is refused, saying what to undo first. No migration and no new command. `docs/workspaces.md`, "How it is stored".
 
   *Upgrading:* nothing to do. In a workspace open at the upgrade, what was moved out of something deleted is kept too. An item an earlier release lost from the lists, as what it was in was deleted, is named by `crombolo content check`:
