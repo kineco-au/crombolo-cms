@@ -796,7 +796,7 @@ export class ChangeRepository {
       const person = await tx.q
         .selectFrom('user_account')
         .select('user_name')
-        .where('key', '=', userKey)
+        .where(sql<string>`cast(key as text)`, '=', userKey)
         .executeTakeFirst()
       await new ContentEventRepository(tx).record({
         kind: 'change-published',
