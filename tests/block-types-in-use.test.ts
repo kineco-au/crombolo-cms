@@ -2,8 +2,9 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { ExtensionItemRepository } from '@crombolo/data'
 import type { SyncOptions, SyncReport } from '@crombolo/schema'
-import { checkSchemaDirectory, syncSchemaDirectory } from '@crombolo/server'
+import { checkSchemaDirectory, sweepExtensionTypes, syncSchemaDirectory } from '@crombolo/server'
 import { typeKeptTold } from '../packages/server/src/openable.ts'
 import { someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -42,8 +43,9 @@ const offers = (keys: string[]) => ({
     { alias: 'blocks', value: keys.map((contentElementTypeKey) => ({ contentElementTypeKey })) },
   ],
 })
-async function site(): Promise<At> {
-  const s = await operationsSite()
+async function site(development = false): Promise<At> {
+  // Nothing but `removed` reads the files again.
+  const s = await operationsSite({ config: { development } })
   sites.push(s)
   const going = await makeType(s, BLOCK, undefined, GOING)
   const list = crypto.randomUUID()
@@ -167,6 +169,25 @@ describe(`a sync of files without a type that blocks use (${dialectUnderTest})`,
     await offersNone(at)
     await kept(at, 'On the shelf', 'Nested', 'Only there')
   })
+})
+
+test(`a type an extension left stays while a page has blocks of it, and holds up no other (${dialectUnderTest})`, async () => {
+  const at = await site(true)
+  const { s } = at
+  const other = await makeType(s, BLOCK, undefined, { alias: 'otherLeft', name: 'Other left' })
+  const key = await make(at, 'Has theirs', blocks(at.going, words))
+  await publishPage(s, key)
+  await offersNone(at)
+  const items = new ExtensionItemRepository(s.db)
+  const left = [
+    { kind: 'content-type' as const, key: at.going, alias: 'going' },
+    { kind: 'content-type' as const, key: other, alias: 'otherLeft' },
+  ]
+  const owner = { id: 'gone-extension', name: 'Gone', packageName: 'gone-extension' }
+  await items.record(owner, left, ['content-type'])
+  await items.remove('gone-extension')
+  expect(await sweepExtensionTypes(s.db, s.h.server.config)).toEqual(['otherLeft'])
+  expect(await isThere(at)).toBe(true)
 })
 
 describe(`what no longer keeps a type (${dialectUnderTest})`, () => {
