@@ -6,7 +6,6 @@
 import { SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
-import { inChunks } from '../read-ahead.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { placesIn, type WorkspacePlaces } from './workspace-places.ts'
 
@@ -22,20 +21,19 @@ interface Made {
 
 /** The topmost items any workspace made below a branch of Main's, or directly in some of its items. */
 async function madeIn(db: Db, among: Branch | { ids: readonly number[] }): Promise<Made[]> {
-  const read = (some: readonly number[] | undefined) =>
-    db.q
-      .selectFrom('node')
-      .select(['id', 'parent_id', 'path', 'sort_order', 'workspace_id'])
-      .where('workspace_id', 'is not', null)
-      .where((eb) =>
-        some ? eb('parent_id', 'in', [...some]) : eb('path', 'like', `${(among as Branch).path},%`),
-      )
-      .orderBy('level')
-      .orderBy('id')
-      .execute()
-  const rows = []
-  if ('ids' in among) for (const some of inChunks(among.ids)) rows.push(...(await read(some)))
-  else rows.push(...(await read(undefined)))
+  // One query for them all, as each of a delete's is: emptying a bin asks at every chunk (story 246).
+  const rows = await db.q
+    .selectFrom('node')
+    .select(['id', 'parent_id', 'path', 'sort_order', 'workspace_id'])
+    .where('workspace_id', 'is not', null)
+    .where((eb) =>
+      'ids' in among
+        ? eb('parent_id', 'in', [...among.ids])
+        : eb('path', 'like', `${among.path},%`),
+    )
+    .orderBy('level')
+    .orderBy('id')
+    .execute()
   const own = new Set('ids' in among ? among.ids : [])
   const all = new Set(rows.map((row) => Number(row.id)))
   return rows.flatMap((row) => {
@@ -155,27 +153,21 @@ export async function keepFromDelete(
   among: Branch | { ids: readonly number[] },
 ): Promise<void> {
   for (const made of await madeIn(db, among)) await toTheTop(db, made, null)
-  const going = (some: readonly number[] | undefined) =>
-    db.q
-      .updateTable('workspace_pending')
-      .set({ target_parent_id: null })
-      .where('kind', '=', 'orphaned')
-      .where('target_parent_id', 'in', (eb) =>
-        eb
-          .selectFrom('node')
-          .select('id')
-          .where((w) =>
-            some
-              ? w('id', 'in', [...some])
-              : w.or([
-                  w('id', '=', (among as Branch).id),
-                  w('path', 'like', `${(among as Branch).path},%`),
-                ]),
-          ),
-      )
-      .execute()
-  if ('ids' in among) for (const some of inChunks(among.ids)) await going(some)
-  else await going(undefined)
+  await db.q
+    .updateTable('workspace_pending')
+    .set({ target_parent_id: null })
+    .where('kind', '=', 'orphaned')
+    .where('target_parent_id', 'in', (eb) =>
+      eb
+        .selectFrom('node')
+        .select('id')
+        .where((w) =>
+          'ids' in among
+            ? w('id', 'in', [...among.ids])
+            : w.or([w('id', '=', among.id), w('path', 'like', `${among.path},%`)]),
+        ),
+    )
+    .execute()
 }
 
 /** Whether a mark that differs from where Main has an item is right, as the workspace has it elsewhere. */

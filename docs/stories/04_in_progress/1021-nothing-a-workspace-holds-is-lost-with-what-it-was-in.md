@@ -35,6 +35,8 @@ nothing goes with what it left.
 
 **What a workspace made in something Main bins or deletes** goes to the top level, marked `orphaned`, and is back in its place when Main restores what it was in: `workspace-lost-places.ts`, called wherever Main bins, restores or deletes a branch or a folder. Where the workspace moved what it was in elsewhere, it stays in that.
 
+It is asked once for each chunk that is deleted, whatever the chunk holds, so emptying a large bin costs no more queries than its test allows (`tests/media-scale-moves.test.ts`).
+
 **Undoing in a workspace** is refused where the item would go with what is deleted there, or into itself (`cannotUndo`), and so is deleting what the workspace made while an item of Main’s was moved into it out of something deleted.
 
 **Binned and moved out again, an item stays as live as it was.** `1011` had it a draft, because the publish binned it on the way. No visitor sees it go, and the editor who took it back didn’t ask for that. `docs/changes.md` no longer has that case.
