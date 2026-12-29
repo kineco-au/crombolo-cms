@@ -2046,12 +2046,22 @@ export class DocumentRepository {
         if (stands.cultures.length === 0 ? stands.live : down.length === 0) return repo.#load(node)
         const t = tx.dialect.boolValue(true) as boolean
         const edited = (await repo.#workspaceHead(node.id)) !== undefined
-        const undone = down.filter((c) => c.was).map((c) => c.culture)
-        if (stands.was && !mine.published) {
+        // Story 1055: one Main has taken down since is not as it was, so it is to go live anew.
+        const main = repo.inWorkspace(undefined)
+        const still = fromDbBool((await main.#documentRow(node.id))?.published)
+        const inMain = new Set(
+          (await main.#pageCulturesLive(node.id)).flatMap((c) =>
+            c.live ? [c.culture.toLowerCase()] : [],
+          ),
+        )
+        const asItWas = (c: (typeof down)[number]) =>
+          c.was && still && inMain.has(c.culture.toLowerCase())
+        const undone = down.filter(asItWas).map((c) => c.culture)
+        const whole = stands.cultures.length === 0
+        if (stands.was && still && !mine.published && (whole || undone.length > 0)) {
           await repo.#setWorkspaceDocument(node.id, {
             published: true,
-            publishedEventId:
-              (await this.inWorkspace(undefined).#publishedEventId(node.id)) ?? null,
+            publishedEventId: (await main.#publishedEventId(node.id)) ?? null,
             edited,
           })
         }
@@ -2069,11 +2079,11 @@ export class DocumentRepository {
             .execute()
           repo.#written(node.id, 'page-languages')
         }
-        const others = down.filter((c) => !c.was).map((c) => c.culture)
-        if (stands.cultures.length === 0 ? !stands.was : others.length > 0)
+        const others = down.filter((c) => !asItWas(c)).map((c) => c.culture)
+        if (whole ? !(stands.was && still) : others.length > 0)
           return repo.#publishInWorkspace(
             node,
-            stands.cultures.length === 0 ? null : others,
+            whole ? null : others,
             true,
             options.beneathUnpublished,
           )
