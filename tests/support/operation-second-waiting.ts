@@ -143,7 +143,7 @@ export const CARRIED: readonly Carried[] = [
   },
   {
     story: 'what an import makes again after it was deleted for good is left out, unsaid',
-    fault: /^carried: .* is not there$/,
+    fault: /^carried: ([^:]*: (bin|in) is |.* is not there$)/,
     after: [/ in Main: import/, / in Main: delete/],
     kept: [
       {
@@ -306,7 +306,7 @@ export const CARRIED: readonly Carried[] = [
       },
       {
         name: 'carried: deleted out of the bin, then its parent brought back by an undo',
-        trees: ['media'],
+        trees: ['pages'],
         steps: [
           'one workspace: bin Below',
           'one workspace: go live',
@@ -354,9 +354,9 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a publish undone stays live on the other site',
+    story: 'a publish undone, or a take-down done again, stays live on the other site',
     fault: /^carried: [^:]*: live \S+( in \S+)? is “.*”, not (nothing|“.*”)$/,
-    after: [/: publish/, / in Main: undo/],
+    after: [/: (un)?publish/, / in Main: undo/],
     kept: [
       {
         name: 'carried: published for the first time by a workspace, then undone',
@@ -368,18 +368,34 @@ export const CARRIED: readonly Carried[] = [
         trees: ['pages'],
         steps: ['Main: publish Newer', 'Main: undo step 1'],
       },
+      {
+        name: 'carried: taken down, undone, and that undone',
+        trees: ['pages'],
+        steps: ['Main: unpublish Below', 'Main: undo step 1', 'Main: undo step 2'],
+      },
     ],
   },
   {
-    story: 'a move is refused on the other site for a name that something beside it has',
-    fault: /^carried: it has a conflict: .* is at the address of another page here/,
+    story: 'a move or a copy is refused on the other site for a name something beside it has',
+    fault:
+      /^carried: it has a conflict: .* (is at the address of another page here|was made here too, as ".*", at the same address)/,
     follows: ITS,
-    after: [/: copy/, /: (move|undo)/],
+    after: [/^pages in .*: copy/, /: (move|undo|change)/],
     kept: [
       {
         name: 'carried: renamed in a draft, then moved beside a copy',
         trees: ['pages'],
         steps: ['Main: copy Below', 'Main: change Below', 'Main: move Below'],
+      },
+      {
+        name: 'carried: copied by two workspaces, one copy renamed in a draft',
+        trees: ['pages'],
+        steps: [
+          'another: copy Below',
+          'one workspace: copy Below',
+          'one workspace: go live',
+          'Main: change what step 2 made',
+        ],
       },
       {
         name: 'carried: a move undone beside a copy of one name',
