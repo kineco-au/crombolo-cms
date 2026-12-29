@@ -37,3 +37,5 @@ Now one rule decides for all three: `givingWay` and `sortedBack` (`packages/tran
 **Kept** as *deleted, another put in its place in the order, then undone*, *binned, another put in its place by a publish, then undone* and *binned by a publish, another put in its place, then undone*.
 
 **Operations of `938`:** none is new.
+
+**Runs,** 2026-12-29: its own tests, the kept sequences and the undo, revert, replace and workspace files on SQLite and Postgres; the pairs all on SQLite, and those of a workspace, and of pages and the Library across, on Postgres. Five minutes of sequences on each found nothing of this story's.

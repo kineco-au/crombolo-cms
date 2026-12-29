@@ -37,3 +37,5 @@ To settle first: whether the workspace should keep its version, as 1051 decided 
 **Kept** as *down, taken down there, changed and published in Main, then set to go live* and *changed in another, down, taken down there, the other published, then set to go live*.
 
 **Operations of `938`:** none is new. Nothing changed for people running a site, so there is no release note of its own.
+
+**Runs,** 2026-12-29: its own tests, the kept sequences and the undo, revert, replace and workspace files on SQLite and Postgres; the pairs all on SQLite, and those of a workspace, and of pages and the Library across, on Postgres. Five minutes of sequences on each found nothing of this story's.

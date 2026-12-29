@@ -45,3 +45,5 @@ Start at `undoInTheWay` in `packages/server/src/change-undo.ts` and at `packages
 **Not as the criterion says: refused, or named.** Where a page was taken out since, the undo still goes on and names it. Refusing would take away the undo of everything else that was binned with it, and for media nothing could then be undone, as a move of media by hand is in no change. It is left as a choice.
 
 **Operations of `938`:** none is new.
+
+**Runs,** 2026-12-29: its own tests, the kept sequences and the undo, revert, replace and workspace files on SQLite and Postgres; the pairs all on SQLite, and those of a workspace, and of pages and the Library across, on Postgres. Five minutes of sequences on each found nothing of this story's.
