@@ -66,8 +66,12 @@ const aliases = async (keys: readonly string[]) => {
 const dirs = () => ({ componentsDir: join(s.root, 'components') })
 /** What a start does, of the files as they are. */
 const sync = async (options: { dryRun?: boolean } = {}) => {
-  const { config, db } = s.h.server
-  const node = { nodeId: config.nodeId, revision: config.schemaRevision }
+  const { config, db, schema } = s.h.server
+  const node = {
+    nodeId: config.nodeId,
+    revision: config.schemaRevision,
+    state: schema.nodeState,
+  }
   const report = await syncSchemaDirectory(db, config, node, options)
   expect(report.problems).toEqual([])
   return report.action

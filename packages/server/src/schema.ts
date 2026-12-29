@@ -165,11 +165,22 @@ export function syncOptionsFor(config: CromboloConfig): SyncOptions {
   }
 }
 
-/** One sync of the directory, with key write-back in development. */
+/**
+ * Story 1046: a server moved on to the types it is about to take in, before the database is, so
+ * that nothing written meanwhile finds it behind. Answers how to put it back.
+ */
+function movedOn(state: NodeSchemaState | undefined, version: string, revision: string) {
+  if (!state || compareStates(state, { version, revision }) >= 0) return undefined
+  const was = { version: state.version, revision: state.revision }
+  Object.assign(state, { version, revision })
+  return () => Object.assign(state, was)
+}
+
+/** One sync of the directory, with key write-back in development; `node.state` moves on with it. */
 export async function syncSchemaDirectory(
   db: Db,
   config: CromboloConfig,
-  node: { nodeId: string; version?: string; revision: string },
+  node: { nodeId: string; version?: string; revision: string; state?: NodeSchemaState },
   options: Partial<SyncOptions> = {},
 ): Promise<SyncReport> {
   // The files are read under the lock the backoffice's schema writes hold, so a
@@ -180,12 +191,18 @@ export async function syncSchemaDirectory(
     })
     for (const file of folderNameFindings(config).passedOver)
       logger('schema').warning('{file} {why}', { file, why: PASSED_OVER })
-    const report = await syncSchema(
-      db,
-      loaded,
-      { nodeId: node.nodeId, version: loaded.set.version, revision: node.revision },
-      { ...syncOptionsFor(config), ...options },
-    )
+    const back = options.dryRun ? undefined : movedOn(node.state, loaded.set.version, node.revision)
+    let report: SyncReport | undefined
+    try {
+      report = await syncSchema(
+        db,
+        loaded,
+        { nodeId: node.nodeId, version: loaded.set.version, revision: node.revision },
+        { ...syncOptionsFor(config), ...options },
+      )
+    } finally {
+      if (report?.action !== 'applied') back?.()
+    }
     if (
       report.action === 'applied' &&
       config.schemaWritable &&
@@ -252,7 +269,7 @@ const isSchemaSource = (file: string): boolean => file.endsWith('.ts') && !file.
 export function watchSchema(
   db: Db,
   config: CromboloConfig,
-  node: { nodeId: string; revision: string },
+  node: { nodeId: string; revision: string; state?: NodeSchemaState },
   onReport: (report: SyncReport) => void,
 ): SchemaWatcher | undefined {
   if (!existsSync(config.schemaDir)) return undefined
@@ -799,7 +816,11 @@ export async function importSchema(
     return { materialised, classification: 'none', findings: [], report: undefined }
   }
 
-  const node = { nodeId: boot.nodeId, revision: config.schemaRevision }
+  const node = {
+    nodeId: boot.nodeId,
+    revision: config.schemaRevision,
+    state: boot.nodeState,
+  }
   const check = await checkSchemaDirectory(db, config, node)
   if (options.dryRun) {
     return {
@@ -816,12 +837,6 @@ export async function importSchema(
     node,
     options.forceRetireTypes ? { forceRetireTypes: true } : {},
   )
-  if (report.action === 'applied') {
-    boot.nodeState.version = loadSchemaDirectory(config.schemaDir, {
-      componentsDir: config.componentsDir,
-    }).set.version
-    boot.nodeState.revision = config.schemaRevision
-  }
   return {
     materialised,
     classification: check.classification,

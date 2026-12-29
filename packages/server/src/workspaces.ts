@@ -690,6 +690,9 @@ export const isMainName = (name: string) => name.trim().toLowerCase() === 'main'
 /** Story 678: a change goes between workspaces by a copy, and into Main only from a workspace. */
 const COPY_MAIN = 'A change is copied between workspaces, never to or from Main.'
 
+const COPY_CLOSED_THERE =
+  'An item you may not open has to come too, and it can’t be put there, so this can’t be copied.'
+
 const COPY_CLOSED =
   'An item you may not open has to come too, and you may not change it, so this can’t be copied.'
 
@@ -3442,7 +3445,14 @@ export function createWorkspacesApi(
     try {
       await copier.apply(found, to, planned)
     } catch (error) {
-      if (error instanceof CopyRefused) return refused(error.message, 409)
+      if (error instanceof CopyRefused)
+        return refused(
+          [...closed].some((c) => isCopiedPage(c) && c.page === error.item)
+            ? COPY_CLOSED_THERE
+            : error.message,
+          409,
+        )
+      if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
       if (error instanceof DefinitionsRefused) {
         const why = (await problemsTold(db, principal, error, to.id)).map((p) => p.message)
         return json(

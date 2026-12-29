@@ -706,7 +706,8 @@ export function createChangesApi(
         if (
           error instanceof FileMergeRefused ||
           error instanceof LanguageNotAccepted ||
-          error instanceof WorkspaceRefusedError
+          error instanceof WorkspaceRefusedError ||
+          error instanceof UndoRefused
         )
           return refused(error.message, 409)
         throw error

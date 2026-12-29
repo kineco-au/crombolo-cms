@@ -1358,6 +1358,35 @@ export async function revertRun(
 
       // Finally what the run created or took out of the bin, shallowest first: the
       // recycle bin takes a whole branch, so a deeper node is already gone by then.
+      const goneFolders: Array<{ key: string; kind: BundleFolderKind; parent: string | null }> = []
+      // Story 1015: a Library folder out of the bin goes back there with what came out in it.
+      const outOfBin = new Set(
+        [...folderChanges, ...todo].flatMap((c) =>
+          c.action === 'unrecycle' ? [normaliseUuid(c.nodeKey)] : [],
+        ),
+      )
+      for (const change of inTreeOrder(folderChanges)) {
+        const node = await repo(change.kind).nodes.byKey(change.nodeKey)
+        if (change.action !== 'unrecycle' || !node || node.trashed) continue
+        const rows = await repo(change.kind).nodes.below(node, [
+          ObjectTypes.ElementContainer,
+          ObjectTypes.Element,
+        ])
+        const its = new Set(rows.map((row) => normaliseUuid(row.key)))
+        if ([...its].some((key) => !outOfBin.has(key))) continue
+        const folders = foldersOf(change.kind)
+        // Deepest first, as a run records the folders it takes.
+        for (const each of inTreeOrder(folderChanges).reverse()) {
+          const key = normaliseUuid(each.nodeKey)
+          if (key !== normaliseUuid(change.nodeKey) && !its.has(key)) continue
+          const parent = (await folders.byKey(each.nodeKey))?.parentKey ?? null
+          goneFolders.push({ key: each.nodeKey, kind: each.kind, parent })
+        }
+        await folders.toRecycleBin(change.nodeKey, SystemNodes.ElementRecycleBin)
+        const own = (c: TransferChange) => its.has(normaliseUuid(c.nodeKey))
+        recycled.push(change.nodeKey, ...todo.filter(own).map((c) => c.nodeKey))
+      }
+
       const goes = ({ action }: TransferChange) => action === 'create' || action === 'unrecycle'
       const changed = new Set(
         todo.flatMap((c) => (goes(c) ? [] : [`pages/${normaliseUuid(c.nodeKey)}`])),
@@ -1409,8 +1438,8 @@ export async function revertRun(
 
       // Folders last and deepest first, once what the run put in them has gone, and
       // only if nothing else is left in them.
-      const goneFolders: Array<{ key: string; kind: BundleFolderKind; parent: string | null }> = []
       for (const change of inTreeOrder(folderChanges).reverse()) {
+        if (goneFolders.some(({ key }) => key === change.nodeKey)) continue
         const folders = foldersOf(change.kind)
         if (change.action === 'recycle' || (await folders.holdsAnything(change.nodeKey))) continue
         const parent = (await folders.byKey(change.nodeKey))?.parentKey ?? null

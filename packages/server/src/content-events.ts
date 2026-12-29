@@ -22,8 +22,10 @@ import {
   type EventSink,
   elementAuditEntryFor,
   elementWebhookFor,
+  type LibraryStood,
   liveEventsFor,
   type MediaActor,
+  type MediaEvent,
   type MediaEventSink,
   mediaAuditEntryFor,
   mediaWebhookFor,
@@ -45,6 +47,7 @@ import {
   type NewContentEvent,
   NOTHING_BEFORE,
   NodeRepository,
+  orderedUnder,
   type PageMarkers,
   ReadAhead,
   ReferenceRepository,
@@ -75,7 +78,13 @@ export interface ContentEventSinkOptions {
   tell?(tx: Db, told: Told): Promise<void>
 }
 
-const SAVES = new Set(['created', 'saved', 'createdAndPublished', 'savedAndPublished'])
+const SAVES = new Set([
+  'created',
+  'saved',
+  'createdAndPublished',
+  'savedAndPublished',
+  'rolledBack',
+])
 const PUBLISHES = new Set([
   'published',
   'createdAndPublished',
@@ -253,12 +262,20 @@ async function placeInChange(
       // Story 833: kept as it stood before the bin, so an undo knows where it goes back to.
       const parentKey = (await docs.originalParent(event.key)) ?? null
       const { sortOrder: _inTheBin, ...rest } = doc
+      const { sortOrder } = event
       const node = await docs.nodes.byKey(event.key)
       const limits = node && (await limitsBeforeBin(tx, node, parentKey))
       await changes.removedBy(
         userKey,
         page(event.key),
-        { ...rest, parentKey, isTrashed: false, stood, ...(limits ? { limits } : {}) },
+        {
+          ...rest,
+          ...(sortOrder === undefined ? {} : { sortOrder }),
+          parentKey,
+          isTrashed: false,
+          stood,
+          ...(limits ? { limits } : {}),
+        },
         { stood, ...(event.below ? { binned: event.below } : {}) },
       )
       const name = (doc.variants.find((v) => v.culture === null) ?? doc.variants[0])?.name ?? null
@@ -303,7 +320,7 @@ function changeAnnouncer(options: { webhooks?: Pick<WebhookService, 'factsFor'> 
     actor: Actor,
     /** When it happened; the outbox sends events in this order. */
     at = new Date(),
-    entityType: 'Document' | 'Element' = 'Document',
+    entityType: 'Document' | 'Element' | 'Media' = 'Document',
   ) {
     const change = {
       ...closed,
@@ -368,6 +385,16 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     if (passedOn) {
       const closed = await changes.closeOpen(userKey)
       if (closed) await announceChange(tx, passedOn.key, { ...closed, ...passedOn.says }, actor)
+      return
+    }
+    if (event.type === 'copied') {
+      const docs = new DocumentRepository(tx)
+      const copy = await docs.byKey(event.copyKey)
+      if (!copy) return
+      const keys = [event.copyKey, ...(await docs.keysBelow(event.copyKey))]
+      const made = keys.map((each) => ({ key: each, kind: 'document' }))
+      await changes.broughtBy(userKey, made, 'create')
+      await changes.amongSiblings(userKey, copy.parentKey, await childKeys(docs, copy.parentKey))
       return
     }
     if (!key) return
@@ -659,9 +686,54 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
 export function createMediaEventSink(options: {
   webhooks?: Pick<WebhookService, 'factsFor'>
   nudge?(): void
+  /** Story 1015: what a person puts back in Main is a change of theirs, finished as it is made. */
+  changes?: boolean
 }): MediaEventSink {
+  const announceChange = changeAnnouncer(options)
+
+  async function recordInChange(tx: Db, event: MediaEvent, actor: MediaActor) {
+    const userKey = actorUserKey(actor)
+    // A large branch is restored by a job, for the person whose request it was.
+    const theirs = actor.kind === 'user' ? !actor.origin.via : actor.origin.source === 'job'
+    if (!userKey || !theirs || (event.type !== 'restored' && event.type !== 'rolledBack')) return
+    const changes = new ChangeRepository(tx)
+    const media = new DocumentRepository(tx, { kind: 'media' })
+    const doc = await media.byKey(event.key)
+    if (!doc) return
+    if (event.type === 'rolledBack')
+      await changes.pageSavedBy(
+        userKey,
+        { key: event.key, kind: 'media' },
+        event.stood ?? NOTHING_BEFORE,
+      )
+    else {
+      const along = await media.keysBelow(event.key)
+      const items = [event.key, ...along].map((key) => ({ key, kind: 'media' }))
+      await changes.broughtBy(userKey, items, 'unrecycle')
+      const { parentKey, published } = doc
+      await changes.cameOut(userKey, event.key, along, { parentKey, published })
+      const beside = (await media.children(parentKey, 0, 10_000)).items
+      await changes.amongSiblings(
+        userKey,
+        orderedUnder('media', parentKey),
+        beside.map((node) => normaliseUuid(node.key)),
+      )
+    }
+    const closed = await changes.closeOpen(userKey)
+    if (closed)
+      await announceChange(
+        tx,
+        event.key,
+        { ...closed, ...(event.type === 'restored' ? { kind: 'move' as const } : {}) },
+        actor as Actor,
+        new Date(),
+        'Media',
+      )
+  }
+
   return {
     async record(tx: Db, event, actor) {
+      if (options.changes) await recordInChange(tx, event, actor)
       const entry = mediaAuditEntryFor(event, actor)
       const audit = new AuditLog(tx)
       const subject =
@@ -718,12 +790,51 @@ export function createElementEventSink(
 ): ElementEventSink {
   const announceChange = changeAnnouncer(options)
 
+  /** Story 1015: an item, or a folder with what is in it, out of the recycle bin. */
+  async function recordRestored(
+    tx: Db,
+    changes: ChangeRepository,
+    userKey: string,
+    came: readonly LibraryStood[],
+    actor: Actor,
+  ) {
+    const items = came.map((one) =>
+      'was' in one
+        ? { key: one.was.key, kind: 'element', parentKey: one.was.parentKey }
+        : { ...one.folder, kind: LIBRARY_FOLDER },
+    )
+    const [top, ...along] = items
+    if (!top) return
+    // Deepest first, as a run records the folders it takes.
+    await changes.broughtBy(userKey, [...items].reverse(), 'unrecycle')
+    await changes.cameOut(
+      userKey,
+      top.key,
+      along.map((one) => normaliseUuid(one.key)),
+      { parentKey: top.parentKey, published: false },
+    )
+    const closed = await changes.closeOpen(userKey)
+    if (closed)
+      await announceChange(tx, top.key, { ...closed, kind: 'move' }, actor, new Date(), 'Element')
+  }
+
   async function recordInChange(tx: Db, event: ElementEvent, actor: Actor) {
     const userKey = actorUserKey(actor)
+    if (!userKey || !ownEdit(actor)) return
+    const changes = new ChangeRepository(tx)
+    if (event.type === 'copied') {
+      await changes.broughtBy(userKey, [{ key: event.copyKey, kind: 'element' }], 'create')
+      return
+    }
+    if (event.type === 'rolledBack') {
+      const item = { key: event.key, kind: 'element' }
+      await changes.pageSavedBy(userKey, item, event.stood ?? NOTHING_BEFORE)
+      return
+    }
+    if ('came' in event) return recordRestored(tx, changes, userKey, event.came ?? [], actor)
     const taken = 'was' in event ? (event.was ?? []) : []
     const [top] = taken
-    if (!userKey || !ownEdit(actor) || !top) return
-    const changes = new ChangeRepository(tx)
+    if (!top) return
     // Deepest first, as a run records the folders it takes.
     for (const one of [...taken].reverse()) {
       if ('was' in one)

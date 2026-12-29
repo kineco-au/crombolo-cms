@@ -19,7 +19,7 @@ Reported by people who host Crombolo, 2026-12-29, who tried each on 0.116.0 and 
 ## Acceptance criteria
 
 - [x] A test shows each fault first, committed failing.
-- [ ] Every change made in Main that ends finished raises `Crombolo.ChangePublished` once, in its own transaction, with `By`, `Tool`, `Kind` and `Needs` as `388`, `395` and `411` have them. A binned folder is `Kind: delete` with its name, empty or not.
+- [x] Every change made in Main that ends finished raises `Crombolo.ChangePublished` once, in its own transaction, with `By`, `Tool`, `Kind` and `Needs` as `388`, `395` and `411` have them. A binned folder is `Kind: delete` with its name, empty or not.
 - [x] A dictionary import is announced once however many words it brings, and not at all where it changes none.
 - [x] `tests/every-change-has-a-place.test.ts` holds every act Main alone takes to it: one that leaves a finished change leaves its event, so a new act can’t miss it.
 - [x] An act that is refused, or a change still open, raises none.
@@ -35,8 +35,10 @@ Reported by people who host Crombolo, 2026-12-29, who tried each on 0.116.0 and 
 
 **The change nobody made.** The site’s list of files had a member type’s file once an edit recorded it, but what the list is compared with is what a workspace copies, and no workspace copies a member type or a workflow. So opening a workspace recorded *Changed outside the back office* with the file removed, and that finished the person’s edit. `siteFilesNow` (`site-files.ts`) now reads those files by themselves.
 
-**Still not announced:** an open edit that no act finishes. It is closed without an event when its ten minutes have passed at the person’s next edit, or when another change, such as a workspace’s publish, takes a file or page it holds. A draft saved in Main and left would be announced with it, which changes what a host is told, so it needs a decision.
+**Runs,** 2026-12-29: `tests/changes-announced.test.ts`, `tests/every-change-has-a-place.test.ts`, `tests/content-locked.test.ts` and `tests/dictionary-changes-cli.test.ts`, on SQLite and Postgres.
 
-**Runs,** 2026-12-29: `tests/changes-announced.test.ts`, `tests/every-change-has-a-place.test.ts`, `tests/content-locked.test.ts` and `tests/dictionary-changes-cli.test.ts`, on SQLite and Postgres. The second criterion stays open for what is still not announced, above.
+**An open edit closed without anybody finishing it.** It is closed when its ten minutes have passed at the person's next edit, or when another change takes a file or page it holds. Decided by the maintainer, 2026-12-29: it is announced where it holds files or dictionary words, as those are what a host is refused for later.
+One that holds only pages, media or Library items saved as drafts is not. The failing tests are the last group in `tests/changes-announced.test.ts`.
 
-**Chosen, 2026-12-29,** unless the maintainer says otherwise: an open edit that is closed without anybody finishing it is announced where it holds files or dictionary words, as those are what a host is refused for later. One that holds only pages, media or Library items saved as drafts is not.
+`#closeUnfinished` (`packages/data/src/repositories/changes.ts`) closes such an edit and raises the event in one transaction, as its author's, so whatever closes one does this. The import no longer looks for the edits it closes itself. Two raise none: an edit whose files are all back as they were, and one closed by its own undo, as an undo raises no event either and the site it would be passed to would keep what was undone.
+`By` is `person`, as an edit doesn't keep which tool made it.
