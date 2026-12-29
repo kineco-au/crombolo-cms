@@ -1449,6 +1449,9 @@ shows it fails, so the fix takes it off:
 
 `-e CROMBOLO_PAIRS=say` prints every pair with its steps and what broke.
 
+**Carried to a second site.** `tests/operation-pairs-carried.test.ts` does every two operations on one item in one workspace of a site, takes the published change to a copy of that site, and compares the two (stories `1043` and `1045`). It does the same for an
+operation on what another workspace put in the bin. A new operation joins it by being in the pairs. `tests/support/operation-carried.ts` says what may differ and why.
+
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
 step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Pages, media and the Library are in them; types are in the
 pairs alone. What fails is cut down to the fewest steps that still fail so, and printed with its seed:

@@ -6,6 +6,19 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What is done to one item arrives whole on another site (1043, 1045, 1044, 1040).** **A page moved and taken down in one workspace stayed public on the site its change was taken to,** at its old address, though the change said it was applied. **An edit to something in the recycle bin took it out of the bin there.**
+  Both now arrive as they were done, for pages, media and Library items, in one language or all. A draft in a language that isn’t published arrives as a draft; it was left out, and the page couldn’t be deleted there later. What was edited, moved or closed and then deleted in one workspace goes as a deletion alone, from an open workspace too, where a deleted media
+  or Library item wasn’t sent at all. A change that does nothing of what it holds now says so, and isn’t counted as applied, so it can be taken again. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade both sites, the one that receives first. **Then look for a page left public, or something that came back out of the bin,** on each site that takes changes from another: export the site the changes come from with `crombolo site export`, and on the other run
+  `crombolo changes stage <file> --into check --source <name> --base now --prune --dry-run`. It names every item that differs, and those the first site no longer has, and writes nothing. Take down, move or delete what it names, or run it without `--dry-run` to do so in a workspace.
+
+- **What is only in the recycle bin doesn’t stop a change from another site (1041).** A change that removed a type was refused where the only items of it were in the bin, and one that deleted a picture where only a page in the bin used it. Both now go through. The items stay in the bin, and the publish view names them.
+  An item or a use anywhere else still stops the change, and is now named. An item whose type is gone can’t be restored until the type is back, and says so. `crombolo recycle-bin list` and `restore` say what an item would come back without: its type, or what it uses that is in the bin too. No migration and no new command.
+  `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* a change to a site is now refused if it deletes something that a workspace open there uses. Drop the use in that workspace, or close it. `crombolo recycle-bin list -o json` gives `lacks` for an item that lacks something.
+
 - **What a workspace holds is not lost with what it was in (1021).** A page moved out of another in a workspace, and moved again after that other was deleted there, **was deleted from the live site** by the publish.
   It now stays where it was moved to, however often it is moved, and so do media. What was binned by itself in a workspace stays in the recycle bin by itself when what it was in is deleted, or taken out of the bin.
   A page, media item or Library item made in a workspace, in something Main then put in the recycle bin or deleted, was in no list or couldn't be moved. It is now at the top level of the workspace. Changes says that it has lost its place,
