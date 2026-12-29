@@ -60,6 +60,26 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'made in what is put back in the bin',
+    trees: ['pages', 'media'],
+    steps: [
+      'Main: bin Below',
+      'one workspace: move Below',
+      'one workspace: make Below',
+      'one workspace: undo Below',
+    ],
+  },
+  {
+    name: 'imported into a folder Main bins',
+    trees: ['library'],
+    steps: ['one workspace: import Below', 'Main: bin Below'],
+  },
+  {
+    name: 'imported into a folder Main deletes',
+    trees: ['library'],
+    steps: ['one workspace: import Before', 'Main: delete Before'],
+  },
+  {
     name: 'changed in the bin, then undone',
     trees: ['pages'],
     steps: ['Main: bin Item', 'Main: change Item', 'Main: undo step 2'],

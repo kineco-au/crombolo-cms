@@ -2,7 +2,9 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { reasonOf, stateOf } from './support/operation-rules.ts'
+import { sequenceSite } from './support/operation-site.ts'
 import { using } from './support/placed-in-a-workspace.ts'
+import { expectUndamaged } from './support/undamaged.ts'
 
 setDefaultTimeout(60_000)
 
@@ -171,4 +173,41 @@ describe(`what a workspace holds is not lost with what it was in (${dialectUnder
           'below',
         ])
       }))
+
+  for (const tree of ['pages', 'media'] as const)
+    test(`${tree}: made in what the workspace took out of the bin, it isn’t binned when that is undone`, () =>
+      using(tree, async ({ there, main, isIn, undo, listed, refusal, publish, here }) => {
+        await main.bin('below')
+        await there.move('below', 'target')
+        const made = await there.make('Made', 'below')
+        expect((await undo('below')).status).toBe(200)
+        expect([await isIn('below', here), await isIn(made, here)]).toEqual(['bin', 'top'])
+        expect(await listed(made, null)).toBe(true)
+        expect(await refusal()).toContain('move "Made" somewhere in the workspace first.')
+        await there.move(made, 'target')
+        await publish()
+        expect([await isIn('below'), await isIn(made)]).toEqual(['bin', 'target'])
+      }))
+
+  for (const last of ['bins', 'bins, then deletes', 'deletes'] as const)
+    test(`imported into a folder Main ${last}, a folder and what is in it are at the top once published`, async () => {
+      const s = await sequenceSite('library')
+      try {
+        const { spare } = s.keys
+        const [folder, item] = s.brings('folder').map(({ key }) => key)
+        const { answer } = await s.importInto('folder', spare, 'to be opened')
+        const { workspace } = (await answer.json()) as { workspace: string }
+        if (last !== 'deletes')
+          await s.ok('PUT', `/element/folder/${spare}/move-to-recycle-bin`, undefined)
+        if (last !== 'bins') await s.ok('DELETE', `/element/folder/${spare}`, undefined)
+        await s.publishing(workspace)
+        const now = await stateOf(s)
+        expect(now.get(folder as string)).toMatchObject({ parent: null, binned: false })
+        expect(now.get(item as string)).toMatchObject({ parent: folder, binned: false })
+        expect(now.get(spare)?.binned).toBe(last === 'bins' ? true : (undefined as never))
+        await expectUndamaged(s.h)
+      } finally {
+        await s.close()
+      }
+    })
 })
