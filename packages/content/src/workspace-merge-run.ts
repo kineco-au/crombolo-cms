@@ -48,6 +48,7 @@ import {
   type ScheduleEntryAt,
   type StagedChange,
   SystemNodes,
+  settleTwins,
   siblingsPath,
   TransferRunRepository,
   type Workspace,
@@ -1319,6 +1320,12 @@ export async function runWorkspaceMerge(
             if (await schedule(shared, { ...page, kind: 'document' })) scheduled.push(page.key)
           Object.assign(brought, await new ChangeSourceRepository(tx).broughtIn(workspace.id))
           await workspaces.closeMerged(workspace.id, options.userKey)
+          // Story 1039: what another workspace has under the key of one made here is its change of it.
+          await settleTwins(
+            tx,
+            shared,
+            plan.pages.flatMap(({ page }) => (page.made ? [page.key] : [])),
+          )
         }
         // What Main's definitions refuse of what was written: named, and all of it undone.
         if (refusals.length > 0) {

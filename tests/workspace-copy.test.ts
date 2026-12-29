@@ -7,9 +7,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { DocumentPermissions } from '@crombolo/core'
+import { DocumentPermissions, normaliseUuid } from '@crombolo/core'
 import {
   ContentTypeRepository,
+  DocumentRepository,
   UserGroupRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
@@ -512,6 +513,108 @@ describe(`a change moved to another workspace (${dialectUnderTest})`, () => {
     expect((await s.answer(used)).message).toBe(
       'Article is used by News, so it can only be copied.',
     )
+  })
+})
+
+describe(`where an item was moved to, copied (story 970, ${dialectUnderTest})`, () => {
+  type Site = Awaited<ReturnType<typeof site>>
+  const put = async (s: Site, page: string, to: string | null, workspace?: string) => {
+    const done = await s.send(
+      'PUT',
+      `${V1}/document/${page}/move`,
+      { target: to && { id: to } },
+      workspace,
+    )
+    expect(done.status, await done.clone().text()).toBe(200)
+  }
+  /** What a page is in: `null` at the top level, undefined where there is no such page. */
+  const parentOf = async (s: Site, page: string, workspace?: { id: number }) => {
+    const docs = new DocumentRepository(s.db, { workspace: workspace?.id })
+    const node = await docs.nodes.byKey(page)
+    if (!node || !docs.sees(node)) return undefined
+    const above = (await docs.placeOf(node)).ids.filter((id) => id > 0 && id !== node.id)
+    const [parent] = await docs.nodes.byIds(above.slice(-1))
+    return parent ? normaliseUuid(parent.key) : null
+  }
+  const both = async () => {
+    const s = await site()
+    const home = await s.page('Home', 'Welcome')
+    const about = await s.page('About', 'About', undefined, s.typeKey, home)
+    const [sale, summer] = [await s.opened('Spring sale'), await s.opened('Summer events')]
+    return { s, home, about, sale, summer }
+  }
+
+  for (const move of [false, true])
+    describe(move ? 'with Move' : 'with Copy', () => {
+      test('to the top level, it is there too', async () => {
+        const { s, home, about, sale, summer } = await both()
+        await put(s, about, null, sale.key)
+        const done = await s.copy(sale.key, { to: summer.key, page: about, move })
+        expect(done.status, await done.clone().text()).toBe(200)
+        expect(await parentOf(s, about, summer)).toBe(null)
+        expect(await parentOf(s, about, sale)).toBe(move ? home : null)
+        expect((await s.merge(summer.key)).status).toBe(200)
+        expect(await parentOf(s, about)).toBe(null)
+      })
+
+      test('beneath a page only the first workspace holds, that page comes too', async () => {
+        const { s, home, about, sale, summer } = await both()
+        const offers = await s.page('Offers', 'Offers', sale.key)
+        await put(s, about, offers, sale.key)
+        const asked = await s.copy(sale.key, { to: summer.key, page: about, move })
+        expect(asked.status).toBe(409)
+        expect((await s.answer(asked)).comes).toEqual(['Offers'])
+        const done = await s.copy(sale.key, { to: summer.key, page: about, move, confirm: true })
+        expect(done.status, await done.clone().text()).toBe(200)
+        expect(await parentOf(s, about, summer)).toBe(offers)
+        expect(await parentOf(s, about, sale)).toBe(move ? home : offers)
+        expect(await s.titleOf(offers, sale.key)).toBe(move ? undefined : 'Offers')
+      })
+
+      test('beneath a page the second has deleted, it is refused by name, and neither changes', async () => {
+        const { s, home, about, sale, summer } = await both()
+        const news = await s.page('News', 'News')
+        await put(s, about, news, sale.key)
+        const gone = await s.send(
+          'PUT',
+          `${V1}/document/${news}/move-to-recycle-bin`,
+          undefined,
+          summer.key,
+        )
+        expect(gone.status).toBe(200)
+        const before = [await s.changes(sale.key), await s.changes(summer.key)]
+        const refused = await s.copy(sale.key, { to: summer.key, page: about, move })
+        expect(refused.status).toBe(409)
+        expect((await s.answer(refused)).message).toBe(
+          'About can’t be put in News in Summer events: News is in the recycle bin there.',
+        )
+        expect([await s.changes(sale.key), await s.changes(summer.key)]).toEqual(before)
+        expect(await parentOf(s, about, summer)).toBe(home)
+      })
+    })
+
+  test('refused, what was to come with it does not come', async () => {
+    const { s, about, sale, summer } = await both()
+    const news = await s.page('News', 'News')
+    const offers = await s.page('Offers', 'Offers', sale.key, s.typeKey, news)
+    await put(s, about, offers, sale.key)
+    await s.send('PUT', `${V1}/document/${news}/move-to-recycle-bin`, undefined, summer.key)
+    const before = await s.changes(summer.key)
+    const refused = await s.copy(sale.key, { to: summer.key, page: about, confirm: true })
+    expect(refused.status, await refused.clone().text()).toBe(409)
+    expect((await s.answer(refused)).message).toContain('News in Summer events')
+    expect(await s.changes(summer.key)).toEqual(before)
+  })
+
+  test('a page made in the first and moved there since, copied again, moves in the second', async () => {
+    const { s, home, sale, summer } = await both()
+    const offers = await s.page('Offers', 'Offers', sale.key)
+    await s.copy(sale.key, { to: summer.key, page: offers })
+    expect(await parentOf(s, offers, summer)).toBe(null)
+    await put(s, offers, home, sale.key)
+    const done = await s.copy(sale.key, { to: summer.key, page: offers, confirm: true })
+    expect(done.status, await done.clone().text()).toBe(200)
+    expect(await parentOf(s, offers, summer)).toBe(home)
   })
 })
 

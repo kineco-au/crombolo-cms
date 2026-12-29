@@ -223,7 +223,16 @@ under `components/forms/`), and the dictionary, as the file a workspace holds
 it in (`content/dictionary.jsonl`, one item per line); a blueprint is listed as a page
 is (story 392). A Library item or folder a person deletes, to the recycle bin or for good, is recorded as a page they delete is
 (story 930): each item with what was live, each folder with its name and place (kind `element-folder`), as a folder has no versions.
-Media deleted by hand is not recorded. A person's edits gather in one change until ten minutes
+Media deleted by hand is not recorded.
+
+**Copied, put back or restored** (story 1015). A copy, with all that is below it, an earlier version put back, and what is taken out of the recycle bin are
+recorded for pages, media and the Library alike. What has to be published to be seen, a copy or a page or Library item put back as a draft, stays in the person's open change; the
+rest finishes it, and `Crombolo.ChangePublished` is raised once. Media and Library folders taken out of the bin come out whole at a site that takes the change, each with its file and in its place,
+and are made again there where that site had deleted them. Undoing it puts them back in the bin; it is refused where something was put in one since, as that would go too, or moved out of it and is still out of the bin.
+Other acts by hand on media and on what is live in the Library are in no change: making, changing, moving, putting in order and publishing. `NOT_RECORDED` in
+`tests/support/operations.ts` lists them, and the pairs and sequences of story 938 fail for any other write in Main that is in none.
+
+A person's edits gather in one change until ten minutes
 pass with none (`EDIT_WINDOW_MS`), or somebody else's change takes a page of theirs (story 956); then it closes and the next opens. Their page edits
 in that time are listed on it too (story 388): each page as it stood before their first
 save there and as they left it. A workflow saved in Main is not: it takes effect at once and
@@ -424,7 +433,8 @@ It also puts back where a page was, the order of the pages beside it, and a page
 to the recycle bin that has since been deleted for good, made again under its own key (story 833).
 A page it moved or deleted goes back to its own place among those beside it; one changed
 before 0.113.0 goes last, as its place was not kept.
-It is refused, 409, where one of its pages was moved, deleted or restored since, or the pages beside it were sorted since.
+It is refused, 409, where one of its pages was moved, deleted or restored since, what one goes back under is inside it now,
+or the pages beside it were sorted since. A move the undo needs and can't make stops it, naming the page, in Main and in a workspace (story `1039`).
 
 Nothing is put at the top level because what it was in is gone (story `1023`). The undo is refused, naming the item, and so does the preview (`says`): what it goes back into is in
 the recycle bin, and has to come out first, or has been deleted, and that deletion has to be undone first. What it goes back into is named to someone who may open it.
@@ -1173,8 +1183,10 @@ after any change it finished on the way, which are those still open that hold th
 folder moved to the bin or deleted is announced as a delete, though it held nothing. The
 change of an empty folder carries nothing, and a site that takes it records it and stays as it is.
 What only joins a person's open change, as words, types and folders edited one at a time do, is
-announced with the change once an act of theirs finishes it. One that no act finishes raises none: it
-is closed when ten minutes have passed at their next edit, or when another change takes a file or page it holds.
+announced with the change once an act of theirs finishes it. One that no act finishes
+is closed when ten minutes have passed at their next edit, or when another change takes a file or page it holds. It is
+announced then, as its author's, where it holds files or dictionary words. One that holds only drafts of pages, media or
+Library items raises none, nor does one closed by its own undo.
 `tests/every-change-has-a-place.test.ts` holds each act Main takes to this.
 
 An unpublish, a move, a reorder and a delete close the change and are announced the same

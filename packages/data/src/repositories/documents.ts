@@ -112,6 +112,7 @@ import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goneIn } from './workspace-gone.ts'
 import { keepFromBin, keepFromDelete, markTrashed, putBackMade } from './workspace-lost-places.ts'
 import { placeInMain, placesIn, type WorkspacePlace } from './workspace-places.ts'
+import { intoMains, settleTwins } from './workspace-twins.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
@@ -581,6 +582,8 @@ export interface WorkspacePageMerge {
   /** The nodes above it, nearest first, and whether Main has it in the bin. */
   above?: number[]
   trashed?: boolean
+  /** Story 1039: in Main's bin, and made in the workspace before Main had it. */
+  madeInBoth?: true
   /** Story 793: the times the workspace set for it, which its merge sets in Main. */
   schedule?: ScheduleEntryAt[]
 }
@@ -1390,6 +1393,12 @@ export class DocumentRepository {
     }
   }
 
+  /** Story 1039: makes the workspace's row for an item of Main's, as its first write there would. */
+  async begin(key: string): Promise<void> {
+    const node = await this.#nodes.byKey(key)
+    if (node && this.#workspace !== undefined) await this.#touch(node)
+  }
+
   async #setWorkspaceDocument(
     nodeId: number,
     change: Partial<Pick<WorkspaceDocumentRow, 'published' | 'publishedEventId' | 'edited'>>,
@@ -1900,7 +1909,7 @@ export class DocumentRepository {
     return which === 'available' ? this.#availableCultures(nodeId) : this.#publishedCultures(nodeId)
   }
 
-  /** Whether every ancestor is published as the workspace sees it. */
+  /** Whether every page above is published as the workspace sees it: a Library folder never is. */
   async #ancestorsPublishedInWorkspace(
     node: NodeRow,
     alsoPublishing: ReadonlySet<number> = new Set(),
@@ -1908,6 +1917,8 @@ export class DocumentRepository {
     const { ids } = await this.placeOf(node)
     for (const id of ids) {
       if (id === node.id || alsoPublishing.has(id)) continue
+      const mine = await this.#workspaceDocument(id)
+      if (!mine && !(await this.#documentRow(id))) continue
       if (!(await this.#publishedHere(id))) return false
     }
     return true
@@ -2562,7 +2573,23 @@ export class DocumentRepository {
         .filter((id) => id > 0 && id !== node.id)
         .reverse(),
       trashed: node.trashed,
+      ...(node.trashed && !wd.created && (await this.#madeBeforeMain(node.id))
+        ? { madeInBoth: true }
+        : {}),
     }
+  }
+
+  /** Whether the workspace has a version from before Main's first: it made the item, and then Main did. */
+  async #madeBeforeMain(nodeId: number): Promise<boolean> {
+    const first = (workspace: number | null) =>
+      this.#db.q
+        .selectFrom('content_version')
+        .select((eb) => eb.fn.min('id').as('id'))
+        .where('node_id', '=', nodeId)
+        .where('workspace_id', workspace === null ? 'is' : '=', workspace)
+        .executeTakeFirst()
+    const [own, main] = [await first(this.#workspace as number), await first(null)]
+    return own?.id != null && main?.id != null && Number(own.id) < Number(main.id)
   }
 
   /** Story 460: who may see a page as this workspace set it: undefined where it set nothing. */
@@ -2848,6 +2875,7 @@ export class DocumentRepository {
   }
 
   async adoptWorkspacePages(nodeIds: readonly number[]): Promise<void> {
+    await intoMains(this.#db, nodeIds)
     await placeMade(this.#db, nodeIds)
     for (const ids of inChunks(nodeIds)) await this.#adopt(ids)
   }
@@ -4059,6 +4087,8 @@ export class DocumentRepository {
         const created = await repo.#load({ ...node, text: name })
         if (!created) throw new Error('Document could not be read back after creation.')
         await recordFiles(tx, this.kind, node.id, created)
+        // An import settles all it brings together, once it is written.
+        if (!this.#mainOnly) await settleTwins(tx, this.inWorkspace(undefined), [node.key])
         return created
       }),
     )
@@ -6187,7 +6217,7 @@ export class DocumentRepository {
    * Re-parents a node and its branch under `targetKey` (null: the root), last
    * among its new siblings. Refused when the target is the node or below it.
    */
-  /** Which of these Main pages have a move waiting for the workspace's merge. */
+  /** Which of these have a move waiting for the workspace's merge, or lost their place in it. */
   async waitingToMove(nodeIds: readonly number[]): Promise<Set<number>> {
     if (this.#workspace === undefined || nodeIds.length === 0) return new Set()
     const rows = await this.#db.q
@@ -6195,7 +6225,7 @@ export class DocumentRepository {
       .select('node_id')
       .where('workspace_id', '=', this.#workspace)
       .where('node_id', 'in', [...nodeIds])
-      .where('kind', '=', 'move')
+      .where('kind', 'in', ['move', 'orphaned'])
       .execute()
     return new Set(rows.map((row) => Number(row.node_id)))
   }

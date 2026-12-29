@@ -360,7 +360,7 @@ describe(`one merge undoing what the other planned (${dialectUnderTest})`, () =>
 
     // It is at the top, having lost its place (story 1021): nothing to accept, it is to be moved.
     const says =
-      'Its parent is in the recycle bin in Main: move "Story" somewhere in the workspace first.'
+      'Its parent is in the recycle bin in Main: move "Story" somewhere in the workspace first. Move it to the top level to keep it there.'
     const plan = await s.preview(rebrand)
     expect(plan.pending).toEqual([
       expect.objectContaining({ key: story, name: 'Story', kind: 'orphaned', conflict: says }),

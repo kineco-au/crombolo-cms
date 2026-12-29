@@ -723,7 +723,11 @@ export function createChangesApi(
           return refused(error.message, 409, { findings: error.findings })
         if (error instanceof TypeInUseRefused)
           return refused(await typeKeptTold(db, principal, error.inUse), 409)
-        if (error instanceof FileMergeRefused || error instanceof LanguageNotAccepted)
+        if (
+          error instanceof FileMergeRefused ||
+          error instanceof LanguageNotAccepted ||
+          error instanceof UndoRefused
+        )
           return refused(error.message, 409)
         throw error
       }

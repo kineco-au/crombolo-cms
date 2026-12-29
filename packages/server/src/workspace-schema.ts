@@ -2001,7 +2001,7 @@ export function createWorkspaceSchema(
             if (key.startsWith('site/')) continue
             const mine = own.get(key) ?? null
             const base = bases.has(key) ? (bases.get(key) ?? null) : mine
-            const now = theirs.get(key) ?? null
+            const now = await mainFor({ path: key, base }, theirs.get(key) ?? null, tx)
             if (now === base) continue
             const tree = definedKindOfKey(key) ? await shared.get() : undefined
             const merged = mergeOf(key, base, mine, now, 'update', tree)

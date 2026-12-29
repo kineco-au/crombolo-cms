@@ -294,7 +294,7 @@ function planPending(
   if (pending.kind === 'orphaned')
     return {
       pending,
-      conflict: `${lostPlace(pending)}: move "${pending.name}" somewhere in the workspace first.`,
+      conflict: `${lostPlace(pending)}: move "${pending.name}" somewhere in the workspace first. Move it to the top level to keep it there.`,
     }
   const now = shared.get(pending.nodeId)
   if (!now) return { pending, conflict: `"${pending.name}" is no longer in Main.` }
@@ -305,7 +305,14 @@ function planPending(
     now.parentId !== pending.baseParentId &&
     now.parentId !== pending.targetParentId
   )
-    return { pending, conflict: `"${pending.name}" was moved in Main since.` }
+    return {
+      pending,
+      // Begun where it leads: both made it, in two places (`settleTwins`).
+      conflict:
+        pending.baseParentId === pending.targetParentId
+          ? `"${pending.name}" is in one place here and in another in Main. Move it to where it should be.`
+          : `"${pending.name}" was moved in Main since.`,
+    }
   if (
     (pending.kind === 'trash' || pending.kind === 'delete') &&
     pending.baseEventId !== null &&
@@ -377,7 +384,7 @@ export function changedInBin(
     !page.made &&
     stays(page) &&
     !goes({ ...page, trashed: false }) &&
-    (take.length > 0 || plan.conflicts.some((c) => c.key === page.key))
+    (take.length > 0 || page.madeInBoth || plan.conflicts.some((c) => c.key === page.key))
       ? [
           {
             id: `${IN_RECYCLE_BIN}:${page.key}`,

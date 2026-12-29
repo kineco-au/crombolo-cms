@@ -8,11 +8,13 @@
  */
 
 import { normaliseUuid } from '@crombolo/core'
+import { sql } from 'kysely'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { readKeyValue } from '../migrations.ts'
 import { grouped, inChunks } from '../read-ahead.ts'
 import { currentSchemaState } from '../schema-state.ts'
+import { ContentEventRepository } from './content-events.ts'
 import { fileHash, LostTextError, namingTexts, textsOf, withTexts } from './kept-texts.ts'
 import {
   BINNED_BELOW,
@@ -767,8 +769,50 @@ export class ChangeRepository {
         .where('i.path', 'in', some)
         .execute()
       for (const { id, finished_at } of open)
-        await this.#close(String(id), DbDate.fromDb(finished_at) ?? new Date())
+        await this.#closeUnfinished(String(id), DbDate.fromDb(finished_at) ?? new Date(), changeId)
     }
+  }
+
+  /**
+   * Closes an edit its author didn't finish. Story 1025: one that holds files or dictionary words is
+   * announced as theirs, as what follows it can't be passed on without it. One closed by its own
+   * undo is not, as an undo isn't announced either.
+   */
+  async #closeUnfinished(id: string, at: Date, takenBy?: string): Promise<void> {
+    await this.#db.transaction(async (tx) => {
+      const own = new ChangeRepository(tx)
+      const closed = await own.#close(id, at)
+      if (takenBy && (await own.byId(takenBy))?.revertsId === id) return
+      const holds = await tx.q
+        .selectFrom('change_item')
+        .select('id')
+        .where('run_id', '=', id)
+        .where('kind', 'like', 'file-%')
+        .where(sql<boolean>`coalesce(before_hash, '') <> coalesce(after_hash, '')`)
+        .limit(1)
+        .executeTakeFirst()
+      const userKey = (await own.byId(id))?.madeBy
+      if (!holds || !userKey) return
+      const person = await tx.q
+        .selectFrom('user_account')
+        .select('user_name')
+        .where(sql<string>`cast(key as text)`, '=', userKey)
+        .executeTakeFirst()
+      await new ContentEventRepository(tx).record({
+        kind: 'change-published',
+        entityType: 'Document',
+        entityKey: null,
+        facts: {
+          v: 1,
+          webhook: {
+            alias: 'Crombolo.ChangePublished',
+            key: '',
+            change: { ...closed, by: 'person' },
+          },
+        },
+        actor: { kind: 'user', name: String(person?.user_name ?? 'The command line'), userKey },
+      })
+    })
   }
 
   /**
@@ -789,22 +833,7 @@ export class ChangeRepository {
       .where('mine.action', 'not in', ['skip', 'unchanged'])
       .execute()
     for (const { id, finished_at } of open)
-      await this.#close(String(id), DbDate.fromDb(finished_at) ?? new Date())
-  }
-
-  /** The edits still open, whoever's, that hold this path. */
-  async openHolding(path: string): Promise<string[]> {
-    const open = await this.#db.q
-      .selectFrom('content_transfer_run as r')
-      .innerJoin('change_item as i', 'i.run_id', 'r.id')
-      .select(['r.id', 'r.started_at'])
-      .distinct()
-      .where('r.change_kind', '=', 'edit')
-      .where('r.closed_at', 'is', null)
-      .where('i.path', '=', path)
-      .orderBy('r.started_at')
-      .execute()
-    return open.map(({ id }) => String(id))
+      await this.#closeUnfinished(String(id), DbDate.fromDb(finished_at) ?? new Date(), changeId)
   }
 
   /** Whether another change took a page or a file since this one began. */
@@ -986,6 +1015,69 @@ export class ChangeRepository {
     await this.#keepItem(id, `${PLACE_PREFIX}${normaliseUuid(page.key)}`, before, after)
     await this.#touch(id, now)
     return true
+  }
+
+  /**
+   * Story 1015: items a person made at once straight in Main, as a copy with what is below it is,
+   * or took out of the recycle bin together: in their open change, each as it is now.
+   */
+  async broughtBy(
+    madeBy: string,
+    items: ReadonlyArray<{ key: string; kind: string }>,
+    action: 'create' | 'unrecycle',
+    now = new Date(),
+  ): Promise<void> {
+    const id = await this.#openEdit(madeBy, now, { page: items[0]?.key })
+    for (const some of inChunks(items)) {
+      const keys = some.map(({ key }) => normaliseUuid(key))
+      const heads = new Map(
+        (
+          await this.#db.q
+            .selectFrom('node as n')
+            .innerJoin('content_version as v', 'v.node_id', 'n.id')
+            .select(['n.unique_id', (eb) => eb.fn.max('v.id').as('head')])
+            .where('n.unique_id', 'in', keys)
+            .where('n.workspace_id', 'is', null)
+            .where('v.workspace_id', 'is', null)
+            .groupBy('n.unique_id')
+            .execute()
+        ).map((row) => [normaliseUuid(String(row.unique_id)), Number(row.head)]),
+      )
+      await this.#keptNoMore(id, some)
+      await this.#db.q
+        .insertInto('content_transfer_change')
+        .values(
+          some.map(({ key, kind }) => {
+            const head = heads.get(normaliseUuid(key)) ?? null
+            return {
+              run_id: id,
+              node_key: normaliseUuid(key),
+              kind,
+              action,
+              before_event_id: action === 'create' ? null : head,
+              before_published_event_id: null,
+              event_id: head,
+            }
+          }),
+        )
+        .execute()
+    }
+    await this.closeEditsHolding(id)
+    await this.#touch(id, now)
+  }
+
+  /** Story 1015: that an item came out of the recycle bin, to where it is now, and with what. */
+  async cameOut(
+    madeBy: string,
+    key: string,
+    along: readonly string[],
+    after: PagePlace,
+    now = new Date(),
+  ): Promise<void> {
+    const id = await this.#openEdit(madeBy, now)
+    const before = { parentKey: null, published: after.published, trashed: true, along: [...along] }
+    await this.#keepItem(id, `${PLACE_PREFIX}${normaliseUuid(key)}`, before, after)
+    await this.#touch(id, now)
   }
 
   /**
@@ -1523,11 +1615,7 @@ export class ChangeRepository {
       (now.getTime() - last.getTime() > EDIT_WINDOW_MS ||
         (id !== undefined && (await this.#takenSince(id, takes))))
     if (id && last && over) {
-      await this.#db.q
-        .updateTable('content_transfer_run')
-        .set({ closed_at: DbDate.toDb(last) })
-        .where('id', '=', id)
-        .execute()
+      await this.#closeUnfinished(id, last)
       id = undefined
     }
     return id ?? (await this.begin({ kind: 'edit', name: null, madeBy }))
