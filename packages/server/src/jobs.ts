@@ -515,11 +515,10 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       // Story 869: whoever a server of a release before made has none yet.
       hourly(() => giveHandles(options.db))
       const files = options.mediaFiles
-      if (files)
-        hourly(async () => {
-          await removeUnsavedMedia(options.db, files)
-          await files.cleanupExpired()
-        })
+      if (files) {
+        hourly(() => files.cleanupExpired())
+        hourly(() => removeUnsavedMedia(options.db, files))
+      }
     },
     async stop() {
       for (const timer of timers.splice(0)) clearInterval(timer)
