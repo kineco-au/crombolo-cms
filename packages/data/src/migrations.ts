@@ -7,6 +7,7 @@
  * ran, expand/contract declared and linted, a recorded plan, and an explicit
  * refusal when the database is newer than the code.
  */
+import { reached } from '@crombolo/core'
 import type { Db } from './database.ts'
 import type { Dialect } from './dialect.ts'
 import { putKeyValue, putMissingKeyValue } from './key-value.ts'
@@ -594,10 +595,12 @@ export async function migrate(
             note: next.release ? `release ${next.release}` : null,
             bundle: plan.bundle ?? null,
           })
+          await reached('upgrade:in-step')
         }),
       ).catch((error: unknown) => {
         throw new MigrationStepError(next.name, applied, plan.bundle, error)
       })
+      await reached('upgrade:step')
       state = next.to
       applied.push(next.name)
     }

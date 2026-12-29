@@ -19,6 +19,7 @@ import {
   ObjectTypes,
   planMediaSave,
   type RollbackPlan,
+  reached,
   SYSTEM_MEDIA_TYPE_KEYS,
   SystemNodes,
   valuesAfter,
@@ -612,6 +613,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     return gone
   }
   const deleteFiles = async (left: FilesToDelete) => {
+    await reached('media:files-to-delete')
     await removeFiles(left.paths)
     await filesDeleted(db, left)
   }

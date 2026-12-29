@@ -22,6 +22,7 @@ import {
   maySharedFields,
   normaliseUuid,
   ObjectTypes,
+  reached,
   SystemNodes,
 } from '@crombolo/core'
 import {
@@ -561,6 +562,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         await events.record(txDb, event, actor)
         recorded.push(event)
       }
+      await reached('content:written')
       return written
     })
     for (const event of recorded) events.afterCommit?.(event, actor)

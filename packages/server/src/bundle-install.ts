@@ -1464,6 +1464,7 @@ async function installBundleContentAs(
       await undoStage()
       throw error
     }
+  await reached('import:staged')
 
   const carriesSchema = (carried.carries.schema ?? []).length > 0
   // Story 509: page, block and composition types are files under components/; story 689:
@@ -1564,12 +1565,14 @@ async function installBundleContentAs(
   const runId = result.runId as string
 
   // ---- 3. Swap
+  await reached('import:committed')
   if (staged) {
     swapSections(config, staged)
     if (staged.next.schema && config.schemaStore)
       await publishSchema(config.schemaStore, config.schemaDir)
     await announceFiles(db, config, changedFiles)
   }
+  await reached('import:step')
   // Story 493: the files it wrote are its change's, and it names the list it left.
   await reconcileSiteFiles(db, siteFiles, { run: runId, by: config.nodeId })
   // Story 685: so are those that land with the restart, the code it brings.
@@ -1599,12 +1602,14 @@ async function installBundleContentAs(
           `${bundle.package.packageName}@${bundle.package.version}`,
         )
       : undefined
+  await reached('import:step')
   // On the owners' own connections, so after crombolo's transaction rather than
   // in it: each owner is replaced in a transaction of its own.
   const siteData = set.siteData ? await applySiteData(db, config, set.siteData) : undefined
   // Domains belong to where the site runs, never to the file: rebound by the
   // site's own `domains.ts` onto the pages now in its tree.
   if (replace) await syncDomainsFile(db, config.siteDir)
+  await reached('import:step')
   await writeReport(db, result.check.findings, { source: 'transfer', scope: manifest.id })
   await new TransferAnswerRepository(db).clear(manifest.id)
   await recordInLedger(db, {

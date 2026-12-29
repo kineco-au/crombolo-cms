@@ -13,7 +13,9 @@ import { availableParallelism } from 'node:os'
 import { shardCount } from './test-parallel.ts'
 
 const FILE = './tests/sequences/operations.sequences.ts'
-const USAGE = 'usage: bun run test:sequences [--seed <n>] [--minutes <n>]'
+/** Story 952: a server killed at a moment chosen by the seed (`bun run test:stops`). */
+const STOPS = './tests/sequences/stops.sequences.ts'
+const USAGE = 'usage: bun run test:sequences (or test:stops) [--seed <n>] [--minutes <n>]'
 
 export interface Asked {
   /** One seed to run again. */
@@ -54,9 +56,10 @@ export function processes(
 }
 
 async function main(args: readonly string[]): Promise<number> {
+  const stops = args.includes('--stops')
   let what: Asked
   try {
-    what = asked(args)
+    what = asked(args.filter((arg) => arg !== '--stops'))
   } catch (error) {
     console.error((error as Error).message)
     return 2
@@ -66,11 +69,13 @@ async function main(args: readonly string[]): Promise<number> {
     Number.isInteger(given) && given > 0 ? given : Math.floor(Math.random() * 1_000_000_000)
   const runs = processes(what, first, shardCount(Bun.env, availableParallelism()))
   if (what.seed === undefined)
-    console.log(`${what.minutes} minutes of sequences from seed ${first}, ${runs.length} processes`)
+    console.log(
+      `${what.minutes} minutes of ${stops ? 'stops' : 'sequences'} from seed ${first}, ${runs.length} processes`,
+    )
   const codes = await Promise.all(
     runs.map(
       (env) =>
-        Bun.spawn(['bun', 'test', FILE, '--timeout', '3600000'], {
+        Bun.spawn(['bun', 'test', stops ? STOPS : FILE, '--timeout', '3600000'], {
           env: { ...Bun.env, ...env },
           stdio: ['inherit', 'inherit', 'inherit'],
         }).exited,

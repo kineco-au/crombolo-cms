@@ -15,7 +15,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, extname, join } from 'node:path'
-import { isFileObjectKey } from '@crombolo/core'
+import { isFileObjectKey, reached } from '@crombolo/core'
 import {
   contentTypeFor,
   fileSystemMediaStore,
@@ -209,6 +209,7 @@ export class MediaFileStore {
     const placed = await withLocalFile(source, async (path, size, body): Promise<PlacedFile> => {
       placing.getStore()?.push(`/media/${key}`)
       await this.store.put(key, body, { contentType: source.contentType })
+      await reached('media:placed')
       const file: PlacedFile = {
         src: `/media/${key}`,
         bytes: size,

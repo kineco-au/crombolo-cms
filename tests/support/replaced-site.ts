@@ -19,8 +19,8 @@ const itemsIn = async (db: Db, kind: 'document' | 'element') => {
   return new DocumentRepository(db, { kind, nodeState: { version, revision } })
 }
 
-/** A whole site's file, of another site: one page, of a type of its own. */
-export async function otherSite(cleanup: Cleanup, version = '1.0.0') {
+/** A whole site's file, of another site: one page, of a type of its own, and a media file where one is named. */
+export async function otherSite(cleanup: Cleanup, version = '1.0.0', media?: string) {
   const other = localSite('types-back-other')
   cleanup.push(() => rmSync(other.dir, { recursive: true, force: true }))
   writeFiles(other.dir, {
@@ -44,6 +44,11 @@ export const article = pageType({ name: 'Article', allowAtRoot: true, properties
     })
     await pages.publish(key, null)
   })
+  if (media) {
+    writeFiles(other.dir, { [media]: 'theirs' })
+    const brought = await cli(other, ['media', 'import', join(other.dir, media)])
+    expect(brought.code, brought.err).toBe(0)
+  }
   const file = join(other.dir, 'site-file.tgz')
   const made = await cli(other, ['site', 'export', '--out', file])
   expect(made.code, made.err).toBe(0)

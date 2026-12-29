@@ -19,6 +19,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import { reached } from '@crombolo/core'
 import { connect, copySqliteFile, liveNodes, ownerFile, putBackSqlite } from '@crombolo/data'
 import type { BunFile } from 'bun'
 import { type CromboloConfig, VERSION } from './config.ts'
@@ -385,6 +386,7 @@ export async function writeBackup(
         media++
       }
     await tar.close()
+    await reached('backup:written')
     const pruned = await prune(dir, keep, [name, ...(options.spare ?? [])])
     return { name, path, manifest, pruned, files, media, ignored: ignoreInGit(config) }
   } catch (error) {
@@ -550,6 +552,7 @@ export async function restoreBackup(
       spare: [backup.name],
       tools,
     })
+    await reached('restore:step')
 
     if (config.dialect === 'sqlite') {
       const [main, ...owners] = manifest.database.files
@@ -597,6 +600,7 @@ export async function restoreBackup(
       })
     }
 
+    await reached('restore:step')
     const filesDir = join(work, 'files')
     let files = 0
     for (const file of TOP_FILES) {
@@ -612,6 +616,7 @@ export async function restoreBackup(
       mirror(join(filesDir, folder), join(config.siteDir, folder), held, skip)
       files += held.length
     }
+    await reached('restore:step')
     const media = manifest.media === 'copied' && mediaIsLocal(config) ? 'copied' : 'elsewhere'
     let mediaFiles = 0
     if (media === 'copied') {
@@ -620,6 +625,7 @@ export async function restoreBackup(
       mirror(from, config.mediaDir, held)
       mediaFiles = held.length
     }
+    await reached('restore:step')
     return {
       restored: backup.name,
       before,

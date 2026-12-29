@@ -14,6 +14,30 @@ export type StopPoint =
   | 'revert:committed'
   /** One step of what follows a revert's content is done, or is done and noted. */
   | 'revert:step'
+  /** A change that moves pages has committed, and the redirects from where they were aren't there. */
+  | 'redirects:to-record'
+  /** An upload is copied to where it is served from, and nothing saved names it yet. */
+  | 'media:placed'
+  /** An import has its files staged and its media placed, and its content isn't in. */
+  | 'import:staged'
+  /** An import's content has committed, and none of its files are in place. */
+  | 'import:committed'
+  /** One step of what follows an import's content is done, or is done and noted. */
+  | 'import:step'
+  /** A backup is written, and isn't among the others. */
+  | 'backup:written'
+  /** A restore has noted that it begins, or has put back the database, the files or the media. */
+  | 'restore:step'
+  /** A change to pages is written, and hasn't committed. */
+  | 'content:written'
+  /** A step of an upgrade has run, and hasn't committed; then has, with others to come. */
+  | 'upgrade:in-step'
+  | 'upgrade:step'
+  /** A background job is taken and hasn't begun; then has done its work, and isn't noted as done. */
+  | 'job:taken'
+  | 'job:done'
+  /** The items of a deletion are gone, and their files aren't. */
+  | 'media:files-to-delete'
 
 let watching: ((point: StopPoint) => void | Promise<void>) | undefined
 

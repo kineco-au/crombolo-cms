@@ -1,0 +1,430 @@
+/**
+ * Story 952: a server killed at each named point leaves a sound site. Each is a process of its own,
+ * killed, and started again; with one server, and with a second that runs throughout.
+ */
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { MEDIA_JOBS } from '@crombolo/content'
+import type { StopPoint } from '@crombolo/core'
+import {
+  ContentTypeRepository,
+  type Db,
+  NodeRepository,
+  TransferRunRepository,
+} from '@crombolo/data'
+import { createDiagnosticsPort, extractTarball, mediaStoreFor } from '@crombolo/server'
+import { dialectUnderTest } from './support/db.ts'
+import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
+import { mediaMaker } from './support/media-commands.ts'
+import type { Cleanup } from './support/one-language-sites.ts'
+import { otherSite, shelved, siteOf } from './support/replaced-site.ts'
+import { stoppable } from './support/stops.ts'
+import { BULLETIN, bulletinLive } from './support/two-languages.ts'
+
+setDefaultTimeout(600_000)
+
+const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
+
+const cleanup: Cleanup = []
+afterEach(async () => {
+  while (cleanup.length > 0) await cleanup.pop()?.()
+})
+
+const saved = (name: string) => ({
+  values: [{ alias: 'title', culture: null, segment: null, value: name }],
+  variants: [{ culture: null, segment: null, name }],
+})
+
+async function pages(h: Harness) {
+  const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key
+  return async (name: string, parent: string | null) => {
+    const made = await h.post(`${V1}/document`, {
+      documentType: { id: typeKey },
+      parent: parent ? { id: parent } : null,
+      ...saved(name),
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const key = made.headers.get('umb-generated-resource') as string
+    const live = await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })
+    expect(live.status, await live.clone().text()).toBe(200)
+    return key
+  }
+}
+
+const asked = async (h: Harness, path: string) => {
+  const answer = await h.server.fetch(
+    new Request(`http://localhost${path}`, { redirect: 'manual' }),
+  )
+  return [answer.status, answer.headers.get('location')]
+}
+
+const filesUnder = (dir: string) =>
+  existsSync(dir)
+    ? readdirSync(dir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => join(entry.parentPath, entry.name).slice(dir.length + 1))
+        .filter((path) => !path.startsWith('.temp'))
+        .toSorted()
+    : []
+
+for (const beside of [false, true])
+  describe(`a server killed ${beside ? 'beside another' : 'by itself'} (${dialectUnderTest}, story 952)`, () => {
+    test('a page renamed and published has its old address redirect, or is as it was', async () => {
+      const s = await stoppable(cleanup, beside)
+      const make = await pages(s.h)
+      const home = await make('Home', null)
+      const about = await make('About', home)
+      const rename = (name: string, point: StopPoint) =>
+        s.killed({
+          point,
+          requests: [
+            {
+              method: 'PUT',
+              path: `${V1}/document/${about}/update-and-publish`,
+              body: { ...saved(name), culturesToPublish: [null] },
+            },
+          ],
+        })
+      expect(await rename('Contact', 'content:written')).toBe(true)
+      expect(
+        await s.started(async (h) => [await asked(h, '/about'), await asked(h, '/contact')]),
+      ).toEqual([
+        [200, null],
+        [404, null],
+      ])
+      expect(await rename('Contact', 'redirects:to-record')).toBe(true)
+      expect(
+        await s.started(async (h) => [await asked(h, '/about'), await asked(h, '/contact')]),
+      ).toEqual([
+        [301, '/contact'],
+        [200, null],
+      ])
+    })
+
+    test('a page moved, one renamed in a workspace, and the setting of addresses redirect too', async () => {
+      const s = await stoppable(cleanup, beside)
+      const make = await pages(s.h)
+      const home = await make('Home', null)
+      const about = await make('About', home)
+      const team = await make('Team', home)
+      expect(
+        await s.killed({
+          point: 'redirects:to-record',
+          requests: [
+            {
+              method: 'PUT',
+              path: `${V1}/document/${team}/move`,
+              body: { target: { id: about } },
+            },
+          ],
+        }),
+      ).toBe(true)
+      expect(await s.started((h) => asked(h, '/team'))).toEqual([301, '/about/team'])
+      expect(
+        await s.killed({
+          point: 'redirects:to-record',
+          requests: [
+            {
+              method: 'PUT',
+              path: `${BACKOFFICE}/crombolo/api/url-options`,
+              body: { hideTopLevel: false },
+            },
+          ],
+        }),
+      ).toBe(true)
+      expect(await s.started((h) => asked(h, '/about'))).toEqual([301, '/home/about'])
+    })
+
+    test('a workspace is published whole, its old address redirecting, and undone whole', async () => {
+      const s = await stoppable(cleanup, beside)
+      const make = await pages(s.h)
+      const about = await make('About', await make('Home', null))
+      const opened = await s.h.post(WORKSPACES, { name: 'Rename' })
+      expect(opened.status).toBe(201)
+      const { key: workspace } = (await opened.json()) as { key: string }
+      const edited = await s.h.call(`${V1}/document/${about}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json', 'crombolo-workspace': workspace },
+        body: JSON.stringify(saved('Contact')),
+      })
+      expect(edited.status, await edited.clone().text()).toBe(200)
+      const both = async (h: Harness) => [await asked(h, '/about'), await asked(h, '/contact')]
+      const publish = (point: StopPoint) =>
+        s.killed({
+          point,
+          requests: [{ method: 'POST', path: `${WORKSPACES}/${workspace}/publish`, body: {} }],
+        })
+      const [there, moved, never] = [
+        [200, null],
+        [301, '/contact'],
+        [404, null],
+      ]
+      expect(await publish('publish:all-written')).toBe(true)
+      expect(await s.started(both)).toEqual([there, never])
+      expect(await publish('redirects:to-record')).toBe(true)
+      expect(await s.started(both)).toEqual([moved, there])
+
+      const change = await s.inDb(
+        async (db) => (await new TransferRunRepository(db).recent(1))[0]?.id,
+      )
+      const undo = (point: StopPoint) =>
+        s.killed({
+          point,
+          requests: [
+            {
+              method: 'POST',
+              path: `${BACKOFFICE}/crombolo/api/changes/${change}/revert`,
+              body: { accept: [] },
+            },
+          ],
+        })
+      expect(await undo('publish:all-written')).toBe(true)
+      expect(await s.started(both)).toEqual([moved, there])
+      expect(await undo('publish:committed')).toBe(true)
+      expect(await s.started(both)).toEqual([there, [301, '/about']])
+    })
+
+    test('an upload is an item with its file, or neither', async () => {
+      const s = await stoppable(cleanup, beside)
+      const id = crypto.randomUUID()
+      const form = new FormData()
+      form.set('Id', id)
+      form.set('File', new File(['%PDF-1.7'], 'menu.pdf'))
+      expect((await s.h.call(`${V1}/temporary-file`, { method: 'POST', body: form })).status).toBe(
+        201,
+      )
+      const type = await s.inDb((db) =>
+        new ContentTypeRepository(db, { kind: 'media' }).byAlias('File'),
+      )
+      const key = crypto.randomUUID()
+      const create = {
+        method: 'POST',
+        path: `${V1}/media`,
+        body: {
+          id: key,
+          mediaType: { id: type?.key },
+          parent: null,
+          values: [
+            { alias: 'umbracoFile', culture: null, segment: null, value: { temporaryFileId: id } },
+          ],
+          variants: [{ culture: null, segment: null, name: 'Menu' }],
+        },
+      }
+      expect(await s.killed({ point: 'media:placed', requests: [create] })).toBe(true)
+      expect(filesUnder(s.config.mediaDir)).toHaveLength(1)
+      const item = async (h: Harness) => (await h.call(`${V1}/media/${key}`)).status
+      expect(await s.started(item)).toBe(404)
+      expect(filesUnder(s.config.mediaDir)).toEqual([])
+      // The upload is still there to be saved with.
+      expect(await s.killed({ point: 'job:taken', requests: [create] })).toBe(false)
+      expect(await s.started(item)).toBe(200)
+      expect(filesUnder(s.config.mediaDir)).toHaveLength(1)
+    })
+
+    test('media deleted, and the bin emptied, leave no file', async () => {
+      const s = await stoppable(cleanup, beside)
+      const make = mediaMaker(s.h)
+      const [one, two] = [await make.image('One'), await make.image('Two')]
+      expect(filesUnder(s.config.mediaDir).length).toBeGreaterThanOrEqual(2)
+      const gone = async (h: Harness, item: { key: string; src: string }) => [
+        (await h.call(`${V1}/media/${item.key}`)).status,
+        existsSync(join(s.config.mediaDir, item.src.replace('/media/', ''))),
+      ]
+      expect(
+        await s.killed({
+          point: 'media:files-to-delete',
+          requests: [{ method: 'DELETE', path: `${V1}/media/${one.key}` }],
+        }),
+      ).toBe(true)
+      expect(await s.started((h) => gone(h, one))).toEqual([404, false])
+      expect(
+        await s.killed({
+          point: 'media:files-to-delete',
+          requests: [
+            { method: 'PUT', path: `${V1}/media/${two.key}/move-to-recycle-bin` },
+            { method: 'DELETE', path: `${V1}/recycle-bin/media` },
+          ],
+        }),
+      ).toBe(true)
+      expect(await s.started((h) => gone(h, two))).toEqual([404, false])
+    })
+
+    test('each background job on media is done once, wherever it stops', async () => {
+      const s = await stoppable(cleanup, beside)
+      const make = mediaMaker(s.h)
+      const into = await make.folder('Into')
+      const items: Record<string, string> = {}
+      const stops = ['job:taken', 'job:done'] as const
+      const names = Object.values(MEDIA_JOBS)
+      const setUp: Array<{ method: string; path: string }> = []
+      for (const name of names)
+        for (const point of stops) {
+          const { key } = await make.image(`${name} ${point}`)
+          items[`${name} ${point}`] = key
+          if (name === MEDIA_JOBS.restore)
+            setUp.push({ method: 'PUT', path: `${V1}/media/${key}/move-to-recycle-bin` })
+        }
+      for (const { method, path } of setUp)
+        expect((await s.h.call(path, { method })).status).toBe(200)
+      const by = { name: 'test' }
+      const payload = (name: string, key: string): unknown =>
+        ({
+          [MEDIA_JOBS.trash]: { keys: [key], by },
+          [MEDIA_JOBS.restore]: { key, targetKey: null, by },
+          [MEDIA_JOBS.move]: { keys: [key], targetKey: into, by },
+          [MEDIA_JOBS.delete]: { key, fromBin: false, by },
+          [MEDIA_JOBS.emptyBin]: { by },
+        })[name]
+      // The job of a server that stopped is taken up once it has been silent for two minutes.
+      const takenUp = async (db: Db, h: Harness) => {
+        await db.q
+          .updateTable('job')
+          .set({ claimed_at: new Date(0).toISOString().replace('T', ' ').slice(0, 19) as never })
+          .where('state', '=', 'running')
+          .execute()
+        await h.server.backgroundJobs.runDue()
+        const left = await db.q.selectFrom('job').select(['name', 'state', 'last_error']).execute()
+        return left.filter(({ state }) => state !== 'succeeded')
+      }
+      const after: Record<string, unknown> = {
+        [MEDIA_JOBS.trash]: [true, -21],
+        [MEDIA_JOBS.restore]: [false, -1],
+        [MEDIA_JOBS.move]: [false, 'into'],
+        [MEDIA_JOBS.delete]: undefined,
+        [MEDIA_JOBS.emptyBin]: undefined,
+      }
+      for (const name of names)
+        for (const point of stops) {
+          const key = items[`${name} ${point}`] as string
+          expect(
+            await s.killed({ point, job: { name, payload: payload(name, key) } }),
+            `${name} ${point}`,
+          ).toBe(true)
+          const seen = await s.started(async (h) => {
+            const { db } = h.server
+            const left = await takenUp(db, h)
+            const nodes = new NodeRepository(db)
+            const node = name === MEDIA_JOBS.emptyBin ? undefined : await nodes.byKey(key)
+            const parent = node && (await nodes.byId(node.parentId))
+            return {
+              left,
+              node: node && [node.trashed, parent?.key === into ? 'into' : node.parentId],
+            }
+          })
+          expect(seen, `${name} ${point}`).toEqual({ left: [], node: after[name] as never })
+        }
+    })
+
+    for (const replace of [false, true])
+      test(`${replace ? 'a replace' : 'an import'} is finished, or taken back whole`, async () => {
+        const { file, key } = await otherSite(cleanup, '1.0.0', 'harbour.txt')
+        const s = await stoppable(cleanup, beside, BULLETIN, {
+          trustedKeys: [{ name: 'Other', publicKey: key }],
+        })
+        await bulletinLive(s.h.server.db, s.h.server.config, false)
+        await shelved(s.h.server.db)
+        const bundle = join(s.folder, 'unpacked')
+        mkdirSync(bundle)
+        await extractTarball(file, bundle)
+        const look = async () => ({
+          ...(await siteOf({ dir: s.root, inDb: s.inDb })),
+          media: filesUnder(s.config.mediaDir),
+        })
+        const before = await look()
+        const install = {
+          bundle,
+          installTemplates: true,
+          backupTaken: true,
+          ...(replace ? { replace: 'replace' as const } : { allowNewer: true, publish: true }),
+        }
+        const runs = () =>
+          s.inDb(async (db) => (await new TransferRunRepository(db).recent(50)).length)
+        const pending = () => {
+          const at = join(s.root, '.crombolo', 'transfer')
+          return existsSync(at) ? readdirSync(at).filter((name) => name.startsWith('pending-')) : []
+        }
+        const none = await runs()
+        expect(await s.killed({ point: 'import:staged', install })).toBe(true)
+        expect(filesUnder(s.config.mediaDir)).toHaveLength(1)
+        await s.started(async () => null)
+        expect(await look()).toEqual(before)
+        expect([await runs(), pending()]).toEqual([none, []])
+
+        expect(await s.killed({ point: 'import:committed', install })).toBe(true)
+        await s.started(async () => null)
+        const after = await look()
+        expect(after.types).toContain('article')
+        expect(after.files).toContain('components/content-types/article.type.ts')
+        expect(after.typeless).toEqual([])
+        expect(after.media).toHaveLength(1)
+        expect([await runs(), pending()]).toEqual([none + 1, []])
+      })
+  })
+
+describe(`an import stopped after its content is in (${dialectUnderTest}, story 952)`, () => {
+  const ready = async (other: Awaited<ReturnType<typeof otherSite>>) => {
+    const s = await stoppable(cleanup, false, BULLETIN, {
+      trustedKeys: [{ name: 'Other', publicKey: other.key }],
+    })
+    await bulletinLive(s.h.server.db, s.h.server.config, false)
+    await shelved(s.h.server.db)
+    const bundle = join(s.folder, 'unpacked')
+    mkdirSync(bundle)
+    await extractTarball(other.file, bundle)
+    const install = {
+      bundle,
+      installTemplates: true,
+      backupTaken: true,
+      replace: 'replace' as const,
+    }
+    return { ...s, install }
+  }
+  /** What `crombolo health` says of it, whether or not the site starts. */
+  const unfinished = (s: Awaited<ReturnType<typeof stoppable>>) =>
+    s.inDb(async (db) => {
+      const port = createDiagnosticsPort({
+        config: s.config,
+        db,
+        media: await mediaStoreFor(s.config),
+      })
+      const { checks } = port.groups().find(({ name }) => name === 'Database') ?? { checks: [] }
+      const id = checks.find(({ name }) => name === 'Work cut short')?.id
+      const found = (await port.run('Database'))?.find((check) => check.id === id)
+      return found?.results?.map(({ message }) => message) ?? []
+    })
+
+  test('at each step after it, it is finished as one that was never stopped', async () => {
+    const other = await otherSite(cleanup, '1.0.0', 'harbour.txt')
+    const left: unknown[] = []
+    for (let nth = 1, stopped = true; stopped; nth++) {
+      expect(nth).toBeLessThan(40)
+      const s = await ready(other)
+      stopped = await s.killed({ point: 'import:step', nth, install: s.install })
+      left.push(
+        await s.started(async () => ({
+          ...(await siteOf({ dir: s.root, inDb: s.inDb })),
+          media: filesUnder(s.config.mediaDir).length,
+          said: await unfinished(s),
+        })),
+      )
+    }
+    expect(left.length).toBeGreaterThan(3)
+    const whole = left.at(-1)
+    for (const each of left) expect(each).toEqual(whole)
+  })
+
+  test('one whose folder is on another server is named, with what to do, until it is back', async () => {
+    const s = await ready(await otherSite(cleanup))
+    expect(await s.killed({ point: 'import:committed', install: s.install })).toBe(true)
+    const [there, away] = [join(s.root, '.crombolo', 'transfer'), join(s.folder, 'away')]
+    renameSync(there, away)
+    expect((await unfinished(s)).join()).toMatch(
+      /was cut short.*Start the server that has the folder \.crombolo\/transfer\//,
+    )
+    rmSync(there, { recursive: true, force: true })
+    renameSync(away, there)
+    await s.started(async () => null)
+    expect(await unfinished(s)).toEqual(['Nothing was stopped partway.'])
+  })
+})

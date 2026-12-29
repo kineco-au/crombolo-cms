@@ -12,7 +12,7 @@
  * Recycle-bin moves are deliberately not tracked, as in Umbraco: a trashed page
  * has no new URL to point at, and restoring it brings the old one back anyway.
  */
-import { PRODUCT_CATALOGUE_TYPE_ALIAS } from '@crombolo/core'
+import { PRODUCT_CATALOGUE_TYPE_ALIAS, reached } from '@crombolo/core'
 import type { RedirectInput, RedirectRepository } from '@crombolo/data'
 import type { DocumentRoute, PublishedCache, RedirectRule } from '@crombolo/render'
 
@@ -80,6 +80,7 @@ export function createRedirectTracker(options: {
 
     async commit(captured) {
       if (captured.length === 0) return
+      await reached('redirects:to-record')
       await cache.fresh()
       let wrote = false
       const seen = new Map<string, DocumentRoute[]>()

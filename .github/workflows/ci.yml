@@ -637,6 +637,9 @@ jobs:
                       'packages/backoffice-dist/UMBRACO_CLIENT', 'scripts/fork.ts') }}
                   fail-on-cache-miss: true
             - run: bun run test:sequences --minutes 10
+            # Story 952: a server killed at moments the same seeds choose.
+            - if: ${{ !cancelled() }}
+              run: bun run test:stops --minutes 5
 
     # Story 081's load test: concurrent edits on overlapping branches, then an
     # invariant pass, on both dialects, two nodes sharing the database on
