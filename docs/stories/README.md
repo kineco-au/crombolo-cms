@@ -286,13 +286,11 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | in progress | — |
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
 | `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | ready | 940 |
-| `960` | A published change keeps its media files (0.117.0) | must | M | in progress | — |
 | `961` | Emptying the media bin takes only what is in it (0.117.0) | must | S | in progress | — |
 | `962` | A scheduled time is kept until it is done (0.117.0) | must | S | in progress | — |
 | `963` | An upload is safe while it is being saved (0.117.0) | should | S | in progress | — |
 | `964` | A job runs once, where it can (0.117.0) | must | M | in progress | — |
 | `965` | A translation interrupted is tried again (0.117.0) | should | S | in progress | — |
-| `1000` | A publish that fails leaves nothing of itself (0.117.0) | must | M | in progress | — |
 | `1001` | A server that is behind says so and catches up (0.117.0) | must | M | ready | — |
 
 ### Epic S — Workspaces and changes
@@ -345,9 +343,6 @@ it.
 | `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
 | `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | ready | — |
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | ready | 955 |
-| `967` | Workspaces published together keep each other’s work (0.117.0) | must | M | in progress | — |
-| `968` | Clearing out idle workspaces leaves the ones in use (0.117.0) | must | S | in progress | — |
-| `969` | A scheduled release publishes at its time (0.117.0) | must | S | in progress | — |
 | `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | ready | — |
 | `971` | What was agreed to is what is published (0.117.0) | should | S | ready | 967 |
 | `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | ready | — |
