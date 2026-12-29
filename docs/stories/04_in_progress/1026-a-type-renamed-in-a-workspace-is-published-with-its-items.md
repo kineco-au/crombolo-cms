@@ -37,4 +37,4 @@ Found while `998`, `1008` and `1013` were built, 2026-12-29. The first was seen 
 - **What the second round’s tests showed.** `tests/types-of-binned-items.test.ts`, committed failing: all 17 failed on SQLite, as a type with items in the bin could not be deleted at all, in *Settings*, in a workspace or by a sync.
 - **An item moved out of what is binned keeps its type,** so the deletion is refused, naming it. It was accepted, and left the item live with no type.
 - **`604`** keeps its criteria and its test as it was: the page is in the bin after the publish, and the undo brings back it and its type.
-- **Runs.** On SQLite, 264 files round the story, all the pairs and sequences of operations with them. On Postgres, 45 of them, with the pairs of types.
+- **Runs.** On SQLite, 264 files round the story, all the pairs and sequences of operations with them. On Postgres, 46 files, with the pairs of types.
