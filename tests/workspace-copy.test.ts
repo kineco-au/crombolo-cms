@@ -7,9 +7,10 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { DocumentPermissions } from '@crombolo/core'
+import { DocumentPermissions, normaliseUuid } from '@crombolo/core'
 import {
   ContentTypeRepository,
+  DocumentRepository,
   UserGroupRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
@@ -527,16 +528,13 @@ describe(`where an item was moved to, copied (story 970, ${dialectUnderTest})`, 
     expect(done.status, await done.clone().text()).toBe(200)
   }
   /** What a page is in: `null` at the top level, undefined where there is no such page. */
-  const parentOf = async (s: Site, page: string, workspace?: string) => {
-    const found = await s.send(
-      'GET',
-      `${V1}/tree/document/ancestors?descendantId=${page}`,
-      undefined,
-      workspace,
-    )
-    if (found.status !== 200) return undefined
-    const chain = ((await found.json()) as Array<{ id: string }>).map((c) => c.id)
-    return chain.at(-1) === page ? (chain.at(-2) ?? null) : undefined
+  const parentOf = async (s: Site, page: string, workspace?: { id: number }) => {
+    const docs = new DocumentRepository(s.db, { workspace: workspace?.id })
+    const node = await docs.nodes.byKey(page)
+    if (!node || !docs.sees(node)) return undefined
+    const above = (await docs.placeOf(node)).ids.filter((id) => id > 0 && id !== node.id)
+    const [parent] = await docs.nodes.byIds(above.slice(-1))
+    return parent ? normaliseUuid(parent.key) : null
   }
   const both = async () => {
     const s = await site()
@@ -553,8 +551,8 @@ describe(`where an item was moved to, copied (story 970, ${dialectUnderTest})`, 
         await put(s, about, null, sale.key)
         const done = await s.copy(sale.key, { to: summer.key, page: about, move })
         expect(done.status, await done.clone().text()).toBe(200)
-        expect(await parentOf(s, about, summer.key)).toBe(null)
-        expect(await parentOf(s, about, sale.key)).toBe(move ? home : null)
+        expect(await parentOf(s, about, summer)).toBe(null)
+        expect(await parentOf(s, about, sale)).toBe(move ? home : null)
         expect((await s.merge(summer.key)).status).toBe(200)
         expect(await parentOf(s, about)).toBe(null)
       })
@@ -568,8 +566,8 @@ describe(`where an item was moved to, copied (story 970, ${dialectUnderTest})`, 
         expect((await s.answer(asked)).comes).toEqual(['Offers'])
         const done = await s.copy(sale.key, { to: summer.key, page: about, move, confirm: true })
         expect(done.status, await done.clone().text()).toBe(200)
-        expect(await parentOf(s, about, summer.key)).toBe(offers)
-        expect(await parentOf(s, about, sale.key)).toBe(move ? home : offers)
+        expect(await parentOf(s, about, summer)).toBe(offers)
+        expect(await parentOf(s, about, sale)).toBe(move ? home : offers)
         expect(await s.titleOf(offers, sale.key)).toBe(move ? undefined : 'Offers')
       })
 
@@ -588,10 +586,10 @@ describe(`where an item was moved to, copied (story 970, ${dialectUnderTest})`, 
         const refused = await s.copy(sale.key, { to: summer.key, page: about, move })
         expect(refused.status).toBe(409)
         expect((await s.answer(refused)).message).toBe(
-          'About can’t be put in News in Summer events: it is not there, or is in the recycle bin.',
+          'About can’t be put in News in Summer events: News is in the recycle bin there.',
         )
         expect([await s.changes(sale.key), await s.changes(summer.key)]).toEqual(before)
-        expect(await parentOf(s, about, summer.key)).toBe(home)
+        expect(await parentOf(s, about, summer)).toBe(home)
       })
     })
 
@@ -612,11 +610,11 @@ describe(`where an item was moved to, copied (story 970, ${dialectUnderTest})`, 
     const { s, home, sale, summer } = await both()
     const offers = await s.page('Offers', 'Offers', sale.key)
     await s.copy(sale.key, { to: summer.key, page: offers })
-    expect(await parentOf(s, offers, summer.key)).toBe(null)
+    expect(await parentOf(s, offers, summer)).toBe(null)
     await put(s, offers, home, sale.key)
     const done = await s.copy(sale.key, { to: summer.key, page: offers, confirm: true })
     expect(done.status, await done.clone().text()).toBe(200)
-    expect(await parentOf(s, offers, summer.key)).toBe(home)
+    expect(await parentOf(s, offers, summer)).toBe(home)
   })
 })
 
