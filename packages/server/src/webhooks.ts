@@ -29,7 +29,7 @@ import {
   OutboundRefused,
   pinnedFetch,
 } from './outbound-address.ts'
-import { type RunReport, retryAfter } from './queue-retry.ts'
+import { DELIVERY_STALE_AFTER_MS, MAX_ATTEMPTS, type RunReport, retryAfter } from './queue-retry.ts'
 import { openSecret, SECRET_KEY_VARIABLE, sealSecret, usableSecretKey } from './secrets.ts'
 import { isOwnChange } from './site-events.ts'
 import { inSpan, recordWebhook, SpanKind, withTraceHeaders } from './telemetry.ts'
@@ -228,6 +228,8 @@ export interface WebhookServiceOptions {
   bundleOrigins?(bundleId: string): readonly string[] | undefined
   /** Whether a bundle is turned on (story 222); its events are not delivered while it is off. */
   isBundleOn?(bundleId: string): boolean
+  /** Whether this server has a bundle at all, on or off; without it, one that is off is had. */
+  hasBundle?(bundleId: string): boolean
   /** The site's own handlers (story 298): which events it handles, and how one is handed over. */
   siteEvents?: {
     handles(alias: string): boolean
@@ -818,6 +820,15 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     }
   }
 
+  /** Whether this server's code is what a delivery is for; one it has no part in waits. */
+  const isForHere = ({ subscriber, eventAlias }: { subscriber: string; eventAlias: string }) => {
+    if (subscriber === SITE) return options.siteEvents?.handles(eventAlias) ?? false
+    if (!subscriber.startsWith(BUNDLE)) return true
+    const id = subscriber.slice(BUNDLE.length)
+    if (options.isBundleOn && !options.isBundleOn(id)) return options.hasBundle?.(id) ?? true
+    return bundles.some((bundle) => bundle.id === id && bundle.events?.[eventAlias])
+  }
+
   const deliverToBundle = async (
     delivery: WebhookDelivery,
     bundleId: string,
@@ -974,7 +985,10 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
     },
     async runDue(at = now(), limit = 25) {
       const report: RunReport = { claimed: 0, done: 0, retrying: 0, failed: 0 }
-      for (const due of await deliveries.due(at, limit)) {
+      await deliveries.releaseStale(new Date(at.getTime() - DELIVERY_STALE_AFTER_MS), MAX_ATTEMPTS)
+      const elsewhere = (await deliveries.waitingFor()).filter((waiting) => !isForHere(waiting))
+      for (const waiting of elsewhere) report.failed += await deliveries.failCodeless(waiting, at)
+      for (const due of await deliveries.due(at, limit, elsewhere)) {
         const delivery = await deliveries.claim(due.id)
         if (!delivery) continue
         report.claimed++
@@ -991,12 +1005,12 @@ export function createWebhookService(options: WebhookServiceOptions): WebhookSer
               : await deliverToWebhook(delivery, viewOf(webhook))
         }
         if (result.ok) {
-          await deliveries.succeed(delivery.id)
+          await deliveries.succeed(delivery)
           report.done++
           continue
         }
         const again = result.retry ? retryAfter(delivery.attempts, at) : undefined
-        await deliveries.fail(delivery.id, result.error, again)
+        await deliveries.fail(delivery, result.error, again)
         if (again) report.retrying++
         else report.failed++
       }

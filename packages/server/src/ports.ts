@@ -700,7 +700,8 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
           backOfficeUrl: backOfficeUrl(options.config),
         })
       : undefined)
-  const valueIntake = operations?.valueIntake ?? createFileIntake(mediaFiles)
+  const valueIntake =
+    operations?.valueIntake ?? (options.db ? createFileIntake(options.db, mediaFiles) : undefined)
   deps.oembed = createOEmbedService(options.fetch)
   // The whole components tree, which is one root with folders rather than
   // Umbraco's split of ~/Views and ~/Views/Partials. The backoffice reaches it

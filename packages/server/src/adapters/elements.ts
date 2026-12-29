@@ -84,6 +84,8 @@ export function createElementPort(
     valueIntake?: ValueIntake
     /** Told after every change, so pages that resolved an element refresh. */
     onChange?: () => void | Promise<void>
+    /** Run first in the transaction of a publish or unpublish (story 962): what it throws undoes it. */
+    first?: (tx: Db) => Promise<void>
     /** A workspace's Library (story 390): its changes are announced nowhere else. */
     workspace?: number
   } = {},
@@ -151,7 +153,7 @@ export function createElementPort(
   }
   const failure = (error: unknown) => {
     if (error instanceof WriteRejectedError)
-      return { ok: false as const, reason: error.message, status: 409 }
+      return { ok: false as const, reason: error.message, status: 409, passing: true as const }
     if (error instanceof InvalidParentError || error instanceof IdInUse)
       return { ok: false as const, reason: error.message, status: 400 }
     if (error instanceof PublishBlockedError) return { ok: false as const, reason: error.message }
@@ -366,7 +368,8 @@ export function createElementPort(
         : cultures
       try {
         // The schedule and the publish are one change: neither lands without the other.
-        const published = await repo.atomically(async (tx) => {
+        const published = await repo.atomically(async (tx, txDb) => {
+          await options.first?.(txDb)
           if (schedules.length > 0)
             await tx.setSchedule(
               key,
@@ -400,7 +403,10 @@ export function createElementPort(
 
     async unpublish(key, cultures) {
       try {
-        const result = await repo.unpublish(key, cultures)
+        const result = await repo.atomically(async (tx, txDb) => {
+          await options.first?.(txDb)
+          return tx.unpublish(key, cultures)
+        })
         if (!result) return notFound()
         await changed()
         return { ok: true as const }

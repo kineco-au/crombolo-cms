@@ -328,7 +328,14 @@ Three things follow from the interface rather than from any one store:
   `.cache/`, keyed by the source's etag — so a replaced original invalidates its
   crops with nothing tracking that, and one node's work serves every node.
 - **Temporary uploads.** These go to the store too, under `.temp/`, so a
-  load-balanced set can place an upload a different node received.
+  load-balanced set can place an upload a different node received. One is kept
+  for a day. A save copies it to its place and uses it up only once it has
+  committed, so a save that is refused can be sent again with the same upload
+  (story 963).
+- **Files' uploads.** The body of a File in the content tree is kept under
+  `files/`, each version its own. The hourly clean-up, where version clean-up is
+  on, removes one no version names once it has gone unnamed for an hour, so
+  never one that is being saved.
 
 Writing another store is implementing those four verbs;
 `tests/media-store.test.ts` drives the whole media library against one backed by
@@ -2350,6 +2357,12 @@ contract (a framework contract, or `types purge`) is ledgered as one, and a
 `web` node that is behind drains as soon as it sees one ran after it booted.
 A node that is behind keeps the pages it has rather than rebuilding them on the
 newer schema's say-so (story 636).
+
+**Scheduled times and jobs meanwhile** (story `962`). While editing is paused, and on a server behind the database, no time to publish or unpublish a page or Library
+item is acted on. Each is kept and tried again every minute, so it is done within a minute of editing resuming, or by a server that is current. So is one whose page is
+busy, or that fails for a reason of the server's own, which is an error in the log; the rest of that minute's are done. The time goes in the transaction that publishes
+or unpublishes, so a server that stops leaves the time or the thing done. One refused for good, such as a page that can't be published as it is, is given up. A server
+behind the database, whatever its role, takes none of the site's, its bundles' or Crombolo's own background jobs either. It still sends e-mails and webhooks.
 
 ### Upgrading a site on several servers
 

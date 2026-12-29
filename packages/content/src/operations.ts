@@ -128,6 +128,8 @@ export interface Refusal {
   covered?: CoveredBy
   /** Story 887: for one that named no language: those the person may name. */
   languages?: string[]
+  /** The site can't be written to now: the same may be asked again later (story 962). */
+  passing?: true
 }
 
 /** Story 669: a write to Main, as coverage reads it. */
@@ -437,7 +439,8 @@ class AddressesMove extends Error {
 /** A write the repository refused as a rule, as a refusal; anything else is thrown on. */
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof CheckedOnly) return { ok: true } as never
-  if (error instanceof WriteRejectedError) return refuse('conflict', 409, error.message)
+  if (error instanceof WriteRejectedError)
+    return { ...refuse('conflict', 409, error.message), passing: true }
   if (error instanceof InvalidParentError || error instanceof IdInUse)
     return refuse('invalid', 400, error.message)
   if (error instanceof PublishBlockedError)
@@ -1471,6 +1474,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         expectedRevision?: string
         /** The event an approval was given for; a later one is not published. */
         expectedHead?: number
+        /** Run first in its transaction (story 962): what it throws undoes the publish, and is thrown. */
+        first?: (tx: Db) => Promise<void>
       },
     ): Promise<Result<{ scheduledOnly: boolean; revision?: string }>> {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
@@ -1517,7 +1522,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           (ask) =>
             commit(
               actor,
-              async (tx) => {
+              async (tx, txDb) => {
+                await request.first?.(txDb)
                 if (!scheduledOnly) await ask(tx)
                 if (schedules.length > 0)
                   await tx.setSchedule(
@@ -1586,7 +1592,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
     },
 
-    async unpublish(actor: Actor, key: string, cultures: string[] | null): Promise<Result> {
+    async unpublish(
+      actor: Actor,
+      key: string,
+      cultures: string[] | null,
+      /** Run first in its transaction, as a publish's is. */
+      first?: (tx: Db) => Promise<void>,
+    ): Promise<Result> {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'unpublish', key))) return forbidden()
       const inWhole = await wholeRefusal(key, 'unpublish')
@@ -1603,7 +1615,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       try {
         const result = await commit(
           actor,
-          (tx) => tx.unpublish(key, cultures),
+          async (tx, txDb) => {
+            await first?.(txDb)
+            return tx.unpublish(key, cultures)
+          },
           (done) => (done ? [{ type: 'unpublished', key, cultures }] : []),
           [key],
         )

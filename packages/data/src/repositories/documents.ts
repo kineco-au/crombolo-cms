@@ -6919,9 +6919,12 @@ export class DocumentRepository {
     }))
   }
 
-  /** Takes a due schedule for this process; false when another node already did. */
-  async claimSchedule(id: number): Promise<boolean> {
-    const rows = await this.#db.q
+  /**
+   * Takes a due schedule, in the transaction that does what it says (story 962), so a server that
+   * stops leaves both or neither; false when another node already did.
+   */
+  async claimSchedule(id: number, tx: Db = this.#db): Promise<boolean> {
+    const rows = await tx.q
       .deleteFrom('content_schedule')
       .where('id', '=', id)
       .returning('id')

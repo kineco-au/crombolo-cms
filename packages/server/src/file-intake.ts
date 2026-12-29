@@ -14,7 +14,7 @@ import {
   IMAGE_CROPPER_EDITOR_ALIAS,
   toStoredUpload,
 } from '@crombolo/core'
-import type { ValueIntake } from '@crombolo/data'
+import { afterCommit, type Db, type ValueIntake } from '@crombolo/data'
 import type { MediaFileStore, PlacedFile } from './media-files.ts'
 
 const AUTO_FILL = {
@@ -35,7 +35,10 @@ const temporaryIdOf = (value: unknown): string | undefined => {
   return typeof id === 'string' && id ? id : undefined
 }
 
-export function createFileIntake(store: MediaFileStore): ValueIntake {
+export function createFileIntake(db: Db, store: MediaFileStore): ValueIntake {
+  /** Used up once the save it is in has committed: one refused is sent again with it (story 963). */
+  const usedUp = (id: string) =>
+    afterCommit(db, async () => void (await store.deleteTemporary(id).catch(() => {})))
   return async (values, propertyTypes, item) => {
     const editorOf = new Map(propertyTypes.map((p) => [p.alias, p.editorAlias]))
     const result: DocumentValue[] = [...values]
@@ -59,11 +62,12 @@ export function createFileIntake(store: MediaFileStore): ValueIntake {
             `The upload is ${megabytes(temporary.size)}; a File takes at most ${megabytes(FILE_UPLOAD_MAX_BYTES)}.`,
           )
         const key = fileObjectKey(item.key, item.version, temporary.fileName)
-        const placed = await store.placeAt(temporaryId, key)
+        const placed = await store.placeAt(temporaryId, key, { keep: true })
         if (!placed)
           throw new TemporaryFileMissingError(
             'The upload has expired or does not exist; upload it again.',
           )
+        await usedUp(temporaryId)
         const stored: FileUpload = {
           src: key,
           name: temporary.fileName,
@@ -77,13 +81,16 @@ export function createFileIntake(store: MediaFileStore): ValueIntake {
       const temporaryId = temporaryIdOf(value.value)
       let placed: PlacedFile | undefined
       if (temporaryId) {
-        placed = placedBy.get(temporaryId) ?? (await store.place(temporaryId))
+        placed = placedBy.get(temporaryId) ?? (await store.place(temporaryId, { keep: true }))
         if (!placed)
           throw new TemporaryFileMissingError(
             `The upload for '${value.alias}' has expired or does not exist; upload it again.`,
           )
       }
-      if (temporaryId && placed) placedBy.set(temporaryId, placed)
+      if (temporaryId && placed && !placedBy.has(temporaryId)) {
+        placedBy.set(temporaryId, placed)
+        await usedUp(temporaryId)
+      }
       let stored: unknown
       if (editor === IMAGE_CROPPER_EDITOR_ALIAS) {
         const incoming = (value.value ?? {}) as Record<string, unknown>
