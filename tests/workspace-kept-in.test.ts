@@ -127,6 +127,34 @@ describe(`a version a workspace saved (${dialectUnderTest})`, () => {
         ).not.toContain(version)
     }, 60_000)
 
+  for (const kind of ['document', 'element'] as const)
+    test(`${kind}: is shown, compared and kept in it, by whoever may open it (story 959)`, async () => {
+      const s = await site()
+      const key = await s.make(kind, 'In Main', null)
+      const sale = await s.workspace('Sale')
+      const member = await s.person('members', [sale])
+      await s.edit(kind, key, 'Not out yet', 'secret', sale)
+      const version = await s.versionIn(kind, key, sale)
+      for (const path of [
+        `${V1}/${kind}-version/${version}`,
+        `${HISTORY}/${key}/compare?from=${version}`,
+      ])
+        expect(JSON.stringify(await s.read(member, path, sale)), path).toContain('secret')
+      const kept = async () =>
+        (
+          await s.read<{ versions: Array<Version & { kept: boolean }> }>(
+            member,
+            s.historyOf(kind, key),
+            sale,
+          )
+        ).versions.find((v) => v.id === version)?.kept
+      for (const keep of [true, false]) {
+        const path = `${V1}/${kind}-version/${version}/prevent-cleanup?preventCleanup=${keep}`
+        expect(await s.status(member, 'PUT', path, {}, sale)).toBe(200)
+        expect(await kept()).toBe(keep)
+      }
+    }, 60_000)
+
   test('is not found over the remote protocol, by a member either, from Main', async () => {
     const s = await site()
     const sale = await s.workspace('Sale')
