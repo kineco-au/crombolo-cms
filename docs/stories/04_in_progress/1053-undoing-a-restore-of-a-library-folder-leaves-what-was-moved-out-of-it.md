@@ -29,3 +29,7 @@ since. The branch of `1015`, where it was found, hadn't got that. The same with 
 Where both find one item it is listed once. The one step of `packages/transfer/src/revert.ts` that was in both branches is there once.
 
 **Kept** as *taken out of the bin by an undo, something in it moved out, then the undo undone*, for pages and the Library. It passed from the start, so no failing test was committed. `docs/changes.md`, "Reverting", says it already.
+
+**Runs,** 2026-12-29: its kept sequences on SQLite and Postgres, with the undo files on both.
+
+Nothing changed for people running a site, so there is no release note.

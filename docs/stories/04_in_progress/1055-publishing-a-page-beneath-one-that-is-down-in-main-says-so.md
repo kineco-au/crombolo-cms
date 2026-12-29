@@ -19,7 +19,7 @@ Found 2026-12-29 by the sequences of `938` on the branch of `1017`. Not yet look
 - [x] It is settled as a fault or as a rule of the test’s that was wrong, with why written here.
 - [x] If it is a fault, a page published in a workspace beneath one that is down is answered as it is in Main.
 - [x] It is kept by name among the sequences.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
@@ -32,3 +32,5 @@ workspace first touched the page. It now asks how Main has it: the page goes liv
 **What the failing tests showed** (`tests/workspace-brought-back-in-both.test.ts`): three of four failed, the page and the Library item down after the publish, and *done* where it should be refused. The fourth holds the steps as found.
 
 2,873 sequences of three or four steps that take down, publish, move and bin, in Main and a workspace, then break no rule on SQLite. **Kept** as *taken down and brought back beneath what Main has taken down*.
+
+**Runs,** 2026-12-29: its own tests on SQLite and Postgres (five of its six fail on SQLite without the fix), with the pairs and the workspace's merge and undo files.

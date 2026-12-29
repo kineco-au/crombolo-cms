@@ -25,7 +25,7 @@ In fewest steps:
 - [x] Each is tried again on `main` first, and settled as a fault or as a rule of the test’s that was wrong, with why written here.
 - [x] An undo in a workspace leaves each item where it was before what is undone, or is refused and names why, for pages, media and Library items.
 - [x] Each is kept by name among the sequences.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
@@ -55,3 +55,7 @@ So nothing in `workspace-places.ts` was changed.
 the Library has only the one that needs none.
 
 **The copy of the test database on Postgres** (`tests/support/operation-site.ts`) is made whatever sessions earlier files left open: those in this run's own database are ended first. It refuses any database that isn't the run's own.
+
+**Runs,** 2026-12-29: the kept sequences and `tests/operation-rules.test.ts` on SQLite and Postgres; the pairs all on SQLite, and those of a workspace, and of pages and the Library across, on Postgres. The undo, put-back, replace and staged-import files on Postgres, after other files in one process, which is where the copy of the database had failed. Five minutes of sequences found nothing on Postgres, and on SQLite the rule about order above, mended after that run.
+
+Nothing changed for people running a site, so there is no release note.

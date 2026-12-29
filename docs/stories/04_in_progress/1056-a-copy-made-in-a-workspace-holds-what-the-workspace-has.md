@@ -19,7 +19,7 @@ Found 2026-12-29 by the sequences of `938` on the branch of `1017`: seen once, o
 - [x] It is tried again on `main` first, and settled as a fault or as a rule of the test’s that was wrong, with why written here.
 - [x] If it is a fault, a copy holds what the workspace shows beneath the page, and nothing else, for pages and Library folders.
 - [x] It is kept by name among the sequences.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
@@ -31,3 +31,7 @@ Found 2026-12-29 by the sequences of `938` on the branch of `1017`: seen once, o
 A Library folder isn't copied, in Main or in a workspace, so there is nothing to try there. A Library item has nothing below it; copied in the workspace beside one that Main moved or copied to the same folder, it is right.
 
 **Kept** as *copied into what Main moves the same into, and that copied*. No change to the site.
+
+**Runs,** 2026-12-29: the kept sequence and `tests/operation-rules.test.ts` on SQLite and Postgres.
+
+Nothing changed for people running a site, so there is no release note.
