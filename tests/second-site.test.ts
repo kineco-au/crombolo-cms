@@ -78,7 +78,7 @@ const FAULTS: Record<number, Tried> = {
     harm: once((s, first) =>
       s.ok('PUT', `/recycle-bin/document/${target(first)}/restore`, { target: null }),
     ),
-    says: /^Target is there, out of the bin/,
+    says: /^Target is there, out of the bin/m,
   },
   1043: {
     async does(s) {

@@ -286,7 +286,17 @@ export const MIXED_OPERATIONS: Readonly<Record<string, MixedOperation>> = {
       const read = await s.send('GET', `/${path}/${key}`, undefined, workspace)
       if (!read.ok) return read
       const { parent } = (await read.json()) as { parent?: { id: string } | null }
-      const to = parent?.id === one || key === one ? other : one
+      // A word says nothing of what it is in.
+      const top =
+        kind === 'word' &&
+        (
+          await s.read<{ items: Array<{ id: string }> }>(
+            '/tree/dictionary/root?skip=0&take=100',
+            workspace,
+          )
+        ).items.some(({ id }) => id === key)
+      const within = kind === 'word' ? !top : parent?.id === one
+      const to = within || key === one ? other : one
       return s.send('PUT', `/${path}/${key}/move`, { target: to ? { id: to } : null }, workspace)
     },
   },
