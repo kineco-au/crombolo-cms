@@ -294,6 +294,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1058` | Checking Main doesn't start a compiler nobody reads (0.117.0) | must | S | in progress | — |
 | `1064` | A revert cut short between its pages and its files is finished (0.117.0) | should | M | in progress | 1041 |
 | `1066` | A field published on one server is shown by all of them (0.117.0) | must | M | in progress | 1001, 1028 |
+| `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | ready | 952 |
 
 ### Epic S — Workspaces and changes
 
