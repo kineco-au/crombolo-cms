@@ -717,7 +717,7 @@ import {
   workspaceRouteText,
 } from './routes-api.ts'
 import { refuseRoutesBefore } from './routes-before.ts'
-import { importSchema, type SchemaBoot, watchSchema } from './schema.ts'
+import { importSchema, type SchemaBoot, schemaRefusal, watchSchema } from './schema.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { carriesVisit, readVisit, SCRATCH_COOKIE } from './scratch.ts'
 import {
@@ -1930,10 +1930,7 @@ export async function createServer(
               }),
             )
             if (report.action === 'refused')
-              schemaLog.error('Schema change refused: {reason}', {
-                reason:
-                  report.reason ?? report.problems.map((p) => `${p.file}: ${p.message}`).join('; '),
-              })
+              schemaLog.error('Schema change refused: {reason}', { reason: schemaRefusal(report) })
             else if (report.action === 'applied') {
               // Move this node on with the database it has just synced. The
               // repositories hold `schema.nodeState`, and `assertNodeMayWrite`

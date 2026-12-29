@@ -36,6 +36,7 @@ import {
   LanguageRepository,
   type Leaving,
   Locks,
+  type LostField,
   latestPreparedState,
   makeStateCurrent,
   type NodeSchemaState,
@@ -165,6 +166,8 @@ export interface SyncReport {
     items: Array<{ id: number; name: string }>
     named: string
   }
+  /** Story 975: refused for what items hold in a field given another editor. */
+  lost?: readonly LostField[]
   /** Story 854: refused for a sensitive field of a member type that whoever asks may not change. */
   sensitive?: SensitiveFieldKept
 }
@@ -599,7 +602,7 @@ export async function syncSchema(
             const staying = await itemsStaying(kind.repo, key, options.leaving)
             if (staying.count > 0 && !options.forceRetireTypes)
               throw new SchemaSyncRefused(
-                `${kind.noun} "${alias}" was removed from schema/ but ${staying.count} ${kind.items} of it exist${staying.named}; restore the file, or retire it deliberately with --force-retire-types`,
+                `${kind.noun} "${alias}" was removed from schema/ but ${staying.count} ${kind.items} of it exist${staying.named}; restore the file, or retire it deliberately with \`crombolo types sync --force-retire-types\``,
               )
             await kind.repo.refuseSensitiveLoss(key)
             await tx.q
@@ -982,8 +985,10 @@ export async function syncSchema(
           ...(error.inUse ? { inUse: error.inUse } : {}),
         })
       if (error instanceof DryRun) return { ...error.report, action: 'would-apply' as const }
-      if (error instanceof AliasOfDeletedType || error instanceof FieldsNotKept)
+      if (error instanceof AliasOfDeletedType)
         return emptySyncReport('refused', { reason: error.message })
+      if (error instanceof FieldsNotKept)
+        return emptySyncReport('refused', { reason: error.message, lost: error.lost })
       if (error instanceof SensitiveFieldKept)
         return emptySyncReport('refused', { reason: error.message, sensitive: error })
       throw error

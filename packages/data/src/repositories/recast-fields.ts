@@ -31,6 +31,8 @@ const BATCH = 500
 const SHORT_TEXT = 512
 /** Items a refusal names. */
 const NAMED = 3
+/** How many a developer is told of, each with why. */
+const LISTED = 5
 /** The editors whose values have a column of their own. */
 const KEPT_AS_THEY_ARE = [
   'Umbraco.Integer',
@@ -73,7 +75,22 @@ export interface FieldRecast extends FieldChange {
 }
 
 /** A change of a field's editor that would lose what items hold; nothing was written. */
-export class FieldsNotKept extends Error {}
+export class FieldsNotKept extends Error {
+  constructor(
+    message: string,
+    readonly lost: readonly LostField[],
+  ) {
+    super(message)
+  }
+}
+
+/** A field whose values a change would lose: the first items that hold one, and how many do. */
+export interface LostField {
+  field: string
+  type: string
+  items: Array<{ name: string; why: string }>
+  count: number
+}
 
 /** Why a converter not built in left a value; it answers for its own message. */
 const reasonOf = (error: unknown): string =>
@@ -779,17 +796,29 @@ export const madeAgainApart = ({ was, is }: FieldChange): boolean =>
 /** Refuses a change that would lose something, naming each field and the first items that hold it. */
 async function refuseLost(db: Db, recasts: readonly FieldRecast[]): Promise<void> {
   const messages: string[] = []
+  const fields: LostField[] = []
   for (const field of recasts) {
     const { is, lost } = field
     const [first] = lost
     if (!first || madeAgainApart(field)) continue
-    const nodes = [...new Set(lost.map((one) => one.nodeId))]
-    const rows = await db.q
+    const whys = new Map(lost.map((one) => [one.nodeId, one.why]))
+    const nodes = [...whys.keys()].sort((a, b) => a - b)
+    const listed = await db.q
       .selectFrom('node')
-      .select('text')
-      .where('id', 'in', nodes.slice(0, NAMED))
+      .select(['id', 'text'])
+      .where('id', 'in', nodes.slice(0, LISTED))
       .orderBy('id')
       .execute()
+    fields.push({
+      field: is.name,
+      type: is.typeName,
+      count: nodes.length,
+      items: listed.map((row) => ({
+        name: String(row.text ?? ''),
+        why: whys.get(Number(row.id)) as string,
+      })),
+    })
+    const rows = listed.slice(0, NAMED)
     const more = nodes.length - rows.length
     const list = [
       ...rows.map((row) => `"${row.text ?? ''}"`),
@@ -805,5 +834,5 @@ async function refuseLost(db: Db, recasts: readonly FieldRecast[]): Promise<void
       } first, or add a new field.`.replace(/ {2,}/g, ' '),
     )
   }
-  if (messages.length > 0) throw new FieldsNotKept(messages.join(' '))
+  if (messages.length > 0) throw new FieldsNotKept(messages.join(' '), fields)
 }

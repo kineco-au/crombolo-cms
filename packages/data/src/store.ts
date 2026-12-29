@@ -106,6 +106,7 @@ export {
   type FieldValue,
   fieldForms,
   type KeptAsText,
+  type LostField,
   madeAgainApart,
   type RecastOptions,
   recastAhead,

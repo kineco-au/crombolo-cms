@@ -1284,6 +1284,13 @@ change is refused before anything is written, naming the first items and why:
 - **An `upgrade` over a value that would be lost** (`value-lost` in the check) is refused whatever `CROMBOLO_UPGRADE_POLICY`
   says, `pending-allowed` too. `--force <reason>` goes ahead, and the field reads empty there. A value the site's own
   converter refuses is `value-conversion`, which the policy decides.
+- **A development start refuses over one too.** It names the first five items of each field with why, and how many more
+  there are. Then `crombolo upgrade check` lists them all, and `crombolo upgrade --force "<reason>"` goes ahead and records who
+  and why. Both work while no server runs. Saved while a development server runs, the change is refused with the same message in its log,
+  and the server goes on with the definitions it had. A removed type with items out of the bin is named in the same way, and goes by
+  `crombolo types sync --force-retire-types`.
+- **A field removed and made again, stored another way,** is refused by none of this: what the old one held is kept as it was
+  stored, and a publish asks about it (story `922`).
 - **History that can't be converted** stays as it was written, and doesn't stop the change.
 - **`crombolo upgrade check` finds each** before a sync does, for every kind of item, and `--fix` converts them ahead of the
   upgrade ([packaging and upgrades](packaging-and-upgrades.md#as-built)). A workspace's own values can't be converted
@@ -1362,6 +1369,17 @@ a schema one: a type file disappearing while content of that type exists still
 refuses to boot, as above, unless `crombolo types sync --force-retire-types`
 retires it deliberately. Its documents stay where they are and still load —
 moving them to the recycle bin is a content decision, made in the backoffice.
+
+**What is only in the recycle bin doesn't stop it** (story `1026`), whether the type goes by a sync, *Settings*, a
+workspace's publish or a change from another site. The type is set aside and its items wait in the bin:
+
+- They are listed, opened, searched and deleted there as before, with their type's name.
+- They come out by no way until the type is back, nor does a page or folder with one in it: *"Old note" can’t be
+  restored, because its type "Note" has been deleted.* `whyNotOutOfBin` (`packages/data/src/repositories/binned-types.ts`)
+  is the one place that says it.
+- Undo the change that deleted the type, put its file back, or make a type of that name again, and they can be restored.
+- `types purge` keeps such a type, and `crombolo health` doesn't call it damage. `upgrade check` names the items (`type-removed-from-binned`).
+- An open workspace that takes one out of the bin counts as using the type.
 
 **What is deleted is gone from every list** (story `903`), whichever way it went: in the back office,
 at a workspace's publish, or with its file at a sync.
