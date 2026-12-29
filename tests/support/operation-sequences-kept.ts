@@ -869,10 +869,16 @@ export const KEPT: readonly Kept[] = [
     steps: ['one workspace: change Deep', 'Main: bin Deep', 'one workspace: go live'],
   },
   {
-    name: 'carried: changed where each site has its languages in another order (1048)',
+    name: 'carried: renamed where each site has its languages in another order (1048)',
     trees: ['mixed'],
     carried: true,
-    steps: ['one workspace: write Section', 'one workspace: go live', 'one workspace: bin Section'],
+    steps: ['one workspace: rename About'],
+  },
+  {
+    name: 'carried: binned where each site has its languages in another order (1048)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['one workspace: bin Album'],
   },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

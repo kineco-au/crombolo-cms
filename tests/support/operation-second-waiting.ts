@@ -114,6 +114,33 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
+    story:
+      'an item and a field of its type, taken away by one change, are refused on the other site',
+    fault: /^carried: it has a conflict: .* was changed here since, so it is not deleted/,
+    follows: ITS,
+    after: [/^mixed in a workspace: removeField/, / in a workspace: (bin|delete)/],
+    kept: [
+      {
+        name: 'carried: a field taken from a type, and its item binned',
+        trees: ['mixed'],
+        steps: ['one workspace: removeField the rare type', 'one workspace: bin Rare'],
+      },
+    ],
+  },
+  {
+    story: 'one item binned by itself out of what is in the bin, taken while open, stays in it',
+    fault: /^carried: [^:]*: in is “.*”, not “the top”$/,
+    after: [/: (bin|delete), taken while open/],
+    kept: [
+      {
+        name: 'carried: binned by itself out of the bin, taken while open',
+        trees: ['pages'],
+        ahead: true,
+        steps: ['one workspace: bin Below', 'one workspace: go live', 'one workspace: bin Deep'],
+      },
+    ],
+  },
+  {
     story: 'what an import makes again after it was deleted for good is left out, unsaid',
     fault: /^carried: .* is not there$/,
     after: [/ in Main: import/, / in Main: delete/],
@@ -312,8 +339,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a first publish undone stays live on the other site',
-    fault: /^carried: [^:]*: live \S+( in \S+)? is “.*”, not nothing$/,
+    story: 'a publish undone stays live on the other site',
+    fault: /^carried: [^:]*: live \S+( in \S+)? is “.*”, not (nothing|“.*”)$/,
     after: [/: publish/, / in Main: undo/],
     kept: [
       {
@@ -321,18 +348,41 @@ export const CARRIED: readonly Carried[] = [
         trees: ['pages'],
         steps: ['one workspace: publish Never', 'one workspace: go live', 'Main: undo step 2'],
       },
+      {
+        name: 'carried: a draft published, then undone',
+        trees: ['pages'],
+        steps: ['Main: publish Newer', 'Main: undo step 1'],
+      },
     ],
   },
   {
-    story: 'an undo is refused on the other site for a name that both have beside it',
+    story: 'a move is refused on the other site for a name that something beside it has',
     fault: /^carried: it has a conflict: .* is at the address of another page here/,
     follows: ITS,
-    after: [/ in Main: undo/],
+    after: [/: copy/, /: (move|undo)/],
     kept: [
+      {
+        name: 'carried: renamed in a draft, then moved beside a copy',
+        trees: ['pages'],
+        steps: ['Main: copy Below', 'Main: change Below', 'Main: move Below'],
+      },
       {
         name: 'carried: a move undone beside a copy of one name',
         trees: ['pages'],
         steps: ['Main: move Below', 'Main: move Below', 'Main: copy Below', 'Main: undo step 2'],
+      },
+    ],
+  },
+  {
+    // One site alone shows it.
+    story: 'taken down, binned with its parent, and the take-down undone: it isn’t live again',
+    fault: /^undone: .* serves nothing, not “/,
+    after: [/ in Main: unpublish/, / in Main: (bin|delete)/, / in Main: undo/],
+    kept: [
+      {
+        name: 'taken down, its parent binned, then the first undone',
+        trees: ['pages'],
+        steps: ['Main: unpublish Deep', 'Main: bin Below', 'Main: undo step 1'],
       },
     ],
   },

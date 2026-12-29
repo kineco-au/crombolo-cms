@@ -164,8 +164,14 @@ export const MAY_DIFFER: readonly MayDiffer[] = [
       const names = [...(now.first.get(thing) ?? [])].flatMap(([each, says]) =>
         /^name\b/.test(each) ? [`"${says}"`] : [],
       )
+      // In a language that isn't live there, nothing is left: a draft of it arrives (1044).
+      const culture = / in (\S+)$/.exec(of)?.[1]
+      const isLive = [...(was.second.get(thing)?.keys() ?? [])].some((each) =>
+        culture ? each === `live name in ${culture}` : /^live name\b/.test(each),
+      )
       return (
         isText(of) &&
+        isLive &&
         second === part(was.second, thing, of) &&
         left.some((says) => / is left /.test(says) && names.some((name) => says.includes(name)))
       )
