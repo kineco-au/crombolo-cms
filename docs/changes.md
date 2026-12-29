@@ -1146,8 +1146,10 @@ after any change it finished on the way, which are those still open that hold th
 folder moved to the bin or deleted is announced as a delete, though it held nothing. The
 change of an empty folder carries nothing, and a site that takes it records it and stays as it is.
 What only joins a person's open change, as words, types and folders edited one at a time do, is
-announced with the change once an act of theirs finishes it. One that no act finishes raises none: it
-is closed when ten minutes have passed at their next edit, or when another change takes a file or page it holds.
+announced with the change once an act of theirs finishes it. One that no act finishes
+is closed when ten minutes have passed at their next edit, or when another change takes a file or page it holds. It is
+announced then, as its author's, where it holds files or dictionary words. One that holds only drafts of pages, media or
+Library items raises none, nor does one closed by its own undo.
 `tests/every-change-has-a-place.test.ts` holds each act Main takes to this.
 
 An unpublish, a move, a reorder and a delete close the change and are announced the same

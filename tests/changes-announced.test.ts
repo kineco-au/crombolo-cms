@@ -172,7 +172,7 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
       const said = await s.announced()
       expect(said.map((c) => c.key)).toEqual([first?.key as string])
       expect(said[0]).toMatchObject({ by: 'person' })
-      expect(said[0]?.who).toBe('admin')
+      expect(said[0]?.who).toBe('Administrator')
       await s.word('Third', 'Third')
       expect((await s.announced()).length).toBe(1)
     })
@@ -194,6 +194,7 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
     test('of a page and a file, once another change takes the page', async () => {
       const s = await site()
       const key = await page(s, 'Draft')
+      await s.word('Nav', 'Menu')
       const { db } = s.h.server
       const changes = new ChangeRepository(db)
       const other = await changes.begin({ kind: 'merge', name: 'Theirs', madeBy: OTHER })
@@ -223,7 +224,6 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
       const s = await site()
       const { db } = s.h.server
       const changes = new ChangeRepository(db)
-      // The page's type is a file, so it is made in an edit of its own.
       const key = await page(s, 'Draft')
       await later(s)
       await s.word('Nav', 'Menu')
@@ -234,7 +234,7 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
       })
       expect(saved.status, await saved.clone().text()).toBe(200)
       const before = (await s.announced()).length
-      expect(before).toBe(2)
+      expect(before).toBe(1)
       await later(s)
       await changes.recordEdit(OTHER, file('styles/site.css', 'a', 'b'))
       await changes.recordEdit(OTHER, file('styles/site.css', 'b', 'a'))

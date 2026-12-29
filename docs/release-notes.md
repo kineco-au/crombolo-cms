@@ -31,9 +31,10 @@ point at `docs/stories/`.
 
 - **Every change finished in Main is announced (1025).** A dictionary file imported into Main, and an empty Library folder moved to the recycle bin, left a finished change and raised no `Crombolo.ChangePublished`, so whoever passes changes on to another site didn’t hear of it and a later one was refused there: *content/dictionary.jsonl is not as the change found it*.
   Each now raises it once, in its own transaction. An import is one event however many words it brings, from the back office or `crombolo dictionary import`, and none where it changes nothing; the folder’s says `Kind: delete` with its name. An edit of words that an import finishes is announced before it.
+  So is any edit of files or words that its author left unfinished, once their next edit after ten minutes, or somebody else’s change, closes it. One that holds only drafts isn’t.
   Also, a member type changed in Main was listed again as *Changed outside the back office*, as if its file had been removed, once somebody opened a workspace. It no longer is. No migration and no new command. `docs/webhooks.md`.
 
-  *Upgrading:* a host subscribed to `Crombolo.ChangePublished` gets events with no page (`Page` and the page’s facts are absent) for a dictionary import, and `Kind: delete` for a folder. If a *Changed outside the back office* change says that a member type’s file was removed and it wasn’t, don’t apply that change to another site.
+  *Upgrading:* a host subscribed to `Crombolo.ChangePublished` gets events with no page (`Page` and the page’s facts are absent) for a dictionary import or an edit of files left unfinished, and `Kind: delete` for a folder. If a *Changed outside the back office* change says that a member type’s file was removed and it wasn’t, don’t apply that change to another site.
 
 - **What is made or moved goes only where it can be (1024).** Through the Management API, Main could make a page, media item or Library item in something only a workspace had, or in a Library item, and say that it was done: **the item was in no list**.
   A workspace could move two pages each into the other, or put in order, move into or delete what was in Main’s recycle bin, and then couldn’t be published. Each is now refused where it is done, saying what is wrong with the place.

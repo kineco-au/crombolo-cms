@@ -8,11 +8,13 @@
  */
 
 import { normaliseUuid } from '@crombolo/core'
+import { sql } from 'kysely'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { readKeyValue } from '../migrations.ts'
 import { grouped, inChunks } from '../read-ahead.ts'
 import { currentSchemaState } from '../schema-state.ts'
+import { ContentEventRepository } from './content-events.ts'
 import { fileHash, LostTextError, namingTexts, textsOf, withTexts } from './kept-texts.ts'
 import {
   BINNED_BELOW,
@@ -767,8 +769,50 @@ export class ChangeRepository {
         .where('i.path', 'in', some)
         .execute()
       for (const { id, finished_at } of open)
-        await this.#close(String(id), DbDate.fromDb(finished_at) ?? new Date())
+        await this.#closeUnfinished(String(id), DbDate.fromDb(finished_at) ?? new Date(), changeId)
     }
+  }
+
+  /**
+   * Closes an edit its author didn't finish. Story 1025: one that holds files or dictionary words is
+   * announced as theirs, as what follows it can't be passed on without it. One closed by its own
+   * undo is not, as an undo isn't announced either.
+   */
+  async #closeUnfinished(id: string, at: Date, takenBy?: string): Promise<void> {
+    await this.#db.transaction(async (tx) => {
+      const own = new ChangeRepository(tx)
+      const closed = await own.#close(id, at)
+      if (takenBy && (await own.byId(takenBy))?.revertsId === id) return
+      const holds = await tx.q
+        .selectFrom('change_item')
+        .select('id')
+        .where('run_id', '=', id)
+        .where('kind', 'like', 'file-%')
+        .where(sql<boolean>`coalesce(before_hash, '') <> coalesce(after_hash, '')`)
+        .limit(1)
+        .executeTakeFirst()
+      const userKey = (await own.byId(id))?.madeBy
+      if (!holds || !userKey) return
+      const person = await tx.q
+        .selectFrom('user_account')
+        .select('user_name')
+        .where('key', '=', userKey)
+        .executeTakeFirst()
+      await new ContentEventRepository(tx).record({
+        kind: 'change-published',
+        entityType: 'Document',
+        entityKey: null,
+        facts: {
+          v: 1,
+          webhook: {
+            alias: 'Crombolo.ChangePublished',
+            key: '',
+            change: { ...closed, by: 'person' },
+          },
+        },
+        actor: { kind: 'user', name: String(person?.user_name ?? 'The command line'), userKey },
+      })
+    })
   }
 
   /**
@@ -789,22 +833,7 @@ export class ChangeRepository {
       .where('mine.action', 'not in', ['skip', 'unchanged'])
       .execute()
     for (const { id, finished_at } of open)
-      await this.#close(String(id), DbDate.fromDb(finished_at) ?? new Date())
-  }
-
-  /** The edits still open, whoever's, that hold this path. */
-  async openHolding(path: string): Promise<string[]> {
-    const open = await this.#db.q
-      .selectFrom('content_transfer_run as r')
-      .innerJoin('change_item as i', 'i.run_id', 'r.id')
-      .select(['r.id', 'r.started_at'])
-      .distinct()
-      .where('r.change_kind', '=', 'edit')
-      .where('r.closed_at', 'is', null)
-      .where('i.path', '=', path)
-      .orderBy('r.started_at')
-      .execute()
-    return open.map(({ id }) => String(id))
+      await this.#closeUnfinished(String(id), DbDate.fromDb(finished_at) ?? new Date(), changeId)
   }
 
   /** Whether another change took a page since this one began. */
@@ -1474,11 +1503,7 @@ export class ChangeRepository {
       (now.getTime() - last.getTime() > EDIT_WINDOW_MS ||
         (id !== undefined && pageKey !== undefined && (await this.#takenSince(id, pageKey))))
     if (id && last && over) {
-      await this.#db.q
-        .updateTable('content_transfer_run')
-        .set({ closed_at: DbDate.toDb(last) })
-        .where('id', '=', id)
-        .execute()
+      await this.#closeUnfinished(id, last)
       id = undefined
     }
     return id ?? (await this.begin({ kind: 'edit', name: null, madeBy }))
