@@ -360,7 +360,7 @@ it.
 | `1043` | A page moved and taken down is taken down on the other site too (0.117.0) | must | S | in progress | — |
 | `1044` | A draft in a language that isn’t published doesn’t stop a deletion on the other site (0.117.0) | must | S | in progress | — |
 | `1045` | An edit to something in the bin leaves it in the bin on the other site (0.117.0) | must | S | in progress | — |
-| `1048` | What is named in several languages is compared by those names (0.117.0) | must | S | ready | — |
+| `1048` | What is named in several languages is compared by those names (0.117.0) | must | S | in progress | — |
 
 ### Epic T — Types and templates
 
