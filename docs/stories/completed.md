@@ -887,6 +887,10 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `972` | A type others are built from can’t be deleted from under them (0.117.0) | must | S | done | — |
 | `973` | Blocks inside areas survive a sync (0.117.0) | must | M | done | — |
 | `974` | Purging types leaves what a workspace still uses (0.117.0) | must | S | done | — |
+| `976` | A required field can be renamed and released (0.117.0) | must | S | done | — |
+| `998` | A type’s new layout is published (0.117.0) | must | M | done | — |
+| `1008` | A type deleted or moved goes whole (0.117.0) | should | S | done | 1005 |
+| `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | done | 972 |
 
 
 ### Epic U — The Components tab

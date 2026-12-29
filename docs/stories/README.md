@@ -345,7 +345,7 @@ it.
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | ready | 955 |
 | `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | ready | — |
 | `971` | What was agreed to is what is published (0.117.0) | should | S | ready | 967 |
-| `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | ready | — |
+| `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | in progress | — |
 | `999` | A file is never written over a change nobody saw (0.117.0) | must | M | ready | 971 |
 | `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | ready | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
@@ -388,14 +388,10 @@ locked where the code is locked. The stories record decisions to settle before e
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `932` | A type file is imported from the back office | should | M | ready | 923 |
-| `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | ready | — |
-| `976` | A required field can be renamed and released (0.117.0) | must | S | in progress | — |
+| `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | in progress | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
-| `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | ready | — |
-| `998` | A type’s new layout is published (0.117.0) | must | M | in progress | — |
-| `1008` | A type deleted or moved goes whole (0.117.0) | should | S | in progress | 1005 |
-| `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | in progress | 972 |
-| `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | ready | — |
+| `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | in progress | — |
+| `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | in progress | — |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | ready | — |
 | `1028` | What is restored or paused as it is deleted stays (0.117.0) | must | S | ready | — |
 
