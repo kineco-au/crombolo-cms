@@ -35,7 +35,7 @@ const itemKind = (of: Of) => (of === 'block' ? 'element' : of === 'media' ? 'med
 /** What a place has: the type, its fields, and the text of each item, a line for each. */
 type Lines = ReadonlyMap<string, string>
 
-interface TypeSite {
+export interface TypeSite {
   s: OperationsSite
   of: Of
   /** The type its fields are on, and the one the items are made of. */
@@ -80,7 +80,7 @@ async function valuesAt(s: OperationsSite, path: string, workspace: string | und
 }
 
 /** The fields, words apart, that have an item's text. */
-const linesOf = (t: TypeSite, workspace?: string): Promise<Lines> =>
+export const linesOf = (t: TypeSite, workspace?: string): Promise<Lines> =>
   readOnce(t.s, `lines ${[workspace, t.type, ...t.items, '', ...t.madeThere]}`, () =>
     readLines(t, workspace),
   )
@@ -385,7 +385,7 @@ export function whyNotTyped({ of, where, first, then }: TypePair): string | unde
   return undefined
 }
 
-async function startOf(of: Of): Promise<TypeSite> {
+export async function typeSite(of: Of): Promise<TypeSite> {
   const saved = await savedStart(`type ${of}`, async () => {
     const s = await operationsSite()
     const kind = TYPES[of]
@@ -661,7 +661,7 @@ async function publishAnother(t: TypeSite) {
 }
 
 export async function triedTypes(pair: TypePair): Promise<{ faults: Fault[]; steps: string[] }> {
-  const t = await startOf(pair.of)
+  const t = await typeSite(pair.of)
   const { s } = t
   const [one, two] = {
     'in Main': [false, false],
@@ -725,7 +725,7 @@ export async function triedTypes(pair: TypePair): Promise<{ faults: Fault[]; ste
 
 /** 933: a type deleted by a publish, made again by its name in a workspace, then another publishes. */
 export async function typeMadeAgain(): Promise<{ faults: Fault[]; steps: string[] }> {
-  const t = await startOf('unused')
+  const t = await typeSite('unused')
   const { s } = t
   try {
     const kept = await linesOf(t)
