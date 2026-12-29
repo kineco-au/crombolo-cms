@@ -157,6 +157,11 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
       const did = await publishedThere(first, workspace)
       if (!did.ok) throw new Error(await did.text())
     },
+    /** Closes the first site's change, for the next thing done to be another. */
+    closed: () => closeChanges(first),
+    /** Takes one of the first site's changes, the last of them first. */
+    take: async (n = 0, rewrite?: Rewrite) =>
+      take(`changes/${(await changesOf(first))[n]}/bundle`, rewrite),
     /** Every change the first site has, as it gives them now. */
     async again(): Promise<ChangeBundle[]> {
       const out: ChangeBundle[] = []
@@ -207,4 +212,13 @@ export async function ruleOf(s: OperationsSite, key: string) {
     login: loginDocument.id,
     error: errorDocument.id,
   }
+}
+
+/** What a visitor is served of an item: its names and texts, as sorted words; none where it is down. */
+export async function servedOf(s: OperationsSite, kind: 'document' | 'element', key: string) {
+  const now = await stands(s, kind, key)
+  const response = await s.send('GET', `/${kind}/${key}/published`)
+  if (!now || !response.ok) return []
+  const { values } = (await response.json()) as Read
+  return values.map((v) => `${v.alias} ${v.culture ?? 'all'}: ${v.value}`).sort()
 }

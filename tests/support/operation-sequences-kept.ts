@@ -973,5 +973,35 @@ export const KEPT: readonly Kept[] = [
     ahead: true,
     steps: ['one workspace: close Section', 'one workspace: bin Section'],
   },
+  {
+    name: 'carried: taken down in one language, then for members (1076)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['Main: unpublishDanish Section', 'Main: close Section'],
+  },
+  {
+    name: 'carried: taken down in one language, then sorted by a workspace (1076)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['one workspace: sort Home', 'Main: unpublishDanish Home'],
+  },
+  {
+    name: 'carried: published for the first time by a workspace, then undone (1076)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['one workspace: publish Never', 'one workspace: go live', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: a draft published, then undone (1076)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: publish Newer', 'Main: undo step 1'],
+  },
+  {
+    name: 'carried: taken down, undone, and that undone (1076)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: unpublish Below', 'Main: undo step 1', 'Main: undo step 2'],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

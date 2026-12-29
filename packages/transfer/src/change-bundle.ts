@@ -101,6 +101,16 @@ export interface ChangeBundlePage {
   publishes?: { cultures: string[] | null }
   /** Story 793: it has a newer draft at the source, left there: `after` is what is live. */
   newerDraft?: true
+  /**
+   * Story 1076: the draft it left beside what is live, where it put back what was live before, so
+   * that both are as they were. Absent otherwise, and before 0.117.0.
+   */
+  draftAfter?: ChangePageState
+  /**
+   * Story 1075: what stood beside `before`: a draft, where that is what was live, or what was
+   * live. A site with either has the page as the change found it. Absent otherwise, and before 0.117.0.
+   */
+  foundAs?: ChangePageState
 }
 
 /** Story 1077: who may see a page its change also takes away, before it and after. */

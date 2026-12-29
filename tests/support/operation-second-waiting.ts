@@ -38,25 +38,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // A language taken down goes live again on the other site with the next change to the page.
-    story: 1076,
-    fault: /^carried: [^:]*: live \S+ in \S+ is “.*”, not nothing$/,
-    follows: ITS,
-    after: [/^mixed in /],
-    kept: [
-      {
-        name: 'carried: taken down in one language, then for members',
-        trees: ['mixed'],
-        steps: ['Main: unpublishDanish Section', 'Main: close Section'],
-      },
-      {
-        name: 'carried: taken down in one language, then sorted by a workspace',
-        trees: ['mixed'],
-        steps: ['one workspace: sort Home', 'Main: unpublishDanish Home'],
-      },
-    ],
-  },
-  {
     // A page changed over a draft both sites have is a conflict on the other.
     story: 1075,
     fault: /^carried: it has a conflict, over a draft both had: /,
@@ -401,29 +382,6 @@ export const CARRIED: readonly Carried[] = [
         name: 'carried: a move out of the bin undone',
         trees: ['pages'],
         steps: ['Main: bin Item', 'Main: move Item', 'Main: undo step 2'],
-      },
-    ],
-  },
-  {
-    // A publish undone, or a take-down done again, stays live on the other site.
-    story: 1076,
-    fault: /^carried: [^:]*: live \S+( in \S+)? is “.*”, not (nothing|“.*”)$/,
-    after: [/: (un)?publish/, / in Main: undo/],
-    kept: [
-      {
-        name: 'carried: published for the first time by a workspace, then undone',
-        trees: ['pages'],
-        steps: ['one workspace: publish Never', 'one workspace: go live', 'Main: undo step 2'],
-      },
-      {
-        name: 'carried: a draft published, then undone',
-        trees: ['pages'],
-        steps: ['Main: publish Newer', 'Main: undo step 1'],
-      },
-      {
-        name: 'carried: taken down, undone, and that undone',
-        trees: ['pages'],
-        steps: ['Main: unpublish Below', 'Main: undo step 1', 'Main: undo step 2'],
       },
     ],
   },
