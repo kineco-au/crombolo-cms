@@ -40,4 +40,6 @@ Found by the random sequences of `938`, 2026-12-29. Each fault is reproduced, in
 
 **Times.** No page in a workspace has a time of its own: *A workspace goes live whole, so its pages are not scheduled on their own.* That stays.
 
+**Imports.** `--under` puts there only what the place can hold (`underOf` in `packages/transfer/src/check.ts`). Where it can hold nothing the package brings, the import is refused (`place-holds-none`), saying what to choose. Where a package brings pages and the media they use, and `--under` names a page, the pages go there and each media item goes where the file has it, with a finding that says so (`not-under`). Refusing the whole package would have left no way to import such pages under a page.
+
 **Left to `1014`:** a Library item in a folder can’t be set to go live in a workspace, taken out of the bin or not, because a folder is never published. The Library’s half of *taken out of the bin, then set to go live* waits for it.

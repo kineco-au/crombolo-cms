@@ -18,7 +18,7 @@ point at `docs/stories/`.
 - **What is made or moved goes only where it can be (1024).** Through the Management API, Main could make a page, media item or Library item in something only a workspace had, or in a Library item, and say that it was done: **the item was in no list**.
   A workspace could move two pages each into the other, or put in order, move into or delete what was in Main’s recycle bin, and then couldn’t be published. Each is now refused where it is done, saying what is wrong with the place.
   A page a workspace takes out of the recycle bin, or out of a page that is taken down, can be set to go live there: it was refused with *There is no such page*. Put back where Main has it, an item is no longer a change of the workspace’s.
-  What was taken out of the recycle bin is last where it goes, as anything moved is. An item that Main has put in the bin since is said to be in the bin, not to be gone. No migration and no new command. `docs/workspaces.md`, “How it is stored”.
+  What was taken out of the recycle bin is last where it goes, as anything moved is. An item that Main has put in the bin since is said to be in the bin, not to be gone. `site apply --under` a page put a package’s media inside the page, where the media library doesn’t show it: media now go where the package has them, and a place that can hold nothing of the package is refused. No migration and no new command. `docs/workspaces.md`, “How it is stored”.
 
   *Upgrading:* nothing to do. An item already lost from the lists is named by `crombolo content check`. Code that makes an item in a Library item through the Management API gets a 400.
 
