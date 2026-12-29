@@ -124,6 +124,8 @@ export interface PagePlace {
   trashed?: boolean
   /** Story 833: where it stood among the pages beside it, before 0.113.0 not kept. */
   sortOrder?: number
+  /** What it had been in before the recycle bin (story 908); absent where nothing said, and before 0.117.0. */
+  binnedFrom?: string | null | undefined
   /** Story 935: what came out of the recycle bin with it, below it, by key. */
   along?: string[]
 }
@@ -1072,10 +1074,17 @@ export class ChangeRepository {
     key: string,
     along: readonly string[],
     after: PagePlace,
+    binnedFrom?: string | null,
     now = new Date(),
   ): Promise<void> {
     const id = await this.#openEdit(madeBy, now)
-    const before = { parentKey: null, published: after.published, trashed: true, along: [...along] }
+    const before = {
+      parentKey: null,
+      published: after.published,
+      trashed: true,
+      along: [...along],
+      binnedFrom,
+    }
     await this.#keepItem(id, `${PLACE_PREFIX}${normaliseUuid(key)}`, before, after)
     await this.#touch(id, now)
   }
@@ -1252,8 +1261,8 @@ export class ChangeRepository {
     changeId: string,
     top: string,
     below: KeptBelow,
-    /** What the one at the top served, where it goes too. */
-    live?: RemovedTop['live'],
+    /** What the one at the top served, and its text where that is newer, where it goes too. */
+    stood: Partial<Pick<RemovedTop, 'live' | 'values' | 'variants'>> = {},
   ): Promise<void> {
     await this.#keptNoMore(changeId, below.items)
     await this.items(changeId, belowItems(below))
@@ -1262,7 +1271,7 @@ export class ChangeRepository {
     if (!item?.before) return
     const was = JSON.parse(item.before) as RemovedTop
     const inBin = [...new Set([...(was.inBin ?? []), ...below.inBin])]
-    const before = JSON.stringify({ ...was, ...(live ? { live } : {}), ...keptAbove({ inBin }) })
+    const before = JSON.stringify({ ...was, ...stood, ...keptAbove({ inBin }) })
     await namingTexts(this.#db, { texts: [before] }, async (tx) => {
       await tx.q
         .updateTable('change_item')

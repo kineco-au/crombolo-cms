@@ -28,6 +28,7 @@ import { mayOpenAmong } from './workspaces.ts'
 export type Why =
   | 'again'
   | 'bin'
+  | 'movedOut'
   | 'file'
   | 'under'
   | 'deleted'
@@ -202,6 +203,10 @@ const listed = (names: readonly string[]): string => {
 const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
   ['again', (names) => `Left as it is, as it has been made again: ${names}.`],
   ['bin', (names) => `Left in the recycle bin: ${names}.`],
+  [
+    'movedOut',
+    (names) => `Left where it is, as it has been moved out of the recycle bin since: ${names}.`,
+  ],
   ['file', (names) => `Not back, as its file was deleted for good: ${names}.`],
   ['under', (names) => `Not back, as what it was below isn’t back: ${names}.`],
   ['deleted', (names) => `Not back, as it has been deleted for good since: ${names}.`],

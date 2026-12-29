@@ -40,6 +40,7 @@ import {
   type AppliedState,
   appendCacheInstruction,
   appliedValueKey,
+  binnedFrom,
   type ChangeItemInput,
   ChangeRepository,
   ContentAppliedRepository,
@@ -127,7 +128,9 @@ export async function placesOf(tx: Db, keys: readonly string[]): Promise<Map<str
             ? null
             : normaliseUuid(String(row.parent)),
         published: fromDbBool(row.published),
-        ...(trashed ? { trashed: true } : { sortOrder: Number(row.sort_order) }),
+        ...(trashed
+          ? { trashed: true, binnedFrom: await binnedFrom(tx, String(row.unique_id)) }
+          : { sortOrder: Number(row.sort_order) }),
       })
     }
   }

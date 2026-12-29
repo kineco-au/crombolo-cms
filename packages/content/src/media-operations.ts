@@ -44,6 +44,7 @@ import {
   isOfType,
   keepBelowInBin,
   MediaAccessRepository,
+  MOVED_OUT_OF_BIN,
   NodeRepository,
   type NodeRow,
   nodePlaces,
@@ -95,10 +96,11 @@ export type MediaEvent =
   | { type: 'trashed'; key: string }
   /** `name` is read before it went, since it cannot be read after. */
   | { type: 'deleted'; key: string; name: string | null; fromBin?: boolean }
-  | { type: 'restored'; key: string }
+  /** `binnedFrom`: what it had been in before the bin. */
+  | { type: 'restored'; key: string; binnedFrom?: string | null | undefined }
   /** Story 440: every item the emptying deleted, by key. */
   | { type: 'binEmptied'; keys: string[] }
-  | { type: 'moved'; key: string }
+  | { type: 'moved'; key: string; fromBin?: boolean }
   /** `stood`: where it stood before, for its change to keep. */
   | { type: 'rolledBack'; key: string; versionId: string; stood?: PageMarkers }
   | { type: 'versionDeleted'; key: string }
@@ -189,7 +191,9 @@ export function mediaAuditEntryFor(event: MediaEvent, actor: MediaActor) {
     detail:
       actor.kind === 'member'
         ? `A member${actor.via ? `, through ${actor.via}` : ''} (${actor.member.key})`
-        : null,
+        : event.type === 'moved' && event.fromBin
+          ? MOVED_OUT_OF_BIN
+          : null,
   }
 }
 
@@ -1284,10 +1288,11 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         ? await queueWhenLarge(actor, [before], run.inline, MEDIA_JOBS.restore, { key, targetKey })
         : undefined
       if (queued) return { ok: true, queued }
+      const binnedFrom = await repo.binnedFrom(key)
       const result = await commit(
         actor,
         (tx) => tx.restore(key, targetKey),
-        (done) => (done === 'restored' ? [{ type: 'restored', key }] : []),
+        (done) => (done === 'restored' ? [{ type: 'restored', key, binnedFrom }] : []),
         () => (before ? branches([before]) : { keys: [key], moved: [] }),
       ).catch((error: unknown) => refusalFrom(error, options.refusalReason))
       if (typeof result !== 'string') return result
@@ -1355,6 +1360,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         targetKey,
       })
       if (queued) return { ok: true, changed: writes.map((node) => node.key), unchanged, queued }
+      const trashed = new Set(writes.flatMap((node) => (node.trashed ? [node.key] : [])))
       try {
         const done = await commit(
           actor,
@@ -1364,7 +1370,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
               if ((await tx.move(node.key, targetKey)) === 'moved') out.push(node.key)
             return out
           },
-          (moved) => moved.map((key): MediaEvent => ({ type: 'moved', key })),
+          (moved) =>
+            moved.map((key): MediaEvent => ({ type: 'moved', key, fromBin: trashed.has(key) })),
           (moved) => branches(writes.filter((node) => moved.includes(node.key))),
         )
         return { ok: true, changed: done, unchanged }

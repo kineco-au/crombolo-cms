@@ -99,6 +99,7 @@ import { TREE_GROUP_FOLDER, TREE_GROUP_ITEM } from '../tree-groups.ts'
 import { nodeSlices } from '../tree-invariants.ts'
 import { fromStorage, toStorage } from '../value-columns.ts'
 import { AccessPageError, inTheWay } from './access-pages.ts'
+import { binnedFrom } from './binned-from.ts'
 import { assertOutOfBin, whyNotOutOfBin } from './binned-types.ts'
 import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
@@ -5911,7 +5912,8 @@ export class DocumentRepository {
     items: readonly ServedAgain[],
     read: () => Promise<R>,
   ): Promise<R> {
-    const { served } = await this.#servedAgain(items)
+    // Story 1060: one given a newer draft in the bin had the same version live before it.
+    const { served } = await this.#servedAgain(items, true)
     const trashed = (is: boolean) =>
       this.#db.q
         .updateTable('node')
@@ -5935,6 +5937,7 @@ export class DocumentRepository {
 
   async #servedAgain<T extends ServedAgain>(
     items: readonly T[],
+    draftsSince = false,
   ): Promise<{ served: Array<{ id: number; key: string }>; not: T[] }> {
     const yes = this.#db.dialect.boolValue(true) as boolean
     const served: Array<{ id: number; key: string }> = []
@@ -5975,7 +5978,7 @@ export class DocumentRepository {
           (each) => each.eventId !== null && (each.languageId === null || own.has(each.languageId)),
         )
         const same =
-          item.head === ((await reader.#headEvent(id))?.id ?? null) &&
+          (draftsSince || item.head === ((await reader.#headEvent(id))?.id ?? null)) &&
           (live.length === 0 ||
             (item.published === ((await reader.#publishedEventId(id)) ?? null) &&
               live.every((each) =>
@@ -9686,6 +9689,11 @@ export class DocumentRepository {
       })
     }
     return items
+  }
+
+  /** What an item in the bin was in when it was binned: `binnedFrom`. */
+  binnedFrom(key: string): Promise<string | null | undefined> {
+    return binnedFrom(this.#db, key)
   }
 
   /** Where a trashed document was before the bin, when it was not at the root. */

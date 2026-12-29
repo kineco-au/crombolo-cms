@@ -36,6 +36,11 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **An undo gives a page or media item its place in the order again, however it is undone (1059).** Where the items beside it had been sorted since, an undo in a workspace and `crombolo site revert` put it after the one that had taken its place. Both now put it before, as an undo in Main does. No migration and no new command. `docs/changes.md`, “Reverting”.
+
+- **An undo after a later step says what it leaves, and loses nothing (1060).** Undoing a move to the recycle bin named nothing that had been moved out of there since, or binned by itself; it now says what it leaves where it is. Undoing the restore of a media item that had gone to the bin again with its
+  folder said it was done and did nothing; it is refused, as for pages. What was changed in the bin and deleted from it comes back live as it was, with that text as a draft, and a page with a newer draft comes back where it was, not at the top level. No migration and no new command. `docs/changes.md`, “Reverting”.
+
 - **What is done to one item arrives whole on another site (1043, 1045, 1044, 1040).** **A page moved and taken down in one workspace stayed public on the site its change was taken to,** at its old address, though the change said it was applied. **An edit to something in the recycle bin took it out of the bin there.**
   Both now arrive as they were done, for pages, media and Library items, in one language or all. A draft in a language that isn’t published arrives as a draft; it was left out, and the page couldn’t be deleted there later. What was edited, moved or closed and then deleted in one workspace goes as a deletion alone, from an open workspace too, where a deleted media
   or Library item wasn’t sent at all. A change that does nothing of what it holds now says so, and isn’t counted as applied, so it can be taken again. No migration and no new command. `docs/changes.md`, “Between sites”.
@@ -254,6 +259,9 @@ point at `docs/stories/`.
   No migration and no new command. `docs/content-transfer.md`, "People".
 
   *Upgrading:* a users file exported before the upgrade can't tell all from none. It gives none, and the import says so for each group: export it again, or choose the places in Users. A group that is already on a site is left as it is.
+
+- **What was in the recycle bin is taken from a site only by who may open it (908).** Someone limited to a folder, with *Pull*, was given a page, media item or Library item from elsewhere once it had been restored into their folder, with its text from before. It is now judged by where it was binned from as well. The other way,
+  a page of their own that was made and binned within ten minutes was refused among the edits since a time. It is given. Where nothing says where an item was binned from, as for one restored before this release, only someone who may open the recycle bin is given it. No migration and no new command. `docs/permissions.md`.
 
 - **A change sent to another site brings all of it (986).** A page taken out of the recycle bin and edited in one change arrived with its old text, and one restored in an open workspace was left out when that workspace was sent. What was
   asked for since a date held no moves, deletions or restores, and a page made and then binned since arrived as a draft. None of this was said. All of it now arrives. What can't be carried, such as a media item moved elsewhere,
