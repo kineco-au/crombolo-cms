@@ -15,6 +15,11 @@ A media folder both sites have is renamed in a workspace of the first (`PUT /med
 
 By their reading, not proven: the change keeps the item as the workspace last had it as its `before`, and not as Main had it. `stagePage` in `packages/server/src/change-transfer.ts` compares that with what the second site holds. If so, undoing the publish may bring the item back with the workspace’s edits too.
 
+**Steps,** as they were played. Each workspace is published on the first site, then carried, and nothing else changes the second:
+
+- **Media:** w1 makes a text file as media. w2 renames it, then `DELETE /media/{id}`, and is published with `page-deleted`.
+- **Library:** w1 makes an item of a type without languages. w2 sets its date field and renames it, then `DELETE /element/{id}`, and is published with `page-deleted`.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.

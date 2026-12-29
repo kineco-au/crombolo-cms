@@ -20,6 +20,11 @@ With editing locked there, nobody can empty its bin, so neither this change nor 
 
 **Decided by what is there already:** nothing more is destroyed. A type can be set aside while its items are in the bin, as when one change removes both (`604`). Carrying deletions for good was the other way, and goes against `430`.
 
+**Steps,** as they were played. Each workspace is published on the first site, then carried, and nothing else changes the second:
+
+- **A type:** w1 makes an element type for the Library, and w2 an item of it. w3 bins the item, then `DELETE /recycle-bin/element/{id}` in Main; `DELETE /element/{id}` in a workspace does the same. w4 deletes the type and is published with `type-retired`. The second site refuses w4.
+- **A use:** w1 makes a picture, and w2 a page that picks it. w3 bins the page, then `DELETE /recycle-bin/document/{id}` in Main. w4 bins the picture and is published with `page-deleted`. The second site refuses w4.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.
