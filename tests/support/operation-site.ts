@@ -240,6 +240,30 @@ async function packaged(tree: Tree) {
   }
 }
 
+/**
+ * Copies this run's own database, which Postgres does only while nobody else is in it: sessions
+ * that earlier test files left open there are ended first, and again if one comes back.
+ */
+async function copiedFromRun(
+  run: string,
+  to: string,
+  admin: (statement: string) => Promise<void>,
+): Promise<void> {
+  const own = Bun.env.CROMBOLO_TEST_RUN
+  if (!own || !run.endsWith(`_${own}`))
+    throw new Error(`${run} is not this run's own database, so nobody is put out of it.`)
+  for (let tries = 1; ; tries++) {
+    await admin(
+      `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${run}' AND pid <> pg_backend_pid()`,
+    )
+    try {
+      return await admin(`CREATE DATABASE "${to}" TEMPLATE "${run}"`)
+    } catch (error) {
+      if (tries === 5 || !/accessed by other users/.test(String(error))) throw error
+    }
+  }
+}
+
 /** The database as it stands, and how a copy of it is opened. */
 async function kept(s: OperationsSite, dir: string): Promise<() => Promise<typeof s.db>> {
   if (dialectUnderTest === 'sqlite') {
@@ -262,7 +286,7 @@ async function kept(s: OperationsSite, dir: string): Promise<() => Promise<typeo
     }
   }
   await s.h.db.close()
-  await admin(`CREATE DATABASE "${start}" TEMPLATE "${base.pathname.slice(1)}"`)
+  await copiedFromRun(base.pathname.slice(1), start, admin)
   return async () => {
     const name = `${start}_${crypto.randomUUID().slice(0, 8)}`
     await admin(`CREATE DATABASE "${name}" TEMPLATE "${start}"`)
