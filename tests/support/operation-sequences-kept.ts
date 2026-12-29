@@ -483,4 +483,85 @@ export const KEPT: readonly Kept[] = [
       'Main: delete what is below what step 2 made',
     ],
   },
+  {
+    name: 'made in what was taken out of the bin, then binned again',
+    trees: ['pages', 'media'],
+    steps: [
+      'Main: bin Below',
+      'one workspace: move Below',
+      'one workspace: make Below',
+      'one workspace: bin Below',
+    ],
+  },
+  {
+    name: 'made in what an undone import brought, then binned again',
+    trees: ['pages', 'media'],
+    steps: [
+      'Main: import Item',
+      'Main: undo step 1',
+      'one workspace: move what step 1 made',
+      'one workspace: make what step 1 made',
+      'one workspace: bin what step 1 made',
+    ],
+  },
+  {
+    name: 'made in what was moved into what another workspace bins',
+    trees: ['pages'],
+    steps: [
+      'another: move Members',
+      'Main: bin Item',
+      'one workspace: bin Target',
+      'another: make Members',
+    ],
+  },
+  {
+    name: 'made in what Main binned, moved into what another workspace bins',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: bin Target',
+      'another: move Above',
+      'Main: bin Above',
+      'another: make Above',
+    ],
+  },
+  {
+    name: 'never live, taken down there, changed in Main, then set to go live',
+    trees: ['pages', 'library'],
+    steps: ['one workspace: unpublish Never', 'Main: change Never', 'one workspace: publish Never'],
+  },
+  {
+    name: 'down, taken down there, changed in Main, then set to go live',
+    trees: ['pages', 'library'],
+    steps: ['one workspace: unpublish Down', 'Main: change Down', 'one workspace: publish Down'],
+  },
+  {
+    name: 'taken down, and what it was moved into binned and undone',
+    trees: ['pages'],
+    steps: [
+      'one workspace: unpublish Below',
+      'Main: move Below',
+      'one workspace: bin Target',
+      'one workspace: undo Target',
+      'Main: change Below',
+    ],
+  },
+  {
+    name: 'changed in both, and asked about by a publish that was refused',
+    trees: ['pages', 'media'],
+    steps: [
+      'another: change Spare',
+      'another: bin Deep',
+      'one workspace: delete Deep',
+      'another: go live',
+      'one workspace: change Spare',
+      'Main: undo step 4',
+      'one workspace: go live',
+      'Main: delete Below',
+    ],
+  },
+  {
+    name: 'imported into what another workspace made',
+    trees: ALL,
+    steps: ['one workspace: make Below', 'another: import what step 1 made'],
+  },
 ]

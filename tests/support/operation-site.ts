@@ -362,7 +362,7 @@ export async function sequenceSite(
       })
         .catch((error: Error) => {
           // What it goes into is gone: the command says so and stops.
-          if (!/no node with that key here/.test(error.message)) throw error
+          if (!/no node with that key here|isn’t here\./.test(error.message)) throw error
           return error.message
         })
         .finally(() => Object.assign(config, was))
