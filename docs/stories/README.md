@@ -352,7 +352,7 @@ it.
 | `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | in progress | 956, 957 |
 | `1023` | An undo puts each thing back where it was (0.117.0) | should | M | in progress | 1017, 1018 |
 | `1025` | Every change finished in Main is announced (0.117.0) | should | S | in progress | — |
-| `1036` | What is deleted for good can be brought back for 30 days | should | L | backlog | 943 |
+| `1036` | Something can be deleted permanently | should | L | backlog | 943 |
 | `1039` | One package imported in a workspace and in Main stays one (0.117.0) | must | M | in progress | 1016, 1021 |
 | `1040` | What is edited and then deleted in one workspace goes on the other site too (0.117.0) | must | S | in progress | — |
 | `1041` | What is only in the recycle bin doesn’t stop a change from another site (0.117.0) | must | M | in progress | 430, 604 |
