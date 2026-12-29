@@ -57,6 +57,7 @@ import {
   leavingIn,
   lostTextWords,
   type NodeSchemaState,
+  remadeIn,
   SETTINGS_SYNONYMS_FILE,
   SiteFileRepository,
   sameIso,
@@ -1737,6 +1738,9 @@ export function createWorkspaceSchema(
       plan.versioned = [settings, files.get(settings) ?? null]
       folders = await foldersGone(tx, moved, new Set(files.keys()))
       await moveFolders(tx, folders)
+      const merging = plan.workspace
+        ? await new WorkspaceRepository(tx).byKey(plan.workspace)
+        : undefined
       const report = await inTree(files, async (tree) => {
         const report = await syncSchema(
           tx,
@@ -1745,6 +1749,7 @@ export function createWorkspaceSchema(
           {
             ...syncOptionsFor(config),
             leaving,
+            ...(merging ? { remade: await remadeIn(tx, merging.id) } : {}),
           },
         )
         if (report.action !== 'applied') return report

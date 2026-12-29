@@ -99,6 +99,8 @@ export interface SyncOptions {
   takeFiles?: boolean
   /** Goes ahead though what an item holds of a field given another editor is lost, as agreed to. */
   keepLost?: boolean
+  /** Fields, by key, a workspace took away and made again: what Main's held is kept as it was. */
+  remade?: ReadonlySet<string>
   /** Compute the report and roll back: `types check`. */
   dryRun?: boolean
   /**
@@ -990,7 +992,12 @@ async function syncOnce(
               const after = await fieldForms(tx)
               const recasts = await recastsOf(tx, fields, after, how)
               report.fields = { before: fields, after, recasts }
-            } else await recastFields(tx, fields, { ...how, keepLost: options.keepLost === true })
+            } else
+              await recastFields(tx, fields, {
+                ...how,
+                keepLost: options.keepLost === true,
+                ...(options.remade ? { remade: options.remade } : {}),
+              })
           }
           if (!(set.mediaTypes ?? []).some((t) => t.alias.toLowerCase() === 'folder'))
             await ensureSystemMediaTypes(tx, { linkFolderChildren: true })

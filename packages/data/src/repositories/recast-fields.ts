@@ -23,6 +23,7 @@ import type { Db } from '../database.ts'
 import { queueForSearch } from '../search.ts'
 import type { CoreTables } from '../tables.gen.ts'
 import { fromStorage, toStorage } from '../value-columns.ts'
+import { workspaceRowKey } from '../workspace-keys.ts'
 import { propertyAliasOf } from './content-types.ts'
 import { holdingEveryItem, liveValues } from './language-setting.ts'
 
@@ -388,18 +389,18 @@ const recastsBy = async (
 /**
  * Converts what items hold where it is, in the transaction that changed the fields. Throws
  * `FieldsNotKept` where an item has a value, or is live with one, that would be lost, unless
- * `keepLost`; one only its history has is left as it was written.
+ * `keepLost` or in a field of `remade`; one only its history has is left as it was written.
  */
 export async function recastFields(
   tx: Db,
   before: FieldForms,
-  options: RecastOptions & { keepLost?: boolean } = {},
+  options: RecastOptions & { keepLost?: boolean; remade?: ReadonlySet<string> } = {},
 ): Promise<void> {
   const after = await fieldForms(tx)
   const changes = changedFields(before, after)
   if (changes.size === 0) return
   const plan = await Plan.of(tx, changes, after, options)
-  if (!options.keepLost) await refuseLost(tx, plan.recasts())
+  if (!options.keepLost) await refuseLost(tx, plan.recasts(), options.remade)
   const nodes = new Set<number>()
   await plan.each(async (row, recast) => {
     if ('why' in recast || recast.value === null) return
@@ -477,6 +478,35 @@ async function fieldsApart(db: Db, workspaceId: number) {
 }
 
 /**
+ * Main's fields, by key, that a workspace took away and made again stored another way: its copy
+ * stands for Main's under a key that isn't the copy's own.
+ */
+export async function remadeIn(db: Db, workspaceId: number): Promise<Set<string>> {
+  const { apart } = await fieldsApart(db, workspaceId)
+  const changed = [...apart.values()].filter(({ was, is }) => was.storage !== is.storage)
+  if (changed.length === 0) return new Set()
+  const rows = await db.q
+    .selectFrom('property_type as p')
+    .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+    .innerJoin('workspace as w', 'w.id', 'ct.workspace_id')
+    .select(['p.id', 'p.unique_id', 'w.key'])
+    .where(
+      'p.id',
+      'in',
+      changed.map(({ id }) => id),
+    )
+    .execute()
+  const rowOf = new Map(rows.map((row) => [Number(row.id), row]))
+  return new Set(
+    changed.flatMap(({ id, is }) => {
+      const row = rowOf.get(id)
+      const copied = row && workspaceRowKey(normaliseUuid(String(row.key)), is.key)
+      return row && normaliseUuid(String(row.unique_id)) !== copied ? [is.key] : []
+    }),
+  )
+}
+
+/**
  * After a workspace's fields changed: converts what it wrote in them, and keeps it under its own
  * copy of a field while Main's is another. Throws `FieldsNotKept` where that, or what Main has in
  * the field and would be converted by the publish, would lose something.
@@ -488,6 +518,7 @@ export async function recastInWorkspace(
   convert?: ConvertValue,
 ): Promise<void> {
   const { main, own, idOf, apart } = await fieldsApart(tx, workspaceId)
+  const remade = await remadeIn(tx, workspaceId)
   const mine = new Map<number, FieldChange>()
   const goes = new Map<number, number>()
   const shared = new Map<number, FieldChange>()
@@ -502,7 +533,7 @@ export async function recastInWorkspace(
     if (mainId === undefined || !theirs || !apart.has(mainId)) continue
     mine.set(mainId, { was: theirs, is })
     goes.set(mainId, to)
-    if (!madeAgainApart({ was, is })) shared.set(mainId, { was: theirs, is })
+    if (!madeAgainApart({ was, is }) && !remade.has(is.key)) shared.set(mainId, { was: theirs, is })
   }
   if (mine.size === 0) return
   const after = new Map([...main, ...own])
@@ -841,7 +872,14 @@ export async function lostOf(
   return { messages, fields }
 }
 
-async function refuseLost(db: Db, recasts: readonly FieldRecast[]): Promise<void> {
-  const { messages, fields } = await lostOf(db, recasts)
+async function refuseLost(
+  db: Db,
+  recasts: readonly FieldRecast[],
+  remade: ReadonlySet<string> = new Set(),
+): Promise<void> {
+  const { messages, fields } = await lostOf(
+    db,
+    recasts.filter(({ is }) => !remade.has(is.key)),
+  )
   if (messages.length > 0) throw new FieldsNotKept(messages.join(' '), fields)
 }

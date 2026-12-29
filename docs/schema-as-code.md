@@ -1294,7 +1294,8 @@ change is refused before anything is written, naming the first items and why:
   use, and `types sync --force-retire-types` alone never loses a value. The upgrade prints each thing it went over, and its row in
   the ledger says who, why and which types were retired.
 - **A field removed and made again, stored another way,** is refused by none of this: what the old one held is kept as it was
-  stored, and a publish asks about it (story `922`).
+  stored, and a publish asks about it (story `922`). So for one a workspace took away and made again while Main's was live:
+  the publish asks once, by `property-editor-changed`, then converts what fits and keeps the rest as it was.
 - **History that can't be converted** stays as it was written, and doesn't stop the change.
 - **`crombolo upgrade check` finds each** before a sync does, for every kind of item, and `--fix` converts them ahead of the
   upgrade ([packaging and upgrades](packaging-and-upgrades.md#as-built)). A workspace's own values can't be converted

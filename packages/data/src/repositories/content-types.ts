@@ -653,6 +653,30 @@ export class ContentTypeRepository {
     }
   }
 
+  /**
+   * Story 975: a copy's property taken away and made again stored another way gets a key not made
+   * from Main's, which `remadeIn` tells it by. Answers the key its row is under.
+   */
+  async #keyMadeAgain(tx: Db, key: string, dataTypeId: number): Promise<string> {
+    const row = await tx.q
+      .selectFrom('property_type as p')
+      .innerJoin('data_type as was', 'was.node_id', 'p.data_type_id')
+      .innerJoin('data_type as is', (join) => join.on('is.node_id', '=', dataTypeId))
+      .select('p.id')
+      .where('p.unique_id', '=', key)
+      .where('p.retired_at', 'is not', null)
+      .whereRef('was.db_type', '!=', 'is.db_type')
+      .executeTakeFirst()
+    if (!row) return key
+    const next = workspaceRowKey(key, 'made again')
+    await tx.q
+      .updateTable('property_type')
+      .set({ unique_id: next })
+      .where('id', '=', row.id)
+      .execute()
+    return next
+  }
+
   /** What copies of a property of Main's hold on their own goes to it, where it is stored alike. */
   async #valuesToMain(tx: Db, id: number, copies: readonly number[]): Promise<void> {
     if (copies.length === 0) return
@@ -1442,6 +1466,7 @@ export class ContentTypeRepository {
             keys.set(id, key)
           }
         }
+        if (this.#copiesOf !== undefined) key = await this.#keyMadeAgain(tx, key, dataTypeNode.id)
         kept.add(key)
         const groupId = property.containerKey
           ? (groupIdByKey.get(property.containerKey) ?? null)
