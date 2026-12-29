@@ -305,4 +305,31 @@ describe('backups', () => {
     expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(`${refused.out}${refused.err}`).toContain('The site is running on port 9999')
   }, 30_000)
+
+  test('restore names the servers still running, and what each reads is put back under it (story 1001)', async () => {
+    const s = await site('sqlite')
+    ok(s, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
+    ok(s, 'backup')
+    const beside = Bun.spawn(['bun', join(ROOT, 'tests/support/server-left-running.ts')], {
+      env: { ...process.env, SITE_DATABASE: join(s.dir, 'crombolo.sqlite') },
+      stdout: 'pipe',
+    })
+    try {
+      const lines = beside.stdout.getReader()
+      const said = async () => new TextDecoder().decode((await lines.read()).value).trim()
+      expect(await said()).toBe('left: 1')
+      const asked = s.run('restore', '--last')
+      expect(asked.code).toBe(ERROR_KINDS.confirmation_required.exitCode)
+      expect(asked.err).toContain('web-1 (web)')
+      const restored = s.json<{ servers: string[] }>('restore', '--last', '--yes')
+      expect(restored.servers).toEqual(['web-1'])
+      expect(await said()).toBe('left: 0')
+      expect(
+        new Database(join(s.dir, 'crombolo.sqlite')).query('PRAGMA integrity_check').get(),
+      ).toEqual({ integrity_check: 'ok' })
+    } finally {
+      beside.kill()
+      await beside.exited
+    }
+  }, 90_000)
 })
