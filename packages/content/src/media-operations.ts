@@ -45,6 +45,7 @@ import {
   keepBelowInBin,
   MediaAccessRepository,
   MOVED_OUT_OF_BIN,
+  movedFrom,
   NodeRepository,
   type NodeRow,
   nodePlaces,
@@ -100,7 +101,8 @@ export type MediaEvent =
   | { type: 'restored'; key: string; binnedFrom?: string | null | undefined }
   /** Story 440: every item the emptying deleted, by key. */
   | { type: 'binEmptied'; keys: string[] }
-  | { type: 'moved'; key: string; fromBin?: boolean }
+  /** `parentKey`: what it was in before. */
+  | { type: 'moved'; key: string; fromBin?: boolean; parentKey?: string | null }
   /** `stood`: where it stood before, for its change to keep. */
   | { type: 'rolledBack'; key: string; versionId: string; stood?: PageMarkers }
   | { type: 'versionDeleted'; key: string }
@@ -204,6 +206,7 @@ export function mediaAuditEntryFor(event: MediaEvent, actor: MediaActor) {
         : event.type === 'moved' && event.fromBin
           ? MOVED_OUT_OF_BIN
           : null,
+    ...(event.type === 'moved' ? { movedFrom: movedFrom(event) } : {}),
   }
 }
 
@@ -1469,17 +1472,30 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       })
       if (queued) return { ok: true, changed: writes.map((node) => node.key), unchanged, queued }
       const trashed = new Set(writes.flatMap((node) => (node.trashed ? [node.key] : [])))
+      const from = new Map<string, string | null | undefined>()
       try {
         const done = await commit(
           actor,
           async (tx) => {
             const out: string[] = []
-            for (const node of writes)
-              if ((await tx.move(node.key, targetKey)) === 'moved') out.push(node.key)
+            for (const node of writes) {
+              const was = await tx.nodes.parentKeyOf(node.key)
+              if ((await tx.move(node.key, targetKey)) !== 'moved') continue
+              out.push(node.key)
+              from.set(node.key, was)
+            }
             return out
           },
           (moved) =>
-            moved.map((key): MediaEvent => ({ type: 'moved', key, fromBin: trashed.has(key) })),
+            moved.map((key): MediaEvent => {
+              const parentKey = from.get(key)
+              return {
+                type: 'moved',
+                key,
+                fromBin: trashed.has(key),
+                ...(parentKey === undefined ? {} : { parentKey }),
+              }
+            }),
           (moved) => branches(writes.filter((node) => moved.includes(node.key))),
         )
         return { ok: true, changed: done, unchanged }

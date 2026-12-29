@@ -6,6 +6,33 @@ import { fromDbBool } from '../dialect.ts'
 /** The log's words for a move out of the recycle bin, which is no change of its own. */
 export const MOVED_OUT_OF_BIN = 'Out of the recycle bin'
 
+/** What an item was moved from: the key of what it was in, null at the top level, or the recycle bin. */
+export type MovedFrom = { parentKey: string | null } | 'bin'
+
+/** The same of a move's event, by whether it came out of the bin and what it was in. */
+export const movedFrom = (event: {
+  fromBin?: boolean | undefined
+  parentKey?: string | null | undefined
+}): MovedFrom | undefined =>
+  event.fromBin ? 'bin' : event.parentKey === undefined ? undefined : { parentKey: event.parentKey }
+
+const FROM = /\nfrom ([0-9a-f-]{36}|top|bin)$/
+
+/** A log entry's detail, ending in what the item was moved from, which `withoutFrom` keeps from people. */
+export const withFrom = (detail: string | null, from: MovedFrom): string =>
+  `${detail ?? ''}\nfrom ${from === 'bin' ? from : from.parentKey ? normaliseUuid(from.parentKey) : 'top'}`
+
+/** What an entry says an item was moved from; undefined where it says nothing. */
+export function fromIn(detail: string | null): MovedFrom | undefined {
+  const said = FROM.exec(detail ?? '')?.[1]
+  if (said === undefined) return detail?.startsWith(MOVED_OUT_OF_BIN) ? 'bin' : undefined
+  return said === 'bin' ? said : { parentKey: said === 'top' ? null : said }
+}
+
+/** The detail as people read it. */
+export const withoutFrom = (detail: string | null): string | null =>
+  detail?.replace(FROM, '') || null
+
 /** The key of what an item in Main's bin was in, null at the top level; undefined where it isn't there, or nothing says. */
 export async function binnedFrom(db: Db, key: string): Promise<string | null | undefined> {
   const row = await db.q

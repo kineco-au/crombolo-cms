@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Media and Library items moved by hand are taken from a site only by who may open them where they were (1067).** *Pull* gives someone limited to a folder what was edited since a time only where they may open it now and where it stood then. A move by hand of a media item, a Library item or a Library folder was not counted, so it was judged by where it is now. It is now judged by both, with what is in a moved folder. No migration and no new command. `docs/permissions.md`, “Recorded changes”.
+
+  *Upgrading:* nothing to do. For a move made before the upgrade, or a time that the audit log no longer goes back to, nothing says where the item was: someone limited to a folder is then refused, and somebody who may open all media, or the whole Library, can take it.
+
 - **Publishing a workspace that put items in order leaves one alone that has moved since (1071).** Where a page or media item had been moved in Main after a workspace put it in order with its neighbours, the publish gave it that number where it now was, so it could go first among pages the workspace never touched. It stays where it was moved to. No migration and no new command. `docs/workspaces.md`.
 
   *Upgrading:* nothing to do. An order that an earlier publish changed stays as it is; sort those items again where it matters.

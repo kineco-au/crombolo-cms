@@ -524,6 +524,9 @@ Story 893:
   - *One that was in the bin,* then or before the change, is judged by what it had been in when it was binned, so taking it out of the
     bin into somebody's folder doesn't give it to them. The change that takes it out keeps that (`binnedFrom` in its place).
   - Where nothing says what it had been in, as in a change of before 0.117.0, only someone who may open the recycle bin is given it.
+  - *Media, Library items and Library folders moved by hand* make no change, so the audit log says what each was moved from (story 1067). What is in a moved
+    folder is judged by where the folder was. Where nothing says, as for a move made before 0.117.0 or a time the log no longer goes back to, only someone
+    who may open all media, or the whole Library, is given it.
 
 ## What a person is told of
 

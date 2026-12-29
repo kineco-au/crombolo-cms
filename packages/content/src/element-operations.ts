@@ -119,11 +119,11 @@ export interface ElementStore extends LanguageReads {
     options: { includeDescendants: boolean; key?: string },
     author: ElementAuthor,
   ): Promise<{ ok: true; key: string } | StoreFailure>
-  /** `fromBin`: it came out of the recycle bin. */
+  /** `fromBin`: it came out of the recycle bin; `parentKey`: what it was in before. */
   move(
     key: string,
     targetKey: string | null,
-  ): Promise<{ ok: true; fromBin?: boolean } | StoreFailure>
+  ): Promise<{ ok: true; fromBin?: boolean; parentKey?: string | null | undefined } | StoreFailure>
   moveToRecycleBin(key: string): Promise<boolean>
   /** Story 440: deleted for good, from the bin. */
   remove(key: string): Promise<boolean>
@@ -152,7 +152,7 @@ export interface ElementStore extends LanguageReads {
   moveFolder(
     key: string,
     targetKey: string | null,
-  ): Promise<{ ok: true; fromBin?: boolean } | StoreFailure>
+  ): Promise<{ ok: true; fromBin?: boolean; parentKey?: string | null | undefined } | StoreFailure>
   folderToRecycleBin(key: string): Promise<boolean>
   /** Story 906: whether any item, Main's or a workspace's, is in the folder or one below it. */
   folderHoldsItems(key: string): Promise<boolean>
@@ -552,7 +552,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         actor,
         'move',
         (store) => store.move(key, targetKey),
-        ({ fromBin }) => ({ type: 'moved', key, fromBin }),
+        ({ fromBin, parentKey }) => ({ type: 'moved', key, fromBin, parentKey }),
         [key, targetKey],
       ),
 
@@ -737,7 +737,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         actor,
         'moveFolder',
         (store) => store.moveFolder(key, targetKey),
-        ({ fromBin }) => ({ type: 'folderMoved', key, fromBin }),
+        ({ fromBin, parentKey }) => ({ type: 'folderMoved', key, fromBin, parentKey }),
         [key, targetKey],
       ),
 

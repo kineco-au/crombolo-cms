@@ -934,7 +934,7 @@ Management API's (above, "Moving a change without the remote").
   among its items.
 - **Page edits since a point** export as one change, each page as it stood then and now. Pages, media and Library items moved, moved
   to the recycle bin, deleted, restored, unpublished, given a time or put in order since come too (story `986`). One made and binned since doesn't, nor does one that was in the bin already. What it can't carry is named in `leftOut`, and
-  in `notes` where it arrives: a media item or Library item moved elsewhere, as nothing keeps where it stood, a folder of the Library moved or deleted, and media deleted for good before 0.117.0. It holds no files: templates, definitions and stylesheets
+  in `notes` where it arrives: a media item or Library item moved elsewhere by hand, as that makes no change (the log keeps what it was moved from only to judge who may take it, story `1067`), a folder of the Library moved or deleted, and media deleted for good before 0.117.0. It holds no files: templates, definitions and stylesheets
   move as changes. One taken from a release before 0.117.0 holds no moves and no deletions, and `notes` says so.
 - **A whole site** applied into a site with no pages is its first change (`bundle`); over
   one holding pages, it is recorded as `replace`.
