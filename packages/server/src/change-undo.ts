@@ -1425,9 +1425,13 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
   const items: ChangeItemInput[] = []
   const record = ({ path, before, after }: ChangeItem) =>
     items.push({ path, kind: 'page', class: 'none', before: after, after: before })
-  const recordPlace = (key: string) => {
+  const recordPlace = ({ key, node }: UndoPage) => {
     const item = undo.places.find((i) => i.path === `${PLACE_PREFIX}${key}`)
-    if (item) record(item)
+    if (!item) return
+    // Its number too, which a change keeps of where it was alone, so undoing this has it (story 1070).
+    const left = parsed<PagePlace>(item.after)
+    const at = left && !left.trashed && node && !node.trashed ? { sortOrder: node.sortOrder } : {}
+    record({ ...item, after: left ? JSON.stringify({ ...left, ...at }) : item.after })
   }
   const move = async (documents: DocumentRepository, page: UndoPage) => {
     const moved = await documents.ofKind(page.kind).move(page.key, page.backTo?.parentKey ?? null, {
@@ -1448,7 +1452,7 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
       for (const page of undo.pages) {
         if (page.row.action !== 'update' || !page.backTo || waits.has(page)) continue
         await move(documents, page)
-        recordPlace(page.key)
+        recordPlace(page)
       }
     },
     async rest(runId: string): Promise<ChangeItemInput[]> {
@@ -1466,11 +1470,11 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
           const node = await nodes.byKey(page.key)
           if (node) items.push(...binnedItems(await binnedBelow(tx, repo, node)))
           await repo.moveToRecycleBin(page.key, { accessChecked: true })
-          recordPlace(page.key)
+          recordPlace(page)
         }
         if (waits.has(page)) {
           await move(documents, page)
-          recordPlace(page.key)
+          recordPlace(page)
           continue
         }
         if (page.row.action !== 'recycle' || !page.backTo) continue

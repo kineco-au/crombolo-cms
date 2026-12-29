@@ -49,6 +49,9 @@ A store that serves its files itself, such as a public bucket, serves a held one
 - **On the command line in a site's folder,** where nothing done to media was recorded, a deletion for good now is: whoever is signed in made it, or the command line itself.
 - **The files** go to `.deleted/<uuid>/` in the store (`packages/server/src/deleted-media.ts`, `kept-files.ts` in `@crombolo/data`), said in `key_value`, so no migration. The deletion notes them as it did (`961`), a publish that deletes media does too, and the job every hour finishes what was cut short.
   They are copied back for an undo and kept until their time all the same, so dropping the workspace an undo was held in loses nothing.
+- **A server stopped while copying** leaves the start of a file, as the store on disk doesn't write at once. That was taken for the whole: the original was deleted, or half a picture was left at its address. A copy that is shorter than its source is made again now (`#copied` in `media-files.ts`).
+  The longer of the two is always the whole one, as a file never changes at its address, so half of one never replaces the whole in either direction. Taking a file away that an undo had put back (`putAway`) goes the same way, where it deleted it because something was kept.
+  `tests/media-deleted-for-good.test.ts` stops a store halfway in both directions, and then finishes, undoes or takes away again: three of its four tests failed first, each serving 5 bytes of the file.
 - **Versions** are kept with the item and made again one by one, each with its date, author and mark. A workspace holds no versions of Main's, so an undo there says that they aren't back.
 - **What earlier publishes left behind** is found in the changes that deleted media, once for each site.
 - **At once:** `crombolo recycle-bin empty --media --permanently`, here and with `--profile` (capability `recycle-bin-permanently`). `CROMBOLO_DELETED_MEDIA_DAYS` sets the days, 30 when not given.

@@ -436,6 +436,7 @@ A page it moved or deleted goes back to its own place among those beside it; one
 before 0.113.0 goes last, as its place was not kept.
 Its place is its number among them. Where they were sorted since, it goes back at that number, and what has taken the number comes after it (`givingWay` in `@crombolo/transfer`, story `1059`): the third is
 the third again, whatever is beside it now. It is the same for pages and media, in Main, in a workspace and by `crombolo site revert`; in a workspace the others are given a place only where they have to give way. The Library is listed by name.
+An undo keeps the number an item had where it takes it from, so undoing the undo puts it back before what was put there since (story `1070`). One made before 0.117.0 kept none, and the item goes last.
 It is refused, 409, where one of its pages was moved, deleted or restored since, what one goes back under is inside it now,
 or the pages beside it were sorted since. A move the undo needs and can't make stops it, naming the page, in Main and in a workspace (story `1039`).
 

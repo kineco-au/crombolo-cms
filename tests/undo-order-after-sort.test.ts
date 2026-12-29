@@ -111,7 +111,9 @@ describe(`an undo undone after another came there (${dialectUnderTest}, story 10
   for (const kind of ['document', 'media'] as const)
     for (const [came, come] of Object.entries(CAME))
       for (const [first, undo] of Object.entries(UNDONE))
-        for (const [second, redo] of Object.entries(UNDONE))
+        for (const [second, redo] of Object.entries(UNDONE)) {
+          // What was undone from the command line of the site is undone there alone.
+          if (first.includes('site revert') && first !== second) continue
           test(`${kind}, ${came}, undone ${first}, that undone ${second}: before it`, async () => {
             s = await operationsSite()
             const parent = await s.make(kind, 'Parent')
@@ -134,4 +136,5 @@ describe(`an undo undone after another came there (${dialectUnderTest}, story 10
             await redo(undone)
             expect(await shown()).toBe('ABXY')
           })
+        }
 })

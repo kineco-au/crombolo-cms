@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Undoing an undo puts an item back in its place in the order (1070).** Where a page or media item had been copied or moved there since, the one put back went after it. It now goes before it, as it stood. No migration and no new command. `docs/changes.md`, “Reverting”.
+
+  *Upgrading:* nothing to do. Undoing an undo made before the upgrade still puts the item last.
+
 - **An undo doesn’t bring back what its own edit made and deleted, and a workspace’s versions can be kept (959).** A page made and deleted for good in one edit came back as a draft when that edit was undone. It stays gone, and the undo names it.
   *Prevent cleanup* on a version saved in a workspace said the version could not be found, and on a Library item it did nothing, in Main too. Both now keep the version. No migration and no new command. `docs/changes.md`, “Reverting”.
 
