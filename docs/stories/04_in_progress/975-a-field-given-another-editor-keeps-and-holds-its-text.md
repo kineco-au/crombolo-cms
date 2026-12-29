@@ -25,3 +25,22 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 - [ ] A field changed back and forth is converted each time.
 - [ ] What a template is given for a value doesn’t depend on where the data type was made. Sites that have both are put right by the upgrade, or named by the check.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## What each pair did
+
+From `tests/editor-pairs.test.ts`, before any change, on SQLite: one page with a field of each of the 46 built-in editors with a value, and every field given each of the 46 in turn, by a sync of the files. The cells say what became of the value written before, and of one written after. *Right* is read back as the new editor’s own value saying the same, *wrong* as one of another kind (text in a number, JSON in a text box), *blank* as nothing. Of the 2,116, 125 were right for both. None was refused, and none was said.
+
+| From, to | Text | Rich text | Number | Yes or no | Date and time | Date, time, with and without a zone | Lines, tags and lists | One of a list | Colour | Every other |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **Text** | right or wrong / right | right / right | wrong / wrong | wrong / right | wrong / right | wrong / right | wrong / right | wrong / right | wrong / right | wrong / right |
+| **Rich text** | wrong / right | – | wrong / wrong | wrong / right | wrong / right | wrong / right | wrong / right | wrong / right | wrong / right | wrong or blank / right |
+| **Number** | wrong / wrong or blank | wrong / wrong or blank | right / right | right or wrong / right | wrong / wrong or blank | wrong / wrong or blank | wrong / wrong or blank | wrong / wrong or blank | wrong / wrong or blank | wrong or blank / wrong or blank |
+| **Yes or no** | wrong / wrong or blank | wrong / blank | right / right | – | wrong / blank | wrong / blank | wrong / blank | wrong / blank | wrong / blank | wrong or blank / wrong or blank |
+| **Date and time** | wrong / wrong or blank | wrong / blank | wrong / wrong | wrong / blank | – | wrong / blank | wrong / blank | wrong / blank | wrong / blank | wrong / wrong or blank |
+| **Date, time, with and without a zone** | right or wrong / right | wrong / right | wrong / wrong | wrong / right | wrong / right | right or wrong / right | wrong / right | wrong / right | wrong / right | wrong or blank / right |
+| **Lines, tags and lists** | wrong / right | wrong / right | wrong / wrong | wrong / right | wrong / right | wrong / right | right / right | wrong / right | wrong / right | wrong or blank / right |
+| **One of a list** | right or wrong / right | right / right | wrong / wrong | wrong / right | wrong / right | wrong / right | wrong / right | – | wrong / right | wrong / right |
+| **Colour** | right or wrong / right | right / right | wrong / wrong | wrong / right | wrong / right | wrong / right | wrong / right | wrong / right | – | wrong / right |
+| **Every other** | wrong / right | wrong / right | wrong / wrong | wrong / right | wrong / right | wrong / right | wrong / right | wrong / right | wrong / right | right or wrong or blank / right |
+
+Editors that share a cell: *Text* is a text box, a text area, Markdown, an email address, plain text and a label. *Lines, tags and lists* are lines of text, tags, a checkbox list and both dropdowns. *Every other* is one whose value points at something or is made in a way only it knows: pickers, links, uploads, blocks, a slider, a colour with a label.
