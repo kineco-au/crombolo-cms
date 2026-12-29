@@ -59,7 +59,7 @@ export async function namedPath(
   return (await nodes.namedIn(rows, workspace)).map((row) => row.text ?? row.key).join('/')
 }
 
-/** Values as `content show` gives them: in the shorthand content files use, segments left out. */
+/** Values as `content show` gives them: in the shorthand content files use. */
 export function pageReader(db: Db, lookup = schemaLookup(db), workspace?: number) {
   const typeAliases = new Map<string, string>()
   const aliasOf = async (typeKey: string) => {
@@ -74,8 +74,24 @@ export function pageReader(db: Db, lookup = schemaLookup(db), workspace?: number
 export interface ShownValue {
   property: string
   culture: string | null
+  /** The segment it is for, and the environment whose own it is, where it has one (story 1038). */
+  segment?: string
+  environment?: string
   value: unknown
 }
+
+/** What a value is of, as it is shown: its property, and its language, segment and environment. */
+export const shownFor = (v: {
+  alias: string
+  culture?: string | null
+  segment?: string | null
+  environment?: string | null
+}): Omit<ShownValue, 'value'> => ({
+  property: v.alias,
+  culture: v.culture ?? null,
+  ...(v.segment ? { segment: v.segment } : {}),
+  ...(v.environment ? { environment: v.environment } : {}),
+})
 
 async function shownValues(
   db: Db,
@@ -87,14 +103,11 @@ async function shownValues(
   const type = await lookup.typeByKey('document', doc.contentTypeKey)
   const editors = type ? await lookup.editorsOf('document', type) : new Map()
   const out: ShownValue[] = []
-  for (const v of doc.values) {
-    if (v.segment !== null) continue
+  for (const v of doc.values)
     out.push({
-      property: v.alias,
-      culture: v.culture,
+      ...shownFor(v),
       value: await reader.shorthand(editors.get(v.alias)?.editor ?? '', v.value),
     })
-  }
   return out
 }
 
@@ -173,9 +186,7 @@ export async function pageHistory(
   }
 }
 
-export interface ValueChange {
-  property: string
-  culture: string | null
+export interface ValueChange extends Omit<ShownValue, 'value'> {
   /** `added`: this version has it and the draft does not; `removed`, the other way round. */
   change: 'added' | 'removed' | 'changed'
   draft?: unknown
@@ -198,26 +209,20 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /** What a version holds against what the draft does, property by property. */
 export function diffValues(draft: readonly ShownValue[], version: readonly ShownValue[]) {
-  const id = (v: ShownValue) => `${v.property}\u0000${v.culture ?? ''}`
+  const id = (v: ShownValue) =>
+    [v.property, v.culture, v.segment, v.environment].map((part) => part ?? '').join('\u0000')
   const now = new Map(draft.map((v) => [id(v), v]))
   const then = new Map(version.map((v) => [id(v), v]))
   const changes: ValueChange[] = []
   for (const [at, v] of then) {
     const current = now.get(at)
-    if (!current)
-      changes.push({ property: v.property, culture: v.culture, change: 'added', version: v.value })
-    else if (!same(current.value, v.value))
-      changes.push({
-        property: v.property,
-        culture: v.culture,
-        change: 'changed',
-        draft: current.value,
-        version: v.value,
-      })
+    const { value, ...of } = v
+    if (!current) changes.push({ ...of, change: 'added', version: value })
+    else if (!same(current.value, value))
+      changes.push({ ...of, change: 'changed', draft: current.value, version: value })
   }
-  for (const [at, v] of now)
-    if (!then.has(at))
-      changes.push({ property: v.property, culture: v.culture, change: 'removed', draft: v.value })
+  for (const [at, { value, ...of }] of now)
+    if (!then.has(at)) changes.push({ ...of, change: 'removed', draft: value })
   return changes.sort((a, b) => a.property.localeCompare(b.property))
 }
 

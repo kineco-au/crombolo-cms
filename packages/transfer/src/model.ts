@@ -302,6 +302,12 @@ export interface BundleSelector {
   asGiven: string[]
 }
 
+/** What a bundle made from content files says made it. */
+export const MADE_BY_APPLY = 'crombolo site apply'
+export const MADE_BY_BUILD = 'crombolo site build'
+export const isFromContentFiles = ({ createdBy }: Pick<BundleManifest, 'createdBy'>): boolean =>
+  createdBy === MADE_BY_APPLY || createdBy === MADE_BY_BUILD
+
 export interface BundleManifest {
   formatVersion: number
   id: string

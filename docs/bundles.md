@@ -1535,7 +1535,8 @@ Values are given by property alias, in a shorthand for each editor:
 - **A block in several languages** (story 983), in a list all languages share: `languages: { 'fr-FR': { heading: 'Un' } }`
   beside its `values`, which are those no language has of its own, and the same in its `settings`. `showIn: ['en-US']` names the
   languages it shows in; without it, it shows in all, and `showIn: []` is none. A list with a value or a place for one segment is
-  written as it is stored.
+  written as it is stored. **A file from before 0.117.0** has one language of such a block and doesn't say which. Where the block here has
+  text in several, applying it asks first (story 1038), and `--resolve <key>/<property>=keep-local` keeps what is here, `=take-bundle` takes the file's.
 - **A path** names an item in the files by its path (`/home/about`), or a page
   already on the site by its names. A uuid is taken as it is.
 - **Any other editor** takes its value in the editor's stored shape, as does

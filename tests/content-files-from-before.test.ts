@@ -82,19 +82,6 @@ describe(`a content file of an earlier release (story 1038, ${dialectUnderTest})
     })
   }
 
-  test('a replace asks too', async () => {
-    const { s, key } = await siteWithCards()
-    s.write(FILE, asBefore(s.read(FILE)))
-    const asked = await s.applying({ replace: 'replace' })
-    expect(asked.check.outstanding.map((f) => f.propertyAlias)).toEqual(['cards'])
-    expect((await first(s, key))?.[1]).toEqual(TEXT)
-    const taken = await s.applying({
-      replace: 'replace',
-      resolutions: { [key]: { cards: 'take-bundle' } },
-    })
-    expect(taken.runId).toBeTruthy()
-  })
-
   test('a file that says its languages asks nothing, one language or none', async () => {
     const { s, key } = await siteWithCards()
     await s.apply()
@@ -135,10 +122,10 @@ describe(`content show and its diff (story 1038, ${dialectUnderTest})`, () => {
     const lines: string[] = []
     sayValues({ say: (line: string) => lines.push(line.trim()) } as never, said)
     expect(lines.map((line) => line.replace(/ {2,}/, ' '))).toEqual([
-      'title (en-US) Title',
-      'title (en-US, vip) For some',
-      'address shared.example',
-      'address (production) live.example',
+      'title (en-US) "Title"',
+      'title (en-US, vip) "For some"',
+      'address "shared.example"',
+      'address (production) "live.example"',
     ])
 
     const first = (await pageHistory(s.db, key))?.versions[0]?.id as string

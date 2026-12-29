@@ -5,6 +5,7 @@
  */
 import { ObjectTypes } from '@crombolo/core'
 import { type Db, NodeRepository, type NodeRow } from '@crombolo/data'
+import { shownFor } from '@crombolo/server'
 import { findLibraryItem, isFolder, withLibrary } from '@crombolo/server/content-commands'
 import { askedHere } from './asked.ts'
 import { isLibraryTop, needLibraryVerb, needSection, resolveLibrary } from './library.ts'
@@ -48,11 +49,9 @@ export async function showLibraryItem(io: Io, ref: string) {
     const { doc, type } = found
     const values = []
     for (const v of doc.values) {
-      if (v.segment !== null) continue
       const editor = found.editors.get(v.alias)?.editor ?? ''
       values.push({
-        property: v.alias,
-        culture: v.culture,
+        ...shownFor(v),
         value: await site.reader.shorthand(editor, v.value),
       })
     }

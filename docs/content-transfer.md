@@ -167,7 +167,8 @@ The rules a members or users file is applied by:
   and in the Library comes too (story 987): all of it, one place (`documentStartNodeKey`, `mediaStartNodeKey`, `elementStartNodeKey`) or
   none, told apart by `allDocuments`, `allMedia` and `allElements`. A place this site lacks gives no access, with a `missing-start` finding: bring
   the pages first, or choose another in Users. A file of a release before 0.117.0 can't tell all from none and names no place in the Library: where it
-  names none, the group gets no access, with a `start-untold` finding for each section it has. A retired
+  names none, the group gets no access, with a `start-untold` finding for each section it has. One folder of the blueprints comes as they do (story 1038):
+  `blueprintStartNodeKey`, beside `allBlueprints`. A file that says neither all nor which gives none, and says so. A retired
   verb is read as what replaced it; one the CMS does not know (`unknown-permission`) or an
   entry with no key (`invalid-permission`) holds the import up. `@crombolo/crombolo/transfer`
   exports the lists a file written elsewhere translates into: `SECTION_ALIASES`,
@@ -650,6 +651,7 @@ The next check compares each field three ways:
 | different | the same | kept: `local-kept`, automatic |
 | different | different, and not equal | `local-edit`, for a person |
 | no record | — | `local-edit` wherever they differ, as before |
+| any | a content file with one text, for a block that has text in several languages here | `local-edit`, naming the block and the languages it would lose (story 1038) |
 
 - **Names, order and place:** a node's names follow this rule, answered with
   the handle `@name`, and so does its place, answered with `@parent`.
@@ -1075,7 +1077,8 @@ anything is written and refused together, rather than leaving half a branch
 live. A node the same run is about to publish does not count against its own
 children. `--at`/`--until` write a schedule instead, which the background job
 acts on; today's blockers are not the question for a date in the future.
-`content show` lists a page's schedule per language, here and with `--profile`, and
+`content show` says the language, segment and environment of each value (story 1038), lists a page's
+schedule per language, here and with `--profile`, and
 `content unschedule` clears it, both times or one with `--only` (story 591). Clearing
 follows the rules a publish does. Each of these, and the `dictionary` commands, acts on a hosted site with
 `--profile` (story 831), as the person signed in there.

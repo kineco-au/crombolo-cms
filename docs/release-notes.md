@@ -76,6 +76,12 @@ point at `docs/stories/`.
   *Upgrading:* run `crombolo content export` again for files whose blocks have text in several languages. **Files exported before hold one language of each**, and applying them can take the others away.
   Files with `languages`, `showIn`, `title#segment` or a media `.folder.ts` need this release to be applied. A script that reads `-o json` finds what isn't in the files in the new `unsaid`.
 
+- **An old content file takes no language away unasked (1038).** A content file exported before this release holds one language of a block whose list is shared by all of them. Applying it took the others away and nothing said so. `crombolo site apply` and
+  `crombolo content import` now stop, naming the block and the languages, until you keep what is here or take the file's. `crombolo content show` and a version's differences now say which segment and environment a value is for, where a segment's was left out.
+  A user group that starts in one folder of the blueprints arrives with that folder. No migration and no new command. `docs/bundles.md`, "Values".
+
+  *Upgrading:* a script that applies old content files may stop with `local-edit`. Export them again, or answer with `--resolve <key>/<property>=take-bundle`.
+
 - **An import and its undo leave what was changed since (1022).** After an import was undone, importing the file again wrote over a name somebody had given a page, media item or Library item meanwhile, and undoing an import moved media and Library items to the
   recycle bin though somebody had moved them elsewhere since. Both now stop and ask, as they do for a page's text. Importing the same package twice in a day without naming a workspace put the second in the first one's
   workspace; each now has its own, the second named with *(2)*. No migration and no new command. `docs/content-transfer.md`, "Reverting".

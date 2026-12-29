@@ -2,7 +2,7 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../../base.ts'
 import { CliError } from '../../../errors.ts'
 import { shownValue } from '../../../support/describe.ts'
-import { sayValues } from '../../../support/pages.ts'
+import { sayValues, valueLabel } from '../../../support/pages.ts'
 import { profileFlags } from '../../../support/remote.ts'
 import { describeVersion, pickVersion, withUndo } from '../../../support/undo.ts'
 
@@ -63,7 +63,7 @@ export default class ContentHistoryShow extends BaseCommand {
       }
       const changes = version.diff ?? []
       for (const change of changes) {
-        const label = `${change.property}${change.culture ? ` (${change.culture})` : ''}`.padEnd(22)
+        const label = valueLabel(change).padEnd(22)
         if (change.change === 'added')
           this.say(`  ${label} only in this version: ${shown(change.version)}`)
         else if (change.change === 'removed')
