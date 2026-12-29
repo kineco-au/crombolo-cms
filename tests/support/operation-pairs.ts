@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { settleAnswers } from './answers.ts'
 import { dialectUnderTest } from './db.ts'
+import { carried } from './operation-carried.ts'
 import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
 import {
   asMeant,
@@ -528,11 +529,15 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
   return { change, before: main, after }
 }
 
-/** Publishes the workspace, then undoes that where nothing else was done. */
-export async function publish(run: Run, alone: boolean): Promise<void> {
+/**
+ * Publishes the workspace, then undoes that where nothing else was done; with a second site, that
+ * takes the change first.
+ */
+export async function publish(run: Run, alone: boolean, second?: SequenceSite): Promise<void> {
   const { s, faults } = run
   const published = await goLive(run, alone)
   if (!alone || !published) return
+  if (second) faults.push(...(await carried(s, second, published, run.steps)))
   const { change, before: main, after } = published
   if (differs(s.labels, main, after).length === 0) return
   const undone = await reverted(s, change as string)
@@ -551,8 +556,14 @@ export async function publish(run: Run, alone: boolean): Promise<void> {
   await visited(run, now)
 }
 
+/** Whether what a pair publishes is taken on a second site: what one workspace did to one item. */
+export const isCarried = ({ where, on }: Pick<Pair, 'where' | 'on'>) =>
+  where === 'in a workspace' && on === 'it'
+
 export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: string[] }> {
   const s = await sequenceSite(pair.tree)
+  const other = isCarried(pair) ? await sequenceSite(pair.tree) : undefined
+  const sites = other ? [s, other] : [s]
   const { tree, first, then, on, subject } = pair
   const [one, two] = placesOf(pair.where)
   const across = one !== two
@@ -594,7 +605,9 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
       const its = kindAt(key)
       if (operation === 'publish' && PUBLISHED.has(its)) {
         if (place === 'Main') await s.change(its as never, key, s.fresh('Draft'))
-        else await s.ok('PUT', `/${its}/${key}/unpublish`, { cultures: null })
+        else
+          for (const each of sites)
+            await each.ok('PUT', `/${its}/${key}/unpublish`, { cultures: null })
       }
       if (operation === 'restore' && (isFirst || !(first === 'bin' && key === focus))) {
         const before = await stateOf(s)
@@ -613,7 +626,7 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
         const change = (await changesOf(s)).find((each) => !had.includes(each))
         earlier.set(key, { change, before, after: await stateOf(s) })
       }
-      await closeChanges(s)
+      for (const each of sites) await closeChanges(each)
     }
     await prepare(first, focus, one, true)
     if (second && !(second === focus && then === first && then !== 'undo'))
@@ -661,21 +674,22 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
           : {}),
       })
     } else run.steps.push(`${then}: there is nothing ${on} to do it to`)
-    if (run.workspace) await publish(run, !across)
+    if (run.workspace) await publish(run, !across, other)
     else await visited(run, await stateOf(s))
   } finally {
-    await expectUndamaged(s.h).catch((error: Error) => {
-      const [, ...says] = error.message.split('\n')
-      run.faults.push(...breaks('damage', says.length > 0 ? says : [error.message]))
-    })
+    for (const each of sites)
+      await expectUndamaged(each.h).catch((error: Error) => {
+        const [, ...says] = error.message.split('\n')
+        run.faults.push(...breaks('damage', says.length > 0 ? says : [error.message]))
+      })
     run.faults.push(...breaks('server error', await settleAnswers()))
-    await s.close().catch(() => {})
+    for (const each of sites) await each.close().catch(() => {})
   }
   return { steps: run.steps, faults: plain(run, s) }
 }
 
 /** The faults without keys, each once. */
-export function plain(run: Run, s: SequenceSite): Fault[] {
+export function plain(run: Pick<Run, 'faults'>, s: SequenceSite): Fault[] {
   const seen = new Set<string>()
   return run.faults.flatMap(({ rule, says }) => {
     let text = says

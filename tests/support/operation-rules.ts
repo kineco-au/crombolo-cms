@@ -48,6 +48,7 @@ export const RULES = [
   'quiet',
   'published',
   'unasked',
+  'carried',
   'undone',
   'opened',
   'served',
