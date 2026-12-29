@@ -4442,3 +4442,97 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     expect((await arrives(target, { bytes, sha })).join()).toContain('moved or deleted')
   }, 60_000)
 })
+
+describe(`a page moved and taken down in one workspace (${dialectUnderTest}, story 1043)`, () => {
+  const [ITEM, INTO] = [
+    '6b2f1f0e-3c1d-4a8e-9f00-000000001043',
+    '6b2f1f0e-3c1d-4a8e-9f00-000000001044',
+  ] as const
+  const NOTE = {
+    'components/content-types/note.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
+
+export const note = blockType({
+  name: 'Note',
+  allowInLibrary: true,
+  properties: { title: { type: textstring, name: 'Title' } },
+})
+`,
+  }
+  type Kind = 'document' | 'element'
+  /** A site with an item live at the top, and somewhere for it to go. */
+  async function begun(kind: Kind, make: typeof site) {
+    const s = await make({ files: NOTE })
+    const ok = async (method: string, path: string, body: unknown, workspace?: string) => {
+      const inside = workspace ? { 'crombolo-workspace': workspace } : {}
+      const answer = await s.send(method, `${V1}/${kind}/${path}`, body, inside)
+      expect(answer.status, `${path}: ${await answer.clone().text()}`).toBeLessThan(300)
+    }
+    if (kind === 'document') {
+      await s.page('Item', { title: 'Item' }, { key: ITEM })
+      await s.page('Into', { title: 'Into' }, { key: INTO })
+    } else {
+      const type = await new ContentTypeRepository(s.h.server.db).byAlias('note')
+      await ok('POST', 'folder', { id: INTO, name: 'Into', parent: null })
+      await ok('POST', '', {
+        id: ITEM,
+        documentType: { id: type?.key },
+        parent: null,
+        values: [{ alias: 'title', culture: null, segment: null, value: 'Item' }],
+        variants: [{ culture: null, segment: null, name: 'Item' }],
+      })
+      await ok('PUT', `${ITEM}/publish`, { publishSchedules: [{ culture: null }] })
+    }
+    const read = async (workspace?: string) => {
+      const headers = workspace ? { 'crombolo-workspace': workspace } : undefined
+      const found = await s.h.call(`${V1}/${kind}/${ITEM}`, { headers })
+      return (await found.json()) as { variants: Array<{ name: string; state: string }> }
+    }
+    const stands = async () => {
+      const node = await s.h.server.db.q
+        .selectFrom('node as n')
+        .innerJoin('node as p', 'p.id', 'n.parent_id')
+        .select(['p.unique_id as id'])
+        .where('n.unique_id', '=', ITEM)
+        .executeTakeFirst()
+      const [variant] = (await read()).variants
+      return { name: variant?.name, state: variant?.state, inside: node?.id === INTO }
+    }
+    return {
+      ...s,
+      stands,
+      move: (w: string) => ok('PUT', `${ITEM}/move`, { target: { id: INTO } }, w),
+      unpublish: (w: string) => ok('PUT', `${ITEM}/unpublish`, { cultures: null }, w),
+      rename: async (w: string) => {
+        const item = await read(w)
+        const variants = item.variants.map((v) => ({ ...v, name: 'Renamed' }))
+        await ok('PUT', ITEM, { ...item, variants }, w)
+      },
+    }
+  }
+
+  for (const kind of ['document', 'element'] as const)
+    for (const does of [
+      ['move', 'unpublish'],
+      ['unpublish', 'move'],
+      ['rename', 'move', 'unpublish'],
+    ] as const)
+      test(`${kind}: ${does.join(', then ')}, it is moved and down on the other site too`, async () => {
+        const source = await begun(kind, site)
+        const target = await begun(kind, siteBeside)
+        const { key } = await source.opened('Away')
+        for (const each of does) await source[each](key)
+        await source.merge(key)
+        const there = {
+          name: (does as readonly string[]).includes('rename') ? 'Renamed' : 'Item',
+          state: 'Draft',
+          inside: true,
+        }
+        expect(await source.stands()).toEqual(there)
+
+        const staged = await target.put((await newest(source)).bundle, '?stage=true')
+        const said = (await staged.json()) as { workspace: string; conflicts: unknown[] }
+        expect([staged.status, said.conflicts], JSON.stringify(said)).toEqual([200, []])
+        await target.merge(said.workspace)
+        expect(await target.stands()).toEqual(there)
+      }, 60_000)
+})
