@@ -545,7 +545,16 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     const { h, config, keys } = await site({ types: ['article'], css: 'site.css', pages: ['Home'] })
     const db = h.server.db
     const home = await new NodeRepository(db).byKeys(keys)
-    const { set } = await exportBundle(db, { roots: home, asGiven: [], descendants: true })
+    const { set } = await exportBundle(db, {
+      roots: home,
+      asGiven: [],
+      descendants: true,
+      snapshot: 'published',
+      blueprints: false,
+      withBlobs: false,
+      siteName: config.siteName,
+      nodeId: config.nodeId,
+    })
     await new DocumentRepository(db, { nodeState: h.server.schema.nodeState }).delete(
       keys[0] as string,
     )
