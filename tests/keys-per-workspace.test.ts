@@ -154,6 +154,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
   },
   'packages/data/src/schema/pruned-permissions.ts': { count: 2, why: 'permission keys, not nodes' },
   'packages/data/src/search.ts': { count: 1, why: 'checks a hit still exists; either row will do' },
+  'packages/data/src/repositories/workspace-twins.ts': {
+    count: 3,
+    why: "workspaces' own copies of what Main has, workspace_id IS NOT NULL, each beside Main's, workspace_id IS NULL",
+  },
   'packages/schema/src/check.ts': { count: 2, why: 'types' },
   'packages/schema/src/sync.ts': { count: 1, why: 'types' },
   'packages/server/src/adapters/search-index.ts': { count: 1, why: "Main's first" },

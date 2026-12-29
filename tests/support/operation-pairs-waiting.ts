@@ -26,18 +26,6 @@ const everywhere = (name: string, trees = ['pages', 'media', 'library']) =>
 
 export const WAITING: readonly Waits[] = [
   {
-    story: 1039,
-    fault:
-      /^(unasked: Imported|(published|meant|undone): (Imported|what (was made|step \d+ made)|in )|refused: sort was refused: The parent, or one of the items)/,
-    pairs: [
-      ...everywhere('imported in a workspace, and elsewhere in Main', ['pages', 'media']),
-      ...everywhere('imported in both, then deleted in the workspace', ['pages', 'media']),
-      ...everywhere('imported in both, then put in order', ['pages']),
-      ...everywhere('imported in both, then binned in Main', ['library']),
-    ],
-    after: [/ in a workspace: import$/, / in Main: import$/],
-  },
-  {
     story: 1023,
     fault: /^undone: .* is (out of the bin|in .*, not the top)/,
     pairs: everywhere('put in a folder, whose binning is undone twice', ['library']),

@@ -67,6 +67,7 @@ import {
   PublishBlockedError,
   RedirectRepository,
   SCHEDULE_PREFIX,
+  settleTwins,
   systemContentTypeAggregate,
   type TransferAction,
   TransferRunRepository,
@@ -797,6 +798,11 @@ async function applyBundle(
       }
     }
     for (const write of draftsOver) await write()
+    await settleTwins(
+      tx,
+      repoFor('document'),
+      ordered.map((node) => node.key),
+    )
 
     for (const node of ordered) {
       const markers = await repoFor(node.kind).eventMarkers(node.key)

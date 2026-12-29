@@ -20,7 +20,7 @@ export async function using(
   }
 }
 function trying(s: SequenceSite, tree: Tree, here: string) {
-  const of = tree === 'pages' ? 'document' : tree === 'media' ? 'media' : 'element'
+  const of = ({ pages: 'document', media: 'media', library: 'element' } as const)[tree]
   const key = (name: string) => s.keys[name as Name] ?? name
   /** The Library's folders are Main's, and Deep is an item in one. */
   const at = (name: string) =>

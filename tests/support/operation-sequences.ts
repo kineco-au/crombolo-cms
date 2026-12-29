@@ -240,6 +240,29 @@ function noteBase(
   }
 }
 
+/**
+ * What a workspace made and Main has now too is one item (1039): what both have alike is what each
+ * began from, and what they have otherwise neither did.
+ */
+function bothMade(base: Base, here: State, before: State, main: State): string[] {
+  const both = [...base].flatMap(([key, as]) =>
+    as === null && !before.has(key) && main.has(key) ? [key] : [],
+  )
+  for (const key of both) {
+    const [mine, theirs] = [here.get(key), main.get(key) as Item]
+    base.set(
+      key,
+      Object.fromEntries(
+        PARTS.flat().flatMap((field) => {
+          const alike = JSON.stringify(mine?.[field]) === JSON.stringify(theirs[field])
+          return alike ? [[field, theirs[field]]] : field === 'at' ? [] : [[field, 'neither']]
+        }),
+      ) as Partial<Item>,
+    )
+  }
+  return both
+}
+
 export interface Played {
   steps: string[]
   faults: Fault[]
@@ -286,6 +309,15 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
     return run
   }
 
+  /** Once Main has changed: what a workspace made there and it now has are one. */
+  const gained = async (before: State) => {
+    const now = await stateOf(s)
+    for (const { workspace, base, s: own } of open.values())
+      if (workspace)
+        for (const key of bothMade(base, await stateOf(s, workspace), before, now))
+          own.madeThere.delete(key)
+  }
+
   /** Publishes one; what Main does next is no longer that workspace's alone. */
   const live = async (place: SequencePlace): Promise<Step['undoes']> => {
     const run = open.get(place)
@@ -308,6 +340,7 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
     if (!published) return undefined
     open.delete(place)
     for (const each of open.values()) each.alone = false
+    await gained(now)
     return published
   }
 
@@ -358,7 +391,10 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       mayRefuse: /has not changed that page|Undo that first\.$/,
       ...(changed ? { undoes: { ...changed, followed: undoes !== lastDone } } : {}),
     })
-    if (!inWorkspace) for (const each of open.values()) each.alone = false
+    if (!inWorkspace) {
+      for (const each of open.values()) each.alone = false
+      await gained(mainWas)
+    }
     lastDone = id
     shared.steps[from] = String(shared.steps[from])
       .replace('in the workspace', place)
