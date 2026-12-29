@@ -237,6 +237,8 @@ export interface RedirectTracking {
   /** The addresses of these pages and of those below them, as they are now. */
   capture(keys: readonly string[]): Promise<unknown>
   captureChildren(parentKey: string | null): Promise<unknown>
+  /** Notes them in the transaction that moves them, until `commit` has recorded them. */
+  keep(tx: Db, before: unknown): Promise<void>
   commit(before: unknown): Promise<void>
 }
 
@@ -507,7 +509,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   const publishing = async <T>(
     pages: (tx: DocumentRepository) => Promise<PublishingPage[]> | PublishingPage[],
     cultures: readonly string[] | null,
-    run: (ask: (tx: DocumentRepository) => Promise<void>) => Promise<T>,
+    run: (ask: (tx: DocumentRepository, txDb: Db) => Promise<void>) => Promise<T>,
   ): Promise<{ done: T; settle(): Promise<void> }> => {
     const { redirects } = options
     let addressesKept = false
@@ -529,7 +531,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     } catch (error) {
       if (!(error instanceof AddressesMove)) throw error
       const before = await redirects?.capture(error.keys)
-      return answer(await run(async () => {}), before)
+      return answer(await run(async (_, txDb) => redirects?.keep(txDb, before)), before)
     }
   }
 
@@ -1056,8 +1058,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           publishes.add(node.key)
       const done = await commit(
         actor,
-        names.by(async (tx) => {
+        names.by(async (tx, txDb) => {
           const out: string[] = []
+          await options.redirects?.keep(txDb, before)
           await tx.assertAccess('restore', back)
           for (const { key } of writes) {
             const placed = { userId, publishName: publishes.has(key), accessChecked: true }
@@ -1207,9 +1210,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     return {
       named,
       by:
-        <T>(write: (tx: DocumentRepository) => Promise<T>) =>
-        async (tx: DocumentRepository): Promise<T> => {
-          const done = await write(tx)
+        <T>(write: (tx: DocumentRepository, txDb: Db) => Promise<T>) =>
+        async (tx: DocumentRepository, txDb: Db): Promise<T> => {
+          const done = await write(tx, txDb)
           named.push(...tx.namesNotFree())
           return done
         },
@@ -1468,8 +1471,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           (ask) =>
             commit(
               actor,
-              names.by(async (tx) => {
-                await ask(tx)
+              names.by(async (tx, txDb) => {
+                await ask(tx, txDb)
                 return tx.updateAndPublish(
                   { ...write, key, userId, expectedRevision: precondition.expectedRevision },
                   cultures,
@@ -1553,7 +1556,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
               actor,
               async (tx, txDb) => {
                 await request.first?.(txDb)
-                if (!scheduledOnly) await ask(tx)
+                if (!scheduledOnly) await ask(tx, txDb)
                 if (schedules.length > 0)
                   await tx.setSchedule(
                     key,
@@ -1728,8 +1731,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           (ask) =>
             commit(
               actor,
-              async (tx) => {
-                if (action === 'publish') await ask(tx)
+              async (tx, txDb) => {
+                if (action === 'publish') await ask(tx, txDb)
                 const out: string[] = []
                 for (const node of targets) {
                   const result =
@@ -1845,8 +1848,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           (ask) =>
             commit(
               actor,
-              async (tx) => {
-                await ask(tx)
+              async (tx, txDb) => {
+                await ask(tx, txDb)
                 return tx.publishBranch(key, cultures, includeUnpublished)
               },
               (done) => (done ? [{ type: 'branchPublished', key, published: done.published }] : []),
@@ -2116,7 +2119,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const order = await childOrder(parentKey)
         const result = await commit(
           actor,
-          (tx) => tx.sort(parentKey, sorting),
+          async (tx, txDb) => {
+            await options.redirects?.keep(txDb, before)
+            return tx.sort(parentKey, sorting)
+          },
           (done) => (done === 'notFound' ? [] : [{ type: 'sorted', parentKey, before: order }]),
         )
         if (result === 'notFound')
@@ -2153,7 +2159,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const order = await childOrder(parentKey)
         const result = await commit(
           actor,
-          (tx) => tx.sortChildrenBy(parentKey, field, direction, culture),
+          async (tx, txDb) => {
+            await options.redirects?.keep(txDb, before)
+            return tx.sortChildrenBy(parentKey, field, direction, culture)
+          },
           (done) => (done === 'notFound' ? [] : [{ type: 'sorted', parentKey, before: order }]),
         )
         if (result === 'notFound') return refuse('notFound', 404, NOT_FOUND)

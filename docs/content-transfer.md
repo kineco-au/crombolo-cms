@@ -901,8 +901,16 @@ does that too, before it looks for a run to undo.
 - **The schema lock is held** from before the content goes back until the types and words are, so a server that starts meanwhile waits and then
   finds nothing to finish. Code and media files follow without it, as installing the site's packages can take minutes.
 - **Where the import's folder isn't on a server,** as on one of several with its own disk, that server says so in its log and leaves it for the one that has it.
-- SQLite's locks hold within one process. A server started while `crombolo site revert` runs beside it could take that revert for one cut short
-  and do the same steps, as with a publish.
+- **One that is still being done is left alone.** Whoever does it writes its host, process and start time in the folder, as SQLite's locks hold within one
+  process. A process that is gone, or one of another host after an hour, is taken for stopped.
+
+**An import or a replace** (story `952`) is the same: its content goes in in one transaction, and its files, code, site data and domains after it.
+
+- **A plan of all of that is in the import's folder first** (`importing.json`, and `site-data.sealed` for the site data, encrypted with the site's secret key),
+  and the content's transaction notes that there is one (`packages/server/src/import-finish.ts`).
+- **Stopped before the content is in,** nothing of it stays: the next start deletes the media files it had placed, puts back those it had replaced, and removes its folder.
+- **Stopped after,** the next start finishes it. A server that is running does the same within a minute, for a command that was stopped beside it.
+- **Until then `crombolo health` says so,** under “Work cut short”, for an import and for a revert, and names the folder that a server needs to finish it.
 
 ### A revert is itself a run
 

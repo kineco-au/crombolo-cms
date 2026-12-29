@@ -96,6 +96,7 @@ describe(`health checks (${dialectUnderTest})`, () => {
     expect(database.checks.map((check) => check.name)).toEqual([
       'Database connection',
       'Database upgrades',
+      'Work cut short',
     ])
 
     const [connection, upgrades] = await run(h, 'Database')

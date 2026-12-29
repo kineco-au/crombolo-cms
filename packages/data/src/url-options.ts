@@ -5,6 +5,7 @@
  */
 import type { Db } from './database.ts'
 import { putKeyValue } from './key-value.ts'
+import { deleteKeyValue, readKeyValue } from './migrations.ts'
 
 export const URL_OPTIONS_KEY = 'crombolo:urls'
 
@@ -43,6 +44,20 @@ export async function readUrlOptions(db: Db): Promise<UrlOptions> {
     .execute()
   return parseUrlOptions(rows[0]?.value ?? undefined)
 }
+
+const TO_REDIRECT_KEY = 'Crombolo.AddressesToRedirect'
+
+/** How addresses were built before a change of it whose redirects aren't there yet (story 952). */
+export async function addressesToRedirect(db: Db): Promise<UrlOptions | undefined> {
+  const value = await readKeyValue(db, TO_REDIRECT_KEY)
+  return value === undefined ? undefined : parseUrlOptions(value)
+}
+
+/** Notes it in the transaction of the change; with nothing, the redirects are there. */
+export const noteAddressesToRedirect = (tx: Db, before?: UrlOptions): Promise<void> =>
+  before
+    ? putKeyValue(tx, TO_REDIRECT_KEY, JSON.stringify(before))
+    : deleteKeyValue(tx, TO_REDIRECT_KEY)
 
 /** Stores the setting; answers what it was before. */
 export async function writeUrlOptions(db: Db, options: UrlOptions): Promise<UrlOptions> {

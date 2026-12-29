@@ -21,6 +21,7 @@
 | `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. `--analytics` adds story 626's checks of the visits counted. Needs Node.js and Playwright's Chromium |
 | `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; CI on a release commit only (`--release` in the last commit's message), and the tag publishes only a commit whose run had it; `--skip-load-tests` beside `--release` skips it |
 | `bun run test:sequences` / `docker:test:sequences` | operations one after another, chosen by a seed (story 938, below), for ten minutes or `--minutes <n>`; `--seed <n>` runs one seed again. CI on a release commit only, on both databases, and the tag publishes only a commit whose run passed with them; `--skip-sequences` beside `--release` skips them |
+| `bun run test:stops` / `docker:test:stops` | a server killed at moments chosen by a seed (story 952, “A server stopped at a point”), for ten minutes or `--minutes <n>`; `--seed <n>` does one again. CI on a release commit only, on both databases, in the job of the sequences |
 | `bun run docker:test:load:memory` | a site on the image a release publishes, held inside a 512 MB container (story 698): part of `docker:test:load`, and of `test:load` wherever docker answers |
 | `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
 | `bun run test:live` / `docker:test:live` | against real outside services, on demand only: a page sent through DeepL and back (story 600). Needs `DEEPL_API_KEY` in `.env`, and spends characters from its allowance; Plausible's Stats API asked for a page's figures and the top pages, and a wrong key refused (story 602), with `PLAUSIBLE_API_KEY` in `.env` and `PLAUSIBLE_SITE` there or given with `-e` (`docker compose run --rm -e PLAUSIBLE_SITE=… cms-test-sqlite bun run test:live`), skipped without them; Google's Analytics Data API asked the same, with a wrong key and a property the account can't read refused, saying what each cost in tokens (story 625), with `GOOGLE_ANALYTICS_KEY`, `GOOGLE_ANALYTICS_PROPERTY_ID` and `GOOGLE_ANALYTICS_MEASUREMENT_ID` in `.env`, skipped without them; no CI run |
@@ -1493,6 +1494,22 @@ The points are the `StopPoint` type's. `publish:all-written` is inside the trans
 
 A stop inside a transaction needs a process of its own (`tests/support/stops-publishing.ts`), as one left open here would hold its locks. A new point goes in the
 `StopPoint` type with what is true there.
+
+**Every work that writes in more than one place** (story `952`) is stopped so, in a process killed at the point, and started again:
+
+- `tests/server-stopped-halfway.test.ts` does it to a page's publish and move, a workspace's publish and its undo, an upload, media deleted, each background job on
+  media, an import and a replace; each with the server alone and beside a second one that runs throughout. `stoppable` (`tests/support/stops.ts`) gives a site,
+  `killed({ point, requests | job | install })` and `started(look)`, which starts it again, looks for damage and asks both servers the same.
+- `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, `tests/upgrade-killed.test.ts` to an upgrade's steps, and
+  `tests/revert-cut-short.test.ts` to an import's undo.
+
+**To add a stop:** name the point in `StopPoint` where a stop would leave one place written and another not, call `reached` there, and kill a server at it in the first of
+those files. What the site is afterwards is the work done, or not begun.
+
+**Stops nobody named.** `bun run docker:test:stops` kills a server or a `crombolo restore` at moments chosen by a seed, one after another for ten minutes or
+`--minutes <n>`, and asks the same of the site. What fails is printed with its seed, the work and the milliseconds into it. `--seed <n>` does the same work and the same
+wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. On a release commit CI runs it for
+five minutes on each database, in the job of the sequences, and `--skip-sequences` skips both.
 
 ## When a test may read source
 

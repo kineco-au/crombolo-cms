@@ -344,6 +344,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   }
   const tracker = cache
     ? createRedirectTracker({
+        db,
         cache,
         redirects: new RedirectRepository(db),
         enabled: options.config.trackRedirects,
@@ -823,6 +824,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         follow: after,
         closing: async (tx, made) => {
           for (const w of list) await noteToPutLive(tx, options.mediaFiles.store, w)
+          await tracker.keep(tx, before)
           await run.closing?.(tx, made)
         },
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),

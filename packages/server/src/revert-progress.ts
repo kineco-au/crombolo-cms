@@ -6,9 +6,10 @@
  */
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { reached } from '@crombolo/core'
+import { reached, type StopPoint } from '@crombolo/core'
 import { type Db, deleteKeyValue, writeKeyValue } from '@crombolo/data'
 import { writeFileAtomic } from './atomic-write.ts'
+import type { WorkMark } from './work-mark.ts'
 
 const NOTE = 'Crombolo.RevertToFinish:'
 const PROGRESS_FILE = 'reverting.json'
@@ -22,6 +23,8 @@ export interface RevertToFinish {
   keepWords: boolean
   /** Whether the import's folder is where it was undone: without it only its content goes back. */
   folder: boolean
+  /** Who is at it; missing once they gave up. */
+  by?: WorkMark
   /** Where the definitions were, on a site that keeps them in a store. */
   schemaDir?: string
 }
@@ -55,9 +58,11 @@ interface Progress {
 export class RevertProgress {
   readonly #file: string | undefined
   readonly #progress: Progress
+  readonly #point: StopPoint
 
   /** With no revert named, or no folder of the import here, nothing is kept. */
-  constructor(dir: string, run: string | undefined) {
+  constructor(dir: string, run: string | undefined, point: StopPoint = 'revert:step') {
+    this.#point = point
     this.#file = run && existsSync(dir) ? join(dir, PROGRESS_FILE) : undefined
     this.#progress = { run: run ?? '', done: [] }
     if (!this.#file || !existsSync(this.#file)) return
@@ -74,10 +79,10 @@ export class RevertProgress {
   async step(name: string, work: () => unknown): Promise<void> {
     if (this.has(name)) return
     await work()
-    await reached('revert:step')
+    await reached(this.#point)
     this.#progress.done.push(name)
     this.#keep()
-    await reached('revert:step')
+    await reached(this.#point)
   }
 
   /** What `ask` said the first time: it is asked of what the steps after it change. */

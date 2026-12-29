@@ -21,6 +21,7 @@ import type { CromboloConfig } from './config.ts'
 import { logger } from './logging.ts'
 import { noteRevert, type RevertToFinish, revertsToFinish } from './revert-progress.ts'
 import { FilesHeldBackError, filesHeldBack } from './schema-follow.ts'
+import { stillAtWork, workMark } from './work-mark.ts'
 
 const log = logger('revert')
 
@@ -39,6 +40,7 @@ export async function revertImport(
   const note: Omit<RevertToFinish, 'run'> = {
     of: runId,
     at: new Date().toISOString(),
+    by: workMark(),
     keepWords: keepsWords(answer),
     folder: existsSync(join(config.siteDir, RUN_BACKUP_DIR, installed)),
     ...(config.schemaStore ? { schemaDir: config.schemaDir } : {}),
@@ -53,8 +55,18 @@ export async function revertImport(
     })
     return result.runId ? { run: result.runId } : undefined
   }
-  const files = await sectionsAfter(db, config, runId, undo, answer)
+  const files = await sectionsAfter(db, config, runId, undo, answer).catch(
+    async (error: unknown) => {
+      if (result?.runId) await leaveRevert(db, { ...note, run: result.runId })
+      throw error
+    },
+  )
   return { ...(result as RevertResult), ...(files ? { files } : {}) }
+}
+
+/** Lets another take up a revert this process couldn't finish. */
+async function leaveRevert(db: Db, { by: _, ...note }: RevertToFinish): Promise<void> {
+  if ((await revertsToFinish(db)).some(({ run }) => run === note.run)) await noteRevert(db, note)
 }
 
 export interface FinishedRevert {
@@ -69,7 +81,9 @@ export interface FinishedRevert {
  */
 export async function finishReverts(db: Db, config: CromboloConfig): Promise<FinishedRevert[]> {
   const finished: FinishedRevert[] = []
-  for (const { run, of, folder, keepWords, schemaDir } of await revertsToFinish(db)) {
+  for (const note of await revertsToFinish(db)) {
+    const { run, of, folder, keepWords, schemaDir } = note
+    if (note.by && stillAtWork(note.by)) continue
     const { installed } = await sectionsOf(db, of)
     if (folder && !existsSync(join(config.siteDir, RUN_BACKUP_DIR, installed))) {
       log.error(
@@ -79,18 +93,39 @@ export async function finishReverts(db: Db, config: CromboloConfig): Promise<Fin
       continue
     }
     // Another may have finished it while this waited for the lock.
-    const find = async () =>
-      (await revertsToFinish(db)).some((one) => one.run === run) ? { run } : undefined
+    const find = async () => {
+      const now = (await revertsToFinish(db)).find((one) => one.run === run)
+      if (!now || (now.by && stillAtWork(now.by))) return undefined
+      await noteRevert(db, { ...now, by: workMark() })
+      return { run }
+    }
     const files = await sectionsAfter(
       db,
       schemaDir ? { ...config, schemaDir } : config,
       of,
       find,
       keepWords ? KEEPING_WORDS : {},
-    )
+    ).catch(async (error: unknown) => {
+      await leaveRevert(db, note)
+      throw error
+    })
     if (!files) continue
     log.warning('The revert of {of}, which was cut short, is finished.', { of })
     finished.push({ run, of, files })
   }
   return finished
+}
+
+/** The reverts that were cut short and that nobody is finishing. */
+export async function revertsCutShort(
+  db: Db,
+  config: CromboloConfig,
+): Promise<Array<{ of: string; here: boolean }>> {
+  const out: Array<{ of: string; here: boolean }> = []
+  for (const { of, folder, by } of await revertsToFinish(db)) {
+    if (by && stillAtWork(by)) continue
+    const { installed } = await sectionsOf(db, of)
+    out.push({ of, here: !folder || existsSync(join(config.siteDir, RUN_BACKUP_DIR, installed)) })
+  }
+  return out
 }

@@ -165,9 +165,12 @@ for (const beside of [false, true])
       expect(await publish('redirects:to-record')).toBe(true)
       expect(await s.started(both)).toEqual([moved, there])
 
-      const change = await s.inDb(
-        async (db) => (await new TransferRunRepository(db).recent(1))[0]?.id,
-      )
+      const change = await s.started(async (h) => {
+        const { items } = await h.json<{ items: Array<{ id: string }> }>(
+          `${BACKOFFICE}/crombolo/api/changes`,
+        )
+        return items[0]?.id
+      })
       const undo = (point: StopPoint) =>
         s.killed({
           point,
@@ -179,10 +182,10 @@ for (const beside of [false, true])
             },
           ],
         })
-      expect(await undo('publish:all-written')).toBe(true)
+      expect(await undo('publish:all-written'), s.answered()).toBe(true)
       expect(await s.started(both)).toEqual([moved, there])
-      expect(await undo('publish:committed')).toBe(true)
-      expect(await s.started(both)).toEqual([there, [301, '/about']])
+      expect(await undo('redirects:to-record'), s.answered()).toBe(false)
+      expect(await s.started(both)).toEqual([there, never])
     })
 
     test('an upload is an item with its file, or neither', async () => {

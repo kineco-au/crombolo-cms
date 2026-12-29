@@ -1771,6 +1771,10 @@ workspaces included, which a whole-site file (`site export`) does not.
     templates and code it has: deploy it again where the backup's are others.
   - On SQLite, use `crombolo restore` rather than copying a file over the database while a server
     runs: SQLite may damage a file replaced beneath it. Stop the server first to copy one.
+- **A backup is there whole or not at all** (story 952): it is written beside the others under a name that isn't listed, and named once it is done.
+- **A restore stopped partway leaves a site that is part one and part the other,** so `crombolo start` refuses to serve it, and says what to run:
+  the same restore again, or one of the backup it took first, to have the site as it was. Run again, it keeps that first backup and takes no other.
+  `crombolo health` says so too, under “Work cut short”.
 - **Postgres tools:** `pg_dump` and `pg_restore` from the `PATH` when they are as new as the
   server; otherwise, when Docker runs, the same tools in a `postgres:<server major>` image
   (on the host's network on Linux, through `host.docker.internal` elsewhere); otherwise

@@ -14,6 +14,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -22,10 +23,12 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { reached } from '@crombolo/core'
 import { connect, copySqliteFile, liveNodes, ownerFile, putBackSqlite } from '@crombolo/data'
 import type { BunFile } from 'bun'
+import { writeFileAtomic } from './atomic-write.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { type PgTools, PgToolsMissingError, pgTools, postgresUrl } from './pg-tools.ts'
 import { setting } from './settings.ts'
 import { extractTarball, TarballWriter } from './tar.ts'
+import { stillAtWork, type WorkMark, workMark } from './work-mark.ts'
 
 /** How many backups the folder keeps when nothing says otherwise. */
 export const BACKUPS_KEPT = 10
@@ -324,12 +327,11 @@ export async function writeBackup(
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const now = new Date()
   const note = options.note?.trim() || 'backup'
-  const name = nameFor(dir, options.label ?? note, now)
-  const path = join(dir, name)
-  const work = mkdtempSync(join(dir, '.writing-'))
+  const work = workFolder(dir, '.writing-')
   // Only its owner reads it: it holds password hashes and sealed settings.
-  writeFileSync(path, '', { mode: 0o600 })
-  const tar = TarballWriter.create(path)
+  const writing = join(work, 'backup.tgz')
+  writeFileSync(writing, '', { mode: 0o600 })
+  const tar = TarballWriter.create(writing)
   try {
     const tables = config.dialect === 'postgres' ? await postgresTables() : []
     const database: BackupManifest['database'] = { files: [], tables }
@@ -387,11 +389,14 @@ export async function writeBackup(
       }
     await tar.close()
     await reached('backup:written')
+    // A backup is there whole or not at all.
+    const name = nameFor(dir, options.label ?? note, now)
+    const path = join(dir, name)
+    renameSync(writing, path)
     const pruned = await prune(dir, keep, [name, ...(options.spare ?? [])])
     return { name, path, manifest, pruned, files, media, ignored: ignoreInGit(config) }
   } catch (error) {
     await tar.abort()
-    rmSync(path, { force: true })
     throw error
   } finally {
     rmSync(work, { recursive: true, force: true })
@@ -542,16 +547,23 @@ export async function restoreBackup(
   if (problem) throw new BackupRefusedError(problem)
   const tools = config.dialect === 'postgres' ? (options.tools ?? (await pgTools())) : undefined
   mkdirSync(config.backupsDir, { recursive: true, mode: 0o700 })
-  const work = mkdtempSync(join(config.backupsDir, '.restoring-'))
+  const work = workFolder(config.backupsDir, '.restoring-')
+  const note = join(config.backupsDir, RESTORING)
   try {
     await extractTarball(backup.path, work)
-    const before = await writeBackup(config, {
-      note: `before restore of ${backup.name.replace(/\.tgz$/, '')}`,
-      label: 'before restore',
-      keep: options.keep,
-      spare: [backup.name],
-      tools,
-    })
+    const cutShort = restoreCutShort(config)
+    // Story 952: run again, what is there now is a mix; the site as it was is in the first's.
+    const before =
+      (cutShort && (await writtenBefore(config, cutShort.before))) ??
+      (await writeBackup(config, {
+        note: `before restore of ${backup.name.replace(/\.tgz$/, '')}`,
+        label: 'before restore',
+        keep: options.keep,
+        spare: [backup.name],
+        tools,
+      }))
+    const noted: RestoreUnderWay = { backup: backup.name, before: before.name, by: workMark() }
+    writeFileAtomic(note, JSON.stringify(noted), 0o600)
     await reached('restore:step')
 
     if (config.dialect === 'sqlite') {
@@ -626,6 +638,7 @@ export async function restoreBackup(
       mediaFiles = held.length
     }
     await reached('restore:step')
+    rmSync(note, { force: true })
     return {
       restored: backup.name,
       before,
@@ -635,9 +648,70 @@ export async function restoreBackup(
       secretKeyChanged:
         manifest.secretKey !== null && manifest.secretKey !== fingerprint(config.secretKey),
     }
+  } catch (error) {
+    // Failed and not stopped: it is as far from whole, and nobody is at it.
+    if (existsSync(note)) {
+      const { by: _, ...left } = JSON.parse(readFileSync(note, 'utf8')) as RestoreUnderWay
+      writeFileAtomic(note, JSON.stringify(left), 0o600)
+    }
+    throw error
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
+}
+
+/** Beside the backups while one is put back. */
+const RESTORING = '.restoring.json'
+const WORK_MARK = 'by.json'
+
+interface RestoreUnderWay {
+  backup: string
+  /** The backup taken of the site as it was. */
+  before: string
+  by?: WorkMark
+}
+
+/** A restore that began to write and never ended: the site is part one and part the other. */
+export function restoreCutShort(config: CromboloConfig): RestoreUnderWay | undefined {
+  try {
+    const noted = JSON.parse(readFileSync(join(config.backupsDir, RESTORING), 'utf8'))
+    return noted.by && stillAtWork(noted.by) ? undefined : noted
+  } catch {
+    return undefined
+  }
+}
+
+/** What to do about one, for whoever starts the site or asks after its health. */
+export const restoreCutShortSaid = ({ backup, before }: RestoreUnderWay): string =>
+  `Restoring ${backup} was cut short, so this site is only partly restored. Run \`crombolo restore ${backup}\` again, or \`crombolo restore ${before}\` to have the site as it was.`
+
+async function writtenBefore(
+  config: CromboloConfig,
+  name: string,
+): Promise<WrittenBackup | undefined> {
+  const path = join(config.backupsDir, name)
+  if (!existsSync(path)) return undefined
+  const manifest = await readBackupManifest(path)
+  return { name, path, manifest, pruned: [], files: 0, media: 0, ignored: false }
+}
+
+/** A folder to work in beside the backups, once those a stopped command left are gone. */
+function workFolder(dir: string, prefix: '.writing-' | '.restoring-'): string {
+  for (const name of readdirSync(dir)) {
+    if (!/^\.(writing|restoring)-/.test(name)) continue
+    const at = join(dir, name)
+    try {
+      const mark = JSON.parse(readFileSync(join(at, WORK_MARK), 'utf8')) as WorkMark
+      if (!stillAtWork(mark)) rmSync(at, { recursive: true, force: true })
+    } catch {
+      // One of an earlier release, or being made now.
+      if (Date.now() - statSync(at).mtimeMs > 24 * 60 * 60_000)
+        rmSync(at, { recursive: true, force: true })
+    }
+  }
+  const work = mkdtempSync(join(dir, prefix))
+  writeFileSync(join(work, WORK_MARK), JSON.stringify(workMark()))
+  return work
 }
 
 /**

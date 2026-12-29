@@ -616,6 +616,7 @@ import {
 } from './holding-page.ts'
 import { IdentityProviderOverrides } from './identity-provider-overrides.ts'
 import { exchangingProviders, type IdentityProvider } from './identity-providers.ts'
+import { finishImports } from './import-finish.ts'
 import {
   createImportStaging,
   type ImportAsked,
@@ -698,6 +699,7 @@ import { recoverPublishes } from './publish-journal.ts'
 import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
 import { TYPES_OFF } from './report-problems.ts'
+import { finishReverts } from './revert-import.ts'
 import {
   any,
   type Gate,
@@ -3683,12 +3685,25 @@ export async function createServer(
     if (poller.behind || poller.holding || poller.paused) return
     await goLive()
   })
+  /** Story 952: imports and reverts another server, or a command, was stopped in. */
+  const finishCutShort = async () => {
+    if (schema.compatibilityMode || poller.behind || poller.holding || poller.paused) return
+    try {
+      const done = [...(await finishImports(db, config)), ...(await finishReverts(db, config))]
+      if (done.length > 0) core.cache.invalidate()
+    } catch (error) {
+      logger('transfer').error('What was cut short could not be finished: {error}', {
+        error: String(error),
+      })
+    }
+  }
   const goLiveTimer =
     (config.role === 'all' || config.role === 'api') && !serverOptions.besideSite
       ? setInterval(() => {
           goingLive = publishScheduled().catch((error: unknown) =>
             logger('go-live').error('The scheduled workspaces could not be looked at', { error }),
           )
+          void finishCutShort()
         }, 60_000)
       : undefined
   // Story 727: what a rule for where to intercept is told of a workspace, read only when one asks.

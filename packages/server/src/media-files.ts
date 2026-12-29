@@ -11,6 +11,7 @@
  * Temporary uploads go to the store rather than to local disk, so a load-balanced
  * set can place an upload that a different node received.
  */
+
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -23,6 +24,7 @@ import {
   type StoredFile,
   streamOf,
 } from './media-store.ts'
+import { type WorkMark, workMark } from './work-mark.ts'
 
 export interface TemporaryFile {
   id: string
@@ -42,6 +44,8 @@ export interface PlacedFile {
 }
 
 const TEMP = '.temp'
+/** Beside an upload: what it was placed as, until a save that names it stands. */
+const PLACED = 'placed-'
 const DAY = 24 * 60 * 60 * 1000
 
 /** `My Photo (1).JPG` → `my-photo-1.jpg`: safe on every file system and in a URL. */
@@ -208,6 +212,11 @@ export class MediaFileStore {
     const key = `${folder}/${temporary.fileName}`
     const placed = await withLocalFile(source, async (path, size, body): Promise<PlacedFile> => {
       placing.getStore()?.push(`/media/${key}`)
+      await this.store.put(
+        this.#tempKey(id, `${PLACED}${folder}.json`),
+        new TextEncoder().encode(JSON.stringify({ src: `/media/${key}`, by: workMark() })),
+        { contentType: 'application/json' },
+      )
       await this.store.put(key, body, { contentType: source.contentType })
       await reached('media:placed')
       const file: PlacedFile = {
@@ -290,6 +299,23 @@ export class MediaFileStore {
   async remove(src: string): Promise<void> {
     const key = this.key(src)
     if (key) await this.store.delete(key)
+  }
+
+  /** Each file placed from an upload still there: its save hasn't stood, or stood as a server stopped. */
+  async placements(): Promise<Array<{ note: string; src: string; by: WorkMark }>> {
+    const out: Array<{ note: string; src: string; by: WorkMark }> = []
+    for (const note of await this.store.list(`${TEMP}/`)) {
+      if (!note.split('/').at(-1)?.startsWith(PLACED)) continue
+      const kept = await this.store.get(note)
+      if (!kept) continue
+      try {
+        out.push({ note, ...JSON.parse(new TextDecoder().decode(await kept.bytes())) })
+      } catch {
+        // Cut off as it was written, so before the file was placed.
+        await this.store.delete(note)
+      }
+    }
+    return out
   }
 
   /** Drops temporary uploads past their lifetime; returns how many went. */

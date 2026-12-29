@@ -34,6 +34,7 @@ import { appendCacheInstruction, type Db, isListedSiteFile } from '@crombolo/dat
 import { effectiveProperties, loadSchemaDirectory, WORKFLOWS_DIR } from '@crombolo/schema'
 import type { BundleSection, CheckOptions, LoadedBundle } from '@crombolo/transfer'
 import { BUNDLE_SECTIONS } from '@crombolo/transfer'
+import { writeFileAtomic } from './atomic-write.ts'
 import { moduleFilesOf, namesModule, stylesheetModules, stylesheetsIn } from './change-code.ts'
 import type { CromboloConfig } from './config.ts'
 import { isDefinitionKey } from './definition-tree.ts'
@@ -789,7 +790,7 @@ function sectionFor(path: string): BundleSection | undefined {
 
 /** Which sections an install staged, and where each one's current files went. */
 interface SwapRecord {
-  sections: BundleSection[]
+  sections: readonly BundleSection[]
 }
 
 const SWAP_FILE = 'swap.json'
@@ -986,16 +987,27 @@ export function stagedConfig(config: CromboloConfig, staged: StagedSections): Cr
  * section moves into place and what it replaces is kept under the run, for its
  * revert.
  */
-export function swapSections(config: CromboloConfig, staged: StagedSections): void {
-  const sections = Object.keys(staged.next) as BundleSection[]
+export async function swapStaged(
+  config: CromboloConfig,
+  dir: string,
+  sections: readonly BundleSection[],
+  progress: RevertProgress,
+): Promise<void> {
+  if (sections.length === 0) return
   for (const section of sections) {
     const destination = destinationOf(config, section) as string
-    moveContents(destination, join(staged.dir, PREVIOUS_DIR, section))
-    moveContents(staged.next[section] as string, destination)
+    await progress.step(`took ${section}`, () =>
+      moveContents(destination, join(dir, PREVIOUS_DIR, section)),
+    )
+    await progress.step(`put ${section}`, () =>
+      moveContents(join(dir, NEXT_DIR, section), destination),
+    )
   }
-  rmSync(join(staged.dir, NEXT_DIR), { recursive: true, force: true })
-  const record: SwapRecord = { sections }
-  writeFileSync(join(staged.dir, SWAP_FILE), `${JSON.stringify(record, null, 2)}\n`)
+  rmSync(join(dir, NEXT_DIR), { recursive: true, force: true })
+  writeFileAtomic(
+    join(dir, SWAP_FILE),
+    `${JSON.stringify({ sections } satisfies SwapRecord, null, 2)}\n`,
+  )
 }
 
 /** Story 789: the site's files as folders taking their place would leave them, those that differ. */
@@ -1060,7 +1072,7 @@ export function swappedSections(config: CromboloConfig, runId: string): BundleSe
   const file = join(config.siteDir, RUN_BACKUP_DIR, runId, SWAP_FILE)
   if (!existsSync(file)) return []
   try {
-    return (JSON.parse(readFileSync(file, 'utf8')) as SwapRecord).sections
+    return [...(JSON.parse(readFileSync(file, 'utf8')) as SwapRecord).sections]
   } catch {
     return []
   }

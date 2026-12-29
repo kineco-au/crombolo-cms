@@ -277,7 +277,7 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
     if (check.sync.action === 'would-apply' && check.outstanding.length > 0)
       throw new UpgradeRequiredError(check)
   }
-  const report = await syncSchemaDirectory(db, config, node)
+  const report = await syncSchemaDirectory(db, config, node, { redirects: true })
   if (report.action === 'refused') throw new SchemaBootError(report)
   await ensureSystemMemberTypes(db)
   await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
@@ -325,7 +325,7 @@ export function watchSchema(
     }
     running = true
     try {
-      onReport(await syncSchemaDirectory(db, config, node, { running: true }))
+      onReport(await syncSchemaDirectory(db, config, node, { running: true, redirects: true }))
     } catch (error) {
       if (!closed) logger('schema').error('Watching the schema files failed', { error })
     } finally {
@@ -880,6 +880,7 @@ export async function importSchema(
 
   const report = await syncSchemaDirectory(db, config, node, {
     running: true,
+    redirects: true,
     ...(options.forceRetireTypes ? { forceRetireTypes: true } : {}),
   })
   return {

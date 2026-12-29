@@ -41,6 +41,7 @@ import { nobodyWords, stagesNobodyCanApprove } from '../approvals.ts'
 import { backOfficeOverlap, overlapWarning, readBackOfficeSeen } from '../back-office-nodes.ts'
 import { type CromboloConfig, describeDatabase, groupsManaged, VERSION } from '../config.ts'
 import { BundleConfigurationError, pendingTablesSteps, tablesChainsFor } from '../custom-tables.ts'
+import { cutShort } from '../cut-short.ts'
 import { frameworkStanding } from '../database.ts'
 import { type EmailPort, emailAvailability } from '../email.ts'
 import type { MediaStore } from '../media-store.ts'
@@ -72,6 +73,7 @@ const CHECKS = {
   workspaces: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000d', name: 'Workspaces' },
   memory: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000e', name: 'Memory' },
   memberGroups: { id: '6f1d4a8e-0047-4c1a-9e7d-00000000000f', name: 'Member groups' },
+  unfinished: { id: '6f1d4a8e-0047-4c1a-9e7d-000000000010', name: 'Work cut short' },
 } as const
 
 /** What is said of a file whose text is lost, by where it was kept (story 924). */
@@ -93,6 +95,10 @@ const GROUPS: HealthCheckGroup[] = [
       {
         ...CHECKS.migrations,
         description: 'Whether the database is up to date with this release and its schema files.',
+      },
+      {
+        ...CHECKS.unfinished,
+        description: 'Whether an import, an undo of one or a restore was stopped partway.',
       },
     ],
   },
@@ -509,6 +515,12 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
           `The route ${h.route} (${h.owner}) answers ${h.url}, so the page "${h.page}" published there is never shown.`,
         ),
       )
+    },
+    [CHECKS.unfinished.id]: async () => {
+      const said = await cutShort(db, options.config)
+      return said.length === 0
+        ? [result('Success', 'Nothing was stopped partway.')]
+        : said.map((each) => result('Error', each))
     },
     [CHECKS.settings.id]: async () => {
       const findings = (await options.siteSettingsFindings?.()) ?? []

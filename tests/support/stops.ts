@@ -48,6 +48,7 @@ export async function stoppable(
   const kept = JSON.parse(JSON.stringify(site.h.server.config)) as CromboloConfig
   const other = { ...kept, nodeId: 'stopped' }
   let closed = false
+  let answered = ''
 
   /**
    * Runs `what` in a server killed at the point, or so many milliseconds after it begins; false
@@ -83,6 +84,7 @@ export async function stoppable(
     await child.exited
     if (child.signalCode === 'SIGKILL') return true
     expect(out, `${out}\n${err}`).toContain('It was not stopped.')
+    answered = out
     return false
   }
 
@@ -109,6 +111,8 @@ export async function stoppable(
     folder,
     config: kept,
     killed,
+    /** What the last that got to its end answered. */
+    answered: () => answered,
     started,
     async inDb<T>(work: (db: Db) => Promise<T>): Promise<T> {
       const db = await connect({ dialect: kept.dialect, file: kept.sqliteFile })

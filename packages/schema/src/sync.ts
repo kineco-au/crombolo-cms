@@ -40,6 +40,7 @@ import {
   latestPreparedState,
   makeStateCurrent,
   type NodeSchemaState,
+  noteAddressesToRedirect,
   recastFields,
   recastInWorkspace,
   recastsOf,
@@ -109,6 +110,8 @@ export interface SyncOptions {
   release?: string
   /** Story 1066: a running server's own change, rather than files a deployment brought. */
   running?: boolean
+  /** Notes a change to how addresses are built, for whoever redirects the old ones (story 952). */
+  redirects?: boolean
   /** Story 552: groups are defined outside the site, so its group files are not read. */
   groupsManaged?: boolean
   /**
@@ -553,7 +556,10 @@ export async function syncSchema(
               hideTopLevel: set.urls?.hideTopLevel ?? DEFAULT_URL_OPTIONS.hideTopLevel,
             }
             const before = await writeUrlOptions(tx, urls)
-            if (!sameUrlOptions(before, urls)) report.urls = { before, after: urls }
+            if (!sameUrlOptions(before, urls)) {
+              report.urls = { before, after: urls }
+              if (options.redirects) await noteAddressesToRedirect(tx, before)
+            }
             // Story 387: the environments its values may vary for.
             await writeEnvironments(tx, set.environments ?? [])
             // Approval workflows likewise: only a current sync changes the rules

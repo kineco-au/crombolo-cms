@@ -13,7 +13,13 @@
  * has no new URL to point at, and restoring it brings the old one back anyway.
  */
 import { PRODUCT_CATALOGUE_TYPE_ALIAS, reached } from '@crombolo/core'
-import type { RedirectInput, RedirectRepository } from '@crombolo/data'
+import {
+  type Db,
+  deleteKeyValue,
+  type RedirectInput,
+  type RedirectRepository,
+  writeKeyValue,
+} from '@crombolo/data'
 import type { DocumentRoute, PublishedCache, RedirectRule } from '@crombolo/render'
 
 export interface RedirectTracker {
@@ -25,6 +31,11 @@ export interface RedirectTracker {
    * belong to its children. `null` is the tree root.
    */
   captureChildren(parentKey: string | null): Promise<DocumentRoute[]>
+  /**
+   * Notes the captured routes in the transaction that moves them, for a server stopped before
+   * `commit` (story 952): the next to start records them.
+   */
+  keep(tx: Db, captured: readonly DocumentRoute[]): Promise<void>
   /** Records a redirect for every captured route the branch no longer answers on. */
   commit(captured: readonly DocumentRoute[]): Promise<void>
 }
@@ -33,10 +44,28 @@ export interface RedirectTracker {
 export const NO_REDIRECT_TRACKING: RedirectTracker = {
   capture: async () => [],
   captureChildren: async () => [],
+  keep: async () => {},
   commit: async () => {},
 }
 
+const NOTE = 'Crombolo.RedirectsToRecord:'
+
+/** Records the redirects of changes a server stopped in once they had committed. */
+export async function finishRedirects(db: Db, tracker: RedirectTracker): Promise<number> {
+  const rows = await db.q
+    .selectFrom('key_value')
+    .select(['key', 'value'])
+    .where('key', 'like', `${NOTE}%`)
+    .execute()
+  for (const { key, value } of rows) {
+    await tracker.commit(JSON.parse(String(value)) as DocumentRoute[])
+    await deleteKeyValue(db, String(key))
+  }
+  return rows.length
+}
+
 export function createRedirectTracker(options: {
+  db: Db
   cache: PublishedCache
   redirects: RedirectRepository
   enabled: boolean
@@ -49,6 +78,7 @@ export function createRedirectTracker(options: {
 }): RedirectTracker {
   if (!options.enabled) return NO_REDIRECT_TRACKING
   const { cache, redirects } = options
+  const notes = new WeakMap<readonly DocumentRoute[], string>()
 
   // Each reads the cache once it holds every change so far: what a reader may be given
   // meanwhile, the pages before the change, would show that nothing had moved.
@@ -76,6 +106,13 @@ export function createRedirectTracker(options: {
       const routes: DocumentRoute[] = []
       for (const key of children) routes.push(...(await cache.routes(key, true)))
       return routes
+    },
+
+    async keep(tx, captured) {
+      if (captured.length === 0) return
+      const name = notes.get(captured) ?? NOTE + crypto.randomUUID()
+      notes.set(captured, name)
+      await writeKeyValue(tx, name, JSON.stringify(captured))
     },
 
     async commit(captured) {
@@ -131,6 +168,8 @@ export function createRedirectTracker(options: {
         await options.instruct?.()
         cache.invalidate()
       }
+      const noted = notes.get(captured)
+      if (noted) await deleteKeyValue(options.db, noted)
     },
   }
 }

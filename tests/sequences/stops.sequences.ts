@@ -311,7 +311,12 @@ test(`servers stopped at any moment (${dialectUnderTest}, story 952)`, async () 
         await work(on, afterMs)
         const { s } = on
         await s.inDb((db) => mediaWhole(db, s.config.mediaDir))
-      } else await (name === 'a restore' ? restored : replaced)(afterMs)
+      } else {
+        // On Postgres the site that is replaced takes the place of this one in the database.
+        while (on && on.cleanup.length > 0) await on.cleanup.pop()?.()
+        on = undefined
+        await (name === 'a restore' ? restored : replaced)(afterMs)
+      }
     } catch (error) {
       const said = `seed ${seed}, ${name} killed after ${ms} ms: ${(error as Error).message}`
       console.log(`FOUND ${said}\n`)

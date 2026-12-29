@@ -9,6 +9,7 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { CODE_DIR, EXTENSION_ROOTS_DIR } from '@crombolo/transfer'
+import { writeFileAtomic } from './atomic-write.ts'
 import type { CarriedSections, FileAction, SectionFile } from './bundle-sections.ts'
 import { RUN_BACKUP_DIR } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
@@ -18,12 +19,20 @@ import type { RevertProgress } from './revert-progress.ts'
 /** Where a run keeps the code it replaced, and what it did to each file. */
 const CODE_RUN_DIR = 'code'
 const CODE_RECORD = 'code.json'
+/** The code an import brings, until it is in place. */
+const CODE_NEXT_DIR = 'code-next'
 /** The code a revert took out, for a revert of that (story 957). */
 const CODE_REVERTED_DIR = 'code-reverted'
 const DEPENDENCY_FILES = new Set(['package.json', 'bun.lock'])
 
+/** A file of the site a run brings, by its path in it. */
+export interface CodeFile {
+  path: string
+  action: FileAction
+}
+
 interface CodeRecord {
-  files: { path: string; action: FileAction }[]
+  files: CodeFile[]
   /** Whether the dependencies were installed, and so are installed again on a revert. */
   installed: boolean
 }
@@ -78,43 +87,59 @@ async function installFromLockfile(dir: string): Promise<string | undefined> {
   return `the install from its bun.lock failed: ${tail}`
 }
 
+/** Copies the code to install into the run's folder, for one cut short to go on from. */
+export function stageCode(
+  carried: CarriedSections,
+  changed: readonly SectionFile[],
+  dir: string,
+): CodeFile[] {
+  return changed.map(({ path, action }) => {
+    const to = join(dir, CODE_NEXT_DIR, sitePath(path))
+    mkdirSync(dirname(to), { recursive: true })
+    writeFileSync(to, bytesOf(carried, path))
+    return { path: sitePath(path), action }
+  })
+}
+
 /**
- * Writes the bundle's code into the site, keeping what it replaces under the
+ * Writes a bundle's staged code into the site, keeping what it replaces under the
  * run's directory, then installs the dependencies when they changed. Run after
  * the content has committed, as the other sections' swap is.
  */
 export async function installCode(
   config: CromboloConfig,
-  carried: CarriedSections,
   runDir: string,
+  files: readonly CodeFile[],
   label: string,
+  progress: RevertProgress,
 ): Promise<CodeInstall> {
-  const plan = planCode(config, carried)
-  const changed = codeChanges(plan)
   const result: CodeInstall = { written: [], replaced: [], installed: false, problems: [] }
-  if (changed.length === 0) return result
-  const keep = join(runDir, CODE_RUN_DIR)
-  for (const file of changed) {
-    if (file.action === 'overwrite') {
-      const kept = join(keep, sitePath(file.path))
-      mkdirSync(dirname(kept), { recursive: true })
-      copyFileSync(file.target, kept)
-      result.replaced.push(file.target)
+  const next = join(runDir, CODE_NEXT_DIR)
+  const copy = (from: string, to: string) => {
+    mkdirSync(dirname(to), { recursive: true })
+    copyFileSync(from, to)
+  }
+  for (const { path, action } of files) {
+    const target = join(config.siteDir, path)
+    result.written.push(target)
+    if (action === 'overwrite') result.replaced.push(target)
+  }
+  const dependencies = files.some(({ path }) => DEPENDENCY_FILES.has(path))
+  await progress.step('took code', () => {
+    for (const { path } of files) {
+      const target = join(config.siteDir, path)
+      if (existsSync(target)) copy(target, join(runDir, CODE_RUN_DIR, path))
     }
-    mkdirSync(dirname(file.target), { recursive: true })
-    writeFileSync(file.target, bytesOf(carried, file.path))
-    result.written.push(file.target)
-  }
-  const dependencies = changed.some((file) => DEPENDENCY_FILES.has(sitePath(file.path)))
-  if (dependencies) {
-    const failed = await installFromLockfile(config.siteDir)
-    if (failed) result.problems.push(failed)
-    else result.installed = true
-  }
+    const record: CodeRecord = { files: [...files], installed: dependencies }
+    writeFileAtomic(join(runDir, CODE_RECORD), `${JSON.stringify(record, null, 2)}\n`)
+  })
+  await progress.step('put code', () => {
+    for (const { path } of files) copy(join(next, path), join(config.siteDir, path))
+  })
   // Story 326: each extension's root whose files changed installs from its own lockfile.
   const roots = new Set(
-    changed
-      .map((file) => sitePath(file.path).split('/'))
+    files
+      .map(({ path }) => path.split('/'))
       .filter(
         (parts) =>
           parts.length === 3 &&
@@ -123,18 +148,20 @@ export async function installCode(
       )
       .map((parts) => parts[1] as string),
   )
-  for (const id of roots) {
-    const failed = await installFromLockfile(join(config.siteDir, EXTENSION_ROOTS_DIR, id))
-    if (failed) result.problems.push(`${EXTENSION_ROOTS_DIR}/${id}/: ${failed}`)
-    else result.installed = true
-  }
-  const record: CodeRecord = {
-    files: changed.map((file) => ({ path: sitePath(file.path), action: file.action })),
-    installed: dependencies,
-  }
-  mkdirSync(runDir, { recursive: true })
-  writeFileSync(join(runDir, CODE_RECORD), `${JSON.stringify(record, null, 2)}\n`)
-  markRestartPending(config.siteDir, `${label}: ${changed.length} code file(s) installed`)
+  await progress.step('installed code', async () => {
+    if (dependencies) {
+      const failed = await installFromLockfile(config.siteDir)
+      if (failed) result.problems.push(failed)
+      else result.installed = true
+    }
+    for (const id of roots) {
+      const failed = await installFromLockfile(join(config.siteDir, EXTENSION_ROOTS_DIR, id))
+      if (failed) result.problems.push(`${EXTENSION_ROOTS_DIR}/${id}/: ${failed}`)
+      else result.installed = true
+    }
+  })
+  rmSync(next, { recursive: true, force: true })
+  markRestartPending(config.siteDir, `${label}: ${files.length} code file(s) installed`)
   return result
 }
 

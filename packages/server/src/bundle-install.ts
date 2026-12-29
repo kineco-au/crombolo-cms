@@ -13,7 +13,7 @@
  * `content import` open a database and call these.
  */
 import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import {
   type BundlePackage,
   type BundleType,
@@ -59,6 +59,7 @@ import {
   answersInVain,
   BlobChangedError,
   BUNDLE_SECTIONS,
+  type BundleSection,
   type CheckOptions,
   type ContentSet,
   checkBundle,
@@ -92,9 +93,9 @@ import {
   type CodeInstall,
   type CodeRevert,
   codeChanges,
-  installCode,
   planCode,
   revertCode,
+  stageCode,
 } from './bundle-code-install.ts'
 import { keepMedia, planMedia, restoreMedia, revertMedia } from './bundle-media-files.ts'
 import {
@@ -115,7 +116,6 @@ import {
   leftOutOfChange,
   migrationChanges,
   planSections,
-  promoteStaged,
   type RestoredFiles,
   RUN_BACKUP_DIR,
   replacementsNeedingPermission,
@@ -132,14 +132,12 @@ import {
   stageSections,
   stylesheetCodeChanges,
   swappedSections,
-  swapSections,
   typesAfter,
 } from './bundle-sections.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
 import { DICTIONARY_SUBJECT, dictionaryFinding, dictionaryUndo } from './dictionary-undo.ts'
-import { syncDomainsFile } from './domains.ts'
 import {
   extensionInstallProblem,
   placeExtensionRoot,
@@ -147,6 +145,14 @@ import {
   typePathsOf,
 } from './extension-root.ts'
 import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
+import {
+  finishImport,
+  type ImportToFinish,
+  leaveImport,
+  noteImport,
+  planImport,
+  swapImport,
+} from './import-finish.ts'
 import {
   type ImportStageOutcome,
   ImportStagingRefused,
@@ -165,14 +171,9 @@ import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
 import { filesHeldBack } from './schema-follow.ts'
 import { publishSchema } from './schema-store.ts'
 import { sensitiveFieldsAsked } from './sensitive-in-files.ts'
-import { applySiteData, type SiteDataApplied } from './site-data.ts'
+import type { SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
-import {
-  cancelExpected,
-  markRunPending,
-  reconcileSiteFiles,
-  unmarkRunPending,
-} from './site-files.ts'
+import { markRunPending, reconcileSiteFiles, unmarkRunPending } from './site-files.ts'
 import {
   NO_SCHEMA,
   pruneSite,
@@ -1451,20 +1452,40 @@ async function installBundleContentAs(
       ? stageSections(config, carried, { ...effective, replace: Boolean(replace) }, runDir)
       : undefined
   let placed: ContentImportResult['blobs'] = null
+  const toFinish = (imported: ImportResult | undefined): ImportToFinish => ({
+    run: imported?.runId ?? '',
+    dir: basename(runDir),
+    at: '',
+  })
   const undoStage = async () => {
     for (const key of media?.fresh ?? []) await store?.delete(key).catch(() => {})
     if (store) await restoreMedia(store, runDir).catch(() => {})
     rmSync(runDir, { recursive: true, force: true })
   }
-  if (store && media)
-    try {
-      await keepMedia(store, runDir, media.replaced)
-      placed = await placeBlobs(store, blobs, bundle.openBlob)
-    } catch (error) {
-      await undoStage()
-      throw error
-    }
-  await reached('import:staged')
+  const label = `${bundle.package.packageName}@${bundle.package.version}`
+  try {
+    if (store && media) await keepMedia(store, runDir, media.replaced)
+    // Story 952: from here on a server that stops leaves it to the next to start.
+    planImport(
+      config,
+      runDir,
+      {
+        label,
+        sections: Object.keys(staged?.next ?? {}) as BundleSection[],
+        changed: changedFiles,
+        code: stageCode(carried, code, runDir),
+        domains: Boolean(replace),
+        placed: media?.fresh ?? [],
+        ...(config.schemaStore ? { schemaDir: config.schemaDir } : {}),
+      },
+      set.siteData,
+    )
+    if (store && media) placed = await placeBlobs(store, blobs, bundle.openBlob)
+    await reached('import:staged')
+  } catch (error) {
+    await undoStage()
+    throw error
+  }
 
   const carriesSchema = (carried.carries.schema ?? []).length > 0
   // Story 509: page, block and composition types are files under components/; story 689:
@@ -1475,10 +1496,14 @@ async function installBundleContentAs(
   // ---- 2. One transaction
   let schemaAction: string | undefined
   let dictionary: SectionResult['dictionary']
-  let result: ImportResult
+  let result: ImportResult | undefined
+  let swapped: Awaited<ReturnType<typeof swapImport>>
+  // Story 669: covered pages written to Main without approval, on the record each time.
+  const withoutApproval = skipping && input.firstContent !== true ? coveredAll : []
   try {
-    result = await db.locks.withLock(Locks.Schema, () =>
-      db.locks.withLock(Locks.ContentTree, () =>
+    // Held until its files are in: another starting meanwhile waits.
+    await db.locks.withLock(Locks.Schema, async () => {
+      result = await db.locks.withLock(Locks.ContentTree, () =>
         db.transaction(async (tx) => {
           // Story 383: replacing a site that holds pages is a change marked as replacing everything.
           const replacing = replace ? await new ChangeRepository(tx).holdsPages() : false
@@ -1549,11 +1574,34 @@ async function installBundleContentAs(
           // Story 731: a copy holds the changes the site it was taken from held.
           if (manifest.scope === 'site' && manifest.heldChanges)
             await new ChangeRepository(tx).heldWith(manifest.heldChanges, imported.runId)
+          // Story 492: what it wrote that its change cannot carry is named on it.
+          for (const file of [...(staged ? leftOutOfChange(plan) : []), ...code])
+            await new ChangeRepository(tx).item(imported.runId, {
+              path: `${LEFT_OUT_PREFIX}${file.path}`,
+              kind: 'page',
+              class: 'none',
+              before: null,
+              after: file.action,
+            })
+          await recordWorkflowsSkipped(
+            tx,
+            label,
+            withoutApproval,
+            input.by ?? config.nodeId,
+            imported.runId,
+          )
+          await noteImport(tx, imported.runId, basename(runDir))
           return imported
         }),
-      ),
-    )
+      )
+      await reached('import:committed')
+      swapped = await swapImport(db, config, toFinish(result))
+    })
   } catch (error) {
+    if (result?.runId) {
+      leaveImport(config, toFinish(result))
+      throw error
+    }
     await undoStage()
     // Story 816: only a replace asks, of a site its operator has the whole of.
     if (error instanceof AccessPageError) return refuse([await error.said('everyone')], backup)
@@ -1562,54 +1610,18 @@ async function installBundleContentAs(
     if (!error.result) return refuse(error.problems, backup)
     return outstanding(error.result.check, backup)
   }
+  if (!result || !swapped) throw new Error(`The import's folder ${runDir} is gone.`)
   const runId = result.runId as string
 
-  // ---- 3. Swap
-  await reached('import:committed')
-  if (staged) {
-    swapSections(config, staged)
-    if (staged.next.schema && config.schemaStore)
-      await publishSchema(config.schemaStore, config.schemaDir)
-    await announceFiles(db, config, changedFiles)
-  }
-  await reached('import:step')
-  // Story 493: the files it wrote are its change's, and it names the list it left.
-  await reconcileSiteFiles(db, siteFiles, { run: runId, by: config.nodeId })
-  // Story 685: so are those that land with the restart, the code it brings.
-  await markRunPending(db, runId)
-  // Story 690: an import expected for another bundle waits no longer.
-  await cancelExpected(db, config.nodeId)
-  const kept = promoteStaged(config, runDir, runId)
-  // Story 492: what it wrote that its change cannot carry is named on it.
-  const leftOut = [...(staged ? leftOutOfChange(plan) : []), ...code]
-  if (leftOut.length > 0) {
-    const changes = new ChangeRepository(db)
-    for (const file of leftOut)
-      await changes.item(runId, {
-        path: `${LEFT_OUT_PREFIX}${file.path}`,
-        kind: 'page',
-        class: 'none',
-        before: null,
-        after: file.action,
-      })
-  }
-  const codeInstalled =
-    code.length > 0
-      ? await installCode(
-          config,
-          carried,
-          kept,
-          `${bundle.package.packageName}@${bundle.package.version}`,
-        )
-      : undefined
-  await reached('import:step')
-  // On the owners' own connections, so after crombolo's transaction rather than
-  // in it: each owner is replaced in a transaction of its own.
-  const siteData = set.siteData ? await applySiteData(db, config, set.siteData) : undefined
-  // Domains belong to where the site runs, never to the file: rebound by the
-  // site's own `domains.ts` onto the pages now in its tree.
-  if (replace) await syncDomainsFile(db, config.siteDir)
-  await reached('import:step')
+  // ---- 3. What follows its files
+  const {
+    kept,
+    code: codeInstalled,
+    siteData,
+  } = await finishImport(db, config, runId, swapped).catch((error: unknown) => {
+    leaveImport(config, toFinish(result))
+    throw error
+  })
   await writeReport(db, result.check.findings, { source: 'transfer', scope: manifest.id })
   await new TransferAnswerRepository(db).clear(manifest.id)
   await recordInLedger(db, {
@@ -1619,15 +1631,6 @@ async function installBundleContentAs(
     appliedBy: config.nodeId,
     note: `run ${runId}, ${bundle.package.packageName}@${bundle.package.version}${replace ? `, --${replace}` : ''}`,
   })
-  // Story 669: covered pages written to Main without approval, on the record each time.
-  const withoutApproval = skipping && input.firstContent !== true ? coveredAll : []
-  await recordWorkflowsSkipped(
-    db,
-    `${bundle.package.packageName}@${bundle.package.version}`,
-    withoutApproval,
-    input.by ?? config.nodeId,
-    runId,
-  )
   // The trusted signer's "last signed" on the Trusted signers list (story 316).
   if (signature.entryId)
     await new TrustedSignerRepository(db).signed(signature.entryId).catch(() => {})

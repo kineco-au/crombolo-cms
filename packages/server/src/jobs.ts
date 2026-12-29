@@ -40,6 +40,7 @@ import { removeUnnamedFileObjects } from './file-items.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { removeUnneededMedia } from './media-history.ts'
+import { removeUnsavedMedia } from './placed-media.ts'
 import { DELIVERY_STALE_AFTER_MS, MAX_ATTEMPTS, type RunReport } from './queue-retry.ts'
 import { tracedJob } from './telemetry.ts'
 import type { WebhookService } from './webhooks.ts'
@@ -514,7 +515,11 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       // Story 869: whoever a server of a release before made has none yet.
       hourly(() => giveHandles(options.db))
       const files = options.mediaFiles
-      if (files) hourly(() => files.cleanupExpired())
+      if (files)
+        hourly(async () => {
+          await removeUnsavedMedia(options.db, files)
+          await files.cleanupExpired()
+        })
     },
     async stop() {
       for (const timer of timers.splice(0)) clearInterval(timer)

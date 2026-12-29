@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A server stopped in the middle of something leaves the site whole (952).** A crash or a deploy at the wrong moment could leave a renamed or moved page without the redirect from its old address, a media file with no item or a deleted item’s file still public,
+  an import with its pages in and not its files, and a restored site that was half one and half the other. The next start now finishes what had begun or takes it back, and a running server does so within a minute for an import or an undo that was stopped beside it.
+  **A restore that was stopped is the one thing a person has to finish:** the site doesn’t start until `crombolo restore` has been run again, and says so. `crombolo health` has a new check, “Work cut short”, that names whatever is still to finish.
+  A backup that was stopped is no longer listed as one. No migration and no new command. `docs/content-transfer.md`, “Cut short”, and `docs/operations.md`, “Backup and restore”.
+
+  *Upgrading:* nothing to do. A restore that fails, as well as one that is stopped, now has to be run again before the site starts.
+
 - **A field published on one server is shown by all of them (1066).** On a site of several servers, only the one that took a publish of types showed the new field. The others left it out of their pages, said nothing in `/health`, and refused saves, until they were restarted.
   **A server restarted on files from before the publish, or with no `schema/` folder, did so for good.** Every server now takes up what another published, saved, imported or undid within seconds, and brings its own type files to it. A deployment’s newer files still wait for each server to be deployed.
   `/health` has `catchingUp`, and `content.behind` is true until a server has caught up. A type file changed by hand on one server is left as it is, and named. No migration and no new command. `docs/operations.md`, “Types published on one of several servers”, and `docs/schema-as-code.md`, “Raised by a server”.
