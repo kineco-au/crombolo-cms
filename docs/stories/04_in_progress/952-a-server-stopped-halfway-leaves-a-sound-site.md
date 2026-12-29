@@ -31,7 +31,7 @@ points nobody named.
 - [x] Started again, the site answers, the work is finished or not begun, and the damage check of `940` finds nothing. A file without its item, or an item without its
       file, is damage.
 - [x] A page renamed as the server stops still redirects from its old address (found by `942`: the redirect is written after the publish has committed).
-- [ ] The same with a second server running throughout, on Postgres. Not shown for a backup and a restore: see Limits.
+- [x] The same with a second server running throughout, on Postgres.
 - [x] What can’t be made whole by itself tells the person what to do, and `crombolo health` says so until it is done.
 - [x] The tests are committed failing before any fix. Every fault found is fixed in 0.117.0, here or in a story of its own.
 - [x] No new `crombolo` command, unless a repair needs one. `docs/testing.md` says how a stop is added, with tests on SQLite and Postgres.
@@ -48,12 +48,17 @@ points nobody named.
 - **An import and a replace** (`import-finish.ts`): stopped after the content was in, the site had pages of types whose files weren't there. Stopped before, the files it had staged and placed stayed. The plan of what follows the content is in the import's folder before
   anything else is written, and the content's transaction notes it. Finished or taken back at the next start, and by a running server within a minute.
 - **A backup and a restore** (`backup.ts`): a backup stopped as it was written was listed as one, and `restore --last` took it. It gets its name once it is whole. A restore stopped halfway left the database of one time with the files of another, and the site started on it.
+- **A restore that fails** kept the site from starting even where it had written nothing, as when another held the database. It leaves the site as it was then. Tried so, one on SQLite with
+  no server *seen* running replaced the file under a server that was writing to it: it now waits for the writer, and is refused where they go on.
+- **On Postgres** no test of a backup or restore had run locally, as the test image had no `pg_dump`: `docker/Dockerfile.cms` has it. CI's runners had their own.
+- **With a second server:** one that runs on through a restore serves what the database holds by then, and only one that starts refuses. One of the same release that starts beside an upgrade
+  waits for it, and ends it once it is killed.
 - **An upgrade** went on from the step it was in, with no fault found: a step, its state and its row in the ledger are one transaction.
 - **A page's and a workspace's publish, and undoing a change** had no fault but the redirects: `788` and `1000` had done the rest.
 - **Who is still at it** (`work-mark.ts`): host, process and start time, as SQLite's locks hold within one process. A process that is gone, or one of another host after an hour, is taken for stopped.
 - **What a person has to do:** run a stopped restore again. The site refuses to start until then and says so. An import or an undo whose folder is on another server's disk waits for that server. `crombolo health` names each, under “Work cut short”.
 - **Random stops:** `bun run test:stops`, `tests/sequences/stops.sequences.ts`. `docs/testing.md`, “A server stopped at a point”, says how both are added to.
 
-**Limits.** `tests/restore-cut-short.test.ts` hasn’t been run on Postgres: the test container has no `pg_dump` or `pg_restore`, so it skips there, as the other tests of a restore do. The minute-by-minute finishing is for imports and undos alone: redirects of a server that never comes back wait for any other server's next start. The job of a translation service isn't among those stopped, as it calls a service outside the site.
+**Limits.** The minute-by-minute finishing is for imports and undos alone: redirects of a server that never comes back wait for any other server's next start. The job of a translation service isn't among those stopped, as it calls a service outside the site.
 
 No operation is added, so nothing joins the pairs and sequences of `938`. `packages/schema/src/sync.ts` is touched for one option (`redirects`).

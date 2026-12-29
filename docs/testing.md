@@ -157,6 +157,10 @@ else about the two runs is the same.
 
 Postgres needs Docker either way; the SQLite half does not.
 
+**The Postgres client tools** are in the CMS image, as `crombolo backup` and `restore` need `pg_dump` as new as the server:
+`tests/docker.test.ts` fails if `compose.yaml` moves to a newer one. An image built before they were in it skips every test of a backup on
+Postgres; `docker compose build cms-test` brings them.
+
 **Runs side by side share nothing.** `bunfig.toml` preloads
 `tests/support/isolate.ts`, which gives every run its own components, media
 and logs directories under `output/test-runs/<run>/`, and its own views cache.
@@ -1500,7 +1504,8 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
 - `tests/server-stopped-halfway.test.ts` does it to a page's publish and move, a workspace's publish and its undo, an upload, media deleted, each background job on
   media, an import and a replace; each with the server alone and beside a second one that runs throughout. `stoppable` (`tests/support/stops.ts`) gives a site,
   `killed({ point, requests | job | install })` and `started(look)`, which starts it again, looks for damage and asks both servers the same.
-- `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, `tests/upgrade-killed.test.ts` to an upgrade's steps, and
+- `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),
+  `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.
 
 **To add a stop:** name the point in `StopPoint` where a stop would leave one place written and another not, call `reached` there, and kill a server at it in the first of

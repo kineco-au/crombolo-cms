@@ -1769,6 +1769,7 @@ workspaces included, which a whole-site file (`site export`) does not.
   while the restore runs may be lost, so stop them, or pause editing, where that matters.
   - The files are put back in this folder alone. A server with a disk of its own keeps the types,
     templates and code it has: deploy it again where the backup's are others.
+  - On Postgres a running server may answer some requests with an error for a few seconds, as its tables are made anew.
   - On SQLite, use `crombolo restore` rather than copying a file over the database while a server
     runs: SQLite may damage a file replaced beneath it. Stop the server first to copy one.
 - **A backup is there whole or not at all** (story 952): it is written beside the others under a name that isn't listed, and named once it is done.
