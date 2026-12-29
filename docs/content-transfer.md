@@ -858,13 +858,16 @@ outstanding:
 | --- | --- | --- |
 | `run-not-applied` | blocking | no such run, or it is already reverted |
 | `later-run` | blocking | a later run touched the same content; revert that first, or `--force` |
-| `edited-since` | person | somebody saved after the import; reverting discards it. `discard` / `skip` |
+| `edited-since` | person | somebody saved after the import, or in the recycle bin after the undo that moved it there (story `1017`); reverting discards it. `discard` / `skip` |
 | `children-added` | person | nodes were added under one the revert will recycle, and go with it |
 | `parent-in-bin` | person | it goes back under a page or folder that is in the recycle bin now. Take that out first, or `skip` |
 | `moved-since` | person | a media item, Library item or folder it made or moved was moved elsewhere since (stories `1022`, `1018`). `discard` moves it to the bin, or back where it was, and `skip` leaves it there, with what is in it |
 | `place-left` | auto | what it moved stays where it is, as what it was in has been deleted or is in the recycle bin (story `1018`). A blueprint made again goes to the top level where its folder is gone |
 | `dictionary-changed-since` | person | words of the dictionary were changed since, which are named (story `985`). `--resolve dictionary=discard` puts them back, `--resolve dictionary=skip` leaves those items as they are |
 | `node-gone` | auto | the node has since been deleted outright; nothing to put back |
+
+A Library folder the run made goes to the recycle bin with all that is in it, as one item there, and comes back so (story `1017`). One with something
+else in it stays, and what the run put in it goes by itself.
 
 `children-added` counts only what *somebody else* put there. The run's own
 children are going to the bin anyway, and counting them would make reverting any

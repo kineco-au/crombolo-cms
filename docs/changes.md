@@ -498,6 +498,13 @@ the latest or the live one, it is brought back as a rollback brings it. One that
 for each page that comes back, `unrecycle` or `create`, so that it can be undone in its turn. In a workspace, a page made beneath one that the workspace
 takes out of the bin goes there with it.
 
+One changed in the bin since is in the way, named, as its undo would lose that (story `1017`). So is a Library item changed there, whether it was
+binned by itself or with its folder. `crombolo site revert` asks about it as it does about any other (`edited-since`).
+
+**A Library folder goes to the bin whole and comes back whole** (story `1017`), whether the back office, an undo, `crombolo site revert` or a publish's undo moves it. A folder
+a publish made for what was imported is in its change, so the undo takes it too, unless something else has been put in it since: then it stays, and what
+the change made goes by itself. A workspace doesn't hold folders, so an undo put in one leaves them, and `left` names them.
+
 Restored by hand, a branch is all drafts (story `919`).
 
 A change recorded before 0.116.0 names none of those below. They come out as drafts, and `left` says so.

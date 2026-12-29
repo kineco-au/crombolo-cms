@@ -352,6 +352,7 @@ async function recordChange(
   pages: readonly PageChange[],
   _merged: Done['merged'],
   _done: Done['done'] = [],
+  folders: readonly FolderMade[] = [],
 ): Promise<string> {
   const changes = new ChangeRepository(tx)
   const first = list[0] as Workspace
@@ -385,6 +386,18 @@ async function recordChange(
       beforePublishedEventId: page.beforePublishedEventId,
       servedBefore: page.servedBefore,
       eventId: page.eventId,
+    })),
+  )
+  // Story 1017: undone, they go to the recycle bin with what is in them.
+  await runs.recordAll(
+    folders.map(({ key, kind }) => ({
+      runId: id,
+      nodeKey: key,
+      kind,
+      action: 'create',
+      beforeEventId: null,
+      beforePublishedEventId: null,
+      eventId: null,
     })),
   )
   await runs.finish(id, pages.length)
@@ -1093,6 +1106,7 @@ export async function runWorkspaceMerge(
         const done: Done['done'] = []
         const named: NameTaken[] = []
         const pages: PageChange[] = []
+        const folders: FolderMade[] = []
         const items: ChangeItemInput[] = []
         const applying = new Set((options.appliedChanges ?? []).map((c) => c.key))
         // Story 783: what each workspace did to its pages, kept apart for its own event.
@@ -1236,7 +1250,8 @@ export async function runWorkspaceMerge(
               (options.accepted ?? []).includes(MISPLACED_PAGES),
           })
           for (const change of workspace.stagedChanges ?? [])
-            if (applying.has(change.key)) await fileInFolders(shared, tx, change.filed ?? [])
+            if (applying.has(change.key))
+              folders.push(...(await fileInFolders(shared, tx, change.filed ?? [])))
           // Story 544: settings name media the workspace made, so they follow its pages.
           await afterPages?.()
           // Story 425: each page it made or moved, with its parent's children in order now.
@@ -1304,7 +1319,7 @@ export async function runWorkspaceMerge(
           throw new Undone()
         }
         // Story 381: the merge is a change, its files and pages each with before and after.
-        const changeId = await recordChange(tx, list, options, items, pages, merged, done)
+        const changeId = await recordChange(tx, list, options, items, pages, merged, done, folders)
         // Story 980: what an import brought is what the next compares with, once it is in Main.
         await new ContentAppliedRepository(tx).published(brought, changeId)
         // Story 675: the workspaces' comments stay with their pages, closed and read only.
@@ -1373,6 +1388,11 @@ export async function runWorkspaceMerge(
   return outcome as WorkspaceMergeOutcome
 }
 
+interface FolderMade {
+  key: string
+  kind: 'element-folder' | 'blueprint-folder'
+}
+
 const FOLDERS = {
   element: [ObjectTypes.ElementContainer, ObjectTypes.Element],
   blueprint: [ObjectTypes.DocumentBlueprintContainer, ObjectTypes.DocumentBlueprint],
@@ -1380,13 +1400,14 @@ const FOLDERS = {
 
 /**
  * Story 616: makes the folders Main lacks for what a staged change put in them, and files
- * each item there, unless somebody has placed it elsewhere since.
+ * each item there, unless somebody has placed it elsewhere since. Answers each folder it made.
  */
 async function fileInFolders(
   shared: DocumentRepository,
   tx: Db,
   filed: NonNullable<StagedChange['filed']>,
-): Promise<void> {
+): Promise<FolderMade[]> {
+  const made: FolderMade[] = []
   for (const item of filed) {
     const repo = shared.ofKind(item.kind)
     const node = await repo.nodes.byKey(item.key)
@@ -1399,11 +1420,15 @@ async function fileInFolders(
     for (const folder of item.folders) {
       const here = await repo.nodes.byKey(folder.key)
       if (here && (here.objectType !== container || here.trashed)) break
-      if (!here) await folders.create({ key: folder.key, name: folder.name, parentKey: into })
+      if (!here) {
+        await folders.create({ key: folder.key, name: folder.name, parentKey: into })
+        made.push({ key: folder.key, kind: `${item.kind}-folder` })
+      }
       into = folder.key
     }
     if (into !== null) await repo.move(item.key, into)
   }
+  return made
 }
 
 /** Story 460: the rule a page's plan takes, when it takes one: `null` removes Main's. */

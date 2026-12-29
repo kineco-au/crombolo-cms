@@ -39,6 +39,7 @@ export type Why =
   | 'host'
   | 'hostLanguage'
   | 'hostHeld'
+  | 'folder'
 
 export interface Left {
   key: string
@@ -234,6 +235,9 @@ export function leftSaid(left: readonly Left[], inWorkspace: boolean): string[] 
     return names.length > 0 ? [says(listed(names))] : []
   })
   if (inWorkspace) {
+    const folders = named('folder')
+    if (folders.length > 0)
+      said.push(`These folders stay, as folders are changed in Main only: ${listed(folders)}.`)
     const hosts = named('host', 'hostLanguage', 'hostHeld')
     return hosts.length === 0
       ? said

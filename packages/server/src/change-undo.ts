@@ -87,7 +87,7 @@ import {
   folderStands,
   foldersRemade,
   foldersTaken,
-  isFolderTaken,
+  isFolderRow,
   type UndoFolder,
 } from './library-folder-change.ts'
 import { versionAlone } from './mains-version.ts'
@@ -550,7 +550,7 @@ export async function readUndo(
       ...(row.action === 'recycle' && was?.limits ? { limits: was.limits } : {}),
     })
   }
-  const folders = await foldersTaken(db, rows, (key) => {
+  const taken = await foldersTaken(db, rows, (key) => {
     const was = parsed<DocumentAggregate>(kept.get(key)?.before ?? null)
     return was ? { parentKey: was.parentKey, name: nameOfDocument(was) } : undefined
   })
@@ -605,6 +605,12 @@ export async function readUndo(
   }
   await markForGood(db, { pages, files })
   await markDrafts(db, { pages }, principal)
+  // A folder it made stays with a draft in it.
+  const drafts = pages.flatMap(({ staysDraft, node }) => (staysDraft && node ? [node.path] : []))
+  const folders = taken.filter(
+    ({ made, node }) => !made || !drafts.some((path) => path.split(',').includes(String(node?.id))),
+  )
+  for (const { key, name, made } of folders) if (made) left.push({ key, name, why: 'folder' })
   await sayLimits(db, change.id, pages, left)
   for (const { key, name, accessLeft } of pages)
     if (accessLeft) left.push({ key, name, why: 'ruleChanged' })
@@ -641,7 +647,7 @@ export async function readUndo(
     ),
     administratorsOnly:
       change.kind === 'replace' ||
-      rows.some((r) => r.action !== 'skip' && !KINDS.has(r.kind) && !isFolderTaken(r)),
+      rows.some((r) => r.action !== 'skip' && !KINDS.has(r.kind) && !isFolderRow(r)),
     left,
     removed,
   }
@@ -1424,7 +1430,7 @@ export function cannotHold(undo: ChangeUndo): string | undefined {
     const why = changeFileProblem(path)
     if (why) return `${shownPath(path)} ${why}.`
   }
-  if (undo.folders.length > 0)
+  if (undo.folders.some(({ made }) => !made))
     return 'The Library’s folders are the site’s, and are changed in Main.'
   return undefined
 }

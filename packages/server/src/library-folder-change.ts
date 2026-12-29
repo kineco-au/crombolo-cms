@@ -20,18 +20,26 @@ export interface UndoFolder {
   name: string
   node: NodeRow | undefined
   parentKey: string | null
-  /** The change took it out of the recycle bin: undoing it puts it back there. */
+  /** The change made it or took it out of the recycle bin: undoing it puts it in there. */
   goes: boolean
+  made?: true
 }
 
-/** Whether a change's row is a folder it deleted, or an undo of that brought back. */
-export const isFolderTaken = (row: Pick<TransferChange, 'kind' | 'action'>): boolean =>
-  row.kind === LIBRARY_FOLDER && (row.action === 'recycle' || row.action === 'unrecycle')
+/** Whether a change's row is a folder it deleted, or made or brought back. */
+const isFolderTaken = (row: Pick<TransferChange, 'kind' | 'action'>): boolean =>
+  row.kind === LIBRARY_FOLDER && ['recycle', 'unrecycle', 'create'].includes(row.action)
+
+/** Whether a change's row is a folder, of the Library or of blueprints. */
+export const isFolderRow = ({ kind }: Pick<TransferChange, 'kind'>): boolean =>
+  kind === LIBRARY_FOLDER || kind === 'blueprint-folder'
 
 const foldersOf = (db: Db) =>
   new FolderRepository(db, ObjectTypes.ElementContainer, ObjectTypes.Element)
 
-/** The Library folders a change took, outermost first. `kept` answers what it kept of one. */
+/**
+ * The Library folders a change took, outermost first, and those it made that hold nothing of
+ * anybody else's now (story 1017). `kept` answers what it kept of one.
+ */
 export async function foldersTaken(
   db: Db,
   rows: readonly TransferChange[],
@@ -39,19 +47,32 @@ export async function foldersTaken(
 ): Promise<UndoFolder[]> {
   const nodes = new NodeRepository(db)
   const out: UndoFolder[] = []
+  const own = new Set(
+    rows.flatMap((row) => (row.action === 'create' ? [normaliseUuid(row.nodeKey)] : [])),
+  )
   for (const row of [...rows].reverse()) {
     if (!isFolderTaken(row)) continue
     const key = normaliseUuid(row.nodeKey)
     const node = await nodes.byKey(key)
     const was = kept(key)
     if (!node && !was) continue
+    const made = row.action === 'create'
+    if (made) {
+      if (!node || node.trashed) continue
+      const inside = await nodes.descendants(node, [
+        ObjectTypes.ElementContainer,
+        ObjectTypes.Element,
+      ])
+      if (inside.some((each) => !own.has(normaliseUuid(each.key)))) continue
+    }
     const parent = node && !node.trashed ? await foldersOf(db).byKey(key) : was
     out.push({
       key,
       name: node?.text ?? was?.name ?? key,
       node,
       parentKey: parent?.parentKey ?? null,
-      goes: row.action === 'unrecycle',
+      goes: row.action !== 'recycle',
+      ...(made ? { made } : {}),
     })
   }
   return out

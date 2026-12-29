@@ -6287,7 +6287,12 @@ export class DocumentRepository {
         normaliseUuid(node.key),
       ),
     )
-    return below.filter(({ chain, trashed }) => !trashed && !chain.some((one) => gone.has(one)))
+    const top = normaliseUuid(key)
+    const inBin = (await this.#nodes.byKey(top))?.trashed === true
+    return below.filter(
+      ({ chain, trashed }) =>
+        trashed === inBin && !chain.slice(chain.indexOf(top) + 1).some((one) => gone.has(one)),
+    )
   }
 
   /** A page and the pages below it, by key, those the workspace deletes left out. */
@@ -6297,11 +6302,16 @@ export class DocumentRepository {
   ): Promise<Map<string, BranchToCopy>> {
     const branch = new Map<string, BranchToCopy>()
     const gone = includeDescendants ? await this.#deletedHere() : new Set<number>()
+    // What went to the recycle bin with it is copied with it (story 1017).
+    const inBin = (await this.#nodes.byKey(source.key))?.trashed === true
     const read = async (page: DocumentAggregate) => {
       const below: string[] = []
       branch.set(page.key, { page, below })
       if (!includeDescendants) return
-      const children = await this.children(page.key, 0, Number.MAX_SAFE_INTEGER)
+      const all = Number.MAX_SAFE_INTEGER
+      const children = inBin
+        ? await this.trashed(page.key, 0, all)
+        : await this.children(page.key, 0, all)
       for (const child of children.items) {
         if (gone.has(child.id)) continue
         const loaded = await this.#load(child)

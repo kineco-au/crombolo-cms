@@ -31,6 +31,7 @@ import {
   ContentTypeRepository,
   currentSchemaState,
   type Db,
+  DbDate,
   DocumentRepository,
   editGoesOn,
   type Finding,
@@ -293,12 +294,35 @@ export async function checkRevert(
   const nodeState = { version: state.version, revision: state.revision }
   const pagesOf = (kind: string) =>
     isBundleFolder(kind as never) || isPersonKind(kind) ? undefined : repoFor(db, nodeState, kind)
-  /** Saved since, whatever put it back since. */
-  const movedOn = async ({ nodeKey, kind, eventId }: TransferChange): Promise<boolean> => {
+  const items = await new ChangeRepository(db).itemsOf(runId, { pages: true })
+  const whole = keptWhole(items)
+  const savedAfter = async (version: number, at: Date) => {
+    const row = await db.q
+      .selectFrom('content_version')
+      .select('version_date')
+      .where('id', '=', version)
+      .executeTakeFirst()
+    return row !== undefined && (DbDate.fromDb(row.version_date) ?? at) > at
+  }
+  /** Saved since the run left it at a version, whatever put it back since. */
+  const savedSince = async (
+    key: string,
+    kind: string,
+    left: number | null,
+    /** The run may have left it at a later one than that. */
+    unsure = false,
+  ): Promise<boolean> => {
     const pages = pagesOf(kind)
-    const head = (await pages?.eventMarkers(nodeKey))?.head
-    if (!pages || eventId === null || head === undefined || head <= eventId) return false
-    return !(await isAsLeft(db, nodeKey, head, eventId, pages))
+    const head = (await pages?.eventMarkers(key))?.head
+    if (!pages || left === null || head === undefined || head <= left) return false
+    if (unsure && !(await savedAfter(head, run.finishedAt ?? run.startedAt))) return false
+    return !(await isAsLeft(db, key, head, left, pages))
+  }
+  /** One that went to the recycle bin has no version of the run's own: it is as the bin found it. */
+  const movedOn = ({ nodeKey, kind, eventId, action, beforeEventId }: TransferChange) => {
+    if (eventId !== null || action !== 'recycle') return savedSince(nodeKey, kind, eventId)
+    const stood = whole.get(normaliseUuid(nodeKey))?.stood?.head
+    return savedSince(nodeKey, kind, stood ?? beforeEventId, stood === undefined)
   }
 
   const changes = await runs.changes(runId)
@@ -331,8 +355,6 @@ export async function checkRevert(
 
   const docs = new DocumentRepository(db, { nodeState })
 
-  const items = await new ChangeRepository(db).itemsOf(runId, { pages: true })
-  const whole = keptWhole(items)
   const ownKeys = new Set(changes.map((c) => c.nodeKey))
   const backIds = new Set(
     (
@@ -696,6 +718,26 @@ export async function checkRevert(
     })
   }
 
+  // What went to the recycle bin below something, changed there since (story 1017).
+  for (const [key, { kind, head, was }] of binnedIn(items)) {
+    if (ownKeys.has(key) || options.resolveAll !== undefined || resolutions[key]) continue
+    const node = await docs.nodes.byKey(key)
+    if (!node?.trashed || !node.path.split(',').some((id) => backIds.has(id))) continue
+    if (!(await savedSince(key, kind, head, was !== undefined))) continue
+    const name = node.text ?? key
+    findings.push({
+      kind: 'person',
+      code: 'edited-since',
+      subjectType: kind === 'media' ? 'media' : 'document',
+      subjectKey: key,
+      subjectName: name,
+      propertyAlias: null,
+      culture: null,
+      message: `"${name}" has been saved in the recycle bin since; reverting discards that`,
+      link: link(options.backOfficePath, key),
+    })
+  }
+
   findings.push(...(options.asks ?? []))
   // Where it moves things back to decides who may see them, as where a caller does.
   const placed: RevertOptions = options.beside
@@ -1007,6 +1049,8 @@ async function comingOut(
   runId: string,
   todo: readonly TransferChange[],
   documents: DocumentRepository,
+  /** Below what comes out: it comes with that, and stays as it is now. */
+  stays: (key: string) => boolean,
 ): Promise<{ limits: ReadonlyMap<string, LimitsBack>; below: CameOut[] }> {
   const binned = new Map(
     todo.filter((c) => c.action === 'recycle').map((c) => [normaliseUuid(c.nodeKey), c]),
@@ -1044,7 +1088,7 @@ async function comingOut(
         madeAgain: false,
         below: true,
       })
-      if (item)
+      if (item && !stays(own))
         below.push({
           runId,
           nodeKey: own,
@@ -1500,7 +1544,13 @@ export async function revertRun(
 
       const { limits, below } = options.limits
         ? { limits: options.limits, below: [] }
-        : await comingOut(tx, runId, todo, repo('document'))
+        : await comingOut(
+            tx,
+            runId,
+            todo,
+            repo('document'),
+            (key) => (options.resolutions?.[key] ?? options.resolveAll) === 'skip',
+          )
       const held = (change: { nodeKey: string }) =>
         limits.get(normaliseUuid(change.nodeKey))?.held !== undefined
 
