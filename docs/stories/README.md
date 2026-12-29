@@ -189,6 +189,7 @@ requests, only server-side and build-time front ends can call it.
 | `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | ready | 836, 957 |
 | `986` | A change sent to another site brings all of it (0.117.0) | should | S | in progress | — |
 | `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | in progress | 984, 1016 |
+| `1038` | A content file from before takes no language of a block away unsaid (0.117.0) | must | S | ready | — |
 
 ### Epic L — Routing
 
