@@ -260,6 +260,30 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     expect(listed.items.filter((w) => !w.main)).toEqual([])
   }, 60_000)
 
+  test('a check names a page left public here, and with prune one that is not there any more (stories 1043 and 1045)', async () => {
+    const s = await site()
+    const [down, gone] = [await s.page('Down', 'Down'), await s.page('Gone', 'Gone')]
+    const put = async (path: string, body: object) => {
+      const done = await s.h.call(`${V1}/${path}`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      })
+      expect(done.status, await done.clone().text()).toBe(200)
+    }
+    await put(`document/${down}/unpublish`, { cultures: null })
+    await put(`document/${gone}/move-to-recycle-bin`, {})
+    const bundle = await s.checkout()
+    await put(`recycle-bin/document/${gone}/restore`, { target: null })
+    await s.edit(down, {})
+    await s.edit(gone, {})
+
+    const said = await s.stage(bundle, 'source=ci&into=CI&base=now&check=true&prune=true')
+    expect(said.status, JSON.stringify(said.body)).toBe(200)
+    expect(said.body.pages).toContainEqual({ key: down, name: 'Down', action: 'update' })
+    expect(said.body.pages).toContainEqual({ key: gone, name: 'Gone', action: 'delete' })
+  }, 60_000)
+
   test('carries who may see a page and when it comes down, set and taken away (story 604)', async () => {
     const s = await site()
     const home = await s.page('Home', 'Welcome')

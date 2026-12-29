@@ -4559,6 +4559,32 @@ export const note = blockType({
         expect(await target.stands()).toEqual(there)
       }, 60_000)
 
+  test('published before 0.117.0, which kept its place twice, it is moved and down there too', async () => {
+    const source = await begun('document', site)
+    const target = await begun('document', siteBeside)
+    const { key } = await source.opened('Away')
+    await source.move(key)
+    await source.unpublish(key)
+    await source.merge(key)
+    const { db } = source.h.server
+    const { id } = await newest(source)
+    const path = `places/${ITEM}`
+    await db.q.deleteFrom('change_item').where('path', '=', path).execute()
+    const place = (before: object) => ({
+      path,
+      kind: 'page',
+      class: 'none',
+      before: JSON.stringify(before),
+      after: JSON.stringify({ parentKey: INTO, published: false }),
+    })
+    await new ChangeRepository(db).items(id, [
+      place({ parentKey: INTO, published: true }),
+      place({ parentKey: null, published: false }),
+    ])
+    await taken([source, target])
+    expect(await target.stands()).toEqual({ name: 'Item', state: 'Draft', inside: true })
+  }, 60_000)
+
   test('undone where it was made, it is back where it was, and live', async () => {
     const s = await begun('document', site)
     const { key } = await s.opened('Away')
@@ -4683,4 +4709,223 @@ export const note = blockType({
       expect(await target.isBinned()).toBe(false)
     }, 60_000)
   }
+})
+
+describe(`an item in two languages, on the other site (${dialectUnderTest}, stories 1043 and 1044)`, () => {
+  const [ITEM, INTO] = [
+    '6b2f1f0e-3c1d-4a8e-9f00-000000010441',
+    '6b2f1f0e-3c1d-4a8e-9f00-000000010442',
+  ] as const
+  const [EN, DA] = ['en-US', 'da-DK'] as const
+  const typed = (
+    of: string,
+    more: string,
+  ) => `import { ${of}, textstring } from '@crombolo/crombolo/schema'
+
+export const varied = ${of}({
+  name: 'Varied',
+  ${more}
+  variesByCulture: true,
+  properties: { title: { type: textstring, name: 'Title', variesByCulture: true } },
+})
+`
+  const FILES = {
+    document: {
+      'components/content-types/varied.type.ts': typed(
+        'pageType',
+        'allowAtRoot: true,\n  get allowChildren() {\n    return [varied]\n  },',
+      ),
+      'components/content-types/varied.tsx': 'export default () => <main />\n',
+    },
+    element: {
+      'components/content-types/varied.type.ts': typed('blockType', 'allowInLibrary: true,'),
+    },
+    media: { 'components/media-types/varied.type.ts': typed('mediaType', 'allowAtRoot: true,') },
+  }
+  type Kind = keyof typeof FILES
+  type Read = {
+    values: Array<{ alias: string; culture: string | null; value: unknown }>
+    variants: Array<{ culture: string | null; name: string; state?: string }>
+  }
+  const TYPE = { document: 'documentType', element: 'documentType', media: 'mediaType' } as const
+
+  async function begun(kind: Kind, make: typeof site) {
+    const s = await make({ files: FILES[kind] as Record<string, string> })
+    const ok = async (method: string, path: string, body?: unknown, workspace?: string) => {
+      const inside: Record<string, string> = workspace ? { 'crombolo-workspace': workspace } : {}
+      const answer = await s.send(method, `${V1}/${path}`, body, inside)
+      expect(answer.status, `${path}: ${await answer.clone().text()}`).toBeLessThan(300)
+    }
+    const language = (isoCode: string, name: string, isDefault: boolean) => ({
+      isoCode,
+      name,
+      isDefault,
+      isMandatory: false,
+      fallbackIsoCode: null,
+    })
+    await ok('POST', 'language', language(DA, 'Danish', false))
+    await ok('PUT', `language/${EN}`, language(EN, 'English', true))
+    const type = await s.h.server.db.q
+      .selectFrom('content_type as t')
+      .innerJoin('node as n', 'n.id', 't.node_id')
+      .select('n.unique_id as key')
+      .where('t.alias', '=', 'varied')
+      .executeTakeFirstOrThrow()
+    const item = (id: string, name: string) => ({
+      id,
+      [TYPE[kind]]: { id: type.key },
+      parent: null,
+      values: [EN, DA].map((culture) => ({ alias: 'title', culture, segment: null, value: name })),
+      variants: [EN, DA].map((culture) => ({ culture, segment: null, name })),
+    })
+    const publishSchedules = [{ culture: EN }, { culture: DA }]
+    await ok('POST', kind, item(ITEM, 'Item'))
+    if (kind === 'element')
+      await ok('POST', 'element/folder', { id: INTO, name: 'Into', parent: null })
+    else await ok('POST', kind, item(INTO, 'Into'))
+    if (kind !== 'media') await ok('PUT', `${kind}/${ITEM}/publish`, { publishSchedules })
+    if (kind === 'document') await ok('PUT', `document/${INTO}/publish`, { publishSchedules })
+    const read = async (workspace?: string) => {
+      const headers = workspace ? { 'crombolo-workspace': workspace } : undefined
+      const found = await s.h.call(`${V1}/${kind}/${ITEM}`, { headers })
+      return (await found.json()) as Read
+    }
+    /** Its text and standing in each language. */
+    const stands = async () => {
+      const { values, variants } = await read()
+      return Object.fromEntries(
+        variants.map(({ culture, name, state }) => [
+          culture,
+          [name, values.find((v) => v.alias === 'title' && v.culture === culture)?.value, state],
+        ]),
+      )
+    }
+    const node = () => new NodeRepository(s.h.server.db).byKey(ITEM)
+    return {
+      ...s,
+      kind,
+      stands,
+      isBinned: async () => (await node())?.trashed === true,
+      isInside: async () =>
+        (await node())?.parentId === (await new NodeRepository(s.h.server.db).byKey(INTO))?.id,
+      move: (w: string) => ok('PUT', `${kind}/${ITEM}/move`, { target: { id: INTO } }, w),
+      unpublish: (cultures: string[] | null, w: string) =>
+        ok('PUT', `${kind}/${ITEM}/unpublish`, { cultures }, w),
+      publishAll: () => ok('PUT', `${kind}/${ITEM}/publish`, { publishSchedules }),
+      write: async (culture: string, value: string, w?: string) => {
+        const was = await read(w)
+        const values = was.values.map((v) =>
+          v.alias === 'title' && v.culture === culture ? { ...v, value } : v,
+        )
+        await ok('PUT', `${kind}/${ITEM}`, { ...was, values }, w)
+      },
+      delete: (w: string) => ok('DELETE', `${kind}/${ITEM}`, undefined, w),
+    }
+  }
+  type Begun = Awaited<ReturnType<typeof begun>>
+  const both = async (kind: Kind) =>
+    [await begun(kind, site), await begun(kind, siteBeside)] as const
+
+  /** Done in a workspace on the first site, published, and staged on the second. */
+  async function staged(
+    [source, target]: readonly [Begun, Begun],
+    name: string,
+    work: (w: string) => Promise<unknown>,
+    accept: string[] = [],
+  ) {
+    const { key } = await source.opened(name)
+    await work(key)
+    await source.merge(key, accept)
+    const answer = await target.put((await newest(source)).bundle, '?stage=true')
+    return {
+      status: answer.status,
+      ...((await answer.json()) as {
+        workspace: string
+        conflicts: Array<{ says: string }>
+        notes?: Array<{ says: string }>
+      }),
+    }
+  }
+  async function carry(
+    sites: readonly [Begun, Begun],
+    name: string,
+    work: (w: string) => Promise<unknown>,
+    accept: string[] = [],
+  ) {
+    const said = await staged(sites, name, work, accept)
+    expect([said.status, said.conflicts]).toEqual([200, []])
+    await sites[1].merge(said.workspace, accept)
+    return (said.notes ?? []).map((n) => n.says).join()
+  }
+  const alike = async ([source, target]: readonly [Begun, Begun]) =>
+    expect(await target.stands()).toEqual(await source.stands())
+  const DELETED = ['page-deleted']
+
+  for (const kind of ['document', 'element'] as const) {
+    for (const [how, cultures] of [
+      ['one language', [DA]],
+      ['all', null],
+    ] as const)
+      test(`${kind}: moved, edited and taken down in ${how}, it is on the other site too`, async () => {
+        const sites = await both(kind)
+        await carry(sites, 'Away', async (w) => {
+          await sites[0].move(w)
+          await sites[0].write(DA, 'Ny', w)
+          await sites[0].unpublish(cultures ? [...cultures] : null, w)
+        })
+        await alike(sites)
+        expect(await sites[1].isInside()).toBe(true)
+        expect((await sites[1].stands())[DA]).toEqual(['Item', 'Ny', 'Draft'])
+      }, 60_000)
+
+    test(`${kind}: a value in a language not published arrives, not published, and it is then deleted`, async () => {
+      const sites = await both(kind)
+      await carry(sites, 'Down', (w) => sites[0].unpublish([DA], w))
+      const says = await carry(sites, 'Write', (w) => sites[0].write(DA, 'Kladde', w))
+      expect(says).toBe('')
+      expect((await sites[1].stands())[DA]).toEqual(['Item', 'Kladde', 'Draft'])
+      await alike(sites)
+      await carry(sites, 'Delete', (w) => sites[0].delete(w), DELETED)
+      expect(await sites[1].isBinned()).toBe(true)
+    }, 60_000)
+
+    test(`${kind}: one whose draft an earlier release left out is deleted`, async () => {
+      const sites = await both(kind)
+      const [source, target] = sites
+      await carry(sites, 'Down', (w) => source.unpublish([DA], w))
+      const { key } = await source.opened('Write')
+      await source.write(DA, 'Kladde', key)
+      await source.merge(key)
+      const { key: change, name } = await newest(source)
+      const changes = new ChangeRepository(target.h.server.db)
+      const run = (await target.changes())[0] as { id: string }
+      await changes.applied({ key: change, name }, run.id)
+      await carry(sites, 'Delete', (w) => source.delete(w), DELETED)
+      expect(await target.isBinned()).toBe(true)
+    }, 60_000)
+
+    test(`${kind}: a draft written on the other site is a conflict, named`, async () => {
+      const sites = await both(kind)
+      await carry(sites, 'Down', (w) => sites[0].unpublish([DA], w))
+      await sites[1].write(DA, 'Her')
+      const said = await staged(sites, 'Delete', (w) => sites[0].delete(w), DELETED)
+      expect(said.status).toBe(409)
+      expect(said.conflicts.map((c) => c.says).join()).toContain('"Item" was changed here since')
+    }, 60_000)
+  }
+
+  test('what is live here and has a newer draft there is left, and said', async () => {
+    const [source, target] = await both('document')
+    await source.write(EN, 'Not yet')
+    const answer = await target.put((await newest(source)).bundle, '?stage=true')
+    expect(await answer.text()).toContain('was not live as it is here where it came from')
+  }, 60_000)
+
+  test('media: a value in a language arrives, and it is then deleted', async () => {
+    const sites = await both('media')
+    await carry(sites, 'Write', (w) => sites[0].write(DA, 'Billede', w))
+    await alike(sites)
+    await carry(sites, 'Delete', (w) => sites[0].delete(w), DELETED)
+    expect(await sites[1].isBinned()).toBe(true)
+  }, 60_000)
 })
