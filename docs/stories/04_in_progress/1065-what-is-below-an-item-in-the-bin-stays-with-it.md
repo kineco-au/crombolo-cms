@@ -19,7 +19,21 @@ For each it is settled first whether the product or the rule is wrong.
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] The three are kept by name among the sequences and pass, and the docs say what happens in each.
-- [ ] No operation is added, so nothing else joins the pairs and sequences of 938.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] The three are kept by name among the sequences and pass, and the docs say what happens in each.
+- [x] No operation is added, so nothing else joins the pairs and sequences of 938.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**The failing test** is three kept sequences at the end of `tests/support/operation-sequences-kept.ts`, run for each tree they are of: 185 passed and 4 failed on SQLite. One was the product, two were the rule.
+
+- **Moved out of the bin again by a workspace: the rule.** Published without the second move, the workspace is refused (*is in the recycle bin in Main*). The second move is made of an item in Main’s bin, so it takes it out, and a branch comes out whole (`935`).
+  The rule kept what is below as the workspace had it when it moved the item first. It now takes Main’s side of them again at each move (`tests/support/operation-sequences.ts`). `docs/workspaces.md` says what happens.
+- **Undoing an undo in the Library: the product.** The first undo brings Newer back into Item, and nothing kept that it had been in the bin by itself. Undoing that then binned Item with Newer in it. `revertRun` now keeps where it was, in `places/` (`aloneInBin`, `cameOutAlone`), and the undo of the undo bins it by itself before the folder.
+  A branch that was there by itself goes back whole. An undo recorded before this release keeps nothing of it, and works as before.
+- **A copy from the bin: the rule.** `docs/permissions.md` says that the rule over where the page was counts there. `above()` in `tests/support/operations.ts` follows that now.
+
+One more sequence is kept, of a folder with something in it that was in the bin by itself, undone twice.
+
+A page or media item that was binned by itself stays in the bin when what it was in comes back, and is named; the Library brings it back with the folder. That was so before, and is left.

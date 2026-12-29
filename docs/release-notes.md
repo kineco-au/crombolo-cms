@@ -6,6 +6,9 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What was in the recycle bin by itself goes back there by itself (1065).** Undoing the move of a Library folder to the bin also brings back what had been binned out of it by itself. Undoing that undo put it in the bin inside the folder; it is at the top of the bin again, where it was.
+  No migration and no new command. `docs/changes.md`, “Reverting”.
+
 - **An undo gives a page or media item its place in the order again, however it is undone (1059).** Where the items beside it had been sorted since, an undo in a workspace and `crombolo site revert` put it after the one that had taken its place. Both now put it before, as an undo in Main does. No migration and no new command. `docs/changes.md`, “Reverting”.
 
 - **An undo after a later step says what it leaves, and loses nothing (1060).** Undoing a move to the recycle bin named nothing that had been moved out of there since, or binned by itself; it now says what it leaves where it is. Undoing the restore of a media item that had gone to the bin again with its

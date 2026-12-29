@@ -838,6 +838,17 @@ export const KEPT: readonly Kept[] = [
     steps: ['Main: bin Item', 'Main: bin Newer', 'Main: undo step 1', 'Main: undo step 3'],
   },
   {
+    name: 'binned with what it is in, a branch by itself, the first undone and that undone twice',
+    trees: ALL,
+    steps: [
+      'Main: bin Item',
+      'Main: bin Below',
+      'Main: undo step 1',
+      'Main: undo step 3',
+      'Main: undo step 4',
+    ],
+  },
+  {
     name: 'made in what is for members, binned, then copied',
     trees: ['pages'],
     steps: [

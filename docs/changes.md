@@ -547,6 +547,9 @@ a publish made for what was imported is in its change, so the undo takes it too,
 the change made goes by itself. A workspace doesn't hold folders, so an undo put in one leaves them, and `left` names them. An item deleted out of the folder while it
 was in the bin comes back into it, live as it was, with any text it was given there.
 
+**Binned by itself while the folder was there already** (story `1065`), a Library item or folder comes back into the folder with the undo that takes that out, as its row in the change says. Undoing that undo
+puts it at the top of the bin again, not in the folder: the undo keeps in `places/` that it was there by itself (`aloneInBin` in `@crombolo/transfer`).
+
 Restored by hand, a branch is all drafts (story `919`).
 
 A change recorded before 0.116.0 names none of those below. They come out as drafts, and `left` says so.

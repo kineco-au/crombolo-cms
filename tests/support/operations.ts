@@ -392,8 +392,15 @@ export const OPERATIONS: Record<string, Operation> = {
       if (!made) return next
       // One kept to members by what it is in stays so, unless it goes where it is kept so too (1010).
       const views = [now, ...(main ? [main] : [])]
+      // Of one in the recycle bin, what is over where it was counts (docs/permissions.md).
+      const above = (state: State, of: string): Item[] => {
+        const chained = chain(state, of)
+        const top = chained.at(-1)
+        const from = top?.binned ? s.binnedFrom.get(top.key) : undefined
+        return from ? [...chained, ...above(state, from)] : chained
+      }
       const over = (of: string) =>
-        views.map((state) => chain(state, of).find((i) => i.rule !== null)?.rule ?? null)
+        views.map((state) => above(state, of).find((i) => i.rule !== null)?.rule ?? null)
       const keeps = over(key).find((rule) => rule !== null) ?? null
       const ruled = item.rule ?? (over(to).every((rule) => rule === keeps) ? null : keeps)
       for (const copy of matched(after, now, key, made, (from, copied) => {
