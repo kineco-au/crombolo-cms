@@ -356,6 +356,7 @@ it.
 | `1054` | An undo in a workspace puts an item back where it was (0.117.0) | must | M | in progress | 1017, 1018, 1039 |
 | `1055` | Publishing a page beneath one that is down in Main says so (0.117.0) | should | S | in progress | 1017, 1039 |
 | `1056` | A copy made in a workspace holds what the workspace has (0.117.0) | should | S | in progress | 1017, 1039 |
+| `1057` | The back office says what a restored item comes back without | could | S | backlog | 1041 |
 
 ### Epic T — Types and templates
 
