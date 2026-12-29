@@ -34,11 +34,13 @@ import {
   type DocumentRepositoryOptions,
   DomainRepository,
   InvalidParentError,
+  inBinAlready,
   keptBelow,
   keptLimits,
   type NameTaken,
   NodeRepository,
   type NodeRow,
+  type NotInto,
   nameTakenWords,
   nodePlaces,
   type PageAccess,
@@ -448,6 +450,12 @@ function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefi
   const reason = extra?.(error)
   if (reason) return refuse('invalid', 400, reason)
   throw error
+}
+
+const NOT_INTO: Record<NotInto, string> = {
+  'below-itself': 'A document cannot be moved below itself.',
+  'in-bin': 'A document cannot be moved into the recycle bin.',
+  'holds-none': 'A document cannot be moved into that.',
 }
 
 export type DocumentOperations = ReturnType<typeof createDocumentOperations>
@@ -970,11 +978,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     const blocked: Blocked = []
     for (const node of found) {
       const reasons: string[] = []
-      if (
-        target &&
-        (target.trashed || target.id === node.id || `${target.path},`.startsWith(`${node.path},`))
-      )
-        reasons.push('A document cannot be moved below itself or into the recycle bin.')
+      const why = target && (await repo.whyNotInto(target, node))
+      if (why) reasons.push(NOT_INTO[why])
       const misplaced = await misplacedAt(actor, node.key, targetKey)
       if (misplaced) reasons.push(misplaced)
       if (reasons.length > 0) blocked.push({ key: node.key, reasons })
@@ -992,8 +997,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
     const parentId = target?.id ?? SystemNodes.Root
     const waiting = await repo.waitingToMove(found.map((node) => node.id))
+    const places = await repo.placesOf(found)
     const stays = (node: NodeRow) =>
-      !node.trashed && node.parentId === parentId && !waiting.has(node.id)
+      !places.get(node.id)?.binned && node.parentId === parentId && !waiting.has(node.id)
     const writes = found.filter((node) => !stays(node))
     const unchanged = found.filter(stays).map((node) => node.key)
     const leaving = workspace === undefined ? writes.filter((node) => node.trashed) : []
@@ -1073,8 +1079,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   ): Promise<SelectionResult> => {
     const found = await pagesFor(keys)
     if (!Array.isArray(found)) return found
+    const places = await repo.placesOf(found)
+    const there = (node: NodeRow) => inBinAlready(places.get(node.id), workspace)
     const guarded = await protectedRefusal(
-      found.filter((node) => !node.trashed),
+      found.filter((node) => !there(node)),
       'trash',
     )
     if (guarded) return guarded
@@ -1083,15 +1091,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     const refused = await coveredRefusal(
       actor,
       ...found
-        .filter((node) => !node.trashed)
+        .filter((node) => !there(node))
         .map((node) => ({ key: node.key, does: 'delete' as const })),
     )
     if (refused) return refused
     const below = (node: NodeRow) =>
-      found.some((other) => other.id !== node.id && `${node.path},`.startsWith(`${other.path},`))
-    const writes = found.filter((node) => !node.trashed && !below(node))
-    const changedKeys = found.filter((node) => !node.trashed).map((node) => node.key)
-    const unchanged = found.filter((node) => node.trashed).map((node) => node.key)
+      found.some((other) => other.id !== node.id && places.get(node.id)?.ids.includes(other.id))
+    const writes = found.filter((node) => !there(node) && !below(node))
+    const changedKeys = found.filter((node) => !there(node)).map((node) => node.key)
+    const unchanged = found.filter(there).map((node) => node.key)
     const going = writes.map((node) => node.key)
     if (many.dryRun || options.checkOnly || writes.length === 0)
       return (

@@ -15,6 +15,13 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do. In a workspace open at the upgrade, what was moved out of something deleted is kept too. An item an earlier release lost from the lists, as what it was in was deleted, is named by `crombolo content check`:
   `--repair recycle-bin` puts it back in them.
 
+- **What is made or moved goes only where it can be (1024).** Through the Management API, Main could make a page, media item or Library item in something only a workspace had, or in a Library item, and say that it was done: **the item was in no list**.
+  A workspace could move two pages each into the other, or put in order, move into or delete what was in Main’s recycle bin, and then couldn’t be published. Each is now refused where it is done, saying what is wrong with the place.
+  A page a workspace takes out of the recycle bin, or out of a page that is taken down, can be set to go live there: it was refused with *There is no such page*. Put back where Main has it, an item is no longer a change of the workspace’s.
+  What was taken out of the recycle bin is last where it goes, as anything moved is. An item that Main has put in the bin since is said to be in the bin, not to be gone. No migration and no new command. `docs/workspaces.md`, “How it is stored”.
+
+  *Upgrading:* nothing to do. An item already lost from the lists is named by `crombolo content check`. Code that makes an item in a Library item through the Management API gets a 400.
+
 - **Several changes to one branch in a workspace publish and undo as one (1011).** Undoing a publish that had moved, changed and then deleted parts of one branch didn't give Main back what it had. A page came back with the workspace's
   text, or where the workspace had moved it. Below a branch moved into a page that was then deleted, nothing was live again and **its members-only rule was gone**. Other such undos were refused with *Something it changed was changed again since*, though nothing was.
   Each item is now kept as Main had it before the publish, and the undo puts it back with its place, order, address and rule. What a workspace deletes is also gone from its tree, lists and search at once, and can't be

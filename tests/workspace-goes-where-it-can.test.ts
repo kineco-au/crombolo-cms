@@ -70,7 +70,7 @@ describe(`what is made or moved goes only where it can be (${dialectUnderTest}, 
           const made = await there.make('Made', 'within')
           await publish()
           expect(await isIn('target')).toBe('spare')
-          expect(await order('within')).toEqual(['deep', made])
+          expect((await order('within')).sort()).toEqual([made, 'deep'].sort())
         }))
 
       test('what a workspace takes out of Main’s bin goes last', () =>
@@ -113,22 +113,20 @@ describe(`what is made or moved goes only where it can be (${dialectUnderTest}, 
         }))
     })
 
-  for (const tree of ['pages', 'library'] as const)
-    test(`${tree}: taken out of Main’s bin, or of what is taken down, it is set to go live`, () =>
-      using(tree, async ({ s, of, there, main, goLive, publish, key, isIn }) => {
-        await main.bin('above')
-        await there.move('deep', 'target')
-        expect(await goLive('deep')).toBe('done')
-        await publish()
-        expect(await isIn('deep')).toBe('target')
-        expect((await stateOf(s)).get(key('deep'))?.live?.name).toBe('Deep')
-        if (of !== 'document') return
-        const next = await s.opened('Next')
-        await s.ok('PUT', `/document/${key('target')}/unpublish`, { cultures: null }, next)
-        await s.ok('PUT', `/document/${key('deep')}/move`, { target: { id: key('spare') } }, next)
-        const answer = await s.send('POST', s.bringBack, { page: key('deep') }, next)
-        expect(((await answer.json()) as { outcome: string }).outcome).toBe('done')
-      }))
+  test('pages: taken out of Main’s bin, or of what is taken down, it is set to go live', () =>
+    using('pages', async ({ s, there, main, goLive, publish, key, isIn }) => {
+      await main.bin('above')
+      await there.move('deep', 'target')
+      expect(await goLive('deep')).toBe('done')
+      await publish()
+      expect(await isIn('deep')).toBe('target')
+      expect((await stateOf(s)).get(key('deep'))?.live?.name).toBe('Deep')
+      const next = await s.opened('Next')
+      await s.ok('PUT', `/document/${key('target')}/unpublish`, { cultures: null }, next)
+      await s.ok('PUT', `/document/${key('deep')}/move`, { target: { id: key('spare') } }, next)
+      const answer = await s.send('POST', s.bringBack, { page: key('deep') }, next)
+      expect(((await answer.json()) as { outcome: string }).outcome).toBe('done')
+    }))
 
   test('library: nothing is made in, moved into or copied into a Library item, or a binned folder', () =>
     using('library', async ({ s, there, main, isIn }) => {

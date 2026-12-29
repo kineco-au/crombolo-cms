@@ -38,6 +38,7 @@ import {
   PagesInHand,
   PublicAccessRepository,
   PublishBlockedError,
+  placesIn,
   ReadAhead,
   type SaveDocumentInput,
   type ScheduledAnswer,
@@ -490,6 +491,7 @@ async function planFor(
     pages.flatMap((page) => (page.made ? (page.parentKey ?? []) : [])),
   )
   const reader = shared.reading({ pages: reads })
+  const places = await placesIn(db, workspace.id)
   for (const p of pending) {
     if (p.key === null) continue
     const node = await reader.nodes.byId(p.nodeId)
@@ -498,7 +500,10 @@ async function planFor(
     p.objectKind = kind
     // Stories 430 and 935: a move recorded while the page stood in the bin, at any depth, takes it out.
     const leaves = p.kind === 'move' && p.baseParentId !== null && BINS.includes(p.baseParentId)
-    const binned = node.trashed && !leaves && (p.kind === 'move' || p.kind === 'sort')
+    const binned =
+      node.trashed &&
+      !leaves &&
+      (p.kind === 'move' || (p.kind === 'sort' && places.of(node).binned))
     where.set(p.nodeId, {
       parentId: leaves && node.trashed ? (p.baseParentId as number) : node.parentId,
       head: await reader.ofKind(kind).sharedHeadEvent(node.id),
@@ -1435,6 +1440,13 @@ async function apply(
     new Set(plan.pages.flatMap(({ page }) => (page.made ? [] : [page.nodeId]))),
     (type) => KIND_OF[type],
   )
+  // What it made is there first, for what comes out of the bin to go after it, or into it.
+  for (const kind of KINDS)
+    await sharedAll
+      .ofKind(kind)
+      .adoptWorkspacePages(
+        plan.pages.flatMap(({ page }) => (page.made && page.kind === kind ? [page.nodeId] : [])),
+      )
   for (const { pending } of plan.pending) {
     if (pending.kind !== 'move' || pending.key === null) continue
     const shared = sharedAll.ofKind(pending.objectKind ?? 'document')
@@ -1456,12 +1468,6 @@ async function apply(
     return sharedAll.reading({ pages })
   }
   const start = standing()
-  for (const kind of KINDS)
-    await sharedAll
-      .ofKind(kind)
-      .adoptWorkspacePages(
-        plan.pages.flatMap(({ page }) => (page.made && page.kind === kind ? [page.nodeId] : [])),
-      )
   const made = plan.pages.filter(({ page }) => page.made)
   const typeless = await sharedAll.ofWorkspaceTypes(made.map(({ page }) => page.nodeId))
   for (const { page, name } of made)

@@ -156,6 +156,14 @@ wrote it.
   were done in doesn't count, so what was moved or binned out of a branch is never lost with the branch, however often it is moved.
   One moved after it was binned is moved, and is as live as it was. The publish does them in the same sense (`WorkspaceRepository.pending`):
   orders, then moves, outermost first, then what is binned, then what is deleted.
+- **An item goes only where it can be** (story `1024`). What it is made in, moved into or copied into has to be in the place it is done in,
+  out of the bin there, able to hold others and not below the item itself: `DocumentRepository.whyNotInto` says which of these stops it, in Main
+  and in a workspace alike, by where that place has both. So Main makes nothing in what only a workspace has, a Library item or a blueprint
+  holds none, and two pages can't be moved each into the other. Going live, bringing back a version and putting in order are judged the same
+  way: what a workspace has taken out of Main's bin can go live there, and what is still in the bin can't be put in order. No page in a
+  workspace has a time of its own, as the workspace goes live whole.
+- **Put back to how Main has it, an item is no change** (story `1024`): moved back to where it stands in Main, or binned where Main has binned it
+  since, its pending row goes. What a workspace takes out of the bin is last where it goes, after what it made there.
 - **What a workspace made in something Main bins or deletes** (story `1021`, `workspace-lost-places.ts`), a Library folder too, goes to the
   top of the workspace's tree with an `orphaned` row. The publish is refused until it is moved, the top level included, or deleted, and Changes
   says that it has lost its place. The row holds what it was in while that is in the bin (`target_parent_id`), and it is in it again once Main

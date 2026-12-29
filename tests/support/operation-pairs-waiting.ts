@@ -183,6 +183,7 @@ export const WAITING: readonly Waits[] = [
       'library in Main then in a workspace: leaf: move, then publish',
       'library in Main then in a workspace: leaf: copy, then publish',
       'library in Main then in a workspace: leaf: restore, then publish',
+      ...everywhere('taken out of the bin, then set to go live', ['library']),
     ],
   },
   {

@@ -442,7 +442,16 @@ export class PublishBlockedError extends Error {
   }
 }
 
-/** The parent named for a new item is gone, or in the recycle bin. */
+/** Why an item can't go into another. */
+export type NotInto = 'holds-none' | 'below-itself' | 'in-bin'
+
+/** What is said of putting an item in another of a kind gathered in folders. */
+export const HOLDS_NONE: { readonly [kind in ContentKind]?: string } = {
+  element: 'A Library item can’t hold another. Choose a folder.',
+  blueprint: 'A blueprint can’t hold another. Choose a folder.',
+}
+
+/** The parent named for a new item is gone, holds none, or is in the recycle bin. */
 export class InvalidParentError extends Error {}
 
 /**
@@ -1146,9 +1155,32 @@ export class DocumentRepository {
 
   // ---------------------------------------------------------------- workspaces (story 375)
 
-  /** Whether an item may be beneath it: one seen here, or a folder, which is always Main's. */
-  #mayHold(node: NodeRow): boolean {
+  /** Whether a node is there, as this repository sees it, to put an item in: one it sees, or a folder. */
+  #isThere(node: NodeRow): boolean {
     return this.sees(node) || node.objectType === KINDS[this.kind].container
+  }
+
+  /**
+   * Story 1024: why an item can't go into one that is there, or `node` be moved into it: it holds
+   * none, as what is gathered in folders doesn't, or it is in the bin or below the item itself.
+   */
+  async whyNotInto(target: NodeRow, node?: NodeRow): Promise<NotInto | undefined> {
+    const container = KINDS[this.kind].container
+    if (container !== undefined && target.objectType !== container) return 'holds-none'
+    const place = await this.placeOf(target)
+    if (node && place.ids.includes(node.id)) return 'below-itself'
+    return place.binned ? 'in-bin' : undefined
+  }
+
+  /** The node an item is to be made in; refused with what is wrong with it. */
+  async #parentFor(key: string): Promise<NodeRow> {
+    const parent = await this.nodes.byKey(key)
+    if (!parent || !this.#isThere(parent))
+      throw new InvalidParentError('The parent could not be found.')
+    const why = await this.whyNotInto(parent)
+    if (why === 'holds-none') throw new InvalidParentError(HOLDS_NONE[this.kind] ?? '')
+    if (why) throw new InvalidParentError('The parent is in the recycle bin.')
+    return parent
   }
 
   /** Whether a node is one this repository may see: Main's, or its workspace's own, and not deleted there. */
@@ -1851,32 +1883,12 @@ export class DocumentRepository {
     node: NodeRow,
     alsoPublishing: ReadonlySet<number> = new Set(),
   ): Promise<boolean> {
-    const ids = node.path
-      .split(',')
-      .map(Number)
-      .filter((id) => id > 0 && id !== node.id && !alsoPublishing.has(id))
+    const { ids } = await this.placeOf(node)
     for (const id of ids) {
+      if (id === node.id || alsoPublishing.has(id)) continue
       if (!(await this.#publishedHere(id))) return false
     }
     return true
-  }
-
-  /** Whether the workspace moves the page, or one above it, out of the bin at its merge. */
-  async #leavesBin(node: NodeRow): Promise<boolean> {
-    const rows = await this.#db.q
-      .selectFrom('workspace_pending')
-      .select('id')
-      .where('workspace_id', '=', this.#workspace as number)
-      .where('kind', '=', 'move')
-      .where('node_id', 'in', [
-        node.id,
-        ...node.path
-          .split(',')
-          .map(Number)
-          .filter((id) => id > 0),
-      ])
-      .execute()
-    return rows.length > 0
   }
 
   /**
@@ -1890,7 +1902,7 @@ export class DocumentRepository {
     answer = true,
     beneathUnpublished = false,
   ): Promise<DocumentAggregate | undefined> {
-    if (node.trashed && !(await this.#leavesBin(node)))
+    if ((await this.placeOf(node)).binned)
       throw new PublishBlockedError('The document is in the recycle bin.')
     if (!beneathUnpublished && !(await this.#ancestorsPublishedInWorkspace(node)))
       throw new PublishBlockedError('An ancestor is not published.')
@@ -3898,16 +3910,10 @@ export class DocumentRepository {
         if (!contentTypeNode) throw new Error(`Unknown content type '${sent.contentTypeKey}'.`)
         const input = await repo.#inLanguagesHere(contentTypeNode.id, sent)
 
-        const parent = input.parentKey ? await repo.nodes.byKey(input.parentKey) : undefined
-        if (input.parentKey && !parent)
-          throw new InvalidParentError('The parent could not be found.')
-        if (parent?.trashed && !(this.#workspace !== undefined && (await repo.#leavesBin(parent))))
-          throw new InvalidParentError('The parent is in the recycle bin.')
+        const parent = input.parentKey ? await repo.#parentFor(input.parentKey) : undefined
         const workspace = this.#workspace
         if (workspace !== undefined && !KINDS[this.kind].workspaceObjectType)
           throw new WorkspaceRefusedError('This is made in Main only.')
-        if (parent && workspace !== undefined && !repo.#mayHold(parent))
-          throw new InvalidParentError('The parent could not be found.')
         const parentId = parent?.id ?? SystemNodes.Root
         const variants = input.keepNames
           ? input.variants
@@ -4796,8 +4802,7 @@ export class DocumentRepository {
     const node = await this.#nodes.byKey(key)
     if (!node || !this.sees(node)) return ['there is no such document here']
     const inWorkspace = this.#workspace !== undefined
-    if (node.trashed && !(inWorkspace && (await this.#leavesBin(node))))
-      return ['it is in the recycle bin']
+    if ((await this.placeOf(node)).binned) return ['it is in the recycle bin']
     const reasons: string[] = []
     const ancestorsPublished = inWorkspace
       ? await this.#ancestorsPublishedInWorkspace(node, alsoPublishing)
@@ -5945,9 +5950,14 @@ export class DocumentRepository {
 
   /** Where an item is as this repository sees it: with a workspace, as that has it. */
   async placeOf(node: NodeRow): Promise<WorkspacePlace> {
-    return this.#workspace === undefined
-      ? placeInMain(node)
-      : (await placesIn(this.#db, this.#workspace)).of(node)
+    return (await this.placesOf([node])).get(node.id) as WorkspacePlace
+  }
+
+  /** The same for several, by their nodes. */
+  async placesOf(nodes: readonly NodeRow[]): Promise<Map<number, WorkspacePlace>> {
+    const places =
+      this.#workspace === undefined ? undefined : await placesIn(this.#db, this.#workspace)
+    return new Map(nodes.map((node) => [node.id, places?.of(node) ?? placeInMain(node)]))
   }
 
   /**
@@ -6088,11 +6098,10 @@ export class DocumentRepository {
         await this.#assertMayWrite(tx)
         const node = await repo.nodes.byKey(key)
         if (!node || !repo.sees(node)) return 'notFound'
+        const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
+        if (targetKey && (!target || !repo.#isThere(target))) return 'notFound'
+        if (target && (await repo.whyNotInto(target, node))) return 'invalid'
         if (this.#workspace !== undefined) {
-          const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
-          if (targetKey && (!target || !repo.#mayHold(target))) return 'notFound'
-          if (target && (target.id === node.id || target.path.startsWith(`${node.path},`)))
-            return 'invalid'
           // A page made here moves; a Main page's move waits for the merge.
           if (node.workspaceId === this.#workspace) {
             const into = target?.id ?? SystemNodes.Root
@@ -6126,16 +6135,6 @@ export class DocumentRepository {
           await repo.#nameWhere(node, target?.id ?? SystemNodes.Root, options)
           return 'moved'
         }
-        const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
-        const container = KINDS[this.kind].container
-        if (
-          targetKey &&
-          (!target || (target.objectType !== this.objectType && target.objectType !== container))
-        )
-          return 'notFound'
-        if (target && (target.id === node.id || `${target.path},`.startsWith(`${node.path},`)))
-          return 'invalid'
-        if (target?.trashed) return 'invalid'
         const parentId = target?.id ?? SystemNodes.Root
         // Out of the bin is a restore, as Umbraco's Move treats it.
         if (node.trashed) {
@@ -6197,7 +6196,8 @@ export class DocumentRepository {
     if (!source) return undefined
     if (targetKey) {
       const target = await this.#nodes.byKey(targetKey)
-      if (!target || !this.#mayHold(target)) return undefined
+      if (!target || !this.#isThere(target)) return undefined
+      await this.#parentFor(targetKey)
     }
     const copyOne = async (
       from: DocumentAggregate,
@@ -6283,10 +6283,15 @@ export class DocumentRepository {
     return this.#withTree(async () =>
       this.#db.transaction(async (tx) => {
         await this.#assertMayWrite(tx)
-        const parentId = parentKey
-          ? (await new NodeRepository(tx).byKey(parentKey))?.id
-          : SystemNodes.Root
+        const parent = parentKey ? await this.#child(tx).nodes.byKey(parentKey) : undefined
+        const parentId = parentKey ? parent?.id : SystemNodes.Root
         if (parentId === undefined) return 'notFound'
+        if (
+          parent &&
+          this.#workspace !== undefined &&
+          (await this.#child(tx).placeOf(parent)).binned
+        )
+          throw new InvalidParentError('What is in the recycle bin can’t be put in order here.')
         if (this.#workspace !== undefined)
           sorting = await allPlaces(tx, this.#workspace, parentId, this.objectType, sorting)
         const nodes = await new NodeRepository(tx).byKeys(sorting.map((s) => s.key))
@@ -6379,7 +6384,8 @@ export class DocumentRepository {
         else if (targetKey === null) parentKey = null
         else parentKey = (await repo.originalParent(key)) ?? null
         const parent = parentKey ? await repo.nodes.byKey(parentKey) : undefined
-        if (parentKey && (!parent || parent.trashed)) return 'invalid'
+        if (parentKey && (!parent || !repo.#isThere(parent) || (await repo.whyNotInto(parent))))
+          return 'invalid'
         if (!options.accessChecked) await repo.#assertAccess('restore', [node])
         await this.#assertMayWrite(tx)
         const parentId = parent?.id ?? SystemNodes.Root
@@ -7553,19 +7559,10 @@ export class DocumentRepository {
     return { names: new Map([...settled].filter(([key]) => changed.has(key))), taken }
   }
 
-  /** Where a page stands as this repository sees it; undefined for one in the recycle bin. */
-  async #placeOf(node: NodeRow): Promise<number | undefined> {
-    if (this.#workspace !== undefined && node.workspaceId !== this.#workspace) {
-      const moved = await this.#db.q
-        .selectFrom('workspace_pending')
-        .select('target_parent_id')
-        .where('workspace_id', '=', this.#workspace)
-        .where('node_id', '=', node.id)
-        .where('kind', '=', 'move')
-        .executeTakeFirst()
-      if (moved) return Number(moved.target_parent_id)
-    }
-    return node.trashed ? undefined : node.parentId
+  /** What a page is in as this repository sees it; undefined for one in the recycle bin. */
+  async #parentOf(node: NodeRow): Promise<number | undefined> {
+    const { ids, binned } = await this.placeOf(node)
+    return binned ? undefined : (ids.at(-2) ?? SystemNodes.Root)
   }
 
   /** What a save names a page: a name it changes is a free one, and one it leaves stays. */
@@ -7577,7 +7574,7 @@ export class DocumentRepository {
     const now = await this.#namesNow(node)
     const given = (each: Named) => (nameIn(now, each.culture) ?? nameIn(now, null)) !== each.name
     if (!variants.some(given)) return variants
-    const place = await this.#placeOf(node)
+    const place = await this.#parentOf(node)
     return place === undefined ? variants : this.#namedAt(node.key, place, variants, given)
   }
 
@@ -7647,7 +7644,7 @@ export class DocumentRepository {
     eventId: number,
     before: readonly Named[],
   ): Promise<string | undefined> {
-    const place = await this.#placeOf(node)
+    const place = await this.#parentOf(node)
     const now = await this.#namesNow(node)
     if (this.kind !== 'document' || place === undefined) return undefined
     const free = await this.#namedAt(

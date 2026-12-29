@@ -29,3 +29,15 @@ Found by the random sequences of `938`, 2026-12-29. Each fault is reproduced, in
 - [ ] What is taken out of the bin goes last, as anything moved does.
 - [ ] Its tests are off the waiting list of `938`, and pass, and five minutes of `bun run docker:test:sequences` find nothing more of its kind.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**What the failing tests showed** (`tests/workspace-goes-where-it-can.test.ts`, and the entries of `938`). Every fault came from reading an item’s place from its row in Main (`node.trashed`, `node.path`) when a workspace has it elsewhere, or from not asking about the parent at all. Main found a workspace’s item by its key and made things in it.
+
+**Two questions, each asked in one place.** Where an item is, as Main or a workspace has it, is `placeOf` (`1021`). Whether another can go into it is `whyNotInto`, beside it in `packages/data/src/repositories/documents.ts`: it isn’t there, it is in the bin, it can hold none, or it is below the item itself. Making, moving, copying, restoring and ordering ask both, in the repository, so the back office, the API, the command line and an import get the same answer. A folder’s parent is checked as well (`folders.ts`).
+
+**Publishing.** What a workspace made goes into Main before anything is moved, so what it made can hold what it takes out of the bin. `takenAway` in `publishing.ts` judges what may be set to go live.
+
+**Times.** No page in a workspace has a time of its own: *A workspace goes live whole, so its pages are not scheduled on their own.* That stays.
+
+**Left to `1014`:** a Library item in a folder can’t be set to go live in a workspace, taken out of the bin or not, because a folder is never published. The Library’s half of *taken out of the bin, then set to go live* waits for it.

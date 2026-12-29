@@ -56,6 +56,8 @@ export class FolderRepository {
     parentKey: string | null
   }): Promise<FolderModel> {
     const parent = init.parentKey ? await this.#nodes.byKey(init.parentKey) : undefined
+    if (init.parentKey && parent?.objectType !== this.#objectType)
+      throw new InvalidParentError('The parent could not be found.')
     if (parent?.trashed) throw new InvalidParentError('The parent is in the recycle bin.')
     const parentId = parent?.id ?? SystemNodes.Root
     const node = await this.#nodes.create({
