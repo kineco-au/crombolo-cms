@@ -411,6 +411,7 @@ A revert is whole or not at all (story 608): its pages, its files and its record
 transaction, under the locks a publish takes, and files already written are put back if it fails.
 A page the change made does not keep a type the revert takes away: it is deleted with it. Any
 other page of that type does, and the revert answers 409 naming it, with nothing changed.
+Undoing a publish that deleted a type and the items it binned brings back both, the items where they were (story 1026).
 
 A revert leaves each page served as it was before the change (story 594): each language
 live then serves the version it served, and one not live then is taken down. A draft the

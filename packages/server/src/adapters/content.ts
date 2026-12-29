@@ -39,6 +39,7 @@ import {
   holdingItems,
   InvalidParentError,
   Locks,
+  leavingIn,
   type NodeRepository,
   type NodeRow,
   PropertyOnAnotherType,
@@ -240,6 +241,7 @@ type FolderChange = <T>(
   key: string,
   work: (folders: FolderRepository) => Promise<T>,
   changed: (result: T) => boolean,
+  by?: string,
 ) => Promise<T>
 
 export function createFolderPort(
@@ -285,7 +287,7 @@ export function createFolderPort(
         return { ok: false, status: 400, reason: error.message }
       }
     },
-    async renameFolder(key, name) {
+    async renameFolder(key, name, by) {
       const folder = await folders.byKey(key)
       if (!folder) return false
       const kept = name === folder.name ? name : await named(name, folder.parentKey, folder.key)
@@ -293,6 +295,7 @@ export function createFolderPort(
         key,
         (own) => own.rename(key, kept),
         (renamed) => renamed,
+        by,
       )
     },
     deleteFolder: (key) =>
@@ -301,13 +304,14 @@ export function createFolderPort(
         (own) => own.delete(key),
         (result) => result === 'deleted',
       ),
-    async moveFolder(key, targetKey) {
+    async moveFolder(key, targetKey, by) {
       const folder = onDisk ? await folders.byKey(key) : undefined
       if (folder) await alone(folder.name, targetKey, folder.key)
       const result = await change(
         key,
         (own) => own.move(key, targetKey),
         (moved) => moved === 'moved',
+        by,
       )
       return result === 'target-in-bin' ? 'target-not-found' : result
     },
@@ -363,14 +367,14 @@ function arranging(
     const found = await own.byKey(key)
     return found && [...(await own.pathOf(key)), found.name].join('/')
   }
-  const change: FolderChange = async (key, work, changed) => {
+  const change: FolderChange = async (key, work, changed, by) => {
     const from = await pathOf(db, key)
     const done = await whole(
       (tx) => inMain(tx, (handle) => work(foldersOn(handle))),
       changed,
       async (writer, tx) => {
         const to = await pathOf(tx, key)
-        await writer?.rewriteAll(from && to ? { of: folder.of, from, to } : undefined)
+        await writer?.rewriteAll(by, from && to ? { of: folder.of, from, to } : undefined)
       },
     )
     if (!done.ok) throw new FolderRefused(done.reason, done.status)
@@ -386,11 +390,14 @@ function arranging(
       const done = await whole(work, Boolean, (writer) => writer && write(writer))
       return done.ok ? done.value : done
     },
-    async move(work: (tx: Db) => Promise<boolean>): Promise<boolean | PortFailure> {
+    async move(
+      work: (tx: Db) => Promise<boolean>,
+      by: string | undefined,
+    ): Promise<boolean | PortFailure> {
       const done = await whole(
         (tx) => inMain(tx, work),
         Boolean,
-        (writer) => writer?.rewriteAll(),
+        (writer) => writer?.rewriteAll(by),
       )
       if (!done.ok) return done
       if (done.value) await options.onMoved?.()
@@ -719,12 +726,13 @@ export function createContentTypePort(
           return 'in-workspace' as const
         if (before) {
           // There, what it deletes too does not keep it (story 604).
-          const pending = workspace ? await new WorkspaceRepository(db).pending(workspace.id) : []
-          const leaving = new Set(
-            pending.flatMap((p) =>
-              p.kind === 'trash' || p.kind === 'delete' ? (p.key ?? []) : [],
-            ),
-          )
+          const leaving = workspace
+            ? await leavingIn(
+                db,
+                workspace.id,
+                await new WorkspaceRepository(db).pending(workspace.id),
+              )
+            : new Set<string>()
           const set = await exportSchemaSet(db, '1.0.0', scope)
           const uses = await typeUses(db, { key, alias: before.alias, kind }, set, {
             ...scope,
@@ -771,7 +779,7 @@ export function createContentTypePort(
         return out
       },
 
-      move: (key, parentKey) => arrange.move((tx) => repoOn(tx).move(key, parentKey)),
+      move: (key, parentKey, by) => arrange.move((tx) => repoOn(tx).move(key, parentKey), by),
 
       async copy(key, parentKey, principal: Principal) {
         await options.beforeWrite?.()
@@ -1177,7 +1185,7 @@ export function createDataTypePort(
       typesUsing: (key) => repo.typesUsing(key),
       isUsed: (key) => repo.isUsed(key),
       propertyIsUsed: (contentTypeKey, alias) => repo.isPropertyUsed(contentTypeKey, alias),
-      move: (key, parentKey) => arrange.move((tx) => repoOn(tx).move(key, parentKey)),
+      move: (key, parentKey, by) => arrange.move((tx) => repoOn(tx).move(key, parentKey), by),
       async copy(key, parentKey, principal: Principal) {
         await options.beforeWrite?.()
         const source = await repo.byKey(key)

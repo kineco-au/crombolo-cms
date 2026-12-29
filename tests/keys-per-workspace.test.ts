@@ -23,6 +23,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 1,
     why: "migration 140: a group's granular permission beside its own row for the same page, whatever workspace made it",
   },
+  'packages/data/src/repositories/goes-with.ts': {
+    count: 1,
+    why: "a type the workspace deletes, its copy and Main's: only what waits in that workspace is then asked of",
+  },
   'packages/data/src/id-in-use.ts': {
     count: 1,
     why: "whether a new item's id is in use: Main's row and the row of the workspace it is made in, never another workspace's",

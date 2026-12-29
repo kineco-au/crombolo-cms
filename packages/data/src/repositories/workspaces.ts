@@ -170,6 +170,8 @@ export interface WorkspacePending {
   baseParentId: number | null
   baseSortOrder: number | null
   baseEventId: number | null
+  /** Story 1026: deleted for good, and not to the bin, as the publish deletes its type. */
+  typeGone?: true
 }
 
 /** What a workspace holds that Main does not, page by page. */

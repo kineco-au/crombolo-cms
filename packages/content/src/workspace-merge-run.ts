@@ -19,6 +19,7 @@ import {
   type DocumentRepositoryOptions,
   FolderRepository,
   goesWith,
+  goneWithTypes,
   isOrdered,
   type KeptValue,
   keepMergedComments,
@@ -512,11 +513,12 @@ async function planFor(
     const schedule = times.get(normaliseUuid(page.key))
     if (schedule) page.schedule = schedule
   }
-  const pending = await workspaces.pending(workspace.id)
+  const asked = await workspaces.pending(workspace.id)
   // Story 789: one another took to the bin, settled as its own, comes back where it was.
   for (const page of pages)
     if (page.trashed && !page.made && settled(page.key, '@deleted')?.take === 'mine')
-      if (!pending.some((p) => p.nodeId === page.nodeId)) pending.push(await backFromBin(db, page))
+      if (!asked.some((p) => p.nodeId === page.nodeId)) asked.push(await backFromBin(db, page))
+  const pending = await goneWithTypes(db, workspace.id, asked)
   const where = new Map<number, { parentId: number; head: number | null }>()
   const reads = new ReadAhead()
   reads.expect(
@@ -536,7 +538,7 @@ async function planFor(
     p.objectKind = kind
     // Stories 430 and 935: a move recorded while the page stood in the bin, at any depth, takes it out.
     const leaves = p.kind === 'move' && p.baseParentId !== null && BINS.includes(p.baseParentId)
-    if (!node.trashed || leaves || p.kind === 'trash')
+    if (!node.trashed || leaves || p.kind === 'trash' || p.typeGone)
       where.set(p.nodeId, {
         parentId: leaves && node.trashed ? (p.baseParentId as number) : node.parentId,
         head: await reader.ofKind(kind).sharedHeadEvent(node.id),
@@ -1970,12 +1972,11 @@ async function apply(
   await taken.record({ pages: out.pages, items: out.removed, from })
   if (madeAndBinned) {
     const left = new Set<string>()
-    for (const page of out.pages)
-      if (
-        page.action === 'create' &&
-        (await sharedAll.ofKind(page.kind as ContentKind).nodes.byKey(page.key))?.trashed
-      )
-        left.add(normaliseUuid(page.key))
+    for (const page of out.pages) {
+      if (page.action !== 'create') continue
+      const node = await sharedAll.ofKind(page.kind as ContentKind).nodes.byKey(page.key)
+      if (!node || node.trashed) left.add(normaliseUuid(page.key))
+    }
     const keep = <T>(list: T[], key: (item: T) => string) => {
       const kept = list.filter((item) => !left.has(normaliseUuid(key(item))))
       list.splice(0, list.length, ...kept)

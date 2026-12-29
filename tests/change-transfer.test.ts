@@ -2791,7 +2791,8 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     expect(await homeGroups(target)).toEqual(['Gold'])
     expect(await signedOut(target)).toContain('no-store')
     const nodes = new NodeRepository(target.h.server.db)
-    expect((await nodes.byKey(FIRST))?.trashed).toBe(true)
+    // Its type goes too, so it is not left in the recycle bin without one (story 1026).
+    expect(await nodes.byKey(FIRST)).toBeUndefined()
     expect(
       (await new ContentTypeRepository(target.h.server.db).all()).map((t) => t.alias),
     ).not.toContain('note')

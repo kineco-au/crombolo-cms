@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A type renamed in a workspace can be published (1026).** Publishing a type renamed in a workspace was refused as removed where it had items: *The type "early" is removed, but 1 item(s) are made of it*. It is now published with its items in Main, in the workspace and in the recycle bin, and can be undone.
+- **A move through the Management API is in Changes (1026).** Moving a type, a data type or a folder of them there was nobody's change. It is now in the change of whoever made it, and can be undone. A folder renamed or moved no longer leaves an empty one behind, in the back office or on disk.
+- **No item is left without its type (1026).** A publish that put pages, media or Library items in the recycle bin and deleted their type left them there with no type. They are now deleted for good with it. The publish names each and asks first, and undoing it brings them all back. An item moved out of what is deleted keeps its type, so the
+  deletion is refused, naming it. No migration and no new command. `docs/workspaces.md`, "Types and data types".
+
+  *Upgrading:* a script that publishes a workspace which bins items and deletes their type must now accept `page-deleted` as well.
+
 - **Workspaces published together keep each other's work (967).** Publishing several at once checked each against Main, but not against what the others had just done. An edit in one was published and deleted by another in one go, two moves of a page left the last one's, and nothing said so.
   Together they are now refused, or asked about, wherever publishing them one after the other in that order would be, for pages, media, Library items and the dictionary. The answer names both workspaces, and nothing is written. `crombolo workspace publish "A,B"` says so before anything is published, and a release
   does where two of its workspaces were not settled. No migration and no new command. `docs/workspaces.md`, "Several at once".

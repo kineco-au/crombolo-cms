@@ -28,6 +28,7 @@ import {
   FolderRepository,
   holdingItems,
   LanguageRepository,
+  type Leaving,
   Locks,
   latestPreparedState,
   makeStateCurrent,
@@ -78,7 +79,7 @@ export interface SyncOptions {
   /** Retire a type even though documents of it exist. */
   forceRetireTypes?: boolean
   /** Story 604: pages the same change deletes, by key: they do not keep their type. */
-  leaving?: ReadonlySet<string>
+  leaving?: Leaving
   /**
    * A replace (story 424): the files are what the site is to be, so they are applied
    * though the database is at a newer version, or at the same one with other definitions.
@@ -977,7 +978,7 @@ export class SchemaSyncRefused extends Error {
 async function itemsStaying(
   repo: ContentTypeRepository,
   key: string,
-  leaving: ReadonlySet<string> | undefined,
+  leaving: Leaving | undefined,
   named = false,
 ): Promise<{ count: number; named: string; items: Array<{ id: number; name: string }> }> {
   if (!named && (!leaving || leaving.size === 0))

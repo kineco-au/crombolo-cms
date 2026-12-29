@@ -5,7 +5,7 @@
  */
 
 import type { Page } from '@crombolo/core'
-import { SystemNodes } from '@crombolo/core'
+import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
@@ -256,19 +256,55 @@ export class FolderRepository {
 
   /** Whether there is a folder at `A/B/C`. */
   async hasPath(names: readonly string[]): Promise<boolean> {
-    let parentId: number = SystemNodes.Root
+    return (await this.#at(names)) !== undefined
+  }
+
+  /** The folder at `A/B/C`. */
+  async #at(names: readonly string[]): Promise<{ id: number; key: string } | undefined> {
+    let at: { id: number; key: string } | undefined
     for (const name of names) {
       const found = await this.#db.q
         .selectFrom('node')
-        .select('id')
-        .where('parent_id', '=', parentId)
+        .select(['id', 'unique_id'])
+        .where('parent_id', '=', at?.id ?? SystemNodes.Root)
         .where('node_object_type', '=', this.#objectType)
         .where('text', '=', name)
         .executeTakeFirst()
-      if (!found) return false
-      parentId = Number(found.id)
+      if (!found) return undefined
+      at = { id: Number(found.id), key: String(found.unique_id).toLowerCase() }
     }
-    return names.length > 0
+    return at
+  }
+
+  /** Takes the folder at one path, with all it holds, to another: into the one there, where there is one. */
+  async movePath(from: readonly string[], to: readonly string[]): Promise<void> {
+    const folder = await this.#at(from)
+    if (!folder || to.length === 0) return
+    const there = await this.#at(to)
+    if (there?.id === folder.id) return
+    if (!there) {
+      const parent = await this.ensurePath(to.slice(0, -1))
+      await this.move(folder.key, parent)
+      await this.rename(folder.key, to.at(-1) as string)
+      return
+    }
+    const inside = await this.#db.q
+      .selectFrom('node')
+      .select(['id', 'text', 'node_object_type'])
+      .where('parent_id', '=', folder.id)
+      .where('node_object_type', 'in', [this.#objectType, this.#itemType])
+      .execute()
+    for (const { id, text, node_object_type: type } of inside)
+      if (normaliseUuid(String(type)) === normaliseUuid(this.#objectType))
+        await this.movePath([...from, text ?? ''], [...to, text ?? ''])
+      else await this.#nodes.move(Number(id), there.id)
+    await this.#nodes.delete(folder.id)
+  }
+
+  /** Deletes the folder at a path where it holds nothing. */
+  async deletePath(names: readonly string[]): Promise<void> {
+    const folder = await this.#at(names)
+    if (folder) await this.delete(folder.key)
   }
 
   /** The folder names above a node, outermost first. */

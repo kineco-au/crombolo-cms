@@ -49,8 +49,10 @@ import {
   isSettingsFile,
   isTableRowsFile,
   LanguageRepository,
+  type Leaving,
   Locks,
   languageAdded,
+  leavingIn,
   lostTextWords,
   type NodeSchemaState,
   SETTINGS_SYNONYMS_FILE,
@@ -87,7 +89,7 @@ import {
   removedActionsInUse,
 } from './action-modules.ts'
 import { fileClass } from './adapters/change-recording.ts'
-import { keepingFiles, WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
+import { definitionsRoot, keepingFiles, WORKSPACE_SCHEMA_PREFIX } from './adapters/schema-files.ts'
 import {
   applyDictionaryLines,
   dictionaryRefusals,
@@ -112,6 +114,7 @@ import {
   mergeDatabaseFile,
   mergeKeyedLines,
 } from './database-files.ts'
+import { identitiesOf, movesBetween } from './definition-identity.ts'
 import { mergeText, mergeTypeDefinition } from './definition-merge.ts'
 import {
   componentDefinitionFiles,
@@ -133,6 +136,7 @@ import {
 } from './definition-tree.ts'
 import { importedBySite } from './extension-process.ts'
 import { FileMergeRefused, type TypeInUse, TypeInUseRefused } from './file-merge-refused.ts'
+import { removeEmptied } from './file-moves.ts'
 import type { LanguageGone } from './language-refusals.ts'
 import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
 import { logger } from './logging.ts'
@@ -156,6 +160,7 @@ import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
 import { SERVER_BEHIND } from './staging-unavailable.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
+import { foldersGone, isRowKind, type MovedFolder, moveFolders, placeByFiles } from './type-tree.ts'
 import {
   groupFilesWithout,
   importedLanguages,
@@ -209,7 +214,7 @@ export interface FileMergePlan {
   /** Main's text of each written file before the merge, for the change it records (story 381). */
   befores: Record<string, string | null>
   /** Story 604: the pages the merge deletes, by key. */
-  leaving?: string[]
+  leaving?: Leaving
   /** Story 888: the languages the workspace removed, deleted from Main with all they hold. */
   languages?: LanguageGone[]
   /** `domains.ts` without the hostnames of those. */
@@ -787,7 +792,7 @@ export function createWorkspaceSchema(
   async function itemsOfType(
     handle: Db,
     alias: string,
-    leaving: ReadonlySet<string>,
+    leaving: Leaving,
   ): Promise<TypeInUse['items']> {
     const types = await handle.q
       .selectFrom('content_type as ct')
@@ -804,11 +809,13 @@ export function createWorkspaceSchema(
   }
 
   /** Story 604: the pages the workspace's merge deletes, which do not keep a type it removes. */
-  async function leavingWith(handle: Db, workspaceId: number): Promise<Set<string>> {
+  async function leavingWith(
+    handle: Db,
+    workspaceId: number,
+    deleting: readonly string[] = [],
+  ): Promise<Leaving> {
     const pending = await new WorkspaceRepository(handle).pending(workspaceId)
-    return new Set(
-      pending.flatMap((p) => ((p.kind === 'trash' || p.kind === 'delete') && p.key ? [p.key] : [])),
-    )
+    return leavingIn(handle, workspaceId, pending, deleting)
   }
 
   /**
@@ -820,7 +827,7 @@ export function createWorkspaceSchema(
     handle: Db = db,
     deleting: readonly string[] = [],
   ): Promise<void> {
-    const leaving = new Set([...(await leavingWith(handle, workspace.id)), ...deleting])
+    const leaving = await leavingWith(handle, workspace.id, deleting)
     const definitions = withMainOnly(
       await new WorkspaceFileRepository(handle).files(workspace.id, isDefinitionKey),
       config.schemaDir,
@@ -943,7 +950,7 @@ export function createWorkspaceSchema(
     handle: Db,
     writes: Record<string, string | null>,
     beforeOf: (key: string) => string | null,
-  ): Promise<Map<string, ChangeItem[]>> {
+  ): Promise<{ said: Map<string, ChangeItem[]>; moved: ReadonlyMap<string, string> }> {
     const out = new Map<string, ChangeItem[]>()
     const typed = Object.keys(writes).filter((key) => isDefinitionKey(key) && key.endsWith('.ts'))
     const asFiles = (key: string, text: string | null, from = key) =>
@@ -955,17 +962,13 @@ export function createWorkspaceSchema(
     const gone = Object.keys(writes).filter((k) => writes[k] === null && beforeOf(k) !== null)
     const come = Object.keys(writes).filter((k) => writes[k] !== null && beforeOf(k) === null)
     for (const to of come) {
-      const from = gone.filter((k) => area(k) === area(to) && name(k) === name(to))
-      if (
-        from.length === 1 &&
-        come.filter((k) => area(k) === area(to) && name(k) === name(to)).length === 1
-      )
-        moved.set(to, from[0] as string)
+      const like = (k: string) => area(k) === area(to) && name(k) === name(to)
+      const from = gone.filter(like)
+      if (from.length === 1 && come.filter(like).length === 1) moved.set(to, from[0] as string)
     }
-    const movedFrom = new Set(moved.values())
     if (typed.length === 0 && moved.size === 0) {
       for (const [key, text] of Object.entries(writes)) out.set(key, asFiles(key, text))
-      return out
+      return { said: out, moved }
     }
     const shared = await sharedDefinitions(handle)
     const unfiled = typed.includes(WORKSPACE_LANGUAGES) && !shared.has(WORKSPACE_LANGUAGES)
@@ -978,6 +981,13 @@ export function createWorkspaceSchema(
       }
     await inTree(shared, (was) =>
       inTree(merged, (now) => {
+        // A type is known by its key, so one renamed is moved too, and another of its name is not it.
+        const [before, after] = [identitiesOf(was), identitiesOf(now)]
+        const known = new Set([...before.values(), ...after.values()].map(({ path }) => path))
+        for (const [to, from] of moved) if (known.has(to) || known.has(from)) moved.delete(to)
+        for (const [from, to] of movesBetween(before, after))
+          if (gone.includes(from) && come.includes(to) && known.has(to)) moved.set(to, from)
+        const movedFrom = new Set(moved.values())
         for (const [key, text] of Object.entries(writes)) {
           if (movedFrom.has(key)) {
             out.set(key, [])
@@ -988,18 +998,18 @@ export function createWorkspaceSchema(
             out.set(key, asFiles(key, text, from))
             continue
           }
-          const known = beforeOf(from) !== null || (unfiled && key === WORKSPACE_LANGUAGES)
-          const before = known ? saidOf(was, from) : null
-          const after = text === null ? null : saidOf(now, key)
-          if (before === undefined || after === undefined || (!before && !after)) {
+          const there = beforeOf(from) !== null || (unfiled && key === WORKSPACE_LANGUAGES)
+          const said = there ? saidOf(was, from) : null
+          const says = text === null ? null : saidOf(now, key)
+          if (said === undefined || says === undefined || (!said && !says)) {
             out.set(key, asFiles(key, text, from))
             continue
           }
-          out.set(key, describeDefinitionChange(shown(key), before, after))
+          out.set(key, describeDefinitionChange(shown(key), said, says))
         }
       }),
     )
-    return out
+    return { said: out, moved }
   }
 
   /** Writes files where they live, returning how to put them back. */
@@ -1287,7 +1297,8 @@ export function createWorkspaceSchema(
         ? 'the languages'
         : fileName(writes[key] ?? befores[key] ?? null, key),
     })
-    const described = [...(await describeWrites(handle, writes, nowOf))].flatMap(([key, items]) =>
+    const { said: says } = await describeWrites(handle, writes, nowOf)
+    const described = [...says].flatMap(([key, items]) =>
       items
         // One an import did not bring is still Main's.
         .filter((i) => i.kind !== 'language-removed' || !published?.lacked.includes(i.subject))
@@ -1375,7 +1386,12 @@ export function createWorkspaceSchema(
     // A definition removed that another open workspace changed, as a Main delete is refused.
     const files = new WorkspaceFileRepository(handle)
     for (const [key, text] of definitions)
-      if (text === null && (await files.changedInOpenWorkspace(key, workspaceId)))
+      if (
+        text === null &&
+        // One moved or renamed says nothing here: it is told where it is now.
+        says.get(key)?.length !== 0 &&
+        (await files.changedInOpenWorkspace(key, workspaceId))
+      )
         refusals.push(
           `The definition ${shown(key)} is being changed in another workspace, so it cannot be removed until that work is published or discarded.`,
         )
@@ -1408,7 +1424,7 @@ export function createWorkspaceSchema(
       change,
       items: costed,
       befores,
-      leaving: [...leaving],
+      leaving,
       ...(languagesOut ? { languages: languagesOut.gone, domains: languagesOut.domains } : {}),
     }
   }
@@ -1503,7 +1519,11 @@ export function createWorkspaceSchema(
       undo.keep(() => writeOut(entries))
     }
     // Each file as the change records it (story 381): its text before and after.
-    const described = await describeWrites(tx, plan.writes, (key) => plan.befores[key] ?? null)
+    const { said: described, moved } = await describeWrites(
+      tx,
+      plan.writes,
+      (key) => plan.befores[key] ?? null,
+    )
     const items: ChangeItemInput[] = Object.entries(plan.writes).map(([key, text]) => {
       const before = plan.befores[key] ?? null
       const own = described.get(key) ?? []
@@ -1520,13 +1540,14 @@ export function createWorkspaceSchema(
         after: text,
       }
     })
-    const leaving = new Set(plan.leaving ?? [])
+    const leaving = plan.leaving ?? new Set<string>()
     for (const { kind, type } of [...described.values()].flat()) {
       if (kind !== 'type-retired' || !type) continue
       const inUse = await itemsOfType(tx, type, leaving)
       if (inUse.length > 0) throw new TypeInUseRefused({ type, items: inUse })
     }
     const definitions = definitionWrites(plan.writes)
+    let folders: MovedFolder[] = []
     // Story 900: the languages it adds, which undoing it takes out again.
     if (plan.writes[WORKSPACE_LANGUAGES]) {
       const here = await new LanguageRepository(tx).all()
@@ -1543,8 +1564,10 @@ export function createWorkspaceSchema(
       if (unread) throw new FileMergeRefused(`${unread} ${PASSED_OVER}, then publish.`)
       const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
       plan.versioned = [settings, files.get(settings) ?? null]
+      folders = await foldersGone(tx, moved, new Set(files.keys()))
+      await moveFolders(tx, folders)
       const report = await inTree(files, async (tree) => {
-        return syncSchema(
+        const report = await syncSchema(
           tx,
           tree.loaded,
           { nodeId: boot.nodeId, version: next, revision: config.schemaRevision },
@@ -1553,6 +1576,12 @@ export function createWorkspaceSchema(
             leaving,
           },
         )
+        if (report.action !== 'applied') return report
+        const landed = definitions.flatMap(([key, text]) =>
+          text !== null && (plan.befores[key] ?? null) === null ? [tree.fileOf(key)] : [],
+        )
+        await placeByFiles(tx, { ...tree.dirs, writable: false }, tree.loaded, new Set(landed))
+        return report
       })
       if (report.action === 'skipped-older') throw new FileMergeRefused(SERVER_BEHIND)
       if (report.action !== 'applied')
@@ -1621,6 +1650,10 @@ export function createWorkspaceSchema(
       },
       async after() {
         for (const [key] of settings) await afterDatabaseFile(db, key)
+        for (const { of, from } of folders) {
+          const at = join(definitionsRoot(config, isRowKind(of) ? of : 'document'), ...from)
+          if (existsSync(at)) removeEmptied(at)
+        }
         if (settings.length > 0) boot.settingsPublished?.()
         // One the site's code imports reads its settings only as the site starts.
         const extensions = settings

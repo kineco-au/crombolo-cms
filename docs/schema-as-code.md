@@ -266,7 +266,10 @@ content tree and its header, where the kind is written beside its name
 - **A type moved takes its definition and its template,** and every relative import
   that named either, or that either wrote, is written for where things now are
   (`file-moves.ts`). Only the text inside an import's quotes changes. The database's
-  folder follows the file, so a later save writes the type where it is.
+  folder follows the file, so a later save writes the type where it is. A folder renamed or
+  moved leaves nothing at its old place, in the database or on disk (story 1026).
+- **A move is in the change of whoever made it,** from Settings or through the Management
+  API, for a type, a data type or a folder of them, and can be undone (story 1026).
 - **Nothing is offered where nothing can change:** types kept with the site's files,
   code locked, or someone without Code (a move writes a template). In a named
   workspace a move is the workspace's, until its publish (story 505), and a folder is

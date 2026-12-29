@@ -51,6 +51,7 @@ import {
 } from '../sensitive-fields.ts'
 import type { CoreTables } from '../tables.gen.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
+import type { Leaving } from './goes-with.ts'
 import { carryLanguageSetting, carryTypeLanguage, holdingItems } from './language-setting.ts'
 import { NodeRepository } from './nodes.ts'
 import { dropUnneededDataTypes } from './retired.ts'
@@ -2238,7 +2239,7 @@ export class ContentTypeRepository {
   /** A type's items that stay once `leaving`, and everything below them, has gone. */
   async itemsStaying(
     typeKey: string,
-    leaving: ReadonlySet<string>,
+    leaving: Leaving,
   ): Promise<Array<{ id: number; name: string }>> {
     // Story 677: in a workspace, its copy of the type is a node of its own, its pages' type.
     const ids = [
@@ -2253,14 +2254,16 @@ export class ContentTypeRepository {
       .where('c.content_type_id', 'in', ids)
       .orderBy('n.id')
       .execute()
-    const gone = new Set((await this.#nodes.byKeys([...leaving])).map((n) => String(n.id)))
+    const idsOf = async (keys: ReadonlySet<string>) =>
+      new Set((await this.#nodes.byKeys([...keys])).map((n) => String(n.id)))
+    const [gone, stays] = [await idsOf(leaving), await idsOf(leaving.stays ?? new Set())]
     return rows
-      .filter(
-        (r) =>
-          !String(r.path)
-            .split(',')
-            .some((id) => gone.has(id)),
-      )
+      .filter((r) => {
+        const nearest = String(r.path)
+          .split(',')
+          .findLast((id) => gone.has(id) || stays.has(id))
+        return nearest === undefined || !gone.has(nearest)
+      })
       .map((r) => ({ id: Number(r.id), name: String(r.text ?? '') }))
   }
 
