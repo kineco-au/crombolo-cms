@@ -262,7 +262,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   const repository = {
     nodeState: options.nodeState,
     nodeId: options.nodeId,
-    valueIntake: createFileIntake(options.mediaFiles),
+    valueIntake: createFileIntake(db, options.mediaFiles),
   }
   const refusalReason = (error: unknown) =>
     error instanceof TemporaryFileMissingError ? error.message : undefined

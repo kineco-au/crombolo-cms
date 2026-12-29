@@ -18,6 +18,9 @@ point at `docs/stories/`.
 
   *Upgrading:* the release before this still fails what it has no code for, so the first deploy isn't covered. Run such a job again in Settings → Background jobs. Jobs of a bundle that was removed fail after a day, where they waited for ever.
 
+- **An upload is safe while it is saved (963).** The hourly clean-up of a File's old uploads, which runs where version clean-up is on, could delete one being saved at that moment. It now removes one only when no version has named it for an hour. A save refused after its upload was placed, as the site
+  was busy or another upload had expired, can be sent again with the same upload, where it said it *has expired or does not exist*. No migration and no new command. `docs/operations.md`, "Media storage".
+
 - **Emptying the media bin leaves what was restored (961).** A picture or folder taken out of the recycle bin while somebody emptied it was deleted for good, with its file, though restoring it said it worked. What was in a restored folder was left with
   no folder above it. What is restored now stays, whether the bin is emptied in the back office, by its background job or with `crombolo recycle-bin empty`, and when one item is deleted. The command passes over what was restored since it listed it, where it
   stopped. Files left behind by a server that stopped are deleted when the job goes on. No migration and no new command. `docs/data-model.md`, "Emptying the media bin".

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { FILE_CONTENT_TYPE_KEY, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { ContentTypeRepository } from '@crombolo/data'
+import { ContentBusyError, ContentTypeRepository } from '@crombolo/data'
 import {
   fileSystemMediaStore,
   MediaFileStore,
@@ -168,7 +168,7 @@ describe(`a save refused once its upload was placed (${dialectUnderTest})`, () =
       ...args: unknown[]
     ) {
       await real.apply(this, args)
-      throw new Error('the database is busy')
+      throw new ContentBusyError('lockTimeout')
     } as never)
     try {
       return await save()
@@ -197,8 +197,7 @@ describe(`a save refused once its upload was placed (${dialectUnderTest})`, () =
       const s = await site()
       const upload = await s.upload('notes.pdf', '%PDF')
       const save = () => (what === 'page' ? s.page({ first: upload }) : s[what](upload))
-      const refused = await failingNext(method, save).catch(() => undefined)
-      expect(refused?.ok ?? false).toBe(false)
+      expect((await failingNext(method, save)).status).toBe(503)
       const made = await save()
       expect(made.status, await made.clone().text()).toBe(201)
       const [kind, alias] =

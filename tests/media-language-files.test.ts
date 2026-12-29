@@ -132,7 +132,7 @@ describe(`a file for each language (${dialectUnderTest})`, () => {
         db: s.db,
         repository: {
           nodeState: s.h.server.schema.nodeState,
-          valueIntake: createFileIntake(files),
+          valueIntake: createFileIntake(s.db, files),
         },
         events: createMediaEventSink({}),
         files,
