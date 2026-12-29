@@ -456,9 +456,10 @@ function movedOn({ before, after }: { before: State; after: State }, now: State)
     const [was, left, is] = [before, after, now].map((state) => JSON.stringify(state.get(key)))
     if (was === left) continue
     if (left !== is) return true
-    // What was put under what it made, or took out of the bin, would go with it.
+    // What was put under what it made, or took out of the bin, would go with it, from elsewhere too.
     const goes = !before.has(key) || (before.get(key)?.binned && after.get(key)?.binned === false)
-    if (goes && below(now, key).some((each) => !after.has(each))) return true
+    const along = below(after, key)
+    if (goes && below(now, key).some((each) => !along.includes(each))) return true
     const into = before.get(key)?.parent
     if (into && after.has(into) && !after.get(into)?.binned && now.get(into)?.binned !== false)
       return true
@@ -743,7 +744,7 @@ export function settled(id: string, faults: readonly Fault[]): string[] {
     .filter((says) => !EXCEPTED.some((e) => e.fault.test(says) && (!e.pairs || e.pairs.test(id))))
   const waits = WAITING.filter((w) => w.pairs.includes(id))
   return [
-    ...said.filter((says) => !waits.some((w) => w.fault.test(says))),
+    ...said.filter((says) => !waits.some((w) => w.fault.test(says) || w.follows?.test(says))),
     ...waits.flatMap((w) =>
       said.some((says) => w.fault.test(says))
         ? []

@@ -167,7 +167,7 @@ describe('the release load matrix, in CI', () => {
     expect(when).toContain("!contains(github.event.head_commit.message, '--skip-sequences')")
     expect(when).not.toContain('--skip-load-tests')
     expect(steps.slice(-2).map(({ run }) => run)).toEqual([
-      'bun run test:sequences --minutes 10',
+      'bun run test:sequences --minutes 20',
       'bun run test:stops --minutes 5',
     ])
     // The run's number is another for each push, and the same for a job run again.

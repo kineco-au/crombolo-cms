@@ -907,6 +907,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | done | 955 |
 | `1065` | What is below an item in the bin stays with it (0.117.0) | should | S | done | 1060 |
 | `1070` | An undo puts an item back in its order beside a copy made since (0.117.0) | should | S | done | 1059 |
+| `1049` | The random runs carry each change to a second site (0.117.0) | must | M | done | 938, 1043 |
 
 
 ### Epic T — Types and templates

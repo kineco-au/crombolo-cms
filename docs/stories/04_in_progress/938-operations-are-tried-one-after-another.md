@@ -76,7 +76,7 @@ The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told 
 - [x] The pairs run on SQLite on every push and on Postgres on release builds, with how long they add measured and written here.
 - [x] The sequences run on release builds only, for ten minutes, with a new seed each time. One that fails stops the release, and `release:verify-ci` refuses
       a tag without them unless the commit says `--skip-sequences`, used only when the maintainer asks.
-- [ ] Before 0.117.0 is released, with every story in it merged: three runs of the sequences in a row find nothing, each ten minutes on SQLite and ten on Postgres from new seeds, with the second site of `1049`. Any fault, in Crombolo or in the rules, is fixed and starts the count again; none is put on the list. The full suites pass on the same code. Asked for by the maintainer, 2026-12-29.
+- [ ] Before 0.117.0 is released, with every story in it merged: three runs of the sequences in a row find nothing, each twenty minutes on SQLite and twenty on Postgres from new seeds, with the second site of `1049` (ten until it was measured to halve what is tried). Any fault, in Crombolo or in the rules, is fixed and starts the count again; none is put on the list. The full suites pass on the same code. Asked for by the maintainer, 2026-12-29.
 - [x] No new `crombolo` command: nothing a site does changes. A script here runs a seed again, and `docs/testing.md` says how.
 
 ## Implementation
@@ -96,7 +96,7 @@ The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told 
 - **What waits** (`operation-pairs-waiting.ts`) lists the pairs and kept sequences that fail and the story each waits for, or what is wrong where it has none yet. One
   that no longer fails so fails the suite, and so does a new fault in one that waits. A sequence that meets a fault on the list ends there, and is no failure: until those
   stories are done, what lies behind them isn't seen.
-- **In CI** the pairs run on SQLite on every push, and on Postgres for a release (`CROMBOLO_TEST_PAIRS`). The `sequences` job runs ten minutes on each database for a
+- **In CI** the pairs run on SQLite on every push, and on Postgres for a release (`CROMBOLO_TEST_PAIRS`). The `sequences` job runs 20 minutes on each database for a
   release, beside the load tests. `release:verify-ci` refuses a tag without both, unless the commit says `--skip-sequences`.
 
 **What it found.** The pairs: 322 failed when they were first tried, for `943`, `972`, `984`, `998` and `1010` to `1017`; those of the stories done since are off
@@ -110,3 +110,7 @@ failures, the next five minutes seven, and the next seven more, in 10,458 sequen
 **How long it takes.** Run here on SQLite, the pairs, their rules and the kept sequences take about 450 seconds of one process's time, half of it the types'. CI's times are
 worked out from that and from files timed in both places, not measured there: about 13 minutes of work on SQLite, shared by eight processes, which takes the longest
 of CI's four SQLite shards from 17.7 to about 18.8 minutes. On Postgres a release's longest shard would go from 43.9 to about 54 minutes. The first run in CI will say.
+
+**The second site (`1049`)** halves how many sequences are tried. Measured here with two processes from the same seeds: in five minutes on SQLite 1,619 with it and 3,161 without;
+in six on Postgres 423 and 809. So a release's job runs 20 minutes, not ten, on each database. A seed that meets
+a fault that waits for its story ends there, so it is measured again once those are fixed. The kept sequences and rules of the second site add 22 seconds of work to the suite on SQLite and 115 on Postgres.

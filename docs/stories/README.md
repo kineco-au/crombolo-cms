@@ -343,11 +343,20 @@ it.
 | `950` | A site comes back the same (0.117.0) | must | S | backlog | 938, 940 |
 | `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
-| `1036` | Something can be deleted permanently | should | L | backlog | 943 |
-| `1049` | The random runs carry each change to a second site (0.117.0) | must | M | in progress | 938, 1043 |
+| `1036` | Something can be deleted permanently | should | L | ready | 943 |
 | `1057` | The back office says what a restored item comes back without | could | S | ready | 1041 |
 | `1071` | An import undone in a workspace, and an undo in Main beside a workspace that went live (0.117.0) | must | S | in progress | 1070 |
 | `1072` | Work reopened by an undo is shared with who had it (0.117.0) | should | S | ready | — |
+| `1075` | An edit published in Main arrives on the other site (0.117.0) | must | M | in progress | 1049 |
+| `1076` | What is taken down on one site stays down on the other (0.117.0) | must | S | in progress | 1049 |
+| `1077` | Who may see a page goes with it to the other site (0.117.0) | must | S | in progress | 1049 |
+| `1078` | What a change puts in the bin is in the bin on the other site (0.117.0) | must | L | ready | 1049 |
+| `1079` | Pages and media keep their order on the other site (0.117.0) | should | M | ready | 1049 |
+| `1080` | What a change stops using can be deleted by the same change on the other site (0.117.0) | should | S | ready | 1049 |
+| `1081` | A copy or a move isn't refused on the other site over a name (0.117.0) | should | S | ready | 1049 |
+| `1082` | An import, and the undo of one, can be taken to the other site (0.117.0) | should | M | ready | 1049 |
+| `1083` | An open workspace is taken whole (0.117.0) | should | S | in progress | 1049 |
+| `1084` | An undo brings a page back live, and a deletion out of the bin leaves the rest whole (0.117.0) | should | S | in progress | 1049 |
 
 ### Epic T — Types and templates
 

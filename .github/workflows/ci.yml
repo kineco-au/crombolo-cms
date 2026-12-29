@@ -564,7 +564,7 @@ jobs:
                       output/browser-results
                   retention-days: 14
 
-    # Story 938's sequences of operations: ten minutes on each database, each sequence chosen
+    # Story 938's sequences of operations: 20 minutes on each database, each sequence chosen
     # by a seed. Only on a release commit (`--release`), and one that fails stops the release:
     # release.yml publishes only a commit whose run passed with them. The seeds follow from
     # the run's own number, so each push tries new ones and a job run again tries the same.
@@ -579,7 +579,7 @@ jobs:
             contains(github.event.head_commit.message, '--release') &&
             !contains(github.event.head_commit.message, '--skip-sequences')
         runs-on: ubuntu-latest
-        timeout-minutes: 30
+        timeout-minutes: 40
         strategy:
             fail-fast: false
             matrix:
@@ -636,7 +636,7 @@ jobs:
                       'packages/backoffice-dist/upstream-static/**',
                       'packages/backoffice-dist/UMBRACO_CLIENT', 'scripts/fork.ts') }}
                   fail-on-cache-miss: true
-            - run: bun run test:sequences --minutes 10
+            - run: bun run test:sequences --minutes 20
             # Story 952: a server killed at moments the same seeds choose.
             - if: ${{ !cancelled() }}
               run: bun run test:stops --minutes 5
