@@ -45,7 +45,7 @@ interface Plan {
   blockers: string[]
   conflicts: Array<{ key: string; field: string }>
   findings: Array<{ id: string; name: string }>
-  pending: Array<{ id: number; kind: string }>
+  pending: Array<{ id: number; kind: string; conflict?: string }>
 }
 
 async function site() {
@@ -351,21 +351,29 @@ describe(`one merge undoing what the other planned (${dialectUnderTest})`, () =>
   test('a parent the first sent to the recycle bin blocks the page the second made under it', async () => {
     const s = await site()
     const news = await s.page('News', { title: 'News' })
+    const blog = await s.page('Blog', { title: 'Blog' })
     const sale = await s.opened('Spring sale')
     const rebrand = await s.opened('Rebrand')
     await s.ok(await s.send('PUT', `${V1}/document/${news}/move-to-recycle-bin`, {}, sale))
     const story = await s.page('Story', { title: 'Story' }, { parent: news, workspace: rebrand })
     await s.ok(await s.merge(sale, ['page-deleted']))
 
+    // It is at the top, having lost its place (story 1021): nothing to accept, it is to be moved.
+    const says =
+      'Its parent is in the recycle bin in Main: move "Story" somewhere in the workspace first.'
     const plan = await s.preview(rebrand)
-    expect(plan.findings).toEqual([expect.objectContaining({ name: 'Story' })])
-    await s.refused(
-      await s.merge(
-        rebrand,
-        plan.findings.map((f) => f.id),
-      ),
-    )
+    expect(plan.pending).toEqual([
+      expect.objectContaining({ key: story, name: 'Story', kind: 'orphaned', conflict: says }),
+    ])
+    const refused = await s.refused(await s.merge(rebrand, ['in-recycle-bin', 'page-deleted']))
+    expect(refused.blockers).toEqual([says])
     expect(await s.read(story)).toBeUndefined()
+
+    await s.ok(
+      await s.send('PUT', `${V1}/document/${story}/move`, { target: { id: blog } }, rebrand),
+    )
+    await s.ok(await s.merge(rebrand))
+    expect((await s.read(story))?.values.title).toBe('Story')
   })
 })
 
