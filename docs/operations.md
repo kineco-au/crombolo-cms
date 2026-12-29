@@ -2388,7 +2388,8 @@ replaced. A release with a step they cannot follow (a contract) is handled by
    read from the database, `/health` failing with `holding: true`. `upgrade`
    waits until each has said so or stopped being seen (a poll and half a
    minute), then runs the steps. A server too old to know this is named as not
-   answering: restart it on the new release.
+   answering: restart it on the new release. Ctrl-C while it waits changes
+   nothing, and the servers serve again.
 3. Start servers on the new release; a load balancer sends visitors to them as
    the older ones fail `/health`. Without one, visitors see the holding page
    until the new release runs.
@@ -2397,6 +2398,18 @@ replaced. A release with a step they cannot follow (a contract) is handled by
    ([`webhooks.md`](webhooks.md)).
 5. Stop the older servers. `crombolo status` and the Settings health check name
    any still running.
+
+**If the upgrade stops before it is finished** (story 966), `crombolo status` and `crombolo health` say so,
+and what to do:
+
+- *Stopped part-way:* a step the older servers can't follow has run, so they go on answering the
+  holding page. Run `crombolo upgrade` again to finish it.
+- *Stopped before it changed anything*, as when its machine went away: the servers on 0.117.0 or later
+  serve the site again by themselves within four minutes. Those on an earlier release do once
+  `crombolo upgrade` runs again, or a server on 0.117.0 or later has run for as long.
+
+A server answering the holding page runs no jobs, one started meanwhile included. Making its page may take
+it a minute; past that it answers the built-in page.
 
 **The holding page** is an ordinary page of the site, chosen in Settings → Content
 settings → URLs or with `crombolo seo set holdingPage <page>`; like the not-found

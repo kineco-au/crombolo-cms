@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An upgrade that fails, is stopped or is killed leaves the older servers right (966).** One that failed after a step they can't follow let them serve again, from a database they misread, as did running `crombolo upgrade` a second time; they now hold until they are replaced. One killed while it waited left them on the holding page
+  for good; they now serve again within four minutes. Ctrl-C while it waits lets them go at once. `crombolo status` and `crombolo health` say that an upgrade is under way, or stopped, and what to do. A server whose clock is wrong, or whose holding page is slow, isn't taken for stopped, and one started during an upgrade
+  runs no jobs. No migration and no new command. `docs/operations.md`, "Upgrading a site on several servers".
+
+  *Upgrading:* servers on 0.116 and before don't drop the announcement of a killed upgrade themselves: run `crombolo upgrade` again. An upgrade with a breaking step may take twelve seconds longer where a server was stopped in the last hour.
+
 - **A restore reaches the servers left running (1001).** A server left running while its database was put back went on serving the pages from before it, until the site had changed as many times again or it was restarted. Each now serves what the database holds within a minute, whether `crombolo restore`
   or the host's own Postgres tools put it back. **`crombolo restore` names the servers still running** before it asks; `--yes` goes on, and the JSON answer lists them as `servers`. On SQLite it no longer replaces the file beneath a running server, which could damage it. **Two servers, each with its own disk, that published
   types at once could lose one's:** the second took the first's new type out again. It is now refused, saying that the site is being updated. No migration and no new command. `docs/operations.md`, "Backing up and restoring".

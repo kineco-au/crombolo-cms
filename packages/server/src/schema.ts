@@ -16,11 +16,14 @@ import {
   contractsLedgeredAfter,
   currentSchemaState,
   type Db,
+  dropHolding,
   ensureSystemContentTypes,
   ensureSystemMemberTypes,
   type Finding,
+  forgetHoldingAcks,
   type HoldingAck,
   type HoldingAnnouncement,
+  holdingStands,
   instructionEffects,
   instructionsBetween,
   Locks,
@@ -358,10 +361,21 @@ export interface CachePollerOptions {
     ): Promise<Omit<HoldingAck, 'at' | 'release'>>
     stop(): void
   }
+  /** How long an upgrade may say nothing before it is taken to have stopped. */
+  holdingStaleMs?: number
 }
 
 /** A rebuild asked for and not yet served is asked for again after this long. */
 const REASK_AFTER_MS = 30_000
+
+/**
+ * An upgrade that hasn't said for this long that it is there has stopped (story 966). It says so
+ * every ten seconds, and is measured by this server's own clock.
+ */
+const HOLDING_STALE_MS = 3 * 60_000
+
+/** How often a server making its holding page says it is still there. */
+const ALIVE_MS = 2_000
 
 /** Further behind than this many changes, the media cache is emptied rather than replayed. */
 export const MEDIA_REPLAY_LIMIT = 5_000
@@ -389,6 +403,11 @@ export class CacheInstructionPoller {
   #bootLedgerId = 0
   #readsUnsafe = false
   #holding = false
+  /** The announcement last read, and since when it has said nothing new. */
+  #heard: { said: string; since: number } | undefined
+  /** What this node holds, and the announcement it has told so. */
+  #held: Omit<HoldingAck, 'at' | 'release'> | undefined
+  #toldFor: string | undefined
   #paused: WritesPaused | undefined
   /** The checkpoint this node last asked its cache to catch up to, and when. */
   #asked: { checkpoint: number; at: number } | undefined
@@ -443,6 +462,9 @@ export class CacheInstructionPoller {
     this.#bootLedgerId = await latestLedgerId(this.#options.db)
     this.#paused = await readWritesPaused(this.#options.db)
     await this.#startFrom()
+    // An answer from before it was started again is no answer.
+    if (await readHoldingAnnouncement(this.#options.db))
+      await forgetHoldingAcks(this.#options.db, [this.#options.nodeId])
     if (intervalMs > 0) {
       this.#timer = setInterval(() => void this.poll().catch(() => {}), intervalMs)
       this.#timer.unref()
@@ -600,36 +622,70 @@ export class CacheInstructionPoller {
     const behind = compareStates(nodeState, current) < 0
     if (behind && !this.#readsUnsafe)
       this.#readsUnsafe = (await contractsLedgeredAfter(db, this.#bootLedgerId)) > 0
-    const announced = await readHoldingAnnouncement(db)
+    const announced = await this.#stillAnnounced()
     const forMe = announced && stepsAsideFor(VERSION, announced) ? announced : undefined
     if (!forMe && !this.#readsUnsafe) {
       if (this.#holding) {
         this.#holding = false
         this.#options.holding?.stop()
+        if (this.#toldFor !== undefined) await forgetHoldingAcks(db, [nodeId])
+        this.#toldFor = undefined
       }
       return false
     }
     if (!this.#holding) {
-      // Collected while it still serves: the page is fetched through this server.
-      const held = this.#options.holding
-        ? await this.#options.holding.start(this.#readsUnsafe ? undefined : forMe)
-        : { pages: 0, bytes: 0, fallback: 'nothing to collect it' }
+      // Collected while it still serves: the page is fetched through this server. However long
+      // it takes, an upgrade waiting for it sees that it is there.
+      const alive = setInterval(() => void this.#touchHolding().catch(() => {}), ALIVE_MS)
+      try {
+        this.#held = this.#options.holding
+          ? await this.#options.holding.start(this.#readsUnsafe ? undefined : forMe)
+          : { pages: 0, bytes: 0, fallback: 'nothing to collect it' }
+      } finally {
+        clearInterval(alive)
+      }
       this.#holding = true
-      if (forMe)
-        await acknowledgeHolding(db, nodeId, {
-          ...held,
-          at: new Date().toISOString(),
-          release: VERSION,
-        })
+    }
+    if (forMe && this.#held && this.#toldFor !== (forMe.id ?? '')) {
+      this.#toldFor = forMe.id ?? ''
+      await acknowledgeHolding(db, nodeId, {
+        ...this.#held,
+        at: new Date().toISOString(),
+        release: VERSION,
+        ...(forMe.id ? { to: forMe.id } : {}),
+      })
     }
     this.#behind = behind
-    await touchServer(db, {
-      nodeId,
-      ...nodeState,
-      role: this.#options.role,
-      cromboloVersion: VERSION,
-    })
+    await this.#touchHolding()
     return true
+  }
+
+  #touchHolding(): Promise<void> {
+    const { db, nodeId, nodeState, role } = this.#options
+    return touchServer(db, { nodeId, ...nodeState, role, cromboloVersion: VERSION })
+  }
+
+  /**
+   * The announcement there is. One whose upgrade has said nothing for minutes, with no breaking
+   * step in, is dropped here for every server (story 966): that upgrade was killed.
+   */
+  async #stillAnnounced(): Promise<HoldingAnnouncement | undefined> {
+    const { db, holdingStaleMs = HOLDING_STALE_MS } = this.#options
+    const announced = await readHoldingAnnouncement(db)
+    if (!announced?.id || announced.broken || announced.done) {
+      this.#heard = undefined
+      return announced
+    }
+    const said = `${announced.id} ${announced.beat}`
+    if (this.#heard?.said !== said) this.#heard = { said, since: performance.now() }
+    if (performance.now() - this.#heard.since < holdingStaleMs) return announced
+    if (await holdingStands(db, announced)) return announced
+    if (await dropHolding(db, announced.id))
+      logger('schema').warning(
+        'The upgrade to {release} stopped before it changed anything: this server serves the site again',
+        { release: announced.release },
+      )
+    return readHoldingAnnouncement(db)
   }
 
   /**

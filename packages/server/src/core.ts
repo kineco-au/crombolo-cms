@@ -40,6 +40,7 @@ import {
   OwnerSetupNeededError,
   publishedChanged,
   RedirectRepository,
+  readHoldingAnnouncement,
   SITE_OWNER,
   UserGroupRepository,
   type Workspace,
@@ -1796,8 +1797,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   let listening: (() => Promise<void>) | undefined
 
   /** Story 636: no job runs here while this server stands aside, as each reads the database. */
+  let jobsRun = false
   async function holdJobs(hold: boolean) {
-    if (!runsJobs(config)) return
+    if (!runsJobs(config) || (!hold && jobsRun)) return
+    jobsRun = !hold
     if (hold) {
       await Promise.all([jobRunner.stop(), sendsRunner.stop()])
       await jobs.stop()
@@ -1956,19 +1959,18 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
      * poll; Postgres only, as a worker is.
      */
     async startJobs(): Promise<void> {
+      // Started while an upgrade is announced, it holds from the start (story 966).
+      if (await readHoldingAnnouncement(db)) await poller.poll()
       await settingsMissed()
       backOfficeWatch.start()
       if (!runsJobs(config)) {
         if (!hooks.besideSite) workerWatch.start()
         return
       }
-      jobs.start()
-      commerceHandles?.start()
-      customerSessions?.start()
-      jobRunner.start()
-      sendsRunner.start()
+      if (!poller.holding) await holdJobs(false)
       if (config.role === 'worker')
         listening = await listenForJobs(db, (work) => {
+          if (poller.holding) return
           if (work === 'events') void jobs.runEvents().catch(() => {})
           else if (work === 'search') jobs.kickSearchIndexing()
           else wakeRunners()

@@ -9,6 +9,7 @@ import {
   cacheInstructionsAfter,
   type Db,
   readHoldingAnnouncement,
+  recordInLedger,
   touchServer,
 } from '@crombolo/data'
 import {
@@ -127,12 +128,13 @@ describe('servers on an older release', () => {
   test('after a breaking step older servers go on holding, every server reloads and a CDN is told', async () => {
     const d = await db()
     await server(d, 'old', '0.1.0')
-    const servers = await stepAsideFirst(d, ['DropThing'], 'me', {
+    await stepAsideFirst(d, ['DropThing'], 'me', {
       pollMs: 100,
       timeoutMs: 0,
     })
     const before = (await cacheInstructionsAfter(d, 0)).length
-    await afterUpgrade(d, { servers, steps: ['DropThing'], ran: true })
+    await recordInLedger(d, { name: 'DropThing', kind: 'contract', durationMs: 1 })
+    await afterUpgrade(d, { finished: true, steps: ['DropThing'], ledger: 0 })
     expect(await readHoldingAnnouncement(d)).toMatchObject({
       release: VERSION,
       steps: ['DropThing'],
@@ -151,9 +153,9 @@ describe('servers on an older release', () => {
   test('an upgrade that ran no breaking step withdraws the announcement and raises nothing', async () => {
     const d = await db()
     await server(d, 'old', '0.1.0')
-    const servers = await stepAsideFirst(d, ['DropThing'], 'me', { pollMs: 100, timeoutMs: 0 })
+    await stepAsideFirst(d, ['DropThing'], 'me', { pollMs: 100, timeoutMs: 0 })
     expect(await readHoldingAnnouncement(d)).toBeDefined()
-    await afterUpgrade(d, { servers, steps: ['DropThing'], ran: false })
+    await afterUpgrade(d, { finished: false, steps: ['DropThing'], ledger: 0 })
     expect(await readHoldingAnnouncement(d)).toBeUndefined()
     const events = new ContentEventRepository(d)
     expect(await events.due(new Date(Date.now() + 1_000))).toEqual([])

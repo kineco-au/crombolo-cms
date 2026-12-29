@@ -9,12 +9,14 @@ import {
   connect,
   currentSchemaState,
   type Db,
+  DbDate,
   defineSiteTables,
   endHolding,
   JobRepository,
   readHoldingAck,
   readHoldingAnnouncement,
   recordInLedger,
+  type SchemaBuilder,
   touchServer,
   writeKeyValue,
 } from '@crombolo/data'
@@ -57,9 +59,8 @@ const seen = (db: Db, nodeId: string, release = OLD) =>
 /** Seen by a clock `ms` behind this one's. */
 const seenBehind = async (db: Db, nodeId: string, ms: number) => {
   await seen(db, nodeId)
-  const at = new Date(Date.now() - ms).toISOString()
   await db.exec('UPDATE server SET last_seen = ? WHERE node_id = ?', [
-    db.dialect.name === 'postgres' ? at : at.replace('T', ' ').slice(0, 23),
+    DbDate.toDb(new Date(Date.now() - ms)),
     nodeId,
   ])
 }
@@ -133,7 +134,13 @@ describe(`an upgrade that stops (${dialectUnderTest}, story 966)`, () => {
       const dir = mkdtempSync(join(tmpdir(), 'crombolo-upgrade-'))
       dirs.push(dir)
       const sql = (text: string) => ({ sqlite: [text], postgres: [text] })
-      const before = [{ name: 'one', release: '1.0.0', sql: sql('CREATE TABLE one (id INTEGER)') }]
+      const before = [
+        {
+          name: 'one',
+          release: '1.0.0',
+          up: (s: SchemaBuilder) => s.createTable('one', { id: s.integer().primaryKey() }),
+        },
+      ]
       const config = (steps: object[]): CromboloConfig => ({
         ...loadConfig({
           siteDir: dir,
@@ -150,7 +157,7 @@ describe(`an upgrade that stops (${dialectUnderTest}, story 966)`, () => {
       const next = () =>
         config([
           ...before,
-          { name: 'drop', release: '2.0.0', kind: 'contract', sql: sql('DROP TABLE one') },
+          { name: 'drop', release: '2.0.0', up: (s: SchemaBuilder) => s.dropTable('one') },
           {
             name: 'after',
             release: '2.0.0',
@@ -169,7 +176,7 @@ describe(`an upgrade that stops (${dialectUnderTest}, story 966)`, () => {
     test('failing after a breaking step, it keeps the older servers holding until it is finished', async () => {
       let fails = true
       const { db, next, older } = await site(() => fails)
-      await expect(upgradeRun(next(), { backupTaken: true })).rejects.toThrow()
+      await expect(upgradeRun(next(), { backupTaken: true })).rejects.toThrow('nowhere')
       await Bun.sleep(500)
       expect(older.holds()).toBe(true)
       expect((await siteStatus(next())).problems.join('\n')).toContain(
@@ -244,7 +251,13 @@ describe(`an upgrade that stops (${dialectUnderTest}, story 966)`, () => {
 
     test('gives way to the one that stood before it', async () => {
       const db = await database()
-      const before = { release: '99.0.0', steps: ['Before'], by: null, at: 'x', done: true }
+      const before = {
+        release: '99.0.0',
+        steps: ['Before'],
+        by: null,
+        at: 'x',
+        done: true as const,
+      }
       await announced(db, { before })
       const here = await server(db, { staleMs: 100 })
       await here.poll()

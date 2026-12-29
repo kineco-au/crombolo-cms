@@ -51,6 +51,7 @@ import { MEMORY_WORDS } from '../site-memory.ts'
 import { filesLost } from '../staged-media.ts'
 import { backofficeVersion } from '../status.ts'
 import { type TelemetryStatus, telemetryStatus } from '../telemetry.ts'
+import { upgradeStanding } from '../upgrade-holding.ts'
 
 /** How recently a node must have polled to count as part of the cluster. */
 const LIVE_WITHIN_MS = 60_000
@@ -458,6 +459,8 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
       ),
     )
     results.unshift(...freshnessResults(live, latest, since, at))
+    const upgrade = await upgradeStanding(db)
+    if (upgrade) results.unshift(result(upgrade.stopped ? 'Error' : 'Warning', upgrade.says))
     // Story 772: what a server lost of the work left until its answers had gone.
     for (const { nodeId, lost } of await afterStandings(db).catch(() => []))
       results.unshift(

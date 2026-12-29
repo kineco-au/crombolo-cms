@@ -605,7 +605,12 @@ import { createExternalSignIn } from './external-sign-in.ts'
 import { formEntriesSourceFor, passToSource } from './form-entries-remote.ts'
 import { createFormEntryRoutes as createEntryRoutes } from './form-entries-routes.ts'
 import { tellGoLive } from './go-live-told.ts'
-import { collectHoldingPages, type HoldingCopy, holdingResponse } from './holding-page.ts'
+import {
+  collectHoldingPages,
+  HOLDING_PAGE_MS,
+  type HoldingCopy,
+  holdingResponse,
+} from './holding-page.ts'
 import { IdentityProviderOverrides } from './identity-provider-overrides.ts'
 import { exchangingProviders, type IdentityProvider } from './identity-providers.ts'
 import {
@@ -3320,13 +3325,23 @@ export async function createServer(
     holdingCopy = undefined
     if (!announcement) return { pages: 0, bytes: 0, fallback: 'a step it cannot follow had run' }
     try {
-      const copy = await collectCurrentHoldingPages()
+      // The upgrade waits for it, so a page too slow to make gives way to the built-in one.
+      const copy = await within(collectCurrentHoldingPages(), HOLDING_PAGE_MS)
+      if (!copy) return { pages: 0, bytes: 0, fallback: 'the page took too long to make' }
       holdingCopy = copy
       return { pages: copy.pages.length, bytes: copy.bytes, fallback: copy.fallback }
     } catch (error) {
       log.warning('Could not collect the holding page: {error}', { error })
       return { pages: 0, bytes: 0, fallback: 'the page could not be collected' }
     }
+  }
+
+  async function within<T>(work: Promise<T>, ms: number): Promise<T | undefined> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const late = new Promise<undefined>((resolve) => {
+      timer = setTimeout(() => resolve(undefined), ms)
+    })
+    return Promise.race([work, late]).finally(() => clearTimeout(timer))
   }
 
   async function collectCurrentHoldingPages(): Promise<HoldingCopy> {
