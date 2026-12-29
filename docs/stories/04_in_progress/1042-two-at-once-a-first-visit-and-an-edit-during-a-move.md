@@ -21,7 +21,7 @@ Found while `966`, `999` and `1001` were built, 2026-12-29. The first was seen; 
 - [x] Any number of first requests at once to a new site are answered, on both databases, and every other use of `upsertKeyValue` is safe the same way.
 - [x] A page or file saved while it is moved between workspaces is kept in one of them, or the move is refused with nothing changed.
 - [x] A site’s own contract step names what it removes and runs, or is refused when it is read, saying why. The docs show one.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
