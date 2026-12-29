@@ -5,7 +5,13 @@ import { ChangeRepository } from './changes.ts'
 import type { DocumentRepository, ServedAgain } from './documents.ts'
 import { type KeptLimits, keptLimits } from './kept-limits.ts'
 import type { NodeRepository, NodeRow } from './nodes.ts'
-import { binnedIn, keptBelow, type RemovedWith, removedWith } from './removed-below.ts'
+import {
+  binnedIn,
+  keptBelow,
+  keptVersions,
+  type RemovedWith,
+  removedWith,
+} from './removed-below.ts'
 import { TransferRunRepository } from './transfer-runs.ts'
 
 /** The item of the recycle bin's own that this one is, or is below. */
@@ -15,6 +21,16 @@ async function topInBin(nodes: NodeRepository, node: NodeRow): Promise<NodeRow |
     .map(Number)
     .find((id) => id > 0)
   return top === undefined || top === node.id ? node : nodes.byId(top)
+}
+
+/** The change that moved something in the recycle bin there, or moved what it is below. */
+export async function changeThatBinned(
+  db: Db,
+  nodes: NodeRepository,
+  node: NodeRow,
+): Promise<string | undefined> {
+  const top = await topInBin(nodes, node)
+  return top && new ChangeRepository(db).binnedBy(top.key)
 }
 
 /**
@@ -55,7 +71,7 @@ export async function keepBelowInBin(
       published: row.beforePublishedEventId,
       served: row.servedBefore ?? [],
     })
-  const { below, was } = await repo.readAsServed(node, stood, async () => {
+  const { below, was, versions } = await repo.readAsServed(node, stood, async () => {
     const limitsOf = async (some: readonly NodeRow[]) => {
       const out = new Map<string, KeptLimits>()
       const rest = some.filter((row) => {
@@ -72,7 +88,8 @@ export async function keepBelowInBin(
     const was = inside
       ? await removedWith(repo, own, (await limitsOf([node])).get(own))
       : await repo.asRemoved(own)
-    return { below, was }
+    const versions = inside ? [] : await keptVersions(repo, own)
+    return { below, was, versions }
   })
   const asKept = (key: string, now: RemovedWith) => {
     const kept = binned.get(key)
@@ -90,6 +107,7 @@ export async function keepBelowInBin(
     inside || !was
       ? {}
       : {
+          ...(versions.length > 0 ? { versions } : {}),
           ...(changed ? { values: was.values, variants: was.variants } : {}),
           // Read from the bin, where it is in nothing: it goes back to where it was.
           ...(was.live && kept

@@ -563,6 +563,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `862` | A page is updated and published in one language alone (0.116.0) | must | M | done | — |
 | `864` | Dictionary changes made from the command line can be undone (0.116.0) | should | S | done | — |
 | `865` | Unscheduling in a workspace says what Main has scheduled (0.116.0) | could | XS | done | — |
+| `944` | Emptying the recycle bin reaches the Library (0.117.0) | should | S | done | — |
 
 
 ### Epic Q — A site from the command line
@@ -900,6 +901,10 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1059` | An undo puts an item back in its order after a later sort (0.117.0) | should | S | done | 1017 |
 | `1060` | An undo in Main after a later step leaves things as they were, or is refused (0.117.0) | must | M | done | 1017, 1053 |
 | `1061` | What a workspace sets live again has the workspace's text, not Main's newer (0.117.0) | must | S | done | 1051 |
+| `943` | Media deleted by hand can be undone (0.117.0) | should | M | done | — |
+| `959` | An undo and its versions say what they leave (0.117.0) | should | S | done | 955 |
+| `1065` | What is below an item in the bin stays with it (0.117.0) | should | S | done | 1060 |
+| `1070` | An undo puts an item back in its order beside a copy made since (0.117.0) | should | S | done | 1059 |
 
 
 ### Epic T — Types and templates

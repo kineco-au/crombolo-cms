@@ -1,0 +1,83 @@
+/** Story 943: media deleted for good from the command line, here and on a hosted site. */
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { NodeRepository } from '@crombolo/data'
+import { encodePng } from '@crombolo/server'
+import { dialectUnderTest } from './support/db.ts'
+import { type Cleanup, folderSite, hostedSite } from './support/one-language-sites.ts'
+
+setDefaultTimeout(300_000)
+
+const cleanup: Cleanup = []
+afterEach(async () => {
+  while (cleanup.length > 0) await cleanup.pop()?.()
+})
+
+for (const [where, place] of [
+  ['in this folder', folderSite],
+  ['with --profile', hostedSite],
+] as const)
+  test(`media is deleted, undone and deleted permanently ${where} (${dialectUnderTest})`, async () => {
+    const at = await place(cleanup, {}, false)
+    const pictures = mkdtempSync(join(tmpdir(), 'deleted-media-'))
+    cleanup.push(() => rmSync(pictures, { recursive: true, force: true }))
+    const ok = async (...args: string[]) => {
+      const ran = await at.run('admin', ...args, '-o', 'json')
+      expect(ran.code, ran.out + ran.err).toBe(0)
+      return JSON.parse(ran.out)
+    }
+    const add = async (name: string, shade: number) => {
+      const file = join(pictures, name)
+      writeFileSync(file, encodePng({ width: 4, height: 4, data: new Uint8Array(64).fill(shade) }))
+      await ok('media', 'import', file)
+      const found = (await ok('media', 'find', '--name', name)).items as Array<{ key: string }>
+      return found[0]?.key as string
+    }
+    const trashed = (key: string) =>
+      at.inDb(async (db) => (await new NodeRepository(db).byKey(key))?.trashed)
+    const [front, back] = [await add('front.png', 40), await add('back.png', 90)]
+    const listed = async () =>
+      ((await ok('changes')).items as Array<{ id: string }>).map(({ id }) => id)
+    const newest = async (act: () => Promise<unknown>) => {
+      const before = new Set(await listed())
+      await act()
+      return (await listed()).filter((id) => !before.has(id))
+    }
+
+    await ok('media', 'delete', front)
+    await ok('media', 'delete', back)
+    const [change, ...more] = await newest(() => ok('recycle-bin', 'empty', '--media', '--yes'))
+    expect([more, await trashed(front), await trashed(back)]).toEqual([[], undefined, undefined])
+    expect((await ok('revert', change as string, '--yes')).reverted).toBe(true)
+    expect([await trashed(front), await trashed(back)]).toEqual([true, true])
+
+    await ok('recycle-bin', 'restore', back)
+    await ok('media', 'delete', back)
+    const permanently = ['recycle-bin', 'empty', '--media', '--permanently']
+    const dry = await ok(...permanently, '--dry-run')
+    expect([dry.items.length, dry.changed]).toEqual([2, false])
+    const [gone] = await newest(() => ok(...permanently, '--yes'))
+    const refused = await at.run('admin', 'revert', gone as string, '--yes')
+    expect(refused.code).not.toBe(0)
+    expect(refused.out + refused.err).toContain('its file was deleted for good')
+
+    // What was deleted before, and is kept, goes too.
+    const later = await add('later.png', 130)
+    await ok('media', 'delete', later)
+    const [kept] = await newest(() => ok('recycle-bin', 'empty', '--media', '--yes'))
+    expect(await ok(...permanently, '--yes')).toMatchObject({ items: [], files: 1, changed: true })
+    expect((await at.run('admin', 'revert', kept as string, '--yes')).code).not.toBe(0)
+    const nothing = await ok(...permanently, '--yes')
+    expect(nothing).toMatchObject({ items: [], files: 0, changed: false })
+  })
+
+describe('--permanently', () => {
+  test('is for media alone', async () => {
+    const { run } = await hostedSite(cleanup, {}, false)
+    const ran = await run('admin', 'recycle-bin', 'empty', '--permanently', '--yes')
+    expect(ran.code).not.toBe(0)
+    expect(ran.err).toContain('--media')
+  })
+})

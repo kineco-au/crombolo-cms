@@ -109,7 +109,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
-| `1067` | Media moved by hand is judged by where it was, too (0.117.0) | should | S | ready | 908 |
+| `1067` | Media moved by hand is judged by where it was, too (0.117.0) | should | S | in progress | 908 |
 | `1068` | An upgrade refused at its last step says so (0.117.0) | must | S | in progress | 1062 |
 | `1069` | An import isn't refused for a type saved beside it (0.117.0) | should | S | in progress | 1046 |
 
@@ -166,8 +166,8 @@ requests, only server-side and build-time front ends can call it.
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
 | `942` | The riskiest code is read through (0.117.0) | must | L | in progress | — |
-| `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | ready | 991 |
-| `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | ready | 993, 994, 995 |
+| `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | in progress | 991 |
+| `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | in progress | 993, 994, 995 |
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
 | `1034` | Every route is tried as every kind of person | must | L | ready | — |
 
@@ -236,7 +236,6 @@ cannot, what is left out and why, and how the rest splits into stories.
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
 | `889` | A block is changed and published to Main in one command (0.118.0) | could | M | ready | 862 |
-| `944` | Emptying the recycle bin reaches the Library (0.117.0) | should | S | in progress | — |
 
 ### Epic Q — A site from the command line
 
@@ -340,17 +339,15 @@ it.
 | `938` | Operations are tried one after another (0.117.0) | must | L | in progress | 892, 926, 930, 931, 934, 935 |
 | `939` | Operations are tried on sites set up as real ones are (0.117.0) | must | M | backlog | 938 |
 | `946` | Languages are settings of the whole site (0.118.0) | should | L | ready | — |
-| `943` | Media deleted by hand can be undone (0.117.0) | should | M | in progress | — |
 | `949` | Both databases end the same (0.117.0) | must | S | backlog | 938 |
 | `950` | A site comes back the same (0.117.0) | must | S | backlog | 938, 940 |
 | `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
-| `959` | An undo and its versions say what they leave (0.117.0) | should | S | in progress | 955 |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
 | `1036` | Something can be deleted permanently | should | L | backlog | 943 |
 | `1049` | The random runs carry each change to a second site (0.117.0) | must | M | in progress | 938, 1043 |
 | `1057` | The back office says what a restored item comes back without | could | S | ready | 1041 |
-| `1065` | What is below an item in the bin stays with it (0.117.0) | should | S | in progress | 1060 |
-| `1070` | An undo puts an item back in its order beside a copy made since (0.117.0) | should | S | in progress | 1059 |
+| `1071` | An import undone in a workspace, and an undo in Main beside a workspace that went live (0.117.0) | must | S | in progress | 1070 |
+| `1072` | Work reopened by an undo is shared with who had it (0.117.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
 
@@ -382,7 +379,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `932` | A type file is imported from the back office (0.118.0) | should | M | ready | 923 |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
-| `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | ready | — |
+| `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | in progress | — |
 | `1047` | A site converts a field’s values its own way (0.118.0) | should | M | ready | 975 |
 | `1062` | A start refused for a removed type and a lost value can be forced (0.117.0) | should | S | in progress | 975 |
 | `1063` | A block type in use isn't removed without a word (0.117.0) | must | M | in progress | 1026 |

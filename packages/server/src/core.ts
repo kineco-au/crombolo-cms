@@ -118,6 +118,7 @@ import {
 import { attachDatabase, bootstrapDatabase, UpgradePendingError } from './database.ts'
 import { workspaceDefinitions } from './definition-tree.ts'
 import { createDefinitionsNow } from './definitions-now.ts'
+import { deletedMedia } from './deleted-media.ts'
 import { createDiagnostics } from './diagnostics.ts'
 import { emailReady } from './email.ts'
 import { siteEmail } from './email-settings.ts'
@@ -866,7 +867,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   if (!db.readOnly && owns)
     try {
       await removeUnsavedMedia(db, mediaFiles)
-      await finishDeletingFiles(db, mediaFiles)
+      await finishDeletingFiles(db, deletedMedia(db, mediaFiles, config.deletedMediaDays))
     } catch (error) {
       logger('media').error('Media files a stopped server left could not be cleared: {error}', {
         error: String(error),
@@ -1831,6 +1832,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     auditRetentionDays: config.auditRetentionDays,
     removeOldSearches: (now) => removeOldSearches(db, config, now),
     extensionActivityDays: config.extensionActivityDays,
+    deletedMedia: {
+      ...deletedMedia(db, mediaFiles, config.deletedMediaDays),
+      finish: operations.media.finishDeleting,
+    },
     mediaFiles,
     sweepPictures: (stopped) => personPictures.sweep(stopped),
     webhooks,

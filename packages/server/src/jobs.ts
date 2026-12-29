@@ -36,6 +36,7 @@ import type {
   ContentNotificationRunner,
   ContentNotificationRunReport,
 } from './content-notifications.ts'
+import type { DeletedMedia } from './deleted-media.ts'
 import { removeUnnamedFileObjects } from './file-items.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
@@ -87,6 +88,8 @@ export interface JobsOptions {
   removeOldSearches?: (now: Date) => Promise<number>
   /** How many days extension activity is kept (story 327); 0 keeps none. */
   extensionActivityDays?: number
+  /** Story 943: the files of deleted media, and what finishes a deletion that was cut short. */
+  deletedMedia?: DeletedMedia & { finish(): Promise<void> }
   /** Content notifications (story 045): queued by changes, sent here. Absent without e-mail. */
   contentNotifications?: ContentNotificationRunner
   contentNotificationsMs?: number
@@ -144,6 +147,16 @@ export interface BackgroundJobs {
   resume(): void
   /** Whether the timers are armed; false on a node whose role is not to run them. */
   started(): boolean
+}
+
+/** Finishes what was begun, then deletes the files whose time is up. Two servers at it do it once. */
+export async function clearDeletedMedia(
+  media: NonNullable<JobsOptions['deletedMedia']>,
+  now = new Date(),
+): Promise<number> {
+  await media.finish()
+  await media.settle()
+  return media.clear(now)
 }
 
 export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
@@ -514,6 +527,8 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       }
       // Story 869: whoever a server of a release before made has none yet.
       hourly(() => giveHandles(options.db))
+      const { deletedMedia } = options
+      if (deletedMedia) hourly(() => clearDeletedMedia(deletedMedia))
       const files = options.mediaFiles
       if (files) {
         hourly(() => files.cleanupExpired())

@@ -46,6 +46,8 @@ export interface PlacedFile {
 const TEMP = '.temp'
 /** Beside an upload: what it was placed as, until a save that names it stands. */
 const PLACED = 'placed-'
+/** Files of deleted media, each in a folder of its own nobody can guess (story 943). */
+const DELETED = '.deleted'
 const DAY = 24 * 60 * 60 * 1000
 
 /** `My Photo (1).JPG` → `my-photo-1.jpg`: safe on every file system and in a URL. */
@@ -316,6 +318,50 @@ export class MediaFileStore {
       }
     }
     return out
+  }
+
+  #keptKey(src: string, place: string): string | undefined {
+    const key = this.key(src)
+    return key && `${DELETED}/${place}/${key}`
+  }
+
+  /**
+   * Copies a file within the store, unless it is there whole; whether it is there now. A server
+   * stopped at it leaves the start of the file, on either side, so the longer of the two is whole.
+   */
+  async #copied(from: string, to: string): Promise<boolean> {
+    const [file, there] = await Promise.all([this.store.get(from), this.store.get(to)])
+    if (!file) return there !== undefined
+    if (there && there.size >= file.size) return true
+    await withLocalFile(file, (_path, _size, body) =>
+      this.store.put(to, body, { contentType: file.contentType }),
+    )
+    return true
+  }
+
+  /** Moves a placed file where no address reaches it; false where there is none. */
+  async keep(src: string, place: string): Promise<boolean> {
+    const [key, kept] = [this.key(src), this.#keptKey(src, place)]
+    if (!key || !kept || !(await this.store.get(key))) return false
+    await this.#copied(key, kept)
+    await this.store.delete(key)
+    return true
+  }
+
+  async holdsKept(src: string, place: string): Promise<boolean> {
+    const kept = this.#keptKey(src, place)
+    return kept !== undefined && (await this.store.get(kept)) !== undefined
+  }
+
+  /** Puts a kept file where it is served from, and keeps it still. */
+  async bringBack(src: string, place: string): Promise<boolean> {
+    const [key, kept] = [this.key(src), this.#keptKey(src, place)]
+    return key !== undefined && kept !== undefined && this.#copied(kept, key)
+  }
+
+  async removeKept(src: string, place: string): Promise<void> {
+    const kept = this.#keptKey(src, place)
+    if (kept) await this.store.delete(kept)
   }
 
   /** Drops temporary uploads past their lifetime; returns how many went. */

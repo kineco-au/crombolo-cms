@@ -506,8 +506,11 @@ export function createElementPort(
     },
 
     /** Story 440: answers every item it deleted, read before they went; folders too (story 930). */
-    async emptyRecycleBin() {
-      const roots = (await binned(null, { skip: 0, take: Number.MAX_SAFE_INTEGER })).items
+    async emptyRecycleBin(only) {
+      const some = only && new Set(only.map(normaliseUuid))
+      const roots = (await binned(null, { skip: 0, take: Number.MAX_SAFE_INTEGER })).items.filter(
+        (node) => !some || some.has(normaliseUuid(node.key)),
+      )
       const keys = await branchKeys(db, roots)
       let deleted = false
       for (const node of roots) {

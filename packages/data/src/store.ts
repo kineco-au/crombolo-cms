@@ -73,6 +73,7 @@ export * from './repositories/folders.ts'
 export * from './repositories/form-entries.ts'
 export * from './repositories/goes-with.ts'
 export * from './repositories/jobs.ts'
+export * from './repositories/kept-files.ts'
 export * from './repositories/kept-limits.ts'
 export * from './repositories/kept-texts.ts'
 export {

@@ -6,7 +6,7 @@ import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { inChunks, ReadAhead } from '../read-ahead.ts'
 import type { ChangeItemInput } from './changes.ts'
-import type { ContentKind, DocumentRepository, RemovedItem } from './documents.ts'
+import type { ContentKind, DocumentRepository, KeptVersion, RemovedItem } from './documents.ts'
 import { type KeptLimits, keptLimits } from './kept-limits.ts'
 import type { NodeRow } from './nodes.ts'
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
@@ -19,10 +19,16 @@ export interface RemovedWith extends RemovedItem {
   kind: ContentKind
   served: ServedLanguage[]
   limits?: KeptLimits
+  /** A media item's versions, the oldest first (story 943). */
+  versions?: KeptVersion[]
+  /** Its change made it too (story 959). */
+  madeHere?: true
 }
 
 /** The item at the top of what was deleted. */
 export type RemovedTop = RemovedItem & {
+  /** Its change made it too, so an undo has nowhere to bring it back to (story 959). */
+  madeHere?: true
   /** What was below it is kept too. A change of an earlier release does not say so. */
   below?: true
   /** What was in the recycle bin already, and came from this item or from below it, by key. */
@@ -33,12 +39,19 @@ export type RemovedTop = RemovedItem & {
   served?: ServedLanguage[]
   /** Who may see it, its hostnames and whether it had a schedule. A change of an earlier release does not say. */
   limits?: KeptLimits
+  versions?: KeptVersion[]
 }
 
 export interface KeptBelow {
   items: Array<{ key: string; was: RemovedWith }>
   inBin: string[]
 }
+
+/** The versions a change keeps of an item it deletes: those of media (story 943). */
+export const keptVersions = async (
+  repo: DocumentRepository,
+  key: string,
+): Promise<KeptVersion[]> => (repo.kind === 'media' ? repo.versionsKept(key) : [])
 
 /** An item as it is, to be put back once it is deleted. */
 export async function removedWith(
@@ -47,6 +60,7 @@ export async function removedWith(
   limits: KeptLimits | undefined,
 ): Promise<RemovedWith | undefined> {
   const was = await repo.asRemoved(key)
+  const versions = was ? await keptVersions(repo, key) : []
   return (
     was && {
       ...was,
@@ -54,6 +68,7 @@ export async function removedWith(
       kind: repo.kind,
       served: (await repo.eventMarkers(key))?.served ?? [],
       ...(limits ? { limits } : {}),
+      ...(versions.length > 0 ? { versions } : {}),
     }
   )
 }

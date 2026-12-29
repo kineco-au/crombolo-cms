@@ -35,7 +35,7 @@ const NAMES = { [EN]: 'Hours', [DE]: 'Zeiten' }
 const placed = (s: MediaLanguageSite) =>
   existsSync(join(s.root, 'media'))
     ? readdirSync(join(s.root, 'media'), { recursive: true, withFileTypes: true })
-        .filter((entry) => entry.isFile() && !entry.parentPath.includes('.temp'))
+        .filter((entry) => entry.isFile() && !/\.(temp|deleted)/.test(entry.parentPath))
         .map((entry) => entry.name)
         .sort()
     : []

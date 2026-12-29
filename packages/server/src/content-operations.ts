@@ -146,6 +146,7 @@ export async function siteMediaOperations(
     nodeId: config.nodeId,
     mediaFiles: files,
     webhooks,
+    deletionsRecorded: 'deletions',
     ...(options.asked ? { mediaAsked: true } : {}),
   })
   return options.workspace && config.workspaces ? made.mediaIn(options.workspace) : made.media

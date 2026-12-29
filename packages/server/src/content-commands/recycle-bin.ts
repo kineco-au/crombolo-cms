@@ -1,13 +1,15 @@
 /** `recycle-bin empty`: what it would delete, for a person to be asked about, then the deleting. */
 import { hasSection } from '@crombolo/api-management/domain'
-import { normaliseUuid } from '@crombolo/core'
+import { mayInLibrary } from '@crombolo/content'
+import { normaliseUuid, ROOT_ACCESS } from '@crombolo/core'
 import { currentSchemaState, DocumentRepository, NodeRepository } from '@crombolo/data'
 import { CommandRefusal } from '../command-refusal.ts'
+import { BIN_ITEMS, BIN_KINDS, BIN_SECTION, type BinKind, binItems } from '../undo.ts'
 import type { CommandSite, ContentAsked } from './asked.ts'
 import { kindOf } from './pages.ts'
 import { reachOf } from './reach.ts'
 
-export type BinKind = 'content' | 'media'
+export type { BinKind }
 
 export interface BinItem {
   key: string
@@ -20,6 +22,8 @@ export interface BinItem {
 export interface BinEmptied {
   /** The keys of what went. */
   deleted: string[]
+  /** How many files went that were kept from media deleted before. */
+  files?: number
 }
 
 export interface BinPlan {
@@ -28,13 +32,20 @@ export interface BinPlan {
   kept: number
   /** How many whoever asks may not open, which stay. */
   hidden: number
+  /** The kinds whose bin stays, as whoever asks for every kind may not empty it. */
+  left?: BinKind[]
+  /** How many files are kept of media deleted before, where they are asked to go too. */
+  files?: number
 }
 
 /** Whether whoever asks may empty a kind's bin: theirs only who starts at the top of its tree. */
 const mayEmpty = ({ person }: ContentAsked, kind: BinKind): boolean =>
   !person ||
-  (hasSection(person, kind === 'media' ? 'media' : 'pages') &&
-    person.startNodes[kind === 'media' ? 'media' : 'document'].root)
+  (hasSection(person, kind === 'content' ? 'pages' : BIN_SECTION[kind]) &&
+    (kind !== 'library' || mayInLibrary(person, 'emptyBin')) &&
+    (person.startNodes[BIN_ITEMS[kind]] ?? ROOT_ACCESS).root)
+
+const NAMED = { content: 'pages', media: 'media', library: 'Library items' } as const
 
 function needBin(asked: ContentAsked, kinds: readonly BinKind[]): void {
   const refused = kinds.find((kind) => !mayEmpty(asked, kind))
@@ -42,8 +53,8 @@ function needBin(asked: ContentAsked, kinds: readonly BinKind[]): void {
   const other = kinds.find((kind) => mayEmpty(asked, kind))
   throw new CommandRefusal(
     'refused',
-    `You may not delete ${refused === 'media' ? 'media' : 'pages'} for good.`,
-    other && `--${other} deletes ${other === 'media' ? 'media' : 'pages'} alone.`,
+    `You may not delete ${NAMED[refused]} for good.`,
+    other && `--${other} deletes ${NAMED[other]} alone.`,
   )
 }
 
@@ -63,19 +74,55 @@ async function deletePages(
     throw new CommandRefusal('refused', deleted.reason, undefined, done ? { done } : {})
 }
 
+/** The Library's items and folders chosen go as one, checked or deleted together (story 944). */
+async function deleteLibrary(
+  asked: ContentAsked,
+  site: CommandSite,
+  items: ReadonlyArray<Pick<BinItem, 'key' | 'kind'>>,
+  dryRun: boolean,
+  done?: BinEmptied,
+): Promise<string[]> {
+  const keys = items.flatMap(({ key, kind }) => (kind === 'library' ? [key] : []))
+  if (keys.length === 0) return []
+  const operations = await site.library()
+  const deleted = await operations.deleteFromBin(asked.libraryActor(), keys, { dryRun })
+  if (!deleted.ok)
+    throw new CommandRefusal(kindOf(deleted.kind), deleted.reason, undefined, done ? { done } : {})
+  const went = new Set(deleted.keys)
+  return keys.filter((key) => went.has(normaliseUuid(key)))
+}
+
 /** What would go, `olderThan` days in the bin or more; refused where its pages may not be deleted. */
 export const planEmptyBin = (
   asked: ContentAsked,
-  input: { kinds: readonly BinKind[]; olderThan?: number },
+  input: { kinds: readonly BinKind[]; olderThan?: number; permanently?: boolean },
 ): Promise<BinPlan> =>
   asked.withSite(async (site) => {
-    needBin(asked, input.kinds)
+    // Asked for every kind, the Library's stays where it isn't theirs to empty, and is said to.
+    const left: BinKind[] =
+      input.kinds.length === BIN_KINDS.length && !mayEmpty(asked, 'library') ? ['library'] : []
+    const kinds = input.kinds.filter((kind) => !left.includes(kind))
+    needBin(asked, kinds)
     const { db, by } = site
     const state = await currentSchemaState(db)
     const cutoff =
       input.olderThan === undefined ? undefined : Date.now() - input.olderThan * 86_400_000
-    const plan: BinPlan = { items: [], kept: 0, hidden: 0 }
-    for (const kind of input.kinds) {
+    const plan: BinPlan = {
+      items: [],
+      kept: 0,
+      hidden: 0,
+      ...(left.length > 0 ? { left } : {}),
+    }
+    const tooRecent = (at: Date | undefined) =>
+      cutoff !== undefined && (!at || at.getTime() > cutoff)
+    for (const kind of kinds) {
+      if (kind === 'library') {
+        for (const { key, name, trashedAt } of await binItems(db, { kinds: [kind] }))
+          if (tooRecent(trashedAt ? new Date(trashedAt) : undefined)) plan.kept += 1
+          else plan.items.push({ key, name, kind, trashedAt })
+        await deleteLibrary(asked, site, plan.items, true)
+        continue
+      }
       const repo = new DocumentRepository(db, {
         kind: kind === 'media' ? 'media' : 'document',
         nodeState: { version: state.version, revision: state.revision },
@@ -90,7 +137,7 @@ export const planEmptyBin = (
           continue
         }
         const trashedAt = dates.get(node.id)
-        if (cutoff !== undefined && (!trashedAt || trashedAt.getTime() > cutoff)) {
+        if (tooRecent(trashedAt)) {
           plan.kept += 1
           continue
         }
@@ -103,11 +150,13 @@ export const planEmptyBin = (
       }
     }
     await deletePages(asked, site, plan.items, true, plan)
+    if (clearsKept(input)) plan.files = await (await site.media()).filesKept()
     return plan
   })
 
-const restored = async (db: CommandSite['db'], key: string) =>
-  (await new NodeRepository(db).byKey(key))?.trashed === false
+/** Nothing is left of deleted media: not that of what was deleted before either, unless by date. */
+const clearsKept = (input: { permanently?: boolean; olderThan?: number }) =>
+  input.permanently === true && input.olderThan === undefined
 
 /**
  * The items planned, deleted for good through the operations: each is recorded and announced as a
@@ -116,30 +165,44 @@ const restored = async (db: CommandSite['db'], key: string) =>
  */
 export const emptyBin = (
   asked: ContentAsked,
-  input: { items: ReadonlyArray<Pick<BinItem, 'key' | 'kind'>> },
+  input: {
+    items: ReadonlyArray<Pick<BinItem, 'key' | 'kind'>>
+    /** Media goes with its files at once, so that no undo brings it back (story 943). */
+    permanently?: boolean
+    olderThan?: number
+  },
 ): Promise<BinEmptied> =>
   asked.withSite(async (site) => {
-    needBin(asked, [...new Set(input.items.map(({ kind }) => kind))])
-    const there = await new NodeRepository(site.db).byKeys(input.items.map(({ key }) => key))
-    const names = new Map(
-      there.filter((node) => node.trashed).map((node) => [node.key, node.text ?? node.key]),
+    needBin(asked, [
+      ...new Set([
+        ...input.items.map(({ kind }) => kind),
+        ...(input.permanently ? (['media'] as const) : []),
+      ]),
+    ])
+    const there = new Set(
+      (await new NodeRepository(site.db).byKeys(input.items.map(({ key }) => key)))
+        .filter((node) => node.trashed)
+        .map((node) => node.key),
     )
-    const items = input.items.filter(({ key }) => names.has(normaliseUuid(key)))
+    const items = input.items.filter(({ key }) => there.has(normaliseUuid(key)))
     await deletePages(asked, site, items, false)
     const deleted = items.filter(({ kind }) => kind === 'content').map(({ key }) => key)
-    const chosen = items.filter(({ kind }) => kind === 'media')
-    const media = chosen.length > 0 ? await site.media() : undefined
-    for (const { key } of chosen) {
-      const gone = await media?.delete(asked.actor(), key, { fromBin: true })
-      if (gone && !gone.ok && (await restored(site.db, key))) continue
-      if (gone && !gone.ok && gone.kind !== 'notFound')
-        throw new CommandRefusal(
-          kindOf(gone.kind),
-          `${names.get(normaliseUuid(key))} was not deleted: ${gone.reason}`,
-          undefined,
-          { done: { deleted } satisfies BinEmptied },
-        )
-      deleted.push(key)
+    const refused = (gone: { kind: string; reason: string }) =>
+      new CommandRefusal(kindOf(gone.kind), gone.reason, undefined, {
+        done: { deleted } satisfies BinEmptied,
+      })
+    const chosen = items.flatMap(({ key, kind }) => (kind === 'media' ? [key] : []))
+    const permanently = input.permanently === true
+    if (chosen.length > 0) {
+      const media = await site.media()
+      const gone = await media.deleteFromBin(asked.actor(), chosen, { permanently })
+      if (!gone.ok) throw refused(gone)
+      const went = new Set(gone.deleted)
+      deleted.push(...chosen.filter((key) => went.has(normaliseUuid(key))))
     }
-    return { deleted }
+    deleted.push(...(await deleteLibrary(asked, site, items, false, { deleted })))
+    if (!clearsKept(input)) return { deleted }
+    const files = await (await site.media()).deleteFilesKept(asked.actor())
+    if (!files.ok) throw refused(files)
+    return { deleted, files: files.files }
   })

@@ -15,6 +15,7 @@
  *   `.cache/ab/<hash>.webp`     a processed image variant
  *   `.remote/<job>/site.tgz`    a remote pull's or push's file (story 107), never public
  *   `.staged/<workspace>/<key>` a staged change's file until its merge (story 659), never public
+ *   `.deleted/<uuid>/<key>`     a deleted media item's file, while an undo may want it (story 943)
  *
  * A site picks a store in `crombolo.config.ts` — `fileSystemMediaStore`,
  * `s3MediaStore` or `azureMediaStore` — or leaves it to the environment, which
@@ -100,8 +101,10 @@ export function contentTypeFor(key: string): string {
   return CONTENT_TYPES[extension] ?? 'application/octet-stream'
 }
 
+const RESERVED = new Set(['.temp', '.cache', '.remote', '.staged', '.deleted'])
+
 /**
- * A key is `<segment>/<segment>`: no `..`, no leading dot except the two the
+ * A key is `<segment>/<segment>`: no `..`, no leading dot except those the
  * layout above reserves, and no backslashes. Checked in one place so every store
  * is safe, not only the one that touches a file system.
  */
@@ -113,9 +116,7 @@ export function isSafeMediaKey(key: string): boolean {
       part !== '' &&
       part !== '.' &&
       part !== '..' &&
-      (!part.startsWith('.') ||
-        (index === 0 &&
-          (part === '.temp' || part === '.cache' || part === '.remote' || part === '.staged'))),
+      (!part.startsWith('.') || (index === 0 && RESERVED.has(part))),
   )
 }
 
