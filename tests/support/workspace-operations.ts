@@ -88,6 +88,7 @@ export interface Seen {
 export const ACCEPT = [
   'page-deleted',
   'type-retired',
+  'type-renamed',
   'property-retired',
   'data-type-retired',
   'file-removed',

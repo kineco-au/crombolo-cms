@@ -546,6 +546,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
               ...(countsOf(i) ? { counts: countsOf(i) as LossCounts } : {}),
             })),
           ready: planned,
+          says: planned.items.filter((i) => i.kind === 'gone-from-main').map((i) => i.says),
         }
       },
       async apply(tx, ready, undo) {

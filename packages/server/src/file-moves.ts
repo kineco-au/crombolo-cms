@@ -66,6 +66,10 @@ export function followMoves(
   })
 }
 
+/** The files a text's relative imports name, as written. */
+export const importsIn = (text: string, file: string): string[] =>
+  [...text.matchAll(SPECIFIER)].map((found) => resolve(dirname(file), found[3] as string))
+
 /** One file a move changed, for whoever records it: null where there is none. */
 export interface MovedFile {
   path: string

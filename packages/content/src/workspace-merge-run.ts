@@ -171,6 +171,8 @@ export interface WorkspaceFileMerging {
     conflicts: string[]
     findings: Array<{ id: string; kind: string; says: string; counts?: LossCounts }>
     ready: unknown
+    /** Story 996: what the publish says and doesn't ask, as what was gone from Main already. */
+    says?: readonly string[]
   }>
   /**
    * Writes them, each through `undo` so an undone merge puts it back; `items` are
@@ -973,12 +975,14 @@ export async function runWorkspaceMerge(
           })
         }
         const filePlans: unknown[] = []
+        const fileSays: string[] = []
         const fileBlockers: string[] = []
         for (const [n, workspace] of list.entries()) {
           const planned = files
             ? await files.plan(workspace.id, tx, [...filePlans])
             : { conflicts: [], findings: [], ready: null }
           filePlans.push(planned.ready)
+          fileSays.push(...(planned.says ?? []))
           const accepted = options.accepted ?? []
           const saidOf = (plan: typeof planned) => [
             ...plan.conflicts,
@@ -1332,10 +1336,13 @@ export async function runWorkspaceMerge(
           done,
           rehearsed: options.rehearse === true,
           changeId,
-          ...(merged.length + done.length + items.length === 0
+          ...(merged.length + done.length + items.length + fileSays.length === 0
             ? { nothingToDo: true as const }
             : {}),
-          ...(named.length > 0 ? { named, warnings: named.map(nameTakenWords) } : {}),
+          ...(named.length > 0 ? { named } : {}),
+          ...(named.length + fileSays.length > 0
+            ? { warnings: [...named.map(nameTakenWords), ...fileSays] }
+            : {}),
         }
         if (options.rehearse) {
           await lookAtCheckpoint()

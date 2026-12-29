@@ -109,6 +109,7 @@ import {
 } from './workspace-loss-pages.ts'
 import { fileName, shownPath } from './workspace-marks.ts'
 import { nowLivePages } from './workspace-now-live.ts'
+import { versionOf } from './workspace-remembered.ts'
 import { peopleOf, standingOf, type WorkspaceStanding } from './workspace-standing.ts'
 
 /** What a workspace does to an item, as coverage reads it. */
@@ -227,9 +228,6 @@ function coveringPage(
 }
 
 /** Story 666: a short fingerprint of what a workspace holds of an item. */
-const versionOf = (facts: readonly unknown[]): string =>
-  new Bun.CryptoHasher('sha1').update(JSON.stringify(facts)).digest('hex').slice(0, 16)
-
 /**
  * Story 664: every workflow covering anything a workspace makes, changes, publishes, takes
  * down, moves or deletes, by the rules a page uses: the nearest branch root above the page

@@ -263,6 +263,8 @@ content tree and its header, where the kind is written beside its name
   writes the file with that kind's call in that folder, making the database folder
   where the folder is only on disk (`newTypePlace`, `ports-content.ts`). A create without
   it is written as before, its kind from `isElement`.
+- **A type moved is the same type to every open workspace** (story 996,
+  [workspaces](workspaces.md#a-type-is-known-by-its-key-story-996)).
 - **A type moved takes its definition and its template,** and every relative import
   that named either, or that either wrote, is written for where things now are
   (`file-moves.ts`). Only the text inside an import's quotes changes. The database's

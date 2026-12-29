@@ -522,7 +522,7 @@ describe(`moved in Main while the work waits (${dialectUnderTest}, story 996)`, 
           await releaseCall(s, s.admin, 'POST', `${release.key}/publish`, { accept: ACCEPT }),
         )
         stands(s)
-      } else await s.ok(await releaseCall(s, s.admin, 'DELETE', release.key), 200)
+      } else await s.ok(await releaseCall(s, s.admin, 'DELETE', release.key), 204)
     }
   })
 

@@ -43,7 +43,6 @@ import {
   type NodeRepository,
   type NodeRow,
   PropertyOnAnotherType,
-  WorkspaceFileRepository,
   WorkspaceRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
@@ -55,7 +54,7 @@ import {
 } from '@crombolo/schema'
 import { readContentTypeUdt, writeContentTypeUdt } from '../content-type-udt.ts'
 import { folderPath, foldersOnDisk, nameFolder } from '../definition-folders.ts'
-import { filesInTheWay } from '../scheduled-in-main.ts'
+import { changedInAWorkspace, filesInTheWay } from '../scheduled-in-main.ts'
 import { classifyTypeChange } from '../schema-classify.ts'
 import { typeUses, usesTold } from '../type-uses.ts'
 import { contentTypeJsonSchema, schemaForStorage, valueTypeName } from '../value-schemas.ts'
@@ -718,11 +717,7 @@ export function createContentTypePort(
             : undefined
         if (refused) return refused
         const fileBefore = workspace || !before ? undefined : files?.fileOf(kind, before.alias)
-        if (
-          fileBefore &&
-          !how.force &&
-          (await new WorkspaceFileRepository(db).changedInOpenWorkspace(fileBefore.path))
-        )
+        if (fileBefore && !how.force && (await changedInAWorkspace(db, fileBefore.path)))
           return 'in-workspace' as const
         if (before) {
           // There, what it deletes too does not keep it (story 604).
@@ -1162,11 +1157,7 @@ export function createDataTypePort(
         if (!workspace && (await repo.usedInWorkspace(key))) return 'in-use'
         const fileBefore =
           workspace || !before.alias ? undefined : files?.fileOf('data', before.alias)
-        if (
-          fileBefore &&
-          !how.force &&
-          (await new WorkspaceFileRepository(db).changedInOpenWorkspace(fileBefore.path))
-        )
+        if (fileBefore && !how.force && (await changedInAWorkspace(db, fileBefore.path)))
           return 'in-workspace' as const
         if (fileBefore)
           await filesInTheWay(db, [{ path: fileBefore.path, before: fileBefore.text, after: null }])

@@ -23,11 +23,23 @@ Renaming a folder that has types in it should be the same, by reading only.
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] A type is known by its key: where Main has put its file since changes neither what a workspace deletes, nor what it changes, nor what it uses.
-- [ ] The three cases, for page, media, member and block types and data types, moved singly and by moving or renaming a folder, before and after the workspace is opened.
-- [ ] A type moved in Main and changed in a workspace is published where Main has it, with the workspace’s change.
-- [ ] The same when a workspace is updated from Main, sent for approval, scheduled, in a release, staged on another site, and undone.
-- [ ] A publish that finds something the workspace changed gone from where it was says so. It never answers that there is nothing to do and closes the workspace.
-- [ ] A type moved on one side and changed on the other is both, with nothing asked, whichever side moved it.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] A type is known by its key: where Main has put its file since changes neither what a workspace deletes, nor what it changes, nor what it uses.
+- [x] The three cases, for page, media, member and block types and data types, moved singly and by moving or renaming a folder, before and after the workspace is opened.
+- [x] A type moved in Main and changed in a workspace is published where Main has it, with the workspace’s change.
+- [x] The same when a workspace is updated from Main, sent for approval, scheduled, in a release, staged on another site, and undone.
+- [x] A publish that finds something the workspace changed gone from where it was says so. It never answers that there is nothing to do and closes the workspace.
+- [x] A type moved on one side and changed on the other is both, with nothing asked, whichever side moved it.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- **What the tests showed.** `tests/types-moved-in-main.test.ts`, committed failing: 52 of 118 failed on SQLite. All three cases held, singly and by moving or renaming a folder, as did the one found while `998` was built. A type moved before the workspace is opened, or opened and not yet changed, was right already. A type renamed on either side, *Update from Main*, a scheduled, approved or released workspace and one staged on another site failed the same way.
+- **One place** (`packages/server/src/workspace-places.ts`, on `definition-identity.ts`) puts each of a workspace’s files where Main has that type, by its key. The plan, the update, the publish, conflicts and what is scheduled ask it, and none compares paths itself. It writes nothing, so a rehearsal can use it.
+- **The workspace’s list** is put right only when it is written anyway. What was approved, scheduled, marked or answered is restamped, as `member-group-names.ts` did, since it is nobody’s change (`workspace-remembered.ts`).
+- **Moved on both sides:** the workspace’s place and name stand, and the publish shows them.
+- **Deleted there and changed in Main, or the other way,** is still asked. Deleted on both sides is said (`gone-from-main`).
+- **Member types** are Main’s alone and in no workspace, so what is tested of them is a workspace’s file that names one Main moved.
+- **The pairs of operations** still answer one question with the workspace’s file. Their *move* moves a field to another group, and the pairs that ask remove or rename that same field in Main: `998`’s criterion that what both changed differently is a conflict. They now fail if a file is asked about where no field was changed in both.
+- **A scheduled workspace** (`789`): Main’s move of a type it only changes isn’t in its way any more, as `789` asks about what would stop the publish. A move of one it moves too is asked about, which `tests/writers-to-main.test.ts` now tries. A change to a type that Main had moved was missed, and is asked about.
+- **Runs.** On SQLite, the story’s own tests (118), the pairs of types and 125 files round them. On Postgres, with `975`.

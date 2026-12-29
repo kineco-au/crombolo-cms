@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Moving a type in Main no longer upsets the work on it in workspaces (996).** A workspace knew a type by where its file was. Once Main moved a type or a data type, or a folder of them, a workspace that deleted it was closed with nothing deleted, one that changed it
+  couldn't be published for a conflict, and one that used it in a new type was refused. A type moved in a workspace and changed in Main was a conflict too. A type is now known by its key: it is published where Main has it with the workspace's
+  change, and nothing is asked. The same holds for *Update from Main*, approvals, times, releases, and changes staged from another site. A publish also says when a type it deletes is gone from Main already. No migration and no new command. `docs/workspaces.md`, "A type is known by its key".
+
 - **A type renamed in a workspace can be published (1026).** Publishing a type renamed in a workspace was refused as removed where it had items: *The type "early" is removed, but 1 item(s) are made of it*. It is now published with its items in Main, in the workspace and in the recycle bin, and can be undone.
 - **A move through the Management API is in Changes (1026).** Moving a type, a data type or a folder of them there was nobody's change. It is now in the change of whoever made it, and can be undone. A folder renamed or moved no longer leaves an empty one behind, in the back office or on disk.
 - **No item is left without its type (1026).** A publish that put pages, media or Library items in the recycle bin and deleted their type left them there with no type. They are now deleted for good with it. The publish names each and asks first, and undoing it brings them all back. An item moved out of what is deleted keeps its type, so the
