@@ -313,9 +313,12 @@ const startOf = (tree: Tree) =>
     return { s, more: { ...(await fill(s, tree)), bundle, brought } }
   })
 
-export async function sequenceSite(tree: Tree): Promise<SequenceSite> {
+export async function sequenceSite(
+  tree: Tree,
+  more: Record<string, unknown> = {},
+): Promise<SequenceSite> {
   const { saved, more: start } = await startOf(tree)
-  const s = await operationsSite({ from: saved, config: CONFIG })
+  const s = await operationsSite({ from: saved, config: { ...CONFIG, ...more } })
   const labels = new Map([
     ...start.labels,
     ...start.brought.map(({ key, name }) => [key, name] as const),
