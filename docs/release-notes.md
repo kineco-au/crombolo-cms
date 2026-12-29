@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A Library item in a folder is brought back in a workspace (1014).** Bringing back an item that was down in Main, in a workspace, was refused with *An ancestor is not published* unless the item was at the top level, as a folder is never published. It now goes live with the workspace wherever it is.
+  One in the recycle bin is refused with the folder that went there with it, and one deleted says so, where each said *There is no such page*. No migration and no new command. `docs/workspaces.md`, “What goes live”.
+
+  *Upgrading:* nothing to do.
+
 - **What is copied, put back or restored in Main is a change (1015).** A copy, and an earlier version put back, were in no change, so they couldn’t be undone. Media, a media folder, a Library item or a Library folder restored from the recycle bin was in none either, so **a site that takes this one’s changes never got it back**.
   Each is now listed under *Changes* with who made it, and can be undone. A restore is announced once and carried to other sites with its files, its place and what is below it, and is made again where that site had deleted it. An undo that would also take what was put in it since is refused.
   A page deleted by hand goes back to its place when that is undone, where it went last. No migration and no new command. `docs/changes.md`, “Direct edits”.

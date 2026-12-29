@@ -1577,7 +1577,8 @@ remote protocol, several workspaces together, a request's last approval and a he
 - **Bringing one back:** `publishing/bring-back` with `Crombolo-Workspace`, `{ page, cultures? }`;
   `bringBack(page)`; or `crombolo content bring-back <page> --workspace <name>`, `--culture` for one
   language. It needs Publish, or a covering workflow, and undoes a take-down made there too. A page
-  that is live already is left as it is.
+  that is live already is left as it is. A Library item is brought back in whatever folder it is, as a folder is never live or down
+  (story `1014`). One in the recycle bin is refused, naming the folder that went there with it; one deleted, saying that it or what it was in is gone.
 - **The publishing request's own workspace** (*Publish to Main*, `--to-main`, a schedule to Main)
   publishes what was asked and nothing else (`Workspace.asPublished`). Kept after a conflict, or sent
   for approval, it is a workspace like any other.

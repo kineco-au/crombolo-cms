@@ -1908,7 +1908,7 @@ export class DocumentRepository {
     return which === 'available' ? this.#availableCultures(nodeId) : this.#publishedCultures(nodeId)
   }
 
-  /** Whether every ancestor is published as the workspace sees it. */
+  /** Whether every page above is published as the workspace sees it: a Library folder never is. */
   async #ancestorsPublishedInWorkspace(
     node: NodeRow,
     alsoPublishing: ReadonlySet<number> = new Set(),
@@ -1916,6 +1916,8 @@ export class DocumentRepository {
     const { ids } = await this.placeOf(node)
     for (const id of ids) {
       if (id === node.id || alsoPublishing.has(id)) continue
+      const mine = await this.#workspaceDocument(id)
+      if (!mine && !(await this.#documentRow(id))) continue
       if (!(await this.#publishedHere(id))) return false
     }
     return true

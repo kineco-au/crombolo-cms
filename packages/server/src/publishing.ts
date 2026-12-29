@@ -377,6 +377,8 @@ const doesOf = (action: PublishingAction): 'change' | 'publish' | 'unpublish' =>
 /** Story 793: a page is brought back in a workspace alone. */
 const BRING_BACK_IN_MAIN = 'A page is brought back in a workspace. In Main, publish it.'
 
+const GONE_TO_BRING_BACK = 'It is not here any more. It was deleted, or what it was in was.'
+
 export function createPublishing(deps: PublishingDeps) {
   const { db } = deps
   const nodes = new NodeRepository(db)
@@ -386,6 +388,16 @@ export function createPublishing(deps: PublishingDeps) {
     const docs = new DocumentRepository(db, workspace === undefined ? {} : { workspace })
     const { binned, binnedHere } = await docs.placeOf(node)
     return binned && !binnedHere
+  }
+
+  /** Story 1014: why a Library item in the recycle bin isn't brought back, and what went there with it. */
+  const whereBinned = async (node: NodeRow, name: string, workspace: number) => {
+    const { binned, ids } = await new DocumentRepository(db, { workspace }).placeOf(node)
+    if (!binned) return undefined
+    const [folder] = await nodes.byIds(ids.filter((id) => id !== node.id).slice(-1))
+    return folder?.objectType === ObjectTypes.ElementContainer
+      ? `"${name}" is in the recycle bin with "${folder.text ?? ''}", the folder it is in. Restore that in Main first.`
+      : `"${name}" is in the recycle bin. Take it out first.`
   }
 
   /** The page and, with `below`, the pages under it, as the place they are in has them. */
@@ -886,6 +898,7 @@ export function createPublishing(deps: PublishingDeps) {
     asked: PublishingAsked,
     workspace: Workspace,
     item: { key: string; name: string },
+    node: NodeRow,
   ): Promise<PublishingAnswer> {
     const dry = asked.dryRun ? { dryRun: true as const } : {}
     if (!mayChangeAt(principal, 'element', await chainOf(item.key), ['publish']))
@@ -893,6 +906,8 @@ export function createPublishing(deps: PublishingDeps) {
         ...dry,
         kind: 'forbidden',
       })
+    const binned = await whereBinned(node, item.name, workspace.id)
+    if (binned) return refusedAnswer([binned], 'check', { ...dry, kind: 'conflict' })
     const ops = deps.elements(workspace)
     if (!ops) return refusedAnswer(['Publishing is not available here.'], 'check')
     const actor = userActor(principal, deps.origin ?? {}, {})
@@ -932,11 +947,12 @@ export function createPublishing(deps: PublishingDeps) {
       if (
         node &&
         !node.gone &&
-        !(await takenAway(node, workspace.id)) &&
         (node.objectType === ObjectTypes.Element ||
           node.objectType === ObjectTypes.WorkspaceElement)
       )
-        return itemBroughtBack(principal, asked, workspace, { key, name: node.text ?? key })
+        return itemBroughtBack(principal, asked, workspace, { key, name: node.text ?? key }, node)
+      if (!node || node.gone)
+        return refusedAnswer([GONE_TO_BRING_BACK], 'check', { ...dry, kind: 'notFound' })
     }
     const pages = exists
       ? await targetsOf(key, asked.below && action !== 'save-draft', workspace.id)
