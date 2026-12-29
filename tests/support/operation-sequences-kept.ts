@@ -862,4 +862,20 @@ export const KEPT: readonly Kept[] = [
     trees: ['pages', 'media'],
     steps: ['one workspace: move Target', 'Main: bin Target', 'one workspace: move Target'],
   },
+  {
+    name: 'moved, undone, another copied there, then that undone',
+    trees: ['pages'],
+    steps: ['Main: move Target', 'Main: undo step 1', 'Main: copy Within', 'Main: undo step 2'],
+  },
+  {
+    name: 'moved by a publish, undone, another moved there, then that undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Target',
+      'one workspace: go live',
+      'Main: undo step 2',
+      'Main: move Within',
+      'Main: undo step 3',
+    ],
+  },
 ]

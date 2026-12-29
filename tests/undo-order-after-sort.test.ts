@@ -89,3 +89,49 @@ describe(`what an undo puts back after a later sort (${dialectUnderTest}, story 
           })
         }
 })
+
+/** Puts X beneath the parent, after the rest, as a change of its own. */
+const CAME: Record<string, (kind: Kind, parent: string, elsewhere: string) => Promise<string>> = {
+  moved: async (kind, parent, elsewhere) => {
+    const key = await s.make(kind, 'X', elsewhere)
+    const workspace = await s.opened()
+    await s.ok('PUT', `/${kind}/${key}/move`, { target: { id: parent } }, workspace)
+    await s.publishing(workspace, [])
+    return key
+  },
+  restored: async (kind, parent) => {
+    const key = await s.make(kind, 'X', parent)
+    await s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`)
+    await s.ok('PUT', `/recycle-bin/${kind}/${key}/restore`, { target: { id: parent } })
+    return key
+  },
+}
+
+describe(`an undo undone after another came there (${dialectUnderTest}, story 1070)`, () => {
+  for (const kind of ['document', 'media'] as const)
+    for (const [came, come] of Object.entries(CAME))
+      for (const [first, undo] of Object.entries(UNDONE))
+        for (const [second, redo] of Object.entries(UNDONE))
+          test(`${kind}, ${came}, undone ${first}, that undone ${second}: before it`, async () => {
+            s = await operationsSite()
+            const parent = await s.make(kind, 'Parent')
+            const elsewhere = await s.make(kind, 'Elsewhere')
+            for (const name of ['A', 'B']) await s.make(kind, name, parent)
+            const last = await s.make(kind, 'Y', elsewhere)
+            const shown = async () => {
+              const pages = new DocumentRepository(s.db).ofKind(kind)
+              const { items } = await pages.children(parent, 0, 100)
+              const rows = await pages.nodes.byKeys(items.map(({ key }) => key))
+              return items.map(({ key }) => rows.find((row) => row.key === key)?.text).join('')
+            }
+            await come(kind, parent, elsewhere)
+            expect(await shown()).toBe('ABX')
+            await undo(await newest())
+            expect(await shown()).toBe('AB')
+            const undone = await newest()
+            await s.ok('PUT', `/${kind}/${last}/move`, { target: { id: parent } })
+            expect(await shown()).toBe('ABY')
+            await redo(undone)
+            expect(await shown()).toBe('ABXY')
+          })
+})
