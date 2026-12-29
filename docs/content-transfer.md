@@ -670,6 +670,8 @@ The next check compares each field three ways:
 - **A value for each environment** is compared by itself (story `982`): an edit to production's is kept, or asked about as
   `apiAddress@production`, whatever became of the shared one. A record from before 0.117.0 kept one value for such a property and
   doesn't say whose, so it counts as no record of it. The next import that writes the node records each.
+- **Into a workspace** an import remembers and compares as one straight to Main does (story `980`): see
+  [below](#what-a-staged-import-remembers-story-980).
 - **No record:** without one (a node no import has written), names are taken. Straight to Main its place and order stay, and are named
   (`place-left`, `order-left`), unless it is answered `take-bundle`. Into a workspace they are the bundle's.
 - **A replace** puts every item where the bundle has it, in the bundle's order, whatever was imported before.
@@ -677,6 +679,30 @@ The next check compares each field three ways:
 
 Pulls, pushes, `start --bundle` and a site's content files
 ([`bundles.md`](bundles.md#content-files)) all compare this way.
+
+#### What a staged import remembers (story 980)
+
+An import staged into a workspace makes the same comparison, before anything is staged, whoever asked for the workspace: a workflow,
+Main workspace-only, `--to-main`, `--delete-file` or `--keep-edits`.
+
+- **What only an editor changed in Main since the last import is kept,** and named in the answer. What only the file changed is
+  staged. What both changed stops the import, with nothing staged, as `local-edit`: a value, a name, a place, or an order.
+  `--resolve` answers one, and `--resolve-all take-bundle` has the file win, as a pipeline may want.
+- **An order** is asked about here where both sides changed it, by item, answered with `@parent`. Each side's order is compared
+  with the one it had at the last import, so an item somebody adds beside them is no change of order. Straight to Main an
+  order somebody changed is kept, whatever the file has.
+- **What it brought is remembered once its workspace is published,** by the change that makes: `content_applied` as above. Until then
+  it is held with the workspace (`change_source_staged`), and goes with it when it is discarded. Undoing the publish forgets it,
+  straight to Main or through a workspace of its own, and undoing that remembers it again. What people changed in the workspace
+  before they published it is theirs, and is kept by the next import.
+- **An import that finds nothing to change** opens no workspace. It is remembered at once, so an edit made after it is kept.
+- **With nothing remembered,** as for the first import, or the first after upgrading to 0.117.0, the file's side is taken. Each value,
+  name, place or order it puts in place of one here is listed (`replaced-here`): in the dry run, in the answer's `notes`, and in the
+  workspace as it is published.
+- **What stops an import straight to Main and not a staged one** is listed there too: something it refers to that is not here, a media
+  file that is missing, or blocks a save would refuse.
+- **An unfinished draft in Main** leaves the whole item out, and nothing is asked about it.
+- **An import in a workspace opened before 0.117.0** is not remembered when it is published.
 
 ### Drafts, and what `--publish` means
 

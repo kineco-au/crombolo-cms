@@ -22,6 +22,7 @@ import {
   appendCacheInstruction,
   binnedIn,
   type ChangeItem,
+  type ChangeItemInput,
   ChangeRepository,
   type ComingBack,
   ContentAppliedRepository,
@@ -995,6 +996,32 @@ const stillInBin = (change: TransferChange) =>
     `"${change.nodeKey}" could not be taken out of the recycle bin: what it goes back into is in it.`,
   )
 
+/** Puts back what a run had the next import remember, as the items its undo records. */
+export async function importsForgotten(
+  tx: Db,
+  runId: string,
+  wasAt: readonly ChangeItem[] = [],
+): Promise<ChangeItemInput[]> {
+  const applied = new ContentAppliedRepository(tx)
+  const moves = [
+    ...(await applied.revert(runId)),
+    ...(await applied.putBack(
+      wasAt.flatMap(({ path, before, after }) =>
+        path.startsWith(IMPORTED_PREFIX)
+          ? [{ key: path.slice(IMPORTED_PREFIX.length), before, after }]
+          : [],
+      ),
+    )),
+  ]
+  return moves.map(({ key, before, after }) => ({
+    path: `${IMPORTED_PREFIX}${key}`,
+    kind: 'page',
+    class: 'none',
+    before,
+    after,
+  }))
+}
+
 /** Story 934: what came out of the recycle bin with what is above it, as each was served before. */
 export async function servedAgain(
   pages: DocumentRepository,
@@ -1383,26 +1410,7 @@ export async function revertRun(
           eventId: null,
         })
       // What the next import compares against goes back with the content.
-      const imported = [
-        ...(await applied.revert(runId)),
-        ...(await applied.putBack(
-          wasAt.flatMap(({ path, before, after }) =>
-            path.startsWith(IMPORTED_PREFIX)
-              ? [{ key: path.slice(IMPORTED_PREFIX.length), before, after }]
-              : [],
-          ),
-        )),
-      ]
-      await changesOf.items(
-        newRunId,
-        imported.map(({ key, before, after }) => ({
-          path: `${IMPORTED_PREFIX}${key}`,
-          kind: 'page',
-          class: 'none',
-          before,
-          after,
-        })),
-      )
+      await changesOf.items(newRunId, await importsForgotten(tx, runId, wasAt))
       // A folder keeps no parent of its own in the bin, so this run notes it.
       for (const { key, parent } of goneFolders)
         await applied.record(key, newRunId, {

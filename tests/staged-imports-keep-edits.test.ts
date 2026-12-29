@@ -56,8 +56,7 @@ const stops = (result: {
   check: {
     outstanding: Array<{ code: string; subjectName: string | null; propertyAlias: string | null }>
   }
-}) =>
-  result.check.outstanding.map((f) => `${f.subjectName}: ${f.propertyAlias ?? f.code}`).sort()
+}) => result.check.outstanding.map((f) => `${f.subjectName}: ${f.propertyAlias ?? f.code}`).sort()
 const noted = (result: Awaited<ReturnType<typeof attempt>>) =>
   (result.staged?.notes ?? result.notes ?? []).join('\n')
 
@@ -223,23 +222,28 @@ describe(`what a staged import remembers (story 980, ${dialectUnderTest})`, () =
     expect((await s.draft(key))?.title).toBe('Editor')
   })
 
-  test('it is forgotten once its publish is undone, and remembered again when that is', async () => {
-    const { s, key, file } = await site()
-    const published = (await s.take(file, UNANSWERED)).staged?.publishedToMain?.changeId as string
-    const undo = async (change: string) => {
-      const { undoWorkspace } = await post(s, `changes/${change}/revert`)
-      return (await publishWorkspace(s, undoWorkspace.key)).changeId as string
-    }
-    const undone = await undo(published)
-    expect((await s.draft(key))?.title).toBe('Here')
-    const check = await checked(s, file)
-    expect(check.check.findings.map((f) => f.code)).toContain('replaced-here')
-    await undo(undone)
-    expect((await s.draft(key))?.title).toBe('File')
-    await edit(s, 'plain', key, { title: 'Editor' })
-    await s.take(file, UNANSWERED, true)
-    expect((await s.draft(key))?.title).toBe('Editor')
-  })
+  test.each(['straight to Main', 'in a workspace'])(
+    'it is forgotten once its publish is undone %s, and remembered again when that is',
+    async (where) => {
+      const { s, key, file } = await site()
+      const published = (await s.take(file, UNANSWERED)).staged?.publishedToMain?.changeId as string
+      const undo = async (change: string) => {
+        const inWorkspace = where === 'in a workspace'
+        const done = await post(s, `changes/${change}/revert`, { inWorkspace })
+        if (!inWorkspace) return done.revertId as string
+        return (await publishWorkspace(s, done.undoWorkspace.key)).changeId as string
+      }
+      const undone = await undo(published)
+      expect((await s.draft(key))?.title).toBe('Here')
+      const check = await checked(s, file)
+      expect(check.check.findings.map((f) => f.code)).toContain('replaced-here')
+      await undo(undone)
+      expect((await s.draft(key))?.title).toBe('File')
+      await edit(s, 'plain', key, { title: 'Editor' })
+      await s.take(file, UNANSWERED, true)
+      expect((await s.draft(key))?.title).toBe('Editor')
+    },
+  )
 
   test('one that finds nothing to change remembers that the file and Main are alike', async () => {
     const s = await importingSite(STAGED)
@@ -262,6 +266,22 @@ describe(`what a staged import remembers (story 980, ${dialectUnderTest})`, () =
     expect((await s.draft(key))?.title).toBe('Reviewed')
     await s.take(file, UNANSWERED, true)
     expect((await s.draft(key))?.title).toBe('Reviewed')
+  })
+
+  test('what it refers to that is not here is named, where straight to Main it stops', async () => {
+    const s = await importingSite(STAGED)
+    const other = await s.make('plain', { name: 'Other' })
+    const link = `umb://document/${other.replaceAll('-', '')}`
+    const key = await s.make('plain', { name: 'Item', title: link })
+    const file = await s.packageOf([key])
+    await s.remove(other)
+    await edit(s, 'plain', key, { title: 'Here' })
+    const result = await attempt(s, file, {}, { toMain: false })
+    expect(noted(result)).toContain(`a value on "Item" refers to ${other}, which is not here`)
+    const plan = await s.h.json<{ notes?: Array<{ says: string }> }>(
+      `${API}/workspaces/${result.staged?.workspace?.key}/publish`,
+    )
+    expect(plan.notes?.map((n) => n.says).join()).toContain(other)
   })
 
   test('kept edits are measured the same way', async () => {

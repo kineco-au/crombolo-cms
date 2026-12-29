@@ -6,6 +6,15 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An import into a workspace keeps what editors changed (980).** Where a workflow covers an import, or Main takes changes only from a workspace, each import put its file's text back over whatever an editor had changed in Main since the
+  last one, with nobody asked, though the check said it would be kept. It now does what an import straight to Main does. What only an editor changed is kept, what only the file changed is taken, and where both changed the same
+  text, name, place or order it stops, names each, and stages nothing. What an import brought is remembered when its workspace is published, and forgotten if that is undone. No migration and no new command.
+  `docs/content-transfer.md`, "What a staged import remembers".
+
+  *Upgrading:* **a pipeline that imports into a workspace, or with `--to-main`, may now stop** with exit code 1 where an editor and the file both changed something. Add `--resolve-all take-bundle` for the file to win, or
+  `--resolve <key>/<property>=…` for one of them. The first import after upgrading has nothing to compare with: the file wins that once, and each value it replaces is listed in the dry run, in the answer and in the workspace. Run
+  `crombolo site apply <file> --dry-run` first to see them, and `--resolve <key>/<property>=keep-local` to keep one. An import waiting in a workspace opened before the upgrade isn't remembered when it is published.
+
 - **Several changes to one branch in a workspace publish and undo as one (1011).** Undoing a publish that had moved, changed and then deleted parts of one branch didn't give Main back what it had. A page came back with the workspace's
   text, or where the workspace had moved it. Below a branch moved into a page that was then deleted, nothing was live again and **its members-only rule was gone**. Other such undos were refused with *Something it changed was changed again since*, though nothing was.
   Each item is now kept as Main had it before the publish, and the undo puts it back with its place, order, address and rule. What a workspace deletes is also gone from its tree, lists and search at once, and can't be

@@ -23,6 +23,8 @@ import {
   type ChangeItem,
   type ChangeItemInput,
   ChangeRepository,
+  ChangeSourceRepository,
+  ContentAppliedRepository,
   type ContentKind,
   ContentTypeRepository,
   currentSchemaState,
@@ -63,6 +65,7 @@ import {
   sameIso,
   type TransferChange,
   TransferRunRepository,
+  UNDO_SOURCE,
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -1460,6 +1463,13 @@ export async function undoInWorkspace(
     await madeInPlace(own, undo.pages)
     for (const { kind, parentKey, before } of undo.orders)
       await sortBack(own.ofKind(kind), parentKey, before)
+    const undone = await new ContentAppliedRepository(db).before(undo.change.id)
+    if (Object.keys(undone).length > 0)
+      await new ChangeSourceRepository(db).staged(
+        opened.id,
+        `${UNDO_SOURCE}${undo.change.id}`,
+        JSON.stringify({ undone }),
+      )
     return { key: opened.key, name: opened.name, notBack }
   } catch (error) {
     const problems =

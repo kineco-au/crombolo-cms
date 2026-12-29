@@ -5117,6 +5117,7 @@ export function createWorkspacesApi(
             ...(found.stagedChanges ?? []).flatMap((change) =>
               (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),
             ),
+            ...(found.stagedChanges ?? []).flatMap((change) => change.replaced ?? []),
           ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []

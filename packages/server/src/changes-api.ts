@@ -30,7 +30,7 @@ import {
   WorkspaceFileRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
+import { importsForgotten, putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
 import {
@@ -609,6 +609,10 @@ export function createChangesApi(
             madeBy: principal.id,
             revertsId: id,
           })
+          await written.items(
+            reverting,
+            await importsForgotten(tx, id, await written.itemsOf(id, { pages: true })),
+          )
         }
 
         undo.change = reverting

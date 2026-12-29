@@ -9,12 +9,13 @@ import type { Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid } from '@crombolo/core'
 import {
   ChangeSourceRepository,
+  ContentAppliedRepository,
   type Db,
   isWorkspaceMember,
   type Workspace,
   WorkspaceRepository,
 } from '@crombolo/data'
-import type { AnswersGiven } from '@crombolo/transfer'
+import type { AnswersGiven, NodePlan } from '@crombolo/transfer'
 import { ApprovalRefused } from './approvals.ts'
 import { codeFilesOf } from './change-code.ts'
 import type { ChangeTransfer, KeptEdit, StagedContent } from './change-transfer.ts'
@@ -43,6 +44,10 @@ export interface ImportToStage {
   under?: string | null
   /** Story 979: what the import was answered. */
   answers?: AnswersGiven
+  /** Story 980: what its check decided of each item. */
+  plan?: readonly NodePlan[]
+  /** Story 980: what its check says of it: `replaced`, what the workspace says too. */
+  says?: ReadonlyArray<{ key: string; name: string; says: string; replaced?: true }>
   /** The workspace by name or key; a new one named after the import when absent. */
   workspace?: string
   /** Opened to work in at once, rather than locked. */
@@ -292,6 +297,8 @@ export function createImportStaging(options: ImportStagingOptions) {
           publish: input.publish,
           under: input.under ?? null,
           answers: input.answers,
+          plan: input.plan,
+          replaced: input.says?.flatMap(({ replaced, ...said }) => (replaced ? [said] : [])),
           deleteFiles,
         },
         check: input.check === true,
@@ -312,8 +319,9 @@ export function createImportStaging(options: ImportStagingOptions) {
       )
     letGo(staged.pages.length)
     const notStaged = [...staged.leftOut]
+    const notes = [...(input.says ?? []), ...(staged.notes ?? [])].map((n) => n.says)
     const said = {
-      ...(staged.notes?.length ? { notes: staged.notes.map((n) => n.says) } : {}),
+      ...(notes.length > 0 ? { notes } : {}),
       ...(staged.deletes ? { deletes: staged.deletes } : {}),
     }
     const empty = staged.pages.length === 0 && staged.files.length === 0 && staged.orders === 0
@@ -339,6 +347,12 @@ export function createImportStaging(options: ImportStagingOptions) {
         409,
         staged.conflicts.map((c) => c.says),
       )
+    // Story 980: alike already, it is remembered as brought though nothing was published for it.
+    const alike = async () => {
+      if (!input.check && staged.conflicts.length === 0 && staged.brought)
+        await new ContentAppliedRepository(options.db).found(staged.brought)
+    }
+    if (!staged.workspace && empty) await alike()
     if (!staged.workspace)
       return input.keepEdits && nothing
         ? {
@@ -350,6 +364,7 @@ export function createImportStaging(options: ImportStagingOptions) {
     let workspace = (await workspaces.byId(staged.workspace.id)) ?? staged.workspace
     if (empty && !existing) {
       await workspaces.discard(workspace.id, principal.id, { quiet: true })
+      await alike()
       return nothing
     }
     const requests = options.requests()

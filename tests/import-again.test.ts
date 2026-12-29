@@ -422,7 +422,8 @@ describe(`an import staged again, keeping edits (story 877, ${dialectUnderTest})
       [shop]: { body: 'Shop body' },
     }
     const body = await s.updates(key, await s.file(repository))
-    expect(body.notes ?? []).toEqual([])
+    // Story 980: nothing was published yet, so nothing is remembered to compare with.
+    expect(body.notes?.map((says) => says.split('"')[1]).sort()).toEqual(['Home', 'News', 'Shop'])
     expect(named(body.edits?.backToMain)).toEqual(['About', CARD].sort())
     expect(named(body.edits?.kept)).toEqual(['News'])
     expect(await s.read(home, key)).toEqual({ title: 'Home', body: 'Home body' })

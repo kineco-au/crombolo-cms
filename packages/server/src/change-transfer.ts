@@ -32,9 +32,11 @@ import {
   type AffectedItems,
   type AppliedState,
   type Arrival,
+  appliedValueKey,
   appliedWith,
   assertNodeMayWrite,
   BASELINE_NODE_STATE,
+  type BroughtItems,
   type ChangeApproval,
   ChangeRepository,
   ChangeSourceRepository,
@@ -115,6 +117,7 @@ import {
   draftStaysWords,
   draftUnfinished,
   earlierAddressesOf,
+  fitSetMedia,
   type ItemAnswers,
   inBinWords,
   inBundleOrder,
@@ -124,10 +127,12 @@ import {
   maybeMisplaced,
   misplacedByImport,
   movedHereWords,
+  type NodePlan,
   orderSide,
   type PageSchedule,
   placedIn,
   placeSide,
+  propertyHandle,
   readAnswers,
   reordered,
   ruleLeftWords,
@@ -269,6 +274,10 @@ export interface SiteSnapshot {
   alone?: true
   /** Story 877: an import's: what it changed there, in place of all it carried. */
   staged?: LinkedState
+  /** Story 980: what an import brought, remembered once its workspace is published. */
+  brought?: BroughtItems
+  /** Story 980: what the undo its workspace was opened for has forgotten, once published. */
+  undone?: BroughtItems
 }
 
 /** Story 710: a bundle's content as opened with its passphrase: its set, and its media files' bytes. */
@@ -295,6 +304,8 @@ export type SiteStageOutcome =
       files: Array<{ path: string; class: string }>
       /** Story 984: how many parents' children it puts in another order. */
       orders: number
+      /** Story 980: what an import brought, where it changed nothing here. */
+      brought?: BroughtItems
       /** Story 645: the action modules among its files, with their actions: endpoints anyone can post to. */
       actions: ChangedActions[]
       /** What the bundle carries that this does not stage, by its path in the bundle. */
@@ -520,6 +531,9 @@ function scheduleOf(entries: NonNullable<BundleNode['schedule']>): PageSchedule 
   }
   return [...byCulture.values()]
 }
+
+/** Whose order an item is given, as `ordersIn` reads an answer. */
+const ORDER_SIDE = { take: 'take-bundle', keep: 'keep-local', unsaid: undefined } as const
 
 /** Whether two page states are the same, field by field, with the same place. Pure. */
 const samePage = (a: SitePage, b: SitePage) =>
@@ -3917,6 +3931,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         under?: string | null
         /** Story 979: what the import was answered. */
         answers?: AnswersGiven
+        /** Story 980: what its check decided of each item, by the comparison one to Main makes. */
+        plan?: readonly NodePlan[]
+        /** Story 980: what it replaces with nothing remembered, for its workspace to say. */
+        replaced?: StagedChange['replaced']
         /** Story 837: the files it deletes. */
         deleteFiles?: readonly FileToDelete[]
       }
@@ -4053,6 +4071,24 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       return readAnswer(key, !row ? 'nowhere' : row.trashed ? 'bin' : 'here')
     }
     const keptOut = (key: string) => input.asImport !== undefined && answersTo(key).skips
+    /** What an import's check decided of an item here; a replace takes the file's side of all. */
+    const plans = new Map(
+      input.prune ? [] : (input.asImport?.plan ?? []).map((p) => [normaliseUuid(p.key), p]),
+    )
+    /** Whose each field and name is: as answered, or as the check found it. */
+    const sidesOf = (key: string): ItemAnswers => {
+      const answers = answersTo(key)
+      const { keepLocal = [], keepNames = [] } = plans.get(key) ?? {}
+      return {
+        ...answers,
+        field: (alias, culture, environment) =>
+          keepLocal.includes(propertyHandle(alias, culture ?? null, environment))
+            ? 'keep-local'
+            : answers.field(alias, culture, environment),
+        name: (culture) =>
+          keepNames.includes(culture ?? '') ? 'keep-local' : answers.name(culture),
+      }
+    }
     /** Nothing is brought of who may see it, its times or its state. */
     const keepsRest = (key: string) => input.asImport !== undefined && answersTo(key).keepsRest
     /** Where an item goes: its parent where that is here or brought, else where the import goes. */
@@ -4221,7 +4257,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       for (const [key, page] of Object.entries(after.pages)) {
         const here = base.pages[key]
         if (here && !here.binned)
-          page.state = answeredState(page.state, here.state, answersTo(key), input.prune === true)
+          page.state = answeredState(page.state, here.state, sidesOf(key), input.prune === true)
       }
 
     // Story 984: a place somebody gave an item since the last import straight to Main is kept.
@@ -4246,6 +4282,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         // Told where to go, it goes only where it is new, as straight to Main.
         const answered = answersTo(key).place()
         if (input.prune && answered !== 'keep-local') continue
+        const plan = plans.get(key)
+        if (plan) {
+          if (plan.moveTo === undefined) page.parentKey = here.parentKey
+          continue
+        }
         if (answered !== 'keep-local' && (!goesInto || page.kind === 'blueprint')) {
           if (answered) continue
           const side = placeSide(
@@ -4280,7 +4321,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           (alias === undefined
             ? answers.name(culture)
             : answers.field(alias, culture, environment)) === 'take-bundle'
-        if (!draftUnfinished(node, { draft, live: await within.byKeyLive(key) }, takes)) continue
+        const plan = plans.get(key)
+        const stays = plan
+          ? plan.draftStays === true
+          : draftUnfinished(node, { draft, live: await within.byKeyLive(key) }, takes)
+        if (!stays) continue
         delete after.pages[key]
         draftsHere.push({ name: node.variants[0]?.name ?? key, live: draft.published })
       }
@@ -4415,7 +4460,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
     const { files, pages } = difference(after, input.prune === true)
     const orders = input.asImport
-      ? await ordersIn(placing, applied, input.prune === true, (key) => answersTo(key).place())
+      ? await ordersIn(
+          placing,
+          applied,
+          input.prune === true,
+          (key) => answersTo(key).place() ?? ORDER_SIDE[plans.get(key)?.order ?? 'unsaid'],
+        )
       : []
     // Story 709: a page it makes or moves goes where it stands among its siblings in the file.
     const siblings = new Map<string, string[]>()
@@ -4475,6 +4525,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const onDisk = loaded.blobs.get(key)
       if (onDisk) media.set(url, async () => openBlob(key, await Bun.file(onDisk).bytes()))
     }
+    const brought = input.asImport
+      ? await broughtBy(set, { after: after.pages, base: base.pages }, applied, plans)
+      : undefined
     const told = {
       pages: change.pages.map((p) => ({
         key: p.key,
@@ -4483,6 +4536,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       })),
       files: change.files.map((f) => ({ path: f.path, class: f.class })),
       orders: orders.length,
+      ...(brought ? { brought } : {}),
       actions: changedActions(change.files),
       leftOut,
       draftsLeft: draftsHere.length,
@@ -4532,6 +4586,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         : []),
     ]
 
+    const replaced = input.asImport?.replaced ?? []
+
     const workspaces = new WorkspaceRepository(db)
     const keeping = input.keepEdits
       ? await keepingIn(input.source, input.into, principal, input.asImport !== undefined)
@@ -4548,6 +4604,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           change: { ...change, name: again.name },
           media,
           came: remembered,
+          brought,
+          replacing: replaced,
           prune: input.prune === true,
           difference: (snapshot, prune) => {
             const lines = snapshot.files[WORKSPACE_DICTIONARY]
@@ -4612,7 +4670,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ).filter((w): w is Workspace => w !== undefined)
     let into = named?.state === 'open' ? named : undefined
     // Story 877: read before this one is put in its place.
-    const last = input.asImport && into ? await sources.stagedIn(into.id) : undefined
+    const last = into ? await sources.stagedIn(into.id) : undefined
+    const broughtBefore = into ? await sources.broughtIn(into.id) : {}
     const besides: ChangeConflict[] = []
     const replacing: Workspace[] = []
     if (keeping) besides.push(...keeping.besides)
@@ -4642,6 +4701,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const orders = await ordersLeft(db, options.repository, outcome.workspace, change)
       let held: SiteSnapshot | undefined = remembered
       let alone = !into
+      let left = new Set<string>()
       if (input.asImport) {
         const staged = await importStaged(
           options,
@@ -4662,6 +4722,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
                 orders: before?.orders,
               }
         alone ||= before?.alone === true
+        if (outcome.conflicts.length > 0)
+          left = new Set(change.pages.flatMap((p) => (p.key in staged.pages ? [] : [p.key])))
+        if (replaced.length > 0)
+          await workspaces.sayReplaced(outcome.workspace.id, change.key, replaced)
+      }
+      const remembers = {
+        ...broughtBefore,
+        ...Object.fromEntries(Object.entries(brought ?? {}).filter(([key]) => !left.has(key))),
       }
       await sources.staged(
         outcome.workspace.id,
@@ -4673,6 +4741,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
               prune: input.prune === true,
               orders: { ...held.orders, ...orders },
               ...(alone ? { alone: true as const } : {}),
+              ...(Object.keys(remembers).length > 0 ? { brought: remembers } : {}),
             } satisfies SiteSnapshot)
           : '{}',
       )
@@ -4685,6 +4754,40 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...(keeping ? { opened: outcome.workspace !== undefined, replaced: false, kept: [] } : {}),
       ...told,
     }
+  }
+
+  /** Story 980: what an import brings of each item, for the next to be compared with. */
+  async function broughtBy(
+    set: ContentSet,
+    { after, base }: Record<'after' | 'base', SiteSnapshot['pages']>,
+    applied: ReadonlyMap<string, AppliedState>,
+    plans: ReadonlyMap<string, NodePlan>,
+  ): Promise<BroughtItems> {
+    const out: BroughtItems = {}
+    for (const node of (await fitSetMedia(db, set)).set.nodes) {
+      const key = normaliseUuid(node.key)
+      if (isBundleFolder(node.kind) || !after[key]) continue
+      const { variants, values } = node.live ?? node
+      const last = applied.get(key)
+      const kept = plans.get(key)?.order === 'keep' && last !== undefined
+      out[key] = {
+        state: {
+          values: Object.fromEntries(
+            values.map((v) => [
+              appliedValueKey(v.property, v.culture, v.segment, v.environment),
+              v.value,
+            ]),
+          ),
+          byEnvironment: true,
+          names: Object.fromEntries(variants.map((v) => [v.culture ?? '', v.name])),
+          parent: !base[key] && after[key].parentKey === null ? null : node.parent,
+          bundleSortOrder: node.sortOrder,
+          sortOrder: kept ? last.sortOrder : 0,
+        },
+        ...(kept ? {} : { orderHere: true as const }),
+      }
+    }
+    return out
   }
 
   /**

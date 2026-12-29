@@ -106,6 +106,9 @@ export const placeLeftWords = (
 /** One moved here since the last import, and not in the file. Pure. */
 export const movedHereWords = (name: string): string =>
   `"${name}" was moved here since it was last imported, and stays where it is.`
+/** An order somebody gave since the last import, and not in the file. Pure. */
+export const orderHereWords = (above: string | null): string =>
+  `What is ${above === null ? 'at the top level' : `under "${above}"`} was put in order here since it was last imported, and stays in that order.`
 /** One a staged import passes over. Pure. */
 export const inBinWords = (name: string, under?: string): string =>
   under === undefined
