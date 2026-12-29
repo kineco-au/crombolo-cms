@@ -176,28 +176,7 @@ export function systemPropertyKeys(alias: string): ReadonlyMap<string, string> {
   return new Map((def?.properties ?? []).map((p) => [p.alias, p.key]))
 }
 
-export function storageTypeFor(
-  editorAlias: string,
-): 'Ntext' | 'Nvarchar' | 'Integer' | 'Date' | 'Decimal' {
-  switch (editorAlias) {
-    case 'Umbraco.TextBox':
-    case 'Umbraco.ContentPicker':
-    case 'Umbraco.UploadField':
-    case 'Umbraco.EmailAddress':
-    // One form key, which is a UUID and never long.
-    case 'Crombolo.FormPicker':
-      return 'Nvarchar'
-    case 'Umbraco.Integer':
-    case 'Umbraco.TrueFalse':
-      return 'Integer'
-    case 'Umbraco.Decimal':
-      return 'Decimal'
-    case 'Umbraco.DateTime':
-      return 'Date'
-    default:
-      return 'Ntext'
-  }
-}
+export { storageTypeFor } from '@crombolo/core'
 
 export const BUILTIN_DATA_TYPE_ALIASES: ReadonlySet<string> = new Set(
   BUILTIN_DATA_TYPES.map((d) => d.alias),

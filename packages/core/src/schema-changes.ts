@@ -52,6 +52,8 @@ export const CHANGE_CLASSES = {
   'rows-left-out': 'none',
   // Story 769: an address nothing will answer, which other code may still call.
   'route-removed': 'none',
+  // Story 996: a file the workspace deleted that Main has deleted too.
+  'gone-from-main': 'none',
   // Story 910: synonyms kept in Main for a language it will not have.
   'synonyms-without-language': 'none',
 } as const satisfies Record<string, ChangeClass>

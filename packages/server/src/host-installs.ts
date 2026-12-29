@@ -310,8 +310,9 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
     try {
       const run = await new TransferRunRepository(db).appliedForPackage(packageName)
       if (!run) return undefined
-      await askOfRevert(db, config, run.id, KEEPING_WORDS)
+      const asked = await askOfRevert(db, config, run.id, KEEPING_WORDS)
       const reverted = await revertRun(db, run.id, {
+        ...asked,
         nodeId: config.nodeId,
         backOfficePath: config.backOfficePath,
         alongside,
@@ -548,9 +549,10 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
         : undefined
       const mayOpen = openableBy(actor)
       if (run) {
-        await askOfRevert(db, config, run.id, KEEPING_WORDS)
+        const asked = await askOfRevert(db, config, run.id, KEEPING_WORDS)
         const root = pkg ? await rootSummary(db, pkg.id) : undefined
         const { outstanding } = await checkRevert(db, run.id, {
+          ...asked,
           mayOpen,
           ...(root ? { alongside: [root.key] } : {}),
         })

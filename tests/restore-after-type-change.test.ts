@@ -207,6 +207,8 @@ describe(`a restore across a changed type (${dialectUnderTest}, story 599)`, () 
     await s.makeType([{ alias: 'title' }, { alias: 'count' }])
     const key = await s.create({ title: 'old', count: 'forty' })
     const then = await s.latest(key)
+    // Story 975: the change is refused while the page itself holds what isn't a number.
+    await s.save(key, { title: 'old' })
     await s.changeType([{ alias: 'title' }, { alias: 'count', editor: 'number' }])
     await s.save(key, { title: 'new', count: 7 })
     const repo = await s.repo()

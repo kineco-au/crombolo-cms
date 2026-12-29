@@ -19,8 +19,9 @@ point at `docs/stories/`.
   *Upgrading:* upgrade the site that receives. Then take again a change that was refused so.
 
 - **What is only in the recycle bin doesn’t stop a change from another site (1041).** A change that removed a type was refused where the only items of it were in the bin, and one that deleted a picture where only a page in the bin used it. Both now go through. The items stay in the bin, and the publish view names them.
-  An item or a use anywhere else still stops the change, and is now named. An item whose type is gone can’t be restored until the type is back, and says so. `crombolo recycle-bin list` and `restore` say what an item would come back without: its type, or what it uses that is in the bin too. No migration and no new command.
-  `docs/changes.md`, “Between sites”.
+  An item or a use anywhere else still stops the change, and is now named. An item whose type is gone can’t be restored until the type is back, and says so. `crombolo recycle-bin list` and `restore` say what an item would come back without: its type, or what it uses that is in the bin too.
+  Undoing a replace puts back the types it removed whatever version its file had, where an undo of a newer one left the pages without them. An item whose type the undo doesn’t bring back is asked about before anything is changed. No migration and no new command.
+  `docs/changes.md`, “Between sites”, and `docs/content-transfer.md`.
 
   *Upgrading:* a change to a site is now refused if it deletes something that a workspace open there uses. Drop the use in that workspace, or close it. `crombolo recycle-bin list -o json` gives `lacks` for an item that lacks something.
 
@@ -131,6 +132,26 @@ point at `docs/stories/`.
   whose write is refused. No migration and no new command. `docs/operations.md`, "Pausing editing".
 
   *Upgrading:* a script that changes types or empties the recycle bin over HTTP while editing is paused now gets 409. Resume first.
+
+- **A field given another editor keeps what it holds (975).** Changing a data type's editor left the values as they were: text in what was now a number, JSON in a text box, or nothing at all, and what was typed next could be dropped with nothing said. Now what the field holds is converted with the change, on pages, media,
+  members and Library items, in blocks, drafts, history and workspaces: text to a number, a date, rich text or a list and back, and so on. Where something would be lost, the change is refused before anything is written, in the back office, a sync and a publish, naming the items and why. The same holds for a field given another
+  data type, and one removed and added again with another. `crombolo upgrade check` finds each, for media and members too, and `--fix` converts them, each time a field is changed back and forth. A development start that is refused names the items, and gives the commands that list them all (`crombolo upgrade check`) or go ahead (`crombolo upgrade --force "<reason>"`). No new command. `docs/schema-as-code.md`, "A field given another editor".
+- **A number is a number wherever its data type was made (975).** A number, yes or no, or date and time field made in the back office was kept as text, so a template was given `"5"` on one site and `5` on another. Both are now kept as their editor has them. Migration 181 (`KeepValuesAsTheyAre`) converts those there are.
+
+  *Upgrading:* where such a data type was made in the back office, templates and the Delivery API now get a number, or `true` or `false`, instead of text (a date reads as it did): look for a template that compares with `"5"`. A data type with a value that isn't one is left as it was, and `crombolo upgrade check` names the item (`kept-as-text`).
+  Change the value, then run `crombolo upgrade check --fix`. A sync or a deploy that changes an editor may now be refused where it went ahead before: change the values it names, or add a new field. The answer to such a change through the Management API is 409.
+
+- **A type copied into a folder in a workspace stays there (997).** A type or data type made in a folder or copied into one in a workspace was put at the top the next time it was saved, and published there. It now stays in its folder. The Management API also says of a Library folder in the recycle bin that it is there:
+  `GET /element/folder/{id}` always answered `isTrashed: false`. No migration and no new command. `docs/workspaces.md`, "Types and data types".
+
+- **Moving a type in Main no longer upsets the work on it in workspaces (996).** A workspace knew a type by where its file was. Once Main moved a type or a data type, or a folder of them, a workspace that deleted it was closed with nothing deleted, one that changed it
+  couldn't be published for a conflict, and one that used it in a new type was refused. A type moved in a workspace and changed in Main was a conflict too. A type is now known by its key: it is published where Main has it with the workspace's
+  change, and nothing is asked. The same holds for *Update from Main*, approvals, times, releases, and changes staged from another site. A publish also says when a type it deletes is gone from Main already. No migration and no new command. `docs/workspaces.md`, "A type is known by its key".
+
+- **A type renamed in a workspace can be published (1026).** Publishing a type renamed in a workspace was refused as removed where it had items: *The type "early" is removed, but 1 item(s) are made of it*. It is now published with its items in Main, in the workspace and in the recycle bin, and can be undone.
+- **A move through the Management API is in Changes (1026).** Moving a type, a data type or a folder of them there was nobody's change. It is now in the change of whoever made it, and can be undone. A folder renamed or moved no longer leaves an empty one behind, in the back office or on disk.
+- **A type can be deleted while items of it are in the recycle bin (1026).** Such items stopped the deletion, or were left with a type that was gone and could be restored without it. Now the type goes and the items stay in the bin. The publish names them, and says that they can't be restored until the type is back. Restoring one is refused, naming the type and
+  how to have it back: undo the change that deleted it, or make a type of that name again. The same holds in *Settings*, a sync of the files and a change from another site. An item out of the bin, in a draft or an open workspace, still stops the deletion, named, and so does one moved out of what is binned. No migration and no new command. `docs/schema-as-code.md`, "Removal is retirement".
 
 - **Workspaces published together keep each other's work (967).** Publishing several at once checked each against Main, but not against what the others had just done. An edit in one was published and deleted by another in one go, two moves of a page left the last one's, and nothing said so.
   Together they are now refused, or asked about, wherever publishing them one after the other in that order would be, for pages, media, Library items and the dictionary. The answer names both workspaces, and nothing is written. `crombolo workspace publish "A,B"` says so before anything is published, and a release

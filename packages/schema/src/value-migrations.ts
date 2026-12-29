@@ -6,7 +6,8 @@
  */
 import { existsSync, readdirSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { editorAlias18 } from '@crombolo/core'
+import { editorAlias18, isBuiltIn, recastValue } from '@crombolo/core'
+import type { ConvertValue } from '@crombolo/data'
 
 export interface ValueMigrationContext {
   documentKey: string
@@ -107,18 +108,19 @@ export function registerConverter(converter: ValueConverter): void {
 }
 
 export function findConverter(from: string, to: string): ValueConverter | undefined {
-  // Editors 19 split from one store the same values (story 630).
-  if (editorAlias18(from) === editorAlias18(to)) return { from, to, convert: (v) => v }
-  return converters.get(key(from, to))
+  const own = converters.get(key(from, to))
+  if (own) return own
+  const same = editorAlias18(from) === editorAlias18(to)
+  if (!same && !(isBuiltIn(from) && isBuiltIn(to))) return undefined
+  return { from, to, convert: (value) => recastValue({ editor: from }, { editor: to }, value) }
 }
 
-// Editors whose stored text is the same shape: a plain copy converts.
-for (const [from, to] of [
-  ['Umbraco.TextBox', 'Umbraco.TextArea'],
-  ['Umbraco.TextArea', 'Umbraco.TextBox'],
-  ['Umbraco.TextBox', 'Umbraco.RichText'],
-  ['Umbraco.TextArea', 'Umbraco.RichText'],
-  ['Umbraco.TextBox', 'Umbraco.Label'],
-]) {
-  registerConverter({ from: from as string, to: to as string, convert: (v) => v })
+/** Whether a converter registered for the two converts them, not the built-in rules. */
+export const hasOwnConverter = (from: string, to: string) => converters.has(key(from, to))
+
+/** One editor's value as another keeps it, by a converter registered for the two or the built-in one. */
+export const convertValue: ConvertValue = (from, to, value, at) => {
+  const own = converters.get(key(from.editor, to.editor))
+  if (!own) return recastValue(from, to, value)
+  return value === null ? null : own.convert(value, at)
 }

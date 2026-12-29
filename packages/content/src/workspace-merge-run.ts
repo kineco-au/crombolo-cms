@@ -57,9 +57,9 @@ import {
   WorkspaceGoLiveRepository,
   type WorkspacePageMerge,
   type WorkspacePending,
-  WorkspaceRefusedError,
   WorkspaceReleaseRepository,
   WorkspaceRepository,
+  whyNotOutOfBin,
 } from '@crombolo/data'
 import {
   accessFindings,
@@ -177,6 +177,8 @@ export interface WorkspaceFileMerging {
     conflicts: string[]
     findings: Array<{ id: string; kind: string; says: string; counts?: LossCounts }>
     ready: unknown
+    /** Story 996: what the publish says and doesn't ask, as what was gone from Main already. */
+    says?: readonly string[]
   }>
   /**
    * Writes them, each through `undo` so an undone merge puts it back; `items` are
@@ -997,12 +999,14 @@ export async function runWorkspaceMerge(
           })
         }
         const filePlans: unknown[] = []
+        const fileSays: string[] = []
         const fileBlockers: string[] = []
         for (const [n, workspace] of list.entries()) {
           const planned = files
             ? await files.plan(workspace.id, tx, [...filePlans])
             : { conflicts: [], findings: [], ready: null }
           filePlans.push(planned.ready)
+          fileSays.push(...(planned.says ?? []))
           const accepted = options.accepted ?? []
           const saidOf = (plan: typeof planned) => [
             ...plan.conflicts,
@@ -1368,10 +1372,13 @@ export async function runWorkspaceMerge(
           done,
           rehearsed: options.rehearse === true,
           changeId,
-          ...(merged.length + done.length + items.length === 0
+          ...(merged.length + done.length + items.length + fileSays.length === 0
             ? { nothingToDo: true as const }
             : {}),
-          ...(named.length > 0 ? { named, warnings: named.map(nameTakenWords) } : {}),
+          ...(named.length > 0 ? { named } : {}),
+          ...(named.length + fileSays.length > 0
+            ? { warnings: [...named.map(nameTakenWords), ...fileSays] }
+            : {}),
         }
         if (options.rehearse) {
           await lookAtCheckpoint()
@@ -1569,19 +1576,17 @@ async function apply(
     options: { accessChecked?: boolean } = {},
   ): Promise<{ to: string | null } | undefined> => {
     const to = await keyOf(targetParentId)
-    const gone = to === null && targetParentId !== null && targetParentId !== SystemNodes.Root
-    let moved: Awaited<ReturnType<DocumentRepository['move']>>
-    try {
-      moved = gone
-        ? 'notFound'
-        : await sharedAll
-            .ofKind(objectKind ?? 'document')
-            .move(key as string, to, { ...options, keepNames: true })
-    } catch (error) {
-      if (!(error instanceof WorkspaceRefusedError)) throw error
-      out.refuse(error.message)
+    const shared = sharedAll.ofKind(objectKind ?? 'document')
+    const node = await shared.nodes.byKey(key as string)
+    const why = node?.trashed ? await whyNotOutOfBin(tx, node) : undefined
+    if (why) {
+      out.refuse(why)
       return undefined
     }
+    const gone = to === null && targetParentId !== null && targetParentId !== SystemNodes.Root
+    const moved = gone
+      ? 'notFound'
+      : await shared.move(key as string, to, { ...options, keepNames: true })
     if (moved === 'moved') return { to }
     out.refuse(
       moved === 'notFound'
@@ -2029,12 +2034,11 @@ async function apply(
   await taken.record({ pages: out.pages, items: out.removed, from })
   if (madeAndBinned) {
     const left = new Set<string>()
-    for (const page of out.pages)
-      if (
-        page.action === 'create' &&
-        (await sharedAll.ofKind(page.kind as ContentKind).nodes.byKey(page.key))?.trashed
-      )
-        left.add(normaliseUuid(page.key))
+    for (const page of out.pages) {
+      if (page.action !== 'create') continue
+      const node = await sharedAll.ofKind(page.kind as ContentKind).nodes.byKey(page.key)
+      if (!node || node.trashed) left.add(normaliseUuid(page.key))
+    }
     const keep = <T>(list: T[], key: (item: T) => string) => {
       const kept = list.filter((item) => !left.has(normaliseUuid(key(item))))
       list.splice(0, list.length, ...kept)

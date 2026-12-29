@@ -16,7 +16,7 @@ import {
 } from '@crombolo/data'
 import { opensEverything, reachOf } from './content-commands/reach.ts'
 import type { DefinitionProblem, DefinitionsRefused } from './definition-tree.ts'
-import { type TypeInUse, typeKept } from './file-merge-refused.ts'
+import { type TypeInUse, typeKept, typeWaitedFor } from './file-merge-refused.ts'
 
 export type ItemKind = 'page' | 'media' | 'library' | 'member' | 'other'
 
@@ -143,6 +143,41 @@ export async function namesTold(
   )
 }
 
+/** What waits in the bin for each type that goes, the first few this person may open named (stories 1026, 1041). */
+export async function waitsTold(
+  db: Db,
+  person: Principal,
+  waiting: readonly TypeInUse[],
+  workspace?: number,
+): Promise<Array<{ type: string; counted: string; says: string }>> {
+  return Promise.all(
+    waiting.map(async (one) => {
+      const theirs = await openable(db, person, one.items, workspace)
+      const few = theirs.slice(0, 5).map((item) => `"${item.name}"`)
+      const more = theirs.length - few.length
+      const names = [...few, ...(more > 0 ? [`${more} more`] : [])]
+      const says = typeWaitedFor(one, namesJoined(names, one.items.length - theirs.length))
+      return { type: one.type, counted: typeWaitedFor(one), says }
+    }),
+  )
+}
+
+/** The items of a plan, what waits in the bin for a type that goes named as this person may open it. */
+export async function waitingTold<T extends { kind: string; subject: string; says: string }>(
+  db: Db,
+  person: Principal,
+  { items, waiting = [] }: { items: readonly T[]; waiting?: readonly TypeInUse[] },
+  workspace?: number,
+): Promise<T[]> {
+  const told = new Map(
+    (await waitsTold(db, person, waiting, workspace)).map((one) => [one.type, one] as const),
+  )
+  return items.map((item) => {
+    const said = item.kind === 'type-retired' ? told.get(item.subject) : undefined
+    return said ? { ...item, says: item.says.replace(said.counted, () => said.says) } : item
+  })
+}
+
 /** Why definitions are refused, the items still using a type named only where the person may open them. */
 export async function problemsTold(
   db: Db,
@@ -161,29 +196,6 @@ export async function problemsTold(
     ...problem,
     message: problem.message.replace(inUse.named, () => ` (${told})`),
   }))
-}
-
-/** Story 1041: what is in the recycle bin of the types taken away, the first few they may open named. */
-export async function binnedTold(
-  db: Db,
-  person: Principal,
-  binned: readonly TypeInUse[],
-): Promise<Array<{ type: string; says: string }>> {
-  return Promise.all(
-    binned.map(async ({ type, items }) => {
-      const theirs = await openable(db, person, items)
-      const few = theirs.slice(0, 5).map((item) => JSON.stringify(item.name))
-      const more = theirs.length - few.length
-      const names = namesJoined(
-        [...few, ...(more > 0 ? [`${more} more`] : [])],
-        items.length - theirs.length,
-      )
-      return {
-        type,
-        says: `In the recycle bin, of the type "${type}" that is removed: ${names}. What is there stays there, and can't be restored until the type is back.`,
-      }
-    }),
-  )
 }
 
 /**

@@ -862,6 +862,7 @@ outstanding:
 | `edited-since` | person | somebody saved after the import, or in the recycle bin after the undo that moved it there (story `1017`); reverting discards it. `discard` / `skip` |
 | `children-added` | person | nodes were added under one the revert will recycle, and go with it |
 | `parent-in-bin` | person | it goes back under a page or folder that is in the recycle bin now. Take that out first, or `skip` |
+| `type-gone` | person | it would come out of the recycle bin with a type that is gone, and that the undo doesn't bring back (story `1041`). Bring the type back first, or `skip` to leave it there |
 | `moved-since` | person | a media item, Library item or folder it made or moved was moved elsewhere since (stories `1022`, `1018`). `discard` moves it to the bin, or back where it was, and `skip` leaves it there, with what is in it |
 | `place-left` | auto | what it moved stays where it is, as what it was in has been deleted or is in the recycle bin (story `1018`). A blueprint made again goes to the top level where its folder is gone |
 | `dictionary-changed-since` | person | words of the dictionary were changed since, which are named (story `985`). `--resolve dictionary=discard` puts them back, `--resolve dictionary=skip` leaves those items as they are |
@@ -869,6 +870,13 @@ outstanding:
 
 A Library folder the run made goes to the recycle bin with all that is in it, as one item there, and comes back so (story `1017`). One with something
 else in it stays, and what the run put in it goes by itself.
+
+**A type the run removed** comes back with the files, which are put back after the content. So the definitions the undo will put back
+are first tried in a transaction that is not kept (`typesReverted` in `packages/server/src/bundle-install.ts`), and `type-gone` is asked
+of the types they leave. Where the site can't take them, the undo is refused with nothing changed. They go back whatever
+their version while the definitions are still those the run left. Without the files, as for a change of people, it is asked of
+the types there now. If the server stops after the content is back and before the files are, the items are out of the bin and
+their types still gone: undo that undo, and start again.
 
 `children-added` counts only what *somebody else* put there. The run's own
 children are going to the bin anyway, and counting them would make reverting any

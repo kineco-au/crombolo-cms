@@ -762,8 +762,9 @@ export function createBundleAdmin(options: {
       // The order is the story's: content, stop, revoke, files, then data.
       if (dropContent) {
         if (run) {
-          await askOfRevert(db, config, run.id, KEEPING_WORDS)
+          const asked = await askOfRevert(db, config, run.id, KEEPING_WORDS)
           const reverted = await revertRun(db, run.id, {
+            ...asked,
             nodeId: config.nodeId,
             backOfficePath: config.backOfficePath,
             mayOpen,

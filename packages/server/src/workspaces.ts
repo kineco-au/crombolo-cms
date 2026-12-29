@@ -134,7 +134,6 @@ import { GROUPS_DEFINED_OUTSIDE } from './managed-users.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
 import {
-  binnedTold,
   HIDDEN_ITEM,
   namesJoined,
   namesTold,
@@ -142,6 +141,7 @@ import {
   openableNodes,
   problemsTold,
   typeKeptTold,
+  waitingTold,
 } from './openable.ts'
 import type { PageComments } from './page-comments.ts'
 import type { PersonalDetailsGuard } from './personal-details.ts'
@@ -5238,7 +5238,11 @@ export function createWorkspacesApi(
           const covered = !found.approvedAt && (await coveredByWorkflow(found, undefined, whole))
           // Story 893: what someone looking round may not open is in none of what is said.
           const plan = heldToAccess ? await mayRead.plan(whole) : whole
-          const files = schema ? await schema.plan(found.id) : undefined
+          const planned = schema ? await schema.plan(found.id) : undefined
+          const files = planned && {
+            ...planned,
+            items: await waitingTold(db, principal, planned, found.id),
+          }
           // Story 458: in a staged workspace, the change here that last changed each item in conflict.
           const last = found.stagedChanges
             ? await options.changes?.()?.lastChanges(found)
@@ -5252,11 +5256,6 @@ export function createWorkspacesApi(
               (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),
             ),
             ...(found.stagedChanges ?? []).flatMap((change) => change.replaced ?? []),
-            ...(await binnedTold(db, principal, files?.binned ?? [])).map(({ type, says }) => ({
-              key: type,
-              name: type,
-              says,
-            })),
           ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []

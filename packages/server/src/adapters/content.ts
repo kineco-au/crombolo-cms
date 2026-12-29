@@ -20,6 +20,7 @@ import {
   type DataTypeModel,
   folderName,
   folderNameProblem,
+  isRecast,
   normaliseUuid,
   ObjectTypes,
   type Page,
@@ -35,26 +36,31 @@ import {
   type ContentTypeRepositoryOptions,
   DataTypeRepository,
   type Db,
+  FieldsNotKept,
   FolderRepository,
+  fieldForms,
   holdingItems,
   InvalidParentError,
   Locks,
+  leavingIn,
   type NodeRepository,
   type NodeRow,
   PropertyOnAnotherType,
-  WorkspaceFileRepository,
+  recastFields,
+  recastInWorkspace,
   WorkspaceRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
 import {
   aliasFromName,
+  convertValue,
   definitionAliasProblem,
   exportSchemaSet,
   type SchemaTypeKind,
 } from '@crombolo/schema'
 import { readContentTypeUdt, writeContentTypeUdt } from '../content-type-udt.ts'
 import { folderPath, foldersOnDisk, nameFolder } from '../definition-folders.ts'
-import { filesInTheWay } from '../scheduled-in-main.ts'
+import { changedInAWorkspace, filesInTheWay } from '../scheduled-in-main.ts'
 import { classifyTypeChange } from '../schema-classify.ts'
 import { typeUses, usesTold } from '../type-uses.ts'
 import { contentTypeJsonSchema, schemaForStorage, valueTypeName } from '../value-schemas.ts'
@@ -206,17 +212,28 @@ export async function savedIfValid<T>(
   work: (tx: Db) => Promise<T>,
   /** What is wrong as `db` sees it, when not the site's files: a workspace's own (story 376). */
   problemsOf?: (db: Db) => Promise<string[]>,
+  workspace?: WorkspaceScope,
 ): Promise<{ ok: true; value: T } | PortFailure> {
+  /** Story 975: with what items hold of a field given another editor. */
+  const converting = async (tx: Db): Promise<T> => {
+    const before = await fieldForms(tx, workspace?.id)
+    const value = await work(tx)
+    if (workspace) await recastInWorkspace(tx, workspace.id, before, convertValue)
+    else await recastFields(tx, before, { convert: convertValue })
+    return value
+  }
   const problems = problemsOf ?? (files ? (handle: Db) => schemaProblems(handle, files) : undefined)
   const refused = (error: unknown): PortFailure => {
     if (error instanceof PropertyOnAnotherType)
       return { ok: false, status: 400, reason: error.message }
+    if (error instanceof FieldsNotKept) return { ok: false, status: 409, reason: error.message }
     throw error
   }
-  if (!problems) return work(db).then((value) => ({ ok: true as const, value }), refused)
+  if (!problems)
+    return db.transaction(converting).then((value) => ({ ok: true as const, value }), refused)
   const before = new Set(await problems(db))
   // Story 789: Main's, held to what is scheduled before anything is kept.
-  const saving = problemsOf ? work : (tx: Db) => definitionsSaved(tx, files, work)
+  const saving = (tx: Db) => (problemsOf ? converting(tx) : definitionsSaved(tx, files, converting))
   try {
     const value = await db.transaction(async (tx) => {
       const value = await saving(tx)
@@ -240,6 +257,7 @@ type FolderChange = <T>(
   key: string,
   work: (folders: FolderRepository) => Promise<T>,
   changed: (result: T) => boolean,
+  by?: string,
 ) => Promise<T>
 
 export function createFolderPort(
@@ -285,7 +303,7 @@ export function createFolderPort(
         return { ok: false, status: 400, reason: error.message }
       }
     },
-    async renameFolder(key, name) {
+    async renameFolder(key, name, by) {
       const folder = await folders.byKey(key)
       if (!folder) return false
       const kept = name === folder.name ? name : await named(name, folder.parentKey, folder.key)
@@ -293,6 +311,7 @@ export function createFolderPort(
         key,
         (own) => own.rename(key, kept),
         (renamed) => renamed,
+        by,
       )
     },
     deleteFolder: (key) =>
@@ -301,13 +320,14 @@ export function createFolderPort(
         (own) => own.delete(key),
         (result) => result === 'deleted',
       ),
-    async moveFolder(key, targetKey) {
+    async moveFolder(key, targetKey, by) {
       const folder = onDisk ? await folders.byKey(key) : undefined
       if (folder) await alone(folder.name, targetKey, folder.key)
       const result = await change(
         key,
         (own) => own.move(key, targetKey),
         (moved) => moved === 'moved',
+        by,
       )
       return result === 'target-in-bin' ? 'target-not-found' : result
     },
@@ -363,14 +383,14 @@ function arranging(
     const found = await own.byKey(key)
     return found && [...(await own.pathOf(key)), found.name].join('/')
   }
-  const change: FolderChange = async (key, work, changed) => {
+  const change: FolderChange = async (key, work, changed, by) => {
     const from = await pathOf(db, key)
     const done = await whole(
       (tx) => inMain(tx, (handle) => work(foldersOn(handle))),
       changed,
       async (writer, tx) => {
         const to = await pathOf(tx, key)
-        await writer?.rewriteAll(from && to ? { of: folder.of, from, to } : undefined)
+        await writer?.rewriteAll(by, from && to ? { of: folder.of, from, to } : undefined)
       },
     )
     if (!done.ok) throw new FolderRefused(done.reason, done.status)
@@ -386,11 +406,14 @@ function arranging(
       const done = await whole(work, Boolean, (writer) => writer && write(writer))
       return done.ok ? done.value : done
     },
-    async move(work: (tx: Db) => Promise<boolean>): Promise<boolean | PortFailure> {
+    async move(
+      work: (tx: Db) => Promise<boolean>,
+      by: string | undefined,
+    ): Promise<boolean | PortFailure> {
       const done = await whole(
         (tx) => inMain(tx, work),
         Boolean,
-        (writer) => writer?.rewriteAll(),
+        (writer) => writer?.rewriteAll(by),
       )
       if (!done.ok) return done
       if (done.value) await options.onMoved?.()
@@ -511,6 +534,7 @@ export function createContentTypePort(
       workspace && schemaFiles
         ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
         : undefined,
+      workspace,
     )
   const arrange = arranging(
     db,
@@ -600,7 +624,9 @@ export function createContentTypePort(
       asked,
     )
     if (!named.ok) return named
-    const { place } = named
+    const place = named.place?.folder
+      ? named.place
+      : { ...named.place, ...(await placeIn(folders, given.parentKey)) }
     const aggregate = await madeAgain(given)
     if (await aliasTaken(aggregate.alias, aggregate.key)) {
       return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
@@ -672,6 +698,10 @@ export function createContentTypePort(
           await writer?.write({ ...aggregate, key }, before?.alias)
           return kept
         }),
+      aggregate.properties.some((p) => {
+        const was = before?.properties.find((b) => b.key.toLowerCase() === p.key.toLowerCase())
+        return was?.dataTypeKey !== p.dataTypeKey
+      }),
     )
     if (!saved.ok) return saved
     if (!workspace) options.onSaved?.()
@@ -711,21 +741,18 @@ export function createContentTypePort(
             : undefined
         if (refused) return refused
         const fileBefore = workspace || !before ? undefined : files?.fileOf(kind, before.alias)
-        if (
-          fileBefore &&
-          !how.force &&
-          (await new WorkspaceFileRepository(db).changedInOpenWorkspace(fileBefore.path))
-        )
+        if (fileBefore && !how.force && (await changedInAWorkspace(db, fileBefore.path)))
           return 'in-workspace' as const
         if (before) {
           await repo.refuseSensitiveLoss(key)
           // There, what it deletes too does not keep it (story 604).
-          const pending = workspace ? await new WorkspaceRepository(db).pending(workspace.id) : []
-          const leaving = new Set(
-            pending.flatMap((p) =>
-              p.kind === 'trash' || p.kind === 'delete' ? (p.key ?? []) : [],
-            ),
-          )
+          const leaving = workspace
+            ? await leavingIn(
+                db,
+                workspace.id,
+                await new WorkspaceRepository(db).pending(workspace.id),
+              )
+            : new Set<string>()
           const set = await exportSchemaSet(db, '1.0.0', scope)
           const uses = await typeUses(db, { key, alias: before.alias, kind }, set, {
             ...scope,
@@ -772,7 +799,7 @@ export function createContentTypePort(
         return out
       },
 
-      move: (key, parentKey) => arrange.move((tx) => repoOn(tx).move(key, parentKey)),
+      move: (key, parentKey, by) => arrange.move((tx) => repoOn(tx).move(key, parentKey), by),
 
       async copy(key, parentKey, principal: Principal) {
         await options.beforeWrite?.()
@@ -1082,7 +1109,10 @@ export function createDataTypePort(
       asked,
     )
     if (!named.ok) return named
-    const { place } = named
+    const place =
+      how.isNew && !named.place?.folder
+        ? { ...named.place, ...(await placeIn(folders, model.parentKey)) }
+        : named.place
     const was = workspace || !model.key ? undefined : (await repo.byKey(model.key))?.alias
     const fileBefore = was ? files?.fileOf('data', was) : undefined
     const written = files?.refuseDataType(model.alias ?? model.name)
@@ -1095,27 +1125,38 @@ export function createDataTypePort(
     const aliased = await withAlias(model)
     // Story 525: made from a folder, it is in that folder, made where it is only on disk.
     const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
-    const saved = await savedWhole(db, schemaFiles, async (tx, on) => {
-      const kept = await savedIfValid(
-        tx,
-        schemaFiles,
-        (own) =>
-          new DataTypeRepository(own, workspace ? { workspace } : {}).save(aliased, undefined, how),
-        workspace && schemaFiles
-          ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
-          : undefined,
-      )
-      if (!kept.ok) return kept
-      if (folder && !workspace) {
-        const within = new FolderRepository(tx, ObjectTypes.DataTypeContainer, objectType)
-        await new DataTypeRepository(tx).move(
-          kept.value.key,
-          await within.ensurePath(folder.split('/')),
+    const saving = () =>
+      savedWhole(db, schemaFiles, async (tx, on) => {
+        const kept = await savedIfValid(
+          tx,
+          schemaFiles,
+          (own) =>
+            new DataTypeRepository(own, workspace ? { workspace } : {}).save(
+              aliased,
+              undefined,
+              how,
+            ),
+          workspace && schemaFiles
+            ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
+            : undefined,
+          workspace,
         )
-      }
-      await writerOn(tx, on)?.writeDataType(kept.value, place)
-      return kept
-    })
+        if (!kept.ok) return kept
+        if (folder && !workspace) {
+          const within = new FolderRepository(tx, ObjectTypes.DataTypeContainer, objectType)
+          await new DataTypeRepository(tx).move(
+            kept.value.key,
+            await within.ensurePath(folder.split('/')),
+          )
+        }
+        await writerOn(tx, on)?.writeDataType(kept.value, place)
+        return kept
+      })
+    const now = await repo.byKey(model.key, { includeRetired: true })
+    const converts =
+      now !== undefined &&
+      (now.dbType !== model.dbType || isRecast(now.editorAlias, model.editorAlias))
+    const saved = await holdingItems(db, [], saving, converts)
     if (!saved.ok) return saved
     if (!workspace) {
       const after = saved.value.alias ? files?.fileOf('data', saved.value.alias) : undefined
@@ -1155,11 +1196,7 @@ export function createDataTypePort(
         if (!workspace && (await repo.usedInWorkspace(key))) return 'in-use'
         const fileBefore =
           workspace || !before.alias ? undefined : files?.fileOf('data', before.alias)
-        if (
-          fileBefore &&
-          !how.force &&
-          (await new WorkspaceFileRepository(db).changedInOpenWorkspace(fileBefore.path))
-        )
+        if (fileBefore && !how.force && (await changedInAWorkspace(db, fileBefore.path)))
           return 'in-workspace' as const
         if (fileBefore)
           await filesInTheWay(db, [{ path: fileBefore.path, before: fileBefore.text, after: null }])
@@ -1178,7 +1215,7 @@ export function createDataTypePort(
       typesUsing: (key) => repo.typesUsing(key),
       isUsed: (key) => repo.isUsed(key),
       propertyIsUsed: (contentTypeKey, alias) => repo.isPropertyUsed(contentTypeKey, alias),
-      move: (key, parentKey) => arrange.move((tx) => repoOn(tx).move(key, parentKey)),
+      move: (key, parentKey, by) => arrange.move((tx) => repoOn(tx).move(key, parentKey), by),
       async copy(key, parentKey, principal: Principal) {
         await options.beforeWrite?.()
         const source = await repo.byKey(key)

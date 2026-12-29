@@ -84,7 +84,6 @@ import {
   pageAccess,
   ReadAhead,
   ReferenceRepository,
-  recycleBinKeys,
   SCHEDULE_PREFIX,
   type SharedReads,
   SIBLINGS_PREFIX,
@@ -180,7 +179,7 @@ import { atMainsVersion, versionNotTaken } from './mains-version.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
-import { binnedTold, namesJoined, openable, problemsTold } from './openable.ts'
+import { namesJoined, openable, problemsTold, waitsTold } from './openable.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
   IMPORT_SOURCE,
@@ -871,7 +870,7 @@ export interface ChangeTransferOptions {
           /** Story 655: each file the merge writes, asked of the person applying it. */
           writes?: Record<string, unknown>
           /** Story 1041: what stays in the recycle bin of the types it removes. */
-          binned?: TypeInUse[]
+          waiting?: TypeInUse[]
         }>
       }
     | undefined
@@ -2383,11 +2382,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 434: the types a change makes are there before its pages, which may be of them.
       if (typesChanged)
         try {
-          await options.schema()?.build({ id: workspace.id, key: workspace.key }, db, [
-            ...change.pages.filter((p) => p.action === 'delete').map((p) => p.key),
-            // Story 1041: what is in the bin here doesn't keep a type the change removes.
-            ...(await recycleBinKeys(db)),
-          ])
+          await options.schema()?.build(
+            { id: workspace.id, key: workspace.key },
+            db,
+            change.pages.filter((p) => p.action === 'delete').map((p) => p.key),
+          )
         } catch (error) {
           if (!(error instanceof DefinitionsRefused)) throw error
           // One behind its database may not read the definitions either.
@@ -2570,7 +2569,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const last = taking.at(-1)?.change
     if (last) {
       const plan = await options.schema()?.plan?.(workspace.id)
-      for (const { type, says } of await binnedTold(db, principal, plan?.binned ?? []))
+      for (const { type, says } of await waitsTold(
+        db,
+        principal,
+        plan?.waiting ?? [],
+        workspace.id,
+      ))
         liveNotes.push({ change: last.key, item: type, says })
     }
     // Story 739: seen once all are staged, as one may rename, move or bin what another met.

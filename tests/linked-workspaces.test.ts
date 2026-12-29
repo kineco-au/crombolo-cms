@@ -12,7 +12,6 @@ import { join } from 'node:path'
 import { DocumentPermissions, RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
   ContentTypeRepository,
-  compositionOrderMigration,
   cromboloPlan,
   DocumentRepository,
   LinkedWorkspaceRepository,
@@ -22,6 +21,7 @@ import {
   pauseWrites,
   resumeWrites,
   UserGroupRepository,
+  valuesAsTheyAreMigration,
   WorkspaceFileRepository,
   WorkspaceRepository,
   WriteRejectedError,
@@ -437,7 +437,7 @@ describe(`migration 157, linked workspaces (${dialectUnderTest})`, () => {
       await undoLinkedWorkspaces(db)
       await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
         linkedWorkspacesMigration.from,
-        compositionOrderMigration.to,
+        valuesAsTheyAreMigration.to,
       ])
       await expect(new LinkedWorkspaceRepository(db).ended()).rejects.toThrow()
       await migrate(db, cromboloPlan, { by: 'test' })

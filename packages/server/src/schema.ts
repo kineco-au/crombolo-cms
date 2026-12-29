@@ -114,12 +114,35 @@ export async function checkSchemaDirectory(
   )
 }
 
+/**
+ * Why a change of the definitions was refused, for whoever develops the site: what it would lose,
+ * item by item, and the commands that show them all or go ahead (story 975).
+ */
+export function schemaRefusal(report: SyncReport): string {
+  if (!report.lost)
+    return (
+      report.reason ??
+      (report.problems.map((p) => `${p.file}: ${p.message}`).join('; ') || 'unknown reason')
+    )
+  const lines = report.lost.flatMap(({ field, type, items, count }) => [
+    ...items.map(({ name, why }) => `  "${name}" (${type}): its "${field}" ${why}`),
+    ...(count > items.length
+      ? [`  and ${count - items.length} more with a "${field}" that would be lost`]
+      : []),
+  ])
+  return [
+    'what these items hold does not fit the new editor, and would be lost:',
+    ...lines,
+    'See them all with `crombolo upgrade check`. Change them first, or go ahead without what they hold: `crombolo upgrade --force "<reason>"`.',
+  ].join('\n')
+}
+
 export class SchemaBootError extends Error {
   constructor(readonly report: SyncReport) {
     super(
       report.problems.length > 0
         ? `schema/ has problems:\n${report.problems.map((p) => `  ${p.file}${p.line ? `, line ${p.line}` : ''}: ${p.path ? `${p.path}: ` : ''}${p.message}`).join('\n')}`
-        : `schema sync refused: ${report.reason ?? 'unknown reason'}`,
+        : `schema sync refused: ${schemaRefusal(report)}`,
     )
   }
 }

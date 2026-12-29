@@ -3,9 +3,9 @@
  * back. It goes through where the undo puts those back too, and is refused before anything where not.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ObjectTypes, RemotePermissions } from '@crombolo/core'
+import { CliTokenPermissions, ObjectTypes, RemotePermissions } from '@crombolo/core'
 import {
   ContentTypeRepository,
   currentSchemaState,
@@ -13,7 +13,7 @@ import {
   DocumentRepository,
   FolderRepository,
 } from '@crombolo/data'
-import { type CromboloConfig, installBundleContent } from '@crombolo/server'
+import { type CromboloConfig, extractTarball, installBundleContent } from '@crombolo/server'
 import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { hostedContent } from './support/hosted-content.ts'
@@ -113,7 +113,7 @@ async function commandLine(_trusted: string): Promise<Way> {
     },
     async revert(run) {
       const done = await place.run('admin', 'site', 'revert', run, '-o', 'json')
-      if (done.code !== 0) return { refused: `${done.out}${done.err}` }
+      if (done.code !== 0) return { refused: `${done.out}${done.err}`.replaceAll('\\"', '"') }
       const said = JSON.parse(done.out)
       return { run: (said.data ?? said).runId }
     },
@@ -133,6 +133,7 @@ async function hosted(trusted: string): Promise<Way> {
   // Only someone told so may change its code, an administrator not either.
   const deployer = await site.person('deployers', {
     permissions: [
+      CliTokenPermissions.Create,
       RemotePermissions.Pull,
       RemotePermissions.Push,
       RemotePermissions.ApplyTypes,
@@ -144,19 +145,26 @@ async function hosted(trusted: string): Promise<Way> {
     config,
     inDb: (work) => work(site.db),
     async replace(file) {
+      // As the route a file is pushed to does.
+      const dir = file.replace(/\.tgz$/, '-unpacked')
+      mkdirSync(dir)
+      await extractTarball(file, dir)
       const done = await installBundleContent(site.db, config, {
         installTemplates: true,
-        bundle: file,
+        bundle: dir,
         replace: 'replace',
         backupTaken: true,
       })
       expect(done.problems).toEqual([])
+      // The server moves on to the new definitions, as it does after a push.
+      const { version, revision } = await currentSchemaState(site.db)
+      Object.assign(site.h.server.schema.nodeState, { version, revision })
       return done.runId as string
     },
     async revert(run) {
       const answer = await site.ask('POST', `runs/${run}/revert`, {}, deployer)
       const text = await answer.text()
-      if (answer.status === 409) return { refused: JSON.parse(text).items.join('\n') }
+      if (answer.status === 409) return { refused: JSON.parse(text).items?.join('\n') ?? text }
       expect(answer.status, text).toBe(200)
       return { run: JSON.parse(text).runId }
     },

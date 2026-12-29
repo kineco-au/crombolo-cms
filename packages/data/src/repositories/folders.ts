@@ -5,11 +5,11 @@
  */
 
 import type { Page } from '@crombolo/core'
-import { SystemNodes } from '@crombolo/core'
+import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
-import { assertTypesThere } from './bin-lacks.ts'
+import { assertOutOfBin } from './binned-types.ts'
 import { InvalidParentError } from './documents.ts'
 import { languagesDown } from './languages-down.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
@@ -19,6 +19,7 @@ export interface FolderModel {
   key: string
   name: string
   parentKey: string | null
+  isTrashed: boolean
 }
 
 export class FolderRepository {
@@ -47,6 +48,7 @@ export class FolderRepository {
       key: node.key,
       name: node.text ?? '',
       parentKey: parent && parent.objectType === this.#objectType ? parent.key : null,
+      isTrashed: node.trashed,
     }
   }
 
@@ -81,6 +83,7 @@ export class FolderRepository {
   async move(
     key: string,
     parentKey: string | null,
+    options: { typesLater?: boolean | undefined } = {},
   ): Promise<'moved' | 'not-found' | 'target-not-found' | 'target-in-bin' | 'below-itself'> {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== this.#objectType) return 'not-found'
@@ -88,7 +91,10 @@ export class FolderRepository {
     if (parentKey && target?.objectType !== this.#objectType) return 'target-not-found'
     if (target && `${target.path},`.startsWith(`${node.path},`)) return 'below-itself'
     if (target?.trashed) return 'target-in-bin'
-    if (node.trashed) await this.#outOfBin(node)
+    if (node.trashed) {
+      if (!options.typesLater) await assertOutOfBin(this.#db, node)
+      await this.#outOfBin(node)
+    }
     await this.#nodes.move(node.id, target?.id ?? SystemNodes.Root)
     if (node.trashed) await putBackMade(this.#db, node)
     return 'moved'
@@ -181,14 +187,14 @@ export class FolderRepository {
   async restore(
     key: string,
     parentKey: string | null | undefined,
-    { typesLater = false }: { typesLater?: boolean } = {},
+    options: { typesLater?: boolean | undefined } = {},
   ): Promise<'restored' | 'not-found' | 'invalid'> {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== this.#objectType || !node.trashed) return 'not-found'
     const to = parentKey === undefined ? await this.originalParent(key) : parentKey
     const parent = to ? await this.#nodes.byKey(to) : undefined
     if (to && (parent?.objectType !== this.#objectType || parent.trashed)) return 'invalid'
-    if (!typesLater) await assertTypesThere(this.#db, node)
+    if (!options.typesLater) await assertOutOfBin(this.#db, node)
     await this.#outOfBin(node)
     await this.#nodes.move(node.id, parent?.id ?? SystemNodes.Root)
     await putBackMade(this.#db, node)
@@ -266,19 +272,55 @@ export class FolderRepository {
 
   /** Whether there is a folder at `A/B/C`. */
   async hasPath(names: readonly string[]): Promise<boolean> {
-    let parentId: number = SystemNodes.Root
+    return (await this.#at(names)) !== undefined
+  }
+
+  /** The folder at `A/B/C`. */
+  async #at(names: readonly string[]): Promise<{ id: number; key: string } | undefined> {
+    let at: { id: number; key: string } | undefined
     for (const name of names) {
       const found = await this.#db.q
         .selectFrom('node')
-        .select('id')
-        .where('parent_id', '=', parentId)
+        .select(['id', 'unique_id'])
+        .where('parent_id', '=', at?.id ?? SystemNodes.Root)
         .where('node_object_type', '=', this.#objectType)
         .where('text', '=', name)
         .executeTakeFirst()
-      if (!found) return false
-      parentId = Number(found.id)
+      if (!found) return undefined
+      at = { id: Number(found.id), key: String(found.unique_id).toLowerCase() }
     }
-    return names.length > 0
+    return at
+  }
+
+  /** Takes the folder at one path, with all it holds, to another: into the one there, where there is one. */
+  async movePath(from: readonly string[], to: readonly string[]): Promise<void> {
+    const folder = await this.#at(from)
+    if (!folder || to.length === 0) return
+    const there = await this.#at(to)
+    if (there?.id === folder.id) return
+    if (!there) {
+      const parent = await this.ensurePath(to.slice(0, -1))
+      await this.move(folder.key, parent)
+      await this.rename(folder.key, to.at(-1) as string)
+      return
+    }
+    const inside = await this.#db.q
+      .selectFrom('node')
+      .select(['id', 'text', 'node_object_type'])
+      .where('parent_id', '=', folder.id)
+      .where('node_object_type', 'in', [this.#objectType, this.#itemType])
+      .execute()
+    for (const { id, text, node_object_type: type } of inside)
+      if (normaliseUuid(String(type)) === normaliseUuid(this.#objectType))
+        await this.movePath([...from, text ?? ''], [...to, text ?? ''])
+      else await this.#nodes.move(Number(id), there.id)
+    await this.#nodes.delete(folder.id)
+  }
+
+  /** Deletes the folder at a path where it holds nothing. */
+  async deletePath(names: readonly string[]): Promise<void> {
+    const folder = await this.#at(names)
+    if (folder) await this.delete(folder.key)
   }
 
   /** The folder names above a node, outermost first. */

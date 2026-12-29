@@ -68,12 +68,20 @@ import {
   withMainOnly,
 } from '../definition-tree.ts'
 import { type ExtensionOffer, extensionFieldProblems, offerOf } from '../extension-offers.ts'
-import { importRoots, movedFiles, moveFiles, moveFolderFiles, movesUnder } from '../file-moves.ts'
+import {
+  importRoots,
+  type MovedFile,
+  movedFiles,
+  moveFiles,
+  moveFolderFiles,
+  movesUnder,
+} from '../file-moves.ts'
 import { logger } from '../logging.ts'
 import { settingsAt } from '../mains-version.ts'
 import { anythingScheduled, type FileWrite, filesInTheWay } from '../scheduled-in-main.ts'
 import { publishSchema } from '../schema-store.ts'
 import { templateRenameEdits } from '../type-template-rename.ts'
+import { recordEdit } from './change-recording.ts'
 
 export interface SchemaFiles extends DiskWatch {
   schemaDir: string
@@ -149,9 +157,10 @@ export interface SchemaFileWriter {
   writeUrlOptions(urls: SchemaUrls): Promise<void>
   /**
    * After a move or a folder change: every file, from the database, where it differs, a type's
-   * template beside it. `folder` is the one renamed or moved, taken with everything in it.
+   * template beside it, recorded as the change of `by`. `folder` is the one renamed or moved,
+   * taken with everything in it.
    */
-  rewriteAll(folder?: FolderMove): Promise<void>
+  rewriteAll(by?: string, folder?: FolderMove): Promise<void>
   /** A type's or data type's file as the site has it, by its path in the site; undefined where none. */
   fileOf(kind: SchemaTypeKind | 'data', alias: string): { path: string; text: string } | undefined
 }
@@ -250,7 +259,10 @@ async function formCompositionProblems(
 }
 
 /** The folder a kind's definitions are kept in, with their own folders. */
-export function definitionsRoot(files: SchemaFiles, kind: SchemaTypeKind | 'data'): string {
+export function definitionsRoot(
+  files: Pick<SchemaFiles, 'schemaDir' | 'componentsDir'>,
+  kind: SchemaTypeKind | 'data',
+): string {
   const { componentsDir = componentsDirOf(files), schemaDir } = files
   if (kind === 'member') return join(schemaDir, MEMBER_TYPES_DIR)
   const dirs = { document: CONTENT_TYPES_DIR, media: MEDIA_TYPES_DIR, data: DATA_TYPES_DIR }
@@ -281,6 +293,19 @@ async function workspaceTree<T>(
   )
 }
 
+/** What moved among the definitions, templates and settings, by its key in the site; content files are not Main's record. */
+export function recorded(files: SchemaFiles, moved: readonly MovedFile[]): MovedFile[] {
+  const at = [
+    [componentsDirOf(files), 'components'],
+    [files.schemaDir, 'schema'],
+  ] as const
+  return moved.flatMap((file) => {
+    const root = at.find(([dir]) => file.path.startsWith(`${dir}${sep}`))
+    if (!root) return []
+    return [{ ...file, path: `${root[1]}/${relative(root[0], file.path).split(sep).join('/')}` }]
+  })
+}
+
 /** Every type and data type of a set, as the change that would write it. */
 function definitionChanges(set: SchemaSet): DefinitionChange[] {
   return [
@@ -291,7 +316,7 @@ function definitionChanges(set: SchemaSet): DefinitionChange[] {
   ]
 }
 
-const componentsDirOf = (files: SchemaFiles) =>
+const componentsDirOf = (files: Pick<SchemaFiles, 'schemaDir' | 'componentsDir'>) =>
   files.componentsDir ?? join(dirname(files.schemaDir), 'components')
 
 /**
@@ -478,13 +503,17 @@ export function createSchemaFileWriter(
     )
   }
   /** Takes a folder, and then each definition not in the folder it is to be in, with its template (story 1008). */
-  const toFolders = async (changes: readonly DefinitionChange[], folder?: FolderMove) => {
+  const toFolders = async (
+    changes: readonly DefinitionChange[],
+    folder?: FolderMove,
+  ): Promise<MovedFile[]> => {
+    const changed: MovedFile[] = []
     if (folder && folder.from !== folder.to) {
       const root = definitionsRoot(files, folder.of)
       const [from, to] = [join(root, folder.from), join(root, folder.to)]
       if (existsSync(from)) {
         await clear(movesUnder(from, to))
-        moveFolderFiles(roots, from, to, files)
+        changed.push(...moveFolderFiles(roots, from, to, files))
       }
     }
     const loaded = load()
@@ -498,9 +527,9 @@ export function createSchemaFileWriter(
       if (of === 'document' && existsSync(template))
         moves.set(template, join(to, basename(template)))
     }
-    if (moves.size === 0) return
+    if (moves.size === 0) return changed
     await clear(moves)
-    moveFiles(roots, moves, files)
+    return [...changed, ...moveFiles(roots, moves, files)]
   }
 
   return {
@@ -630,16 +659,27 @@ export function createSchemaFileWriter(
       await settle()
     },
 
-    async rewriteAll(folder) {
+    async rewriteAll(by, folder) {
       if (!managed() || !files.writable) return
       const set = await exportSchemaSet(db, loadSite(files).set.version)
-      await toFolders(definitionChanges(set), folder)
+      const texts = new Map<string, Pick<MovedFile, 'before' | 'after'>>()
+      const note = ({ path, before, after }: MovedFile) =>
+        texts.set(path, {
+          before: texts.has(path) ? (texts.get(path)?.before ?? null) : before,
+          after,
+        })
+      for (const file of await toFolders(definitionChanges(set), folder)) note(file)
+      const record = async () => {
+        const changed = [...texts].map(([path, text]) => ({ path, ...text }))
+        for (const file of recorded(files, changed))
+          await recordEdit(db, by, file.path, file.before, file.after)
+      }
       const loaded = loadSite(files)
       const problems = validateSchemaSet(set)
       if (problems.length > 0) {
         const detail = problems.map((p) => `${p.file}: ${p.message}`).join('; ')
         logger('schema').error('Not rewriting the schema files: {detail}', { detail })
-        return
+        return record()
       }
       const changes = definitionChanges(set)
       for (const change of changes) {
@@ -651,11 +691,18 @@ export function createSchemaFileWriter(
           logger('schema').warn('A type has no file: {problem}', { problem })
           continue
         }
-        write(
+        const edits =
           definitionEdits(now, loaded.dirs, change) ??
-            [newDefinitionEdit(now, loaded.dirs, change)].flatMap((e) => (e ? [e] : [])),
-        )
+          [newDefinitionEdit(now, loaded.dirs, change)].flatMap((e) => (e ? [e] : []))
+        for (const { file, next } of edits)
+          note({
+            path: file,
+            before: existsSync(file) ? readFileSync(file, 'utf8') : null,
+            after: next,
+          })
+        write(edits)
       }
+      await record()
       // Written into it by its new name, a folder renamed by its case alone may keep the old one.
       for (const { kind: of, model } of changes)
         if (model.folder) nameAsAsked(definitionsRoot(files, of), model.folder, files.undoing)
@@ -783,6 +830,17 @@ export function createWorkspaceSchemaFileWriter(
       )
     return true
   }
+  /** The folder of a definition's file, as a workspace has no other record of it (story 997). */
+  const folderNow = (
+    { loaded, dirs }: DefinitionTree,
+    of: SchemaTypeKind | 'data',
+    alias: string,
+  ): NewTypePlace | undefined => {
+    const file = definitionFileOf(loaded, of, alias)
+    if (!file) return undefined
+    const folder = relative(definitionsRoot(dirs, of), dirname(file))
+    return folder.startsWith('..') ? undefined : { folder: folder.split(sep).join('/') }
+  }
   /** A type's or data type's change, as the edits to the workspace's files. */
   const typedEdits = (tree: DefinitionTree, change: DefinitionChange): DefinitionFileEdit[] => {
     const { loaded } = tree
@@ -811,7 +869,8 @@ export function createWorkspaceSchemaFileWriter(
       const cls = changeClass
       const typed = await inWorkspaceTree(
         (tree) => {
-          const edits = typedEdits(tree, placed({ kind, model: type, previousAlias }, place))
+          const at = place ?? folderNow(tree, kind, previousAlias ?? type.alias)
+          const edits = typedEdits(tree, placed({ kind, model: type, previousAlias }, at))
           // Story 498: a renamed type's template is renamed with it, in the workspace's copy.
           return kind === 'document' && previousAlias
             ? [...templateRenameEdits(tree.dirs.componentsDir, previousAlias, type.alias), ...edits]
@@ -838,7 +897,8 @@ export function createWorkspaceSchemaFileWriter(
         (tree) => {
           const file = definitionFileOf(tree.loaded, 'data', alias)
           if (!dataType) return file ? [{ file, next: null }] : undefined
-          return typedEdits(tree, { kind: 'data', model: inFolder(dataType, place) })
+          const at = place ?? folderNow(tree, 'data', alias)
+          return typedEdits(tree, { kind: 'data', model: inFolder(dataType, at) })
         },
         () => 'additive',
       )

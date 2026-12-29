@@ -5424,7 +5424,8 @@ export const note = blockType({
 
   test('a type goes where its only items are in the bin, which stay there and say what they lack', async () => {
     const { target, removal } = await typed()
-    const named = 'In the recycle bin, of the type \\"note\\" that is removed: \\"Winter\\"'
+    const named =
+      '\\"Winter\\" stays in the recycle bin and can’t be restored until the type is back.'
     expect(await (await target.put(removal, '?check=true')).text()).toContain(named)
     expect(await takes(target, removal)).toContain(named)
     expect(await noteType(target)).toBeUndefined()
@@ -5435,7 +5436,7 @@ export const note = blockType({
     })
     const refused = await restore(target, 'element', ITEM)
     expect(refused.status).toBe(409)
-    expect(await refused.text()).toContain('its type \\"Note\\" was removed')
+    expect(await refused.text()).toContain('its type \\"Note\\" has been deleted')
     expect(await binned(target, ITEM)).toBe(true)
     const w = (await target.opened('Out')).key
     const out = await target.send(
@@ -5445,7 +5446,7 @@ export const note = blockType({
       { 'crombolo-workspace': w },
     )
     expect(out.status).toBeGreaterThanOrEqual(400)
-    expect(await out.text()).toContain('was removed')
+    expect(await out.text()).toContain('has been deleted')
 
     const undone = await target.send(
       'POST',
@@ -5528,7 +5529,7 @@ export const note = blockType({
     const path = `${BACKOFFICE}/crombolo/api/changes/${binning?.id}/revert`
     const undone = await target.send('POST', path, {})
     expect(undone.status).toBe(409)
-    expect(await undone.text()).toContain('was removed')
+    expect(await undone.text()).toContain('has been deleted')
     expect(await binned(target, ITEM)).toBe(true)
   }, 60_000)
 

@@ -670,7 +670,7 @@ export function createChangesApi(
               middleware: [],
               change: 'breaking',
               items: [],
-              leaving: await goneWith(tx, pages),
+              leaving: new Set(await goneWith(tx, pages)),
             },
             undo,
           )

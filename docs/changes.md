@@ -421,6 +421,7 @@ A revert is whole or not at all (story 608): its pages, its files and its record
 transaction, under the locks a publish takes, and files already written are put back if it fails.
 A page the change made does not keep a type the revert takes away: it is deleted with it. Any
 other page of that type does, and the revert answers 409 naming it, with nothing changed.
+Undoing a publish that deleted a type and the items it binned brings back both, the items where they were (story 1026).
 
 A revert leaves each page served as it was before the change (story 594): each language
 live then serves the version it served, and one not live then is taken down. A draft the
@@ -845,9 +846,8 @@ Management API's (above, "Moving a change without the remote").
 - **A type goes with its last pages** (story `604`). A change that removes a type and deletes its
   pages is staged and published, each accepted; a page of the type it does not delete refuses it, by
   name, and the publish looks again as it runs.
-- **What is only in the recycle bin doesn't stop a change** (story `1041`). A type another site removed goes where its only items here are in the bin. They stay there, and the publish view names them.
-  An item is deleted where only something in the bin uses it. An item or a use anywhere else, in a draft or an open workspace, still stops it, by name. A type removed in this site's own workspace or in Main is refused as before.
-  An item whose type is gone can't be restored, by any means: it says which type, and to undo the change that removed it or add the type again. `crombolo recycle-bin list` and `restore` say what an item would come back without, before it is
+- **What is only in the recycle bin doesn't stop a change** (story `1041`). A type another site removed goes where its only items here are in the bin. They stay there, and the preview and the publish view name them.
+  An item is deleted where only something in the bin uses it. An item or a use anywhere else, in a draft or an open workspace, still stops it, by name. The same rule holds for a type removed here ([`schema-as-code.md`](schema-as-code.md), "What is only in the recycle bin"), and so does what is said of restoring one. `crombolo recycle-bin list` and `restore` say what an item would come back without, before it is
   restored: its type, or what it uses that is in the bin too (`lacks` in the JSON).
 - **A page carries no template** (stories `498`, `505`): it is drawn by its type's. A
   change is format 2; one of format 1, made by 0.92 or earlier, whose pages carried

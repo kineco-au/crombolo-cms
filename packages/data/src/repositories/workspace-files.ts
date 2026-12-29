@@ -442,6 +442,44 @@ export class WorkspaceFileRepository {
     }
   }
 
+  /**
+   * Story 996: the workspace's files where Main now has the same types; `gone` are the paths
+   * they had. Nobody's work: it doesn't count as the workspace being worked in.
+   */
+  async place(
+    workspaceId: number,
+    gone: Iterable<string>,
+    files: ReadonlyArray<Pick<WorkspaceFileChange, 'path' | 'base' | 'now' | 'class'>>,
+  ): Promise<void> {
+    for (const { path } of files) heldToOnePlace(path)
+    const hash = (text: string | null) => (text === null ? null : fileHash(text))
+    await namingTexts(
+      this.#db,
+      { texts: files.flatMap(({ base, now }) => [base, now]) },
+      async (tx) => {
+        for (const paths of inChunks([...new Set([...gone, ...files.map(({ path }) => path)])]))
+          await tx.q
+            .deleteFrom('workspace_file')
+            .where('workspace_id', '=', workspaceId)
+            .where('path', 'in', paths)
+            .execute()
+        for (const some of inChunks(files))
+          await tx.q
+            .insertInto('workspace_file')
+            .values(
+              some.map(({ path, base, now, class: of }) => ({
+                workspace_id: workspaceId,
+                path,
+                base_hash: hash(base),
+                hash: hash(now),
+                class: base === now ? null : of,
+              })),
+            )
+            .execute()
+      },
+    )
+  }
+
   /** Whether an open workspace, other than `except`, has changed the file at `path` (story 376). */
   async changedInOpenWorkspace(path: string, except?: number): Promise<boolean> {
     let query = this.#db.q
