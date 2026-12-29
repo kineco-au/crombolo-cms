@@ -1,5 +1,6 @@
 /** Story 1025: a change finished in Main without a page is announced as a page's is, once. */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { ChangeRepository, DbDate, TransferRunRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
@@ -124,5 +125,136 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
       binned.map((page) => ({ kind: 'delete', page })),
     )
     expect(said.map((c) => c.key)).toEqual((await s.edits()).map((e) => e.key))
+  })
+
+  describe('an open edit closed without its author finishing it', () => {
+    const OTHER = '0000000a-0000-4000-8000-000000001025'
+    const file = (path: string, before: string | null, after: string | null) => ({
+      path,
+      kind: 'file-changed',
+      class: 'none',
+      before,
+      after,
+    })
+    /** Eleven minutes pass. */
+    const later = (s: Awaited<ReturnType<typeof site>>) =>
+      s.h.server.db.q
+        .updateTable('content_transfer_run')
+        .set({ finished_at: DbDate.toDb(new Date(Date.now() - 11 * 60_000)) })
+        .where('closed_at', 'is', null)
+        .execute()
+    const page = async (s: Awaited<ReturnType<typeof site>>, name: string) => {
+      const alias = `p${crypto.randomUUID().slice(0, 8)}`
+      const type = await s.made('document-type', {
+        alias,
+        name: alias,
+        icon: 'icon-document',
+        allowedAsRoot: true,
+        properties: [],
+        containers: [],
+      })
+      return s.made('document', {
+        documentType: { id: type },
+        parent: null,
+        variants: [{ culture: null, segment: null, name }],
+        values: [],
+      })
+    }
+
+    test('of words, once its time is over: once, as its author’s', async () => {
+      const s = await site()
+      await s.word('Nav', 'Menu')
+      await later(s)
+      expect(await s.announced()).toEqual([])
+      await s.word('Foot', 'Footer')
+      const [first, second] = await s.edits()
+      expect([first?.finished, second?.finished]).toEqual([true, false])
+      const said = await s.announced()
+      expect(said.map((c) => c.key)).toEqual([first?.key as string])
+      expect(said[0]).toMatchObject({ by: 'person' })
+      expect(said[0]?.who).toBe('admin')
+      await s.word('Third', 'Third')
+      expect((await s.announced()).length).toBe(1)
+    })
+
+    test('of a file somebody else then changes', async () => {
+      const s = await site()
+      await s.word('Nav', 'Menu')
+      const changes = new ChangeRepository(s.h.server.db)
+      await changes.recordEdit(OTHER, file('styles/site.css', 'a', 'b'))
+      expect(await s.announced()).toEqual([])
+      await changes.recordEdit(OTHER, file('content/dictionary.jsonl', '', '{}'))
+      const edits = await s.edits()
+      expect((await s.announced()).map((c) => c.key)).toEqual(
+        edits.filter((e) => e.finished).map((e) => e.key),
+      )
+      expect((await s.announced()).length).toBe(1)
+    })
+
+    test('of a page and a file, once another change takes the page', async () => {
+      const s = await site()
+      const key = await page(s, 'Draft')
+      const { db } = s.h.server
+      const changes = new ChangeRepository(db)
+      const other = await changes.begin({ kind: 'merge', name: 'Theirs', madeBy: OTHER })
+      await new TransferRunRepository(db).record({
+        runId: other,
+        nodeKey: key,
+        kind: 'document',
+        action: 'update',
+        beforeEventId: null,
+        beforePublishedEventId: null,
+        eventId: null,
+      })
+      await db
+        .transaction(async (tx) => {
+          await new ChangeRepository(tx).closeEditsHolding(other)
+          throw new Error('refused')
+        })
+        .catch(() => {})
+      expect(await s.announced()).toEqual([])
+      await changes.closeEditsHolding(other)
+      const [edit] = await s.edits()
+      expect(edit?.finished).toBe(true)
+      expect((await s.announced()).map((c) => c.key)).toEqual([edit?.key as string])
+    })
+
+    test('not of drafts alone, nor of a file put back as it was', async () => {
+      const s = await site()
+      const { db } = s.h.server
+      const changes = new ChangeRepository(db)
+      // The page's type is a file, so it is made in an edit of its own.
+      const key = await page(s, 'Draft')
+      await later(s)
+      await s.word('Nav', 'Menu')
+      await later(s)
+      const saved = await s.h.put(`${V1}/document/${key}`, {
+        variants: [{ culture: null, segment: null, name: 'Draft again' }],
+        values: [],
+      })
+      expect(saved.status, await saved.clone().text()).toBe(200)
+      const before = (await s.announced()).length
+      expect(before).toBe(2)
+      await later(s)
+      await changes.recordEdit(OTHER, file('styles/site.css', 'a', 'b'))
+      await changes.recordEdit(OTHER, file('styles/site.css', 'b', 'a'))
+      await later(s)
+      await changes.recordEdit(OTHER, file('styles/other.css', 'a', 'b'))
+      await s.word('Foot', 'Footer')
+      expect((await s.edits()).filter((e) => e.finished).length).toBe(4)
+      expect((await s.announced()).length).toBe(before)
+    })
+
+    test('not by its own undo, as an undo is not announced', async () => {
+      const s = await site()
+      await s.word('Nav', 'Menu')
+      const { items } = (await (await s.h.call('/crombolo/crombolo/api/changes')).json()) as {
+        items: Array<{ id: string }>
+      }
+      const undone = await s.h.post(`/crombolo/crombolo/api/changes/${items[0]?.id}/revert`, {})
+      expect(undone.status, await undone.clone().text()).toBeLessThan(300)
+      expect((await s.edits())[0]?.finished).toBe(true)
+      expect(await s.announced()).toEqual([])
+    })
   })
 })
