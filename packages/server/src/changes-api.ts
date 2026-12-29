@@ -623,9 +623,9 @@ export function createChangesApi(
             madeBy: principal.id,
             revertsId: id,
           })
-          await written.items(
+          await record.items(
             reverting,
-            await importsForgotten(tx, id, await written.itemsOf(id, { pages: true })),
+            await importsForgotten(tx, id, await record.itemsOf(id, { pages: true })),
           )
         }
 
