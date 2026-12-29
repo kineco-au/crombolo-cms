@@ -1554,11 +1554,36 @@ definition raises Main's version as the change needs, so any copy taken before i
 - **A `schema.ts` at another version alone is no change:** it isn't listed, asked about, sent for approval or kept as a change, in a workspace or in Main's history.
   Its URLs and environments merge as any setting does, and a different version beside them is neither a change nor a conflict.
 - **A later version set on purpose** in a checkout pushed to a workspace isn't taken, and the push says so. Raise it in the site's own files, with a deploy.
-- **A server older than the database** publishes nothing, as its files would undo what a newer one wrote: it says that the site is being updated. A workspace scheduled for
+- **A server on files a deployment has replaced** publishes nothing, as its files would undo what a newer one wrote: it says that the site is being updated. A workspace scheduled for
   then is published once the server is up to date.
 
 `atVersionOf` (`packages/core/src/settings-version.ts`) puts a `schema.ts` at another's version, leaving every other line. `WorkspaceFileRepository` keeps
 a workspace's copy at the version it began from; `packages/server/src/mains-version.ts` reads one that comes from elsewhere at Main's, and writes each raise.
+
+### Raised by a server
+
+On several servers one takes a publish and the rest hear of it (story 1066). They take the new version up as they run: a field published on one is
+shown by all of them within seconds. A deployment is the opposite case, as its version waits for the files that come with it. The two are told apart by who raised the version:
+
+- **A server that raises it as it runs** says so beside the `schema_state` row, in the same transaction, with its own release (`Crombolo.SchemaRaised:<id>` in `key_value`).
+  It does for a publish, a save in Main, an import, its undo, and files uploaded or taken in from Settings.
+- **A deployment says nothing:** a start whose files are newer, `crombolo types sync` and `crombolo upgrade`. A start whose files differ from the database in their version alone is the exception, as they
+  bring nothing new: a type saved in Main raises its file's version, and the database's follows at the next start.
+- **A server goes on over each version raised so,** in turn, and stops at the first that wasn't (`followRaised`, `packages/data/src/schema-state.ts`). From there `since` holds, the field is pending and the server is
+  behind, until it is deployed again. It stops as well at one raised by a release later than its own, which may hold what it can't read.
+
+**What it does then** (`packages/server/src/schema-follow.ts`):
+
+- **It reads by the new version.** Each build of the pages asks first, in the snapshot it reads them from, so no page made after the publish is built without the field. What was built before is dropped,
+  and a page's ETag names the version it was read by, so a copy in front of the site is never confirmed as current.
+- **Its own files are brought to Main's,** where its disk isn't the one the publish wrote. The texts come from the database's list of the site's files; nothing is read from the disk into the database.
+  Only definitions are brought. A template published with them reaches another disk as templates always do, with a deploy.
+- **A file changed by hand is left alone.** One that was never Main's stops the lot: the server shows the new fields and takes content, but no type can be changed from it, and the refusal and
+  the log name the file. In a workspace they can be, as nothing of it is written there. So too where it may not write its files. Asked again at each poll.
+- **A server started on files from before the publish** follows in the same way as it starts. Its older files are never put over the newer definitions.
+- **A server with no `schema/`** has the database's definitions, so it starts at the database's version, and follows from there.
+
+Versions raised before 0.117.0 say nothing of who raised them, so they count as deployed.
 
 ## Exported and imported from Settings
 

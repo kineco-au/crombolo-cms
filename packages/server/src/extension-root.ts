@@ -688,10 +688,12 @@ export async function sweepExtensionTypes(db: Db, config: CromboloConfig): Promi
     removed.push({ item, file, text })
   }
   if (removed.some((entry) => entry.file)) {
-    const report = await syncSchemaDirectory(db, config, {
-      nodeId: config.nodeId,
-      revision: config.schemaRevision,
-    }).catch(() => undefined)
+    const report = await syncSchemaDirectory(
+      db,
+      config,
+      { nodeId: config.nodeId, revision: config.schemaRevision },
+      { running: true },
+    ).catch(() => undefined)
     if (!report || report.action === 'refused' || report.action === 'skipped-older') {
       for (const entry of removed)
         if (entry.file && entry.text) writeFileSync(entry.file, entry.text)

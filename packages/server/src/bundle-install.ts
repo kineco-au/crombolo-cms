@@ -162,6 +162,7 @@ import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './pr
 import { RevertProgress, revertFinished } from './revert-progress.ts'
 import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
+import { filesHeldBack } from './schema-follow.ts'
 import { publishSchema } from './schema-store.ts'
 import { sensitiveFieldsAsked } from './sensitive-in-files.ts'
 import { applySiteData, type SiteDataApplied } from './site-data.ts'
@@ -1425,6 +1426,10 @@ async function installBundleContentAs(
       backup,
     )
 
+  // Story 1066: over files older than Main's types it would put those back.
+  const held = plan || replace ? filesHeldBack(config) : undefined
+  if (held) return refuse([held], backup)
+
   const changedFiles = changedFileSections(config, carried, plan, {
     ...effective,
     replace: Boolean(replace),
@@ -1485,7 +1490,11 @@ async function installBundleContentAs(
               { nodeId: config.nodeId, revision: config.schemaRevision },
               // Story 424: a replace takes the file's schema whatever its version. One with
               // no schema is held to the version rules, or it would retire every type.
-              { forceRetireTypes: Boolean(replace), takeFiles: Boolean(replace) && carriesSchema },
+              {
+                running: true,
+                forceRetireTypes: Boolean(replace),
+                takeFiles: Boolean(replace) && carriesSchema,
+              },
             )
             if (report.action === 'refused' || report.action === 'skipped-older')
               throw new InstallRefused([
@@ -1777,7 +1786,11 @@ async function syncReverted(
     { nodeId: config.nodeId, revision: config.schemaRevision },
     // A type the install brought has content only in the bin by now, which is
     // what retiring it here is for.
-    { forceRetireTypes: true, takeFiles: stand ?? (await definitionsStand(db, runId)) },
+    {
+      running: true,
+      forceRetireTypes: true,
+      takeFiles: stand ?? (await definitionsStand(db, runId)),
+    },
   )
 }
 

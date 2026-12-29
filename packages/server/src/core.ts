@@ -176,6 +176,7 @@ import { withRemoteMedia } from './remote-media.ts'
 import { finishReverts } from './revert-import.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
+import { createSchemaFollower } from './schema-follow.ts'
 import { useSchemaStore } from './schema-store.ts'
 import { createScratch, SCRATCH_JOB_PREFIX, SCRATCH_JOB_WORDS } from './scratch.ts'
 import { scratchPorts } from './scratch-own.ts'
@@ -609,6 +610,17 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // A node that does not own the schema still loads it — the renderer needs the
   // property definitions — but writes none of it.
   const schema = await bootSchema(db, owns ? config : { ...config, syncSchemaAtBoot: false })
+  // Story 1066: what another server published is taken up from here on, its files included.
+  const follower = schema.compatibilityMode
+    ? undefined
+    : createSchemaFollower({
+        db,
+        config,
+        nodeState: schema.nodeState,
+        moved: schema.followed === true,
+        owns,
+      })
+  await follower?.settle()
 
   // Definitions are files, so they are re-read rather than cached with the content:
   // nothing about a publish tells this node that one changed.
@@ -619,6 +631,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   setActionFormSigner((form, place) => signActionForm(formSecret, form, place))
   const publishedSource = createPublishedContentSource(db, {
     nodeState: schema.nodeState,
+    ...(follower ? { follow: follower.follow } : {}),
     nodeId: schema.nodeId,
     environment: config.environment,
   })
@@ -1420,11 +1433,39 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       })
     : null
 
+  /** The pages read anew; a worker builds them only when a job asks. */
+  const built = async (): Promise<void> => {
+    if (config.role === 'worker') return
+    await cache
+      .fresh()
+      .catch((error: unknown) =>
+        renderLog.error('Could not rebuild the published cache: {error}', { error }),
+      )
+  }
+  const rebuilt = (): Promise<void> => {
+    cache.invalidate()
+    return built()
+  }
+
   const poller = new CacheInstructionPoller({
     db,
     nodeId: schema.nodeId,
     nodeState: schema.nodeState,
     role: config.role,
+    ...(follower
+      ? {
+          follow: {
+            settle: follower.settle,
+            followed: async () => {
+              schemaLog.info('Took up version {version}, published on another server', {
+                version: schema.nodeState.version,
+              })
+              mediaCache.clear()
+              await rebuilt()
+            },
+          },
+        }
+      : {}),
     // `schema` and `content` change what renders: schema alters property
     // definitions. `views` changes the code that renders it, which is a new
     // snapshot rather than anything in the published cache.
@@ -1493,25 +1534,14 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       putBack: async () => {
         log.warning('The database was put back: this server serves what it holds from now')
         cache.putBack()
-        if (config.role === 'worker') return
-        await cache
-          .fresh()
-          .catch((error: unknown) =>
-            renderLog.error('Could not rebuild the published cache: {error}', { error }),
-          )
+        await built()
       },
       behind: () => {
         // Already dropped by a change made here: the next reader rebuilds it and
         // waits, so a read after this node's own write is never answered stale.
         const dropped = cache.stale
         cache.invalidate()
-        if (config.role === 'worker' || dropped) return
-        return cache
-          .fresh()
-          .then(() => {})
-          .catch((error: unknown) =>
-            renderLog.error('Could not rebuild the published cache: {error}', { error }),
-          )
+        return dropped ? undefined : built()
       },
     },
     media: {

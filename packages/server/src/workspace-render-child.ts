@@ -41,6 +41,7 @@ import {
   connect,
   type Db,
   type DialectName,
+  followRaised,
   type NodeSchemaState,
   type WorkspaceScope,
 } from '@crombolo/data/store'
@@ -74,6 +75,7 @@ import { revivedNode } from './scratch-pages.ts'
 import { formSigningSecret } from './signing.ts'
 import { signActionForm } from './site-forms.ts'
 import { siteSearchFor } from './site-search.ts'
+import { VERSION } from './version.ts'
 import {
   askedAs,
   type ChildAfter,
@@ -417,6 +419,7 @@ async function init(message: ChildInit) {
   cache = new PublishedCache(
     createPublishedContentSource(db, {
       nodeState: message.nodeState,
+      follow: (reader) => followRaised(reader, message.nodeState, VERSION),
       workspace: workspace.id,
       ...(message.environment ? { environment: message.environment } : {}),
     }),

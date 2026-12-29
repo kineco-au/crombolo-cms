@@ -185,6 +185,7 @@ import {
   writes,
 } from './route-table.ts'
 import { askFor, inTheWayOfJob } from './scheduled-in-main.ts'
+import { mayWriteDefinitions } from './schema-follow.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
@@ -579,7 +580,7 @@ export function createRemote(options: RemoteOptions): Remote {
             schemaDir: config.schemaDir,
             componentsDir: config.componentsDir,
             codeLocked: contentFilesLocked(config),
-            writable: config.schemaWritable,
+            writable: mayWriteDefinitions(config),
             requests: () => (workspacesOn(config) ? options.workspaces?.()?.requests : undefined),
             onChanged: config.schemaStore
               ? async () => {

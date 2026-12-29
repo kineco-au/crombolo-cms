@@ -1788,6 +1788,9 @@ Each node reports the content checkpoint its published cache serves (story
   `latest` is the latest committed checkpoint, `behind` says whether the node
   lags, and `builtAt` is when its snapshot was built. These are numbers and
   times only, never content.
+- **`catchingUp`**, beside it, is true while another server has published types that this one hasn't
+  taken up yet, and `content.behind` is then true as well (story 1066). It lasts until the next poll, a few
+  seconds. The server still serves, so it isn't drained.
 - **The Servers health check** lists what each node serves. It warns when a
   node has served older content than the latest for more than a minute.
 - **`crombolo cache rebuild`** waits, 30 seconds by default (`--wait`), until
@@ -2375,6 +2378,18 @@ item is acted on. Each is kept and tried again every minute, so it is done withi
 busy, or that fails for a reason of the server's own, which is an error in the log; the rest of that minute's are done. The time goes in the transaction that publishes
 or unpublishes, so a server that stops leaves the time or the thing done. One refused for good, such as a page that can't be published as it is, is given up. A server
 behind the database, whatever its role, takes none of the site's, its bundles' or Crombolo's own background jobs either. It still sends e-mails and webhooks.
+
+### Types published on one of several servers
+
+Story 1066: a type or field published, saved, imported or undone on one server is taken up by every other within seconds, with no restart. Each shows
+the new fields, takes saves, and brings its own copy of the type files to what was published. What a **deployment** brings is not: a server that hasn't
+been deployed yet leaves its fields out and takes no saves until it is.
+
+- **A template is a file of the site's code.** On servers that share a folder a published one is there for all. A server with a disk of its own gets it with a deploy.
+- **A server that logs *Changed by hand on this server*** has a type file that nobody published. It serves the site and takes content, but types can't be changed from it.
+- **Every server has to be on the same release.** One on an earlier release than the server that published stays behind until it is upgraded.
+
+How the two are told apart: `schema-as-code.md`, "Raised by a server".
 
 ### Upgrading a site on several servers
 

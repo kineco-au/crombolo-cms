@@ -105,6 +105,10 @@ export interface SyncOptions {
    * is pending everywhere until `upgrade` makes the state current. Default current.
    */
   status?: 'prepared' | 'current'
+  /** The release of the server that syncs, where it can say. */
+  release?: string
+  /** Story 1066: a running server's own change, rather than files a deployment brought. */
+  running?: boolean
   /** Story 552: groups are defined outside the site, so its group files are not read. */
   groupsManaged?: boolean
   /**
@@ -310,6 +314,12 @@ export async function syncSchema(
               })
           }
 
+          // A save that raised its file's version alone: other servers have these definitions.
+          const sameDefinitions =
+            set.version !== current.version &&
+            node.revision === current.revision &&
+            hashSchemaSet({ ...set, version: current.version }) === current.hash
+
           const report = emptySyncReport('applied')
           // A workspace's copies are written under the state Main is at: no new one.
           const state = workspace
@@ -322,6 +332,9 @@ export async function syncSchema(
                   hash,
                   status,
                   by: node.nodeId,
+                  ...(status === 'current' && (options.running || sameDefinitions)
+                    ? { raisedIn: options.release }
+                    : {}),
                 })
           report.state = { id: state.id, version: state.version, revision: state.revision }
 

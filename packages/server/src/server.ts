@@ -127,6 +127,7 @@ import {
   externalLoginProvider,
   FormEntryRepository,
   fixWorkflowsSwitch,
+  followRaised,
   type HoldingAnnouncement,
   inRequest,
   isOfType,
@@ -718,6 +719,7 @@ import {
 } from './routes-api.ts'
 import { refuseRoutesBefore } from './routes-before.ts'
 import { importSchema, type SchemaBoot, schemaRefusal, watchSchema } from './schema.ts'
+import { mayWriteDefinitions } from './schema-follow.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { carriesVisit, readVisit, SCRATCH_COOKIE } from './scratch.ts'
 import {
@@ -2427,13 +2429,13 @@ export async function createServer(
   const middlewareStamp = new AsyncLocalStorage<string>()
   /** What every answer's ETag shares, taken before it is made; nothing before the first snapshot. */
   const validatorBasis = (views: boolean): string | undefined => {
-    const checkpoint = cache.served()?.checkpoint
+    const { checkpoint, definitions = '' } = cache.served() ?? {}
     const generation = views ? snapshots.status().hash : ''
     if (checkpoint === undefined || generation === undefined) return undefined
     // Story 452: a page links the stylesheet by its hash, so a new one is a new answer.
     const styles = views ? (tailwind?.current()?.hash ?? '') : ''
     const middleware = (views && middlewareStamp.getStore()) || ''
-    return `${checkpoint}|${generation}|${styles}|${installed}|${VERSION}${middleware && `|${middleware}`}`
+    return `${checkpoint}|${definitions}|${generation}|${styles}|${installed}|${VERSION}${middleware && `|${middleware}`}`
   }
   const publishedValidator =
     caching.validator === 'published' || [...caching.validators.values()].includes('published')
@@ -3279,14 +3281,22 @@ export async function createServer(
    * numbers and times only. `latest` is as of the last poll; `behind` is null
    * until both are known.
    */
-  const contentFreshness = () => {
+  /** Asked as `/health` is, as a poll may be seconds away. */
+  const publishedElsewhere = async (): Promise<boolean> => {
+    if (poller.holding || schema.compatibilityMode) return false
+    return followRaised(db, { ...schema.nodeState }, VERSION).catch(() => false)
+  }
+
+  const contentFreshness = (catchingUp: boolean) => {
     const served = cache.served()
     const latest = poller.latestCheckpoint
     const checkpoint = served?.checkpoint
     return {
       checkpoint: checkpoint ?? null,
       latest: latest ?? null,
-      behind: checkpoint === undefined || latest === undefined ? null : checkpoint < latest,
+      behind:
+        catchingUp ||
+        (checkpoint === undefined || latest === undefined ? null : checkpoint < latest),
       builtAt: served?.builtAt.toISOString() ?? null,
     }
   }
@@ -3366,7 +3376,12 @@ export async function createServer(
     })
   }
 
-  const health = () => {
+  /** Story 1066: `published` says another server published definitions this one hasn't taken up. */
+  const health = (published = false) => {
+    const { definitions } = cache.served() ?? {}
+    const { version, revision } = schema.nodeState
+    const catchingUp =
+      published || (definitions !== undefined && definitions !== `${version}+${revision}`)
     const paused = poller.paused
     const readOnly = schema.compatibilityMode || poller.behind || paused !== undefined
     // A `web` node behind the database still answers its readers correctly,
@@ -3392,7 +3407,8 @@ export async function createServer(
       revision: schema.nodeState.revision,
       nodeId: schema.nodeId,
       role: config.role,
-      content: contentFreshness(),
+      catchingUp,
+      content: contentFreshness(catchingUp),
       components: snapshots.status(),
       // Where jobs run, and on a node that leaves them to a worker whether one
       // is running them; reported, never drained on (story 223).
@@ -3499,7 +3515,7 @@ export async function createServer(
   // Story 493: the list of the site's files, brought to the disk as it is. A server on
   // older files than the database, or one that leaves the sync to a deploy step, records nothing.
   // Story 685: either way, an import's run waits no longer for the code it brought.
-  if (!core.schema.compatibilityMode) {
+  if (!core.schema.compatibilityMode && !core.schema.followed) {
     if (config.syncSchemaAtBoot || !existsSync(config.schemaDir))
       await reconcileSiteFiles(db, workspaceSchema, { by: core.schema.nodeId, start: true })
     else await clearPendingRun(db)
@@ -4143,7 +4159,7 @@ export async function createServer(
     // Non-contract, unauthenticated: a load balancer drains a node that has fallen behind.
     if (pathname === '/health') {
       if (!poller.holding) await refreshFailing()
-      const status = health()
+      const status = health(await publishedElsewhere())
       return Response.json(status, { status: status.ok ? 200 : 503 })
     }
 
@@ -8427,7 +8443,7 @@ export async function createServer(
     const rest = pathname.slice(`${pluginApiPrefix}site-forms/`.length)
     const shared = {
       schemaDir: config.schemaDir,
-      writable: config.schemaWritable && !contentFilesLocked(config),
+      writable: mayWriteDefinitions(config) && !contentFilesLocked(config),
     }
     const operation = request.method === 'GET' ? 'GetPartialViewByPath' : 'PostPartialView'
     return inDesignerPlace(request, principal, operation, shared, async (place) => {
@@ -8480,7 +8496,7 @@ export async function createServer(
     // Story 392: a site that takes its content by change shows its forms read-only.
     const shared = {
       schemaDir: config.schemaDir,
-      writable: config.schemaWritable && !contentFilesLocked(config),
+      writable: mayWriteDefinitions(config) && !contentFilesLocked(config),
     }
     return inDesignerPlace(request, principal, 'CromboloFormDesigner', shared, async (place) => {
       if (action === '' && request.method === 'GET') {
@@ -8844,7 +8860,7 @@ export async function createServer(
       const response = await approvalsIn({
         schemaDir: config.schemaDir,
         componentsDir: config.componentsDir,
-        writable: config.schemaWritable,
+        writable: mayWriteDefinitions(config),
         inWorkspace: false,
       })
       if (response.status !== 404) {

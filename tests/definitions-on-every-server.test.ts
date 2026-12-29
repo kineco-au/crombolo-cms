@@ -183,9 +183,9 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
   test('a file changed by hand there is neither taken in nor written over', async () => {
     const disk = copied()
     const other = await joined({ ...placed(disk), development: false, schemaWritable: true })
-    await published()
     const own = `${readFileSync(join(disk, TYPE_FILE), 'utf8')}// half finished\n`
     writeFileSync(join(disk, TYPE_FILE), own)
+    await published()
     await page()
     await other.server.poll()
     expect((await visit(other.server)).status).toBe(200)
@@ -196,6 +196,41 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
     const refused = await publish(other.h, workspace)
     expect(refused.status).toBe(409)
     expect(await refused.text()).toContain('contentPage.type.ts')
+    // Nor saved in Main from there, but in a workspace it is.
+    const path = `${V1}/document-type/${s.pageType}`
+    const now = (await (await send(other.h, 'GET', path)).json()) as TypeModel
+    const languages = await s.read<{ total: number }>('/language')
+    for (const [method, at, body] of [
+      ['PUT', path, field(now, 'fromThere')],
+      [
+        'POST',
+        `${V1}/data-type`,
+        {
+          name: 'There',
+          editorAlias: 'Umbraco.TextBox',
+          editorUiAlias: 'Umb.PropertyEditorUi.TextBox',
+          parent: null,
+          values: [],
+        },
+      ],
+      [
+        'POST',
+        `${V1}/language`,
+        {
+          isoCode: 'fr-FR',
+          name: 'French',
+          isDefault: false,
+          isMandatory: false,
+          fallbackIsoCode: null,
+        },
+      ],
+    ] as const) {
+      const answer = await send(other.h, method, at, body)
+      expect([at, answer.status]).toEqual([at, 409])
+      expect(await answer.text()).toContain('contentPage.type.ts')
+    }
+    expect((await s.read<{ total: number }>('/language')).total).toBe(languages.total)
+    await withField(other.h, 'fromThere', await s.opened())
     const type = await s.read<TypeModel>(`/document-type/${s.pageType}`)
     expect(type.properties.map((p) => p.alias)).toEqual(['title', 'summary'])
   })
@@ -244,7 +279,8 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
   })
 
   test('a type saved in Main, and files uploaded and applied, are taken up', async () => {
-    const other = await joined()
+    // In development it would read the first's own files as they change, and be the one to raise it.
+    const other = await joined({ development: false, schemaWritable: true })
     await withField(s.h, 'summary')
     await taken(await templated(s.h))
     await page()

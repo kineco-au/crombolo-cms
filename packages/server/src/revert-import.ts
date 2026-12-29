@@ -5,7 +5,7 @@
  */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Db } from '@crombolo/data'
+import { currentSchemaState, type Db } from '@crombolo/data'
 import { type RevertOptions, type RevertResult, revertRun } from '@crombolo/transfer'
 import {
   askOfRevert,
@@ -20,6 +20,7 @@ import { RUN_BACKUP_DIR } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { logger } from './logging.ts'
 import { noteRevert, type RevertToFinish, revertsToFinish } from './revert-progress.ts'
+import { FilesHeldBackError, filesHeldBack } from './schema-follow.ts'
 
 const log = logger('revert')
 
@@ -32,6 +33,8 @@ export async function revertImport(
   answer: DictionaryAnswer = {},
 ): Promise<RevertResult & { files?: RevertedSections }> {
   const { installed } = await sectionsOf(db, runId)
+  const held = filesHeldBack(config)
+  if (held) throw new FilesHeldBackError(held, await currentSchemaState(db))
   const asked = await askOfRevert(db, config, runId, answer)
   const note: Omit<RevertToFinish, 'run'> = {
     of: runId,

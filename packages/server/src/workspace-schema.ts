@@ -161,6 +161,7 @@ import {
   routeChanges,
 } from './route-changes.ts'
 import { syncOptionsFor } from './schema.ts'
+import { filesHeldBack } from './schema-follow.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { mergeSynonyms, settingsLabel, synonymsLeft } from './settings-files.ts'
@@ -1734,6 +1735,8 @@ export function createWorkspaceSchema(
       const current = await currentSchemaState(tx)
       if (compareStates(boot.nodeState, current) < 0)
         throw new WriteRejectedError(boot.nodeState, current)
+      const held = filesHeldBack(config)
+      if (held) throw new FileMergeRefused(held)
       const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
       plan.versioned = [settings, files.get(settings) ?? null]
       folders = await foldersGone(tx, moved, new Set(files.keys()))
@@ -1746,6 +1749,7 @@ export function createWorkspaceSchema(
           {
             ...syncOptionsFor(config),
             leaving,
+            running: true,
           },
         )
         if (report.action !== 'applied') return report
@@ -1882,13 +1886,16 @@ export function createWorkspaceSchema(
     return { writes, befores, languages: gone, refusals, domains }
   }
 
+  /** Story 1066: this server's files aren't Main's as they are, so nothing is told from them. */
+  const heldBack = () => filesHeldBack(config) !== undefined
+
   /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
   const reconcile = async (): Promise<boolean> => {
     await recoverPublishes(db, config, boot.nodeId)
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
     await reconcileSiteFiles(
       db,
-      { copiedNow: () => sharedCopied(), textNow: sharedTextNow },
+      { heldBack, copiedNow: () => sharedCopied(), textNow: sharedTextNow },
       { by: boot.nodeId },
     )
     return true
@@ -1896,7 +1903,7 @@ export function createWorkspaceSchema(
 
   /** Main's files taken as a workspace's copy. */
   const takeCopy = async (workspaceId: number, handle: Db): Promise<void> => {
-    const behind = compareStates(boot.nodeState, await currentSchemaState(db)) < 0
+    const behind = heldBack() || compareStates(boot.nodeState, await currentSchemaState(db)) < 0
     // In a transaction the files are read as they are: reconciling writes beside it.
     const kept =
       behind || handle !== db
@@ -1913,6 +1920,7 @@ export function createWorkspaceSchema(
   }
 
   return {
+    heldBack,
     sharedFiles,
     shown,
     /** A path as a person names it, back to its key (story 653). */

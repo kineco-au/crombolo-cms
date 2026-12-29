@@ -283,7 +283,11 @@ export function createDocumentPort(
  */
 export function createPublishedContentSource(
   db: Db,
-  options: DocumentRepositoryOptions & { drafts?: boolean } = {},
+  options: DocumentRepositoryOptions & {
+    drafts?: boolean
+    /** Told of each build's own reads first, to move `nodeState` on where that is due (story 1066). */
+    follow?: (reader: Db) => Promise<unknown>
+  } = {},
 ): PublishedContentSource {
   const repo = new DocumentRepository(db, options)
   return {
@@ -426,7 +430,13 @@ export function createPublishedContentSource(
     withSnapshot: (fn) =>
       db.readSnapshot(async (reader) => {
         const checkpoint = await latestCheckpoint(reader)
-        return fn(createPublishedContentSource(reader, options), checkpoint)
+        await options.follow?.(reader)
+        const state = options.nodeState
+        return fn(
+          createPublishedContentSource(reader, options),
+          checkpoint,
+          state && `${state.version}+${state.revision}`,
+        )
       }),
   }
 }

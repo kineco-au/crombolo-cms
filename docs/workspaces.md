@@ -229,6 +229,7 @@ wrote it.
   publish still holds the published types. Such a node publishes nothing: whether it is
   behind is asked again once its publish has the schema's lock (story 1001), so one that
   waited for another node's publish is refused rather than putting its older types back.
+  It takes up what the other published within seconds (story 1066), and may then publish.
 - **Rows of its own, built at its first schema save.** Until then a workspace reads
   Main's types as they are now. Its first type or data-type save syncs its copy of the
   files into rows of its own (`syncSchema` with `workspace`: types and data types only,

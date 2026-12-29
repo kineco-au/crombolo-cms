@@ -528,10 +528,12 @@ export async function applySections(
 
   let schema: { action: string } | undefined
   if (schemaPaths.length + placedDefinitions.length > 0) {
-    const report = await syncSchemaDirectory(db, config, {
-      nodeId: config.nodeId,
-      revision: config.schemaRevision,
-    })
+    const report = await syncSchemaDirectory(
+      db,
+      config,
+      { nodeId: config.nodeId, revision: config.schemaRevision },
+      { running: true },
+    )
     schema = { action: report.action }
     // The store is the truth where there is one, as for a backoffice edit: the
     // next boot materialises it over this directory (story 106).

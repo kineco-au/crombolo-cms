@@ -20,6 +20,7 @@ import {
   ensureSystemContentTypes,
   ensureSystemMemberTypes,
   type Finding,
+  followRaised,
   forgetHoldingAcks,
   type HoldingAck,
   type HoldingAnnouncement,
@@ -45,6 +46,7 @@ import {
   type ChangeClass,
   type CheckReport,
   DEFINITION_EXTENSION,
+  emptySyncReport,
   hashSchemaSet,
   type LoadedSchema,
   loadSchemaDirectory,
@@ -59,6 +61,7 @@ import { listComponents } from './components.ts'
 import { type CromboloConfig, groupsManaged, VERSION } from './config.ts'
 import { folderNameFindings, PASSED_OVER } from './definition-tree.ts'
 import { logger } from './logging.ts'
+import { filesHeldBack, startedHere } from './schema-follow.ts'
 import { useSchemaStore } from './schema-store.ts'
 
 export interface SchemaBoot {
@@ -69,6 +72,8 @@ export interface SchemaBoot {
   report: SyncReport | undefined
   /** True when the database is ahead of the files: reads only, 409 on writes. */
   compatibilityMode: boolean
+  /** It started on files from before what other servers of its release published (story 1066). */
+  followed?: boolean
   /** The pre-upgrade check run at boot (development), written to `change_report`. */
   check?: CheckReport
 }
@@ -184,6 +189,7 @@ class ComponentAliases extends Set<string> {
 export function syncOptionsFor(config: CromboloConfig): SyncOptions {
   return {
     mode: config.development ? 'development' : 'production',
+    release: VERSION,
     groupsManaged: groupsManaged(config),
   }
 }
@@ -209,6 +215,8 @@ export async function syncSchemaDirectory(
   // The files are read under the lock the backoffice's schema writes hold, so a
   // sync never applies a snapshot that a later backoffice change has overtaken.
   return db.locks.withLock(Locks.Schema, async () => {
+    const held = options.dryRun ? undefined : filesHeldBack(config)
+    if (held) return emptySyncReport('refused', { reason: held })
     const loaded = loadSchemaDirectory(config.schemaDir, {
       componentsDir: config.componentsDir,
     })
@@ -241,8 +249,12 @@ export async function syncSchemaDirectory(
 
 export async function bootSchema(db: Db, config: CromboloConfig): Promise<SchemaBoot> {
   const nodeId = config.nodeId
+  startedHere(config)
   if (!existsSync(config.schemaDir)) {
-    const nodeState = { version: '0', revision: config.schemaRevision }
+    // With no files of its own the definitions are the database's, at the version it has them.
+    const { version, revision } = await currentSchemaState(db)
+    const own = { version: '0', revision: config.schemaRevision }
+    const nodeState = compareStates(own, { version, revision }) < 0 ? { version, revision } : own
     await touchServer(db, { nodeId, ...nodeState, role: config.role, cromboloVersion: VERSION })
     await ensureSystemMemberTypes(db)
     await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
@@ -253,8 +265,10 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
   })
   const nodeState = { version: loaded.set.version, revision: config.schemaRevision }
   await touchServer(db, { nodeId, ...nodeState, role: config.role, cromboloVersion: VERSION })
-  if (!config.syncSchemaAtBoot)
-    return { nodeState, nodeId, report: undefined, compatibilityMode: false }
+  if (!config.syncSchemaAtBoot) {
+    const followed = await followRaised(db, nodeState, VERSION)
+    return { nodeState, nodeId, report: undefined, compatibilityMode: false, followed }
+  }
 
   const node = { nodeId, revision: config.schemaRevision }
   if (!config.development) {
@@ -267,11 +281,14 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
   if (report.action === 'refused') throw new SchemaBootError(report)
   await ensureSystemMemberTypes(db)
   await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
+  const older = report.action === 'skipped-older'
+  const followed = older && (await followRaised(db, nodeState, VERSION))
   const boot: SchemaBoot = {
     nodeState,
     nodeId,
     report,
-    compatibilityMode: report.action === 'skipped-older',
+    compatibilityMode: older && compareStates(nodeState, await currentSchemaState(db)) < 0,
+    followed,
   }
   if (config.development) {
     // pending-allowed: the findings go to the dashboard, and boot continues.
@@ -308,7 +325,7 @@ export function watchSchema(
     }
     running = true
     try {
-      onReport(await syncSchemaDirectory(db, config, node))
+      onReport(await syncSchemaDirectory(db, config, node, { running: true }))
     } catch (error) {
       if (!closed) logger('schema').error('Watching the schema files failed', { error })
     } finally {
@@ -351,6 +368,11 @@ export interface CachePollerOptions {
   nodeState: NodeSchemaState
   /** Recorded in `server` on each poll, so the cluster can be read back by role. */
   role?: string
+  /**
+   * Story 1066: takes up what other servers of this release published. `settle` answers whether
+   * this server moved on, and `followed` has it drop what it built before.
+   */
+  follow?: { settle(): Promise<boolean>; followed(): Promise<void> | void }
   /** Called for instructions other nodes appended. */
   onInstruction(kind: CacheInstructionKind, payload: Record<string, unknown>): void
   /**
@@ -592,7 +614,8 @@ export class CacheInstructionPoller {
   }
 
   async #pollOnce(): Promise<number> {
-    const { db, nodeId, nodeState, onInstruction } = this.#options
+    const { db, nodeId, nodeState, onInstruction, follow } = this.#options
+    const moved = !this.#holding && (await follow?.settle())
     if (await this.#holds()) {
       // Put back from before a later release passed this node, which may read it again (story 1001).
       if (!this.#readsUnsafe || (await latestLedgerId(db)) > this.#bootLedgerId) return 0
@@ -625,6 +648,7 @@ export class CacheInstructionPoller {
     }
     for (const id of this.#seen) if (id <= this.#cursor - CURSOR_WINDOW) this.#seen.delete(id)
     await this.#follow(latest)
+    if (moved) await follow?.followed()
     this.#catchUp(latest)
     await this.#catchingUp
     this.#catchingUp = undefined
@@ -854,12 +878,10 @@ export async function importSchema(
     }
   }
 
-  const report = await syncSchemaDirectory(
-    db,
-    config,
-    node,
-    options.forceRetireTypes ? { forceRetireTypes: true } : {},
-  )
+  const report = await syncSchemaDirectory(db, config, node, {
+    running: true,
+    ...(options.forceRetireTypes ? { forceRetireTypes: true } : {}),
+  })
   return {
     materialised,
     classification: check.classification,
