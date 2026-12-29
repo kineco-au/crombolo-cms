@@ -300,7 +300,7 @@ describe('installing a bundle on a site', () => {
     expect(new Uint8Array(readFileSync(join(b.root, 'public', 'images', 'logo.png')))).toEqual(LOGO)
     expect(readFileSync(join(b.root, 'public', 'mine.txt'), 'utf8')).toBe('mine')
 
-    restoreSectionFiles(b.config, installed.runId as string)
+    await restoreSectionFiles(b.config, installed.runId as string)
     expect(readFileSync(join(b.root, 'public', 'images', 'logo.png'), 'utf8')).toBe(
       'the site’s own logo',
     )

@@ -1179,15 +1179,21 @@ const LISTED_AS: Partial<Record<BundleSection, string>> = {
 /**
  * Story 492: the files an install changed that the site's list does not hold, so its
  * change does not carry them: public files, and a file of a kind or size the list leaves out.
+ * Asked while they are staged, before they are swapped in.
  */
-export function leftOutOfChange(plan: SectionPlan | undefined): SectionFile[] {
+export function leftOutOfChange(
+  plan: SectionPlan | undefined,
+  staged: StagedSections,
+): SectionFile[] {
   return (plan?.files ?? []).filter((file) => {
     if (file.action === 'unchanged') return false
     const section = sectionFor(file.path)
     if (!section || section === 'dictionary') return false
     const prefix = LISTED_AS[section]
     if (!prefix) return true
-    const text = existsSync(file.target) ? readFileSync(file.target, 'utf8') : null
+    const next = staged.next[section]
+    const from = next ? join(next, withinSection(file.path, section)) : file.target
+    const text = existsSync(from) ? readFileSync(from, 'utf8') : null
     return !isListedSiteFile(`${prefix}${withinSection(file.path, section)}`, text)
   })
 }

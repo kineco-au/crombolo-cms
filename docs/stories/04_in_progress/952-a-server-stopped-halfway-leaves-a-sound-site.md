@@ -31,7 +31,7 @@ points nobody named.
 - [x] Started again, the site answers, the work is finished or not begun, and the damage check of `940` finds nothing. A file without its item, or an item without its
       file, is damage.
 - [x] A page renamed as the server stops still redirects from its old address (found by `942`: the redirect is written after the publish has committed).
-- [x] The same with a second server running throughout, on Postgres.
+- [ ] The same with a second server running throughout, on Postgres. Not shown for a backup and a restore: see Limits.
 - [x] What can’t be made whole by itself tells the person what to do, and `crombolo health` says so until it is done.
 - [x] The tests are committed failing before any fix. Every fault found is fixed in 0.117.0, here or in a story of its own.
 - [x] No new `crombolo` command, unless a repair needs one. `docs/testing.md` says how a stop is added, with tests on SQLite and Postgres.
@@ -54,6 +54,6 @@ points nobody named.
 - **What a person has to do:** run a stopped restore again. The site refuses to start until then and says so. An import or an undo whose folder is on another server's disk waits for that server. `crombolo health` names each, under “Work cut short”.
 - **Random stops:** `bun run test:stops`, `tests/sequences/stops.sequences.ts`. `docs/testing.md`, “A server stopped at a point”, says how both are added to.
 
-**Limits.** The minute-by-minute finishing is for imports and undos alone: redirects of a server that never comes back wait for any other server's next start. The job of a translation service isn't among those stopped, as it calls a service outside the site.
+**Limits.** `tests/restore-cut-short.test.ts` hasn’t been run on Postgres: the test container has no `pg_dump` or `pg_restore`, so it skips there, as the other tests of a restore do. The minute-by-minute finishing is for imports and undos alone: redirects of a server that never comes back wait for any other server's next start. The job of a translation service isn't among those stopped, as it calls a service outside the site.
 
 No operation is added, so nothing joins the pairs and sequences of `938`. `packages/schema/src/sync.ts` is touched for one option (`redirects`).

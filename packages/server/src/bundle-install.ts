@@ -1575,7 +1575,7 @@ async function installBundleContentAs(
           if (manifest.scope === 'site' && manifest.heldChanges)
             await new ChangeRepository(tx).heldWith(manifest.heldChanges, imported.runId)
           // Story 492: what it wrote that its change cannot carry is named on it.
-          for (const file of [...(staged ? leftOutOfChange(plan) : []), ...code])
+          for (const file of [...(staged ? leftOutOfChange(plan, staged) : []), ...code])
             await new ChangeRepository(tx).item(imported.runId, {
               path: `${LEFT_OUT_PREFIX}${file.path}`,
               kind: 'page',
