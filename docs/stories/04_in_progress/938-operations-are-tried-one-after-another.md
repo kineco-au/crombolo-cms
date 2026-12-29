@@ -76,6 +76,7 @@ The size of 0.117.0 isn't known until step 3 is done, so the maintainer is told 
 - [x] The pairs run on SQLite on every push and on Postgres on release builds, with how long they add measured and written here.
 - [x] The sequences run on release builds only, for ten minutes, with a new seed each time. One that fails stops the release, and `release:verify-ci` refuses
       a tag without them unless the commit says `--skip-sequences`, used only when the maintainer asks.
+- [ ] Before 0.117.0 is released, with every story in it merged: three runs of the sequences in a row find nothing, each ten minutes on SQLite and ten on Postgres from new seeds. Any fault, in Crombolo or in the rules, is fixed and starts the count again; none is put on the list. The full suites pass on the same code. Asked for by the maintainer, 2026-12-29.
 - [x] No new `crombolo` command: nothing a site does changes. A script here runs a seed again, and `docs/testing.md` says how.
 
 ## Implementation

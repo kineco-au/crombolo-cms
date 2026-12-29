@@ -92,7 +92,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `619` | What is left from before 1.0 is removed | must | M | ready | 650, 663, 669, 675, 692 |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
 | `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
-| `941` | A release is tried by others before it is out (0.117.0) | must | M | ready | — |
+| `941` | A release is tried by others before it is out | must | M | backlog | — |
 | `954` | A lived-in site is upgraded (0.117.0) | must | M | ready | 940 |
 
 ### Epic C — The backoffice, end to end
@@ -395,6 +395,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | in progress | — |
 | `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | in progress | — |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | ready | — |
+| `1047` | A site converts a field’s values its own way (0.118.0) | should | M | backlog | 975 |
 
 ### Epic U — The Components tab
 
