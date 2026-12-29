@@ -1632,6 +1632,15 @@ async function apply(
     refused[action]
       ? refused[action].get(normaliseUuid(key))
       : options.publishRefusal?.(key, action)
+  /** Story 1043: one for each page, from where it stood before the first thing done to it. */
+  const keepPlace = (...[key, before, after]: Parameters<typeof placeItem>) => {
+    const { path } = placeItem(key, before, after)
+    const held = out.removed.findIndex((i) => i.path === path)
+    const first = held < 0 ? {} : JSON.parse(out.removed[held]?.before ?? '{}')
+    const item = placeItem(key, { ...before, ...first }, after)
+    if (held < 0) out.removed.push(item)
+    else out.removed[held] = item
+  }
   const takenDown: string[] = []
   // Nothing moves until every page is written, so where each is and its type are read once.
   await sharedAll.writingTogether(keys, async (writer) => {
@@ -1743,12 +1752,10 @@ async function apply(
     // Story 411: its change says it was taken down, as the page read back cannot.
     const now = await end.ofKind(page.kind).byKey(page.key)
     if (now)
-      out.removed.push(
-        placeItem(
-          page.key,
-          { parentKey: now.parentKey, published: true },
-          { parentKey: now.parentKey, published: now.published },
-        ),
+      keepPlace(
+        page.key,
+        { parentKey: now.parentKey, published: true },
+        { parentKey: now.parentKey, published: now.published },
       )
   }
 
@@ -1916,17 +1923,15 @@ async function apply(
       if (pending.sortOrder !== null) await shared.sort(to, [{ key, sortOrder: pending.sortOrder }])
       if ((pending.objectKind ?? 'document') === 'document') await misplaced(key, pending.name)
       const published = (await shared.byKey(key))?.published ?? false
-      out.removed.push(
-        placeItem(
-          key,
-          {
-            ...from,
-            published: from.trashed ? false : published,
-            ...(from.trashed ? { trashed: true } : {}),
-            ...(left ? { along: left.along } : {}),
-          },
-          { parentKey: to, published },
-        ),
+      keepPlace(
+        key,
+        {
+          ...from,
+          published: from.trashed ? false : published,
+          ...(from.trashed ? { trashed: true } : {}),
+          ...(left ? { along: left.along } : {}),
+        },
+        { parentKey: to, published },
       )
     } else if (pending.kind === 'trash') {
       // By itself, also where what it was in is there already (story 1021).

@@ -4535,4 +4535,20 @@ export const note = blockType({
         await target.merge(said.workspace)
         expect(await target.stands()).toEqual(there)
       }, 60_000)
+
+  test('undone where it was made, it is back where it was, and live', async () => {
+    const s = await begun('document', site)
+    const { key } = await s.opened('Away')
+    await s.move(key)
+    await s.unpublish(key)
+    await s.merge(key)
+    const [change] = await s.changes()
+    const undone = await s.send(
+      'POST',
+      `${BACKOFFICE}/crombolo/api/changes/${change?.id}/revert`,
+      {},
+    )
+    expect(undone.status, await undone.clone().text()).toBe(200)
+    expect(await s.stands()).toEqual({ name: 'Item', state: 'Published', inside: false })
+  }, 60_000)
 })
