@@ -675,6 +675,7 @@ export const KEPT: readonly Kept[] = [
     trees: ALL,
     steps: ['one workspace: make Below', 'another: import what step 1 made'],
   },
+  {
     name: 'taken out of the bin by an undo, something in it moved out, then the undo undone',
     trees: ['pages', 'library'],
     steps: ['Main: bin Above', 'Main: undo step 1', 'Main: move Before', 'Main: undo step 2'],
