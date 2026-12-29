@@ -58,7 +58,12 @@ only by a change: `CROMBOLO_ENVIRONMENT_VALUES_READONLY=true`, or `CROMBOLO_CONT
 - `crombolo content update /Home --set apiAddress@production=https://api.example.com`, and
   `--unset apiAddress@production` to clear it.
 - A content file: `'apiAddress@production': 'https://api.example.com'` in `values`,
-  beside the shared `apiAddress`.
+  beside the shared `apiAddress`. `crombolo content export` writes each environment's value this way, for pages, media and
+  Library items (story `982`).
+- An import compares each environment's value by itself, and is answered for one with
+  `--resolve <key>/apiAddress@production=keep-local` ([`content-transfer.md`](content-transfer.md#resolutions)). A replace takes
+  away a value the file lacks.
+- A block's own properties have no value for each environment: a property that holds blocks may have one, of all of its blocks.
 
 ## Turning it on and off
 

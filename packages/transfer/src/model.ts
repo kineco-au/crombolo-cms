@@ -222,6 +222,8 @@ export interface BundleNode {
   /** The parent's key, or null for a node at the tree root. */
   parent: string | null
   sortOrder: number
+  /** A content file that gives no `order`: `sortOrder` is only its name's place (story 984). */
+  orderUnsaid?: true
   variants: BundleVariant[]
   values: BundleValue[]
   access?: BundleAccess

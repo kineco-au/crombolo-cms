@@ -64,6 +64,7 @@ import {
   type TransferChange,
   type TransferRun,
   TransferRunRepository,
+  usingOf,
 } from '@crombolo/data'
 import { BUNDLE_FOLDERS, type BundleFolderKind, isBundleFolder } from './model.ts'
 import { inTheirPlaces } from './order.ts'
@@ -905,12 +906,7 @@ async function accessLeft(
   }
   // One it takes away, else one it brings a page back without.
   const taken = left.filter((one) => one.useBy !== undefined)
-  const using = (taken.length > 0 ? taken : left).map(({ page, key }) => ({
-    key: page.key,
-    name: page.name,
-    trashed: page.trashed,
-    of: key,
-  }))
+  const using = (taken.length > 0 ? taken : left).map(({ page, key }) => usingOf(page, key))
   const error = new AccessPageError(taken.length > 0 ? 'remove' : 'restore', using)
   return { code: 'access-page-used', says: await error.said(mayOpen ?? (async () => false)) }
 }

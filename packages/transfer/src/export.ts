@@ -362,8 +362,11 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
       if (carried) node.mediaAccess = carried
       continue
     }
-    if (node.kind !== 'document' && node.kind !== 'element') continue
-    const entry = node.kind === 'document' ? await access.byNodeKey(node.key) : undefined
+    // A blueprint's is kept for the pages made from it (story 1010).
+    const entry =
+      node.kind === 'document' || node.kind === 'blueprint'
+        ? await access.byNodeKey(node.key)
+        : undefined
     if (entry)
       node.access = {
         loginNode: entry.loginNodeKey,
@@ -371,6 +374,7 @@ export async function exportBundle(db: Db, options: ExportOptions): Promise<Expo
         memberGroups: entry.memberGroupNames,
         memberUserNames: entry.memberUserNames,
       }
+    if (node.kind !== 'document' && node.kind !== 'element') continue
     const schedule = await repoFor(node.kind).schedules(node.key)
     if (schedule.length > 0)
       node.schedule = schedule.map((s) => ({

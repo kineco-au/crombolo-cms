@@ -16,6 +16,7 @@ import {
   type PageAccess,
   type PageUsing,
   usesOf,
+  usingOf,
 } from '@crombolo/data'
 import type { Actor } from './actor.ts'
 import { mayAt } from './policy.ts'
@@ -85,10 +86,7 @@ export async function accessFindings(
     const going = useBy === undefined ? undefined : removed.get(useBy)
     if (going && standing !== 'live') {
       const of = going.key ?? String(going.nodeId)
-      using.set(going.nodeId, [
-        ...(using.get(going.nodeId) ?? []),
-        { key: page.key, name: page.name, trashed: page.trashed, of },
-      ])
+      using.set(going.nodeId, [...(using.get(going.nodeId) ?? []), usingOf(page, of)])
     } else if (replaced.has(page.key) || (page.trashed && pageBy !== undefined))
       out.push({
         id: `${ACCESS_PAGE_GONE}${page.key}|${key}`,

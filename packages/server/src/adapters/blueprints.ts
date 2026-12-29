@@ -162,6 +162,7 @@ export function createBlueprintPort(
           parentKey: init.parentKey,
           values: document.values,
           variants,
+          copyOf: document.key,
           userId: await userIdOf(principal),
         })
         await recorded(principal, created.key)

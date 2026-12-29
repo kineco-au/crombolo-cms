@@ -812,11 +812,29 @@ export async function upgradeChanges(
     const current = await documents.byKey(item.key)
     if (!base || !current) continue
     const values = new Map(
-      current.values.map((v) => [appliedValueKey(v.alias, v.culture, v.segment), v.value]),
+      current.values.map((v) => [
+        appliedValueKey(v.alias, v.culture, v.segment, v.environment),
+        v.value,
+      ]),
     )
+    // Before 0.117.0 a field with a value for an environment kept only one of its values.
+    const unsure = new Set(
+      base.byEnvironment
+        ? []
+        : current.values.flatMap((v) =>
+            v.environment ? [appliedValueKey(v.alias, v.culture, v.segment)] : [],
+          ),
+    )
+    const heldIn = (key: string, value: unknown) =>
+      unsure.has(key)
+        ? current.values.some(
+            (v) =>
+              appliedValueKey(v.alias, v.culture, v.segment) === key && sameValue(v.value, value),
+          )
+        : sameValue(values.get(key), value)
     const names = new Map(current.variants.map((v) => [v.culture ?? '', v.name]))
     const changed =
-      Object.entries(base.values).some(([key, value]) => !sameValue(values.get(key), value)) ||
+      Object.entries(base.values).some(([key, value]) => !heldIn(key, value)) ||
       Object.entries(base.names).some(([culture, name]) => names.get(culture) !== name)
     if (changed) pages.push({ key: item.key, name: current.variants[0]?.name ?? item.key })
   }

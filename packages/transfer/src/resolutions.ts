@@ -19,7 +19,7 @@ import {
   nodeResolutionProblems,
   type Resolution,
   WHOLE_NODE,
-} from './check.ts'
+} from './answers.ts'
 
 export const RESOLUTIONS_FILE = 'resolutions.json'
 

@@ -6,12 +6,13 @@ interface Field {
   /** Undefined for a name. */
   alias?: string
   culture: string | null
+  environment?: string | null
   value: unknown
 }
 type Fields = Map<string, Field>
 
 const lower = (culture: string | null) => culture?.toLowerCase() ?? ''
-const isLive = (state: string | undefined) =>
+export const isLive = (state: string | undefined) =>
   state === 'Published' || state === 'PublishedPendingChanges'
 
 /** An item's names and values by one key, in the languages `within` has and in none. */
@@ -37,6 +38,7 @@ function fieldsIn(
       out.set([alias, lower(culture), segment ?? '', environment ?? ''].join('|'), {
         alias,
         culture,
+        environment,
         value,
       })
   return out
@@ -52,6 +54,13 @@ const liveThere = (node: BundleNode) =>
   new Set(node.variants.flatMap((v) => (v.published ? [lower(v.culture)] : [])))
 const liveHere = (draft: DocumentAggregate) =>
   new Set(draft.variants.flatMap((v) => (isLive(v.state) ? [lower(v.culture)] : [])))
+
+/** Whether an import takes a field from the file, or a name where it is given no alias. */
+export type Takes = (
+  alias: string | undefined,
+  culture: string | null,
+  environment?: string | null,
+) => boolean
 
 /** An item here: its draft, and what is live of it. */
 export interface ItemHere {
@@ -70,11 +79,7 @@ const servedHere = ({ draft, live }: ItemHere, going: ReadonlySet<string>): Fiel
  * something neither live here nor the file's, which the import doesn't replace. `takes` says
  * whether it replaces a field, or a name where it is given no alias. Pure.
  */
-export function draftUnfinished(
-  node: BundleNode,
-  here: ItemHere,
-  takes: (alias: string | undefined, culture: string | null) => boolean,
-): boolean {
+export function draftUnfinished(node: BundleNode, here: ItemHere, takes: Takes): boolean {
   const going = liveThere(node)
   const drafted = fieldsIn(here.draft, going)
   const served = servedHere(here, going)
@@ -86,7 +91,7 @@ export function draftUnfinished(
     if (sameValue(mine, served.get(key)?.value)) continue
     if (live.has(key) && sameValue(mine, live.get(key)?.value)) continue
     if (brought.has(key) && sameValue(mine, brought.get(key)?.value)) continue
-    if (brought.has(key) && takes(field.alias, field.culture)) continue
+    if (brought.has(key) && takes(field.alias, field.culture, field.environment)) continue
     return true
   }
   return false
@@ -96,7 +101,7 @@ export function draftUnfinished(
 export function liveAlready(
   node: BundleNode,
   here: ItemHere,
-  takes: (alias: string | undefined, culture: string | null) => boolean,
+  takes: Takes,
   /** Whether what the file lacks goes too. */
   whole: boolean,
 ): boolean {
@@ -105,8 +110,9 @@ export function liveAlready(
   if ([...going].some((culture) => !up.has(culture))) return false
   const served = servedHere(here, going)
   const live = fieldsIn(saidBy(node.live ?? node), going)
-  for (const [key, { alias, culture, value }] of live)
-    if (takes(alias, culture) && !sameValue(value, served.get(key)?.value)) return false
+  for (const [key, { alias, culture, environment, value }] of live)
+    if (takes(alias, culture, environment) && !sameValue(value, served.get(key)?.value))
+      return false
   return !whole || [...served].every(([key, { value }]) => live.has(key) || sameValue(value, null))
 }
 

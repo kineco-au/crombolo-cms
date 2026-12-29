@@ -668,7 +668,10 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
         orderOf(a) - orderOf(b) ||
         (a.variants[0]?.name ?? '').localeCompare(b.variants[0]?.name ?? ''),
     )
-    for (const [index, node] of group.entries()) node.sortOrder = index
+    for (const [index, node] of group.entries()) {
+      node.sortOrder = index
+      if (orderOf(node) === Number.MAX_SAFE_INTEGER) node.orderUnsaid = true
+    }
   }
 
   if (findings.length > 0) return { findings, blobs, counts }

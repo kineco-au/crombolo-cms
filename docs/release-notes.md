@@ -163,6 +163,32 @@ point at `docs/stories/`.
 
   *Upgrading:* a value set this way with a workspace open is in Main already, as a change not yet published. Look for it in the history of pages whose fields vary by environment.
 
+- **A package that waits in a workspace can be imported straight to Main (1016).** The import took what the workspace holds for something Main has. Pages were refused as already here, without a word of the workspace, and media were said to be
+  imported while nothing was in Main. The same package now goes to Main, whether it waits in one workspace or several, for pages, media and Library items, on this site and with `--profile`. A workspace that holds it publishes afterwards as a change to
+  what Main has. Importing straight to Main into an item only a workspace has is refused, naming the workspace. No migration and no new command. `docs/content-transfer.md`, "What only a workspace has".
+
+  *Upgrading:* if media were imported while the same package waited in a workspace, look whether they are in Main, and import them again if not.
+
+- **What is imported lands where its file has it (984).** A new page whose parent is here but not in the file, or was left out by an answer, was made at the top level. It now goes below its parent, and one whose parent is nowhere is named before it is
+  imported. A replace puts every item where the file has it, in the file's order, whatever was imported before. Imported into a workspace, media and Library items keep the folder they belong in, a file that changes only an order changes it there, and an
+  item in the recycle bin is named rather than passed over. A place or an order somebody changed here since the last import is still kept. No migration and no new command. `docs/content-transfer.md`, "Three ways".
+
+  *Upgrading:* the next import puts back what an earlier one left at the top level this way, unless somebody has moved it since. Into a workspace, the file's places and orders are taken where no import straight to Main has written the item before:
+  look over what the workspace moves before you publish it. Straight to Main those stay, and the import names them.
+
+- **An answer given to an import is kept (979).** *Keep this site’s* for everything, for a name or for a place wasn't read when an import went into a workspace, which took the file's side of all of it. Straight to Main it was read only where both sides had changed, so a page to be
+  kept still lost what only the file had changed. An answer now decides for a field, a name (`@name`), a place (`@parent`), a whole item or everything, both ways, in a replace too, with the narrower one winning. Each answer an import suggests lets
+  it go on, and one that names nothing in the file refuses it, by name. No migration and no new command. `docs/content-transfer.md`, "Resolutions".
+
+  *Upgrading:* `--resolve-all take-bundle` now takes the file's side of a field changed only on this site since the last import too, where it used to be left. Leave the flag out to keep those. `keep-local` for an item also keeps who may see it, its times, its place and
+  whether it is published. A script or a `resolutions.json` with a key or a property the file doesn't have is refused: take the answer out.
+
+- **Values for each environment survive export and import (982).** `crombolo content export` wrote one value for a field that has several, and applied back it became the shared one: production's address on every copy of the site. It now writes each, as `apiAddress@production`. An import takes one environment's
+  value for no other, so an edit to production's is kept, or asked about by itself, and `--resolve <key>/apiAddress@production=keep-local` answers for it. A replace straight to Main takes away an environment's value the file lacks, as it does any other. No migration and no new command. `docs/environments.md`.
+
+  *Upgrading:* content files exported before this release may hold an environment's value as the shared one. Export them again, or check each field that varies by environment before you apply them. The first import after upgrading may ask about such a field, as what was remembered
+  of it doesn't say which environment it was for.
+
 ### Security
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
@@ -249,6 +275,15 @@ point at `docs/stories/`.
   delivery API, and sites with workspaces whose people may open only part of the site. No migration and no new command. `docs/delivery-api.md`, "Search", and `docs/workspaces.md`, "Copying a change to another workspace".
 
   *Upgrading:* nothing to do. A search total may be lower than it was. `crombolo workspace copy -o json` has a new `comesUnnamed`, how many more items came along.
+
+- **A copy of a members-only page is for those members (1010).** Copying a page left out who may see it. A copy made in a workspace went live with it, open to everyone, and nobody was told: so did a members-only page
+  below one that was copied, and one copied out from under a page it kept its limit from. In Main the copy was a draft, open to everyone once somebody published it. A page made from a blueprint of such a page was open too.
+  **Affected:** sites with members-only pages that people copy, or make blueprints of. A copy now keeps the limit of what it was copied from, in Main and in a workspace, and so does a page made from a blueprint made
+  after upgrading. Publishing it asks nothing more. To open it to more people, change who may see it on the copy. No migration and no new command. `docs/permissions.md`, "Who may see a copy".
+
+  *Upgrading:* copies already made stay as they are. To find them, look in the audit log for *Copy*, which names each page that was copied, and where one of those, or a page below it, is for members only, look for other pages of its
+  name (a copy beside it has a number after its name) and check who may see them. Do the same in open workspaces before you publish them. Blueprints made of members-only pages before upgrading don't know that they were:
+  delete them and make them again, and check the pages made from them. A script that starts pages from a blueprint through the Management API must send its key in the header `Crombolo-Blueprint`, or the page is open.
 
 ## v0.116.0 — 2026-12-27
 

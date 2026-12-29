@@ -169,7 +169,8 @@ The new page takes the blueprint's type, values and other languages, named by
 its path; `--set` changes what the blueprint gives, and the page is made, and
 approved, as any page is. A blueprint's name is unique within its type, and one
 named for another type is refused. Making one needs Create on the page,
-removing one the Settings section, and both are audited.
+removing one the Settings section, and both are audited. A page made from a blueprint
+of a members-only page is for those members (story 1010).
 
 A Library element is made and changed by the same commands, named
 `library:/<folder>/<name>`; a path with no scheme is always a page. A menu's

@@ -16,6 +16,7 @@ import {
   writeReport,
 } from '@crombolo/data'
 import {
+  answersGiven,
   assertPortAvailable,
   type BootFailure,
   backupBefore,
@@ -33,7 +34,6 @@ import {
   describeProvenance,
   type ImportToStage,
   installBundleContent,
-  leftByAnswers,
   listeningBodyLimit,
   mediaStoreFor,
   NOT_COVERED,
@@ -52,7 +52,7 @@ import {
 /** A running node: a server, or a worker that runs only the jobs (story 223). */
 type RunningNode = ServerHandle | WorkerHandle
 
-import { importBundle, placeNamed } from '@crombolo/transfer'
+import { answersInVain, importBundle, placeNamed } from '@crombolo/transfer'
 import { CliError } from '../errors.ts'
 import * as ops from '../operations/commands.ts'
 import { scaffoldFiles } from '../templates.ts'
@@ -668,8 +668,14 @@ async function importStartupBundles(
       const covered = isNew ? [] : await coveredInBundle(db, set, prepared.under)
       const workspaceOnly = config.mainWorkspaceOnly && !isNew
       const inBin = prepared.under?.trashed ? prepared.under : undefined
-      // Told to go into the recycle bin it is not staged: the import below refuses it, saying so.
-      if (!inBin && (workspaceOnly || (covered.length > 0 && !skipWorkflows))) {
+      const inVain = await answersInVain(db, set, prepared.options.resolutions ?? {})
+      // Told to go into the recycle bin, or answered for what it hasn't, it is not staged: the import
+      // below refuses it, saying so.
+      if (
+        !inBin &&
+        inVain.length === 0 &&
+        (workspaceOnly || (covered.length > 0 && !skipWorkflows))
+      ) {
         const staged = await stage(target, {
           payloadDir: resolved.payloadDir,
           opened: { set, openBlob: resolved.openBlob, loaded: resolved.loaded },
@@ -677,7 +683,7 @@ async function importStartupBundles(
           bundleId: set.manifest.id,
           publish: options.publish === true,
           under: prepared.under?.key ?? null,
-          ...leftByAnswers(prepared.options),
+          answers: answersGiven(prepared.options),
         })
         if (staged !== NOT_COVERED) {
           sayStagedAt(
