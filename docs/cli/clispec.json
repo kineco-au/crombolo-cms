@@ -6621,6 +6621,14 @@
           }
         },
         {
+          "name": "unsaid",
+          "type": "array",
+          "description": "what a content file can’t say of its item: `file`, and `what` in words",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
           "name": "withheld",
           "type": "integer",
           "description": "how many pages were left out as ones you may not open, not counting those below"
@@ -18980,6 +18988,14 @@
         {
           "name": "restored",
           "type": "string"
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the servers still running as it was put back",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "before",
@@ -34096,7 +34112,7 @@
           "name": "item",
           "type": "string",
           "required": true,
-          "description": "a page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to"
+          "description": "a page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to. With the @ and letters `conflicts` ends it with, it is refused where either side changed since"
         },
         {
           "name": "--profile",

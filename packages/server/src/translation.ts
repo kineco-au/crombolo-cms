@@ -35,6 +35,8 @@ import {
   type TranslationOrder,
 } from '@crombolo/core'
 import {
+  assertNodeMayWrite,
+  BASELINE_NODE_STATE,
   ContentTypeRepository,
   DataTypeRepository,
   type Db,
@@ -45,17 +47,22 @@ import {
   describeRefFailure,
   LanguageRepository,
   type SentUnit,
+  type ServiceUpdate,
   type TranslationItemKind,
   type TranslationJob,
   type TranslationJobItem,
+  type TranslationJobService,
   type TranslationProblem,
   TranslationRepository,
   type TranslationShare,
+  type TranslationTry,
   UserGroupRepository,
   UserRepository,
   WORDS_UNIT,
   type Workspace,
+  WorkspaceFileRepository,
   WorkspaceRepository,
+  WriteRejectedError,
 } from '@crombolo/data'
 import {
   readXliff,
@@ -69,6 +76,7 @@ import { recordAudit } from './adapters/audit.ts'
 import { translateWorkspaceDictionary } from './adapters/workspace-dictionary.ts'
 import { resolveNamed } from './content-commands/reach.ts'
 import { logger } from './logging.ts'
+import { JobGivenUpError } from './owner-jobs.ts'
 import { previewsOf } from './page-previews.ts'
 
 /** Story 600: someone to share a job with, by key, e-mail, username or name, or a group by alias. */
@@ -84,6 +92,9 @@ export const SERVICE_RETRY_MINUTES = [1, 5, 30, 60] as const
 
 /** How long a service may go on failing before its job stops being tried. */
 export const SERVICE_FAILING_DAY_MS = 24 * 60 * 60_000
+
+/** How many tries in a row a stop may cut off before a job stops being tried (story 965). */
+export const MOST_CUT_OFF = 5
 
 /** When a service's job is tried again after its `tries`th try. */
 export function serviceRetryDelayMs(tries: number): number {
@@ -278,6 +289,10 @@ export function createTranslations(options: TranslationOptions) {
   const documents = new DocumentRepository(db, repository)
   const lookup = createNodeLookup(db)
   const refuse = (status: number, message: string) => new TranslationRefusal(status, message)
+
+  const mayPlace = async () => {
+    await assertNodeMayWrite(db, repository.nodeState ?? BASELINE_NODE_STATE)
+  }
 
   const languagesNow = () => new LanguageRepository(db).all()
 
@@ -1119,19 +1134,27 @@ export function createTranslations(options: TranslationOptions) {
   /**
    * What came back, from a file or a service, put into a new workspace for the job: each page's
    * language as a draft there, the dictionary's words in its dictionary, and what did not fit
-   * named on the job. Refuses, leaving the job waiting, when none of it could be used.
+   * named on the job. Refuses, leaving the job waiting, when none of it could be used. `held`: the
+   * service's try it is of, whose workspace is gone on with where a stop cut it off (story 965).
    */
   async function place(
     principal: Principal,
     job: TranslationJob,
     items: readonly TranslationJobItem[],
     back: XliffReturn,
-    how: { source: 'request' | 'job'; missing: string; from: string },
+    how: { source: 'request' | 'job'; missing: string; from: string; held?: TranslationTry },
   ): Promise<void> {
-    const workspace = await workspaces.open({
-      name: `Translation: ${job.name}`.slice(0, 255),
-      ownerKey: job.sentBy.key,
-    })
+    const begun = how.held?.workspace ? await workspaces.byId(how.held.workspace) : undefined
+    const workspace =
+      begun?.state === 'open'
+        ? begun
+        : await workspaces.open({
+            name: `Translation: ${job.name}`.slice(0, 255),
+            ownerKey: job.sentBy.key,
+          })
+    if (how.held && workspace !== begun)
+      await store.noteTry(job.id, { ...how.held, workspace: workspace.id })
+    const goingOn = job.state === 'review'
     try {
       if (normaliseUuid(principal.id) !== job.sentBy.key)
         await workspaces.addMember(workspace.id, principal.id)
@@ -1140,17 +1163,24 @@ export function createTranslations(options: TranslationOptions) {
         if (share.kind === 'group') await workspaces.addGroup(workspace.id, share.key)
         else if (normaliseUuid(share.key) !== job.sentBy.key)
           await workspaces.addMember(workspace.id, share.key)
-      await options.snapshot(workspace.id)
-      if (!(await store.move(job.id, 'sent', 'review', workspace.id)))
-        throw refuse(409, 'This job has just been taken or cancelled by someone else.')
+      if (!goingOn) {
+        const files = new WorkspaceFileRepository(db)
+        if (workspace !== begun || (await files.hashes(workspace.id)).size === 0)
+          await options.snapshot(workspace.id)
+        if (!(await store.move(job.id, 'sent', 'review', workspace.id)))
+          throw refuse(409, 'This job has just been taken or cancelled by someone else.')
+      }
       const within = {
         repo: documents.inWorkspace(workspace.id),
         operations: options.documentsIn(workspace),
         types: typeReader(workspace),
         workspace,
       }
+      const placedBefore = (item: TranslationJobItem) =>
+        goingOn && (item.returned !== null || item.problems.length > 0)
       const words = new Map<string, string>()
       for (const [i, item] of items.entries()) {
+        if (placedBefore(item)) continue
         const found = item.kind === 'dictionary' ? back.items[i]?.[0] : undefined
         if (found && 'text' in found) words.set(item.key, found.text)
       }
@@ -1158,6 +1188,11 @@ export function createTranslations(options: TranslationOptions) {
       let taken = 0
       const reasons = new Set<string>()
       for (const [i, item] of items.entries()) {
+        if (placedBefore(item)) {
+          taken += Object.keys(item.returned ?? {}).length
+          for (const { says } of item.problems) reasons.add(says)
+          continue
+        }
         const texts = new Map<string, SentUnit>()
         const problems: TranslationProblem[] = []
         for (const [u, unit] of item.units.entries()) {
@@ -1177,6 +1212,7 @@ export function createTranslations(options: TranslationOptions) {
         } else if (texts.size > 0) {
           const saved = await savePage(principal, job, item, texts, within)
           placed = saved.placed
+          if (placed.length === 0) await mayPlace()
           problems.push(...saved.problems)
         }
         taken += placed.length
@@ -1193,6 +1229,8 @@ export function createTranslations(options: TranslationOptions) {
       if (taken === 0)
         throw refuse(409, `None of it could be used. ${[...reasons].slice(0, 5).join(' ')}`)
     } catch (error) {
+      // It has been there to work in since the stop, so what is in it stays.
+      if (goingOn) throw error
       // Discarding it puts the job back to waiting.
       await workspaces.discard(workspace.id, principal.id, { quiet: true })
       throw error
@@ -1250,20 +1288,25 @@ export function createTranslations(options: TranslationOptions) {
    * submits then collects, and takes what comes back as a file's is taken, as whoever sent the
    * job. A failure is tried again after 1, 5 and 30 minutes, then hourly, until it has failed
    * for a day; a slow service's "not yet" is asked again on the same schedule, and never stops.
+   * `by`: the background job making it, which makes it again only where a stop cut it off.
    */
-  async function attempt(id: string, tries: number, now = new Date()): Promise<void> {
+  async function attempt(id: string, tries: number, by = '', now = new Date()): Promise<void> {
     const job = await store.byId(id)
-    if (!job?.service || job.state !== 'sent') return
-    if (!(await store.claimTry(id, tries))) return
-    const after = tries + 1
+    if (!job?.service) return
+    // Nothing is asked of the service that couldn't be put in place now (story 1028).
+    await mayPlace()
+    const before = await store.underWay(id)
+    if (by && before?.by === by) return cutOff(job, before, now)
+    if (job.state !== 'sent') return
+    const held: TranslationTry = { ...before, by, cuts: before?.cuts ?? 0, asked: undefined }
+    const claimed = await db.transaction(async () => {
+      if (!(await store.claimTry(id, tries))) return false
+      await store.noteTry(id, held)
+      return true
+    })
+    if (!claimed) return
     const name = job.service.name
-    const stop = (waiting: string) =>
-      store.serviceSaid(id, { waiting, nextTryAt: null, stoppedAt: now })
-    const again = async (update: Parameters<typeof store.serviceSaid>[1]) => {
-      const at = new Date(now.getTime() + serviceRetryDelayMs(after))
-      await store.serviceSaid(id, { ...update, nextTryAt: at })
-      await options.service?.queue(id, after, at)
-    }
+    const { stop, again } = endingsOf(id, tries + 1, now)
     const service = options.service
     if (!service) return stop('No translation service is named on this site now.')
     const connector = service.connector
@@ -1276,9 +1319,12 @@ export function createTranslations(options: TranslationOptions) {
       return stop(`${job.sentBy.name} can no longer sign in, so nothing can be taken back.`)
     const items = await store.items(id)
     const call = { signal: new AbortController().signal }
-    let texts: TranslatedText[]
+    let texts: readonly TranslatedText[]
     try {
-      if (connector.translate) texts = (await connector.translate(orderOf(job, items), call)).texts
+      if (!held.texts && !job.service.id) await store.noteTry(id, { ...held, asked: true })
+      if (held.texts) texts = held.texts
+      else if (connector.translate)
+        texts = (await connector.translate(orderOf(job, items), call)).texts
       else if (!job.service.id) {
         const submitted = await (connector.submit as NonNullable<TranslationConnector['submit']>)(
           orderOf(job, items),
@@ -1306,15 +1352,13 @@ export function createTranslations(options: TranslationOptions) {
         error: message,
       })
       if (now.getTime() - since.getTime() >= SERVICE_FAILING_DAY_MS)
-        return store.serviceSaid(id, {
-          waiting: `${message} It has failed for a day, so it is no longer tried.`,
-          failingSince: since,
-          nextTryAt: null,
-          stoppedAt: now,
-        })
+        return stop(`${message} It has failed for a day, so it is no longer tried.`, since)
       return again({ waiting: message, failingSince: since })
     }
-    const back = returnOf(items, Array.isArray(texts) ? texts : [])
+    if (!Array.isArray(texts)) texts = []
+    const back = returnOf(items, texts)
+    const answered: TranslationTry = { ...held, texts }
+    await store.noteTry(id, answered)
     try {
       mayTake(principal, job, items)
       if (!back.items.some((units) => units.some((u) => u && 'text' in u)))
@@ -1323,13 +1367,99 @@ export function createTranslations(options: TranslationOptions) {
         source: 'job',
         missing: `It did not come back from ${name}.`,
         from: name,
+        held: answered,
       })
     } catch (error) {
       if (!(error instanceof TranslationRefusal)) {
-        await again({ waiting: error instanceof Error ? error.message : String(error) })
-        throw error
+        const waiting = error instanceof Error ? error.message : String(error)
+        await again({ waiting }, { by: '', cuts: held.cuts, texts })
+        throw new JobGivenUpError(waiting, { cause: error })
       }
       await stop(error.message)
+    }
+  }
+
+  /**
+   * What a try comes to where nothing is put in place, each recorded whole: it stops, or is made
+   * again. `left` is what the next has of this one.
+   */
+  function endingsOf(id: string, tries: number, now: Date) {
+    const ended = (left: TranslationTry | undefined) =>
+      left ? store.noteTry(id, left) : store.tryEnded(id)
+    return {
+      stop: (waiting: string, failingSince?: Date, left?: TranslationTry) =>
+        db.transaction(async () => {
+          await store.serviceSaid(id, { waiting, failingSince, nextTryAt: null, stoppedAt: now })
+          await ended(left)
+        }),
+      again: (update: ServiceUpdate, left?: TranslationTry) =>
+        db.transaction(async () => {
+          const at = new Date(now.getTime() + serviceRetryDelayMs(tries))
+          await store.serviceSaid(id, { ...update, nextTryAt: at, stoppedAt: null })
+          await ended(left)
+          await options.service?.queue(id, tries, at)
+        }),
+    }
+  }
+
+  /**
+   * Story 965: a try whose server stopped is made again, or what came back is put in place where
+   * it had begun to be. A service that may have the job is not given it again unasked.
+   */
+  async function cutOff(job: TranslationJob, held: TranslationTry, now: Date): Promise<void> {
+    const service = job.service as TranslationJobService
+    const cuts = held.cuts + 1
+    if (job.state === 'review') return finishPlacing(job, { ...held, cuts })
+    // Someone has tried it again since, or closed it.
+    if (job.state !== 'sent' || service.nextTryAt || service.stoppedAt) return
+    const { stop, again } = endingsOf(job.id, service.tries, now)
+    const left: TranslationTry = { by: '', cuts, texts: held.texts, workspace: held.workspace }
+    if (held.asked)
+      return stop(
+        `The site stopped before ${service.name} answered, so ${service.name} may already have this. If you try again it is sent again, and may be charged for twice.`,
+      )
+    if (cuts >= MOST_CUT_OFF)
+      return stop(
+        'The site stopped each of the five times this was tried, so it is no longer tried.',
+        undefined,
+        { ...left, cuts: 0 },
+      )
+    await again(
+      {
+        waiting: held.texts
+          ? 'The site stopped before what came back was in place.'
+          : service.id
+            ? `The site stopped as ${service.name} was asked for it.`
+            : 'The site stopped before it was sent.',
+      },
+      left,
+    )
+  }
+
+  /** The rest of what came back put in the workspace a stop left it in, and it goes to review. */
+  async function finishPlacing(job: TranslationJob, held: TranslationTry): Promise<void> {
+    if (!held.texts || held.workspace !== job.workspaceId) return
+    const items = await store.items(job.id)
+    const name = (job.service as TranslationJobService).name
+    try {
+      if (held.cuts >= MOST_CUT_OFF)
+        throw refuse(409, 'The site stopped each time this was put in place.')
+      await store.noteTry(job.id, held)
+      const principal = await options.service?.principal(job.sentBy.key)
+      if (!principal) throw refuse(409, `${job.sentBy.name} can no longer sign in.`)
+      await place(principal, job, items, returnOf(items, held.texts), {
+        source: 'job',
+        missing: `It did not come back from ${name}.`,
+        from: name,
+        held,
+      })
+    } catch (error) {
+      if (error instanceof WriteRejectedError) throw error
+      const says = error instanceof Error ? error.message : String(error)
+      for (const item of await store.items(job.id))
+        if (!item.returned && item.problems.length === 0)
+          await store.returned(job.id, item.position, null, [{ label: item.name, says }])
+      await store.cameBack(job.id)
     }
   }
 

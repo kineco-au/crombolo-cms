@@ -520,6 +520,74 @@ export async function connect(options: ConnectOptions = {}): Promise<Db> {
 }
 
 /**
+ * Makes the SQLite database at `to` what `from` holds, in one transaction (story 1001), so that
+ * who has it open reads the one or the other: replacing its file beneath them would damage it.
+ */
+export function putBackSqlite(from: string, to: string): void {
+  const sqlite = new BunSqlite(to, { readwrite: true, create: false })
+  const named = (name: string) => `"${name.replaceAll('"', '""')}"`
+  const held = (schema: string) =>
+    sqlite
+      .query(`SELECT type, name, sql FROM ${schema}.sqlite_master ORDER BY rowid`)
+      .all() as Array<{ type: string; name: string; sql: string | null }>
+  /** Every row, under the id it had. */
+  const copy = (table: string) => {
+    const columns = sqlite
+      .query('SELECT name FROM pragma_table_xinfo(?, ?) WHERE hidden = 0')
+      .all(table, 'put_back') as Array<{ name: string }>
+    const { wr } = sqlite
+      .query("SELECT wr FROM pragma_table_list WHERE schema = 'put_back' AND name = ?")
+      .get(table) as { wr: number }
+    const all = [...(wr ? [] : ['rowid']), ...columns.map(({ name }) => named(name))].join(', ')
+    sqlite.exec(
+      `INSERT INTO main.${named(table)} (${all}) SELECT ${all} FROM put_back.${named(table)}`,
+    )
+  }
+  const virtual = ({ sql }: { sql: string | null }) => /^create virtual/i.test(sql ?? '')
+  try {
+    sqlite.exec(`PRAGMA busy_timeout = ${resolveLockTimeoutMs()}`)
+    sqlite.exec('PRAGMA foreign_keys = OFF')
+    sqlite.run('ATTACH ? AS put_back', [from])
+    sqlite.exec('BEGIN IMMEDIATE')
+    try {
+      const here = held('main')
+      for (const one of [...here.filter(virtual), ...here.filter((one) => !virtual(one))])
+        if (one.type === 'table' || one.type === 'view')
+          if (!one.name.startsWith('sqlite_'))
+            sqlite.exec(`DROP ${one.type} IF EXISTS main.${named(one.name)}`)
+      const there = held('put_back').filter(({ sql }) => sql !== null)
+      const tables = there.filter(({ type }) => type === 'table')
+      const full = tables.filter(virtual)
+      for (const { sql } of full) sqlite.exec(sql as string)
+      // A full-text table makes tables of its own, which only it may write.
+      const its = new Set(held('main').map(({ name }) => name))
+      const plain = tables.filter(({ name }) => !its.has(name) && !name.startsWith('sqlite_'))
+      for (const { sql } of plain) sqlite.exec(sql as string)
+      for (const { name } of plain) copy(name)
+      for (const { name, sql } of full)
+        if (/[(,]\s*content\s*=/i.test(sql as string))
+          sqlite.exec(`INSERT INTO main.${named(name)} (${named(name)}) VALUES ('rebuild')`)
+        else copy(name)
+      if (tables.some(({ name }) => name === 'sqlite_sequence')) {
+        sqlite.exec('DELETE FROM main.sqlite_sequence')
+        copy('sqlite_sequence')
+      }
+      for (const { type, sql } of there) if (type !== 'table') sqlite.exec(sql as string)
+      const { user_version } = sqlite.query('PRAGMA put_back.user_version').get() as {
+        user_version: number
+      }
+      sqlite.exec(`PRAGMA main.user_version = ${user_version}`)
+      sqlite.exec('COMMIT')
+    } catch (error) {
+      if (sqlite.inTransaction) sqlite.exec('ROLLBACK')
+      throw error
+    }
+  } finally {
+    sqlite.close()
+  }
+}
+
+/**
  * A copy of a SQLite file as its readers see it, write-ahead log included: a plain
  * file copy leaves out whatever is committed but not yet checkpointed.
  */

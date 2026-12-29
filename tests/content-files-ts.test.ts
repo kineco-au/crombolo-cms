@@ -373,7 +373,7 @@ describe('reading a content file', () => {
         "import { folder } from '@crombolo/crombolo/content'\nexport default folder({ name: 'A', type: 'b' })\n",
         'folder',
       ).problems,
-    ).toEqual([{ line: 2, message: 'unknown key `type`; expected one of name, key' }])
+    ).toEqual([{ line: 2, message: 'unknown key `type`; expected one of name, key, order' }])
   })
 
   test('the dictionary is checked, its problems named by line', () => {

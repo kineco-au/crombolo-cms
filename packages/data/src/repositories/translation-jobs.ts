@@ -2,10 +2,11 @@
  * Translation jobs (story 585): what each text of a language was translated from, the jobs
  * sent, and what came back. Who may do what is the caller's to decide. docs/translation.md.
  */
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, type TranslatedText } from '@crombolo/core'
 import { inboxChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
+import { deleteKeyValue, readKeyValue, writeKeyValue } from '../migrations.ts'
 import { DictionaryRepository } from './dictionary.ts'
 
 /** `review`: what came back is in its workspace; `done`: that workspace was merged. */
@@ -86,6 +87,22 @@ export type ServiceUpdate = Partial<
     serviceId: string
   }
 >
+
+/** A try at a service, until it ends: what one that a stop cuts off is taken up from (story 965). */
+export interface TranslationTry {
+  /** The background job making it; empty once it is to be made anew. */
+  by: string
+  /** How many in a row a stop has cut off. */
+  cuts: number
+  /** The service was given the job, and has not answered. */
+  asked?: true
+  /** What it answered, until all of it is in place. */
+  texts?: readonly TranslatedText[]
+  /** The workspace opened for it. */
+  workspace?: number
+}
+
+const TRY = 'Crombolo.TranslationTry:'
 
 export interface TranslationSource {
   sourceLanguage: string
@@ -217,13 +234,26 @@ export class TranslationRepository {
     }
   }
 
+  /** The try under way at a service's job, or cut off. */
+  async underWay(id: string): Promise<TranslationTry | undefined> {
+    return read<TranslationTry | undefined>(await readKeyValue(this.#db, TRY + id), undefined)
+  }
+
+  noteTry = (id: string, held: TranslationTry): Promise<void> =>
+    writeKeyValue(this.#db, TRY + id, JSON.stringify(held))
+
+  tryEnded = (id: string): Promise<void> => deleteKeyValue(this.#db, TRY + id)
+
   /** Its translation is back for review: in the Inbox of who sent it and who it is shared with. */
   async cameBack(id: string): Promise<void> {
-    await this.#db.q
-      .updateTable('translation_job')
-      .set({ returned_at: DbDate.toDb(new Date()) })
-      .where('id', '=', id)
-      .execute()
+    await this.#db.transaction(async (tx) => {
+      await tx.q
+        .updateTable('translation_job')
+        .set({ returned_at: DbDate.toDb(new Date()) })
+        .where('id', '=', id)
+        .execute()
+      await new TranslationRepository(tx).tryEnded(id)
+    })
     await inboxChanged(this.#db)
   }
 
@@ -403,6 +433,7 @@ export class TranslationRepository {
       .where('state', '=', from)
       .executeTakeFirst()
     const moved = Number(result.numUpdatedRows) > 0
+    if (moved && (to === 'done' || to === 'cancelled')) await this.tryEnded(id)
     // Leaving review takes it out of the Inbox; coming into it is told once it is all there.
     if (moved && from === 'review') await inboxChanged(this.#db)
     return moved

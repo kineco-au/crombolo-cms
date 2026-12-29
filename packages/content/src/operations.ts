@@ -28,6 +28,8 @@ import {
   AccessPageError,
   AuditLog,
   appendCacheInstruction,
+  assertNodeMayWrite,
+  BASELINE_NODE_STATE,
   type BinnedWith,
   binnedBelow,
   type Db,
@@ -35,12 +37,14 @@ import {
   type DocumentRepositoryOptions,
   DomainRepository,
   InvalidParentError,
+  inBinAlready,
   isOfType,
   keptBelow,
   keptLimits,
   type NameTaken,
   NodeRepository,
   type NodeRow,
+  type NotInto,
   nameTakenWords,
   nodePlaces,
   type PageAccess,
@@ -128,6 +132,8 @@ export interface Refusal {
   covered?: CoveredBy
   /** Story 887: for one that named no language: those the person may name. */
   languages?: string[]
+  /** The site can't be written to now: the same may be asked again later (story 962). */
+  passing?: true
 }
 
 /** Story 669: a write to Main, as coverage reads it. */
@@ -404,6 +410,7 @@ export type PublicAccessStatus =
   | 'forbidden'
 
 const NOT_FOUND = 'The document could not be found.'
+const NOT_IN_BIN = 'The document is not in the recycle bin'
 const STALE =
   'Someone else changed this page after you opened it. Your changes have not been saved; copy what you need, then reload the page to see theirs.'
 const REVISION_REQUIRED =
@@ -427,6 +434,9 @@ const refuse = (kind: Refusal['kind'], status: number, reason: string): Refusal 
 /** Where a write that only checks stops: every check passed, and nothing is written. */
 class CheckedOnly extends Error {}
 
+/** Where a delete from the recycle bin stops, as it isn't there. */
+class NotInBin extends Error {}
+
 /** Where a publish stops until the addresses of these pages, which it could change, are read. */
 class AddressesMove extends Error {
   constructor(readonly keys: readonly string[]) {
@@ -437,7 +447,9 @@ class AddressesMove extends Error {
 /** A write the repository refused as a rule, as a refusal; anything else is thrown on. */
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof CheckedOnly) return { ok: true } as never
-  if (error instanceof WriteRejectedError) return refuse('conflict', 409, error.message)
+  if (error instanceof NotInBin) return refuse('invalid', 400, NOT_IN_BIN)
+  if (error instanceof WriteRejectedError)
+    return { ...refuse('conflict', 409, error.message), passing: true }
   if (error instanceof InvalidParentError || error instanceof IdInUse)
     return refuse('invalid', 400, error.message)
   if (error instanceof PublishBlockedError)
@@ -452,6 +464,12 @@ function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefi
   const reason = extra?.(error)
   if (reason) return refuse('invalid', 400, reason)
   throw error
+}
+
+const NOT_INTO: Record<NotInto, string> = {
+  'below-itself': 'A document cannot be moved below itself.',
+  'in-bin': 'A document cannot be moved into the recycle bin.',
+  'holds-none': 'A document cannot be moved into that.',
 }
 
 export type DocumentOperations = ReturnType<typeof createDocumentOperations>
@@ -529,6 +547,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (options.checkOnly) throw new CheckedOnly()
     const recorded: DocumentEvent[] = []
     const result = await repo.atomically(async (tx, txDb) => {
+      await assertNodeMayWrite(txDb, options.repository?.nodeState ?? BASELINE_NODE_STATE)
       const stood = new Map<string, PageMarkers>()
       if (workspace === undefined)
         for (const key of writes) {
@@ -638,7 +657,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       return await write()
     } catch (error) {
       if (error instanceof AccessPageError) return accessRefusal(error, actor)
-      throw error
+      return refusalFrom(error, options.refusalReason)
     }
   }
 
@@ -973,11 +992,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     const blocked: Blocked = []
     for (const node of found) {
       const reasons: string[] = []
-      if (
-        target &&
-        (target.trashed || target.id === node.id || `${target.path},`.startsWith(`${node.path},`))
-      )
-        reasons.push('A document cannot be moved below itself or into the recycle bin.')
+      const why = target && (await repo.whyNotInto(target, node))
+      if (why) reasons.push(NOT_INTO[why])
       const misplaced = await misplacedAt(actor, node.key, targetKey)
       if (misplaced) reasons.push(misplaced)
       if (reasons.length > 0) blocked.push({ key: node.key, reasons })
@@ -995,8 +1011,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
     const parentId = target?.id ?? SystemNodes.Root
     const waiting = await repo.waitingToMove(found.map((node) => node.id))
+    const places = await repo.placesOf(found)
     const stays = (node: NodeRow) =>
-      !node.trashed && node.parentId === parentId && !waiting.has(node.id)
+      !places.get(node.id)?.binned && node.parentId === parentId && !waiting.has(node.id)
     const writes = found.filter((node) => !stays(node))
     const unchanged = found.filter(stays).map((node) => node.key)
     const leaving = workspace === undefined ? writes.filter((node) => node.trashed) : []
@@ -1076,8 +1093,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   ): Promise<SelectionResult> => {
     const found = await pagesFor(keys)
     if (!Array.isArray(found)) return found
+    const places = await repo.placesOf(found)
+    const there = (node: NodeRow) => inBinAlready(places.get(node.id), workspace)
     const guarded = await protectedRefusal(
-      found.filter((node) => !node.trashed),
+      found.filter((node) => !there(node)),
       'trash',
     )
     if (guarded) return guarded
@@ -1086,15 +1105,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     const refused = await coveredRefusal(
       actor,
       ...found
-        .filter((node) => !node.trashed)
+        .filter((node) => !there(node))
         .map((node) => ({ key: node.key, does: 'delete' as const })),
     )
     if (refused) return refused
     const below = (node: NodeRow) =>
-      found.some((other) => other.id !== node.id && `${node.path},`.startsWith(`${other.path},`))
-    const writes = found.filter((node) => !node.trashed && !below(node))
-    const changedKeys = found.filter((node) => !node.trashed).map((node) => node.key)
-    const unchanged = found.filter((node) => node.trashed).map((node) => node.key)
+      found.some((other) => other.id !== node.id && places.get(node.id)?.ids.includes(other.id))
+    const writes = found.filter((node) => !there(node) && !below(node))
+    const changedKeys = found.filter((node) => !there(node)).map((node) => node.key)
+    const unchanged = found.filter(there).map((node) => node.key)
     const going = writes.map((node) => node.key)
     if (many.dryRun || options.checkOnly || writes.length === 0)
       return (
@@ -1471,6 +1490,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         expectedRevision?: string
         /** The event an approval was given for; a later one is not published. */
         expectedHead?: number
+        /** Run first in its transaction (story 962): what it throws undoes the publish, and is thrown. */
+        first?: (tx: Db) => Promise<void>
       },
     ): Promise<Result<{ scheduledOnly: boolean; revision?: string }>> {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
@@ -1517,7 +1538,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           (ask) =>
             commit(
               actor,
-              async (tx) => {
+              async (tx, txDb) => {
+                await request.first?.(txDb)
                 if (!scheduledOnly) await ask(tx)
                 if (schedules.length > 0)
                   await tx.setSchedule(
@@ -1586,7 +1608,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
     },
 
-    async unpublish(actor: Actor, key: string, cultures: string[] | null): Promise<Result> {
+    async unpublish(
+      actor: Actor,
+      key: string,
+      cultures: string[] | null,
+      /** Run first in its transaction, as a publish's is. */
+      first?: (tx: Db) => Promise<void>,
+    ): Promise<Result> {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'unpublish', key))) return forbidden()
       const inWhole = await wholeRefusal(key, 'unpublish')
@@ -1603,7 +1631,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       try {
         const result = await commit(
           actor,
-          (tx) => tx.unpublish(key, cultures),
+          async (tx, txDb) => {
+            await first?.(txDb)
+            return tx.unpublish(key, cultures)
+          },
           (done) => (done ? [{ type: 'unpublished', key, cultures }] : []),
           [key],
         )
@@ -1829,8 +1860,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async delete(actor: Actor, key: string, options_: { fromBin?: boolean } = {}): Promise<Result> {
       const node = await nodes.byKey(key)
       if (!node || !repo.sees(node)) return refuse('notFound', 404, NOT_FOUND)
-      if (options_.fromBin && !node.trashed)
-        return refuse('invalid', 400, 'The document is not in the recycle bin')
+      if (options_.fromBin && !node.trashed) return refuse('invalid', 400, NOT_IN_BIN)
       const guarded = await protectedRefusal([node], 'delete')
       if (guarded) return guarded
       if (!(await permits(actor, 'delete', options_.fromBin ? 'bin' : key))) return forbidden()
@@ -1844,6 +1874,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         commit(
           actor,
           async (tx, txDb) => {
+            if (options_.fromBin && !(await tx.nodes.byKey(key))?.trashed) throw new NotInBin()
             const inMain = workspace === undefined
             const limits = inMain ? await keptLimits(txDb, [node]) : undefined
             const was = node.trashed
@@ -1901,8 +1932,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         return refuse('conflict', 409, 'The recycle bin is Main’s: empty it there.')
       const found = await pagesFor(keys)
       if (!Array.isArray(found)) return found
-      if (found.some((node) => !node.trashed))
-        return refuse('invalid', 400, 'The document is not in the recycle bin')
+      if (found.some((node) => !node.trashed)) return refuse('invalid', 400, NOT_IN_BIN)
       const guarded = await protectedRefusal(found, 'delete')
       if (guarded) return guarded
       if (!(await permits(actor, 'delete', 'bin'))) return forbidden()
@@ -1911,7 +1941,12 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const deleted = await heldByAccess(actor, () =>
         commit(
           actor,
-          (tx) => deleteTogether(tx, found),
+          async (tx) => {
+            // Asked again under the lock: one restored since stays, and so do the rest.
+            const now = await tx.nodes.byKeys(found.map((node) => node.key))
+            if (now.length < found.length || now.some((node) => !node.trashed)) throw new NotInBin()
+            return deleteTogether(tx, now)
+          },
           (gone) => gone.map((node): DocumentEvent => ({ type: 'deleted', ...node })),
         ),
       )

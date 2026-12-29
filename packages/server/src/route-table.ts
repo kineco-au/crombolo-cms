@@ -97,7 +97,10 @@ export const writes = (method: string) => method !== 'GET' && method !== 'HEAD'
  * Checked before a matched route runs: an answer refuses it. Given the route's class, which
  * is `undefined` for a read.
  */
-export type Gate = (lock: Lock | undefined, request: Request) => Response | undefined
+export type Gate = (
+  lock: Lock | undefined,
+  request: Request,
+) => Response | undefined | Promise<Response | undefined>
 
 export interface RouteTable<C> {
   readonly entries: readonly Entry<C>[]
@@ -124,7 +127,7 @@ export function routeTable<C>(entries: readonly Entry<C>[]): RouteTable<C> {
         const params = matchPath(entry.path, path)
         if (!params) continue
         if (gate && writes(request.method)) {
-          const refused = gate(entry.lock, request)
+          const refused = await gate(entry.lock, request)
           if (refused) return refused
         }
         const answer = await entry.handle(context, params)

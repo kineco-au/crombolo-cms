@@ -37,7 +37,9 @@ import {
   versionSaid,
 } from '@crombolo/core'
 import {
+  AnswerOutdatedError,
   appendCacheInstruction,
+  asServer,
   type ChangeItemInput,
   ContentTypeRepository,
   compareStates,
@@ -58,11 +60,13 @@ import {
   SETTINGS_SYNONYMS_FILE,
   SiteFileRepository,
   sameIso,
+  shownAs,
   type WorkspaceFileChange,
   WorkspaceFileRepository,
   WorkspaceGoLiveRepository,
   WorkspaceRepository,
   type WorkspaceScope,
+  WriteRejectedError,
 } from '@crombolo/data'
 import type { LoadedMiddleware } from '@crombolo/render'
 import { templateTypeOf } from '@crombolo/render'
@@ -189,6 +193,8 @@ export interface FileConflict {
   theirs: string | null
   /** A type made under an alias Main has for another: joined by updating from Main (story 474). */
   otherType?: true
+  /** Names what both sides are, for an answer to carry (story 999). */
+  against?: string
 }
 
 /** What merging a workspace's files into Main would write, and what it cannot. */
@@ -1370,12 +1376,14 @@ export function createWorkspaceSchema(
           merged = { text: takingFile(c.path, c.base, c.now, now, settled.take) }
         if (!merged) {
           const shownThere = (text: string | null) => text && toOwn(c.path, text)
+          const mineThere = own.size === 0 ? c.now : there
           conflicts.push({
             path: shown(to),
             definition,
             base: shownThere(c.base),
-            mine: own.size === 0 ? c.now : there,
+            mine: mineThere,
             theirs: shownThere(now),
+            against: shownAs(mineThere, shownThere(now)),
             ...(otherTypeOf(c.path, c.base, c.now, now, tree) ? { otherType: true } : {}),
           })
           continue
@@ -1700,6 +1708,11 @@ export function createWorkspaceSchema(
       // Story 1004: what is there but can't be read is never taken for deleted.
       const unread = folderNameFindings(config).passedOver.find((file) => file.endsWith('.ts'))
       if (unread) throw new FileMergeRefused(`${unread} ${PASSED_OVER}, then publish.`)
+      // Story 1001: under the lock, as another server may have published while this one waited.
+      // Not a refusal of the merge's own, so one that goes live by its time is tried again.
+      const current = await currentSchemaState(tx)
+      if (compareStates(boot.nodeState, current) < 0)
+        throw new WriteRejectedError(boot.nodeState, current)
       const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
       plan.versioned = [settings, files.get(settings) ?? null]
       folders = await foldersGone(tx, moved, new Set(files.keys()))
@@ -1934,10 +1947,12 @@ export function createWorkspaceSchema(
     /**
      * Takes Main's files as the workspace's copy, as it opens: from the list, once it is
      * kept. A node behind the database has not taken the latest files yet, so its disk is
-     * not brought into the list first (story 558). A publish is waited for (story 901).
+     * not brought into the list first (story 558). A publish is waited for (story 901). A
+     * pause begun since it opened is met by what is written in it next, not half way through.
      */
     async snapshot(workspaceId: number, handle: Db = db): Promise<void> {
-      if (handle === db) return db.locks.withLock(Locks.Schema, () => takeCopy(workspaceId, db))
+      if (handle === db)
+        return asServer(() => db.locks.withLock(Locks.Schema, () => takeCopy(workspaceId, db)))
       return takeCopy(workspaceId, handle)
     },
 
@@ -2229,6 +2244,7 @@ export function createWorkspaceSchema(
                 base: as(base),
                 mine: there,
                 theirs: as(now),
+                against: shownAs(there, as(now)),
               })
               continue
             }
@@ -2310,31 +2326,40 @@ export function createWorkspaceSchema(
       workspace: WorkspaceScope,
       path: string,
       answers: Readonly<Record<string, UpdateAnswer>>,
-    ): Promise<{ unanswered: UpdateCard[] } | boolean> {
+      /** What each was shown with (story 999): one over other lines now is unanswered. */
+      against: Readonly<Record<string, unknown>> = {},
+    ): Promise<{ unanswered: UpdateCard[]; outdated: boolean } | boolean> {
       await settled(workspace)
-      const found = await fileAgainstMain(workspace.id, path)
-      if (!found?.behind) return false
-      let text = (await mergedForUpdate(found))?.text
-      if (text === undefined) {
-        let whole = false
-        let clashes = fileClashes(found.base, found.mine, found.now)
-        if (clashes.length === 0) {
-          whole = true
-          clashes = fileClashes(found.base, found.mine, found.now, true)
-        }
-        const unanswered = clashes.filter((c) => !(c.id in answers))
-        if (unanswered.length > 0) return { unanswered }
-        text = fileAnswered(found.base, found.mine, found.now, answers, whole)
-      }
-      const written = text
+      let done: { unanswered: UpdateCard[]; outdated: boolean } | boolean = false
       await rebuilt(workspace, async (tx) => {
-        await bring(new WorkspaceFileRepository(tx), workspace.id, found, written)
+        done = false
+        const found = await fileAgainstMain(workspace.id, path)
+        if (!found?.behind) return false
+        let text = (await mergedForUpdate(found))?.text
+        if (text === undefined) {
+          let whole = false
+          let clashes = fileClashes(found.base, found.mine, found.now)
+          if (clashes.length === 0) {
+            whole = true
+            clashes = fileClashes(found.base, found.mine, found.now, true)
+          }
+          const outdated = (c: UpdateCard) =>
+            against[c.id] !== undefined && against[c.id] !== c.against
+          const unanswered = clashes.filter((c) => !(c.id in answers) || outdated(c))
+          if (unanswered.length > 0) {
+            done = { unanswered, outdated: unanswered.some(outdated) }
+            return false
+          }
+          text = fileAnswered(found.base, found.mine, found.now, answers, whole)
+        }
+        await bring(new WorkspaceFileRepository(tx), workspace.id, found, text)
+        done = true
         return (
           isDefinitionKey(found.key) &&
           (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
         )
       })
-      return true
+      return done
     },
 
     /**
@@ -2347,28 +2372,24 @@ export function createWorkspaceSchema(
      */
     async putBack(workspace: WorkspaceScope, path: string): Promise<boolean> {
       const key = keyFor(path)
-      const held = new WorkspaceFileRepository(db)
-      const changed = (await held.changes(workspace.id, key)).some((c) => c.path === key)
-      const lost = await held.isLost(workspace.id, key)
-      if (!changed && !lost) return false
+      let done = false
       const copied =
         !isDatabaseFile(key) &&
         !isMainOnlyKey(key) &&
         (key.startsWith(WORKSPACE_SCHEMA_PREFIX) ||
           areas.some((a) => a.copied && key.startsWith(a.prefix)))
       await rebuilt(workspace, async (tx) => {
+        const held = new WorkspaceFileRepository(tx)
+        const lost = await held.isLost(workspace.id, key)
+        done = lost || (await held.changes(workspace.id, key)).some((c) => c.path === key)
+        if (!done) return false
         const now = copied ? await sharedTextNow(key) : null
-        await new WorkspaceFileRepository(tx).follow(
-          workspace.id,
-          key,
-          now === null ? null : { text: now },
-        )
+        await held.follow(workspace.id, key, now === null ? null : { text: now })
         // While another type's text is lost too, its rows wait: the last put back builds them.
-        if (lost && (await new WorkspaceFileRepository(tx).losing(workspace.id, isDefinitionKey)))
-          return false
+        if (lost && (await held.losing(workspace.id, isDefinitionKey))) return false
         return isDefinitionKey(key) && (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
       })
-      return true
+      return done
     },
 
     /**
@@ -2476,32 +2497,29 @@ export function createWorkspaceSchema(
       workspace: WorkspaceScope,
       path: string,
       answer: { side: 'mine' | 'theirs' } | { text: string },
+      /** What the conflict was shown with (story 999): another now is refused. */
+      against?: string,
     ): Promise<boolean> {
       if ('text' in answer && /^(<{7}|={7}|>{7})/m.test(answer.text)) return false
-      const found = await fileAgainstMain(workspace.id, path)
-      const key = found?.key ?? keyFor(path)
+      const key = (await fileAgainstMain(workspace.id, path))?.key ?? keyFor(path)
       await settled(workspace)
-      if (found && found.from !== key) {
-        const text =
-          'text' in answer ? answer.text : answer.side === 'mine' ? found.mine : found.now
-        await rebuilt(workspace, async (tx) => {
-          await bring(new WorkspaceFileRepository(tx), workspace.id, found, text)
-          return new WorkspaceRepository(tx).schemaBuilt(workspace.id)
-        })
-        return true
-      }
       await rebuilt(workspace, async (tx) => {
         const store = new WorkspaceFileRepository(tx)
+        // As it was shown: where the workspace has what Main has elsewhere.
+        const found = await fileAgainstMain(workspace.id, key)
         const [held] = await store.changes(workspace.id, key)
-        const theirs = isDatabaseFile(key)
+        const main = isDatabaseFile(key)
           ? await databaseFileText(tx, key)
           : await mainFor(
               { path: key, base: held?.path === key ? held.base : null },
               sharedText(key, await sharedFiles()),
             )
-        const mine = async () => (await store.held(workspace.id, key))?.text ?? null
-        const text = 'text' in answer ? answer.text : answer.side === 'mine' ? await mine() : theirs
-        await store.rebase(workspace.id, key, theirs, text)
+        const theirs = found ? found.now : main
+        const mine = (await store.held(workspace.id, key))?.text ?? null
+        const shown = [shownAs(mine, theirs), ...(found ? [shownAs(found.mine, theirs)] : [])]
+        if (against !== undefined && !shown.includes(against)) throw new AnswerOutdatedError([path])
+        const text = 'text' in answer ? answer.text : answer.side === 'mine' ? mine : theirs
+        await bring(store, workspace.id, found ?? { key, from: key, main }, text)
         return isDefinitionKey(key) && (await new WorkspaceRepository(tx).schemaBuilt(workspace.id))
       })
       return true

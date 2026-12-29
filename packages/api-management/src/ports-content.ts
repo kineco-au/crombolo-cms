@@ -38,6 +38,8 @@ export type PortFailure = {
   operationStatus?: string
   /** Validation failures, when the reason is the request's values. */
   errors?: DocumentValidationError[]
+  /** The site can't be written to now: the same may be asked again later. */
+  passing?: true
 }
 
 export interface SkipTake {

@@ -7,6 +7,10 @@
  */
 import {
   type Block,
+  type BlockData,
+  type BlockExpose,
+  type BlockValue,
+  blockPlaces,
   COMMERCE_COLLECTION_EDITOR,
   COMMERCE_PRODUCTS_EDITOR,
   type ContentTypeAggregate,
@@ -26,6 +30,7 @@ import {
   DataTypeRepository,
   type Db,
   isOfType,
+  LanguageRepository,
   looksLikeKey,
   type NodeRefResolution,
   resolveNodeRef,
@@ -40,6 +45,19 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 /** A block's alias: a name a view or a command picks it out by (story 253). */
 export const BLOCK_ALIAS = /^[A-Za-z][A-Za-z0-9_-]*$/
+
+/** A field's value by name: `title`, `title#segment`, `title@environment`. */
+export const fieldName = (alias: string, segment?: string | null, environment?: string | null) =>
+  `${alias}${segment ? `#${segment}` : ''}${environment ? `@${environment}` : ''}`
+
+export function readFieldName(named: string) {
+  const [, alias = named, segment, environment] =
+    /^([^#@]*)(?:#([^@]*))?(?:@(.*))?$/.exec(named) ?? []
+  return { alias, segment: segment || null, environment }
+}
+
+/** A language's code, as a table of its values is named. */
+export const LANGUAGE_CODE = /^[a-z]{2}(-[a-z]{2,4})?$/i
 
 export type Converted = { ok: true; value: unknown } | { ok: false; message: string }
 const fail = (message: string): Converted => ({ ok: false, message })
@@ -65,8 +83,16 @@ export function schemaLookup(db: Db, workspace?: WorkspaceScope) {
   const dataTypes = new DataTypeRepository(db, { workspace })
   const types = new Map<string, ContentTypeAggregate | undefined>()
   const editors = new Map<string, Map<string, PropertyEditor>>()
+  let languages: Promise<Map<string, string>> | undefined
   return {
     repos,
+    /** The site's own spelling of a language's code. */
+    async language(iso: string) {
+      languages ??= new LanguageRepository(db)
+        .all()
+        .then((all) => new Map(all.map((l) => [l.isoCode.toLowerCase(), l.isoCode])))
+      return (await languages).get(iso.toLowerCase())
+    },
     async typeOf(kind: TypeKind, alias: string) {
       const key = `${kind}:${alias.toLowerCase()}`
       if (!types.has(key)) types.set(key, await repos[kind].byAlias(alias))
@@ -237,7 +263,7 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
       typeof entry.key === 'string' && looksLikeKey(entry.key)
         ? normaliseUuid(entry.key)
         : blockKey(owner, where)
-    const values = await elementValues(type, entry.values, owner, where)
+    const values = await elementValues(type, entry.values, owner, where, entry.languages)
     if (!values.ok) return { ok: false, message: `${what}: ${values.message}` }
     return { ok: true, data: { key, contentTypeKey: type.key, values: values.value } }
   }
@@ -245,7 +271,8 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
   /**
    * Blocks from their shorthand: a list of `{ type, alias, values, settings }`,
    * a grid block's `areas` as `[{ key, blocks = [ … ] }]`, and a Single Block's one
-   * block as a table (story 345). A value already in the stored shape passes.
+   * block as a table (story 345). `showIn` lists the languages one shows in, where not in all
+   * (story 983). A value already in the stored shape passes.
    */
   const blocks = async (
     editor: string,
@@ -267,6 +294,24 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
     if (single && raw.length > 1) return fail('a Single Block holds one block')
     const contentData: unknown[] = []
     const settingsData: unknown[] = []
+    const expose: BlockExpose[] = []
+    let somewhere = false
+    /** What is wrong with where a block shows, if anything is. */
+    const shows = async (contentKey: string, showIn: unknown): Promise<string | undefined> => {
+      if (showIn === undefined) {
+        expose.push({ contentKey, culture: null, segment: null })
+        return undefined
+      }
+      if (!Array.isArray(showIn) || showIn.some((each) => typeof each !== 'string'))
+        return 'showIn is a list of languages'
+      somewhere = true
+      for (const each of showIn as string[]) {
+        const culture = await lookup.language(each)
+        if (!culture) return `there is no language "${each}" here`
+        expose.push({ contentKey, culture, segment: null })
+      }
+      return undefined
+    }
     const entries = async (
       list: unknown[],
       path: string,
@@ -280,6 +325,8 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
         const content = await element(entry, owner, `${path}/${index}`, `block ${name}`)
         if (!content.ok) return content.message
         contentData.push(content.data)
+        const wrong = await shows(content.data.key as string, entry.showIn)
+        if (wrong) return `block ${name}: ${wrong}`
         const item: Record<string, unknown> = { contentKey: content.data.key }
         if (entry.alias !== undefined) {
           if (typeof entry.alias !== 'string' || !BLOCK_ALIAS.test(entry.alias))
@@ -326,26 +373,57 @@ export function valueWriter(lookup: SchemaLookup, refs: ValueRefs) {
     }
     const layout = await entries(raw, where, '')
     if (typeof layout === 'string') return fail(layout)
-    return { ok: true, value: { layout: { [editor]: layout }, contentData, settingsData } }
+    return {
+      ok: true,
+      value: {
+        layout: { [editor]: layout },
+        contentData,
+        settingsData,
+        ...(somewhere ? { expose } : {}),
+      },
+    }
   }
 
   const elementValues = async (
     type: ContentTypeAggregate,
-    raw: unknown,
+    raw: unknown = {},
     owner: string,
     where: string,
+    /** Story 983: each language's own values. */
+    languages: unknown = {},
   ): Promise<Converted> => {
-    if (raw === undefined) return { ok: true, value: [] }
+    if (!isRecord(languages)) return fail('languages is a table')
     if (!isRecord(raw)) return fail('values is a table')
     const editors = await lookup.editorsOf('document', type)
-    const out: Array<{ alias: string; editorAlias: string; value: unknown }> = []
-    for (const [alias, value] of Object.entries(raw)) {
-      const property = editors.get(alias)
-      if (!property) return fail(`"${type.alias}" has no property "${alias}"`)
-      const converted = await convert(property.editor, value, owner, `${where}/${alias}`)
-      if (!converted.ok) return fail(`${alias}: ${converted.message}`)
-      // A block keeps 18.2's names for its editors, as those saved before 277 do (story 630).
-      out.push({ alias, editorAlias: editorAlias18(property.editor), value: converted.value })
+    const out: Array<{ alias: string; culture?: string; editorAlias: string; value: unknown }> = []
+    const read = async (
+      table: Record<string, unknown>,
+      culture?: string,
+    ): Promise<string | undefined> => {
+      for (const [alias, value] of Object.entries(table)) {
+        const property = editors.get(alias)
+        if (!property) return `"${type.alias}" has no property "${alias}"`
+        const at = culture ? `${where}/${culture}/${alias}` : `${where}/${alias}`
+        const converted = await convert(property.editor, value, owner, at)
+        if (!converted.ok) return `${alias}: ${converted.message}`
+        out.push({
+          alias,
+          ...(culture ? { culture } : {}),
+          // A block keeps 18.2's names for its editors, as those saved before 277 do (story 630).
+          editorAlias: editorAlias18(property.editor),
+          value: converted.value,
+        })
+      }
+      return undefined
+    }
+    const wrong = await read(raw)
+    if (wrong) return fail(wrong)
+    for (const [iso, own] of Object.entries(languages)) {
+      const culture = await lookup.language(iso)
+      if (!culture) return fail(`there is no language "${iso}" here`)
+      if (!isRecord(own)) return fail(`languages: ${iso} is a table`)
+      const wrong = await read(own, culture)
+      if (wrong) return fail(wrong)
     }
     return { ok: true, value: out }
   }
@@ -626,29 +704,37 @@ export function shorthandReader(
   }
 
   /**
-   * Blocks as `{ type, alias, key, values, settings }`, read through `readBlocks`
+   * Blocks as `{ type, alias, key, showIn, values, languages, settings }`, read through `readBlocks`
    * (story 345): a grid block's areas as `[{ key, blocks }]`, and a Single Block as
    * its one block, or nothing. A value whose blocks cannot all be said that way
    * stays as it is stored.
    */
   const blocks = async (editor: string, value: unknown): Promise<unknown> => {
     if (!isBlockValue(value)) return value
+    const stored = (typeof value === 'string' ? JSON.parse(value) : value) as BlockValue
     const say = async (list: Block[]): Promise<unknown[] | undefined> => {
       const out: unknown[] = []
       for (const { layout, content, settings, areas } of list) {
         if (!content || typeof content.contentTypeKey !== 'string') return undefined
+        const showIn = blockPlaces(stored, content as BlockData)
+        const said = await elementValues(content as unknown as Record<string, unknown>)
+        // Neither names a segment: a list that has one is written as it is stored.
+        if (!said || showIn?.some((e) => e.segment)) return undefined
         const entry: Record<string, unknown> = {
           type: await aliasOf(content.contentTypeKey),
           ...(typeof layout.alias === 'string' ? { alias: layout.alias } : {}),
           key: layout.contentKey,
-          values: await elementValues(content as unknown as Record<string, unknown>),
+          ...(showIn ? { showIn: showIn.map((e) => e.culture) } : {}),
+          ...said,
         }
         if (typeof layout.settingsKey === 'string') {
           if (!settings || typeof settings.contentTypeKey !== 'string') return undefined
+          const own = await elementValues(settings as unknown as Record<string, unknown>)
+          if (!own) return undefined
           entry.settings = {
             type: await aliasOf(settings.contentTypeKey),
             key: layout.settingsKey,
-            values: await elementValues(settings as unknown as Record<string, unknown>),
+            ...own,
           }
         }
         if (editor === 'Umbraco.BlockGrid') {
@@ -677,14 +763,21 @@ export function shorthandReader(
     const editors = await lookup.editorsOf('document', {
       key: normaliseUuid(String(data.contentTypeKey)),
     })
-    const out: Record<string, unknown> = {}
+    const values: Record<string, unknown> = {}
+    const languages: Record<string, Record<string, unknown>> = {}
     for (const v of (data.values as unknown[] | undefined) ?? []) {
       if (!isRecord(v) || typeof v.alias !== 'string') continue
+      if (v.segment) return undefined
       const editor = editors.get(v.alias)?.editor
-      out[v.alias] = editor ? await shorthand(editor, v.value) : v.value
+      const value = editor ? await shorthand(editor, v.value) : v.value
+      if (typeof v.culture !== 'string' || !v.culture) values[v.alias] = value
+      else {
+        languages[v.culture] ??= {}
+        ;(languages[v.culture] as Record<string, unknown>)[v.alias] = value
+      }
     }
-    return out
+    return { values, ...(Object.keys(languages).length > 0 ? { languages } : {}) }
   }
 
-  return { shorthand, elementValues }
+  return { shorthand }
 }

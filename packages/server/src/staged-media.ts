@@ -5,6 +5,7 @@
 import { mayChangeAt, type Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid, reached } from '@crombolo/core'
 import {
+  asServer,
   type Db,
   deleteKeyValue,
   Locks,
@@ -209,7 +210,9 @@ export async function putHeldFilesLive(
 ): Promise<void> {
   for (const { key, live } of (await noteOf(db, workspaceKey))?.files ?? []) {
     if (live) continue
-    await db.locks.withLock(Locks.MediaTree, () => putFileLive(db, store, workspaceKey, key))
+    await asServer(() =>
+      db.locks.withLock(Locks.MediaTree, () => putFileLive(db, store, workspaceKey, key)),
+    )
     await reached('publish:media-file-live')
   }
   const note = await noteOf(db, workspaceKey)
@@ -272,11 +275,13 @@ export async function sweepStaged(db: Db, store: MediaStore): Promise<void> {
         await putHeldFilesLive(db, store, workspaceKey)
         continue
       }
-      await db.locks.withLock(Locks.MediaTree, () =>
-        db.transaction(async (tx) => {
-          if (await new WorkspaceRepository(tx).byKey(workspaceKey)) return
-          for (const key of await store.list(prefixOf(workspaceKey))) await store.delete(key)
-        }),
+      await asServer(() =>
+        db.locks.withLock(Locks.MediaTree, () =>
+          db.transaction(async (tx) => {
+            if (await new WorkspaceRepository(tx).byKey(workspaceKey)) return
+            for (const key of await store.list(prefixOf(workspaceKey))) await store.delete(key)
+          }),
+        ),
       )
     }
   } catch (error) {

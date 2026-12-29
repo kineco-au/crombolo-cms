@@ -26,6 +26,7 @@ import {
   externalLoginProvider,
   type Finding,
   type GranularPermission,
+  type GroupStartNode,
   isHandle,
   LanguageRepository,
   MemberRepository,
@@ -71,7 +72,17 @@ export interface PlannedGroup {
   permissions: string[]
   languages: string[]
   granular: GranularPermission[]
+  /** Where it starts here: all, one place, or none. */
+  starts: Record<StartTree, GroupStartNode>
 }
+
+type StartTree = 'document' | 'media' | 'element'
+const START_TREES = {
+  document: { type: ObjectTypes.Document, area: 'site', what: 'pages' },
+  media: { type: ObjectTypes.Media, area: 'media', what: 'media' },
+  element: { type: ObjectTypes.ElementContainer, area: 'library', what: 'the Library' },
+} as const
+const NO_START: GroupStartNode = { root: false, key: null }
 
 export interface PeoplePlan {
   findings: Finding[]
@@ -442,7 +453,43 @@ async function plannedGroup(
       'unknown-permission',
       `the user group ${group.key} has "${verb}", which is not a permission here; \`crombolo users groups permissions --verbs\` lists them`,
     )
-  return { permissions: defaults.verbs, languages, granular }
+  const nodes = new NodeRepository(db)
+  const areas = group.sections.map(currentArea)
+  const start = async (
+    tree: StartTree,
+    key: string | null | undefined,
+    all: boolean | undefined,
+  ): Promise<GroupStartNode> => {
+    const { type, area, what } = START_TREES[tree]
+    if (key) {
+      const node = await nodes.byKey(key)
+      if (node?.objectType === type) return { root: false, key: normaliseUuid(key) }
+      here.finding(
+        'auto',
+        'missing-start',
+        `the user group ${group.key} starts at ${normaliseUuid(key)} in ${what}, which is not here: it has no access to ${what}`,
+      )
+      return NO_START
+    }
+    if (all) return { root: true, key: null }
+    if (all === undefined && areas.includes(area))
+      here.finding(
+        'auto',
+        'start-untold',
+        `the file, of an earlier release, does not say whether the user group ${group.key} has all of ${what} or none: it has no access to ${what}`,
+      )
+    return NO_START
+  }
+  return {
+    permissions: defaults.verbs,
+    languages,
+    granular,
+    starts: {
+      document: await start('document', group.documentStartNodeKey, group.allDocuments),
+      media: await start('media', group.mediaStartNodeKey, group.allMedia),
+      element: await start('element', group.elementStartNodeKey, group.allElements),
+    },
+  }
 }
 
 async function memberGroupNamed(db: Db, name: string): Promise<string | undefined> {
@@ -654,9 +701,12 @@ export async function applyPeople(
     if (!p || p.action === 'skip') continue
     userGroupKey.set(group.alias, p.localKey ?? group.key)
     if (p.action !== 'create') continue
-    const starts = async (key: string | null) =>
-      key && (await nodes.byKey(key)) ? { root: false, key } : { root: false, key: null }
-    const planned = p.group ?? { permissions: group.permissions, languages: [], granular: [] }
+    const planned = p.group ?? {
+      permissions: group.permissions,
+      languages: [],
+      granular: [],
+      starts: { document: NO_START, media: NO_START, element: NO_START },
+    }
     // An item the plan counted on that the run then left out has nothing to hold a permission.
     const granular: GranularPermission[] = []
     for (const row of planned.granular)
@@ -673,9 +723,7 @@ export async function applyPeople(
       hasAccessToAllLanguages: group.hasAccessToAllLanguages,
       sharedFields: group.sharedFields ?? group.hasAccessToAllLanguages,
       startNodes: {
-        document: await starts(group.documentStartNodeKey),
-        media: await starts(group.mediaStartNodeKey),
-        element: { root: false, key: null },
+        ...planned.starts,
         blueprint: {
           root: group.allBlueprints ?? group.sections.map(currentArea).includes('code'),
           key: null,
@@ -683,6 +731,7 @@ export async function applyPeople(
       },
       permissions: planned.permissions,
       granular,
+      startsAsGiven: true,
     })
     if (saved !== 'saved') throw new Error(`The user group "${group.alias}" could not be created.`)
     await record('user-group', group.key, 'create')
@@ -922,6 +971,10 @@ export async function exportPeople(
       languages: g.languages,
       documentStartNodeKey: g.startNodes.document.key,
       mediaStartNodeKey: g.startNodes.media.key,
+      elementStartNodeKey: g.startNodes.element.key,
+      allDocuments: g.startNodes.document.root,
+      allMedia: g.startNodes.media.root,
+      allElements: g.startNodes.element.root,
       sharedFields: g.sharedFields,
       allBlueprints: g.startNodes.blueprint.root,
       granular: bundleGranular(g.granular),

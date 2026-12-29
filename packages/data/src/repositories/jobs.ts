@@ -4,9 +4,11 @@
  * docs/rendering.md, "Background jobs".
  */
 import { randomUUID } from 'node:crypto'
+import type { ExpressionBuilder } from 'kysely'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
+import type { CoreTables } from '../tables.gen.ts'
 import { entryWorkGone, type JobWork, recordEntryWork } from './entry-work.ts'
 
 export type JobState = 'queued' | 'running' | 'succeeded' | 'failed'
@@ -75,6 +77,47 @@ function rowOf(row: any): JobRow {
     work: row.work ?? null,
   }
 }
+
+/** An owner's jobs a server has the code for. */
+export interface JobsHere {
+  owner: string
+  /** By name; absent, whatever they are called. */
+  names?: readonly string[]
+  /** Those of `name` whose payload's `alias` is one of `aliases`. */
+  events?: { name: string; aliases: readonly string[] }
+}
+
+/** A job that only this holds may be changed by it: `claimedBy` is new at each claim. */
+export type HeldJob = Pick<JobRow, 'id' | 'claimedBy'>
+
+/** What a job no server has the code for waits. */
+const CODELESS_MS = 24 * 60 * 60_000
+
+const isOf = (here: readonly JobsHere[]) => (eb: ExpressionBuilder<CoreTables, 'job'>) =>
+  here.length === 0
+    ? eb(eb.val(1), '=', 0)
+    : eb.or(
+        here.map(({ owner, names, events }) => {
+          const which = [
+            ...(names?.length ? [eb('name', 'in', [...names])] : []),
+            ...(events?.aliases ?? []).map((alias) =>
+              eb.and([
+                eb('name', '=', events?.name ?? ''),
+                eb('payload', 'like', `%"alias":${JSON.stringify(alias)}%`),
+              ]),
+            ),
+          ]
+          if (!names) return eb('owner', '=', owner)
+          return which.length === 0
+            ? eb(eb.val(1), '=', 0)
+            : eb.and([eb('owner', '=', owner), eb.or(which)])
+        }),
+      )
+
+const isHeldBy = (job: HeldJob) => (eb: ExpressionBuilder<CoreTables, 'job'>) =>
+  job.claimedBy === null
+    ? eb('claimed_by', 'is', null)
+    : eb.and([eb('claimed_by', '=', job.claimedBy), eb('state', '=', 'running')])
 
 const LISTED = [
   'id',
@@ -263,18 +306,20 @@ export class JobRepository {
   async claimNext(
     nodeId: string,
     now = new Date(),
-    owners?: readonly string[],
+    here?: readonly JobsHere[],
     /** Jobs left in the queue for now (story 699). */
     except: readonly { owner: string; name: string }[] = [],
+    /** Those by their ids left there too: what met a pause on editing (story 1028). */
+    waiting: readonly string[] = [],
   ): Promise<JobRow | undefined> {
-    if (owners && owners.length === 0) return undefined
     for (let tries = 0; tries < 5; tries++) {
       let candidates = this.db.q.selectFrom('job').select('id').where('state', '=', 'queued')
-      if (owners) candidates = candidates.where('owner', 'in', [...owners])
+      if (here) candidates = candidates.where(isOf(here))
       for (const { owner, name } of except)
         candidates = candidates.where((eb) =>
           eb.not(eb.and([eb('owner', '=', owner), eb('name', '=', name)])),
         )
+      if (waiting.length > 0) candidates = candidates.where('id', 'not in', [...waiting])
       const due = await candidates
         .where('next_attempt_at', '<=', DbDate.toDb(now))
         .orderBy('next_attempt_at')
@@ -287,7 +332,7 @@ export class JobRepository {
         .set((eb) => ({
           state: 'running',
           attempts: eb('attempts', '+', 1),
-          claimed_by: nodeId,
+          claimed_by: `${nodeId.slice(0, 200)}#${randomUUID()}`,
           claimed_at: DbDate.toDb(now),
         }))
         .where('id', '=', due.id)
@@ -304,25 +349,29 @@ export class JobRepository {
     return undefined
   }
 
-  /** A running job says it is still alive, so it is not taken for one a dead node left. */
-  async heartbeat(id: string, progress?: JobProgress): Promise<void> {
-    await this.db.q
+  /**
+   * A running job says it is still alive, so it is not taken for one a dead node left; false once
+   * another node has it.
+   */
+  async heartbeat(job: HeldJob, progress?: JobProgress): Promise<boolean> {
+    const rows = await this.db.q
       .updateTable('job')
       .set({
         claimed_at: DbDate.toDb(new Date()),
         ...(progress ? { progress: JSON.stringify(progress) } : {}),
       })
-      .where('id', '=', id)
-      .where('state', '=', 'running')
+      .where('id', '=', job.id)
+      .where(isHeldBy(job))
+      .returning('id')
       .execute()
+    return rows.length > 0
   }
 
   /**
-   * Whether this is the run that finished it: one released while it went on may be finished by
-   * another node too; false too for one deleted with its entry. `forget`, or its work, empties
-   * what it carried.
+   * Whether this is the run that finished it: false for one another node has taken since, and for
+   * one deleted with its entry. `forget`, or its work, empties what it carried.
    */
-  async succeed(id: string, options: { forget?: boolean } = {}): Promise<boolean> {
+  async succeed(job: HeldJob, options: { forget?: boolean } = {}): Promise<boolean> {
     const rows = await this.db.q
       .updateTable('job')
       .set({
@@ -331,7 +380,8 @@ export class JobRepository {
         claimed_at: null,
         finished_at: DbDate.toDb(new Date()),
       })
-      .where('id', '=', id)
+      .where('id', '=', job.id)
+      .where(isHeldBy(job))
       .where('state', '<>', 'succeeded')
       .returning(['id', 'work', 'progress'])
       .execute()
@@ -340,7 +390,7 @@ export class JobRepository {
   }
 
   /** A failed attempt: queued again at `retryAt`, or failed for good without one. */
-  async fail(id: string, error: string, retryAt: Date | undefined): Promise<void> {
+  async fail(job: HeldJob, error: string, retryAt: Date | undefined): Promise<void> {
     await this.db.q
       .updateTable('job')
       .set({
@@ -352,12 +402,14 @@ export class JobRepository {
           ? { next_attempt_at: DbDate.toDb(retryAt) }
           : { finished_at: DbDate.toDb(new Date()) }),
       })
-      .where('id', '=', id)
+      .where('id', '=', job.id)
+      .where(isHeldBy(job))
+      .where('state', '<>', 'succeeded')
       .execute()
   }
 
   /** Back in the queue without counting the attempt: its node stopped before it could finish. */
-  async release(id: string): Promise<void> {
+  async release(job: HeldJob): Promise<void> {
     await this.db.q
       .updateTable('job')
       .set((eb) => ({
@@ -367,13 +419,30 @@ export class JobRepository {
         claimed_at: null,
         next_attempt_at: DbDate.toDb(new Date()),
       }))
-      .where('id', '=', id)
+      .where('id', '=', job.id)
+      .where(isHeldBy(job))
       .where('state', '=', 'running')
       .execute()
   }
 
-  /** Jobs whose node stopped answering go back in the queue; returns how many. */
+  /**
+   * Jobs whose node stopped answering go back in the queue, returning how many; one on its last
+   * try has failed.
+   */
   async releaseStale(before: Date): Promise<number> {
+    await this.db.q
+      .updateTable('job')
+      .set({
+        state: 'failed',
+        last_error: 'The server running this job stopped before it was done.',
+        claimed_by: null,
+        claimed_at: null,
+        finished_at: DbDate.toDb(new Date()),
+      })
+      .where('state', '=', 'running')
+      .where('claimed_at', '<', DbDate.toDb(before))
+      .whereRef('attempts', '>=', 'max_attempts')
+      .execute()
     const rows = await this.db.q
       .updateTable('job')
       .set({ state: 'queued', claimed_by: null, claimed_at: null })
@@ -382,6 +451,39 @@ export class JobRepository {
       .returning('id')
       .execute()
     return rows.length
+  }
+
+  /**
+   * Fails each due job that no server has had the code for in a day; returns how many. One that
+   * waits for its code keeps when that was first seen in `claimed_at`, until a server that has it
+   * says so here. `here`: all this server has, whether or not it may run them now.
+   */
+  async failCodeless(here: readonly JobsHere[], now: Date): Promise<number> {
+    const waiting = this.db.q
+      .updateTable('job')
+      .where('state', '=', 'queued')
+      .where('next_attempt_at', '<=', DbDate.toDb(now))
+    await waiting
+      .set({ claimed_at: null })
+      .where('claimed_at', 'is not', null)
+      .where(isOf(here))
+      .execute()
+    const without = waiting.where((eb) => eb.not(isOf(here)(eb)))
+    await without
+      .set({ claimed_at: DbDate.toDb(now) })
+      .where('claimed_at', 'is', null)
+      .execute()
+    const failed = await without
+      .set({
+        state: 'failed',
+        last_error: 'No server has had the code for this job for a day.',
+        claimed_at: null,
+        finished_at: DbDate.toDb(now),
+      })
+      .where('claimed_at', '<', DbDate.toDb(new Date(now.getTime() - CODELESS_MS)))
+      .returning('id')
+      .execute()
+    return failed.length
   }
 
   /** Takes a job that waits out of the queue; false for one that no longer does. */

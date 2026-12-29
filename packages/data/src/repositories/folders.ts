@@ -12,6 +12,7 @@ import { inChunks } from '../read-ahead.ts'
 import { InvalidParentError } from './documents.ts'
 import { languagesDown } from './languages-down.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
+import { keepFromBin, keepFromDelete, putBackMade } from './workspace-lost-places.ts'
 
 export interface FolderModel {
   key: string
@@ -57,6 +58,8 @@ export class FolderRepository {
     parentKey: string | null
   }): Promise<FolderModel> {
     const parent = init.parentKey ? await this.#nodes.byKey(init.parentKey) : undefined
+    if (init.parentKey && parent?.objectType !== this.#objectType)
+      throw new InvalidParentError('The parent could not be found.')
     if (parent?.trashed) throw new InvalidParentError('The parent is in the recycle bin.')
     const parentId = parent?.id ?? SystemNodes.Root
     const node = await this.#nodes.create({
@@ -88,6 +91,7 @@ export class FolderRepository {
     if (target?.trashed) return 'target-in-bin'
     if (node.trashed) await this.#outOfBin(node)
     await this.#nodes.move(node.id, target?.id ?? SystemNodes.Root)
+    if (node.trashed) await putBackMade(this.#db, node)
     return 'moved'
   }
 
@@ -106,6 +110,7 @@ export class FolderRepository {
       .where('trashed', '=', this.#db.dialect.boolValue(false))
       .execute()
     for (const { id } of kept) await this.#nodes.move(Number(id), SystemNodes.Root)
+    await keepFromDelete(this.#db, { ids: [node.id] })
     await this.#nodes.delete(node.id)
     return 'deleted'
   }
@@ -166,6 +171,7 @@ export class FolderRepository {
       )
       .execute()
     await this.#nodes.move(node.id, bin)
+    await keepFromBin(db, node)
     return true
   }
 
@@ -184,6 +190,7 @@ export class FolderRepository {
     if (to && (parent?.objectType !== this.#objectType || parent.trashed)) return 'invalid'
     await this.#outOfBin(node)
     await this.#nodes.move(node.id, parent?.id ?? SystemNodes.Root)
+    await putBackMade(this.#db, node)
     return 'restored'
   }
 

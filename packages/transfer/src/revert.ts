@@ -22,6 +22,7 @@ import {
   appendCacheInstruction,
   binnedIn,
   type ChangeItem,
+  type ChangeItemInput,
   ChangeRepository,
   type ComingBack,
   ContentAppliedRepository,
@@ -69,6 +70,7 @@ import {
 import { BUNDLE_FOLDERS, type BundleFolderKind, isBundleFolder } from './model.ts'
 import { inTheirPlaces } from './order.ts'
 import { isPersonKind, removePerson } from './people-apply.ts'
+import { movedSince } from './places.ts'
 
 /** What to do about a node whose state has moved on since the import. */
 export type RevertResolution = 'discard' | 'skip'
@@ -84,6 +86,11 @@ export function revertResolutionsFor(code: string): readonly string[] {
       return [
         '--resolve <key>=discard to revert it anyway, losing the later edit',
         '--resolve <key>=skip to leave the node as it is now',
+      ]
+    case 'moved-since':
+      return [
+        '--resolve <key>=discard to put it in the recycle bin from where it is now',
+        '--resolve <key>=skip to leave it there, with what is in it',
       ]
     case 'children-added':
       return [
@@ -311,6 +318,33 @@ export async function checkRevert(
     })
   }
 
+  // Story 1022: a page's move is a change of its own, which stands in the way above. A media
+  // item's, a Library item's and a folder's are not.
+  const madeHere = changes.filter(
+    (c) => c.action === 'create' && c.kind !== 'document' && !isPersonKind(c.kind),
+  )
+  const moved = new Map(
+    run.changeKind === 'edit' || madeHere.length === 0
+      ? []
+      : (
+          await docs.nodes.byKeys([
+            ...(await movedSince(
+              db,
+              madeHere.map((c) => c.nodeKey),
+              run.finishedAt ?? run.startedAt,
+            )),
+          ])
+        )
+          .filter((node) => !node.trashed)
+          .map((node) => [String(node.id), node] as const),
+  )
+  /** Of what it made and somebody moved, the topmost an item is in, itself if none is above it. */
+  const movedWith = (node: NodeRow | undefined) =>
+    node?.path
+      .split(',')
+      .map((id) => moved.get(id))
+      .find((each) => each !== undefined)
+
   for (const change of changes) {
     if (change.action === 'skip') continue
     // People have no history to roll back to: what the run created goes, and
@@ -337,9 +371,12 @@ export async function checkRevert(
         })
       continue
     }
-    const resolution = resolutions[change.nodeKey] ?? options.resolveAll
     const node = await docs.nodes.byKey(change.nodeKey)
     const name = node?.text ?? change.nodeKey
+    const along = change.action === 'create' ? movedWith(node) : undefined
+    const resolution =
+      resolutions[change.nodeKey] ??
+      (along && resolutions[along.key] === 'skip' ? 'skip' : options.resolveAll)
 
     if (!node) {
       findings.push({
@@ -361,6 +398,19 @@ export async function checkRevert(
       plan.push({ key: change.nodeKey, name, action: 'skip', resolution })
       continue
     }
+
+    if (node.key === along?.key && resolution === undefined)
+      findings.push({
+        kind: 'person',
+        code: 'moved-since',
+        subjectType: change.kind === 'media' ? 'media' : 'document',
+        subjectKey: change.nodeKey,
+        subjectName: name,
+        propertyAlias: null,
+        culture: null,
+        message: `"${name}" was moved since the import; reverting puts it in the recycle bin from where it is now`,
+        link: link(options.backOfficePath, change.nodeKey),
+      })
 
     // A folder has no versions and nothing of its own to lose. It goes
     // when it is empty and stays when anything else has come to sit in it.
@@ -995,6 +1045,32 @@ const stillInBin = (change: TransferChange) =>
     `"${change.nodeKey}" could not be taken out of the recycle bin: what it goes back into is in it.`,
   )
 
+/** Puts back what a run had the next import remember, as the items its undo records. */
+export async function importsForgotten(
+  tx: Db,
+  runId: string,
+  wasAt: readonly ChangeItem[] = [],
+): Promise<ChangeItemInput[]> {
+  const applied = new ContentAppliedRepository(tx)
+  const moves = [
+    ...(await applied.revert(runId)),
+    ...(await applied.putBack(
+      wasAt.flatMap(({ path, before, after }) =>
+        path.startsWith(IMPORTED_PREFIX)
+          ? [{ key: path.slice(IMPORTED_PREFIX.length), before, after }]
+          : [],
+      ),
+    )),
+  ]
+  return moves.map(({ key, before, after }) => ({
+    path: `${IMPORTED_PREFIX}${key}`,
+    kind: 'page',
+    class: 'none',
+    before,
+    after,
+  }))
+}
+
 /** Story 934: what came out of the recycle bin with what is above it, as each was served before. */
 export async function servedAgain(
   pages: DocumentRepository,
@@ -1383,26 +1459,7 @@ export async function revertRun(
           eventId: null,
         })
       // What the next import compares against goes back with the content.
-      const imported = [
-        ...(await applied.revert(runId)),
-        ...(await applied.putBack(
-          wasAt.flatMap(({ path, before, after }) =>
-            path.startsWith(IMPORTED_PREFIX)
-              ? [{ key: path.slice(IMPORTED_PREFIX.length), before, after }]
-              : [],
-          ),
-        )),
-      ]
-      await changesOf.items(
-        newRunId,
-        imported.map(({ key, before, after }) => ({
-          path: `${IMPORTED_PREFIX}${key}`,
-          kind: 'page',
-          class: 'none',
-          before,
-          after,
-        })),
-      )
+      await changesOf.items(newRunId, await importsForgotten(tx, runId, wasAt))
       // A folder keeps no parent of its own in the bin, so this run notes it.
       for (const { key, parent } of goneFolders)
         await applied.record(key, newRunId, {

@@ -12,6 +12,8 @@ import { type DocumentOperations, systemActor } from '@crombolo/content'
 import type { NodeSchemaState } from '@crombolo/data'
 import {
   AuditLog,
+  assertNodeMayWrite,
+  ContentBusyError,
   ContentEventRepository,
   type Db,
   DocumentRepository,
@@ -24,6 +26,7 @@ import {
   sweepDeveloperReports,
   sweepScratchRecords,
   WebhookDeliveryRepository,
+  WriteRejectedError,
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
 import { auditRetainedSince } from './adapters/audit.ts'
@@ -37,7 +40,7 @@ import { removeUnnamedFileObjects } from './file-items.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { removeUnneededMedia } from './media-history.ts'
-import type { RunReport } from './queue-retry.ts'
+import { DELIVERY_STALE_AFTER_MS, MAX_ATTEMPTS, type RunReport } from './queue-retry.ts'
 import { tracedJob } from './telemetry.ts'
 import type { WebhookService } from './webhooks.ts'
 
@@ -95,14 +98,18 @@ export interface JobsOptions {
   waiting?: () => boolean
 }
 
-/** A delivery a node took and never finished is retried after this long: that node died. */
-export const WEBHOOK_STALE_AFTER_MS = 15 * 60_000
-
 export interface ScheduledRun {
   published: string[]
   unpublished: string[]
   failed: Array<{ key: string; reason: string }>
+  /** Not possible now: each keeps its time, and is tried again at the next run (story 962). */
+  waiting: string[]
 }
+
+type DueSchedule = Awaited<ReturnType<DocumentRepository['dueSchedules']>>[number]
+
+/** Another server did what a time says first. */
+class TakenByAnother extends Error {}
 
 export interface BackgroundJobs {
   runScheduledPublishing(now?: Date): Promise<ScheduledRun>
@@ -148,11 +155,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     nodeId: options.nodeId,
     kind: 'element',
   })
-  const elements = createElementPort(options.db, {
-    nodeState: options.nodeState,
-    nodeId: options.nodeId,
-    onChange: () => options.cache.invalidate(),
-  })
   const timers: Array<ReturnType<typeof setInterval>> = []
   const search = new SearchIndex(options.db, { hasTemplate: options.hasTemplate })
   let indexing: Promise<number> | undefined
@@ -176,33 +178,85 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     return { key, name: (row?.name as string | null | undefined) ?? null }
   }
 
-  async function runScheduledPublishingUntraced(now = new Date()): Promise<ScheduledRun> {
-    const run: ScheduledRun = { published: [], unpublished: [], failed: [] }
-    for (const due of await documents.dueSchedules(now)) {
-      if (!(await documents.claimSchedule(due.id))) continue
-      const cultures = due.culture ? [due.culture] : null
-      const release = due.action === 'Release'
-      const actor = systemActor('The schedule', {
-        note: `scheduled${due.culture ? ` (${due.culture})` : ''}`,
-        // Story 414: the change that set it, named as it fires.
-        ...(due.changeKey ? { change: await changeNamed(due.changeKey) } : {}),
+  /** Does what one time says, giving it up once it is done or refused for good. */
+  async function meetSchedule(
+    rows: DocumentRepository,
+    due: DueSchedule,
+    does: (first: (tx: Db) => Promise<void>) => Promise<{
+      ok: boolean
+      reason?: string
+      passing?: true
+    }>,
+    run: ScheduledRun,
+  ): Promise<void> {
+    try {
+      const result = await does(async (tx) => {
+        if (!(await rows.claimSchedule(due.id, tx))) throw new TakenByAnother()
       })
-      const result = release
-        ? await options.operations.publish(actor, due.key, { cultures })
-        : await options.operations.unpublish(actor, due.key, cultures)
-      if (result.ok) (release ? run.published : run.unpublished).push(due.key)
-      else run.failed.push({ key: due.key, reason: result.reason })
+      if (result.ok) (due.action === 'Release' ? run.published : run.unpublished).push(due.key)
+      else if (result.passing) run.waiting.push(due.key)
+      else if (await rows.claimSchedule(due.id))
+        run.failed.push({ key: due.key, reason: result.reason ?? '' })
+    } catch (error) {
+      if (error instanceof TakenByAnother) return
+      run.waiting.push(due.key)
+      if (!(error instanceof ContentBusyError))
+        logger('jobs').error('The scheduled {what} of {key} failed, and is tried again: {error}', {
+          what: due.action === 'Release' ? 'publish' : 'unpublish',
+          key: due.key,
+          error: String(error),
+        })
+    }
+  }
+
+  async function runScheduledPublishingUntraced(now = new Date()): Promise<ScheduledRun> {
+    const run: ScheduledRun = { published: [], unpublished: [], failed: [], waiting: [] }
+    // Paused, or behind the database: every time is left, to a server that may write or to later.
+    const may = await assertNodeMayWrite(options.db, options.nodeState).catch((error: unknown) => {
+      if (error instanceof WriteRejectedError) return undefined
+      throw error
+    })
+    if (!may) return run
+    for (const due of await documents.dueSchedules(now)) {
+      // One that waits holds back what is due after it for the same page.
+      if (run.waiting.includes(due.key)) continue
+      const cultures = due.culture ? [due.culture] : null
+      await meetSchedule(
+        documents,
+        due,
+        async (first) => {
+          const actor = systemActor('The schedule', {
+            note: `scheduled${due.culture ? ` (${due.culture})` : ''}`,
+            // Story 414: the change that set it, named as it fires.
+            ...(due.changeKey ? { change: await changeNamed(due.changeKey) } : {}),
+          })
+          return due.action === 'Release'
+            ? options.operations.publish(actor, due.key, { cultures, first })
+            : options.operations.unpublish(actor, due.key, cultures, first)
+        },
+        run,
+      )
     }
     // Library elements: no approvals and no redirects, so the port publishes them directly.
     for (const due of await elementRows.dueSchedules(now)) {
-      if (!(await elementRows.claimSchedule(due.id))) continue
+      if (run.waiting.includes(due.key)) continue
       const cultures = due.culture ? [due.culture] : null
-      const result =
-        due.action === 'Release'
-          ? await elements.publish(due.key, cultures)
-          : await elements.unpublish(due.key, cultures)
-      if (result.ok) (due.action === 'Release' ? run.published : run.unpublished).push(due.key)
-      else run.failed.push({ key: due.key, reason: result.reason })
+      await meetSchedule(
+        elementRows,
+        due,
+        (first) => {
+          const elements = createElementPort(options.db, {
+            nodeState: options.nodeState,
+            nodeId: options.nodeId,
+            onChange: () => options.cache.invalidate(),
+            first,
+          })
+          return due.action === 'Release'
+            ? elements.publish(due.key, cultures)
+            : elements.unpublish(due.key, cultures)
+        },
+        run,
+      )
     }
     // The operations recorded, announced and refreshed what they did themselves.
     return run
@@ -227,9 +281,8 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
    * someone retries it.
    */
   async function runQueueUpkeep(now = new Date()): Promise<void> {
-    const staleBefore = new Date(now.getTime() - WEBHOOK_STALE_AFTER_MS)
     const deliveries = new WebhookDeliveryRepository(options.db)
-    await deliveries.releaseStale(staleBefore)
+    await deliveries.releaseStale(new Date(now.getTime() - DELIVERY_STALE_AFTER_MS), MAX_ATTEMPTS)
     const days = options.eventRetentionDays ?? 30
     if (days > 0) {
       const before = new Date(now.getTime() - days * 86_400_000)

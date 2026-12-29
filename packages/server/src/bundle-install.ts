@@ -70,6 +70,7 @@ import {
   openBundle,
   placeInBin,
   placeNamed,
+  REPLACED_HERE,
   type Resolution,
   rehearsePublish,
   SealedFileError,
@@ -779,6 +780,58 @@ export async function recordWorkflowsSkipped(
   }).catch(() => {})
 }
 
+/** What straight to Main stops for and staging does not: it is named with the workspace instead. */
+const NAMED_AS_STAGED: ReadonlySet<string> = new Set([
+  'missing-dependency',
+  'unresolved-reference',
+  'missing-blob',
+  'local-trashed',
+  'invalid-blocks',
+])
+
+/** Story 980: a bundle checked as it is staged, by the comparison an import straight to Main makes. */
+async function stagedCheck(
+  db: Db,
+  set: ContentSet,
+  options: CheckOptions,
+  publish: boolean | undefined,
+): Promise<TransferCheck> {
+  const check = await checkBundle(db, set, { ...options, publish: publish ?? false, staged: true })
+  const findings = check.findings.map((finding) =>
+    NAMED_AS_STAGED.has(finding.code) ? { ...finding, kind: 'auto' as const } : finding,
+  )
+  return { ...check, findings, outstanding: findings.filter((f) => f.kind !== 'auto') }
+}
+
+/** What nothing is staged for until it is answered; staging itself refuses the rest. */
+const stopsStaging = (check: TransferCheck) =>
+  check.outstanding.filter((f) => f.code === 'local-edit' || f.code === 'move-refused')
+
+/** What its check says of a staged import, for its answer and its workspace. */
+function saidOfStaged(
+  check: TransferCheck,
+  carried: CarriedSections,
+): NonNullable<ImportToStage['says']> {
+  // Checked against the types here, which the bundle's own may be to change.
+  const types = carried.carries.schema?.length || carried.carries.components?.length
+  return check.findings.flatMap((f) => {
+    const named =
+      f.code === 'local-kept' ||
+      f.code === REPLACED_HERE ||
+      (NAMED_AS_STAGED.has(f.code) && f.code !== 'local-trashed' && f.code !== 'invalid-blocks') ||
+      (!types && ['invalid-blocks', 'editor-mismatch', 'language-missing'].includes(f.code))
+    if (!named || !f.subjectKey) return []
+    return [
+      {
+        key: f.subjectKey,
+        name: f.subjectName ?? f.subjectKey,
+        says: f.message,
+        ...(f.code === 'local-kept' ? {} : { replaced: true as const }),
+      },
+    ]
+  })
+}
+
 const DELETES_NEED_WORKSPACE = 'Files are deleted only by an import into a workspace.'
 const EDITS_NEED_WORKSPACE = 'Edits are kept only by an import into a workspace.'
 
@@ -804,6 +857,14 @@ export async function checkBundleContent(
     carried: whole,
   })
   const covered = [...found.carried, ...found.kept, ...found.files]
+  const workspaceOnly = config.mainWorkspaceOnly === true
+  const stages =
+    (covered.length > 0 && !input.skipWorkflows) ||
+    workspaceOnly ||
+    Boolean(input.deleteFiles?.length || input.keepEdits)
+  const check = stages
+    ? await stagedCheck(db, bundle.set, prepared.options, prepared.options.publish)
+    : await checkBundle(db, bundle.set, prepared.options)
   let deletes: FilesDeleted | undefined
   let staging: ContentCheckResult['staging']
   if (input.deleteFiles?.length || input.keepEdits) {
@@ -812,21 +873,24 @@ export async function checkBundleContent(
         input.keepEdits ? EDITS_NEED_WORKSPACE : DELETES_NEED_WORKSPACE,
         400,
       )
-    const would = inBin
-      ? undefined
-      : await input.stage({
-          payloadDir: bundle.payloadDir,
-          opened: { set: bundle.set, openBlob: bundle.openBlob, loaded: bundle.loaded },
-          name: bundle.package.packageName ?? bundle.set.manifest.id,
-          bundleId: bundle.set.manifest.id,
-          replace: Boolean(input.replace),
-          publish: input.publish ?? Boolean(input.replace),
-          under: prepared.under?.key ?? null,
-          answers: answersGiven(prepared.options),
-          deleteFiles: input.deleteFiles,
-          ...(input.keepEdits ? { keepEdits: true } : {}),
-          check: true,
-        })
+    const would =
+      inBin || stopsStaging(check).length > 0
+        ? undefined
+        : await input.stage({
+            payloadDir: bundle.payloadDir,
+            opened: { set: bundle.set, openBlob: bundle.openBlob, loaded: bundle.loaded },
+            name: bundle.package.packageName ?? bundle.set.manifest.id,
+            bundleId: bundle.set.manifest.id,
+            replace: Boolean(input.replace),
+            publish: input.publish ?? Boolean(input.replace),
+            under: prepared.under?.key ?? null,
+            answers: answersGiven(prepared.options),
+            plan: check.plan,
+            says: saidOfStaged(check, whole),
+            deleteFiles: input.deleteFiles,
+            ...(input.keepEdits ? { keepEdits: true } : {}),
+            check: true,
+          })
     if (would && would !== NOT_COVERED) {
       deletes = would.deletes
       if (would.edits && !would.workspace)
@@ -835,7 +899,6 @@ export async function checkBundleContent(
   }
   const set = bundle.set
   const carried = whole
-  const check = await checkBundle(db, set, prepared.options)
   await recordPending(db, bundle, input, prepared.options.allowMissingBlobs ?? false)
   // Rehearsed rather than predicted, so the refusals are publish's own, word
   // for word; only once nothing is outstanding, since the import stops there.
@@ -1230,6 +1293,9 @@ async function installBundleContentAs(
         covered: coveredAll,
         provenance,
       }
+    const check = await stagedCheck(db, set, { ...prepared.options, takeBundle }, effective.publish)
+    if (stopsStaging(check).length > 0)
+      return { ...(await outstanding(check)), covered: coveredAll, provenance }
     const staged = await input.stage({
       payloadDir: bundle.payloadDir,
       opened: { set, openBlob: bundle.openBlob, loaded: bundle.loaded },
@@ -1239,12 +1305,16 @@ async function installBundleContentAs(
       publish: effective.publish ?? false,
       under: prepared.under?.key ?? null,
       answers: answersGiven(prepared.options),
+      plan: check.plan,
+      says: saidOfStaged(check, carried),
       ...(deleteFiles.length > 0 ? { deleteFiles } : {}),
       ...(keepEdits ? { keepEdits } : {}),
     })
-    if (staged !== NOT_COVERED)
+    if (staged !== NOT_COVERED) {
+      await writeReport(db, check.findings, { source: 'transfer', scope: manifest.id })
       return {
         ...refuse([]),
+        check,
         staged: staged?.workspace ? staged : null,
         ...(staged && !staged.workspace && staged.notes ? { notes: staged.notes } : {}),
         ...(staged?.deletes ? { deletes: staged.deletes } : {}),
@@ -1252,6 +1322,7 @@ async function installBundleContentAs(
         covered: coveredAll,
         provenance,
       }
+    }
   }
 
   // The coarse layer, under the fine-grained revert: in-place conversion is not

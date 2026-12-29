@@ -548,7 +548,10 @@ describe('an upload', () => {
     // Both versions name theirs, so nothing goes.
     expect(await removeUnnamedFileObjects(h.server.db, store)).toBe(0)
     await store.put('files/00000000-0000-0000-0000-000000000000/1/orphan.png', PNG)
-    expect(await removeUnnamedFileObjects(h.server.db, store)).toBe(1)
+    expect(await removeUnnamedFileObjects(h.server.db, store)).toBe(0)
+    // Story 963: gone once it has been so for an hour.
+    const later = new Date(Date.now() + 61 * 60_000)
+    expect(await removeUnnamedFileObjects(h.server.db, store, later)).toBe(1)
   })
 
   test('moves between sites as a blob: in a bundle, and in a change', async () => {

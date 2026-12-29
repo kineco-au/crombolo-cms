@@ -10,8 +10,9 @@ import { exportSchemaSet, loadSchemaDirectory } from '@crombolo/schema'
 import { syncSchemaDirectory, typeUses, usesSaid, usesTold } from '@crombolo/server'
 import { someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { V1 } from './support/harness.ts'
+import { resumed, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
+import { secondServer } from './support/second-server.ts'
 import { makeType, PAGE, property, type TypeKind } from './support/workspace-definition-tries.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -251,13 +252,36 @@ describe(`the name of a block type pages have blocks of (${dialectUnderTest})`, 
     const node = { nodeId: config.nodeId, revision: config.schemaRevision }
     expect((await syncSchemaDirectory(s.db, config, node)).problems).toEqual([])
     const body = { alias, name: s.fresh('Another') }
-    await expect(makeType(s, PAGE, undefined, body)).rejects.toThrow('already in use')
+    // The server running is behind now, and may not write (story 1001).
+    await expect(makeType(s, PAGE, undefined, body)).rejects.toThrow('the database is at')
+    const deployed = await secondServer(s.h.server, {
+      siteDir: s.root,
+      schemaDir: config.schemaDir,
+      componentsDir: config.componentsDir,
+      componentsCacheDir: join(s.root, '.cache', 'deployed'),
+      mediaDir: config.mediaDir,
+    })
+    const there = resumed(deployed, s.h.cookie())
+    const newer: OperationsSite = {
+      ...s,
+      ok: async (method, path, sent) => {
+        const response = await there.call(`${V1}${path}`, {
+          method,
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(sent),
+        })
+        if (!response.ok) throw new Error(await response.text())
+        return response
+      },
+    }
+    await expect(makeType(newer, PAGE, undefined, body)).rejects.toThrow('already in use')
     const held = await new ContentTypeRepository(s.db).retiredByAlias(alias)
     expect(held).toMatchObject({ key: block, used: true })
     // Made again as what it was, it is that type, and the page's block with it.
-    const again = await makeType(s, BLOCK, undefined, body)
+    const again = await makeType(newer, BLOCK, undefined, body)
     expect(again).toBe(block)
     expect(JSON.stringify(await storedIn(PAGE, page.key, 'list'))).toContain('Kept')
+    await deployed.close()
   })
 })
 

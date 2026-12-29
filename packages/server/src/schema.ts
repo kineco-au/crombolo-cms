@@ -9,17 +9,21 @@ import { discoverBundles } from '@crombolo/backoffice-host/registry'
 import {
   acknowledgeHolding,
   CACHE_INSTRUCTION_CHANNEL,
+  type CacheInstruction,
   type CacheInstructionKind,
   cacheInstructionsAfter,
   compareStates,
   contractsLedgeredAfter,
   currentSchemaState,
   type Db,
+  dropHolding,
   ensureSystemContentTypes,
   ensureSystemMemberTypes,
   type Finding,
+  forgetHoldingAcks,
   type HoldingAck,
   type HoldingAnnouncement,
+  holdingStands,
   instructionEffects,
   instructionsBetween,
   Locks,
@@ -329,7 +333,11 @@ export interface CachePollerOptions {
      * pages alone — media only (story 197) — so its snapshot holds them too.
      */
     covered?(checkpoint: number): void
+    /** The database was put back: what is built next is served whatever its checkpoint. */
+    putBack?(): Promise<void>
   }
+  /** The database was put back (story 1001): what the instructions tell of may all be otherwise. */
+  onPutBack?(): void
   /**
    * The media cache (story 197). Every change, this node's own included, is
    * read in checkpoint order: a media change drops the items it names, and a
@@ -353,10 +361,21 @@ export interface CachePollerOptions {
     ): Promise<Omit<HoldingAck, 'at' | 'release'>>
     stop(): void
   }
+  /** How long an upgrade may say nothing before it is taken to have stopped. */
+  holdingStaleMs?: number
 }
 
 /** A rebuild asked for and not yet served is asked for again after this long. */
 const REASK_AFTER_MS = 30_000
+
+/**
+ * An upgrade that hasn't said for this long that it is there has stopped (story 966). It says so
+ * every ten seconds, and is measured by this server's own clock.
+ */
+const HOLDING_STALE_MS = 3 * 60_000
+
+/** How often a server making its holding page says it is still there. */
+const ALIVE_MS = 2_000
 
 /** Further behind than this many changes, the media cache is emptied rather than replayed. */
 export const MEDIA_REPLAY_LIMIT = 5_000
@@ -384,6 +403,11 @@ export class CacheInstructionPoller {
   #bootLedgerId = 0
   #readsUnsafe = false
   #holding = false
+  /** The announcement last read, and since when it has said nothing new. */
+  #heard: { said: string; since: number } | undefined
+  /** What this node holds, and the announcement it has told so. */
+  #held: Omit<HoldingAck, 'at' | 'release'> | undefined
+  #toldFor: string | undefined
   #paused: WritesPaused | undefined
   /** The checkpoint this node last asked its cache to catch up to, and when. */
   #asked: { checkpoint: number; at: number } | undefined
@@ -393,6 +417,9 @@ export class CacheInstructionPoller {
   #followed: number | undefined
   /** Checkpoints read whose changes left the pages alone. */
   #pagesFree = new Set<number>()
+
+  /** The newest instruction read, and what it said: gone or otherwise, the database was put back. */
+  #newest: CacheInstruction | undefined
 
   /** The latest committed content checkpoint, as of the last poll. */
   get latestCheckpoint(): number | undefined {
@@ -434,10 +461,10 @@ export class CacheInstructionPoller {
   async start(intervalMs: number): Promise<void> {
     this.#bootLedgerId = await latestLedgerId(this.#options.db)
     this.#paused = await readWritesPaused(this.#options.db)
-    this.#cursor = await latestCacheInstructionId(this.#options.db)
-    this.#origin = this.#cursor
-    // An empty media cache is current with whatever has committed so far.
-    this.#followed = await latestCheckpoint(this.#options.db)
+    await this.#startFrom()
+    // An answer from before it was started again is no answer.
+    if (await readHoldingAnnouncement(this.#options.db))
+      await forgetHoldingAcks(this.#options.db, [this.#options.nodeId])
     if (intervalMs > 0) {
       this.#timer = setInterval(() => void this.poll().catch(() => {}), intervalMs)
       this.#timer.unref()
@@ -473,24 +500,83 @@ export class CacheInstructionPoller {
     return run
   }
 
+  /**
+   * The checkpoint, then the instructions. A row can commit after one with a higher id (Postgres
+   * hands ids out before commit), so a short window behind the cursor is read again and the ids
+   * already seen are skipped.
+   */
+  async #read(): Promise<[number, CacheInstruction[]]> {
+    const { db } = this.#options
+    const latest = await latestCheckpoint(db)
+    return [latest, await cacheInstructionsAfter(db, Math.max(0, this.#cursor - CURSOR_WINDOW - 1))]
+  }
+
+  /** History before now is never this node's to apply; empty caches hold what has committed. */
+  async #startFrom(): Promise<void> {
+    const { db } = this.#options
+    this.#cursor = await latestCacheInstructionId(db)
+    this.#origin = this.#cursor
+    this.#newest = (await cacheInstructionsAfter(db, this.#cursor - 1))[0]
+    this.#followed = await latestCheckpoint(db)
+  }
+
+  /**
+   * Story 1001: whether the database was put back since the last poll, by whatever means: its
+   * count went down, or the newest instruction read isn't there as it was read. An idle site's
+   * pruned one reads as that too, which costs a rebuild. docs/operations.md, "Restoring".
+   */
+  #wasPutBack(latest: number, instructions: readonly CacheInstruction[]): boolean {
+    if (this.#followed !== undefined && latest < this.#followed) return true
+    const newest = this.#newest
+    if (!newest) return false
+    const now = instructions.find(({ id }) => id === newest.id)
+    return !now || now.createdAt !== newest.createdAt || now.createdBy !== newest.createdBy
+  }
+
+  /** Begins again on a database put back: nothing kept from before it is served or waited for. */
+  async #startOver(): Promise<void> {
+    const { db, content, media, onMissed, onPutBack } = this.#options
+    await this.#startFrom()
+    this.#seen.clear()
+    this.#pagesFree.clear()
+    this.#asked = undefined
+    const ledger = await latestLedgerId(db)
+    if (ledger <= this.#bootLedgerId) {
+      this.#bootLedgerId = ledger
+      this.#readsUnsafe = false
+    }
+    media?.clear()
+    await content?.putBack?.()
+    onMissed?.()
+    onPutBack?.()
+  }
+
   async #pollOnce(): Promise<number> {
     const { db, nodeId, nodeState, onInstruction } = this.#options
-    if (await this.#holds()) return 0
+    if (await this.#holds()) {
+      // Put back from before a later release passed this node, which may read it again (story 1001).
+      if (!this.#readsUnsafe || (await latestLedgerId(db)) > this.#bootLedgerId) return 0
+      await this.#startOver()
+      if (await this.#holds()) return 0
+    }
     // Read first: every instruction numbered up to it has committed, and is visible below.
-    const latest = await latestCheckpoint(db)
+    let [latest, instructions] = await this.#read()
+    if (this.#wasPutBack(latest, instructions)) {
+      await this.#startOver()
+      ;[latest, instructions] = await this.#read()
+    }
     // Pruning keeps the newest row, so the log only starts past this node when
     // it lost rows. A gap in ids makes this a false alarm, which costs a look.
     const oldest = await oldestCacheInstructionId(db)
     if (oldest !== undefined && oldest > this.#cursor + 1) this.#options.onMissed?.()
-    // A row can commit after one with a higher id (Postgres hands ids out
-    // before commit), so a short window behind the cursor is read again and
-    // the ids already seen are skipped.
-    const instructions = await cacheInstructionsAfter(db, Math.max(0, this.#cursor - CURSOR_WINDOW))
     let applied = 0
     for (const instruction of instructions) {
       if (this.#seen.has(instruction.id) || instruction.id <= this.#origin) continue
       this.#seen.add(instruction.id)
-      this.#cursor = Math.max(this.#cursor, instruction.id)
+      if (instruction.id > this.#cursor) {
+        this.#cursor = instruction.id
+        this.#newest = instruction
+      }
       if (instruction.createdBy === nodeId) continue
       applied += 1
       // The checkpoint below decides; an instruction about content only woke us.
@@ -536,36 +622,70 @@ export class CacheInstructionPoller {
     const behind = compareStates(nodeState, current) < 0
     if (behind && !this.#readsUnsafe)
       this.#readsUnsafe = (await contractsLedgeredAfter(db, this.#bootLedgerId)) > 0
-    const announced = await readHoldingAnnouncement(db)
+    const announced = await this.#stillAnnounced()
     const forMe = announced && stepsAsideFor(VERSION, announced) ? announced : undefined
     if (!forMe && !this.#readsUnsafe) {
       if (this.#holding) {
         this.#holding = false
         this.#options.holding?.stop()
+        if (this.#toldFor !== undefined) await forgetHoldingAcks(db, [nodeId])
+        this.#toldFor = undefined
       }
       return false
     }
     if (!this.#holding) {
-      // Collected while it still serves: the page is fetched through this server.
-      const held = this.#options.holding
-        ? await this.#options.holding.start(this.#readsUnsafe ? undefined : forMe)
-        : { pages: 0, bytes: 0, fallback: 'nothing to collect it' }
+      // Collected while it still serves: the page is fetched through this server. However long
+      // it takes, an upgrade waiting for it sees that it is there.
+      const alive = setInterval(() => void this.#touchHolding().catch(() => {}), ALIVE_MS)
+      try {
+        this.#held = this.#options.holding
+          ? await this.#options.holding.start(this.#readsUnsafe ? undefined : forMe)
+          : { pages: 0, bytes: 0, fallback: 'nothing to collect it' }
+      } finally {
+        clearInterval(alive)
+      }
       this.#holding = true
-      if (forMe)
-        await acknowledgeHolding(db, nodeId, {
-          ...held,
-          at: new Date().toISOString(),
-          release: VERSION,
-        })
+    }
+    if (forMe && this.#held && this.#toldFor !== (forMe.id ?? '')) {
+      this.#toldFor = forMe.id ?? ''
+      await acknowledgeHolding(db, nodeId, {
+        ...this.#held,
+        at: new Date().toISOString(),
+        release: VERSION,
+        ...(forMe.id ? { to: forMe.id } : {}),
+      })
     }
     this.#behind = behind
-    await touchServer(db, {
-      nodeId,
-      ...nodeState,
-      role: this.#options.role,
-      cromboloVersion: VERSION,
-    })
+    await this.#touchHolding()
     return true
+  }
+
+  #touchHolding(): Promise<void> {
+    const { db, nodeId, nodeState, role } = this.#options
+    return touchServer(db, { nodeId, ...nodeState, role, cromboloVersion: VERSION })
+  }
+
+  /**
+   * The announcement there is. One whose upgrade has said nothing for minutes, with no breaking
+   * step in, is dropped here for every server (story 966): that upgrade was killed.
+   */
+  async #stillAnnounced(): Promise<HoldingAnnouncement | undefined> {
+    const { db, holdingStaleMs = HOLDING_STALE_MS } = this.#options
+    const announced = await readHoldingAnnouncement(db)
+    if (!announced?.id || announced.broken || announced.done) {
+      this.#heard = undefined
+      return announced
+    }
+    const said = `${announced.id} ${announced.beat}`
+    if (this.#heard?.said !== said) this.#heard = { said, since: performance.now() }
+    if (performance.now() - this.#heard.since < holdingStaleMs) return announced
+    if (await holdingStands(db, announced)) return announced
+    if (await dropHolding(db, announced.id))
+      logger('schema').warning(
+        'The upgrade to {release} stopped before it changed anything: this server serves the site again',
+        { release: announced.release },
+      )
+    return readHoldingAnnouncement(db)
   }
 
   /**

@@ -28,6 +28,8 @@ import {
   appendCacheInstruction,
   beforeEditBegins,
   ContentTypeRepository,
+  compareStates,
+  currentSchemaState,
   DataTypeRepository,
   type Db,
   datingWork,
@@ -38,6 +40,7 @@ import {
   OwnerSetupNeededError,
   publishedChanged,
   RedirectRepository,
+  readHoldingAnnouncement,
   SITE_OWNER,
   UserGroupRepository,
   type Workspace,
@@ -137,7 +140,7 @@ import {
 import type { ExtensionProcess } from './extension-process.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
-import { heldSends, type LetGo, queueSends } from './held-sends.ts'
+import { heldSends, type LetGo, queueSends, SENDS_OWNER } from './held-sends.ts'
 import {
   createBundleIdentityProviders,
   IdentityProviderOverrides,
@@ -161,6 +164,7 @@ import {
   CORE_JOB_OWNER,
   createJobRunner,
   type JobHandler,
+  type JobInfo,
   type JobOwner,
   siteJobHandlers,
   siteJobProblems,
@@ -206,7 +210,7 @@ import { createSiteServices } from './site-services.ts'
 import { finishPuttingLive } from './staged-media.ts'
 import { useTableOwners } from './table-rows-files.ts'
 import { recordCacheLookup, startTelemetry, tracedDb, tracedEmail } from './telemetry.ts'
-import { TRANSLATION_SERVICE_JOB } from './translation.ts'
+import { MOST_CUT_OFF, TRANSLATION_SERVICE_JOB } from './translation.ts'
 import { redirectAfterUrlChange, type UrlChangeContext } from './url-settings.ts'
 import { assertViewRuntime } from './view-runtime.ts'
 import { watchedPost } from './watched-post.ts'
@@ -489,11 +493,19 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     nodeId: config.nodeId,
     interception,
     owners: () => jobOwners(),
+    others: () => [
+      { owner: SENDS_OWNER },
+      // One that is off, or did not start, keeps its jobs.
+      ...bundlePackages
+        .filter((pkg) => !config.bundles.some((bundle) => bundle.id === pkg.id))
+        .map(({ id }) => ({ owner: id })),
+    ],
     // Queued where jobs do not run: the worker hears of it now.
     onEnqueued: () => {
       if (!runsJobs(config)) wake('jobs')
     },
     onSends: () => wake('jobs'),
+    behind: async () => compareStates(schema.nodeState, await currentSchemaState(db)) < 0,
     // Story 699: a translation waits while the site is short of memory.
     waiting: () =>
       memory?.paused() ? [{ owner: CORE_JOB_OWNER, name: TRANSLATION_SERVICE_JOB }] : [],
@@ -507,6 +519,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     nodeId: config.nodeId,
     interception,
     owners: () => [sending],
+    failsCodeless: false,
   })
   for (const pkg of bundlePackages) {
     const entry = config.extensions?.[pkg.id]
@@ -815,6 +828,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       allowPrivateAddresses: config.allowPrivateAddresses,
     },
     isBundleOn: (bundleId) => bundleGrants.isOn(bundleId),
+    hasBundle: (bundleId) => bundlePackages.some((pkg) => pkg.id === bundleId),
     bundleOrigins: (bundleId) => {
       const pkg = bundlePackages.find((candidate) => candidate.id === bundleId)
       return pkg && !isSchema3(pkg) ? declaredOrigins(pkg) : undefined
@@ -922,7 +936,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
                 owner: CORE_JOB_OWNER,
                 name: TRANSLATION_SERVICE_JOB,
                 payload: JSON.stringify({ job, tries }),
-                maxAttempts: 1,
+                // As many as are cut off by a stop, and one that says so.
+                maxAttempts: MOST_CUT_OFF + 1,
                 queuedBy: `translation ${job}`,
                 runAt: at,
               })
@@ -1455,12 +1470,29 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       hooks.onSiteFiles?.('assets')
       hooks.onSiteFiles?.('public')
     },
+    onPutBack: () => {
+      for (const { id } of bundlePackages) void settle(id)
+      hooks.onReleasesChanged?.()
+      hooks.onSearchSettingsChanged?.()
+      hooks.onInboxChanged?.()
+      hooks.onPublished?.()
+    },
     // Behind the latest committed checkpoint: rebuilt now rather than on the next
     // read, so an idle node catches up and says so (story 174). A worker builds
     // the cache only when a job asks, so it only drops it.
     content: {
       served: () => cache.served(),
       covered: (checkpoint) => cache.covered(checkpoint),
+      putBack: async () => {
+        log.warning('The database was put back: this server serves what it holds from now')
+        cache.putBack()
+        if (config.role === 'worker') return
+        await cache
+          .fresh()
+          .catch((error: unknown) =>
+            renderLog.error('Could not rebuild the published cache: {error}', { error }),
+          )
+      },
       behind: () => {
         // Already dropped by a change made here: the next reader rebuilds it and
         // waits, so a read after this node's own write is never answered stale.
@@ -1684,8 +1716,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         ...(mediaJobHandlers(operations.media) as Map<string, JobHandler>),
         [
           TRANSLATION_SERVICE_JOB,
-          (payload: { job: string; tries: number }) =>
-            operations.translations.attempt(payload.job, payload.tries),
+          (payload: { job: string; tries: number }, { job }: { job: JobInfo }) =>
+            operations.translations.attempt(payload.job, payload.tries, job.id),
         ],
       ]),
       schedules: [],
@@ -1695,6 +1727,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     {
       id: SITE_OWNER,
       handlers: siteJobs,
+      events: Object.keys(config.events ?? {}),
       schedules: config.schedules ?? [],
       context: () => ({
         ...(siteChains[0] ? { db: databaseFor(siteChains[0]) } : {}),
@@ -1764,8 +1797,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   let listening: (() => Promise<void>) | undefined
 
   /** Story 636: no job runs here while this server stands aside, as each reads the database. */
+  let jobsRun = false
   async function holdJobs(hold: boolean) {
-    if (!runsJobs(config)) return
+    if (!runsJobs(config) || (!hold && jobsRun)) return
+    jobsRun = !hold
     if (hold) {
       await Promise.all([jobRunner.stop(), sendsRunner.stop()])
       await jobs.stop()
@@ -1924,19 +1959,18 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
      * poll; Postgres only, as a worker is.
      */
     async startJobs(): Promise<void> {
+      // Started while an upgrade is announced, it holds from the start (story 966).
+      if (await readHoldingAnnouncement(db)) await poller.poll()
       await settingsMissed()
       backOfficeWatch.start()
       if (!runsJobs(config)) {
         if (!hooks.besideSite) workerWatch.start()
         return
       }
-      jobs.start()
-      commerceHandles?.start()
-      customerSessions?.start()
-      jobRunner.start()
-      sendsRunner.start()
+      if (!poller.holding) await holdJobs(false)
       if (config.role === 'worker')
         listening = await listenForJobs(db, (work) => {
+          if (poller.holding) return
           if (work === 'events') void jobs.runEvents().catch(() => {})
           else if (work === 'search') jobs.kickSearchIndexing()
           else wakeRunners()

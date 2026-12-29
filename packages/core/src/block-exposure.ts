@@ -189,6 +189,83 @@ export function withSharedFieldsNamed(
   }))
 }
 
+const inOrder = (value: unknown): unknown =>
+  Array.isArray(value)
+    ? value.map(inOrder)
+    : isRecord(value)
+      ? Object.fromEntries(
+          Object.entries(value)
+            .filter(([, each]) => each !== null && each !== undefined)
+            .sort(([a], [b]) => (a < b ? -1 : 1))
+            .map(([key, each]) => [key, inOrder(each)]),
+        )
+      : value
+
+/** The entries that say where a block shows, or undefined where it shows everywhere. */
+export function blockPlaces(value: BlockValue, block: BlockData): BlockExpose[] | undefined {
+  const entries = entriesOf(value, block)
+  return entries === 'everywhere' || entries.some((e) => !e.culture && !e.segment)
+    ? undefined
+    : entries
+}
+
+/**
+ * A value as two are compared (story 983): by what its blocks hold and where they show, whatever
+ * order or names its keys are stored in. Any other value is itself.
+ */
+export function blocksCompared(value: unknown): unknown {
+  const found = typeof value === 'string' ? parsed(value) : value
+  if (!isRecord(found)) return value
+  const { blocks: held } = found
+  if (!isBlockValue(found))
+    return isBlockValue(held)
+      ? inOrder({ ...(found as object), blocks: blocksCompared(held) })
+      : value
+  const { layout, contentData, settingsData, expose: _expose, ...rest } = found as BlockValue
+  const data = (blocks: BlockData[] | undefined) =>
+    Object.fromEntries(
+      (blocks ?? []).map(({ key, contentTypeKey, values, ...own }) => [
+        lower(key),
+        {
+          ...own,
+          type: lower(contentTypeKey),
+          values: Object.fromEntries(
+            (values ?? [])
+              .filter((v) => v.value !== null && v.value !== undefined && v.value !== '')
+              .map(({ alias, culture, segment, value: held, editorAlias: _editor, ...more }) => [
+                `${alias}|${lower(culture)}|${segment ?? ''}`,
+                { ...more, value: blocksCompared(held) },
+              ]),
+          ),
+        },
+      ]),
+    )
+  const entries = (list: BlockLayoutEntry[] | undefined): unknown[] =>
+    (list ?? []).map(({ key, areas, ...own }) => ({
+      ...own,
+      ...(key && key !== own.contentKey ? { key } : {}),
+      ...(areas?.length
+        ? { areas: areas.map((area) => ({ ...area, items: entries(area.items) })) }
+        : {}),
+    }))
+  return inOrder({
+    ...rest,
+    layout: Object.fromEntries(
+      Object.entries(layout ?? {}).map(([editor, list]) => [editor, entries(list)]),
+    ),
+    content: data(contentData),
+    settings: data(settingsData),
+    shown: Object.fromEntries(
+      (contentData ?? []).map((block) => [
+        lower(block.key),
+        blockPlaces(found as BlockValue, block)
+          ?.map((e) => `${lower(e.culture)}|${e.segment ?? ''}`)
+          .sort(),
+      ]),
+    ),
+  })
+}
+
 /** Whether two values hold the same blocks, shown in the same languages, however each says so. */
 export function sameBlocks(a: unknown, b: unknown, cultures: Cultures): boolean {
   const said = (value: unknown) =>

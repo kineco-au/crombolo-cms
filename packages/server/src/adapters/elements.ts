@@ -26,10 +26,13 @@ import {
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
+  assertNodeMayWrite,
+  BASELINE_NODE_STATE,
   ContentTypeRepository,
   type Db,
   DocumentRepository,
   FolderRepository,
+  HOLDS_NONE,
   InvalidParentError,
   NodeRepository,
   type NodeRow,
@@ -84,6 +87,8 @@ export function createElementPort(
     valueIntake?: ValueIntake
     /** Told after every change, so pages that resolved an element refresh. */
     onChange?: () => void | Promise<void>
+    /** Run first in the transaction of a publish or unpublish (story 962): what it throws undoes it. */
+    first?: (tx: Db) => Promise<void>
     /** A workspace's Library (story 390): its changes are announced nowhere else. */
     workspace?: number
   } = {},
@@ -97,6 +102,7 @@ export function createElementPort(
     | 'valuesAsKept'
     | 'valuesCompared'
     | 'folderHoldsItems'
+    | 'mayWrite'
     | 'restoreFolder'
     | 'standing'
   > {
@@ -151,7 +157,7 @@ export function createElementPort(
   }
   const failure = (error: unknown) => {
     if (error instanceof WriteRejectedError)
-      return { ok: false as const, reason: error.message, status: 409 }
+      return { ok: false as const, reason: error.message, status: 409, passing: true as const }
     if (error instanceof InvalidParentError || error instanceof IdInUse)
       return { ok: false as const, reason: error.message, status: 400 }
     if (error instanceof PublishBlockedError) return { ok: false as const, reason: error.message }
@@ -366,7 +372,8 @@ export function createElementPort(
         : cultures
       try {
         // The schedule and the publish are one change: neither lands without the other.
-        const published = await repo.atomically(async (tx) => {
+        const published = await repo.atomically(async (tx, txDb) => {
+          await options.first?.(txDb)
           if (schedules.length > 0)
             await tx.setSchedule(
               key,
@@ -394,13 +401,20 @@ export function createElementPort(
       }
     },
 
+    async mayWrite() {
+      await assertNodeMayWrite(db, options.nodeState ?? BASELINE_NODE_STATE)
+    },
+
     async madeHere(key) {
       return (await repo.workspaceLiveness(key))?.made === true
     },
 
     async unpublish(key, cultures) {
       try {
-        const result = await repo.unpublish(key, cultures)
+        const result = await repo.atomically(async (tx, txDb) => {
+          await options.first?.(txDb)
+          return tx.unpublish(key, cultures)
+        })
         if (!result) return notFound()
         await changed()
         return { ok: true as const }
@@ -431,13 +445,16 @@ export function createElementPort(
         await changed()
         return { ok: true as const }
       }
-      return result === 'notFound'
-        ? notFound('The element or target could not be found.')
-        : {
-            ok: false as const,
-            reason: 'An element cannot be moved below itself or into the recycle bin.',
-            status: 400,
-          }
+      if (result === 'notFound') return notFound('The element or target could not be found.')
+      const target = targetKey ? await nodes.byKey(targetKey) : undefined
+      const holdsNone = target && (await repo.whyNotInto(target)) === 'holds-none'
+      return {
+        ok: false as const,
+        reason: holdsNone
+          ? (HOLDS_NONE.element as string)
+          : 'An element cannot be moved into the recycle bin.',
+        status: 400,
+      }
     },
 
     async moveToRecycleBin(key) {

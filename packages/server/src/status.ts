@@ -50,6 +50,7 @@ import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.
 import { liveInterceptions } from './live-interceptions.ts'
 import { type SettingsAttention, settingsAttention } from './settings-attention.ts'
 import { MEMORY_WORDS } from './site-memory.ts'
+import { upgradeStanding } from './upgrade-holding.ts'
 import { assertViewRuntime } from './view-runtime.ts'
 import { webhookFileLeftSays, webhookFilesLeft } from './webhook-files-moved.ts'
 
@@ -303,6 +304,8 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
             `the server ${node.nodeId} runs ${node.cromboloVersion ?? 'an earlier release'}: replace it with one on ${VERSION}`,
           )
       }
+      const upgrade = await upgradeStanding(db).catch(() => undefined)
+      if (upgrade) (upgrade.stopped ? status.problems : status.warnings).push(upgrade.says)
       status.memory.servers = await memoryStandings(db).catch(() => [])
       for (const { nodeId, state } of status.memory.servers)
         if (state !== 'ok') status.warnings.push(`${nodeId}: ${MEMORY_WORDS[state]}`)

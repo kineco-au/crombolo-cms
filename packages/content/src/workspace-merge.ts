@@ -4,7 +4,7 @@
  * waits for the merge, it says what the merge takes, publishes and does, what
  * conflicts, and what must be accepted by name before it goes ahead.
  */
-import { normaliseUuid, sameValue, threeWay } from '@crombolo/core'
+import { normaliseUuid, SystemNodes, sameValue, threeWay } from '@crombolo/core'
 import {
   type MergeField,
   mergeBlockLanguages,
@@ -269,19 +269,36 @@ function liveness(
   return { publish: some(on), unpublish: some(off), stays: some(stays), later: some(later) }
 }
 
+/** Where Main has an item a workspace moves, sorts or removes, and its latest event. */
+export interface InMain {
+  parentId: number
+  head: number | null
+  /** In the recycle bin, which the workspace doesn't take it out of. */
+  binned?: boolean
+}
+
+/** Story 1021: what became of what an item made in a workspace was in. */
+const lostPlace = ({ targetParentId }: WorkspacePending) =>
+  targetParentId === null
+    ? 'Its parent was deleted in Main'
+    : targetParentId === SystemNodes.Root
+      ? 'Its parent is not in the workspace'
+      : 'Its parent is in the recycle bin in Main'
+
 /** A pending move, reorder or delete, against where Main has the page now. */
 function planPending(
   pending: WorkspacePending,
-  shared: ReadonlyMap<number, { parentId: number; head: number | null }>,
+  shared: ReadonlyMap<number, InMain>,
 ): PendingMergePlan {
   if (pending.kind === 'gone') return { pending }
   if (pending.kind === 'orphaned')
     return {
       pending,
-      conflict: `Its parent was deleted in Main: move "${pending.name}" somewhere in the workspace first.`,
+      conflict: `${lostPlace(pending)}: move "${pending.name}" somewhere in the workspace first.`,
     }
   const now = shared.get(pending.nodeId)
   if (!now) return { pending, conflict: `"${pending.name}" is no longer in Main.` }
+  if (now.binned) return { pending, conflict: `"${pending.name}" is in the recycle bin in Main.` }
   if (
     pending.kind === 'move' &&
     pending.baseParentId !== null &&
@@ -381,7 +398,7 @@ export function changedInBin(
 export function planWorkspaceMerge(
   pages: readonly WorkspacePageMerge[],
   pending: readonly WorkspacePending[],
-  shared: ReadonlyMap<number, { parentId: number; head: number | null }>,
+  shared: ReadonlyMap<number, InMain>,
   options: MergePlanOptions = {},
 ): MergePlan {
   const conflicts: MergeConflict[] = []

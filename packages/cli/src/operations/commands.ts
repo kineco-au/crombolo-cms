@@ -30,6 +30,7 @@ import {
   diagnosticsMigration,
   type GroupLosing,
   groupsLosing,
+  latestLedgerId,
   losesAreas,
   type NodeRow,
   ownerTablesIn,
@@ -92,6 +93,7 @@ import {
   importUsers,
   installBundleContent,
   installDatabase,
+  keepAnnounced,
   membersRuns as listMembersRuns,
   usersRuns as listUsersRuns,
   MediaFileStore,
@@ -126,6 +128,7 @@ import {
   type TablesChain,
   type TransferInput,
   tablesChainsFor,
+  UpgradeStoppedError,
   type UsersExportOptions,
   type UsersExportResult,
   type UsersImportOptions,
@@ -871,6 +874,21 @@ export async function formNamesPlan(config: CromboloConfig): Promise<FormNamesPl
   }
 }
 
+/** Runs what Ctrl-C, or being told to end, stops rather than kills. */
+async function untilStopped<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const stop = new AbortController()
+  const stopped = () => stop.abort()
+  const signals = ['SIGINT', 'SIGTERM'] as const
+  for (const signal of signals) process.once(signal, stopped)
+  try {
+    return await run(stop.signal)
+  } catch (error) {
+    throw error instanceof UpgradeStoppedError ? new CommandError(error.message) : error
+  } finally {
+    for (const signal of signals) process.off(signal, stopped)
+  }
+}
+
 /** Re-check, back up, apply framework steps, cut over, ledger. */
 export async function upgradeRun(
   config: CromboloConfig,
@@ -892,7 +910,10 @@ export async function upgradeRun(
     input.set ?? {},
   )
   let servers: OlderServer[] = []
-  let ran: string[] = []
+  let steps: string[] = []
+  let finished = false
+  const ledger = await latestLedgerId(db)
+  const over = keepAnnounced(db)
   try {
     // Read before anything runs: `installDatabase` applies core's steps and then
     // each bundle's, so this is what the upgrade itself applied.
@@ -906,14 +927,17 @@ export async function upgradeRun(
     servers = !named
       ? []
       : breaking.length > 0
-        ? await stepAsideFirst(db, breaking, config.nodeId, {
-            pollMs: config.development ? 2_000 : 5_000,
-          })
+        ? await untilStopped((signal) =>
+            stepAsideFirst(db, breaking, config.nodeId, {
+              pollMs: config.development ? 2_000 : 5_000,
+              signal,
+            }),
+          )
         : await olderServers(db)
     const seen = { older: servers, breaking }
+    steps = breaking
     const losing = await groupsLosingIn(db)
     await installDatabase(db, config, chains)
-    ran = breaking
     const minimums = corePending.includes(dataTypeSettingsMigration.name)
       ? (await blockMinimums(db)).map(blockMinimumMessage)
       : []
@@ -926,6 +950,7 @@ export async function upgradeRun(
       policy: config.upgradePolicy,
       force: input.force,
     })
+    finished = result.action !== 'refused'
     if (result.action === 'refused')
       return {
         ...seen,
@@ -953,7 +978,8 @@ export async function upgradeRun(
         : null,
     }
   } finally {
-    await afterUpgrade(db, { servers, steps: ran, ran: ran.length > 0 }).catch(() => {})
+    over()
+    await afterUpgrade(db, { finished, steps, ledger }).catch(() => {})
     await closeTables(chains)
     await db.close()
   }
@@ -1007,7 +1033,7 @@ export async function mediaAdd(
   const repository = {
     nodeState: schema.nodeState,
     nodeId: schema.nodeId,
-    valueIntake: createFileIntake(files),
+    valueIntake: createFileIntake(db, files),
   }
   const port = createMediaPort(db, repository)
   const media = createMediaOperations({

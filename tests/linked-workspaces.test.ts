@@ -6,6 +6,7 @@
  * and once either end is merged or discarded the link ends.
  */
 import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DocumentPermissions, RemotePermissions, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
@@ -14,6 +15,7 @@ import {
   cromboloPlan,
   DocumentRepository,
   LinkedWorkspaceRepository,
+  Locks,
   linkedWorkspacesMigration,
   migrate,
   pauseWrites,
@@ -548,6 +550,7 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
         mine: 'Theirs',
         theirs: 'Ours',
         words: 'intro',
+        against: expect.any(String),
       } as never,
     ])
     expect(await counts(there, theirs)).toEqual({ toSend: 0, toBring: 0, conflicts: 1 })
@@ -1077,4 +1080,241 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     ).json()) as { capabilities: string[] }
     expect(discovery.capabilities).toContain('workspace-links')
   }, 120_000)
+})
+
+describe(`what is saved beside an exchange or an answer (${dialectUnderTest}, story 999)`, () => {
+  const line = (text: string, at = 0) => view(KEPT.with(at, `// ${text}`))
+  const resting = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+  /** Starts `work` against a site that lets nothing write, does `then` once it waits, and lets go. */
+  async function whileItWaits<T>(
+    s: Site,
+    work: () => Promise<T>,
+    then: () => Promise<unknown>,
+  ): Promise<T> {
+    // As a request of its own, not one that holds the lock it is to wait for.
+    const outside = AsyncLocalStorage.snapshot()
+    let going: Promise<T> | undefined
+    await s.db.locks.withLock(Locks.Schema, async () => {
+      going = outside(work)
+      going.catch(() => {})
+      await resting(2_000)
+      await then()
+    })
+    return going as Promise<T>
+  }
+  const linkedIn = async (s: Site, key: string) =>
+    ((await s.plan(key)).linked ?? []) as Array<{ kind: string; against?: string }>
+
+  test('a file and a page saved as a push arrives are conflicts, and stay as saved', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    await here.write(mine, VIEW, line('here'))
+    await here.edit({ intro: 'Here' }, mine)
+    const pushed = await whileItWaits(
+      there,
+      () => exchange(here, mine, there),
+      async () => {
+        await there.write(theirs, VIEW, line('there'))
+        await there.edit({ intro: 'There' }, theirs)
+      },
+    )
+    expect(pushed.conflicts).toHaveLength(2)
+    expect(await there.text(theirs)).toBe(line('there'))
+    expect(await there.field('intro', theirs)).toBe('There')
+    expect((await linkedIn(there, theirs)).map((c) => c.kind).sort()).toEqual(['file', 'page'])
+  }, 90_000)
+
+  test('of two pushes at once, the later is told to try again and loses nothing', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    await here.edit({ intro: 'First' }, mine)
+    let second: ReturnType<typeof exchange> | undefined
+    const outside = AsyncLocalStorage.snapshot()
+    const first = await whileItWaits(
+      there,
+      () => exchange(here, mine, there),
+      async () => {
+        await outside(() => here.edit({ title: 'Second' }, mine))
+        second = outside(() => exchange(here, mine, there))
+        await resting(2_000)
+      },
+    )
+    const answers = [first, await (second as ReturnType<typeof exchange>)]
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 409])
+    expect(answers.find((a) => a.status === 409)).toMatchObject({ code: 'link-moved' })
+    expect((await exchange(here, mine, there)).status).toBe(200)
+    expect(await there.field('title', theirs)).toBe('Second')
+    expect(await there.field('intro', theirs)).toBe('First')
+    expect(await counts(here, mine)).toEqual(EVEN)
+  }, 90_000)
+
+  test('of two first pushes at once, one opens the workspace', async () => {
+    const here = await site('dev.example')
+    const there = await beside(() => site('staging.example'))
+    const mine = await here.openWorkspace('Spring')
+    await here.edit({ title: 'Spring' }, mine)
+    const send = () => exchange(here, mine, there, { record: false })
+    // Each asks whether the name is taken before the other has opened it.
+    const { openNamed } = WorkspaceRepository.prototype
+    const asked = spyOn(WorkspaceRepository.prototype, 'openNamed').mockImplementation(
+      async function (this: WorkspaceRepository, name: string) {
+        const taken = await openNamed.call(this, name)
+        await resting(500)
+        return taken
+      },
+    )
+    const answers = await Promise.all([send(), send()]).finally(() => asked.mockRestore())
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 409])
+    const open = await there.db.q
+      .selectFrom('workspace')
+      .select('name')
+      .where('state', '=', 'open')
+      .execute()
+    expect(open.map((w) => w.name)).toEqual(['Spring'])
+  }, 90_000)
+
+  test('what two exchanges that crossed agreed is not swapped', async () => {
+    const { here, mine, theirs } = await linkedPair()
+    const { link, agreed } = (await (
+      await here.send('GET', `${WORKSPACES}/${mine}/link?agreed=true`)
+    ).json()) as { link: { revision: number }; agreed: { files: object; pages: object } }
+    const keep = (said: object) =>
+      here.send('PUT', `${WORKSPACES}/${mine}/link`, {
+        workspace: theirs,
+        name: 'Spring',
+        site: { name: 'staging.example', address: null, environment: 'production' },
+        revision: link.revision,
+        agreed: said,
+        toBring: 0,
+      })
+    await here.ok(await keep(agreed))
+    // It is no edit, so a pause doesn't refuse it.
+    await pauseWrites(here.db, { reason: 'a restore' })
+    await here.ok(await keep(agreed))
+    await resumeWrites(here.db)
+    expect((await keep({ files: { [VIEW]: line('other') }, pages: {} })).status).toBe(409)
+  }, 90_000)
+
+  test('an answer to a conflict with the other site is asked again once either side is another', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    await here.write(mine, VIEW, line('here'))
+    await here.edit({ intro: 'Here' }, mine)
+    await there.write(theirs, VIEW, line('there'))
+    await there.edit({ intro: 'There' }, theirs)
+    expect((await exchange(here, mine, there)).conflicts).toHaveLength(2)
+    const shown = await linkedIn(there, theirs)
+    const against = (kind: string) => shown.find((c) => c.kind === kind)?.against
+    const page = (given: string | undefined) =>
+      there.send('POST', `${WORKSPACES}/${theirs}/conflicts`, {
+        page: HOME,
+        answers: { 'intro||': 'theirs' },
+        against: { 'intro||': given },
+        linked: true,
+      })
+    const file = (given: string | undefined) =>
+      there.send('POST', `${WORKSPACES}/${theirs}/files/resolve`, {
+        path: VIEW,
+        side: 'theirs',
+        against: given,
+        linked: true,
+      })
+    await there.edit({ intro: 'There again' }, theirs)
+    await there.write(theirs, VIEW, line('there again'))
+    for (const refused of [await page(against('page')), await file(against('file'))]) {
+      expect(refused.status).toBe(409)
+      expect(await refused.text()).toContain('changed again')
+    }
+    expect(await there.field('intro', theirs)).toBe('There again')
+    const again = await linkedIn(there, theirs)
+    await there.ok(await page(again.find((c) => c.kind === 'page')?.against))
+    await there.ok(await file(again.find((c) => c.kind === 'file')?.against))
+    expect(await there.field('intro', theirs)).toBe('Here')
+    expect(await there.text(theirs)).toBe(line('here'))
+  }, 90_000)
+
+  describe('in one site', () => {
+    /** Main's view changed by a workspace of its own, published. */
+    const publishView = async (s: Site, text: string) => {
+      const key = await s.openWorkspace(`Main ${crypto.randomUUID().slice(0, 8)}`)
+      await s.write(key, VIEW, text)
+      await s.merge(key)
+    }
+
+    test('an answer to a file’s conflict is asked again once Main has another text', async () => {
+      const s = await site('dev.example')
+      const key = await s.openWorkspace('Spring')
+      await s.write(key, VIEW, line('spring'))
+      await publishView(s, line('first'))
+      const shown = async () => {
+        const { items } = (await (
+          await s.ok(await s.send('GET', `${WORKSPACES}/${key}/conflicts`))
+        ).json()) as { items: Array<{ item: string; theirs: string; against?: string }> }
+        return items.find((c) => c.item === VIEW)
+      }
+      const before = await shown()
+      await publishView(s, line('second'))
+      const answer = (given: string | undefined) =>
+        s.send('POST', `${WORKSPACES}/${key}/files/resolve`, {
+          path: VIEW,
+          side: 'mine',
+          against: given,
+        })
+      const refused = await answer(before?.against)
+      expect(refused.status).toBe(409)
+      expect(await refused.text()).toContain('changed again')
+      const now = await shown()
+      expect(now?.theirs).toBe(line('second'))
+      await s.ok(await answer(now?.against))
+      expect(await shown()).toBeUndefined()
+    }, 90_000)
+
+    test('and so is one given as the file is updated from Main', async () => {
+      const s = await site('dev.example')
+      const key = await s.openWorkspace('Spring')
+      await s.write(key, VIEW, line('spring'))
+      await publishView(s, line('first'))
+      const { clashes } = (await (
+        await s.ok(
+          await s.send('GET', `${WORKSPACES}/${key}/changes/diff?path=${encodeURIComponent(VIEW)}`),
+        )
+      ).json()) as { clashes: Array<{ id: string; against?: string }> }
+      await publishView(s, line('second'))
+      const refused = await s.send('POST', `${WORKSPACES}/${key}/changes/update`, {
+        path: VIEW,
+        answers: { [clashes[0]?.id as string]: 'mine' },
+        against: { [clashes[0]?.id as string]: clashes[0]?.against },
+      })
+      expect(refused.status).toBe(409)
+      expect(await refused.json()).toMatchObject({ clashes: [{ theirs: '// second' }] })
+    }, 90_000)
+
+    test('a file saved as it is updated from Main keeps what was saved', async () => {
+      const s = await site('dev.example')
+      const key = await s.openWorkspace('Spring')
+      await s.write(key, VIEW, line('spring'))
+      await publishView(s, line('main', 6))
+      const saved = KEPT.with(0, '// spring').with(3, '// saved')
+      await s.ok(
+        await whileItWaits(
+          s,
+          () => s.send('POST', `${WORKSPACES}/${key}/changes/update`, { path: VIEW }),
+          () => s.write(key, VIEW, view(saved)),
+        ),
+      )
+      expect(await s.text(key)).toBe(view(saved.with(6, '// main')))
+    }, 90_000)
+
+    test('a file saved as it is copied is copied as saved', async () => {
+      const s = await site('dev.example')
+      const [from, to] = [await s.openWorkspace('From'), await s.openWorkspace('To')]
+      await s.write(from, VIEW, line('first'))
+      await s.ok(
+        await whileItWaits(
+          s,
+          () => s.send('POST', `${WORKSPACES}/${from}/changes/copy`, { path: VIEW, to }),
+          () => s.write(from, VIEW, line('saved')),
+        ),
+      )
+      expect(await s.text(to)).toBe(line('saved'))
+    }, 90_000)
+  })
 })

@@ -4,10 +4,11 @@
  * row; discarding one removes every row that carries it.
  */
 
-import { normaliseUuid } from '@crombolo/core'
+import { normaliseUuid, SystemNodes } from '@crombolo/core'
 import { releasesChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
+import { asServer } from '../editing.ts'
 import { Locks } from '../locks.ts'
 import { deleteKeyValue } from '../migrations.ts'
 import { nowLiveOf } from '../now-live.ts'
@@ -33,6 +34,7 @@ import {
 } from './workspace-events.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goLiveOf, standIn, type WorkspaceGoLive, wentLiveOf } from './workspace-go-live.ts'
+import { placesIn, type WorkspacePlaces } from './workspace-places.ts'
 import { OPEN_REQUEST_STATES } from './workspace-requests.ts'
 
 /** A change staged in a workspace (story 383), with the schedules its merge sets (story 395). */
@@ -70,6 +72,8 @@ export interface StagedChange {
   beside?: string[]
   /** Story 739: the pages it brought that share a name with each other, as where they came from. */
   together?: string[]
+  /** Story 980: what an import with nothing remembered replaced, by item. */
+  replaced?: Array<{ key: string; name: string; says: string }>
   /** Story 604: pages only members see where it was made, whose rule it does not carry. */
   openPages?: Array<{ key: string; name: string }>
   /**
@@ -80,7 +84,8 @@ export interface StagedChange {
     key: string
     kind: 'element' | 'blueprint'
     from: string | null
-    folders: Array<{ key: string; name: string }>
+    /** `here` is one Main had then: it is never made again (story 1021). */
+    folders: Array<{ key: string; name: string; here?: true }>
   }>
   schedules?: Array<{
     key: string
@@ -172,6 +177,44 @@ export interface WorkspacePending {
   baseEventId: number | null
   /** Story 1026: deleted for good, and not to the bin, as the publish deletes its type. */
   typeGone?: true
+}
+
+/**
+ * Markers, orders, moves, binnings, then deletions, so that nothing goes with what it was moved or
+ * binned out of. Moves go outermost first, those out of the bin before the others.
+ */
+function inOrder<
+  T extends {
+    id: unknown
+    node_id: unknown
+    kind: unknown
+    path: string | null
+    base_parent_id: unknown
+  },
+>(rows: readonly T[], places: WorkspacePlaces | undefined): T[] {
+  const latest = new Map(
+    rows.flatMap((row) => (row.kind === 'move' ? [[Number(row.node_id), Number(row.id)]] : [])),
+  )
+  const rank = (row: T): [number, number] => {
+    if (row.kind === 'sort') return [1, 0]
+    if (row.kind === 'trash') return [4, 0]
+    if (row.kind === 'delete') return [5, 0]
+    if (row.kind !== 'move') return [0, 0]
+    // Moved into what is deleted, by an earlier release: refused at the publish, not deleted.
+    if (!places?.given.has(Number(row.node_id))) return [6, 0]
+    const depth = places.of({ path: String(row.path) }).ids.length
+    return [Number(row.base_parent_id) < SystemNodes.Root ? 2 : 3, depth]
+  }
+  return rows
+    .filter(
+      (row) => row.kind !== 'trash' || !((latest.get(Number(row.node_id)) ?? 0) > Number(row.id)),
+    )
+    .map((row) => ({ row, rank: rank(row) }))
+    .sort(
+      (a, b) =>
+        a.rank[0] - b.rank[0] || a.rank[1] - b.rank[1] || Number(a.row.id) - Number(b.row.id),
+    )
+    .map(({ row }) => row)
 }
 
 /** What a workspace holds that Main does not, page by page. */
@@ -587,11 +630,18 @@ export class WorkspaceRepository {
     }))
   }
 
+  /** `quiet` is a workspace its own request opened and takes away: no edit, so a pause lets it. */
   async discard(id: number, by?: string | null, options: { quiet?: boolean } = {}): Promise<void> {
+    await (options.quiet
+      ? asServer(() => this.#discard(id, by, true))
+      : this.#discard(id, by, false))
+  }
+
+  async #discard(id: number, by: string | null | undefined, quiet: boolean): Promise<void> {
     await this.#db.locks.withLock(Locks.ContentTree, () =>
       this.#db.transaction(async (tx) => {
         const gone = await new WorkspaceRepository(tx).byId(id)
-        if (gone && !options.quiet)
+        if (gone && !quiet)
           await recordWorkspaceEvent(tx, WORKSPACE_DISCARDED, factsOf(gone), { by })
         if (gone) await new LinkedWorkspaceRepository(tx).end(gone, 'discarded')
         const versions = () =>
@@ -814,6 +864,20 @@ export class WorkspaceRepository {
       .execute()
   }
 
+  /** Story 980: what an import staged here replaced, said as the workspace is published. */
+  async sayReplaced(
+    id: number,
+    changeKey: string,
+    replaced: NonNullable<StagedChange['replaced']>,
+  ): Promise<void> {
+    const workspace = await this.byId(id)
+    if (!workspace?.stagedChanges) return
+    const changes = workspace.stagedChanges.map((change) =>
+      normaliseUuid(change.key) === normaliseUuid(changeKey) ? { ...change, replaced } : change,
+    )
+    await this.setStaged(id, changes, workspace.stagedAsCame)
+  }
+
   /** Story 439: a page's staged bases, every change's together; none once answered. */
   async stagedBases(id: number, pageKey: string): Promise<Record<string, unknown>> {
     return (await this.allStagedBases(id)).get(normaliseUuid(pageKey)) ?? {}
@@ -885,7 +949,10 @@ export class WorkspaceRepository {
       .execute()
   }
 
-  /** What waits for the merge: each page's latest move, reorder and delete, and each marker. */
+  /**
+   * What waits for the merge: each page's latest move, reorder and delete, and each marker, in the
+   * order a publish does them (docs/workspaces.md, "Where a workspace has an item").
+   */
   async pending(id: number): Promise<WorkspacePending[]> {
     const rows = await this.#db.q
       .selectFrom('workspace_pending as p')
@@ -893,6 +960,8 @@ export class WorkspaceRepository {
       .select([
         'n.unique_id',
         'n.text',
+        'n.path',
+        'p.id',
         'p.node_id',
         'p.name',
         'p.kind',
@@ -906,7 +975,9 @@ export class WorkspaceRepository {
       .orderBy('p.id')
       .execute()
     const num = (v: unknown) => (v === null || v === undefined ? null : Number(v))
-    return rows.map((row) => ({
+    const moved = rows.some((row) => row.kind === 'move')
+    const places = moved ? await placesIn(this.#db, id) : undefined
+    return inOrder(rows, places).map((row) => ({
       key: row.unique_id ? normaliseUuid(String(row.unique_id)) : null,
       nodeId: Number(row.node_id),
       name: String(row.text ?? row.name ?? ''),

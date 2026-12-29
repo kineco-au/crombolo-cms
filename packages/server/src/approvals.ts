@@ -165,6 +165,18 @@ export interface Approvals {
     },
     tx: Db,
   ): Promise<boolean>
+  /**
+   * Story 971: a waiting workspace changed under its approvers starts again at the first stage of
+   * each workflow it still asks, on `tx`; `tell` tells its sender and those approvers, once kept.
+   */
+  restartWorkspace(
+    principal: Principal,
+    workspaceRequestId: number,
+    tx: Db,
+  ): Promise<{
+    reached: Array<{ workflow: SchemaWorkflow; stage: string }>
+    tell: () => Promise<void>
+  }>
   /** Story 842: whether sending through these asks nobody else: the sender's own approval is enough in each. */
   approvedAsSent(principal: Principal, workflows: readonly SchemaWorkflow[]): Promise<boolean>
   /** Story 664: each covering workflow's part of a workspace's request, as this person sees it. */
@@ -1053,6 +1065,44 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
         else complete = false
       }
       return complete
+    },
+
+    async restartWorkspace(principal, workspaceRequestId, tx) {
+      const repo = requests(tx)
+      const reached: Array<{ workflow: SchemaWorkflow; stage: string }> = []
+      const asked: ApprovalRequest[] = []
+      for (const part of await repo.ofWorkspaceRequest(workspaceRequestId)) {
+        // One its sender skipped asks nobody, as before.
+        if (part.state !== 'waiting' && part.state !== 'approved') continue
+        await repo.setState(part.id, 'waiting')
+        await repo.rebase(part.id, part.workflow, part.workflowVersion)
+        await repo.record(part.id, {
+          kind: 'restarted',
+          userKey: principal.id,
+          comment: 'a conflict in its release was settled',
+        })
+        const first = startStages(part.workflow)
+        await reach(repo, part, first, undefined)
+        if (await settle(repo, part, undefined)) await repo.setState(part.id, 'approved')
+        else asked.push(part)
+        reached.push(...first.map((stage) => ({ workflow: part.workflow, stage })))
+      }
+      return {
+        reached,
+        tell: async () => {
+          const name = asked[0] ? ((await factsOf(asked[0]))?.name ?? '') : ''
+          const why = `${principal.name} settled a conflict in its release, which changed "${name}". Its approval starts again.`
+          for (const part of asked)
+            await notify(
+              'approvers',
+              part,
+              startStages(part.workflow),
+              `Waiting for your approval again: ${name}`,
+              why,
+            )
+          if (asked[0]) await notify('editor', asked[0], [], `Needs approval again: ${name}`, why)
+        },
+      }
     },
 
     async approvedAsSent(principal, workflows) {

@@ -20,9 +20,30 @@ A page is refused in each of the first two. Media isn’t.
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] Media and Library items are held to the rules pages are, by an import and by its undo, straight to Main and staged.
-- [ ] An import that finds an item in the bin says so, staged as well as straight to Main.
-- [ ] An import that joins an earlier one’s workspace says so before it does, or has its own.
+- [x] A test shows each fault first, committed failing.
+- [x] Media and Library items are held to the rules pages are, by an import and by its undo, straight to Main and staged.
+- [x] An import that finds an item in the bin says so, staged as well as straight to Main.
+- [x] An import that joins an earlier one’s workspace says so before it does, or has its own.
 - [ ] Its tests are off the waiting list of `938`, and pass, and five minutes of `bun run docker:test:sequences` find nothing more of its kind.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+Tests: `tests/import-leaves-what-changed.test.ts`, on SQLite and Postgres, beside the named ones in `tests/support/operation-sequences-kept.ts`. The behaviour is in [content transfer](../../content-transfer.md#reverting).
+
+What the tests showed, failing first:
+
+- **A name given since an undone import was written over,** for media, Library items and pages alike. An undone import is forgotten, and with nothing remembered a name is taken.
+- **Undoing binned what was moved since,** for media, Library items and folders. A page's move is recorded as a change, so a page was refused already.
+- **What is in the bin was named already** by an import into a workspace, since `984`: the sequences read the answer's findings and not its `notes`. They now read both.
+- **Two imports in a day** shared a workspace, as the second took the name of the first.
+
+The fix:
+
+- `madeAndUndone` (`packages/transfer/src/places.ts`) finds the items an import made that was undone since, and `checkBundle` asks about a name that differs on one (`local-edit`).
+- `movedSince` reads the audit log for a move or a restore after the import ended, and `planRevert` (`packages/transfer/src/revert.ts`) asks about the topmost of what was moved (`moved-since`). `skip` leaves what is in it too.
+- `unusedName` (`packages/server/src/import-staging.ts`) gives an import with no workspace named one of its own.
+- **No migration.**
+
+Still open: the tests are off the waiting list and pass, but five minutes of sequences (seed 197271926) are not clean. None of what they found is an import to Main writing over a change, or an undo of one binning what was moved. Most is a package
+imported in a workspace while Main imports, changes, bins or deletes the same items, where the publish asks nothing: `Main: import` after `another: import`, seed 197272106. That is the publish's to decide, and is not traced.

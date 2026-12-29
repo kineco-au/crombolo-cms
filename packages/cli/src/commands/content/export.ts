@@ -25,6 +25,12 @@ export default class ContentExport extends BaseCommand {
       { name: 'written', type: 'array', items: { type: 'string' } },
       { name: 'leftOut', type: 'array', items: { type: 'string' } },
       {
+        name: 'unsaid',
+        type: 'array',
+        items: { type: 'object' },
+        description: 'what a content file can’t say of its item: `file`, and `what` in words',
+      },
+      {
         name: 'withheld',
         type: 'integer',
         description:

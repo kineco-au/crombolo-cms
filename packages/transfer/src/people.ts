@@ -51,6 +51,12 @@ export interface BundleUserGroup {
   languages: string[]
   documentStartNodeKey: string | null
   mediaStartNodeKey: string | null
+  /** Its Library folder (story 987); absent in older bundles, as are the three below. */
+  elementStartNodeKey?: string | null
+  /** Whether it has all of the pages, all media and all of the Library, where no key says one place. */
+  allDocuments?: boolean
+  allMedia?: boolean
+  allElements?: boolean
   /** Whether it changes what every language shares; absent in older bundles. */
   sharedFields?: boolean
   /** Whether it has every blueprint; absent in older bundles. */

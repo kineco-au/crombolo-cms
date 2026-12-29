@@ -191,13 +191,16 @@ describe.skipIf(dialectUnderTest !== 'postgres')('an api node and a worker (post
     const jobs = queue(h.server)
     const id = await h.server.backgroundJobs.jobsFor('site', null).enqueue('imports.note', 2)
     // Claimed ten minutes ago by a node that never answered again.
-    await jobs.claimNext('node-dead', new Date(), ['site'])
+    await jobs.claimNext('node-dead', new Date(), [{ owner: 'site' }])
     await h.server.db.q
       .updateTable('job')
       .set({ claimed_at: DbDate.toDb(new Date(Date.now() - 10 * 60_000)) })
       .where('id', '=', id)
       .execute()
-    expect(await jobs.get(id)).toMatchObject({ state: 'running', claimedBy: 'node-dead' })
+    expect(await jobs.get(id)).toMatchObject({
+      state: 'running',
+      claimedBy: expect.stringMatching(/^node-dead#/),
+    })
 
     const w = await worker(site)
     await until(async () => (await jobs.get(id))?.state === 'succeeded')

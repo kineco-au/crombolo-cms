@@ -2,6 +2,7 @@
  * Story 860: a staging refused because this server may not write now, which is for trying again
  * and is no conflict. docs/changes.md, "A server that may not write now".
  */
+import { problemDetails, problemResponse } from '@crombolo/core'
 import {
   assertNodeMayWrite,
   BASELINE_NODE_STATE,
@@ -26,6 +27,20 @@ export class StagingUnavailable extends Error {
 /** Said where this server's files are behind the database's, as another newer than it runs beside it. */
 export const SERVER_BEHIND =
   'This site is being updated, so nothing was changed. Try again shortly.'
+
+/** Story 1028: a write refused as this server may not write now, answered as it says itself. */
+export const mayNotWriteResponse = (error: unknown): Response | undefined =>
+  error instanceof WriteRejectedError
+    ? problemResponse(
+        problemDetails({
+          title: error.message,
+          status: 409,
+          detail: error.message,
+          operationStatus: 'Conflict',
+          message: error.message,
+        }),
+      )
+    : undefined
 
 /** What the remote protocol says of it. */
 export const problemBody = ({ code, title, detail }: StagingUnavailable) => ({

@@ -1,6 +1,6 @@
 # 889 — A block is changed and published to Main in one command
 
-**Epic:** P — The command line · **Priority:** could · **Size:** M · **Release:** —
+**Epic:** P — The command line · **Priority:** could · **Size:** M · **Release:** 0.118.0
 **Depends on:** 862
 
 ## Story

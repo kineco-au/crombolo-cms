@@ -70,7 +70,7 @@ which.
 ## Which place takes what (story 906)
 
 Every change is taken by Main or by a workspace, also where Main takes changes only from a workspace
-(`CROMBOLO_MAIN_WORKSPACE_ONLY`) and where a workflow covers its kind. What makes something to be
+(`CROMBOLO_MAIN_WORKSPACE_ONLY`), where a workflow covers its kind, and where a change was reported served (story `1020`). What makes something to be
 reviewed is taken by the workspace; what only arranges things is taken by Main, directly.
 
 | Change | In a workspace | In Main, with the setting or a workflow covering it |
@@ -98,7 +98,7 @@ reviewed is taken by the workspace; what only arranges things is taken by Main, 
   does: the one change with no place, until the workflow is taken off types. The refusal never names a workspace.
 - **Who may make each change is the same** in both places, and each is in the audit log.
 - `tests/every-change-has-a-place.test.ts` goes through every operation a workspace refuses, with
-  the setting and with a workflow, and fails on one with no place.
+  the setting, with a workflow and with a change reported served, and fails on one with no place.
 
 ## How it is stored
 
@@ -150,17 +150,37 @@ wrote it.
 - **Pending moves, reorders and deletes** are `workspace_pending` rows, with where the
   page stood when each was recorded (`base_parent_id`, `base_sort_order`,
   `base_event_id`), so a publish can tell whether Main moved or changed it since; the
-  latest of a kind stands for the page. A Main page deleted with a workspace's page
-  beneath it leaves that page at the top of the tree, marked `orphaned` for the publish
-  until it is moved, the top level included.
+  latest of a kind stands for the page.
+- **Where a workspace has an item** (story `1021`) is said in one place: `placesIn` (`workspace-places.ts` in `@crombolo/data`), asked
+  through `DocumentRepository.placeOf`. It lays the last thing the workspace did to an item, and to each it is in, over where Main has
+  them: a move puts it where it went, a binning in the bin by itself, a deletion takes it away with what is still in it. The order they
+  were done in doesn't count, so what was moved or binned out of a branch is never lost with the branch, however often it is moved.
+  One moved after it was binned is moved, and is as live as it was. The publish does them in the same sense (`WorkspaceRepository.pending`):
+  orders, then moves, outermost first, then what is binned, then what is deleted.
+- **An item goes only where it can be** (story `1024`). What it is made in, moved into or copied into has to be in the place it is done in,
+  out of the bin there, able to hold others and not below the item itself: `DocumentRepository.whyNotInto` says which of these stops it, in Main
+  and in a workspace alike, by where that place has both. So Main makes nothing in what only a workspace has, a Library item or a blueprint
+  holds none, and two pages can't be moved each into the other. Going live, bringing back a version and putting in order are judged the same
+  way: what a workspace has taken out of Main's bin can go live there, and what is still in the bin can't be put in order. No page in a
+  workspace has a time of its own, as the workspace goes live whole.
+- **Put back to how Main has it, an item is no change** (story `1024`): moved back to where it stands in Main, or binned where Main has binned it
+  since, its pending row goes. What a workspace takes out of the bin is last where it goes, after what it made there.
+- **What a workspace made in something Main bins or deletes** (story `1021`, `workspace-lost-places.ts`), a Library folder too, goes to the
+  top of the workspace's tree with an `orphaned` row. The publish is refused until it is moved, the top level included, or deleted, and Changes
+  says that it has lost its place. The row holds what it was in while that is in the bin (`target_parent_id`), and it is in it again once Main
+  restores that. What the workspace has moved elsewhere itself keeps what was made in it. Undoing a move out of Main's bin puts back what was
+  moved, and what was made in it meanwhile is at the top too.
+- **A package imported into a Library folder that Main then bins or deletes** goes to the top at the publish, in the folders it brought. The
+  folder isn't made again: a staged change names the folder it goes in as `here` (`filed`, story `1021`).
+- **An undo that would lose the item is refused** (story `1021`): of a move or a binning, where what it was in is deleted in the workspace, and
+  of what the workspace made, where one of Main's was moved into it out of something deleted there.
 - **What a workspace deletes of Main's is gone from it at once** (story `1011`), with all below it: from its trees, lists
   and search, and a read, a change, a move or anything made in it answers 404 or 400. `goneIn` (`workspace-gone.ts` in
   `@crombolo/data`) says what that is, and every read of nodes in a workspace asks it (`NodeRepository`). What was moved
-  out of a branch before the branch was deleted stays, and is in the tree once published. The deletion is still listed
+  or binned out of a branch before the branch was deleted stays, and is where it went once published. The deletion is still listed
   under Changes, where undoing it brings all of it back. What is moved to the recycle bin is shown until the publish, as
   a workspace has no bin of its own to take it out of.
-- **Parts of one branch moved, changed, binned and deleted** in one workspace publish in the order they were done, and
-  are undone as one: [Changed more than once by one publish](changes.md#changed-more-than-once-by-one-publish-story-1011).
+- **Parts of one branch moved, changed, binned and deleted** in one workspace are undone as one: [Changed more than once by one publish](changes.md#changed-more-than-once-by-one-publish-story-1011).
 - **What is made, copied or moved there goes last** (story `1012`), after all it stands beside in the workspace:
   Main's, its own, and those it is to sort or move there (`nextPlace` in `nodes.ts`). At the publish it goes after all
   that is there in Main by then (`placeMade` in `child-order.ts`), so what Main made meanwhile comes before it, and two
@@ -191,7 +211,9 @@ wrote it.
   The copy is taken from the site's list of files in the database (story 493); a node
   behind the database's schema state has not taken the latest files, so its disk is not
   brought into the list first (story 558), and a workspace opened on it seconds after a
-  publish still holds the published types.
+  publish still holds the published types. Such a node publishes nothing: whether it is
+  behind is asked again once its publish has the schema's lock (story 1001), so one that
+  waited for another node's publish is refused rather than putting its older types back.
 - **Rows of its own, built at its first schema save.** Until then a workspace reads
   Main's types as they are now. Its first type or data-type save syncs its copy of the
   files into rows of its own (`syncSchema` with `workspace`: types and data types only,
@@ -1137,7 +1159,8 @@ Main's.
   Main changed and the workspace did not is taken as the page begins again from Main's latest
   (`rebaseWorkspacePage`, as answering a conflict does). A file is merged three ways as *Update
   from Main* merges it (`mergeOf` in `'update'` direction: the dictionary by item, a type as a
-  type, anything else by line); its base moves to Main's text and its rows are built again.
+  type, anything else by line); its base moves to Main's text and its rows are built again. The
+  file is read once nothing else can write it (story `999`), as is one put back or copied.
   Nothing else in the workspace moves.
 - **What both changed apart is asked, in a view, not a dialog.** It takes the item's screen's
   place (or, in the Changes panel, the chosen change's): "Update <item> from Main", *‹ Back*, a
@@ -1234,7 +1257,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/changes` | each page it changed or made, and each pending move, reorder or delete, with `where`: the names of the pages above it, from the top, a media or Library item's beginning with its section (story 677) |
 | `POST /{key}/changes/copy` `{ to, page \| path, move, check, confirm }` | copies one page or file the workspace changed into the workspace `to`, or moves it; `check` only answers `{ item, to, move, comes, replaces }`; without `confirm`, one that brings or replaces anything is refused (409), saying what. Answers `{ copied, to, move, comes, replaced, kept }` (story 678, below) |
 | `GET /{key}/changes/diff?page=\|path=` | what one change differs from Main's by, a card per field or block of lines (`cards`), and where Main changed it since, what both changed apart (`clashes`), each `{ id, field, theirs, mine }`; `changedInMain` and `code` (story 679, above) |
-| `POST /{key}/changes/update` `{ page \| path, answers?, keep? }` | brings Main's changes into one page or file the workspace changed: `answers` by clash id, `mine` or `theirs` (or `{ text }` for a file's block), or `keep: "mine" \| "main"` for all; a clash left unanswered is refused (409), naming each. Answers `{ updated: { page \| path, name } }` (story 679, above) |
+| `POST /{key}/changes/update` `{ page \| path, answers?, keep?, against? }` | brings Main's changes into one page or file the workspace changed: `answers` by clash id, `mine` or `theirs` (or `{ text }` for a file's block), or `keep: "mine" \| "main"` for all; `against` as for `conflicts`, refused with the clashes as they are now; a clash left unanswered is refused (409), naming each. Answers `{ updated: { page \| path, name } }` (story 679, above) |
 | `GET /{key}/records` `?kind=` · `DELETE /{key}/records` | the temporary records the person's own visits made on its site: `{ total, kinds: [{ kind, count }], items: [{ kind, key, name, detail, state, madeAt }] }`, `kind` one kind (400 for one it does not know); the delete destroys them, answering `{ cleared }` (story 734, above) |
 | `DELETE /{key}/changes` `{ page \| path }` | puts one page (by key or path) or file (by its path as `files` shows it) back as Main has it; one made in the workspace goes. Answers `{ undone: { page \| path, name } }` (story 677, below). `DELETE /{key}/changes/{page}` does the same for a page and answers 204 |
 | `GET /{key}/publish` | what a publish would do: each page and the fields it takes, whether it goes live (`publish`), comes down (`unpublish`), stays down (`stays`, with `arrives` for one new here) or waits for its own time (`scheduled`), what waits, conflicts, those with its copy on another site under `linked` (story 730), findings, and what the caller may not do; in a staged workspace each conflict, a page's or a file's, names the change here that last changed it as `lastChange` (story 458). `files.items` is each change to the types and files, with `accept` and how many items it affects (story 832) |
@@ -1244,10 +1267,10 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/link` `?agreed=true` | its copy on another site (story 730, above): `{ workspace, link }`, `link` `{ site: { name, address, environment }, workspace, name, revision, toSend, toBring, conflicts, agreedAt }` or null; `ended: { how, … }` once this end is published or discarded and the other has not been told; with `agreed=true`, what the two agreed, to a member who may open all it holds (story 902) |
 | `PUT /{key}/link` `{ workspace, name, site, revision, agreed, toBring }` · `DELETE /{key}/link` | keeps what the other end answered, 409 for a workspace linked to another; and ends the link |
 | `GET /linked/ended` | `{ items: [{ key, name }] }`: the workspaces the person was in whose link ended here untold |
-| `POST /{key}/conflicts` `{ page, answers, linked? }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field, with `linked: true` those with its copy on another site (story 730); 403 to someone who may not change what is settled (story 902); refused (409) in a staged workspace not opened to work in (story 457) |
+| `POST /{key}/conflicts` `{ page, answers, against?, linked? }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field; `against` carries, per field, the `against` each was listed with, and is refused (409) where either side has changed since (story 971); with `linked: true` those with its copy on another site (story 730); 403 to someone who may not change what is settled (story 902); refused (409) in a staged workspace not opened to work in (story 457) |
 | `POST /{key}/editable` | opens a staged workspace to work in, for good, for someone who may publish: it is then settled and edited like any other, and nothing more is staged into it (story 457) |
 | `POST /{key}/send-back` | rejects a staged workspace not opened to work in and answers this site's changes behind its conflicts as one change bundle (`application/gzip`, `Crombolo-Sha256`), naming them in `includes`, for its owner or an administrator, holding *Apply changes* (story 650); 409 when there is nothing to send back, the workspace kept (story 458, [changes](changes.md#a-conflict-sent-back-story-458)) |
-| `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go |
+| `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go; asks the right to change the page, as undoing it on the page does (403), and is refused in a staged workspace not opened to work in (409) (story 971) |
 | `GET /{key}/beneath/{page}` | `{ pages }`: how many pages go with one made in the workspace when it is deleted, null for any other page (story 606) |
 | `GET /{key}/live/{page}` | how a page or Library item stands there (story 793): `{ made, live, was, cultures: [{ culture, live, was, made }], workspace, may: { unpublish, bringBack } }`, `was` whether Main has it live |
 | `GET /{key}/now-live` · `POST /{key}/now-live` | `{ pages: [{ key, name }] }`: in one open at the upgrade, the pages that go live with it now, until the POST says they were seen (story 793) |
@@ -1255,7 +1278,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /standing?of=\|preview=true` | whether a tab may go on in a workspace, or the browser's preview in the one it shows: `{ state }`, `open`, `published` or `gone` (story 841, above) |
 | `GET /{key}/files` | each definition file it changed, with its class, its `name` and the tree it is in (`where`), and what conflicts with Main |
 | `POST /{key}/update` | brings Main's later changes to the definitions in (story 376) |
-| `POST /{key}/files/resolve` `{ path, side \| text, linked? }` | answers a file's conflict; with `linked: true` one with its copy on another site |
+| `POST /{key}/files/resolve` `{ path, side \| text, against?, linked? }` | answers a file's conflict; `against` as for `conflicts` (story 999); with `linked: true` one with its copy on another site |
 | `PUT /{key}/site-files` `{ path, text }` | carries a file the site reads only as it starts to the publish (an administrator) |
 | `GET /{key}/render?path=/` | one page as the workspace's site renders it |
 | `POST /{key}/open` `{ path }` | a member's link to the workspace's site, used once (story 379); `path` is on that site, or 400 (story 410) |
@@ -1416,6 +1439,13 @@ tree's lock:
   Main changed that the workspace did not (its name, its template, a language's name and
   who may see it among them) is taken from Main as it begins again, as a publish would take
   it, so answering never undoes Main's other changes (story `463`).
+- **An answer is to what was shown** (story `971`). Each conflict is listed with `against`, twelve letters
+  and digits naming both its sides. An answer that carries it (the back office's always do) is refused, *This was
+  changed again since you looked. Choose again.*, where Main's value or the workspace's is another by then. It is
+  checked under the lock the answer is written in. One that carries none is taken as it stands.
+  `workspace conflicts` ends each with `@` and its `against`, for `workspace resolve` to be given; `workspace update --keep`
+  carries what it was told of itself. No command was added. A file's conflict, a block of its lines and one
+  with the copy on another site are answered the same way (story `999`).
 - **Replayed through Main's own writes,** as new events with new ids: a save sending
   every value, then publish each language that goes live and unpublish each that comes down
   ([below](#what-goes-live-story-793); story `628`: one it left alone stays as Main has it), then
@@ -1454,7 +1484,7 @@ tree's lock:
 - **An item moved out of the bin in a workspace publishes from any depth** (story `935`), with what is below it, whatever it was in staying
   in the bin. Its move holds that it stood in the bin (`workspace_pending.base_parent_id` is the bin itself). Main restoring it since is a conflict,
   *was moved in Main since*, by itself or with what is above it; Main deleting it for good is asked about by name (`gone`). An item the
-  workspace moved before Main put it in the bin is still refused: *is no longer in Main*.
+  workspace moved before Main put it in the bin is still refused: *is in the recycle bin in Main*.
 - **A deletion says how many items go with it** (story `913`), and so does a move to the recycle bin: all that is below at every level,
   less what the workspace moves out and with what it moves in or makes there (`goesWith` in `@crombolo/data`). What Main has
   added there since counts. `toAccept` has the numbers, `loses` (*12 pages go with it*) and `accept`, which accepts it as it is now
@@ -1614,8 +1644,8 @@ transaction. `packages/server/src/workspace-go-live.ts` holds the rules,
   back, writing nothing. One that failed is tried again at each look; one that passed is not.
 - **At its time** one server claims it (`go_live_claim`), checks and tries it again, and publishes it as
   whoever set the time, on the rights they have then. The claim is read again under the row's lock inside the
-  publish, and the time is ended in that same transaction, so it is published once. A claim five minutes
-  old, whose server died, is another's to take. Two for the same time are published in the order they were
+  publish, and the time is ended in that same transaction, so it is published once. The claim is renewed each minute while the
+  publish goes on (story `962`), so one five minutes old is of a server that died, and is another's to take. Two for the same time are published in the order they were
   scheduled, each apart.
 - **Not published** (`failed`): nothing is written, the reason is kept and told, it stays read only
   with its approvals, and it is never tried again. It is published by hand, given a new time or taken off.
@@ -2284,6 +2314,11 @@ and forth as one piece and publishes once. Nothing a push or a pull does publish
   three ways against Main there, its types and extensions are checked, and its media is held
   with the workspace until its publish (story `659`). It is taken whether the workspace is still
   locked or has been opened to work in, and stays as it was.
+- **Nothing is saved between** (story `999`). What this end holds is read, compared and written under the locks a
+  publish takes, so a file or page saved as a push arrives is either among what it is compared with, or is
+  saved over what came. Of two exchanges at once the later finds the link moved and is refused, to be tried again;
+  of two first pushes, the later is refused for the workspace's name. Of two that crossed, each end keeps what it
+  agreed itself, and the next exchange brings them level. Settling a conflict with the other end holds the same locks.
 - **Whoever pushes or pulls may open all of it** (story 902), at both ends: a workspace is never sent in part.
 - **A conflict is settled where it arrived,** in the workspace's own conflicts, beside those with
   Main and named for the other site: `GET /{key}/publish` lists it under `linked`, the publish view

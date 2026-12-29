@@ -418,7 +418,7 @@ describe(`an entry deleted (story 764, ${dialectUnderTest})`, () => {
     const nightly = await s.jobs().enqueue({
       ...{ owner: 'site', name: 'nightly.run', payload: '{}', maxAttempts: 1, queuedBy: null },
     })
-    await s.jobs().fail(nightly, 'No.', undefined)
+    await s.jobs().fail({ id: nightly, claimedBy: null }, 'No.', undefined)
     await s.jobs().pruneWork(new Date(Date.now() + 60_000))
     expect(await states(s)).toEqual(['nightly.run failed'])
     expect(await s.holding()).toEqual([])
@@ -536,8 +536,9 @@ describe('crombolo entries delete (story 764)', () => {
           queuedBy: null,
           of: { work: crypto.randomUUID(), entries: [entry?.id as string] },
         })
-        if (state === 'failed') await jobs.fail(id, `No ${ADA.email}`, undefined)
-        if (state === 'succeeded') await jobs.succeed(id)
+        if (state === 'failed')
+          await jobs.fail({ id, claimedBy: null }, `No ${ADA.email}`, undefined)
+        if (state === 'succeeded') await jobs.succeed({ id, claimedBy: null })
       }
       expect(await tablesHolding(db, ...WORDS)).toEqual(['form_entry_value', 'job'])
     })

@@ -8,6 +8,7 @@ const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 interface Clash {
   id: string
   field: string
+  against?: string
 }
 
 export default class WorkspaceUpdate extends BaseCommand {
@@ -81,6 +82,7 @@ export default class WorkspaceUpdate extends BaseCommand {
       }>('POST', `workspaces/${key}/changes/update`, {
         ...named,
         ...(flags.keep ? { keep: flags.keep } : {}),
+        against: Object.fromEntries(said.clashes.map((c) => [c.id, c.against])),
       })
       this.say(`  brought Main's changes into "${updated.name}"`)
       return {

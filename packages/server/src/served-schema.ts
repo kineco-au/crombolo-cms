@@ -5,6 +5,7 @@
  * copy does not have at all is held back from making content; a page using
  * anything not yet served names the changes it needs.
  */
+import { WORKSPACE_OPERATIONS } from '@crombolo/api-management'
 import {
   isOldLayoutKey,
   normaliseUuid,
@@ -282,11 +283,14 @@ export function neededBy(
   return [...out.values()]
 }
 
-/** Operations that change schema or code, refused outside a named workspace once anything is reported. */
+/**
+ * Operations that change schema or code, refused outside a named workspace once anything is
+ * reported. What no workspace takes is Main's, as moving a type in its tree is (story 1020).
+ */
 export function isSchemaWrite(operationId: string, method: string): boolean {
-  if (method === 'GET') return false
-  if (/Folder|AvailableCompositions|QueryExecute/.test(operationId)) return false
-  return /^(Post|Put|Delete|Patch)(DocumentType|MediaType|MemberType|DataType|PartialView|Script|Stylesheet|Template)/.test(
+  if (method === 'GET' || !WORKSPACE_OPERATIONS.has(operationId)) return false
+  if (/AvailableCompositions|QueryExecute/.test(operationId)) return false
+  return /^(Post|Put|Delete|Patch)(DocumentType|MediaType|DataType|PartialView|Script|Stylesheet|Template)/.test(
     operationId,
   )
 }
@@ -298,7 +302,7 @@ export const schemaInWorkspace = (): Response =>
       title: 'Build this in a workspace',
       status: 409,
       detail:
-        'Types, data types, templates, components, stylesheets and scripts go to the live site with a release here: open a workspace to change them.',
+        'Types, data types, templates, components, stylesheets and scripts are changed in a workspace here: open one to change them.',
     }),
   )
 

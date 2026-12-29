@@ -765,7 +765,8 @@ waiting to be published by hand, and still read only.
   each workflow and who approved it. The audit log's *Published on approval* names who pressed it.
 - **Refused, it stays approved.** The publish is rehearsed against Main as it is then. A conflict, a
   loss nobody accepted (story 842), or a right lost writes nothing and is answered in words. It
-  runs on the approvals it has: a workflow changed or turned off since asks nothing more.
+  runs on the approvals it has: a workflow changed or turned off since asks nothing more, and still stands in
+  for its sender's rights where it did. So does the publish at the last approval (story 971).
 - **Opened to change** (`POST workspaces/{key}/reopen`), by anyone working in it: the request ends
   `withdrawn`, *Opened to change by <name>.*, its approvals with it, and it is sent from the
   start. Its sender's withdraw does the same.
@@ -786,7 +787,10 @@ A workspace in a release waits once approved, with nothing asked at the send, an
 ([workspaces](workspaces.md#releases-story-790)). Until it is taken out it is not published alone, with or without
 approval, and a time sent with its request is refused. Each keeps its own request: one sent back or withdrawn is
 sent back alone, and the release is not ready. A conflict settled by taking another workspace's value opens an approved one
-to change, so it is sent again. Turning a workflow off leaves one waiting in a release approved, not published.
+to change, so it is sent again. One still waiting starts its approval again (story 971), at the first stage of every
+workflow its sender didn't skip, and its sender and those approvers are told by e-mail. Its history says who settled it
+(`restarted`), and *A stage reached* (`Crombolo.ApprovalStageReached`) is announced again. Where its last approval has
+just been given, the settling is refused. Turning a workflow off leaves one waiting in a release approved, not published.
 
 ## Skipping a workflow (story 671)
 
