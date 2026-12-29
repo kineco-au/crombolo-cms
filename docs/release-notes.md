@@ -13,6 +13,12 @@ point at `docs/stories/`.
   *Upgrading:* run `crombolo content export` again for files whose blocks have text in several languages. **Files exported before hold one language of each**, and applying them can take the others away.
   Files with `languages`, `showIn`, `title#segment` or a media `.folder.ts` need this release to be applied. A script that reads `-o json` finds what isn't in the files in the new `unsaid`.
 
+- **An import and its undo leave what was changed since (1022).** After an import was undone, importing the file again wrote over a name somebody had given a page, media item or Library item meanwhile, and undoing an import moved media and Library items to the
+  recycle bin though somebody had moved them elsewhere since. Both now stop and ask, as they do for a page's text. Importing the same package twice in a day without naming a workspace put the second in the first one's
+  workspace; each now has its own, the second named with *(2)*. No migration and no new command. `docs/content-transfer.md`, "Reverting".
+
+  *Upgrading:* a script that undoes imports may now stop with `moved-since`. Add `--resolve <key>=discard` to undo it all the same, or `--resolve <key>=skip` to leave the item where it is.
+
 - **An import into a workspace keeps what editors changed (980).** Where a workflow covers an import, or Main takes changes only from a workspace, each import put its file's text back over whatever an editor had changed in Main since the
   last one, with nobody asked, though the check said it would be kept. It now does what an import straight to Main does. What only an editor changed is kept, what only the file changed is taken, and where both changed the same
   text, name, place or order it stops, names each, and stages nothing. What an import brought is remembered when its workspace is published, and forgotten if that is undone. No migration and no new command.

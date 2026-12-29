@@ -627,6 +627,7 @@ does as it did: a workspace somebody has opened is refused, and one nobody has o
   `--replace-all`, here only, what the file lacks is deleted in the workspace, and a page edited there is then a conflict.
 - **The answer** adds `opened`, `replaced`, `kept` and `backToMain`, the last two lists of `{ kind, key, name }`. A dry run answers the same.
 - **The back office** has no part in it: an import there opens a workspace of its own.
+- **With no workspace named,** each import has one of its own: a second of the same file that day is named with *(2)* (story `1022`).
 - **An older site** is told apart by `import-keeps-edits` in its discovery, and is sent nothing.
 
 ### Three ways: what the last import applied
@@ -672,7 +673,8 @@ The next check compares each field three ways:
   doesn't say whose, so it counts as no record of it. The next import that writes the node records each.
 - **Into a workspace** an import remembers and compares as one straight to Main does (story `980`): see
   [below](#what-a-staged-import-remembers-story-980).
-- **No record:** without one (a node no import has written), names are taken. Straight to Main its place and order stay, and are named
+- **No record:** without one (a node no import has written), names are taken, except of an item an import made that was undone since: a name
+  that differs is asked about (story `1022`), as somebody may have given it since. Straight to Main its place and order stay, and are named
   (`place-left`, `order-left`), unless it is answered `take-bundle`. Into a workspace they are the bundle's.
 - **A replace** puts every item where the bundle has it, in the bundle's order, whatever was imported before.
 - **Told where to go** with `--under`, what is here already keeps its place.
@@ -853,6 +855,7 @@ outstanding:
 | `edited-since` | person | somebody saved after the import; reverting discards it. `discard` / `skip` |
 | `children-added` | person | nodes were added under one the revert will recycle, and go with it |
 | `parent-in-bin` | person | it goes back under a page or folder that is in the recycle bin now. Take that out first, or `skip` |
+| `moved-since` | person | a media item, Library item or folder it made was moved elsewhere since (story `1022`). `discard` moves it to the bin, `skip` leaves it there, with what is in it |
 | `node-gone` | auto | the node has since been deleted outright; nothing to put back |
 
 `children-added` counts only what *somebody else* put there. The run's own
