@@ -29,6 +29,9 @@ export function noEdit(): void {
   if (edit) edit.over = true
 }
 
+/** The server's own work within a request, as clearing up what a refused one had begun. */
+export const asServer = <T>(work: () => Promise<T>): Promise<T> => edits.exit(work)
+
 /** Asked with `lock` had, unless one of `gated` was held before it. */
 export async function askedOfEdit(
   lock: LockId,

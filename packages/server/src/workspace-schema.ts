@@ -39,6 +39,7 @@ import {
 import {
   AnswerOutdatedError,
   appendCacheInstruction,
+  asServer,
   type ChangeItemInput,
   ContentTypeRepository,
   compareStates,
@@ -1771,10 +1772,12 @@ export function createWorkspaceSchema(
     /**
      * Takes Main's files as the workspace's copy, as it opens: from the list, once it is
      * kept. A node behind the database has not taken the latest files yet, so its disk is
-     * not brought into the list first (story 558). A publish is waited for (story 901).
+     * not brought into the list first (story 558). A publish is waited for (story 901). A
+     * pause begun since it opened is met by what is written in it next, not half way through.
      */
     async snapshot(workspaceId: number, handle: Db = db): Promise<void> {
-      if (handle === db) return db.locks.withLock(Locks.Schema, () => takeCopy(workspaceId, db))
+      if (handle === db)
+        return asServer(() => db.locks.withLock(Locks.Schema, () => takeCopy(workspaceId, db)))
       return takeCopy(workspaceId, handle)
     },
 
