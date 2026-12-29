@@ -698,6 +698,8 @@ export async function holdingItems<T>(
     properties: ReadonlyArray<{ key?: string | undefined; alias: string; variesByCulture: boolean }>
   }>,
   fn: () => Promise<T>,
+  /** Whether items are written with it whatever these say. */
+  written = false,
 ): Promise<T> {
   const named = (a: { key?: string | undefined; alias: string }, key: string, alias: string) =>
     a.key?.toLowerCase() === key.toLowerCase() || a.alias.toLowerCase() === alias.toLowerCase()
@@ -736,14 +738,16 @@ export async function holdingItems<T>(
       ),
     ),
   )
-  if (!starts && !changes) return fn()
+  if (!starts && !changes && !written) return fn()
   const items = () => db.locks.withLock(Locks.ContentTree, fn)
   // Media first, as whatever takes both does.
-  const media = types.some(
-    (row) =>
-      normaliseUuid(String(row.node_object_type)) === ObjectTypes.MediaType &&
-      changing.some(({ type }) => named(type, String(row.unique_id), String(row.alias))),
-  )
+  const media =
+    written ||
+    types.some(
+      (row) =>
+        normaliseUuid(String(row.node_object_type)) === ObjectTypes.MediaType &&
+        changing.some(({ type }) => named(type, String(row.unique_id), String(row.alias))),
+    )
   return media ? db.locks.withLock(Locks.MediaTree, items) : items()
 }
 

@@ -1,0 +1,707 @@
+/**
+ * What items hold of a field whose data type is another, or has another editor: converted with the
+ * change, ahead of it, or as a workspace reads it (story 975).
+ * docs/schema-as-code.md, "A field given another editor".
+ */
+import {
+  BLOCK_EDITORS,
+  type BlockFieldChange,
+  type EditorSettings,
+  isRecast,
+  normaliseUuid,
+  RICH_TEXT_EDITOR_ALIAS,
+  recastBlocks,
+  recastValue,
+  STORAGE_COLUMN,
+  ValueNotKept,
+  type ValueStorageTypeName,
+} from '@crombolo/core'
+import type { Insertable, Updateable } from 'kysely'
+import type { Db } from '../database.ts'
+import { queueForSearch } from '../search.ts'
+import type { CoreTables } from '../tables.gen.ts'
+import { fromStorage, toStorage } from '../value-columns.ts'
+import { propertyAliasOf } from './content-types.ts'
+import { liveValues } from './language-setting.ts'
+
+const BATCH = 500
+/** What the shorter text column holds. */
+const SHORT_TEXT = 512
+/** Items a refusal names. */
+const NAMED = 3
+
+export interface FieldForm extends EditorSettings {
+  config: Record<string, unknown>
+  key: string
+  alias: string
+  name: string
+  typeKey: string
+  typeAlias: string
+  typeName: string
+  live: boolean
+  storage: ValueStorageTypeName
+}
+/** Each field of the site's types by its id, removed ones too, as its values are kept. */
+export type FieldForms = ReadonlyMap<number, FieldForm>
+
+export interface FieldChange {
+  was: FieldForm
+  is: FieldForm
+}
+
+/** A value of an item: where it is. */
+export interface FieldValue {
+  nodeId: number
+  culture: string | null
+  /** Set where it is one of a workspace's. */
+  workspaceId: number | null
+}
+
+/** A field's change, with the values it converts and those it can't, and why not. */
+export interface FieldRecast extends FieldChange {
+  converts: FieldValue[]
+  lost: Array<FieldValue & { why: string }>
+}
+
+/** A change of a field's editor that would lose what items hold; nothing was written. */
+export class FieldsNotKept extends Error {}
+
+/** Why a converter not built in left a value; it answers for its own message. */
+const reasonOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+
+const settingsOf = (config: unknown): Record<string, unknown> => {
+  try {
+    const parsed = JSON.parse(String(config ?? '{}')) as unknown
+    if (Array.isArray(parsed))
+      return Object.fromEntries(parsed.map(({ alias, value }) => [alias, value]))
+    return (parsed as Record<string, unknown>) ?? {}
+  } catch {
+    return {}
+  }
+}
+
+/** The fields of Main's types, or of a workspace's own copies. */
+export async function fieldForms(db: Db, workspaceId?: number): Promise<FieldForms> {
+  const rows = await db.q
+    .selectFrom('property_type as p')
+    .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
+    .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+    .innerJoin('node as n', 'n.id', 'ct.node_id')
+    .select([
+      'p.id',
+      'p.unique_id as property_key',
+      'p.origin_key as property_origin',
+      'p.alias',
+      'p.name',
+      'p.retired_at',
+      'd.editor_alias',
+      'd.db_type',
+      'd.config',
+      'n.unique_id',
+      'n.text',
+      'ct.origin_key',
+      'ct.alias as type_alias',
+      'ct.retired_at as type_retired_at',
+    ])
+    .where('ct.workspace_id', workspaceId === undefined ? 'is' : '=', workspaceId ?? null)
+    .execute()
+  return new Map(
+    rows.map((row) => [
+      Number(row.id),
+      {
+        key: normaliseUuid(String(row.property_origin ?? row.property_key)),
+        alias: propertyAliasOf(row),
+        name: String(row.name ?? row.alias),
+        typeKey: normaliseUuid(String(row.origin_key ?? row.unique_id)),
+        typeAlias: String(row.type_alias ?? ''),
+        typeName: String(row.text ?? row.type_alias ?? ''),
+        live: row.retired_at === null && row.type_retired_at === null,
+        editor: String(row.editor_alias),
+        storage: String(row.db_type) as ValueStorageTypeName,
+        config: settingsOf(row.config),
+      },
+    ]),
+  )
+}
+
+const differ = (was: FieldForm, is: FieldForm) =>
+  was.storage !== is.storage || isRecast(was.editor, is.editor)
+
+/** The fields whose values are kept otherwise after than before. */
+export function changedFields(before: FieldForms, after: FieldForms): Map<number, FieldChange> {
+  const out = new Map<number, FieldChange>()
+  for (const [id, is] of after) {
+    const was = before.get(id)
+    if (was && differ(was, is)) out.set(id, { was, is })
+  }
+  return out
+}
+
+type ValueRow = {
+  id: number
+  node_id: number
+  property_type_id: number
+  schema_state_id: number
+  is_current: unknown
+  language_id: number | null
+  workspace_id: number | null
+  node_key: string
+  culture: string | null
+} & Record<string, unknown>
+
+const VALUE_COLUMNS = [
+  'int_value',
+  'decimal_value',
+  'date_value',
+  'varchar_value',
+  'text_value',
+] as const
+const KEY_COLUMNS = [
+  'node_id',
+  'property_type_id',
+  'language_id',
+  'segment',
+  'environment',
+  'workspace_id',
+] as const
+const NO_VALUE = Object.fromEntries(VALUE_COLUMNS.map((c) => [c, null]))
+
+const keyOf = (row: Record<string, unknown>) => KEY_COLUMNS.map((c) => row[c] ?? '').join('|')
+const isNow = (row: ValueRow) => row.is_current === true || Number(row.is_current) === 1
+
+/** `at` says whose value it is, for a converter that is not built in. */
+export type ConvertValue = (
+  from: EditorSettings,
+  to: EditorSettings,
+  value: unknown,
+  at: { documentKey: string; culture: string | null; segment: string | null },
+) => unknown
+
+export interface RecastOptions {
+  /** The state a fix converts under: what it has converted already is left. */
+  since?: number
+  /** A site's own converters before the built-in ones. */
+  convert?: ConvertValue
+  /** The values of one workspace only. */
+  only?: number
+}
+
+/** A row as the change has it: `value` in `storage`, or why it can't be. */
+type Recast = { value: unknown; storage: ValueStorageTypeName } | { why: string }
+
+/** What a change does to each value of the fields it changes, read and not written. */
+class Plan {
+  readonly found = new Map<string, FieldRecast>()
+  readonly #converts = new Map<FieldRecast, Map<string, FieldValue>>()
+  /** The values that can't be converted, by their key: nothing of these is written ahead. */
+  readonly stuck = new Set<string>()
+  #live = new Set<number>()
+  #twins = new Map<string, number>()
+  #newest = new Set<number>()
+  #last = 0
+  #blocks: Awaited<ReturnType<typeof blockChanges>>
+  #holders: number[] = []
+
+  private constructor(
+    readonly db: Db,
+    readonly changes: ReadonlyMap<number, FieldChange>,
+    readonly after: FieldForms,
+    readonly options: RecastOptions,
+  ) {}
+
+  static async of(
+    db: Db,
+    changes: ReadonlyMap<number, FieldChange>,
+    after: FieldForms,
+    options: RecastOptions,
+  ): Promise<Plan> {
+    const plan = new Plan(db, changes, after, options)
+    for (const change of changes.values()) plan.#of(change)
+    plan.#blocks = await blockChanges(db, [...changes.values()])
+    if (plan.#blocks)
+      plan.#holders = [...after]
+        .filter(([id, f]) => holdsBlocks(f.editor) && !changes.has(id))
+        .map(([id]) => id)
+    const ids = [...changes.keys(), ...plan.#holders]
+    if (ids.length === 0) return plan
+    plan.#live = await liveIds(db, ids)
+    plan.#twins = await twinsSince(db, ids, options.since)
+    plan.#newest = await newestInWorkspaces(db, ids)
+    const last = await db.q
+      .selectFrom('property_value')
+      .select((eb) => eb.fn.max('id').as('id'))
+      .executeTakeFirst()
+    plan.#last = Number(last?.id ?? 0)
+    await plan.each(async (row, recast, changed) => {
+      const at = {
+        nodeId: row.node_id,
+        culture: row.culture,
+        workspaceId: row.workspace_id === null ? null : Number(row.workspace_id),
+      }
+      const shown = isNow(row) || plan.#live.has(row.id) || plan.#newest.has(row.id)
+      if ('why' in recast) {
+        const [change] = changed.slice(-1)
+        if (!change?.is.live || !shown) return
+        plan.stuck.add(keyOf(row))
+        plan.#of(change).lost.push({ ...at, why: recast.why })
+      } else if (isNow(row) && recast.value !== null)
+        for (const change of new Set(changed)) {
+          const field = plan.#of(change)
+          const held = plan.#converts.get(field) ?? new Map<string, FieldValue>()
+          plan.#converts.set(field, held.set(keyOf(row), at))
+        }
+    })
+    for (const [field, held] of plan.#converts)
+      field.converts = [...held].flatMap(([key, at]) => (plan.stuck.has(key) ? [] : [at]))
+    return plan
+  }
+
+  #of(change: FieldChange): FieldRecast {
+    const id = `${change.is.typeKey}|${change.is.key}`
+    const found = this.found.get(id) ?? { ...change, converts: [], lost: [] }
+    this.found.set(id, found)
+    return found
+  }
+
+  /** Each value the change has yet to convert, oldest first; an empty one as null. */
+  async each(
+    use: (row: ValueRow, recast: Recast, changed: FieldChange[]) => Promise<void>,
+  ): Promise<void> {
+    const convertAt = (row: ValueRow) => {
+      const { convert } = this.options
+      const at = {
+        documentKey: normaliseUuid(row.node_key),
+        culture: row.culture,
+        segment: (row.segment as string | null) ?? null,
+      }
+      return (from: EditorSettings, to: EditorSettings, value: unknown) =>
+        convert ? convert(from, to, value, at) : recastValue(from, to, value)
+    }
+    for await (const row of this.#rows([...this.changes.keys()])) {
+      const convert = convertAt(row)
+      const change = this.changes.get(row.property_type_id) as FieldChange
+      const { was, is } = change
+      const value = fromStorage(row[STORAGE_COLUMN[was.storage]], was.storage)
+      await use(row, await tried(is.storage, () => convert(was, is, value)), [change])
+    }
+    const inBlocks = this.#blocks
+    if (!inBlocks || this.#holders.length === 0) return
+    for await (const row of this.#rows(this.#holders, inBlocks.typeKeys)) {
+      const convert = convertAt(row)
+      const { editor, storage } = this.after.get(row.property_type_id) as FieldForm
+      const value = fromStorage(row[STORAGE_COLUMN[storage]], storage)
+      const seen: FieldChange[] = []
+      const changeOf: BlockFieldChange = (typeKey, alias) => {
+        const found = inBlocks.of(typeKey, alias)
+        if (!found) return undefined
+        seen.push(found)
+        return { from: found.was, to: found.is }
+      }
+      const recast = await tried(storage, () => recastBlocks(editor, value, changeOf, convert))
+      if ('why' in recast || recast.value !== value) await use(row, recast, seen)
+    }
+  }
+
+  async *#rows(properties: readonly number[], naming?: readonly string[]) {
+    const { since, only } = this.options
+    for await (const row of rowsOf(this.db, properties, this.#last, naming)) {
+      if (only !== undefined && Number(row.workspace_id) !== only) continue
+      const written = this.#twins.get(keyOf(row)) ?? 0
+      if (since === undefined || (row.schema_state_id < since && row.id > written)) yield row
+    }
+  }
+
+  /** Whether a value of this key was converted ahead before. */
+  converted(row: ValueRow): boolean {
+    return this.#twins.has(keyOf(row))
+  }
+
+  recasts(): FieldRecast[] {
+    return [...this.found.values()]
+  }
+}
+
+async function tried(storage: ValueStorageTypeName, convert: () => unknown): Promise<Recast> {
+  try {
+    const value = convert()
+    if (storage === 'Nvarchar' && String(toStorage(value, storage) ?? '').length > SHORT_TEXT)
+      throw new ValueNotKept(`is longer than ${SHORT_TEXT} characters`)
+    return { value, storage }
+  } catch (error) {
+    return { why: reasonOf(error) }
+  }
+}
+
+const written = (value: unknown, storage: ValueStorageTypeName) => ({
+  ...NO_VALUE,
+  [STORAGE_COLUMN[storage]]: toStorage(value, storage),
+  sortable_value: typeof value === 'string' ? value.slice(0, 512) : null,
+})
+
+/** What the change from `before` to `after` does to what items hold. Writes nothing. */
+export async function recastsOf(
+  db: Db,
+  before: FieldForms,
+  after: FieldForms,
+  options: RecastOptions = {},
+): Promise<FieldRecast[]> {
+  return recastsBy(db, changedFields(before, after), after, options)
+}
+
+const recastsBy = async (
+  db: Db,
+  changes: ReadonlyMap<number, FieldChange>,
+  after: FieldForms,
+  options: RecastOptions,
+): Promise<FieldRecast[]> =>
+  changes.size === 0 ? [] : (await Plan.of(db, changes, after, options)).recasts()
+
+/**
+ * Converts what items hold where it is, in the transaction that changed the fields. Throws
+ * `FieldsNotKept` where an item has a value, or is live with one, that would be lost, unless
+ * `keepLost`; one only its history has is left as it was written.
+ */
+export async function recastFields(
+  tx: Db,
+  before: FieldForms,
+  options: RecastOptions & { keepLost?: boolean } = {},
+): Promise<void> {
+  const after = await fieldForms(tx)
+  const changes = changedFields(before, after)
+  if (changes.size === 0) return
+  const plan = await Plan.of(tx, changes, after, options)
+  if (!options.keepLost) await refuseLost(tx, plan.recasts())
+  const nodes = new Set<number>()
+  await plan.each(async (row, recast) => {
+    if ('why' in recast || recast.value === null) return
+    await tx.q
+      .updateTable('property_value')
+      .set(written(recast.value, recast.storage) as Updateable<CoreTables['property_value']>)
+      .where('id', '=', row.id)
+      .execute()
+    nodes.add(row.node_id)
+  })
+  if (nodes.size > 0) await queueForSearch(tx, [...nodes])
+}
+
+/**
+ * Writes what items hold as `after` has it beside what they hold now, under the state `since`,
+ * which no node reads yet. Where one of a field's values can't be converted, none of that
+ * item's field is, until someone changes it.
+ */
+export async function recastAhead(
+  tx: Db,
+  before: FieldForms,
+  after: FieldForms,
+  options: RecastOptions & { since: number },
+): Promise<FieldRecast[]> {
+  const changes = changedFields(before, after)
+  if (changes.size === 0) return []
+  const plan = await Plan.of(tx, changes, after, options)
+  const f = tx.dialect.boolValue(false) as boolean
+  const nodes = new Set<number>()
+  const made = new Set<string>()
+  await plan.each(async (row, recast) => {
+    const key = keyOf(row)
+    if (row.workspace_id !== null || plan.stuck.has(key)) return
+    // The latest row of a key is the one a version shows, so an old one is written again too.
+    const follows = made.has(key) || plan.converted(row)
+    if ('why' in recast ? !follows : recast.value === null && !follows && !isNow(row)) return
+    made.add(key)
+    nodes.add(row.node_id)
+    if (isNow(row))
+      await tx.q
+        .updateTable('property_value')
+        .set({ is_current: f })
+        .where('id', '=', row.id)
+        .execute()
+    const values =
+      'why' in recast
+        ? Object.fromEntries([...VALUE_COLUMNS, 'sortable_value'].map((c) => [c, row[c]]))
+        : written(recast.value, recast.storage)
+    await tx.q
+      .insertInto('property_value')
+      .values({
+        ...Object.fromEntries(KEY_COLUMNS.map((c) => [c, row[c]])),
+        event_id: row.event_id,
+        schema_state_id: options.since,
+        is_current: tx.dialect.boolValue(isNow(row)),
+        ...values,
+      } as unknown as Insertable<CoreTables['property_value']>)
+      .execute()
+  })
+  if (nodes.size > 0) await queueForSearch(tx, [...nodes])
+  return plan.recasts()
+}
+
+/** Main's fields a workspace keeps otherwise, by Main's id: its own copy's id, and both as they are. */
+async function fieldsApart(db: Db, workspaceId: number) {
+  const [main, own] = [await fieldForms(db), await fieldForms(db, workspaceId)]
+  const idOf = new Map([...main].map(([id, { key }]) => [key, id]))
+  const apart = new Map<number, FieldChange & { id: number }>()
+  for (const [id, is] of own) {
+    const from = idOf.get(is.key)
+    const was = from === undefined ? undefined : main.get(from)
+    if (from !== undefined && was && is.live && differ(was, is)) apart.set(from, { id, was, is })
+  }
+  return { main, own, idOf, apart }
+}
+
+/**
+ * After a workspace's fields changed: converts what it wrote in them, and keeps it under its own
+ * copy of a field while Main's is another. Throws `FieldsNotKept` where that, or what Main has in
+ * the field and would be converted by the publish, would lose something.
+ */
+export async function recastInWorkspace(
+  tx: Db,
+  workspaceId: number,
+  before: FieldForms,
+  convert?: ConvertValue,
+): Promise<void> {
+  const { main, own, idOf, apart } = await fieldsApart(tx, workspaceId)
+  const mine = new Map<number, FieldChange>()
+  const goes = new Map<number, number>()
+  const shared = new Map<number, FieldChange>()
+  for (const [id, is] of own) {
+    const mainId = idOf.get(is.key)
+    const theirs = mainId === undefined ? undefined : main.get(mainId)
+    const was = before.get(id) ?? theirs
+    if (!was || !differ(was, is)) continue
+    const to = mainId === undefined || apart.has(mainId) ? id : mainId
+    mine.set(id, { was, is })
+    goes.set(id, to)
+    if (mainId === undefined || !theirs || !apart.has(mainId)) continue
+    mine.set(mainId, { was: theirs, is })
+    goes.set(mainId, to)
+    shared.set(mainId, { was: theirs, is })
+  }
+  if (mine.size === 0) return
+  const after = new Map([...main, ...own])
+  const how = convert ? { convert } : {}
+  const plan = await Plan.of(tx, mine, after, { ...how, only: workspaceId })
+  await refuseLost(tx, plan.recasts())
+  await plan.each(async (row, recast) => {
+    if ('why' in recast) return
+    await tx.q
+      .updateTable('property_value')
+      .set({
+        ...written(recast.value, recast.storage),
+        property_type_id: goes.get(row.property_type_id) ?? row.property_type_id,
+      } as Updateable<CoreTables['property_value']>)
+      .where('id', '=', row.id)
+      .execute()
+  })
+  if (shared.size > 0) await refuseLost(tx, await recastsBy(tx, shared, main, how))
+}
+
+/**
+ * Main's rows as a workspace that has given some of their fields another editor reads them, or
+ * undefined where it has given none. One that can't be converted reads empty there.
+ */
+export async function readInWorkspace(
+  db: Db,
+  workspaceId: number,
+  convert: typeof recastValue = recastValue,
+): Promise<((row: Record<string, unknown>) => Record<string, unknown>) | undefined> {
+  const given = await db.q
+    .selectFrom('content_type as ct')
+    .innerJoin('property_type as p', 'p.content_type_id', 'ct.node_id')
+    .innerJoin('property_type as mp', 'mp.unique_id', 'p.origin_key')
+    .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
+    .innerJoin('data_type as md', 'md.node_id', 'mp.data_type_id')
+    .select('p.id')
+    .where('ct.workspace_id', '=', workspaceId)
+    .where((eb) =>
+      eb.or([
+        eb('d.db_type', '!=', eb.ref('md.db_type')),
+        eb('d.editor_alias', '!=', eb.ref('md.editor_alias')),
+      ]),
+    )
+    .limit(1)
+    .executeTakeFirst()
+  if (!given) return undefined
+  const { main, own, apart } = await fieldsApart(db, workspaceId)
+  if (apart.size === 0) return undefined
+  const inBlocks = await blockChanges(db, [...apart.values()])
+  return (row) => {
+    const id = Number(row.property_type_id)
+    const field = apart.get(id)
+    const at = field?.was ?? main.get(id) ?? own.get(id)
+    if (!at) return row
+    const value = fromStorage(row[STORAGE_COLUMN[at.storage]], at.storage)
+    if (value === null) return field ? { ...row, property_type_id: field.id } : row
+    try {
+      if (field) {
+        const next = written(convert(field.was, field.is, value), field.is.storage)
+        return { ...row, ...next, property_type_id: field.id }
+      }
+      if (!inBlocks || !holdsBlocks(at.editor)) return row
+      const next = recastBlocks(
+        at.editor,
+        value,
+        (typeKey, alias) => {
+          const found = inBlocks.of(typeKey, alias)
+          return found && { from: found.was, to: found.is }
+        },
+        convert,
+      )
+      return next === value ? row : { ...row, ...written(next, at.storage) }
+    } catch {
+      return field ? { ...row, ...NO_VALUE, property_type_id: field.id } : row
+    }
+  }
+}
+
+async function liveIds(db: Db, properties: readonly number[]): Promise<Set<number>> {
+  const rows = await liveValues(db)
+    .select('pv.id')
+    .where('pv.property_type_id', 'in', [...properties])
+    .execute()
+  return new Set(rows.map((row) => Number(row.id)))
+}
+
+async function twinsSince(
+  db: Db,
+  properties: readonly number[],
+  since: number | undefined,
+): Promise<Map<string, number>> {
+  if (since === undefined) return new Map()
+  const rows = await db.q
+    .selectFrom('property_value')
+    .select([...KEY_COLUMNS, (eb) => eb.fn.max('id').as('last')])
+    .where('property_type_id', 'in', [...properties])
+    .where('schema_state_id', '>=', since)
+    .groupBy([...KEY_COLUMNS])
+    .execute()
+  return new Map(rows.map((row) => [keyOf(row), Number(row.last)]))
+}
+
+/** What each workspace's pages hold now: the latest row of each value. */
+async function newestInWorkspaces(db: Db, properties: readonly number[]): Promise<Set<number>> {
+  const rows = await db.q
+    .selectFrom('property_value')
+    .select((eb) => eb.fn.max('id').as('last'))
+    .where('property_type_id', 'in', [...properties])
+    .where('workspace_id', 'is not', null)
+    .groupBy([...KEY_COLUMNS])
+    .execute()
+  return new Set(rows.map((row) => Number(row.last)))
+}
+
+/** The values of these fields up to `last`; with `naming`, those whose text has one of the keys. */
+async function* rowsOf(
+  db: Db,
+  properties: readonly number[],
+  last: number,
+  naming?: readonly string[],
+): AsyncGenerator<ValueRow> {
+  if (properties.length === 0) return
+  for (let after = 0; ; ) {
+    let query = db.q
+      .selectFrom('property_value as pv')
+      .innerJoin('node as n', 'n.id', 'pv.node_id')
+      .leftJoin('language as l', 'l.id', 'pv.language_id')
+      .selectAll('pv')
+      .select(['n.unique_id as node_key', 'l.iso_code as culture'])
+      .where('pv.property_type_id', 'in', [...properties])
+      .where('pv.id', '>', after)
+      .where('pv.id', '<=', last)
+    if (naming)
+      query = query.where((eb) =>
+        eb.or(
+          naming.flatMap((key) => [
+            eb('pv.text_value', 'like', `%${key}%`),
+            eb('pv.text_value', 'like', `%${key.toUpperCase()}%`),
+          ]),
+        ),
+      )
+    const rows = await query.orderBy('pv.id').limit(BATCH).execute()
+    if (rows.length === 0) return
+    after = Number(rows.at(-1)?.id)
+    for (const row of rows)
+      yield {
+        ...row,
+        id: Number(row.id),
+        node_id: Number(row.node_id),
+        property_type_id: Number(row.property_type_id),
+        schema_state_id: Number(row.schema_state_id),
+        node_key: String(row.node_key),
+      }
+  }
+}
+
+const holdsBlocks = (editor: string) =>
+  BLOCK_EDITORS.has(editor) || editor === RICH_TEXT_EDITOR_ALIAS
+
+/** The changed fields as block types have them, those built from another type that has one too. */
+async function blockChanges(db: Db, changes: readonly FieldChange[]) {
+  const own = changes.filter(({ is }) => is.live)
+  if (own.length === 0) return undefined
+  const types = await db.q
+    .selectFrom('content_type as ct')
+    .innerJoin('node as n', 'n.id', 'ct.node_id')
+    .select(['ct.node_id', 'ct.is_element', 'ct.origin_key', 'n.unique_id'])
+    .execute()
+  const keyById = new Map(
+    types.map((row) => [
+      Number(row.node_id),
+      normaliseUuid(String(row.origin_key ?? row.unique_id)),
+    ]),
+  )
+  const elements = new Set(
+    types
+      .filter((row) => row.is_element === (true as never) || Number(row.is_element) === 1)
+      .map((row) => keyById.get(Number(row.node_id)) as string),
+  )
+  const links = await db.q
+    .selectFrom('content_type_composition')
+    .select(['parent_content_type_id', 'child_content_type_id'])
+    .execute()
+  const of = new Map<string, Map<string, FieldChange>>()
+  for (const field of own) {
+    const carriers = new Set([field.is.typeKey])
+    for (const key of carriers)
+      for (const link of links)
+        if (keyById.get(Number(link.parent_content_type_id)) === key)
+          carriers.add(keyById.get(Number(link.child_content_type_id)) as string)
+    for (const key of carriers)
+      if (elements.has(key)) of.set(key, (of.get(key) ?? new Map()).set(field.is.alias, field))
+  }
+  if (of.size === 0) return undefined
+  return {
+    typeKeys: [...of.keys()],
+    of: (typeKey: string, alias: string) => of.get(typeKey)?.get(alias),
+  }
+}
+
+/** Refuses a change that would lose something, naming each field and the first items that hold it. */
+async function refuseLost(db: Db, recasts: readonly FieldRecast[]): Promise<void> {
+  const messages: string[] = []
+  for (const { is, lost } of recasts) {
+    const [first] = lost
+    if (!first) continue
+    const nodes = [...new Set(lost.map((one) => one.nodeId))]
+    const rows = await db.q
+      .selectFrom('node')
+      .select('text')
+      .where('id', 'in', nodes.slice(0, NAMED))
+      .orderBy('id')
+      .execute()
+    const more = nodes.length - rows.length
+    const list = [
+      ...rows.map((row) => `"${row.text ?? ''}"`),
+      ...(more > 0 ? [`${more} more`] : []),
+    ]
+    const names =
+      list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : String(list[0])
+    messages.push(
+      `"${is.name}" on "${is.typeName}" can’t be changed to this, because what’s in it would be lost. ${
+        nodes.length > 1 ? `${names} have values` : `${names} has a value`
+      } there that ${nodes.length > 1 ? 'don’t fit: one' : ''} ${first.why}. Change ${
+        nodes.length > 1 ? 'them' : 'it'
+      } first, or add a new field.`.replace(/ {2,}/g, ' '),
+    )
+  }
+  if (messages.length > 0) throw new FieldsNotKept(messages.join(' '))
+}

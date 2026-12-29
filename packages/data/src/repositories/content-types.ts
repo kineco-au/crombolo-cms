@@ -141,6 +141,7 @@ export interface SaveContentTypeOptions {
 export interface RetiredProperty {
   key: string
   alias: string
+  dataTypeKey: string
   retiredAt: Date
 }
 
@@ -1713,14 +1714,16 @@ export class ContentTypeRepository {
     const node = await this.#nodes.byKey(typeKey)
     if (!node) return []
     const rows = await this.#db.q
-      .selectFrom('property_type')
-      .select(['id', 'unique_id', 'alias', 'retired_at'])
-      .where('content_type_id', '=', node.id)
-      .where('retired_at', 'is not', null)
+      .selectFrom('property_type as p')
+      .innerJoin('node as d', 'd.id', 'p.data_type_id')
+      .select(['p.id', 'p.unique_id', 'p.alias', 'p.retired_at', 'd.unique_id as data_type_key'])
+      .where('p.content_type_id', '=', node.id)
+      .where('p.retired_at', 'is not', null)
       .execute()
     return rows.map((row) => ({
       key: normaliseUuid(String(row.unique_id)),
       alias: propertyAliasOf(row),
+      dataTypeKey: normaliseUuid(String(row.data_type_key)),
       retiredAt: DbDate.fromDb(row.retired_at) ?? new Date(0),
     }))
   }

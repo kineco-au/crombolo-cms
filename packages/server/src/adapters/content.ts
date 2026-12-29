@@ -20,6 +20,7 @@ import {
   type DataTypeModel,
   folderName,
   folderNameProblem,
+  isRecast,
   normaliseUuid,
   ObjectTypes,
   type Page,
@@ -35,7 +36,9 @@ import {
   type ContentTypeRepositoryOptions,
   DataTypeRepository,
   type Db,
+  FieldsNotKept,
   FolderRepository,
+  fieldForms,
   holdingItems,
   InvalidParentError,
   Locks,
@@ -43,11 +46,14 @@ import {
   type NodeRepository,
   type NodeRow,
   PropertyOnAnotherType,
+  recastFields,
+  recastInWorkspace,
   WorkspaceRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
 import {
   aliasFromName,
+  convertValue,
   definitionAliasProblem,
   exportSchemaSet,
   type SchemaTypeKind,
@@ -206,17 +212,28 @@ export async function savedIfValid<T>(
   work: (tx: Db) => Promise<T>,
   /** What is wrong as `db` sees it, when not the site's files: a workspace's own (story 376). */
   problemsOf?: (db: Db) => Promise<string[]>,
+  workspace?: WorkspaceScope,
 ): Promise<{ ok: true; value: T } | PortFailure> {
+  /** Story 975: with what items hold of a field given another editor. */
+  const converting = async (tx: Db): Promise<T> => {
+    const before = await fieldForms(tx, workspace?.id)
+    const value = await work(tx)
+    if (workspace) await recastInWorkspace(tx, workspace.id, before, convertValue)
+    else await recastFields(tx, before, { convert: convertValue })
+    return value
+  }
   const problems = problemsOf ?? (files ? (handle: Db) => schemaProblems(handle, files) : undefined)
   const refused = (error: unknown): PortFailure => {
     if (error instanceof PropertyOnAnotherType)
       return { ok: false, status: 400, reason: error.message }
+    if (error instanceof FieldsNotKept) return { ok: false, status: 409, reason: error.message }
     throw error
   }
-  if (!problems) return work(db).then((value) => ({ ok: true as const, value }), refused)
+  if (!problems)
+    return db.transaction(converting).then((value) => ({ ok: true as const, value }), refused)
   const before = new Set(await problems(db))
   // Story 789: Main's, held to what is scheduled before anything is kept.
-  const saving = problemsOf ? work : (tx: Db) => definitionsSaved(tx, files, work)
+  const saving = (tx: Db) => (problemsOf ? converting(tx) : definitionsSaved(tx, files, converting))
   try {
     const value = await db.transaction(async (tx) => {
       const value = await saving(tx)
@@ -517,6 +534,7 @@ export function createContentTypePort(
       workspace && schemaFiles
         ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
         : undefined,
+      workspace,
     )
   const arrange = arranging(
     db,
@@ -680,6 +698,10 @@ export function createContentTypePort(
           await writer?.write({ ...aggregate, key }, before?.alias)
           return kept
         }),
+      aggregate.properties.some((p) => {
+        const was = before?.properties.find((b) => b.key.toLowerCase() === p.key.toLowerCase())
+        return was?.dataTypeKey !== p.dataTypeKey
+      }),
     )
     if (!saved.ok) return saved
     if (!workspace) options.onSaved?.()
@@ -1102,27 +1124,38 @@ export function createDataTypePort(
     const aliased = await withAlias(model)
     // Story 525: made from a folder, it is in that folder, made where it is only on disk.
     const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
-    const saved = await savedWhole(db, schemaFiles, async (tx, on) => {
-      const kept = await savedIfValid(
-        tx,
-        schemaFiles,
-        (own) =>
-          new DataTypeRepository(own, workspace ? { workspace } : {}).save(aliased, undefined, how),
-        workspace && schemaFiles
-          ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
-          : undefined,
-      )
-      if (!kept.ok) return kept
-      if (folder && !workspace) {
-        const within = new FolderRepository(tx, ObjectTypes.DataTypeContainer, objectType)
-        await new DataTypeRepository(tx).move(
-          kept.value.key,
-          await within.ensurePath(folder.split('/')),
+    const saving = () =>
+      savedWhole(db, schemaFiles, async (tx, on) => {
+        const kept = await savedIfValid(
+          tx,
+          schemaFiles,
+          (own) =>
+            new DataTypeRepository(own, workspace ? { workspace } : {}).save(
+              aliased,
+              undefined,
+              how,
+            ),
+          workspace && schemaFiles
+            ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
+            : undefined,
+          workspace,
         )
-      }
-      await writerOn(tx, on)?.writeDataType(kept.value, place)
-      return kept
-    })
+        if (!kept.ok) return kept
+        if (folder && !workspace) {
+          const within = new FolderRepository(tx, ObjectTypes.DataTypeContainer, objectType)
+          await new DataTypeRepository(tx).move(
+            kept.value.key,
+            await within.ensurePath(folder.split('/')),
+          )
+        }
+        await writerOn(tx, on)?.writeDataType(kept.value, place)
+        return kept
+      })
+    const now = await repo.byKey(model.key, { includeRetired: true })
+    const converts =
+      now !== undefined &&
+      (now.dbType !== model.dbType || isRecast(now.editorAlias, model.editorAlias))
+    const saved = await holdingItems(db, [], saving, converts)
     if (!saved.ok) return saved
     if (!workspace) {
       const after = saved.value.alias ? files?.fileOf('data', saved.value.alias) : undefined

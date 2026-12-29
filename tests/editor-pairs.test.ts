@@ -230,7 +230,8 @@ async function given(
       db,
       EDITORS.map((editor, i) => (refused.has(i) ? editor : to)),
     )
-    expect(changed.action, changed.reason).toBe('applied')
+    const all = refused.size === EDITORS.length - 1 ? 'skipped-same' : 'applied'
+    expect(changed.action, changed.reason).toBe(all)
   }
   const now = await held()
   const shape = shapeOf(was.get(field(EDITORS.indexOf(to))))

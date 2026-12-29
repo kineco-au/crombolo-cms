@@ -87,6 +87,21 @@ export * from './repositories/nodes.ts'
 export * from './repositories/notifications.ts'
 export * from './repositories/page-comments.ts'
 export * from './repositories/public-access.ts'
+export {
+  type ConvertValue,
+  type FieldChange,
+  type FieldForm,
+  type FieldForms,
+  type FieldRecast,
+  FieldsNotKept,
+  type FieldValue,
+  fieldForms,
+  type RecastOptions,
+  recastAhead,
+  recastFields,
+  recastInWorkspace,
+  recastsOf,
+} from './repositories/recast-fields.ts'
 export * from './repositories/redirects.ts'
 export * from './repositories/references.ts'
 export * from './repositories/remote-jobs.ts'

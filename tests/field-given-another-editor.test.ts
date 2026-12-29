@@ -344,7 +344,20 @@ describe(`what a field given another editor holds next (${dialectUnderTest}, sto
     const long = 'word '.repeat(200)
     await s.save(key, LONG_TEXT, long)
     expect(await s.read(key)).toBe(long)
+    // A text box may hold as much on this site as the field it was.
+    expect((await s.sync({ editor: TEXT })).action).toBe('applied')
+    await s.save(key, TEXT, `${long}more`)
+    expect(await s.read(key)).toBe(`${long}more`)
+  })
+
+  test('long text in a text area given a text box of its own, which holds less', async () => {
+    const s = await site('page')
+    await s.sync({ editor: LONG_TEXT, by: 'two' })
+    const key = await s.make(LONG_TEXT, 'word '.repeat(200))
     expect((await s.sync({ editor: TEXT })).action).toBe('refused')
+    await s.save(key, LONG_TEXT, 'Short')
+    expect((await s.sync({ editor: TEXT })).action).toBe('applied')
+    expect(await s.read(key)).toBe('Short')
   })
 
   test('a live page’s value behind its draft is converted too, and one there refuses the change', async () => {
@@ -458,7 +471,7 @@ describe(`a data type’s editor in the back office (${dialectUnderTest}, story 
       ...now,
       values: now.values.map((v) => (v.alias === 'held' ? { ...v, value: 'five' } : v)),
     })
-    await s.refused('"One"', 'PUT', `/data-type/${kept}`, dataType(NUMBER))
+    await s.refused('\\"One\\"', 'PUT', `/data-type/${kept}`, dataType(NUMBER))
     expect(await heldIn()).toBe('five')
     expect((await s.read<{ editorAlias: string }>(`/data-type/${kept}`)).editorAlias).toBe(TEXT)
   })
@@ -468,7 +481,7 @@ describe(`a data type’s editor in the back office (${dialectUnderTest}, story 
     const { type, heldIn } = await paged(s, TEXT, 'five')
     const other = s.keyOf(await s.ok('POST', '/data-type', dataType(NUMBER, 'Other')))
     const model = await s.read<{ properties: Array<{ alias: string }> }>(`/document-type/${type}`)
-    await s.refused('"One"', 'PUT', `/document-type/${type}`, {
+    await s.refused('\\"One\\"', 'PUT', `/document-type/${type}`, {
       ...model,
       properties: model.properties.map((p) =>
         p.alias === 'held' ? { ...p, dataType: { id: other } } : p,
@@ -509,7 +522,7 @@ describe(`a data type’s editor in the back office (${dialectUnderTest}, story 
     const s = await started()
     const { kept, heldIn } = await paged(s, TEXT, 'five')
     const here = await s.opened('Here')
-    await s.refused('"One"', 'PUT', `/data-type/${kept}`, dataType(NUMBER), here)
+    await s.refused('\\"One\\"', 'PUT', `/data-type/${kept}`, dataType(NUMBER), here)
     expect(await heldIn(here)).toBe('five')
   })
 })
