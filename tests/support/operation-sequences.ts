@@ -440,11 +440,13 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
         const now = await stateOf(s)
         noteBase(base, along, key, whole, did.before, did.after, now)
         // Moved again, it takes what is below it along from where Main has that now (story 1065).
+        // So it is itself, moved to where it is already.
         if (operation === 'move')
-          for (const each of below(now, key)) {
-            const as = base.get(each)
-            const theirs = now.get(each) as Item
-            if (as?.binned !== undefined) base.set(each, { ...as, binned: theirs.binned })
+          for (const each of [key, ...below(now, key)]) {
+            const [as, theirs] = [base.get(each), now.get(each)]
+            if (as?.binned === undefined || !theirs) continue
+            const { parent, binned } = theirs
+            base.set(each, { ...as, binned, ...(each === key ? { parent } : {}) })
           }
       }
       for (const [n, [other, r]] of others.entries())

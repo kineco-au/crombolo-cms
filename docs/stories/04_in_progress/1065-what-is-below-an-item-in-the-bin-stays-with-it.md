@@ -30,6 +30,8 @@ For each it is settled first whether the product or the rule is wrong.
 
 - **Moved out of the bin again by a workspace: the rule.** Published without the second move, the workspace is refused (*is in the recycle bin in Main*). The second move is made of an item in Main’s bin, so it takes it out, and a branch comes out whole (`935`).
   The rule kept what is below as the workspace had it when it moved the item first. It now takes Main’s side of them again at each move (`tests/support/operation-sequences.ts`). `docs/workspaces.md` says what happens.
+- **Moved to where it is already, after Main binned it: the rule** (seed 511965488, found by the sequences on this branch). Whoever moves it after Main binned it has said where it belongs, and nothing is lost by taking it out. The publish does; the rule read a move that changed no place as none.
+  Kept as *moved there, binned in Main, then moved to where it is already*, for pages and media.
 - **Undoing an undo in the Library: the product.** The first undo brings Newer back into Item, and nothing kept that it had been in the bin by itself. Undoing that then binned Item with Newer in it. `revertRun` now keeps where it was, in `places/` (`aloneInBin`, `cameOutAlone`), and the undo of the undo bins it by itself before the folder.
   A branch that was there by itself goes back whole. An undo recorded before this release keeps nothing of it, and works as before.
 - **A copy from the bin: the rule.** `docs/permissions.md` says that the rule over where the page was counts there. `above()` in `tests/support/operations.ts` follows that now.

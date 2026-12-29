@@ -72,7 +72,7 @@ export function deletedMedia(db: Db, files: MediaFileStore, days: number) {
         const kept = await filesKept(db, some)
         const going = new Set(await filesNotNeeded(db, some))
         for (const [src, { back: _, ...file }] of kept) {
-          if (going.has(src) && (await files.holdsKept(src, file.place))) await files.remove(src)
+          if (going.has(src)) await files.keep(src, file.place)
           await keepFile(db, file)
         }
       })

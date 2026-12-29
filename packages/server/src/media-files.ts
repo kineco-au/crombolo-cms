@@ -298,11 +298,14 @@ export class MediaFileStore {
     return key && `${DELETED}/${place}/${key}`
   }
 
-  /** Copies a file within the store, unless it is there already; whether it is there now. */
+  /**
+   * Copies a file within the store, unless it is there whole; whether it is there now. A server
+   * stopped at it leaves the start of the file, on either side, so the longer of the two is whole.
+   */
   async #copied(from: string, to: string): Promise<boolean> {
-    if (await this.store.get(to)) return true
-    const file = await this.store.get(from)
-    if (!file) return false
+    const [file, there] = await Promise.all([this.store.get(from), this.store.get(to)])
+    if (!file) return there !== undefined
+    if (there && there.size >= file.size) return true
     await withLocalFile(file, (_path, _size, body) =>
       this.store.put(to, body, { contentType: file.contentType }),
     )
