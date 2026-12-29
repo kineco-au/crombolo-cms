@@ -168,7 +168,10 @@ wrote it.
 - **What a workspace made in something Main bins or deletes** (story `1021`, `workspace-lost-places.ts`), a Library folder too, goes to the
   top of the workspace's tree with an `orphaned` row. The publish is refused until it is moved, the top level included, or deleted, and Changes
   says that it has lost its place. The row holds what it was in while that is in the bin (`target_parent_id`), and it is in it again once Main
-  restores that. What the workspace has moved elsewhere itself keeps what was made in it.
+  restores that. What the workspace has moved elsewhere itself keeps what was made in it. Undoing a move out of Main's bin puts back what was
+  moved, and what was made in it meanwhile is at the top too.
+- **A package imported into a Library folder that Main then bins or deletes** goes to the top at the publish, in the folders it brought. The
+  folder isn't made again: a staged change names the folder it goes in as `here` (`filed`, story `1021`).
 - **An undo that would lose the item is refused** (story `1021`): of a move or a binning, where what it was in is deleted in the workspace, and
   of what the workspace made, where one of Main's was moved into it out of something deleted there.
 - **What a workspace deletes of Main's is gone from it at once** (story `1011`), with all below it: from its trees, lists

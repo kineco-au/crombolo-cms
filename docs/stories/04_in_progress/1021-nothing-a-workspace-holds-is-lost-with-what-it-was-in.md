@@ -40,3 +40,8 @@ nothing goes with what it left.
 **Binned and moved out again, an item stays as live as it was.** `1011` had it a draft, because the publish binned it on the way. No visitor sees it go, and the editor who took it back didn’t ask for that. `docs/changes.md` no longer has that case.
 
 **In the back office,** Changes on the workspace’s page says *Has lost its place*, with where to go from there. No new screen.
+
+**What the sequences found more of its kind,** each with its own tests, committed failing:
+
+- **What was made in something the workspace took out of Main’s bin** was marked binned when that move was undone, and was in no list. It is at the top, with its place lost, as if Main had just binned what it was in.
+- **A package imported into a Library folder that Main then binned** lost its own folder: the publish left its items loose at the top. One whose folder Main *deleted* brought that folder back, at the top. Now what was brought goes to the top in its own folders, and Main’s folder stays as Main has it.

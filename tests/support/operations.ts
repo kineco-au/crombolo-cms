@@ -351,7 +351,7 @@ export const OPERATIONS: Record<string, Operation> = {
       s.label(made, 'the copy')
       return { answer, made }
     },
-    meant({ s, key, now, workspace }, after, made) {
+    meant({ s, key, now, workspace, main }, after, made) {
       const item = now.get(key)
       if (!item) return { refused: GONE }
       const to = goesTo(s, now, key)
@@ -360,6 +360,12 @@ export const OPERATIONS: Record<string, Operation> = {
       if (into.binned) return { refused: 'where it goes is in the bin' }
       const next = changing(now)
       if (!made) return next
+      // One kept to members by what it is in stays so, unless it goes where it is kept so too (1010).
+      const views = [now, ...(main ? [main] : [])]
+      const over = (of: string) =>
+        views.map((state) => chain(state, of).find((i) => i.rule !== null)?.rule ?? null)
+      const keeps = over(key).find((rule) => rule !== null) ?? null
+      const ruled = item.rule ?? (over(to).every((rule) => rule === keeps) ? null : keeps)
       for (const copy of matched(after, now, key, made, (from, copied) => {
         // A copy beside one of its name takes a free one.
         const name = copied.name.replace(/ \(\d+\)$/, '') === from.name ? copied.name : from.name
@@ -371,7 +377,7 @@ export const OPERATIONS: Record<string, Operation> = {
           parent: from.key === key ? to : copied.parent,
           binned: false,
           live: workspace ? own : null,
-          rule: from.rule,
+          rule: from.key === key ? ruled : from.rule,
           file: from.file,
         }
       }))

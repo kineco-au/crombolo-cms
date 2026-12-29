@@ -80,6 +80,58 @@ export const KEPT: readonly Kept[] = [
     steps: ['one workspace: import Before', 'Main: delete Before'],
   },
   {
+    name: 'imported in a workspace, and elsewhere in Main',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: import Target', 'Main: import Item'],
+  },
+  {
+    name: 'imported in both, then deleted in the workspace',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: import Target',
+      'Main: import Target',
+      'one workspace: delete what step 1 made',
+    ],
+  },
+  {
+    name: 'moved in, deleted with it, then undone',
+    trees: ['media', 'pages'],
+    steps: [
+      'one workspace: move Deep',
+      'one workspace: delete Target',
+      'one workspace: undo Target',
+    ],
+  },
+  {
+    name: 'moved out of what is deleted, which is then undone',
+    trees: ['media', 'pages'],
+    steps: [
+      'one workspace: move Deep',
+      'Main: bin Above',
+      'one workspace: delete Above',
+      'one workspace: undo Above',
+    ],
+  },
+  {
+    name: 'changed below what is taken down, which is then undone',
+    trees: ['pages'],
+    steps: [
+      'one workspace: change Deep',
+      'one workspace: unpublish Below',
+      'one workspace: undo Below',
+    ],
+  },
+  {
+    name: 'put in order in what was moved to what Main bins',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: move Item', 'Main: bin Target', 'one workspace: sort Deep'],
+  },
+  {
+    name: 'copied out of what only members see',
+    trees: ['pages'],
+    steps: ['one workspace: make Members', 'one workspace: copy what is below what step 1 made'],
+  },
+  {
     name: 'changed in the bin, then undone',
     trees: ['pages'],
     steps: ['Main: bin Item', 'Main: change Item', 'Main: undo step 2'],

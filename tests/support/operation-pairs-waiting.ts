@@ -8,8 +8,8 @@ export interface Waits {
   story: number | string
   fault: RegExp
   pairs: readonly string[]
-  /** Steps after which a longer sequence shows it too, as `tree in place: operation`. */
-  after?: RegExp
+  /** Steps after which a longer sequence shows it too, as `tree in place: operation`; all of them. */
+  after?: RegExp | readonly RegExp[]
 }
 export interface Excepted {
   story: number
@@ -25,6 +25,16 @@ const everywhere = (name: string, trees = ['pages', 'media', 'library']) =>
   trees.map((tree) => `sequence ${name} (${tree})`)
 
 export const WAITING: readonly Waits[] = [
+  {
+    story: 'one package imported in a workspace and in Main: two items under one key',
+    fault:
+      /^(unasked: Imported|(published|meant|undone): (Imported|what (was made|step \d+ made)|in ))/,
+    pairs: [
+      ...everywhere('imported in a workspace, and elsewhere in Main', ['pages', 'media']),
+      ...everywhere('imported in both, then deleted in the workspace', ['pages', 'media']),
+    ],
+    after: [/^(pages|media) in a workspace: import$/, /^(pages|media) in Main: import$/],
+  },
   {
     story: 1022,
     fault: /^meant: done, though what it brings is binned/,

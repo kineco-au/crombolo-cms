@@ -71,6 +71,7 @@ import {
   inChunks,
   isPlainKey,
   isWorkspaceMember,
+  keepFromBin,
   keptText,
   type LinkEnd,
   LinkedWorkspaceRepository,
@@ -1395,13 +1396,22 @@ export async function mergeRefusals(
     : []
   const staged = (workspace?.stagedChanges ?? []).flatMap((c) => c.schedules ?? [])
   const filed = (workspace?.stagedChanges ?? []).flatMap((c) => c.filed ?? [])
-  const byKey = new Map<string, { id: number; objectType: string | null; name: string }>()
+  const byKey = new Map<
+    string,
+    { id: number; objectType: string | null; name: string; trashed: boolean }
+  >()
   for (const key of new Set([
     ...staged.map((s) => normaliseUuid(s.key)),
     ...filed.flatMap((f) => [f.key, ...f.folders.map((d) => d.key)].map(normaliseUuid)),
   ])) {
     const node = await nodes.byKey(key)
-    if (node) byKey.set(key, { id: node.id, objectType: node.objectType, name: node.text ?? '' })
+    if (node)
+      byKey.set(key, {
+        id: node.id,
+        objectType: node.objectType,
+        name: node.text ?? '',
+        trashed: node.trashed,
+      })
   }
   const kinds = new Map<number, ChangeKind>()
   for (const row of scheduled) {
@@ -1504,6 +1514,7 @@ export async function mergeRefusals(
     let missing = false
     for (const folder of item.folders) {
       const here = byKey.get(normaliseUuid(folder.key))
+      if (folder.here && (!here || here.trashed)) continue
       if (!here) {
         missing = true
         break
@@ -3065,6 +3076,8 @@ export function createWorkspacesApi(
       await workspaces.dropPage(found.id, Number(node.id))
       await workspaces.dropPending(found.id, Number(node.id))
       await workspaces.dropSchedule(found.id, Number(node.id))
+      // What was made in what Main has in the bin does not go there with it (story 1021).
+      await keepFromBin(db, { id: Number(node.id) })
     }
     await workspaces.settled(found.id, { key })
     return { page: key, name }

@@ -1271,6 +1271,8 @@ async function fileInFolders(
     let into: string | null = null
     for (const folder of item.folders) {
       const here = await repo.nodes.byKey(folder.key)
+      // Binned or deleted in Main since, what was to go in it goes to the top (story 1021).
+      if (folder.here && (!here || here.trashed)) continue
       if (here && (here.objectType !== container || here.trashed)) break
       if (!here) await folders.create({ key: folder.key, name: folder.name, parentKey: into })
       into = folder.key

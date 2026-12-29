@@ -2870,7 +2870,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           at = above ? carried.get(above) : undefined
           // Story 984: the first of them goes in the folder here that it was brought into.
           const here = above && !at ? await repo('document').nodes.byKey(above) : undefined
-          if (here && !here.trashed) folders.unshift({ key: here.key, name: here.text ?? '' })
+          if (here && !here.trashed)
+            folders.unshift({ key: here.key, name: here.text ?? '', here: true })
         }
         filed.push({
           key: normaliseUuid(page.key),

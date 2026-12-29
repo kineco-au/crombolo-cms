@@ -80,7 +80,8 @@ export interface StagedChange {
     key: string
     kind: 'element' | 'blueprint'
     from: string | null
-    folders: Array<{ key: string; name: string }>
+    /** `here` is one Main had then: it is never made again (story 1021). */
+    folders: Array<{ key: string; name: string; here?: true }>
   }>
   schedules?: Array<{
     key: string

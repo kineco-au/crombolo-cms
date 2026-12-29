@@ -466,7 +466,9 @@ export function waitsFor(sequence: Sequence, faults: readonly Fault[]) {
         WAITING.find(
           (w) =>
             w.fault.test(said(fault)) &&
-            (w.after ? after(sequence, w.after) : w.pairs.some((id) => holds(sequence, id))),
+            (w.after
+              ? [w.after].flat().every((each) => after(sequence, each as RegExp))
+              : w.pairs.some((id) => holds(sequence, id))),
         )?.story ?? null,
     }))
 }
