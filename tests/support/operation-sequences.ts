@@ -294,6 +294,7 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       madeThere: new Set(),
       removedThere: new Set(),
       wentThere: new Map(),
+      sortedThere: new Map(),
       movedThere: new Set(),
       liveThere: new Set(),
     }

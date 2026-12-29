@@ -648,4 +648,14 @@ export const KEPT: readonly Kept[] = [
     trees: ['pages'],
     steps: ['one workspace: copy Members', 'Main: move Members', 'one workspace: copy Target'],
   },
+  {
+    name: 'put in order in what is deleted, and the deletion undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: sort Deep',
+      'one workspace: sort Below',
+      'one workspace: delete Item',
+      'one workspace: undo Item',
+    ],
+  },
 ]

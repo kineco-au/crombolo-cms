@@ -70,6 +70,8 @@ export type SequenceSite = OperationsSite & {
   removedThere: Set<string>
   /** What it made in something it then deleted, by that. */
   wentThere: Map<string, readonly string[]>
+  /** The place of each it put in order. */
+  sortedThere: Map<string, number>
   /** What was moved in the workspace: it goes last where it goes, whatever Main does with it since. */
   movedThere: Set<string>
   /** What was set to go live there. */
@@ -368,6 +370,7 @@ export async function sequenceSite(
     madeThere: new Set(),
     removedThere: new Set(),
     wentThere: new Map(),
+    sortedThere: new Map(),
     movedThere: new Set(),
     liveThere: new Set(),
     binnedFrom: new Map(),

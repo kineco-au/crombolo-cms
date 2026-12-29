@@ -267,6 +267,8 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
       const live = s.liveThere.has(each) ? (after.get(each)?.live ?? null) : asWritten || item.live
       next.set(each, {
         ...(own ?? { ...item, ...(back ? { name: back.name, title: back.title } : {}) }),
+        // Put in order before what it is in was deleted, it is in that order again (1054).
+        ...(own ? {} : { at: s.sortedThere.get(each) ?? item.at }),
         binned,
         live: binned || down ? null : live,
       })
@@ -348,10 +350,13 @@ export async function step(
       key,
       below(now, key).filter((each) => s.madeThere.has(each)),
     )
+  if (workspace && whole.done && operation === 'sort')
+    for (const each of children(after, after.get(key)?.parent ?? null))
+      s.sortedThere.set(each.key, each.at)
   if (workspace && whole.done && operation === 'move') s.movedThere.add(key)
   if (workspace && whole.done && operation === 'publish') s.liveThere.add(key)
   if (workspace && whole.done && operation === 'undo')
-    for (const own of [s.movedThere, s.liveThere]) own.delete(key)
+    for (const own of [s.movedThere, s.liveThere, s.sortedThere]) own.delete(key)
   const finish = async () => {
     if (workspace && whole.done && /^(undo|move)$/.test(operation)) s.removedThere.delete(key)
     if (!inWorkspace) noteBinned(s, now, after)

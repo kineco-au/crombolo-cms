@@ -44,6 +44,8 @@ In fewest steps:
 - *Deleted out of what is moved out of Main's bin.* The rule had Below out of the bin and Deep, in it, still in the bin because Main has Deep there. Main has it there only because it went with Item, and the workspace took Item out. What is below an item is in the bin when the item is.
 - *Made in what is deleted, which Main bins.* The rule took what the workspace had made for gone. Undoing a deletion brings that back, and since Main has the page in the bin, what was made is at the top with its place lost: the same as if the page had never been deleted (`1021`).
 
+A third came from the five minutes of sequences run for this story: *put in order in what is deleted, and the deletion undone*. The rule had Main's order again; the order the workspace gave before the deletion is what was there, and it is.
+
 `tests/operation-rules.test.ts` puts a fault in on purpose to show that the mended rule still finds one.
 
 **Looked for further, and not found.** All 3,425 ways to do two things to a branch in a workspace and Main (move, bin, delete, make; three for a Library item, with restores), then undo one in the workspace, and 1,377 with a second workspace publishing between: no rule broken, for pages, media and Library items, on SQLite.
