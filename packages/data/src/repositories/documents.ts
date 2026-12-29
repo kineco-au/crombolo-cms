@@ -5075,6 +5075,30 @@ export class DocumentRepository {
     }
   }
 
+  /**
+   * Story 1084: what one in the recycle bin served as it went there, which the bin leaves marked
+   * and taking it down does not.
+   */
+  async servedBeforeBin(key: string): Promise<ServedLanguage[]> {
+    const node = await this.#nodes.byKey(key)
+    if (!node) return []
+    const published = await this.#publishedEventId(node.id)
+    const rows = (await this.#variesByCulture(node.id))
+      ? await this.#db.q
+          .selectFrom('document_culture_variation as v')
+          .innerJoin('language as l', 'l.id', 'v.language_id')
+          .select(['v.language_id', 'v.published_event_id', 'l.iso_code'])
+          .where('v.node_id', '=', node.id)
+          .execute()
+      : []
+    if (rows.length === 0) return [{ languageId: null, culture: null, eventId: published ?? null }]
+    return rows.map((row) => ({
+      languageId: Number(row.language_id),
+      culture: String(row.iso_code),
+      eventId: row.published_event_id === null ? null : Number(row.published_event_id),
+    }))
+  }
+
   /** Everything below an item that is not in the recycle bin, by key. */
   async keysBelow(key: string): Promise<string[]> {
     const node = await this.#nodes.byKey(key)
@@ -5924,8 +5948,17 @@ export class DocumentRepository {
     items: readonly ServedAgain[],
     read: () => Promise<R>,
   ): Promise<R> {
+    // Those beside the branch stay as they are, in the bin (story 1084).
+    const inside = new Set(
+      (await this.#nodes.byKeys(items.map(({ key }) => key)))
+        .filter(({ id, path }) => id === node.id || path.startsWith(`${node.path},`))
+        .map(({ key }) => normaliseUuid(key)),
+    )
     // Story 1060: one given a newer draft in the bin had the same version live before it.
-    const { served } = await this.#servedAgain(items, true)
+    const { served } = await this.#servedAgain(
+      items.filter(({ key }) => inside.has(normaliseUuid(key))),
+      true,
+    )
     const trashed = (is: boolean) =>
       this.#db.q
         .updateTable('node')

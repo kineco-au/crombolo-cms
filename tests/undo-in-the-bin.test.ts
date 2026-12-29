@@ -32,7 +32,7 @@ async function undone(operation: 'unpublish' | 'change') {
 
 describe(`an undo beside the recycle bin (${dialectUnderTest}, story 1084)`, () => {
   test('says that a page taken down isn’t live again, before and after', async () => {
-    const says = ['Not live again, as it is in the recycle bin: Deep. Publish it once it is out.']
+    const says = ['Not live again, as it is in the recycle bin: "Deep". Publish it once it is out.']
     expect(await undone('unpublish')).toEqual({ asked: says, left: says })
   })
 

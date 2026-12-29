@@ -586,6 +586,11 @@ puts it at the top of the bin again, not in the folder: the undo keeps in `place
 
 Restored by hand, a branch is all drafts (story `919`).
 
+**Something undone while a page is in the bin can't make it live** (story `1084`). Where the change took it down, in a language or whole, or published it anew, the undo puts its text back, and `left` says *Not live again, as it is in the
+recycle bin: "…". Publish it once it is out.* The preview says so too. One the change left live as it was isn't named.
+
+One item deleted for good out of a branch in the bin leaves the rest of the branch as it was (story `1084`).
+
 A change recorded before 0.116.0 names none of those below. They come out as drafts, and `left` says so.
 
 #### Changed more than once by one publish (story 1011)

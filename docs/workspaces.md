@@ -1076,6 +1076,7 @@ from it.
 - **It goes where Main has it now** (story `1054`), in what the workspace has that in: out of the recycle bin where the workspace has moved what it is in
   out of there. Undoing a deletion brings back what the workspace had made in the item too. Where Main has binned the item meanwhile, what was made in it is
   at the top level, its place lost, as it would be had it never been deleted.
+  Undoing a move out of Main's bin puts the item back in it, with what the workspace had moved into it (story `1084`), as when Main binned it. Moving that elsewhere takes it out.
 - **A file** is brought to Main's text now (`WorkspaceSchema.putBack`): one the workspace
   copies (types, templates, stylesheets, scripts) takes Main's text, or goes where Main has
   none; the dictionary, the settings and a site file carried to the publish lose the

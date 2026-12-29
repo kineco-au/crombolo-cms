@@ -21,11 +21,27 @@ These are on one site alone.
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] The undo puts the page back live, or names it where it can't.
-- [ ] The check finds no damage in what a person did by hand, and the row is right or the check is.
-- [ ] The third is settled with a kept sequence, and the wrong one of the two put right.
-- [ ] Each sequence kept for these passes and is off the list, and stays as a test.
-- [ ] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
-- [ ] No operation is added; the pairs and sequences of 938 already carry these to a second site.
+- [x] A test shows each fault first, committed failing.
+- [x] The undo puts the page back live, or names it where it can't.
+- [x] The check finds no damage in what a person did by hand, and the row is right or the check is.
+- [x] The third is settled with a kept sequence, and the wrong one of the two put right.
+- [x] Each sequence kept for these passes and is off the list, and stays as a test.
+- [x] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
+- [x] No operation is added; the pairs and sequences of 938 already carry these to a second site.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**What the failing tests showed.** All three held. The five kept sequences failed (the third for pages and media), and two of the three tests in `tests/undo-in-the-bin.test.ts`; the third there guards against saying too much.
+
+**Taken down, what it is in binned, and the take-down undone: named.** A page in the recycle bin can't be live, and the record of the binning, which its own undo reads, truthfully says that the page wasn't. So the undo names it, before and after: *Not live again, as it is in the recycle bin: "…". Publish it once it is out.*
+The bin leaves marked which version each language served, and taking a page down clears that mark. `servedBeforeBin` (`packages/data/src/repositories/documents.ts`) reads the marks, so a page the change left live as it was isn't named.
+
+**Deleted for good out of a binned branch: the row was wrong, not the check.** To keep what is deleted, the delete reads it as it was served before it was binned (`readAsServed`). It marked every page of the branch as live for that, and took the mark off the languages of only the deleted item and what is below it. Now only those are marked.
+A row an earlier release left wrong goes with a restore or a deletion of the branch. The release note says so. No migration was made for it.
+
+**Moved into what another workspace had binned (seed 130700): the rule was wrong,** and `1071` isn't the cause: the sequence failed the same with that built. The workspace moves Deep into Target, and Main bins Target: Deep is in the bin there, with what it was moved into. The workspace takes Target out, and Deep comes with it.
+Undoing that puts both back as they were, which a test compares with how Deep stood before. The rule had Target go back and Deep stay out, in something that is in the bin. `undoneThere` (`tests/support/operation-pairs.ts`) now has it go along, as it already had it come along the other way.
+It says where Deep has to be, so no more may differ than before; `whole-site.ts` is unchanged.
+
+**Operations of `938`:** none is new. The sequences are in `operation-sequences-kept.ts` and off the list of what waits.

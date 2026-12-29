@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An undo says when a page can’t be live again, and deleting out of the recycle bin leaves the rest whole (1084).**
+  Undoing a change that took a page down, while what the page is in is in the recycle bin, didn’t put it back live and didn’t say so. The undo, and its preview, now name the page: publish it once it is out of the bin.
+  Deleting one item for good out of a page or folder in the recycle bin left other pages there marked as published in their languages. `crombolo content check` called that damage. Visitors never saw them. No migration and no new command. `docs/changes.md`, “Below what went to the recycle bin”.
+
+  *Upgrading:* if `crombolo content check` says that something in the recycle bin is “marked as published in this language, and isn’t published”, restore or delete what it is in and the finding goes.
+
 - **Work reopened by an undo is shared with who had it (1072).**
   Undoing a change with its work reopened gave the new workspace to whoever undid it, and to nobody else. It is now shared with the owner, members and groups of the workspace that was published, and every editor may look at it if they might look at that one. Whoever undid it still owns it.
   Undone by an API client, it belongs to the owner of the one that was published, who can share it. If they have gone, it belongs to somebody else who had it.
