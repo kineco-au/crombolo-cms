@@ -292,11 +292,11 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
 | `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | ready | 940 |
 | `960` | A published change keeps its media files (0.117.0) | must | M | in progress | — |
-| `961` | Emptying the media bin takes only what is in it (0.117.0) | must | S | ready | — |
-| `962` | A scheduled time is kept until it is done (0.117.0) | must | S | ready | — |
-| `963` | An upload is safe while it is being saved (0.117.0) | should | S | ready | — |
-| `964` | A job runs once, where it can (0.117.0) | must | M | ready | — |
-| `965` | A translation interrupted is tried again (0.117.0) | should | S | ready | — |
+| `961` | Emptying the media bin takes only what is in it (0.117.0) | must | S | in progress | — |
+| `962` | A scheduled time is kept until it is done (0.117.0) | must | S | in progress | — |
+| `963` | An upload is safe while it is being saved (0.117.0) | should | S | in progress | — |
+| `964` | A job runs once, where it can (0.117.0) | must | M | in progress | — |
+| `965` | A translation interrupted is tried again (0.117.0) | should | S | in progress | — |
 | `1000` | A publish that fails leaves nothing of itself (0.117.0) | must | M | in progress | — |
 | `1001` | A server that is behind says so and catches up (0.117.0) | must | M | ready | — |
 
