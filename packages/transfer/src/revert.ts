@@ -1229,11 +1229,12 @@ export function leftAsTheyWere(
         row.action === 'update' &&
         row.eventId !== null &&
         row.eventId === row.beforeEventId &&
-        !down.has(key) &&
         // A page that served nothing may have been set live by it, which no version says.
         (row.kind === 'media' ||
-          (served.some((each) => each.eventId !== null) &&
-            served.every((each) => each.eventId === row.eventId)))
+          (down.has(key)
+            ? served.every((each) => each.eventId === null)
+            : served.some((each) => each.eventId !== null) &&
+              served.every((each) => each.eventId === row.eventId)))
       return same ? [key] : []
     }),
   )
@@ -1243,14 +1244,17 @@ export function leftAsTheyWere(
 export function untouchedIn(
   changeKind: string | null | undefined,
   rows: readonly TransferChange[],
-  items: ReadonlyArray<Pick<ChangeItem, 'path' | 'after'>>,
+  items: ReadonlyArray<Pick<ChangeItem, 'path' | 'before' | 'after'>>,
 ): Set<string> {
+  const placeOf = (text: string | null) => (text === null ? null : (JSON.parse(text) as PagePlace))
+  const stays = ({ path, before, after }: (typeof items)[number]) => {
+    if (path.startsWith(ORDER_PREFIX) || path.startsWith(SIBLINGS_PREFIX)) return true
+    if (!path.startsWith(PLACE_PREFIX)) return false
+    const [was, is] = [placeOf(before), placeOf(after)]
+    return was?.parentKey === is?.parentKey && !was?.trashed === !is?.trashed
+  }
   const said = new Set(
-    items.flatMap(({ path }) =>
-      path.startsWith(ORDER_PREFIX) || path.startsWith(SIBLINGS_PREFIX)
-        ? []
-        : [path.slice(path.indexOf('/') + 1)],
-    ),
+    items.flatMap((item) => (stays(item) ? [] : [item.path.slice(item.path.indexOf('/') + 1)])),
   )
   const alike = leftAsTheyWere(changeKind, rows, items)
   return new Set([...alike].filter((key) => !said.has(key)))

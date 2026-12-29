@@ -519,8 +519,13 @@ export function putBack(before: State, after: State, now: State): State {
       const top = !left.parent || before.has(left.parent) || stays(left.parent)
       const into = is.parent === null ? undefined : is.parent
       const goesBack = into && after.get(into)?.binned && before.get(into)?.binned === false
+      // A Library folder goes back to the bin whole.
+      const folder = left.parent ? before.get(left.parent) : undefined
+      const whole =
+        folder?.kind === 'folder' && folder.binned && !after.get(folder.key)?.binned && !is.binned
       if (is.binned && !goesBack) out.set(key, is)
-      else out.set(key, { ...is, binned: true, live: null, parent: top ? null : is.parent })
+      else
+        out.set(key, { ...is, binned: true, live: null, parent: top && !whole ? null : is.parent })
       continue
     }
     if (!was) {

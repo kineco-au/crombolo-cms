@@ -217,6 +217,45 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'deleted from a binned folder, whose binning is undone twice',
+    trees: ['library'],
+    steps: ['Main: bin Target', 'Main: delete Within', 'Main: undo step 1', 'Main: undo step 3'],
+  },
+  {
+    name: 'taken down though never live, then changed, then undone',
+    trees: ['library'],
+    steps: [
+      'one workspace: unpublish Never',
+      'one workspace: go live',
+      'Main: change Never',
+      'Main: undo step 2',
+    ],
+  },
+  {
+    name: 'binned by itself in what is then deleted from the bin, then undone',
+    trees: ['media', 'pages'],
+    steps: [
+      'one workspace: bin Deep',
+      'one workspace: change Deep',
+      'Main: bin Above',
+      'one workspace: delete Above',
+      'one workspace: go live',
+      'Main: undo step 5',
+    ],
+  },
+  {
+    name: 'deleted from a folder in the bin, then undone',
+    trees: ['library'],
+    steps: [
+      'one workspace: make Before',
+      'one workspace: go live',
+      'Main: bin Before',
+      'one workspace: delete what step 1 made',
+      'one workspace: go live',
+      'Main: undo step 5',
+    ],
+  },
+  {
     name: 'taken down in the bin, then undone',
     trees: ['pages'],
     steps: [

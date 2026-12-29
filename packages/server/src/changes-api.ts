@@ -95,10 +95,12 @@ export async function openPagesOf(
 }
 
 /** A page the change wrote was edited since, so nothing of it is undone. */
+const EDITED_SINCE = 'A page it changed was edited since.'
+
 class RevertRefused extends Error {
   constructor(
     readonly findings: string[],
-    says = 'A page it changed was edited since.',
+    says = EDITED_SINCE,
   ) {
     super(says)
   }
@@ -557,6 +559,11 @@ export function createChangesApi(
         inTheWay: way.rows,
         findings: way.rows.map((row) => row.name),
       })
+    if (way.edited.length > 0)
+      return refused(EDITED_SINCE, 409, {
+        inTheWay: way.rows,
+        findings: way.edited.map((row) => row.name),
+      })
     if (way.says.length > 0) return refused(way.says.join(' '), 409, { findings: way.says })
     if (mustHold || asked.inWorkspace) return hold(reading, principal, client)
     const items = reading.files
@@ -587,7 +594,10 @@ export function createChangesApi(
         const now = await placed(undoing, principal, false, tx)
         if (now.refusals.length > 0) throw new UndoNotAllowed(now.refusals)
         const since = await undoInTheWay(tx, undoing, options.schema())
-        if (now.mustHold || since.changes.length > 0 || since.moved.length > 0)
+        if (
+          now.mustHold ||
+          [since.changes, since.moved, since.edited].some((one) => one.length > 0)
+        )
           throw new RevertRefused(since.rows.map((row) => row.name))
         if (since.says.length > 0) throw new RevertRefused(since.says, since.says.join(' '))
         const going = now.plan
