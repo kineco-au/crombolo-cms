@@ -10,6 +10,7 @@ import {
   type CromboloConfig,
   clearDeletedMedia,
   deletedMedia,
+  fileSystemMediaStore,
   MediaFileStore,
 } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
@@ -119,6 +120,79 @@ async function site(varies = false, config: Partial<CromboloConfig> = {}) {
     away,
   }
 }
+
+/** A media store on disk whose next copy to `at` stops partway, as with a server that is stopped. */
+function stopping(dir: string, at: 'kept' | 'served') {
+  const store = fileSystemMediaStore(dir)
+  let stops = true
+  return {
+    ...store,
+    async put(key: string, body: Uint8Array | Blob, options?: { contentType?: string }) {
+      if (!stops || key.startsWith('.deleted/') !== (at === 'kept'))
+        return store.put(key, body, options)
+      stops = false
+      const bytes = body instanceof Blob ? await body.bytes() : body
+      await store.put(key, bytes.slice(0, 5), options)
+      throw new Error('stopped')
+    },
+  }
+}
+
+describe(`a file copied when the server stopped (${dialectUnderTest}, story 943)`, () => {
+  const src = '/media/ab12cd34/front.bin'
+  const whole = 'the whole of the file'
+  async function stopped(at: 'kept' | 'served') {
+    const s = await site()
+    const dir = s.h.server.config.mediaDir
+    const files = new MediaFileStore(dir)
+    await files.store.put('ab12cd34/front.bin', new TextEncoder().encode(whole))
+    const broken = deletedMedia(s.db, new MediaFileStore(stopping(dir, at)), 30)
+    const media = deletedMedia(s.db, files, 30)
+    const read = async () => {
+      const file = await files.open(src)
+      return file && new TextDecoder().decode(await file.bytes())
+    }
+    return { broken, media, read }
+  }
+
+  test('away: the rest is copied the next time, and it comes back whole', async () => {
+    const { broken, media, read } = await stopped('kept')
+    await expect(broken.hold([src])).rejects.toThrow('stopped')
+    await media.hold([src])
+    expect(await read()).toBeUndefined()
+    await media.bringBack([src])
+    expect(await read()).toBe(whole)
+  })
+
+  test('away, then undone: the file still there is left whole, and is kept whole after', async () => {
+    const { broken, media, read } = await stopped('kept')
+    await expect(broken.hold([src])).rejects.toThrow('stopped')
+    await media.bringBack([src])
+    expect(await read()).toBe(whole)
+    await media.putAway([src])
+    expect(await read()).toBeUndefined()
+    await media.bringBack([src])
+    expect(await read()).toBe(whole)
+  })
+
+  test('back: the rest is copied the next time', async () => {
+    const { broken, media, read } = await stopped('served')
+    await media.hold([src])
+    await expect(broken.bringBack([src])).rejects.toThrow('stopped')
+    await media.bringBack([src])
+    expect(await read()).toBe(whole)
+  })
+
+  test('back, then taken away again: what is kept stays whole', async () => {
+    const { broken, media, read } = await stopped('served')
+    await media.hold([src])
+    await expect(broken.bringBack([src])).rejects.toThrow('stopped')
+    await media.hold([src])
+    expect(await read()).toBeUndefined()
+    await media.bringBack([src])
+    expect(await read()).toBe(whole)
+  })
+})
 
 describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
   test('one item: its undo brings back its files, versions and names, where it was', async () => {

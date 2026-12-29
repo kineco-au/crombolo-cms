@@ -857,4 +857,9 @@ export const KEPT: readonly Kept[] = [
       'one workspace: copy what step 1 made',
     ],
   },
+  {
+    name: 'moved there, binned in Main, then moved to where it is already',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: move Target', 'Main: bin Target', 'one workspace: move Target'],
+  },
 ]
