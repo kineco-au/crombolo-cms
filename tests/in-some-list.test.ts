@@ -17,7 +17,7 @@ async function listedIn({ s, of, key }: There, name: string, workspace?: string)
   const labels = new Map(Object.entries(s.keys).map(([label, each]) => [each as string, label]))
   const read = async (path: string) =>
     (
-      await s.read<{ items: Array<{ id: string; hasChildren: boolean }> }>(
+      await s.read<{ items: Array<{ id: string; hasChildren: boolean; isFolder?: boolean }> }>(
         `${path}skip=0&take=100`,
         workspace,
       )
@@ -28,9 +28,9 @@ async function listedIn({ s, of, key }: There, name: string, workspace?: string)
   ] as const) {
     const left = [{ at: top as string, items: await read(`${list}/root?`) }]
     for (let next = left.pop(); next; next = left.pop())
-      for (const { id, hasChildren } of next.items) {
+      for (const { id, hasChildren, isFolder } of next.items) {
         if (id === key(name)) {
-          await s.ok('GET', `/${of}/${id}`, undefined, workspace)
+          if (!isFolder) await s.ok('GET', `/${of}/${id}`, undefined, workspace)
           return top === 'bin' && next.at !== 'bin' ? `binned in ${next.at}` : next.at
         }
         if (hasChildren)
@@ -143,4 +143,13 @@ describe(`nothing is left out of every list (${dialectUnderTest}, story 1050)`, 
           expect(await listedIn(t, made, here)).toBe('top')
         }))
     })
+  test('a workspace is shown what is in the recycle bin of the Library, and what is below it', () =>
+    using('library', async (t) => {
+      const inIt = await t.main.make('In it', 'below')
+      await t.main.bin('below')
+      expect([await listedIn(t, 'below', t.here), await listedIn(t, inIt, t.here)]).toEqual([
+        'bin',
+        'binned in below',
+      ])
+    }))
 })
