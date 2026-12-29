@@ -574,7 +574,8 @@ describe(`a large change saved in sets (${dialectUnderTest})`, () => {
     ].entries()) {
       // Once over, for the pages here already that the new ones are put among.
       expect((set?.[job] ?? 0) - (few?.[job] ?? 0), name).toBeLessThanOrEqual(40)
-      expect((three?.[job] ?? 0) - (set?.[job] ?? 0), name).toBeLessThanOrEqual(90)
+      // Each set saved dates the workspace too (story 968).
+      expect((three?.[job] ?? 0) - (set?.[job] ?? 0), name).toBeLessThanOrEqual(100)
     }
     const page = await target.docs().byKey(keyOf(3005))
     expect([page?.published, page?.edited, page?.variants.map((v) => v.name).sort()]).toEqual([

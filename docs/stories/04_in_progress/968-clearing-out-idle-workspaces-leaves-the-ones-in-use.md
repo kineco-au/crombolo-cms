@@ -36,3 +36,4 @@ called where every such write already passes: the tree lock of `DocumentReposito
 **The clear-out** reads each workspace again before it is discarded, so one someone came back to meanwhile is left. It leaves one whose types are used elsewhere as before, and now says so.
 
 **The command line** has no command for the clear-out or its list, and none was added. `docs/changes.md` said it had.
+- **What it costs:** each set of pages saved in a workspace sends two queries more, however many pages are in it. Staging 300 edited pages sent 209 and now sends 217, so the limit in `tests/large-change-sets.test.ts` is 100 where it was 90.
