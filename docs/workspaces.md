@@ -303,6 +303,8 @@ wrote it.
   Main's answer (`types-as-placed.ts`).
 - **A type written from the command line with `--workspace` is there at once** (story `912`): the workspace's
   types are built with it, so a page of it can be made next, and definitions that would not build are refused.
+- **A type stays in its folder there** (story `997`). A workspace has no folders of its own, only its files', so a save writes a
+  definition where its file is. One made, copied or imported into a folder is published there however often it was saved.
 - **What is in use is not deleted there,** 409, as in Main: a type while anything there uses it (story `972`):
   an item of it or with a block of it, its own or Main's, leaving out those it deletes too, or a definition that names it; a data type while a type there names it (story `892`).
   What uses a data type, what a type composes and where it may go are read there as well.

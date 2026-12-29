@@ -6,6 +6,9 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A type copied into a folder in a workspace stays there (997).** A type or data type made in a folder or copied into one in a workspace was put at the top the next time it was saved, and published there. It now stays in its folder. The Management API also says of a Library folder in the recycle bin that it is there:
+  `GET /element/folder/{id}` always answered `isTrashed: false`. No migration and no new command. `docs/workspaces.md`, "Types and data types".
+
 - **Moving a type in Main no longer upsets the work on it in workspaces (996).** A workspace knew a type by where its file was. Once Main moved a type or a data type, or a folder of them, a workspace that deleted it was closed with nothing deleted, one that changed it
   couldn't be published for a conflict, and one that used it in a new type was refused. A type moved in a workspace and changed in Main was a conflict too. A type is now known by its key: it is published where Main has it with the workspace's
   change, and nothing is asked. The same holds for *Update from Main*, approvals, times, releases, and changes staged from another site. A publish also says when a type it deletes is gone from Main already. No migration and no new command. `docs/workspaces.md`, "A type is known by its key".

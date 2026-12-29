@@ -830,6 +830,17 @@ export function createWorkspaceSchemaFileWriter(
       )
     return true
   }
+  /** The folder of a definition's file, as a workspace has no other record of it (story 997). */
+  const folderNow = (
+    { loaded, dirs }: DefinitionTree,
+    of: SchemaTypeKind | 'data',
+    alias: string,
+  ): NewTypePlace | undefined => {
+    const file = definitionFileOf(loaded, of, alias)
+    if (!file) return undefined
+    const folder = relative(definitionsRoot(dirs, of), dirname(file))
+    return folder.startsWith('..') ? undefined : { folder: folder.split(sep).join('/') }
+  }
   /** A type's or data type's change, as the edits to the workspace's files. */
   const typedEdits = (tree: DefinitionTree, change: DefinitionChange): DefinitionFileEdit[] => {
     const { loaded } = tree
@@ -858,7 +869,8 @@ export function createWorkspaceSchemaFileWriter(
       const cls = changeClass
       const typed = await inWorkspaceTree(
         (tree) => {
-          const edits = typedEdits(tree, placed({ kind, model: type, previousAlias }, place))
+          const at = place ?? folderNow(tree, kind, previousAlias ?? type.alias)
+          const edits = typedEdits(tree, placed({ kind, model: type, previousAlias }, at))
           // Story 498: a renamed type's template is renamed with it, in the workspace's copy.
           return kind === 'document' && previousAlias
             ? [...templateRenameEdits(tree.dirs.componentsDir, previousAlias, type.alias), ...edits]
@@ -885,7 +897,8 @@ export function createWorkspaceSchemaFileWriter(
         (tree) => {
           const file = definitionFileOf(tree.loaded, 'data', alias)
           if (!dataType) return file ? [{ file, next: null }] : undefined
-          return typedEdits(tree, { kind: 'data', model: inFolder(dataType, place) })
+          const at = place ?? folderNow(tree, 'data', alias)
+          return typedEdits(tree, { kind: 'data', model: inFolder(dataType, at) })
         },
         () => 'additive',
       )

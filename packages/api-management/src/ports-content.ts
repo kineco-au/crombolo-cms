@@ -199,7 +199,11 @@ export class FolderRefused extends Error {
 export interface FolderPort {
   /** Name search over the tree's folders and items. */
   search(query: string, kind: TreeItemKind, paging: SkipTake): Promise<Page<TreeItem>>
-  folder(key: string): Promise<{ key: string; name: string; parentKey: string | null } | undefined>
+  folder(
+    key: string,
+  ): Promise<
+    { key: string; name: string; parentKey: string | null; isTrashed: boolean } | undefined
+  >
   createFolder(input: FolderInput): Promise<{ ok: true; key: string } | PortFailure>
   /** Throws `FolderRefused` for a name it can't have. */
   renameFolder(key: string, name: string, by?: string): Promise<boolean>

@@ -606,7 +606,9 @@ export function createContentTypePort(
       asked,
     )
     if (!named.ok) return named
-    const { place } = named
+    const place = named.place?.folder
+      ? named.place
+      : { ...named.place, ...(await placeIn(folders, given.parentKey)) }
     const aggregate = await madeAgain(given)
     if (await aliasTaken(aggregate.alias, aggregate.key)) {
       return { ok: false as const, reason: `The alias '${aggregate.alias}' is already in use.` }
@@ -1084,7 +1086,10 @@ export function createDataTypePort(
       asked,
     )
     if (!named.ok) return named
-    const { place } = named
+    const place =
+      how.isNew && !named.place?.folder
+        ? { ...named.place, ...(await placeIn(folders, model.parentKey)) }
+        : named.place
     const was = workspace || !model.key ? undefined : (await repo.byKey(model.key))?.alias
     const fileBefore = was ? files?.fileOf('data', was) : undefined
     const written = files?.refuseDataType(model.alias ?? model.name)

@@ -17,6 +17,7 @@ export interface FolderModel {
   key: string
   name: string
   parentKey: string | null
+  isTrashed: boolean
 }
 
 export class FolderRepository {
@@ -45,6 +46,7 @@ export class FolderRepository {
       key: node.key,
       name: node.text ?? '',
       parentKey: parent && parent.objectType === this.#objectType ? parent.key : null,
+      isTrashed: node.trashed,
     }
   }
 

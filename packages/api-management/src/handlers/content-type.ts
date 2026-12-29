@@ -416,7 +416,7 @@ export function registerFolderHandlers(
   router.handle(`Get${area}FolderById`, async ({ params }) => {
     const folder = await folders.folder(params.id as string)
     if (!folder) return problemResponse(notFound('The folder could not be found'))
-    return Response.json({ id: folder.key, name: folder.name, isTrashed: false })
+    return Response.json({ id: folder.key, name: folder.name, isTrashed: folder.isTrashed })
   })
   router.handle(`Post${area}Folder`, async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
