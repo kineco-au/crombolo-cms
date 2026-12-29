@@ -27,4 +27,4 @@ Reported by people who host Crombolo, 2026-12-28, on 0.116.0 with SQLite, each r
 - **The folder is the file’s** (`packages/server/src/adapters/schema-files.ts`, the workspace’s writer): a save that names no folder writes the definition where its file is. The folder was read from the database, which has none for a workspace. A new one with a `parent` is written in that folder (`adapters/content.ts`).
 - **An import** of a new type has no folder to go to, in the back office or the Management API. One over a type that is there is a save of it, so it stays too.
 - **`isTrashed`** comes with the folder (`packages/data/src/repositories/folders.ts`), so every folder answered by its id has it. Only the Library’s can be in the bin.
-- **Runs.** On SQLite, the story’s own tests (9) and 13 files round them. On Postgres, with `975`.
+- **Runs.** On SQLite, the story’s own tests (9) and 13 files round them. With `975` after it: all the pairs and sequences of operations (3,049), and its own tests on Postgres.

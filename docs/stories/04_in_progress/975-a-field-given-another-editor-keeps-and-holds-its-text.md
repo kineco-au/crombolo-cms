@@ -19,12 +19,12 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] For each pair of built-in editors, a value written before the change and one written after are both read back right, or the change is refused with why, before anything is written.
-- [ ] `types check` finds each of the cases above for page, media, member and block types, `--fix` converts them, and the check after it is clean because they are.
-- [ ] A field changed back and forth is converted each time.
-- [ ] What a template is given for a value doesn’t depend on where the data type was made. Sites that have both are put right by the upgrade, or named by the check.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing. `tests/editor-pairs.test.ts` and `tests/field-given-another-editor.test.ts`: 96 of 96 failed. Every fault in Context held.
+- [x] For each pair of built-in editors, a value written before the change and one written after are both read back right, or the change is refused with why, before anything is written. `tests/editor-pairs.test.ts` goes through all 2,116, and fails if an editor is added and not tried.
+- [x] `types check` finds each of the cases above for page, media, member and block types, `--fix` converts them, and the check after it is clean because they are. `tests/field-given-another-editor.test.ts`, for each kind. The flag is `crombolo upgrade check --fix`: `types check` has none.
+- [x] A field changed back and forth is converted each time. "changed to … and back twice", there and back twice for each kind.
+- [x] What a template is given for a value doesn’t depend on where the data type was made. Sites that have both are put right by the upgrade, or named by the check. `tests/values-kept-as-they-are.test.ts`.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes. `docs/schema-as-code.md`, "A field given another editor".
 
 ## What each pair did
 
@@ -44,3 +44,24 @@ From `tests/editor-pairs.test.ts`, before any change, on SQLite: one page with a
 | **Every other** | wrong / right | wrong / right | wrong / wrong | wrong / right | wrong / right | wrong / right | wrong / right | wrong / right | wrong / right | right or wrong or blank / right |
 
 Editors that share a cell: *Text* is a text box, a text area, Markdown, an email address, plain text and a label. *Lines, tags and lists* are lines of text, tags, a checkbox list and both dropdowns. *Every other* is one whose value points at something or is made in a way only it knows: pickers, links, uploads, blocks, a slider, a colour with a label.
+
+## Implementation
+
+- **The rules** are in one place, `packages/core/src/value-recast.ts`: which editors’ values may be another’s, what each becomes, and why one can’t. It converts where nothing is lost, and says why where something would be. `tests/editor-pairs.test.ts` holds it to that for every pair.
+- **What goes through the items** is `packages/data/src/repositories/recast-fields.ts`. It first reads every value the change touches, in columns and in blocks, and says what would be lost. Only then does it write: in place for a sync, a publish, an undo and a save; as twins under the prepared state for `upgrade check --fix`, so the release still serving reads what it did. It goes by what the field was and will be, never by the ledger, which was why a second change left it blank.
+- **Everything asks it:** a sync, `upgrade`, a workspace’s publish and its undo, a data type or a type saved in the back office or through the Management API (409), and the check. Items of every kind are held while it writes.
+- **In a workspace** a field given another editor reads Main’s values as that editor’s, and used to read empty. Its own values are converted as the change goes live. They can’t be converted ahead, so the check names one that would be lost as in a workspace.
+- **Storage follows the editor** wherever a data type is made (`storageOnceGiven`). One that keeps its editor keeps its storage, and a text area made a text box keeps the longer text.
+
+### Choices
+
+- **Migration 181, not the check alone.** `upgrade check --fix` runs only where somebody runs it, and says nothing on a site whose files haven’t changed. Such a data type is one made in the back office, often on a site with no upgrade step of its own, where a template would go on being given `"5"`. So migration 181 (`KeepValuesAsTheyAre`) converts those it can as the site starts on the new release, and leaves whole any data type with a value that isn’t a number or a date. The check names the item (`kept-as-text`), and once it is changed, `--fix` and `upgrade` do the rest.
+- **Refused rather than guessed:** `05` as a number, more than 15 digits, a date with a time as a date only, a value not among the options, formatting out of rich text, a time zone. Pickers, links, uploads, blocks, sliders and colours with a label go to nothing else.
+- **A live page’s value counts as much as its draft’s.** Changing the draft alone doesn’t settle the check: the live page would lose it. `tests/upgrade.test.ts` now publishes what it changed.
+- **An `upgrade` refuses a value that would be lost whatever the site’s policy** (`value-lost`), and `--force` goes ahead. Story `014` lets `pending-allowed`, the default outside production, go ahead over what needs a person. It still does for a value the site’s own converter refuses, and for everything else.
+- **History that can’t be converted** is left as it was written and stops nothing.
+- **An editor that isn’t built in** keeps its values as they are, as nothing is known of them, and the check still asks for a converter.
+
+### Runs
+
+On SQLite: the story’s own tests (47 pairs, 58 and 7), all 17 files of the pairs and sequences of operations (3,049) and 191 files round it. On Postgres: the pairs of types, these tests and those round them, 19 files in all, and the tests that rewind migrations. The integration files `first-boot` and `upgrade`, on SQLite. `tests/migrations.test.ts`, “no step claims a release that does not exist yet”, fails until the version is 0.117.0.

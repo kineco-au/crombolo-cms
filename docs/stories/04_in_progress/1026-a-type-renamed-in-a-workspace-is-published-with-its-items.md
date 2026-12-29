@@ -34,4 +34,4 @@ Found while `998`, `1008` and `1013` were built, 2026-12-29. The first was seen 
 - **Items with their type** (`goes-with.ts`, `workspace-merge.ts`): what a workspace bins and whose type it deletes is deleted for good, last, and named in the publish as *deleted for good, as its type is deleted*. This is what the maintainer decided for an undo in `1013`. It replaces what `604` planned, which left such pages in the bin.
 - **An item moved out of what is binned keeps its type,** so the deletion is refused, naming it. It was accepted, and left the item live with no type.
 - **`604`** keeps its criteria: the publish names the type and each page, and undoing it brings all of them back. Its test read the page from the bin, and now finds it gone.
-- **Runs.** On SQLite, the story’s own tests (17) and 47 files round them. On Postgres, and for the pairs of operations, with the stories built after it (`975`).
+- **Runs.** On SQLite, the story’s own tests (17) and 47 files round them. With the stories built after it: all the pairs and sequences of operations (3,049), and on Postgres its own tests and the pairs of types.
