@@ -45,6 +45,7 @@ import {
   ruleOf,
   UnknownLanguageError,
   UnknownPropertyError,
+  WorkspaceRefusedError,
   WriteRejectedError,
 } from '@crombolo/data'
 import { actorName, actorUserKey, type MediaActor } from './actor.ts'
@@ -322,7 +323,8 @@ class MediaRefusedError extends Error {
 
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof MediaRefusedError) return error.refusal
-  if (error instanceof WriteRejectedError) return refuse('conflict', 409, error.message)
+  if (error instanceof WriteRejectedError || error instanceof WorkspaceRefusedError)
+    return refuse('conflict', 409, error.message)
   if (error instanceof InvalidParentError || error instanceof IdInUse)
     return refuse('invalid', 400, error.message)
   if (error instanceof UnknownPropertyError || error instanceof UnknownLanguageError)
@@ -1083,16 +1085,20 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       // One made in a workspace has no bin to go to: it is deleted, and its file with it.
       const made = writes.filter((node) => node.objectType !== ObjectTypes.Media)
       const paths = (await Promise.all(made.map(filesIn))).flat()
-      await commit(
-        actor,
-        async (tx) => {
-          const out: string[] = []
-          for (const node of writes) if (await tx.moveToRecycleBin(node.key)) out.push(node.key)
-          return out
-        },
-        (done) => done.map((key): MediaEvent => ({ type: 'trashed', key })),
-        () => branches(writes),
-      )
+      try {
+        await commit(
+          actor,
+          async (tx) => {
+            const out: string[] = []
+            for (const node of writes) if (await tx.moveToRecycleBin(node.key)) out.push(node.key)
+            return out
+          },
+          (done) => done.map((key): MediaEvent => ({ type: 'trashed', key })),
+          () => branches(writes),
+        )
+      } catch (error) {
+        return refusalFrom(error, options.refusalReason)
+      }
       await removeFiles(paths)
       return { ok: true, changed: changedKeys, unchanged }
     },
@@ -1115,13 +1121,17 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       })
       if (queued) return { ok: true, queued }
       const paths = await filesIn(node)
-      const removed = await commit(
-        actor,
-        (tx) => tx.delete(key),
-        (done) => (done ? [{ type: 'deleted', key, name: node.text ?? null }] : []),
-        () => branches([node]),
-      )
-      if (!removed) return refuse('notFound', 404, NOT_FOUND)
+      try {
+        const removed = await commit(
+          actor,
+          (tx) => tx.delete(key),
+          (done) => (done ? [{ type: 'deleted', key, name: node.text ?? null }] : []),
+          () => branches([node]),
+        )
+        if (!removed) return refuse('notFound', 404, NOT_FOUND)
+      } catch (error) {
+        return refusalFrom(error, options.refusalReason)
+      }
       await removeFiles(paths)
       return { ok: true }
     },

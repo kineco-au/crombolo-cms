@@ -355,7 +355,7 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       key,
       kind: kind ?? (tree === 'pages' ? 'document' : tree === 'media' ? 'media' : 'element'),
       inWorkspace,
-      mayRefuse: /has not changed that page/,
+      mayRefuse: /has not changed that page|Undo that first\.$/,
       ...(changed ? { undoes: { ...changed, followed: undoes !== lastDone } } : {}),
     })
     if (!inWorkspace) for (const each of open.values()) each.alone = false

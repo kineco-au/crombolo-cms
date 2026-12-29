@@ -106,6 +106,8 @@ import { type PageAccess, PublicAccessRepository, storedAccess } from './public-
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goneIn } from './workspace-gone.ts'
+import { keepFromBin, keepFromDelete, markTrashed, putBackMade } from './workspace-lost-places.ts'
+import { placeInMain, placesIn, type WorkspacePlace } from './workspace-places.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
@@ -2845,7 +2847,7 @@ export class DocumentRepository {
   /**
    * Records a move, reorder or delete of a Main page, to be done at merge, with
    * where the page stood then, so the merge can tell what Main did since (story
-   * 380). The latest of a kind stands for the page.
+   * 380). The latest of a kind stands for the page, and one moved after it was binned is moved.
    */
   async #recordPending(
     node: NodeRow,
@@ -2857,7 +2859,7 @@ export class DocumentRepository {
       .deleteFrom('workspace_pending')
       .where('workspace_id', '=', workspace)
       .where('node_id', '=', node.id)
-      .where('kind', '=', kind)
+      .where('kind', 'in', kind === 'move' ? ['move', 'trash'] : [kind])
       .execute()
     await this.#db.q
       .insertInto('workspace_pending')
@@ -5669,6 +5671,7 @@ export class DocumentRepository {
           .set({ sort_order: await repo.#nextPlace(bin, node.id) })
           .where('id', '=', node.id)
           .execute()
+        await keepFromBin(tx, node)
         // The branch is no longer published: other nodes drop it, and so does site search.
         await queueForSearch(tx, branch)
         await repo.#instructContent(node.key)
@@ -5741,6 +5744,7 @@ export class DocumentRepository {
     await trashed(false)
     const out = await read()
     await trashed(true)
+    await keepFromBin(this.#db, node)
     for (const some of inChunks(served.map(({ id }) => id)))
       await this.#db.q
         .updateTable('document')
@@ -5887,6 +5891,7 @@ export class DocumentRepository {
         if (!node || !repo.sees(node)) return false
         if (!options.accessChecked) await repo.#assertAccess(kind, [node])
         if (node.workspaceId === this.#workspace) {
+          await repo.#refuseLosingMovedIn(node)
           // A Main page waiting to move in beneath it stays where Main has it (story 606).
           await tx.q
             .deleteFrom('workspace_pending')
@@ -5900,10 +5905,49 @@ export class DocumentRepository {
             )
             .execute()
           await deleteNodeRows(tx, { branch: node })
-        } else await repo.#recordPending(node, kind)
+        } else await repo.#recordRemoval(node, kind)
         return true
       }),
     )
+  }
+
+  /** One in Main's bin by itself is no change once binned again; binned by itself, it stays so. */
+  async #recordRemoval(node: NodeRow, kind: 'trash' | 'delete'): Promise<void> {
+    const workspace = this.#workspace as number
+    const own = (await placesIn(this.#db, workspace)).given.get(node.id)?.to
+    if (kind === 'trash' && own === 'bin') return
+    if (node.trashed)
+      await this.#db.q
+        .deleteFrom('workspace_pending')
+        .where('workspace_id', '=', workspace)
+        .where('node_id', '=', node.id)
+        .where('kind', 'in', ['move', 'trash'])
+        .execute()
+    if (kind === 'trash' && node.parentId === this.#recycleBin) return
+    await this.#recordPending(node, kind)
+  }
+
+  /** Main's items moved into one made here go back where Main has them, which may be deleted here. */
+  async #refuseLosingMovedIn(node: NodeRow): Promise<void> {
+    const places = await placesIn(this.#db, node.workspaceId as number)
+    const lost: number[] = []
+    for (const [id, { path, to }] of places.given) {
+      if (typeof to !== 'number' || !places.of({ path }).ids.includes(node.id)) continue
+      const above = path.split(',').slice(0, -1).join(',')
+      if (places.of({ path: above }).gone) lost.push(id)
+    }
+    if (lost.length === 0) return
+    const [first] = await this.#nodes.byIds(lost)
+    throw new WorkspaceRefusedError(
+      `"${first?.text ?? ''}" was moved into it, and what it was in is deleted here. Move "${first?.text ?? ''}" somewhere else first.`,
+    )
+  }
+
+  /** Where an item is as this repository sees it: with a workspace, as that has it. */
+  async placeOf(node: NodeRow): Promise<WorkspacePlace> {
+    return this.#workspace === undefined
+      ? placeInMain(node)
+      : (await placesIn(this.#db, this.#workspace)).of(node)
   }
 
   /**
@@ -6058,12 +6102,13 @@ export class DocumentRepository {
               .set({ sort_order: options.sortOrder ?? (await repo.#nextPlace(into, node.id)) })
               .where('id', '=', node.id)
               .execute()
+            await markTrashed(tx, node.id, false)
             // Story 606: placed again, it no longer waits for a parent Main deleted.
             await tx.q
               .deleteFrom('workspace_pending')
               .where('workspace_id', '=', node.workspaceId as number)
               .where('node_id', '=', node.id)
-              .where('kind', '=', 'orphaned')
+              .where('kind', 'in', ['orphaned', 'trash'])
               .execute()
           } else if (!node.trashed && node.parentId === (target?.id ?? SystemNodes.Root))
             // Back where Main has it: the move that was waiting is taken away (story 627).
@@ -6071,7 +6116,7 @@ export class DocumentRepository {
               .deleteFrom('workspace_pending')
               .where('workspace_id', '=', this.#workspace)
               .where('node_id', '=', node.id)
-              .where('kind', '=', 'move')
+              .where('kind', 'in', ['move', 'trash'])
               .execute()
           else
             await repo.#recordPending(node, 'move', {
@@ -6113,6 +6158,7 @@ export class DocumentRepository {
           .set({ sort_order: await repo.#nextPlace(parentId, node.id) })
           .where('id', '=', node.id)
           .execute()
+        if (node.trashed) await putBackMade(tx, node)
         // A provider outside the database filters on the paths it was given (story 273).
         const placed = searchesOutsideDatabase(tx) ? await repo.nodes.byId(node.id) : undefined
         if (placed) {
@@ -6354,6 +6400,7 @@ export class DocumentRepository {
           .set({ original_parent_id: null, trashed_date: null })
           .where('node_id', '=', node.id)
           .execute()
+        await putBackMade(tx, node)
         await repo.#nameWhere(node, parentId, options)
         // Nothing published comes back, but a preview's drafts do.
         await repo.#instructContent(node.key)
@@ -10268,38 +10315,6 @@ export async function latestContentVersionId(db: Db): Promise<number> {
   return Number(rows[0]?.n ?? 0)
 }
 
-/** Each top-most workspace page beneath `branch`, moved to the top of the tree and marked orphaned. */
-async function keepWorkspacePages(tx: Db, branch: Pick<NodeRow, 'id' | 'path'>): Promise<void> {
-  const found = await tx.q
-    .selectFrom('node')
-    .select(['id', 'path', 'workspace_id'])
-    .where('path', 'like', `${branch.path},%`)
-    .where('workspace_id', 'is not', null)
-    .orderBy('level')
-    .execute()
-  const nodes = new NodeRepository(tx)
-  const moved: string[] = []
-  for (const row of found) {
-    const path = String(row.path)
-    if (moved.some((top) => path.startsWith(`${top},`))) continue
-    const id = Number(row.id)
-    await nodes.move(id, SystemNodes.Root)
-    moved.push(path)
-    await tx.q
-      .insertInto('workspace_pending')
-      .values({
-        workspace_id: Number(row.workspace_id),
-        node_id: id,
-        kind: 'orphaned',
-        target_parent_id: null,
-        sort_order: null,
-        user_id: null,
-        recorded_at: DbDate.toDb(new Date()),
-      })
-      .execute()
-  }
-}
-
 /** The recycle bin a binned item is in, at whatever depth: the second step of its path. */
 const binOf = (node: Pick<NodeRow, 'path'>): number => Number(node.path.split(',')[1])
 
@@ -10332,8 +10347,8 @@ export async function deleteNodeRows(
   // A page made in a workspace beneath a Main page that goes is that workspace's
   // work: it moves to the top, marked for the merge to resolve (story 375). Beneath a page
   // the workspace made, it goes with the branch (story 606).
-  if (!('ids' in among) && among.branch.workspaceId === null)
-    await keepWorkspacePages(tx, among.branch)
+  if ('ids' in among) await keepFromDelete(tx, among)
+  else if (among.branch.workspaceId === null) await keepFromDelete(tx, among.branch)
   const versions = () =>
     tx.q.selectFrom('content_version').select('id').where('node_id', 'in', nodes())
   // A Main page a workspace changed leaves a marker its merge must answer (story 380).

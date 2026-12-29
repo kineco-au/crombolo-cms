@@ -86,7 +86,11 @@ describe('a merge plan', () => {
   test('a move cannot go where Main moved the page, or under a parent it deleted', () => {
     const moved = planWorkspaceMerge([], [pending({})], new Map([[20, { parentId: 40, head: 5 }]]))
     expect(mergeBlockers(moved, [])).toEqual(['"About" was moved in Main since.'])
-    const orphaned = planWorkspaceMerge([], [pending({ kind: 'orphaned' })], new Map())
+    const orphaned = planWorkspaceMerge(
+      [],
+      [pending({ kind: 'orphaned', targetParentId: null })],
+      new Map(),
+    )
     expect(orphaned.pending[0]?.conflict).toContain('Its parent was deleted in Main')
     const fine = planWorkspaceMerge([], [pending({})], new Map([[20, { parentId: -1, head: 9 }]]))
     expect(mergeBlockers(fine, [])).toEqual([])

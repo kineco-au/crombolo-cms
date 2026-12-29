@@ -504,7 +504,7 @@ A change recorded before 0.116.0 names none of those below. They come out as dra
 
 #### Changed more than once by one publish (story 1011)
 
-A workspace can edit, move, bin and delete parts of one branch, and its publish does those one after the other. Its change keeps each item
+A workspace can edit, move, bin and delete parts of one branch, and its publish does those one after the other, the moves first (story `1021`). Its change keeps each item
 as Main had it before the first of them, whatever was done to it on the way. `TakenFromMain` (`workspace-merge-taken.ts` in `@crombolo/content`)
 reads all the publish may take away before it writes anything, and once it is done records what became of each:
 
@@ -514,7 +514,6 @@ reads all the publish may take away before it writes anything, and once it is do
 | deleted with something above it | an item with the class `below` |
 | in the bin below another that went there | an item with the class `binned` |
 | in the bin as before, elsewhere in it | an `update` row and its place |
-| out of the bin again, moved out of what went there | an `update` row and its place: it is a draft in Main, as after a restore |
 
 So the undo puts each back where Main had it, under what it was below, with what it served and its members-only rule. One that went to the bin
 below something the workspace made comes out alone, and what was made stays in the bin. Where the page it was in is gone for good and isn't coming

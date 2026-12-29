@@ -6,6 +6,15 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What a workspace holds is not lost with what it was in (1021).** A page moved out of another in a workspace, and moved again after that other was deleted there, **was deleted from the live site** by the publish.
+  It now stays where it was moved to, however often it is moved, and so do media. What was binned by itself in a workspace stays in the recycle bin by itself when what it was in is deleted, or taken out of the bin.
+  A page, media item or Library item made in a workspace, in something Main then put in the recycle bin or deleted, was in no list or couldn't be moved. It is now at the top level of the workspace. Changes says that it has lost its place,
+  and the publish waits until it is moved or deleted. It goes back by itself if Main restores what it was in. A page binned in a workspace and then moved out again stays live when that is published; it became a draft.
+  An undo in a workspace that would delete the item is refused, saying what to undo first. No migration and no new command. `docs/workspaces.md`, "How it is stored".
+
+  *Upgrading:* nothing to do. In a workspace open at the upgrade, what was moved out of something deleted is kept too. An item an earlier release lost from the lists, as what it was in was deleted, is named by `crombolo content check`:
+  `--repair recycle-bin` puts it back in them.
+
 - **Several changes to one branch in a workspace publish and undo as one (1011).** Undoing a publish that had moved, changed and then deleted parts of one branch didn't give Main back what it had. A page came back with the workspace's
   text, or where the workspace had moved it. Below a branch moved into a page that was then deleted, nothing was live again and **its members-only rule was gone**. Other such undos were refused with *Something it changed was changed again since*, though nothing was.
   Each item is now kept as Main had it before the publish, and the undo puts it back with its place, order, address and rule. What a workspace deletes is also gone from its tree, lists and search at once, and can't be

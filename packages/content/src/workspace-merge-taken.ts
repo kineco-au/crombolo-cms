@@ -2,7 +2,7 @@
  * Story 1011: what a publish takes away from Main, kept in its change as Main had it, whatever the
  * same publish did to it before or after. docs/changes.md, "Changed more than once by one publish".
  */
-import { normaliseUuid, type ObjectType, SystemNodes } from '@crombolo/core'
+import { normaliseUuid, type ObjectType } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   type BinnedWith,
@@ -22,7 +22,6 @@ import {
   type NodeRow,
   type PagePlace,
   PLACE_PREFIX,
-  ReadAhead,
   type RemovedTop,
   type RemovedWith,
   removedAll,
@@ -81,8 +80,6 @@ export class TakenFromMain {
   readonly #shared: DocumentRepository
   /** Deleted for good each by itself, with what was in the bin from it. */
   readonly #deleted = new Map<string, string[]>()
-  /** Those that went to the bin, or were in it, and may be out of it again. */
-  readonly #binned = new Set<string>()
 
   private constructor(db: Db, shared: DocumentRepository, stood: ReadonlyMap<string, Stood>) {
     this.#db = db
@@ -160,16 +157,9 @@ export class TakenFromMain {
     return this.#stood.has(normaliseUuid(key))
   }
 
-  /** An item of Main's is about to go for good, or to the bin with all that is below it now. */
-  async goes(node: NodeRow, kind: 'delete' | 'trash'): Promise<void> {
-    if (kind === 'delete') {
-      this.#deleted.set(normaliseUuid(node.key), await inBinFrom(this.#db, node))
-      return
-    }
-    if (node.trashed) return
-    this.#binned.add(normaliseUuid(node.key))
-    for (const { key } of await this.#shared.nodes.below(node, [node.objectType as string]))
-      this.#binned.add(normaliseUuid(key))
+  /** An item of Main's is about to go for good. */
+  async goes(node: NodeRow): Promise<void> {
+    this.#deleted.set(normaliseUuid(node.key), await inBinFrom(this.#db, node))
   }
 
   /**
@@ -216,7 +206,6 @@ export class TakenFromMain {
       }
       row(each, { action: 'recycle', eventId: null })
     }
-    const out: Stood[] = []
     for (const [key, each] of this.#stood) {
       const node = now.get(key)
       if (!node) {
@@ -230,7 +219,8 @@ export class TakenFromMain {
           // It was in the bin already: what matters is whether it stands there as it did.
           if (each.row.parentId === node.parentId) continue
           const along = await this.#shared.nodes.below(node, [node.objectType as string])
-          row(each, { action: 'update', eventId: each.was.head })
+          const at = await this.#shared.ofKind(each.kind).eventMarkers(key)
+          row(each, { action: 'update', eventId: at?.head ?? null })
           kept.push(
             placeItem(
               key,
@@ -248,12 +238,8 @@ export class TakenFromMain {
             ...binnedItems([{ ...each.was, ...(each.whole ? { was: bare(each.whole) } : {}) }]),
           )
         else top(each)
-      } else if (this.#binned.has(key) && !each.row.trashed) {
-        settled.add(key)
-        out.push(each)
       }
     }
-    await this.#cameOut(out, now, row, kept)
     const recorded = (path: string) =>
       [REMOVED_PAGE_PREFIX, PLACE_PREFIX].some(
         (prefix) =>
@@ -267,38 +253,5 @@ export class TakenFromMain {
       list.push(...list.splice(start).filter((each) => !is(each)), ...more)
     stay(pages, from.pages, ({ key }) => settled.has(normaliseUuid(key)), rows)
     stay(items, from.items, ({ path }) => recorded(path), kept)
-  }
-
-  /** Those that went to the bin with something and were moved out of it again: drafts, as a restore leaves them. */
-  async #cameOut(
-    out: readonly Stood[],
-    now: ReadonlyMap<string, NodeRow>,
-    row: (each: Stood, more: Pick<PageChange, 'action' | 'eventId'>) => void,
-    kept: ChangeItemInput[],
-  ): Promise<void> {
-    const pages = new ReadAhead()
-    pages.expect(
-      'key',
-      out.map(({ was }) => was.key),
-    )
-    const reader = this.#shared.reading({ pages })
-    for (const each of out) {
-      const { was, kind } = each
-      const node = now.get(was.key) as NodeRow
-      const at = await reader.ofKind(kind).eventMarkers(was.key)
-      const parent =
-        node.parentId === SystemNodes.Root ? undefined : await reader.nodes.byId(node.parentId)
-      row(each, { action: 'update', eventId: at?.head ?? null })
-      kept.push(
-        placeItem(
-          was.key,
-          { parentKey: was.parentKey, published: was.published !== null, sortOrder: was.sortOrder },
-          {
-            parentKey: parent ? normaliseUuid(parent.key) : null,
-            published: (at?.published ?? null) !== null,
-          },
-        ),
-      )
-    }
   }
 }

@@ -70,6 +70,7 @@ import {
   changedInBin,
   fieldWords,
   IN_RECYCLE_BIN,
+  type InMain,
   type LinkedMergeConflict,
   type LossCounts,
   livenessSettled,
@@ -478,7 +479,7 @@ async function planFor(
   for (const page of pages)
     if (page.trashed && !page.made && settled(page.key, '@deleted')?.take === 'mine')
       if (!pending.some((p) => p.nodeId === page.nodeId)) pending.push(await backFromBin(db, page))
-  const where = new Map<number, { parentId: number; head: number | null }>()
+  const where = new Map<number, InMain>()
   const reads = new ReadAhead()
   reads.expect(
     'id',
@@ -497,11 +498,12 @@ async function planFor(
     p.objectKind = kind
     // Stories 430 and 935: a move recorded while the page stood in the bin, at any depth, takes it out.
     const leaves = p.kind === 'move' && p.baseParentId !== null && BINS.includes(p.baseParentId)
-    if (!node.trashed || leaves || p.kind === 'trash')
-      where.set(p.nodeId, {
-        parentId: leaves && node.trashed ? (p.baseParentId as number) : node.parentId,
-        head: await reader.ofKind(kind).sharedHeadEvent(node.id),
-      })
+    const binned = node.trashed && !leaves && (p.kind === 'move' || p.kind === 'sort')
+    where.set(p.nodeId, {
+      parentId: leaves && node.trashed ? (p.baseParentId as number) : node.parentId,
+      head: await reader.ofKind(kind).sharedHeadEvent(node.id),
+      ...(binned ? { binned } : {}),
+    })
   }
   const below = await goesWith(db, workspace.id, pending)
   const plan = settlePlan(
@@ -1745,7 +1747,7 @@ async function apply(
     // Story 411: so does one moved to the bin, which the bin may empty before the change is taken.
     if (pending.kind === 'delete' || pending.kind === 'trash') {
       const doc = there ? undefined : await shared.asRemoved(key)
-      if (there) await taken.goes(there, pending.kind)
+      if (there && pending.kind === 'delete') await taken.goes(there)
       else if (doc)
         out.removed.push({
           path: `${REMOVED_PAGE_PREFIX}${key}`,
@@ -1785,12 +1787,8 @@ async function apply(
         ),
       )
     } else if (pending.kind === 'trash') {
-      // One that went with its branch stays in it.
-      // By key: a page made in the workspace may have gone into Main's copy of it.
-      if (
-        !(await shared.nodes.byKey(key))?.trashed &&
-        !(await shared.moveToRecycleBin(key, { accessChecked: true }))
-      ) {
+      // By itself, also where what it was in is there already (story 1021).
+      if (!(await shared.moveToRecycleBin(key, { accessChecked: true }))) {
         out.refuse(`"${pending.name}": it could not be moved to the recycle bin in Main.`)
         continue
       }

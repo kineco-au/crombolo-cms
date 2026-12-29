@@ -634,6 +634,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       return await write()
     } catch (error) {
       if (error instanceof AccessPageError) return accessRefusal(error, actor)
+      if (error instanceof WorkspaceRefusedError) return refusalFrom(error)
       throw error
     }
   }

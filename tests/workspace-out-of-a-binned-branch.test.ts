@@ -137,7 +137,7 @@ for (const kind of KINDS)
       await s.bin()
       expect(await s.publish()).toEqual({
         status: 409,
-        blockers: ['"Winter" is no longer in Main.'],
+        blockers: ['"Winter" is in the recycle bin in Main.'],
       })
       expect(await s.stands(s.winter)).toEqual(['Season', 'binned'])
     })

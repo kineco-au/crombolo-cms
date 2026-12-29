@@ -62,6 +62,7 @@ import {
   appliedWith,
   ChangeRepository,
   ContentTypeRepository,
+  cannotUndo,
   clearScratchOf,
   type Db,
   DocumentRepository,
@@ -83,6 +84,7 @@ import {
   ORDER_PREFIX,
   type PagePlace,
   PLACE_PREFIX,
+  placesIn,
   readWorkflows,
   SCHEDULE_PREFIX,
   type StoredWorkflow,
@@ -3005,6 +3007,19 @@ export function createWorkspacesApi(
       404,
     )
 
+  /** Story 1021: refused where the item would go with what the workspace deletes, or into itself. */
+  const staysMoved = async (workspace: number, node: { id: number; path: string }) => {
+    const why = cannotUndo(await placesIn(db, workspace), node)
+    if (!why) return undefined
+    const { text } = (await new NodeRepository(db).byId(node.id)) ?? {}
+    return refused(
+      why === 'deleted'
+        ? `What "${text}" was in is deleted in this workspace. Undo that first.`
+        : `What "${text}" was in is inside it in this workspace. Undo that first.`,
+      409,
+    )
+  }
+
   const undoPage = async (
     found: Workspace,
     principal: Principal,
@@ -3033,11 +3048,18 @@ export function createWorkspacesApi(
     if (!mayChangeAt(principal, kind, chain, ['update']))
       return refused(`You may not change the ${KIND_WORDS[kind]} "${name}".`, 403)
     if (node.workspaceId === found.id)
-      await new DocumentRepository(db, { nodeState: options.nodeState })
-        .ofKind(kind)
-        .inWorkspace(found.id)
-        .delete(key)
+      try {
+        await new DocumentRepository(db, { nodeState: options.nodeState })
+          .ofKind(kind)
+          .inWorkspace(found.id)
+          .delete(key)
+      } catch (error) {
+        if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
+        throw error
+      }
     else {
+      const stays = await staysMoved(found.id, node)
+      if (stays) return stays
       await workspaces.dropPage(found.id, Number(node.id))
       await workspaces.dropPending(found.id, Number(node.id))
       await workspaces.dropSchedule(found.id, Number(node.id))
@@ -5350,6 +5372,9 @@ export function createWorkspacesApi(
         if (!member || request.method !== 'DELETE') return undefined
         const id = Number(member)
         if (!Number.isInteger(id)) return refused('There is nothing here.', 404)
+        const node = await new NodeRepository(db).byId(id)
+        const stays = node && (await staysMoved(found.id, node))
+        if (stays) return stays
         await workspaces.dropPending(found.id, id)
         return new Response(null, { status: 204 })
       }),

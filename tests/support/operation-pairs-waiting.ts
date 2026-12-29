@@ -30,9 +30,7 @@ export const WAITING: readonly Waits[] = [
     fault:
       /^(meant: .* (is (in the bin|out of the bin|in .*, not )|serves nothing, not )|meant: done, though what it is in is not live|published: .*: binned is true, not false)/,
     pairs: [
-      ...everywhere('binned in both, then moved out'),
-      ...everywhere('binned, moved out, then set to go live', ['pages', 'library']),
-      ...everywhere('binned, then moved to where Main has it'),
+      ...everywhere('binned, then moved to where Main has it', ['pages', 'media']),
       ...everywhere('taken out of the bin, then binned again', ['pages', 'media']),
     ],
     after: /in a workspace: bin$/,
@@ -67,11 +65,10 @@ export const WAITING: readonly Waits[] = [
   {
     story: 1024,
     fault:
-      /^refused: publishing was refused: .*(is no longer in Main|was moved to is in the recycle bin)/,
+      /^refused: publishing was refused: .*(is in the recycle bin in Main|was moved to is in the recycle bin)/,
     pairs: [
       ...everywhere('put in order in Main’s bin', ['pages', 'media']),
       ...everywhere('moved into a folder in Main’s bin', ['library']),
-      ...everywhere('deleted there once its import is undone', ['pages', 'media']),
     ],
     after: /: bin$|in Main: undo$/,
   },
@@ -114,10 +111,7 @@ export const WAITING: readonly Waits[] = [
   {
     story: 1023,
     fault: /^undone: .* (is in the top, not |has “)/,
-    pairs: [
-      ...everywhere('binned in the bin, moved out, then undone', ['library']),
-      ...everywhere('binned in the bin, changed, then undone', ['library']),
-    ],
+    pairs: [...everywhere('binned in the bin, changed, then undone', ['library'])],
     after: /^library in a workspace: bin$/,
   },
   {
