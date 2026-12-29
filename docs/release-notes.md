@@ -21,6 +21,11 @@ point at `docs/stories/`.
 - **An upload is safe while it is saved (963).** The hourly clean-up of a File's old uploads, which runs where version clean-up is on, could delete one being saved at that moment. It now removes one only when no version has named it for an hour. A save refused after its upload was placed, as the site
   was busy or another upload had expired, can be sent again with the same upload, where it said it *has expired or does not exist*. No migration and no new command. `docs/operations.md`, "Media storage".
 
+- **A translation interrupted is tried again (965).** A site that stopped while a page was with the translation service left it *sent*, with no next try and no reason, until somebody pressed **Try now**; one stopped while the translation was put in place left half of it in a workspace nobody was told of.
+  Both are now finished by themselves. Where the service may already have the job, it says so and waits for **Try now**, so nothing is paid for twice unasked. What came back is kept until it is all in place, so a fault there no longer sends the job again. No migration and no new command. `docs/translation.md`, "How a job waits".
+
+  *Upgrading:* a translation left so before the upgrade stays as it is: press **Try now**.
+
 - **Emptying the media bin leaves what was restored (961).** A picture or folder taken out of the recycle bin while somebody emptied it was deleted for good, with its file, though restoring it said it worked. What was in a restored folder was left with
   no folder above it. What is restored now stays, whether the bin is emptied in the back office, by its background job or with `crombolo recycle-bin empty`, and when one item is deleted. The command passes over what was restored since it listed it, where it
   stopped. Files left behind by a server that stopped are deleted when the job goes on. No migration and no new command. `docs/data-model.md`, "Emptying the media bin".

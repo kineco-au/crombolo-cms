@@ -162,6 +162,7 @@ import {
   CORE_JOB_OWNER,
   createJobRunner,
   type JobHandler,
+  type JobInfo,
   type JobOwner,
   siteJobHandlers,
   siteJobProblems,
@@ -206,7 +207,7 @@ import { createSendsPort, sendsOwner } from './site-sends.ts'
 import { createSiteServices } from './site-services.ts'
 import { useTableOwners } from './table-rows-files.ts'
 import { recordCacheLookup, startTelemetry, tracedDb, tracedEmail } from './telemetry.ts'
-import { TRANSLATION_SERVICE_JOB } from './translation.ts'
+import { MOST_CUT_OFF, TRANSLATION_SERVICE_JOB } from './translation.ts'
 import { redirectAfterUrlChange, type UrlChangeContext } from './url-settings.ts'
 import { assertViewRuntime } from './view-runtime.ts'
 import { watchedPost } from './watched-post.ts'
@@ -920,7 +921,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
                 owner: CORE_JOB_OWNER,
                 name: TRANSLATION_SERVICE_JOB,
                 payload: JSON.stringify({ job, tries }),
-                maxAttempts: 1,
+                // As many as are cut off by a stop, and one that says so.
+                maxAttempts: MOST_CUT_OFF + 1,
                 queuedBy: `translation ${job}`,
                 runAt: at,
               })
@@ -1682,8 +1684,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         ...(mediaJobHandlers(operations.media) as Map<string, JobHandler>),
         [
           TRANSLATION_SERVICE_JOB,
-          (payload: { job: string; tries: number }) =>
-            operations.translations.attempt(payload.job, payload.tries),
+          (payload: { job: string; tries: number }, { job }: { job: JobInfo }) =>
+            operations.translations.attempt(payload.job, payload.tries, job.id),
         ],
       ]),
       schedules: [],

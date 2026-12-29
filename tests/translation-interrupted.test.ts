@@ -95,6 +95,7 @@ async function interruptible(options?: Parameters<typeof sampleTranslation>[0]) 
   /** The next call of a repository's method, after `skip` more, never ends. */
   const inStore = (method: 'items' | 'returned' | 'move', skip = 0): Promise<void> =>
     new Promise((resolve) => {
+      spies.pop()?.mockRestore()
       const real = TranslationRepository.prototype[method] as (...args: unknown[]) => unknown
       let left = skip
       let stopped = false
