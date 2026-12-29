@@ -501,6 +501,18 @@ export interface MergeField {
 /** A page as it stood when it was deleted: `live` is what visitors had, where its draft was newer. */
 export type RemovedItem = DocumentAggregate & { live?: DocumentAggregate }
 
+/** A version as it is kept of an item deleted for good; the newest says no text, being the item's. */
+export interface KeptVersion {
+  at: string
+  by: string | null
+  kind: EventKind
+  keep: boolean
+  /** The time of the version it was a rollback to. */
+  from?: string
+  values?: DocumentValue[]
+  variants?: DocumentVariant[]
+}
+
 /** Whether what is live is older than the draft, in any language. */
 export const hasNewerDraft = (doc: Pick<DocumentAggregate, 'variants'>): boolean =>
   doc.variants.some((v) => v.state === 'PublishedPendingChanges')
@@ -9452,6 +9464,66 @@ export class DocumentRepository {
   }
 
   /** Story 926: a page as a change keeps it once it is gone: its draft, and what was live where that differs. */
+  async versionsKept(key: string): Promise<KeptVersion[]> {
+    const out: KeptVersion[] = []
+    for (const version of (await this.versions(key)).reverse()) {
+      const then = version.isCurrentDraft ? undefined : (await this.atVersion(version.id))?.document
+      out.push({
+        at: version.versionDate.toISOString(),
+        by: version.userKey,
+        kind: version.kind ?? 'save',
+        keep: version.preventCleanup,
+        ...(version.rolledBackTo ? { from: version.rolledBackTo.toISOString() } : {}),
+        ...(then ? { values: then.values, variants: then.variants } : {}),
+      })
+    }
+    return out
+  }
+
+  /** Gives an item just made as the first of these its others, each as it was: whose, and when. */
+  async versionsBack(item: SaveDocumentInput, versions: readonly KeptVersion[]): Promise<void> {
+    if (versions.length === 0) return
+    await this.atomically(async (tx, db) => {
+      for (const { values, variants } of versions.slice(1))
+        await tx.update(
+          values && variants ? { ...item, values, variants, keepNames: true } : item,
+          { answer: false },
+        )
+      const node = await tx.nodes.byKey(item.key)
+      if (!node) return
+      const people = new Map<string, number>()
+      for (const some of inChunks(new Set(versions.flatMap(({ by }) => by ?? []))))
+        for (const row of await db.q
+          .selectFrom('user_account')
+          .select(['id', 'key'])
+          .where('key', 'in', some)
+          .execute())
+          people.set(normaliseUuid(String(row.key)), Number(row.id))
+      const made = await db.q
+        .selectFrom('content_version')
+        .select('id')
+        .where('node_id', '=', node.id)
+        .where('workspace_id', 'is', null)
+        .orderBy('id')
+        .execute()
+      for (const [n, { at, by, kind, keep, from }] of versions.entries()) {
+        const id = made[n]?.id
+        if (id === undefined) continue
+        await db.q
+          .updateTable('content_version')
+          .set({
+            version_date: DbDate.toDb(new Date(at)),
+            user_id: (by && people.get(normaliseUuid(by))) || null,
+            kind,
+            prevent_cleanup: db.dialect.boolValue(keep) as boolean,
+            rolled_back_to: from ? DbDate.toDb(new Date(from)) : null,
+          })
+          .where('id', '=', id)
+          .execute()
+      }
+    })
+  }
+
   async asRemoved(key: string): Promise<RemovedItem | undefined> {
     const doc = await this.byKey(key)
     if (!doc || !hasNewerDraft(doc)) return doc

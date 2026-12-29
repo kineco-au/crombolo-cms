@@ -1416,7 +1416,9 @@ view and recycle bin use, so permissions, approvals and the audit log are theirs
   (`/Home/Visit us`, `library:/Offers/Winter`), or by its name alone when only one item has it.
 - **The Library's items and folders** are listed and restored too (story 930), a folder with all in it. A hosted site needs the
   `library-recycle-bin` capability for them: asked with `--library`, one without it says it needs a newer crombolo, and
-  a plain `list` leaves them out. `recycle-bin empty` deletes pages and media only.
+  a plain `list` leaves them out. `recycle-bin empty` empties theirs too (story 944), with `--library` theirs alone. What it
+  deletes comes back with the change that put it in the bin undone, as when the back office empties it. A hosted site needs `recycle-bin-empty-library`: one without it is left as it is unless `--content` or
+  `--media` is named. Someone who may empty the others and not the Library’s is told that it stays.
 - **Where it goes back to** is where it came from. When that place has been
   deleted, or is in the bin itself, restoring is refused, saying so, unless
   `--to` names another (`/` for the top level). Restoring a large media branch

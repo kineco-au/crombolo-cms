@@ -1450,6 +1450,84 @@ async function movedBack(
   }
 }
 
+/**
+ * Story 1065: the Library items and folders a run brings out of the bin that are there by themselves,
+ * and not in the folder they go back into, which comes out too; each with what is in it.
+ */
+async function aloneInBin(
+  tx: Db,
+  affected: readonly TransferChange[],
+  byKey: ReadonlyMap<string, NodeRow>,
+): Promise<Array<{ key: string; along: string[] }>> {
+  const nodes = new NodeRepository(tx)
+  const { objectType, itemType } = BUNDLE_FOLDERS['element-folder']
+  const folders = new FolderRepository(tx, objectType, itemType)
+  const elements = new DocumentRepository(tx, { kind: 'element' })
+  const coming = new Set(
+    affected.flatMap(({ kind, action, nodeKey }) =>
+      kind === 'element-folder' && action === 'recycle' && byKey.get(nodeKey)?.trashed
+        ? [normaliseUuid(nodeKey)]
+        : [],
+    ),
+  )
+  const out: Array<{ key: string; along: string[] }> = []
+  for (const { kind, action, nodeKey } of affected) {
+    const node = byKey.get(nodeKey)
+    const isFolder = kind === 'element-folder'
+    if ((!isFolder && kind !== 'element') || action !== 'recycle') continue
+    if (!node?.trashed || node.parentId > 0) continue
+    const from = isFolder
+      ? await folderPlace(tx, folders, node)
+      : await elements.originalParent(nodeKey)
+    if (!from || !coming.has(normaliseUuid(from))) continue
+    const below = isFolder ? await nodes.descendants(node, [objectType, itemType]) : []
+    out.push({ key: normaliseUuid(nodeKey), along: below.map((each) => normaliseUuid(each.key)) })
+  }
+  return out
+}
+
+/** That each came out of the recycle bin by itself, to where it is now. */
+async function cameOutAlone(
+  tx: Db,
+  alone: ReadonlyArray<{ key: string; along: string[] }>,
+): Promise<ChangeItemInput[]> {
+  const places = await placesOf(
+    tx,
+    alone.map(({ key }) => key),
+  )
+  const nodes = new NodeRepository(tx)
+  const items: ChangeItemInput[] = []
+  for (const { key, along } of alone) {
+    const node = await nodes.byKey(key)
+    if (!node || node.trashed) continue
+    const parent = node.parentId > 0 ? await nodes.byId(node.parentId) : undefined
+    // A folder is in no list of pages.
+    const now = places.get(key) ?? { parentKey: parent?.key ?? null, published: false }
+    const was: PagePlace = {
+      parentKey: null,
+      published: false,
+      trashed: true,
+      ...(along.length > 0 ? { along } : {}),
+    }
+    const path = `${PLACE_PREFIX}${key}`
+    const [before, after] = [JSON.stringify(was), JSON.stringify(now)]
+    items.push({ path, kind: 'page', class: 'none', before, after })
+  }
+  return items
+}
+
+/** Those a run took out of the recycle bin, where each was by itself. Pure. */
+const aloneBefore = (items: readonly ChangeItem[]): Set<string> =>
+  new Set(
+    items.flatMap(({ path, before }) => {
+      if (!path.startsWith(PLACE_PREFIX) || !before) return []
+      const was = JSON.parse(before) as PagePlace | null
+      return was?.trashed && was.parentKey === null
+        ? [normaliseUuid(path.slice(PLACE_PREFIX.length))]
+        : []
+    }),
+  )
+
 /** Puts what a run took out of the recycle bin back in it. */
 async function binnedAgain(
   tx: Db,
@@ -1611,6 +1689,8 @@ export async function revertRun(
         if (change.kind === 'document')
           calledBefore.set(change.nodeKey, await repo(change.kind).names(change.nodeKey))
       }
+
+      const byItself = await aloneInBin(tx, affected, byKey)
 
       // Folders the previous revert recycled come back first, so what was in them
       // has somewhere to return to. It recorded them deepest first, so this is
@@ -1802,6 +1882,8 @@ export async function revertRun(
           [...limits].map(([key, back]) => ({ key, back })),
         )
 
+      await changesOf.items(newRunId, await cameOutAlone(tx, byItself))
+
       // Finally what the run created or took out of the bin, shallowest first: the
       // recycle bin takes a whole branch, so a deeper node is already gone by then.
       const goes = ({ action }: TransferChange) => action === 'create' || action === 'unrecycle'
@@ -1816,8 +1898,32 @@ export async function revertRun(
       const leftAlone = new Set([...skipped].map(normaliseUuid))
       /** What goes with a folder though the run has no row of it. */
       const along: Array<Omit<TransferChange, 'id'>> = []
+      // Story 934: one that goes with what is above it is kept with that, not as a row of its own.
+      const wentBelow = new Set<string>()
+      const toBin = async (change: TransferChange) => {
+        const items = (await keptBinned(tx, repo(change.kind), change.nodeKey)).filter(
+          ({ path }) => !changed.has(path),
+        )
+        await changesOf.items(newRunId, items)
+        for (const { path } of items) wentBelow.add(path)
+        wentBelow.delete(`pages/${normaliseUuid(change.nodeKey)}`)
+        await repo(change.kind).moveToRecycleBin(change.nodeKey, { accessChecked: true })
+        recycled.push(change.nodeKey)
+      }
+      // Story 1065: what was in the bin by itself goes back there so, before the folder it is in now.
+      const wasAlone = aloneBefore(wasAt)
+      const isAlone = ({ nodeKey }: TransferChange) => wasAlone.has(normaliseUuid(nodeKey))
+      for (const change of inTreeOrder(todo)) {
+        if (change.kind !== 'element' || !goes(change) || !isAlone(change)) continue
+        if ((await repo('element').nodes.byKey(change.nodeKey))?.trashed === false)
+          await toBin(change)
+      }
       // Story 1017: a Library folder goes with all that is in it, as the back office moves one.
-      for (const change of inTreeOrder(folderChanges)) {
+      const folderOrder = inTreeOrder(folderChanges)
+      for (const change of [
+        ...folderOrder.filter(isAlone).reverse(),
+        ...folderOrder.filter((each) => !isAlone(each)),
+      ]) {
         if (change.kind !== 'element-folder' || !goes(change)) continue
         const folders = foldersOf(change.kind)
         const elements = repo('element')
@@ -1863,8 +1969,6 @@ export async function revertRun(
         await folders.toRecycleBin(node.key, SystemNodes.ElementRecycleBin)
       }
 
-      // Story 934: one that goes with what is above it is kept with that, not as a row of its own.
-      const wentBelow = new Set<string>()
       for (const change of inTreeOrder(todo)) {
         if (!goes(change)) continue
         const node = await repo(change.kind).nodes.byKey(change.nodeKey)
@@ -1877,16 +1981,8 @@ export async function revertRun(
         if (change.kind === 'blueprint') {
           await changesOf.items(newRunId, await keptBinned(tx, repo('blueprint'), change.nodeKey))
           await repo(change.kind).delete(change.nodeKey)
-        } else {
-          const items = (await keptBinned(tx, repo(change.kind), change.nodeKey)).filter(
-            ({ path }) => !changed.has(path),
-          )
-          await changesOf.items(newRunId, items)
-          for (const { path } of items) wentBelow.add(path)
-          wentBelow.delete(`pages/${normaliseUuid(change.nodeKey)}`)
-          await repo(change.kind).moveToRecycleBin(change.nodeKey, { accessChecked: true })
-        }
-        recycled.push(change.nodeKey)
+          recycled.push(change.nodeKey)
+        } else await toBin(change)
       }
 
       await changesOf.items(newRunId, await binnedAgain(tx, check.moves, repo))

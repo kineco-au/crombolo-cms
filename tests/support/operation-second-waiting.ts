@@ -115,14 +115,15 @@ export const CARRIED: readonly Carried[] = [
   },
   {
     story:
-      'an item and a field of its type, taken away by one change, are refused on the other site',
+      'an item and a field of its type, taken away in a workspace taken while open, are refused',
     fault: /^carried: it has a conflict: .* was changed here since, so it is not deleted/,
     follows: ITS,
-    after: [/^mixed in a workspace: removeField/, / in a workspace: (bin|delete)/],
+    after: [/^mixed in a workspace: removeField/, /: (bin|delete), taken while open/],
     kept: [
       {
-        name: 'carried: a field taken from a type, and its item binned',
+        name: 'carried: a field taken from a type, and its item binned, taken while open',
         trees: ['mixed'],
+        ahead: true,
         steps: ['one workspace: removeField the rare type', 'one workspace: bin Rare'],
       },
     ],
@@ -165,6 +166,20 @@ export const CARRIED: readonly Carried[] = [
         name: 'carried: a page for members copied',
         trees: ['pages'],
         steps: ['Main: copy Members'],
+      },
+    ],
+  },
+  {
+    story: 'a page made for members, and the page they sign in on deleted, can’t be staged there',
+    fault: /^carried: it has a conflict: .* could not be staged here/,
+    follows: ITS,
+    after: [/^mixed in a workspace: close/, /: (bin|delete)/],
+    kept: [
+      {
+        name: 'carried: made for members, and their sign-in page deleted, taken while open',
+        trees: ['mixed'],
+        ahead: true,
+        steps: ['one workspace: close Old', 'one workspace: delete Home'],
       },
     ],
   },

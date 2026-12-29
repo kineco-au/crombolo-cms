@@ -48,7 +48,6 @@ const MAINS_OPERATIONS: Readonly<Record<string, string>> = {
   GetRecycleBinDocumentReferencedBy: 'the recycle bin is Main’s',
   GetRecycleBinDocumentSiblings: 'the recycle bin is Main’s',
   GetDocumentVersion: 'Main’s versions: the History tab lists a workspace’s own beside them',
-  PutDocumentVersionByIdPreventCleanup: 'only Main’s versions are cleaned up',
   GetSearchIndexesByIndexAliasDocumentByDocumentKey: 'names an entry of a search index',
   GetUserCurrentPermissionsDocument: 'the back office doesn’t ask it',
 }

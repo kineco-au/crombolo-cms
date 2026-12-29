@@ -177,6 +177,9 @@ export const userActor = (
   ...(options.draftInMain ? { draftInMain: { workflows: [] } } : {}),
 })
 
+/** Whose a change is that the command line makes with nobody signed in. */
+export const COMMAND_LINE_KEY = '00000000-0000-4000-8000-0000000c1c1e'
+
 export const operatorActor = (name: string, options: WithoutApprovalAsked = {}): Actor => ({
   kind: 'operator',
   name,

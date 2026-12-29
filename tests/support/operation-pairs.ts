@@ -456,9 +456,10 @@ function movedOn({ before, after }: { before: State; after: State }, now: State)
     const [was, left, is] = [before, after, now].map((state) => JSON.stringify(state.get(key)))
     if (was === left) continue
     if (left !== is) return true
-    // What was put under what it made, or took out of the bin, would go with it.
+    // What was put under what it made, or took out of the bin, would go with it, from elsewhere too.
     const goes = !before.has(key) || (before.get(key)?.binned && after.get(key)?.binned === false)
-    if (goes && below(now, key).some((each) => !after.has(each))) return true
+    const along = below(after, key)
+    if (goes && below(now, key).some((each) => !along.includes(each))) return true
     const into = before.get(key)?.parent
     if (into && after.has(into) && !after.get(into)?.binned && now.get(into)?.binned !== false)
       return true

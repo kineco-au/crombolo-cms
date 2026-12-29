@@ -830,6 +830,67 @@ export const KEPT: readonly Kept[] = [
       'one workspace: publish Deep',
     ],
   },
+  {
+    name: 'binned and moved out there, binned in Main, then moved there again',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: bin Item',
+      'one workspace: move Item',
+      'Main: bin Item',
+      'one workspace: move Item',
+    ],
+  },
+  {
+    name: 'binned with what it is in, both restored, then the first undone',
+    trees: ['pages', 'media', 'library'],
+    steps: ['Main: bin Item', 'Main: bin Newer', 'Main: undo step 1', 'Main: undo step 3'],
+  },
+  {
+    name: 'binned with what it is in, a branch by itself, the first undone and that undone twice',
+    trees: ALL,
+    steps: [
+      'Main: bin Item',
+      'Main: bin Below',
+      'Main: undo step 1',
+      'Main: undo step 3',
+      'Main: undo step 4',
+    ],
+  },
+  {
+    name: 'made in what is for members, binned, then copied',
+    trees: ['pages'],
+    steps: [
+      'Main: make Members',
+      'Main: bin what step 1 made',
+      'one workspace: copy what step 1 made',
+    ],
+  },
+  {
+    name: 'moved there, binned in Main, then moved to where it is already',
+    trees: ['pages', 'media'],
+    steps: ['one workspace: move Target', 'Main: bin Target', 'one workspace: move Target'],
+  },
+  {
+    name: 'moved, undone, another copied there, then that undone',
+    trees: ['pages'],
+    steps: ['Main: move Target', 'Main: undo step 1', 'Main: copy Within', 'Main: undo step 2'],
+  },
+  {
+    name: 'moved by a publish, undone, another moved there, then that undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Target',
+      'one workspace: go live',
+      'Main: undo step 2',
+      'Main: move Within',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'taken out of the bin, another moved into it, then the first undone',
+    trees: ['pages', 'media'],
+    steps: ['Main: bin Target', 'Main: restore Target', 'Main: move Item', 'Main: undo step 2'],
+  },
   // Each fails with the fix of the story in its name taken out (story 1049).
   {
     name: 'carried: changed and binned in a workspace taken while open (1040)',

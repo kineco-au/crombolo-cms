@@ -2,6 +2,7 @@
  * Story 581: each language's file in every media store.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { ChangeRepository } from '@crombolo/data'
 import { type CromboloConfig, MediaFileStore, mediaStorage } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
@@ -88,8 +89,19 @@ describe(`each language’s file in a store (${dialectUnderTest})`, () => {
 
       await s.save(key, { [DE]: '' }, [])
       expect([en, newer].map(holds)).toEqual([true, true])
+      const changes = `${BACKOFFICE}/crombolo/api/changes`
+      const newest = async () =>
+        (await s.h.json<{ items: Array<{ id: string; madeBy: string }> }>(changes)).items[0]
+      // The languages were added by hand too, and are not to go with the undo.
+      await new ChangeRepository(s.db).closeOpen((await newest())?.madeBy as string)
       await s.done(await s.h.del(`${V1}/media/${key}`))
-      expect(keys()).toEqual([])
+      // Kept where nobody is served them, for an undo (story 943).
+      const kept = keys()
+      expect(kept.map((each) => /^\.deleted\/[0-9a-f-]{36}\//.test(each))).toEqual([true, true])
+      expect([await s.served(en), await s.served(`/media/${kept[0]}`)]).toEqual([404, 404])
+      await s.done(await s.h.post(`${changes}/${(await newest())?.id}/revert`, {}))
+      expect([en, newer].map(holds)).toEqual([true, true])
+      expect(await s.served(en)).toBe(200)
     },
   )
 })
