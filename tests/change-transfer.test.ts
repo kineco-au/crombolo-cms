@@ -4182,11 +4182,16 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
   }
   const stands = async (s: Three, key: string) => {
     const page = await s.read(key)
-    const { parent } = page as unknown as { parent?: { id: string } | null }
+    const parent = (await s.h.server.db.q
+      .selectFrom('node as n')
+      .innerJoin('node as p', 'p.id', 'n.parent_id')
+      .select(['p.unique_id as id', 'p.id as at'])
+      .where('n.unique_id', '=', key)
+      .executeTakeFirst()) as { id: string; at: number } | undefined
     return {
       title: page.values?.find((v) => v.alias === 'title')?.value,
       binned: page.isTrashed,
-      under: parent?.id ?? null,
+      under: parent && Number(parent.at) > 0 ? parent.id : null,
     }
   }
   const pagesOf = (bundle: Bytes) =>

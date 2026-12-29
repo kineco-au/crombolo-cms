@@ -6,6 +6,13 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A change sent to another site brings all of it (986).** A page taken out of the recycle bin and edited in one change arrived with its old text, and one restored in an open workspace was left out when that workspace was sent. What was
+  asked for since a date held no moves, deletions or restores, and a page made and then binned since arrived as a draft. None of this was said. All of it now arrives. What can't be carried, such as a media item moved elsewhere,
+  is named in the change and where it arrives. No migration and no new command. `docs/changes.md`, "Between sites".
+
+  *Upgrading:* upgrade the site that receives changes first: an earlier release still restores such a page without its edits. A script that takes `changes/since` now gets deletions in it, which staging asks you to accept (`page-deleted`).
+  A change taken since a date from a site of an earlier release says in its notes that moves and deletions aren't in it.
+
 - **Content files hold all of a block and of a folder (983).** `crombolo content export` wrote a block's text in one language only, where its list is shared by all of them, and not which languages it shows in. It left out the value
   for a segment, and a media folder's own name and key, so applying the files to the site they came from was refused. The order of folders was lost too. All are now in the files and come back: exported and applied to itself,
   a site reads as unchanged. What a content file can't say, such as who may see a page or its hostnames, is named by the export. No migration and no new command. `docs/bundles.md`, "Values".

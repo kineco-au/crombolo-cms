@@ -6,6 +6,7 @@
  * Install code too when the change carries templates or the site's own code.
  * docs/changes.md.
  */
+
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
 import { createWriteStream, mkdtempSync, rmSync } from 'node:fs'
@@ -41,6 +42,7 @@ import {
   SENT_BACK,
   stagedName,
 } from './change-transfer.ts'
+import { closedSince } from './changed-since-access.ts'
 import { changeAnswered } from './changes-api.ts'
 import type { CromboloConfig } from './config.ts'
 import {
@@ -56,7 +58,7 @@ import { cancelExpected, expectImport } from './site-files.ts'
 import { StagingUnavailable, stagingProblem } from './staging-unavailable.ts'
 import { extractTarball, writeNpmTarball } from './tar.ts'
 import { changeFileProblem } from './workspace-schema.ts'
-import { closedAmong, takeRefused } from './workspaces.ts'
+import { takeRefused } from './workspaces.ts'
 
 interface Problem {
   code: string
@@ -460,9 +462,9 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             title: 'Say since when, as an ISO time in `at`',
           })
         const touched = await transfer.touchedSince(at)
-        const closed = await closedAmong(options.db, principal, touched.keys)
+        const closed = await closedSince(options.db, principal, touched.keys, touched.since)
         if (closed.length > 0) return notTaken('the pages changed since then', closed)
-        const out = await transfer.exportSince(touched)
+        const out = await transfer.exportSince(touched, principal.isAdmin)
         return packed(out.change, out.media)
       }),
     ),

@@ -1320,7 +1320,7 @@ export async function chainsOf(db: Db, nodeIds: Iterable<number>): Promise<Map<n
 }
 
 /** The kind a node is, by its object type; undefined for one nobody changes in a workspace. */
-const KIND_OF: Record<string, ChangeKind> = {
+export const KIND_OF: Record<string, ChangeKind> = {
   [ObjectTypes.Document]: 'document',
   [ObjectTypes.WorkspaceDocument]: 'document',
   [ObjectTypes.Media]: 'media',
