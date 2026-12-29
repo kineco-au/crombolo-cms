@@ -281,7 +281,9 @@ const blocksOf = (values: readonly DocumentValue[]) => {
   return {
     content: value.contentData.map(data),
     settings: value.settingsData.map(data),
-    shown: (value.expose ?? []).map((e) => `${e.contentKey}|${e.culture ?? ''}|${e.segment ?? ''}`),
+    shown: (value.expose ?? [])
+      .map((e) => `${e.contentKey}|${e.culture ?? ''}|${e.segment ?? ''}`)
+      .sort(),
   }
 }
 
