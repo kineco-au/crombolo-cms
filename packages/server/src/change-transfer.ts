@@ -937,6 +937,11 @@ function keptOn(before: ChangePageState, page: WorkspacePageMerge) {
  * name where the page is now: whether it was published, and where it was moved from.
  */
 function placeOn(page: ChangeBundlePage, place: { before: PagePlace; after: PagePlace }) {
+  // Story 1045: deleted by itself, it left what it was in the bin with.
+  if (place.before.trashed && place.after.trashed) {
+    Object.assign(page, { action: 'delete', after: null, binned: true })
+    return
+  }
   for (const [state, published] of [
     [page.before, place.before.published],
     [page.after, place.after.published],
@@ -3128,7 +3133,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const node = await shared.nodes.byKey(page.key)
     if (page.action === 'delete') {
       // Story 430: in this site's bin already, there it stays.
-      if (!target || (node?.trashed && !(await comingOut(workspace, node)))) return
+      if (!target) return
+      if (node?.trashed && !(await comingOut(workspace, node))) {
+        const above = await shared.nodes.byId(node.parentId)
+        if (page.binned && above?.trashed && above.id > 0) await here.binAtMerge(page.key)
+        return
+      }
       const nowFields = fieldsOf(stateOf(target))
       if (page.before?.access !== undefined)
         nowFields.set(ACCESS_FIELD, await accessHere(here, page.key))
