@@ -110,6 +110,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
 | `1067` | Media moved by hand is judged by where it was, too (0.117.0) | should | S | ready | 908 |
+| `1068` | An upgrade refused at its last step says so (0.117.0) | must | S | in progress | 1062 |
+| `1069` | An import isn't refused for a type saved beside it (0.117.0) | should | S | in progress | 1046 |
 
 ### Epic E — Cross-cutting
 
