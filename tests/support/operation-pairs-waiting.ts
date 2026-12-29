@@ -26,23 +26,6 @@ const everywhere = (name: string, trees = ['pages', 'media', 'library']) =>
 
 export const WAITING: readonly Waits[] = [
   {
-    story: 1021,
-    fault:
-      /^(damage: in-no-list: .* in the workspace|meant: (what|Imported) .* is (there|(there, )?in the bin)$)/,
-    pairs: [
-      ...everywhere('made where Main bins, then deletes'),
-      ...everywhere('made where Main bins, then moved out'),
-      ...everywhere('made in what Main binned after it was moved', ['pages', 'media']),
-    ],
-    after: /: (bin|delete)$/,
-  },
-  {
-    story: 1021,
-    fault: /^damage: parent-gone: library-item/,
-    pairs: everywhere('made in a folder Main deletes', ['library']),
-    after: /^library in Main: delete$/,
-  },
-  {
     story: 1024,
     fault:
       /^(meant: .* (is (in the bin|out of the bin|in .*, not )|serves nothing, not )|meant: done, though what it is in is not live|published: .*: binned is true, not false)/,
@@ -93,28 +76,10 @@ export const WAITING: readonly Waits[] = [
     after: /: bin$|in Main: undo$/,
   },
   {
-    story: 1021,
-    fault:
-      /^(published: .*: (parent is ".*", not null|binned is false, not true|(name|text|binned|rule|file) is gone, not )|refused: move was refused: The .* could not be found|undone: .* is gone$)/,
-    pairs: [
-      ...everywhere('binned by itself in what is then deleted', ['pages', 'media']),
-      ...everywhere('binned by itself in what is then moved out', ['pages', 'media']),
-      ...everywhere('binned by itself in what is then deleted, and moved out', ['pages', 'media']),
-      ...everywhere('binned by itself in what is then deleted, and undone', ['pages', 'media']),
-    ],
-    after: /in a workspace: bin$/,
-  },
-  {
     story: 1023,
     fault: /^undone: .* is (out of the bin|in .*, not the top)/,
     pairs: everywhere('put in a folder, whose binning is undone twice', ['library']),
     after: /^library in Main: undo$/,
-  },
-  {
-    story: 1021,
-    fault: /^meant: .* is gone$/,
-    pairs: everywhere('moved out of what is deleted, and moved again', ['pages', 'media']),
-    after: /in a workspace: delete$/,
   },
   {
     story: 1022,
