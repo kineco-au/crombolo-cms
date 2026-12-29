@@ -6,6 +6,32 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Workspaces published together keep each other's work (967).** Publishing several at once checked each against Main, but not against what the others had just done. An edit in one was published and deleted by another in one go, two moves of a page left the last one's, and nothing said so.
+  Together they are now refused, or asked about, wherever publishing them one after the other in that order would be, for pages, media, Library items and the dictionary. The answer names both workspaces, and nothing is written. `crombolo workspace publish "A,B"` says so before anything is published, and a release
+  does where two of its workspaces were not settled. No migration and no new command. `docs/workspaces.md`, "Several at once".
+
+  *Upgrading:* a script that publishes several workspaces at once may now get 409 where one undoes another. Settle it in one of them, or accept what it names.
+
+- **A publish is all live or not at all, and says which (1000).** A file the server couldn't write, on a full disk say, stopped a publish or an undo halfway: files already written stayed live though it said it failed. All are now put back, and it says which file couldn't be
+  written. A publish that was made but couldn't reach the schema store, or do something else that follows, was answered as failed. It is now answered as published, says that some of it isn't finished, and the site tries again every minute; so is an undo. Undoing such a publish no longer
+  has its files come back later. A connection to the database lost as it commits no longer takes the files out of a publish that was made. A publish under way is no longer recorded as a change made outside the back office. No migration and no new command. `docs/workspaces.md`, "All live or not at all".
+
+- **A published change keeps its media files (960).** The files a change from another site brings were copied live after its publish had committed. Another publish or staging at that moment, on the same server or another, deleted those not copied yet, and nothing
+  said so. So did a server stopped before it had copied them all. The files left are now noted with the publish: the next server to start puts them live before it serves a page, and one already running does within a minute. A staging on one server no longer has its files deleted by
+  another before it commits. A file that can't be found is an error in the log, and `crombolo health` names it. No migration and no new command. `docs/changes.md`, "A change's media".
+
+- **Clearing out idle workspaces leaves the ones in use (968).** A workspace's last activity counted only saved pages, media and Library items. One worked in daily on its types, templates, code, dictionary or settings, or where pages
+  were moved, put in order, binned, deleted or taken down, looked idle since it was opened. An administrator's clear-out (`POST …/workspaces/pending/discard`) then discarded it for good. All work now counts, in that list, in the clear-out and in `crombolo workspace list`.
+  The clear-out also discarded workspaces sent for approval, approved or in a release. It now leaves them, and its answer names each it left and why, in the new `left`. No migration and no new command. `docs/changes.md`, "Pending workspaces".
+
+  *Upgrading:* some work done before the upgrade has no date. A workspace that holds any counts as worked in until the day you upgrade, so a clear-out may leave it a while longer.
+
+- **A scheduled release publishes the drafts it was agreed to (969).** Scheduling a release asks whether a draft in Main may go live with it. The answer was lost as the time was saved: the release was then said to be unable to
+  be published, and wasn't. A workspace scheduled alone lost its approver's agreement the same way, and couldn't be scheduled. What is agreed to as the time is set, or by an approver before it, now holds at that time. So does an
+  agreement to a deletion that takes more than when it was approved. A draft edited since is still not agreed to, and stops the release as before. No migration and no new command. `docs/workspaces.md`, "An agreement to a draft".
+
+  *Upgrading:* a release that says it can't be published because of a draft needs scheduling once more, agreeing to the draft.
+
 - **Several changes to one branch in a workspace publish and undo as one (1011).** Undoing a publish that had moved, changed and then deleted parts of one branch didn't give Main back what it had. A page came back with the workspace's
   text, or where the workspace had moved it. Below a branch moved into a page that was then deleted, nothing was live again and **its members-only rule was gone**. Other such undos were refused with *Something it changed was changed again since*, though nothing was.
   Each item is now kept as Main had it before the publish, and the undo puts it back with its place, order, address and rule. What a workspace deletes is also gone from its tree, lists and search at once, and can't be
