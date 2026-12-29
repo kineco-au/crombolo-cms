@@ -23,6 +23,7 @@ point at `docs/stories/`.
   `docs/changes.md`, “Between sites”.
 
   *Upgrading:* a change to a site is now refused if it deletes something that a workspace open there uses. Drop the use in that workspace, or close it. `crombolo recycle-bin list -o json` gives `lacks` for an item that lacks something.
+
 - **Updating from Main asks about languages only where both changed them (1002).** On a site with no `schema/languages.ts`, a workspace that added or changed a language was told by *Update from Main* of a conflict nobody had made. Answering it was refused with *That file has no conflict to answer*, and what Main had changed in its languages wasn’t taken.
   It now takes what Main changed and asks only where both changed the same. No migration and no new command. `docs/workspaces.md`.
 
