@@ -166,6 +166,8 @@ wrote it.
   were done in doesn't count, so what was moved or binned out of a branch is never lost with the branch, however often it is moved.
   One moved after it was binned is moved, and is as live as it was. The publish does them in the same sense (`WorkspaceRepository.pending`):
   orders, then moves, outermost first, then what is binned, then what is deleted.
+- **An order is of what was below one parent when it was given** (story `1071`). An item Main has since moved elsewhere stays where Main put it, in its place there, and the rest are put in the order given. Moved back since, it is in the order again.
+- **What was made there and undone, and is in Main since, is Main's** (story `1071`): a package imported in a workspace, undone, and then imported in Main has the same items. Binned in the workspace after that, they are shown until the publish and go to the recycle bin with it, as any of Main's do.
 - **An item goes only where it can be** (story `1024`). What it is made in, moved into or copied into has to be in the place it is done in,
   out of the bin there, able to hold others and not below the item itself: `DocumentRepository.whyNotInto` says which of these stops it, in Main
   and in a workspace alike, by where that place has both. So Main makes nothing in what only a workspace has, a Library item or a blueprint

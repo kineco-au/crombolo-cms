@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **Publishing a workspace that put items in order leaves one alone that has moved since (1071).** Where a page or media item had been moved in Main after a workspace put it in order with its neighbours, the publish gave it that number where it now was, so it could go first among pages the workspace never touched. It stays where it was moved to. No migration and no new command. `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do. An order that an earlier publish changed stays as it is; sort those items again where it matters.
+
 - **Undoing an undo puts an item back in its place in the order (1070).** Where a page or media item had been copied or moved there since, the one put back went after it. It now goes before it, as it stood. No migration and no new command. `docs/changes.md`, “Reverting”.
 
   *Upgrading:* nothing to do. Undoing an undo made before the upgrade still puts the item last.

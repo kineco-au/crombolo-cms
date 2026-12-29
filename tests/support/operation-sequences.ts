@@ -257,7 +257,7 @@ function noteBase(
  * What a workspace made and Main has now too is one item (1039): what both have alike is what each
  * began from, and what they have otherwise neither did.
  */
-function bothMade(base: Base, here: State, before: State, main: State): string[] {
+function bothMade(base: Base, here: State, before: State, main: State): void {
   const both = [...base].flatMap(([key, as]) =>
     as === null && !before.has(key) && main.has(key) ? [key] : [],
   )
@@ -273,7 +273,6 @@ function bothMade(base: Base, here: State, before: State, main: State): string[]
       ) as Partial<Item>,
     )
   }
-  return both
 }
 
 export interface Played {
@@ -331,13 +330,14 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
     return run
   }
 
-  /** Once Main has changed: what a workspace made there and it now has are one. */
+  /** Once Main has changed: what a workspace made there and it now has are one, undone there or not. */
   const gained = async (before: State) => {
     const now = await stateOf(s)
-    for (const { workspace, base, s: own } of open.values())
-      if (workspace)
-        for (const key of bothMade(base, await stateOf(s, workspace), before, now))
-          own.madeThere.delete(key)
+    for (const { workspace, base, s: own } of open.values()) {
+      if (!workspace) continue
+      bothMade(base, await stateOf(s, workspace), before, now)
+      for (const key of own.madeThere) if (now.has(key)) own.madeThere.delete(key)
+    }
   }
 
   /** Publishes one; what Main does next is no longer that workspace's alone. */

@@ -1901,8 +1901,14 @@ async function apply(
     }
     const beneath = new Map<string, Beneath>()
     const parentOf = new Map<string, string | null>()
-    for (const { key, nodeId, sortOrder, objectKind } of sorts) {
+    const elsewhere = new Set<number>()
+    for (const { key, nodeId, sortOrder, objectKind, baseParentId } of sorts) {
       const node = await reader.nodes.byId(nodeId)
+      // One Main has moved since keeps its place there: the order given was of what it was in (1071).
+      if (node && baseParentId !== null && node.parentId !== baseParentId) {
+        elsewhere.add(nodeId)
+        continue
+      }
       const parent =
         node && node.parentId !== SystemNodes.Root
           ? await reader.nodes.byId(node.parentId)
@@ -1926,6 +1932,7 @@ async function apply(
         for (const place of places) await shared.sort(parentKey, [place])
     }
     for (const pending of sorts) {
+      if (elsewhere.has(pending.nodeId)) continue
       const key = pending.key as string
       await out.later({ type: 'sorted', parentKey: parentOf.get(key) ?? null })
       out.done.push({ key, name: pending.name, kind: pending.kind })
