@@ -61,6 +61,7 @@ import {
   WorkspaceGoLiveRepository,
   WorkspaceRepository,
   type WorkspaceScope,
+  WriteRejectedError,
 } from '@crombolo/data'
 import type { LoadedMiddleware } from '@crombolo/render'
 import { templateTypeOf } from '@crombolo/render'
@@ -1541,6 +1542,11 @@ export function createWorkspaceSchema(
       // Story 1004: what is there but can't be read is never taken for deleted.
       const unread = folderNameFindings(config).passedOver.find((file) => file.endsWith('.ts'))
       if (unread) throw new FileMergeRefused(`${unread} ${PASSED_OVER}, then publish.`)
+      // Story 1001: under the lock, as another server may have published while this one waited.
+      // Not a refusal of the merge's own, so one that goes live by its time is tried again.
+      const current = await currentSchemaState(tx)
+      if (compareStates(boot.nodeState, current) < 0)
+        throw new WriteRejectedError(boot.nodeState, current)
       const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
       plan.versioned = [settings, files.get(settings) ?? null]
       const report = await inTree(files, async (tree) => {

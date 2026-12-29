@@ -191,7 +191,9 @@ wrote it.
   The copy is taken from the site's list of files in the database (story 493); a node
   behind the database's schema state has not taken the latest files, so its disk is not
   brought into the list first (story 558), and a workspace opened on it seconds after a
-  publish still holds the published types.
+  publish still holds the published types. Such a node publishes nothing: whether it is
+  behind is asked again once its publish has the schema's lock (story 1001), so one that
+  waited for another node's publish is refused rather than putting its older types back.
 - **Rows of its own, built at its first schema save.** Until then a workspace reads
   Main's types as they are now. Its first type or data-type save syncs its copy of the
   files into rows of its own (`syncSchema` with `workspace`: types and data types only,

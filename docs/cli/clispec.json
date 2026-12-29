@@ -18982,6 +18982,14 @@
           "type": "string"
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the servers still running as it was put back",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "before",
           "type": "string",
           "description": "the backup of the site as it was"

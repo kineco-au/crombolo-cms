@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A restore reaches the servers left running (1001).** A server left running while its database was put back went on serving the pages from before it, until the site had changed as many times again or it was restarted. Each now serves what the database holds within a minute, whether `crombolo restore`
+  or the host's own Postgres tools put it back. **`crombolo restore` names the servers still running** before it asks; `--yes` goes on, and the JSON answer lists them as `servers`. On SQLite it no longer replaces the file beneath a running server, which could damage it. **Two servers, each with its own disk, that published
+  types at once could lose one's:** the second took the first's new type out again. It is now refused, saying that the site is being updated. No migration and no new command. `docs/operations.md`, "Backing up and restoring".
+
+  *Upgrading:* `crombolo restore` may take seven seconds longer, as it looks for servers still running.
+
 - **What is restored or paused as it is deleted stays (1028).** A page taken out of the recycle bin as somebody else deleted it was deleted for good, with what was below it; it now stays, and the deletion is refused. **While editing was paused, much was still written:** pages, media and Library items could be
   moved to the bin, deleted for good and undone, and types, templates and Library folders changed, in Main and in workspaces. All are now refused with the reason. A queued move or deletion of media waits for editing to resume, where it was done during the pause or failed for good. So does any background job
   whose write is refused. No migration and no new command. `docs/operations.md`, "Pausing editing".

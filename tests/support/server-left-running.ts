@@ -11,6 +11,7 @@ for (;;) {
     .select((eb) => eb.fn.countAll().as('n'))
     .where('key', '=', 'left')
     .executeTakeFirstOrThrow()
-  if (Number(n) !== before) console.log(`left: ${(before = Number(n))}`)
+  if (Number(n) !== before) console.log(`left: ${n}`)
+  before = Number(n)
   await Bun.sleep(500)
 }

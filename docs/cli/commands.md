@@ -13327,6 +13327,7 @@ crombolo backup list
 **Output** (single, with `-o json`):
 
 - `restored` (string)
+- `servers` (array of string)
 - `before` (string)
 - `files` (integer)
 - `media` (string)

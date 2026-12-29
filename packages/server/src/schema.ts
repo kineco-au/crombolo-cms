@@ -9,6 +9,7 @@ import { discoverBundles } from '@crombolo/backoffice-host/registry'
 import {
   acknowledgeHolding,
   CACHE_INSTRUCTION_CHANNEL,
+  type CacheInstruction,
   type CacheInstructionKind,
   cacheInstructionsAfter,
   compareStates,
@@ -329,7 +330,11 @@ export interface CachePollerOptions {
      * pages alone — media only (story 197) — so its snapshot holds them too.
      */
     covered?(checkpoint: number): void
+    /** The database was put back: what is built next is served whatever its checkpoint. */
+    putBack?(): Promise<void>
   }
+  /** The database was put back (story 1001): what the instructions tell of may all be otherwise. */
+  onPutBack?(): void
   /**
    * The media cache (story 197). Every change, this node's own included, is
    * read in checkpoint order: a media change drops the items it names, and a
@@ -394,6 +399,9 @@ export class CacheInstructionPoller {
   /** Checkpoints read whose changes left the pages alone. */
   #pagesFree = new Set<number>()
 
+  /** The newest instruction read, and what it said: gone or otherwise, the database was put back. */
+  #newest: CacheInstruction | undefined
+
   /** The latest committed content checkpoint, as of the last poll. */
   get latestCheckpoint(): number | undefined {
     return this.#latest
@@ -434,10 +442,7 @@ export class CacheInstructionPoller {
   async start(intervalMs: number): Promise<void> {
     this.#bootLedgerId = await latestLedgerId(this.#options.db)
     this.#paused = await readWritesPaused(this.#options.db)
-    this.#cursor = await latestCacheInstructionId(this.#options.db)
-    this.#origin = this.#cursor
-    // An empty media cache is current with whatever has committed so far.
-    this.#followed = await latestCheckpoint(this.#options.db)
+    await this.#startFrom()
     if (intervalMs > 0) {
       this.#timer = setInterval(() => void this.poll().catch(() => {}), intervalMs)
       this.#timer.unref()
@@ -473,24 +478,83 @@ export class CacheInstructionPoller {
     return run
   }
 
+  /**
+   * The checkpoint, then the instructions. A row can commit after one with a higher id (Postgres
+   * hands ids out before commit), so a short window behind the cursor is read again and the ids
+   * already seen are skipped.
+   */
+  async #read(): Promise<[number, CacheInstruction[]]> {
+    const { db } = this.#options
+    const latest = await latestCheckpoint(db)
+    return [latest, await cacheInstructionsAfter(db, Math.max(0, this.#cursor - CURSOR_WINDOW - 1))]
+  }
+
+  /** History before now is never this node's to apply; empty caches hold what has committed. */
+  async #startFrom(): Promise<void> {
+    const { db } = this.#options
+    this.#cursor = await latestCacheInstructionId(db)
+    this.#origin = this.#cursor
+    this.#newest = (await cacheInstructionsAfter(db, this.#cursor - 1))[0]
+    this.#followed = await latestCheckpoint(db)
+  }
+
+  /**
+   * Story 1001: whether the database was put back since the last poll, by whatever means: its
+   * count went down, or the newest instruction read isn't there as it was read. An idle site's
+   * pruned one reads as that too, which costs a rebuild. docs/operations.md, "Restoring".
+   */
+  #wasPutBack(latest: number, instructions: readonly CacheInstruction[]): boolean {
+    if (this.#followed !== undefined && latest < this.#followed) return true
+    const newest = this.#newest
+    if (!newest) return false
+    const now = instructions.find(({ id }) => id === newest.id)
+    return !now || now.createdAt !== newest.createdAt || now.createdBy !== newest.createdBy
+  }
+
+  /** Begins again on a database put back: nothing kept from before it is served or waited for. */
+  async #startOver(): Promise<void> {
+    const { db, content, media, onMissed, onPutBack } = this.#options
+    await this.#startFrom()
+    this.#seen.clear()
+    this.#pagesFree.clear()
+    this.#asked = undefined
+    const ledger = await latestLedgerId(db)
+    if (ledger <= this.#bootLedgerId) {
+      this.#bootLedgerId = ledger
+      this.#readsUnsafe = false
+    }
+    media?.clear()
+    await content?.putBack?.()
+    onMissed?.()
+    onPutBack?.()
+  }
+
   async #pollOnce(): Promise<number> {
     const { db, nodeId, nodeState, onInstruction } = this.#options
-    if (await this.#holds()) return 0
+    if (await this.#holds()) {
+      // Put back from before a later release passed this node, which may read it again (story 1001).
+      if (!this.#readsUnsafe || (await latestLedgerId(db)) > this.#bootLedgerId) return 0
+      await this.#startOver()
+      if (await this.#holds()) return 0
+    }
     // Read first: every instruction numbered up to it has committed, and is visible below.
-    const latest = await latestCheckpoint(db)
+    let [latest, instructions] = await this.#read()
+    if (this.#wasPutBack(latest, instructions)) {
+      await this.#startOver()
+      ;[latest, instructions] = await this.#read()
+    }
     // Pruning keeps the newest row, so the log only starts past this node when
     // it lost rows. A gap in ids makes this a false alarm, which costs a look.
     const oldest = await oldestCacheInstructionId(db)
     if (oldest !== undefined && oldest > this.#cursor + 1) this.#options.onMissed?.()
-    // A row can commit after one with a higher id (Postgres hands ids out
-    // before commit), so a short window behind the cursor is read again and
-    // the ids already seen are skipped.
-    const instructions = await cacheInstructionsAfter(db, Math.max(0, this.#cursor - CURSOR_WINDOW))
     let applied = 0
     for (const instruction of instructions) {
       if (this.#seen.has(instruction.id) || instruction.id <= this.#origin) continue
       this.#seen.add(instruction.id)
-      this.#cursor = Math.max(this.#cursor, instruction.id)
+      if (instruction.id > this.#cursor) {
+        this.#cursor = instruction.id
+        this.#newest = instruction
+      }
       if (instruction.createdBy === nodeId) continue
       applied += 1
       // The checkpoint below decides; an instruction about content only woke us.

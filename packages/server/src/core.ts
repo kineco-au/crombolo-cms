@@ -1469,12 +1469,29 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       hooks.onSiteFiles?.('assets')
       hooks.onSiteFiles?.('public')
     },
+    onPutBack: () => {
+      for (const { id } of bundlePackages) void settle(id)
+      hooks.onReleasesChanged?.()
+      hooks.onSearchSettingsChanged?.()
+      hooks.onInboxChanged?.()
+      hooks.onPublished?.()
+    },
     // Behind the latest committed checkpoint: rebuilt now rather than on the next
     // read, so an idle node catches up and says so (story 174). A worker builds
     // the cache only when a job asks, so it only drops it.
     content: {
       served: () => cache.served(),
       covered: (checkpoint) => cache.covered(checkpoint),
+      putBack: async () => {
+        log.warning('The database was put back: this server serves what it holds from now')
+        cache.putBack()
+        if (config.role === 'worker') return
+        await cache
+          .fresh()
+          .catch((error: unknown) =>
+            renderLog.error('Could not rebuild the published cache: {error}', { error }),
+          )
+      },
       behind: () => {
         // Already dropped by a change made here: the next reader rebuilds it and
         // waits, so a read after this node's own write is never answered stale.
