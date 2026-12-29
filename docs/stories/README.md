@@ -290,6 +290,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1037` | The database refuses what the damage check looks for | should | L | ready | 940 |
 | `1042` | Two at once: a first visit, and an edit during a move (0.117.0) | should | S | ready | — |
 | `1058` | Checking Main doesn't start a compiler nobody reads (0.117.0) | must | S | ready | — |
+| `1064` | A revert cut short between its pages and its files is finished (0.117.0) | should | M | ready | 1041 |
 
 ### Epic S — Workspaces and changes
 
@@ -398,6 +399,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | ready | — |
 | `1047` | A site converts a field’s values its own way (0.118.0) | should | M | backlog | 975 |
 | `1062` | A start refused for a removed type and a lost value can be forced (0.117.0) | should | S | in progress | 975 |
+| `1063` | A block type in use isn't removed without a word (0.117.0) | must | M | ready | 1026 |
 
 ### Epic U — The Components tab
 
