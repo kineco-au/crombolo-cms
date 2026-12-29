@@ -2,9 +2,11 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { assertNodeMayWrite } from '@crombolo/data'
+import { appendSchemaState, assertNodeMayWrite, TransferRunRepository } from '@crombolo/data'
 import { importSchema, syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
+import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
+import { makeType, PAGE } from './support/workspace-definition-tries.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 describe(`a server and its own site's types (${dialectUnderTest}, story 1046)`, () => {
@@ -65,3 +67,41 @@ describe(`a server and its own site's types (${dialectUnderTest}, story 1046)`, 
     writeFileSync(file, text)
   })
 })
+
+test(`an undo is taken though the types move on while it runs (${dialectUnderTest})`, async () => {
+  const s = await operationsSite()
+  const { start } = TransferRunRepository.prototype
+  try {
+    const type = await makeType(s, PAGE)
+    const key = s.keyOf(
+      await s.ok('POST', '/document', {
+        documentType: { id: type },
+        parent: null,
+        values: [],
+        variants: [{ culture: null, segment: null, name: 'Binned' }],
+      }),
+    )
+    await closeChanges(s)
+    await s.ok('PUT', `/document/${key}/move-to-recycle-bin`)
+    const [change] = await changesOf(s)
+    // Waits here, so that it is a transaction of its own and not a part of the undo's.
+    const begun = Promise.withResolvers<void>()
+    const moved = begun.promise.then(() => {
+      const { nodeState } = s.h.server.schema
+      Object.assign(nodeState, { version: '9.0.0' })
+      return s.db.transaction((tx) => appendSchemaState(tx, { ...nodeState, status: 'current' }))
+    })
+    TransferRunRepository.prototype.start = async function (...run) {
+      begun.resolve()
+      await Promise.race([moved, Bun.sleep(1_000)])
+      return start.apply(this, run)
+    }
+    const undone = await reverted(s, change as string)
+    expect(`${undone.status} ${await undone.text()}`).toStartWith('200')
+    expect((await moved).version).toBe('9.0.0')
+    expect(await s.binned('document')).not.toContain(key)
+  } finally {
+    TransferRunRepository.prototype.start = start
+    await s.close()
+  }
+}, 120_000)
