@@ -5,10 +5,23 @@ import { join } from 'node:path'
 import { WORKSPACE_OPERATIONS, WORKSPACE_REFUSALS } from '@crombolo/api-management'
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import { SYSTEM_CONTENT_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
-import { AuditLog, type ContentTypeKind, ContentTypeRepository } from '@crombolo/data'
+import {
+  AuditLog,
+  ChangeRepository,
+  type ContentTypeKind,
+  ContentTypeRepository,
+  type Db,
+} from '@crombolo/data'
 import { writeZip } from '../packages/server/src/zip.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
+import {
+  BACKOFFICE,
+  type Harness,
+  ORIGIN,
+  signedInServer,
+  signInAsGroup,
+  V1,
+} from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 setDefaultTimeout(60_000)
@@ -18,12 +31,32 @@ const WORKSPACES = `${PLUGIN}/workspaces`
 const made: string[] = []
 const open: Harness[] = []
 afterEach(async () => {
-  while (open.length > 0)
-    await open
-      .pop()
-      ?.db.close()
-      .catch(() => {})
+  while (open.length > 0) {
+    const site = open.pop() as Harness
+    try {
+      await eachFinishedIsAnnounced(site.server.db)
+    } finally {
+      await site.db.close().catch(() => {})
+    }
+  }
 })
+
+/** Story 1025: whatever a test here did in Main, each change it finished was announced once. */
+async function eachFinishedIsAnnounced(db: Db) {
+  const events = await db.q
+    .selectFrom('content_event')
+    .select('facts')
+    .where('kind', '=', 'change-published')
+    .execute()
+  const told = events.map(
+    ({ facts }) =>
+      (JSON.parse(String(facts)) as { webhook: { change: { key: string } } }).webhook.change.key,
+  )
+  const edits = await new ChangeRepository(db).list(0, 500)
+  const finished = edits.items.filter((c) => c.kind === 'edit' && c.closedAt !== null)
+  expect(edits.items.filter((c) => c.kind === 'outside')).toEqual([])
+  expect(told.sort()).toEqual(finished.map((c) => c.key).sort())
+}
 afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true })
 })
@@ -40,6 +73,15 @@ export const review = workflow({
 /** What stands in Main's way: the setting, or a workflow covering every kind. */
 type Rule = 'setting' | 'workflow'
 const RULES: Rule[] = ['setting', 'workflow']
+
+/** The same, and story 1020: with a change reported served, whatever else the site asks. */
+const PLACES: Array<{ name: string; rule?: Rule; served: boolean }> = [
+  { name: 'the setting', rule: 'setting', served: false },
+  { name: 'the workflow', rule: 'workflow', served: false },
+  { name: 'a change reported served', served: true },
+  { name: 'the setting and a change reported served', rule: 'setting', served: true },
+  { name: 'the workflow and a change reported served', rule: 'workflow', served: true },
+]
 
 const ARTICLE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
 
@@ -68,7 +110,7 @@ interface Refused {
   covered?: { mainOnly?: boolean; mayOverride?: boolean }
 }
 
-async function site(rule: Rule, options: { withReason?: boolean } = {}) {
+async function site(rule?: Rule, options: { withReason?: boolean; served?: boolean } = {}) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'every-change-'))
   made.push(root)
@@ -129,9 +171,9 @@ async function site(rule: Rule, options: { withReason?: boolean } = {}) {
     const at = `${WORKSPACES}/${workspace}`
     const done = (await (
       await ok(
-        rule === 'setting'
-          ? await call('POST', `${at}/publish`, {})
-          : await call('POST', `${at}/without-approval`, { reason: 'setup' }),
+        rule === 'workflow'
+          ? await call('POST', `${at}/without-approval`, { reason: 'setup' })
+          : await call('POST', `${at}/publish`, {}),
       )
     ).json()) as { changeId?: string; request?: { changeKey?: string } }
     return (done.changeId ?? done.request?.changeKey) as string
@@ -153,6 +195,21 @@ async function site(rule: Rule, options: { withReason?: boolean } = {}) {
     form.set('File', new File([text], 'type.udt'))
     await ok(await admin.call(`${V1}/temporary-file`, { method: 'POST', body: form }), 201)
     return id
+  }
+  if (options.served) {
+    const setup = await opened('Before')
+    await madeBy(await call('POST', `${V1}/element`, menu('Before'), setup))
+    const reported = await admin.server.fetch(
+      new Request(`${ORIGIN}${PLUGIN}/changes/served`, {
+        method: 'PUT',
+        headers: {
+          'content-type': 'application/json',
+          authorization: `Bearer ${await admin.bearer()}`,
+        },
+        body: JSON.stringify({ key: await publish(setup) }),
+      }),
+    )
+    await ok(reported)
   }
   return {
     admin,
@@ -227,14 +284,15 @@ export const patient = memberType({ name: 'Patient' })
 `
 
 const NOT_IN_A_WORKSPACE = 'Not in a workspace'
+const BUILD_IN_A_WORKSPACE = 'Build this in a workspace'
 
 /** Whether a workspace refuses all a member type is asked; Main takes each (story 540). */
 const MEMBER_TYPES = /MemberType/
 
-for (const rule of RULES)
-  describe(`every change has a place (${dialectUnderTest}, story 906), with the ${rule}`, () => {
+for (const { name, rule, served } of PLACES)
+  describe(`every change has a place (${dialectUnderTest}, stories 906, 1020), with ${name}`, () => {
     test('no operation is refused by Main and by a workspace alike', async () => {
-      const s = await site(rule)
+      const s = await site(rule, { served })
       const space = await s.opened('Anything')
       const writes = listOperations(loadSpec()).filter(
         ({ operationId: id, method }) =>
@@ -259,7 +317,11 @@ for (const rule of RULES)
             .catch(() => undefined)
           if (answer?.status !== 409) return false
           const said = (await answer.json()) as Refused
-          return said.operationStatus === 'Covered' || said.title === NOT_IN_A_WORKSPACE
+          return (
+            said.operationStatus === 'Covered' ||
+            said.title === NOT_IN_A_WORKSPACE ||
+            said.title === BUILD_IN_A_WORKSPACE
+          )
         }
         // The one exception, said in docs/workspaces.md: under a workflow a member type is
         // changed in Main by an administrator who gives a reason.
@@ -270,31 +332,8 @@ for (const rule of RULES)
       expect(nowhere).toEqual([])
     })
 
-    test('Main takes the Library’s folders, recorded, and none that would take an item with it', async () => {
-      const s = await site(rule)
-      const folder = (name: string, parent: string | null = null) =>
-        s.call('POST', `${V1}/element/folder`, { name, parent: parent ? { id: parent } : null })
-      const box = await s.madeBy(await folder('Menus'))
-      const inside = await s.madeBy(await folder('Footers', box))
-      const old = await s.madeBy(await folder('Old'))
-      await s.ok(await s.call('PUT', `${V1}/element/folder/${box}`, { name: 'Navigation' }))
-      await s.ok(
-        await s.call('PUT', `${V1}/element/folder/${inside}/move`, { target: { id: old } }),
-      )
-      const space = await s.opened('Menus')
-      await s.madeBy(await s.call('POST', `${V1}/element`, menu('Main', inside), space))
-      const bin = (key: string) => s.call('PUT', `${V1}/element/folder/${key}/move-to-recycle-bin`)
-      await s.publish(space)
-      const said = await s.refused(await bin(old))
-      expect(said.operationStatus).not.toBe('Covered')
-      expect(said.detail).toBe('This folder has items in it. Delete them first, in a workspace.')
-      await s.ok(await bin(box))
-      expect(await s.audited(box)).toContain('Trash')
-      expect((await s.audited(box)).length).toBe(3)
-    })
-
     test('Main takes the folders of types and code, and a type moved in its tree', async () => {
-      const s = await site(rule)
+      const s = await site(rule, { served })
       for (const kind of ['document-type', 'media-type', 'member-type', 'data-type']) {
         const at = `${V1}/${kind}/folder`
         const one = await s.madeBy(await s.call('POST', at, { name: 'One', parent: null }))
@@ -319,6 +358,101 @@ for (const rule of RULES)
         const path = await s.madeBy(await s.call('POST', at, { name: 'parts', parent: null }))
         await s.ok(await s.call('DELETE', `${at}/${path}`))
       }
+    })
+
+    test('Main moves a type of any kind, and a data type, in its tree', async () => {
+      const s = await site(rule, { served })
+      const setup = await s.opened('Setup')
+      const photo = await s.madeBy(
+        await s.call('POST', `${V1}/media-type`, typeModel('photo', 'Photo'), setup),
+      )
+      await s.publish(setup)
+      const more = rule === 'workflow' ? REASON : {}
+      const patient = await s.madeBy(
+        await s.call('POST', `${V1}/member-type`, typeModel('patient', 'Patient'), undefined, more),
+      )
+      const moved = {
+        'document-type': (await s.typeNamed('article'))?.key as string,
+        'media-type': photo,
+        'member-type': patient,
+        'data-type': '0cc0eba1-9960-42c9-bf9b-60e150b429ae',
+      }
+      for (const [kind, key] of Object.entries(moved)) {
+        const at = `${V1}/${kind}`
+        const box = await s.madeBy(
+          await s.call('POST', `${at}/folder`, { name: 'Box', parent: null }),
+        )
+        await s.ok(await s.call('PUT', `${at}/${key}/move`, { target: { id: box } }))
+        const inside = (await (
+          await s.call('GET', `${V1}/tree/${kind}/children?parentId=${box}&skip=0&take=10`)
+        ).json()) as { items: Array<{ id: string }> }
+        expect(
+          inside.items.map((i) => i.id),
+          kind,
+        ).toEqual([key])
+        await s.ok(await s.call('PUT', `${at}/${key}/move`, { target: null }))
+      }
+    })
+
+    test('a member type is changed in Main, by each act', async () => {
+      const s = await site(rule, { served })
+      const more = rule === 'workflow' ? REASON : {}
+      const at = `${V1}/member-type`
+      const main = (method: string, path: string, body?: unknown, headers = more) =>
+        s.call(method, path, body, undefined, headers)
+      const model = typeModel('patient', 'Patient')
+      if (rule === 'workflow') {
+        const said = await s.refused(await main('POST', at, model, {}))
+        expect(said.covered).toMatchObject({ mainOnly: true, mayOverride: true })
+        expect(said.detail).toBe(
+          'Review covers "Patient". Give a reason to publish without approval.',
+        )
+      }
+      const key = await s.madeBy(await main('POST', at, model))
+      await s.ok(await main('PUT', `${at}/${key}`, { ...model, name: 'Person' }))
+      const copy = await s.madeBy(await main('POST', `${at}/${key}/copy`, { target: null }))
+      const xml = await (await s.call('GET', `${at}/${key}/export`)).text()
+      const file = async (text: string) => ({ file: { id: await s.uploaded(text) } })
+      await s.ok(await main('PUT', `${at}/${key}/import`, await file(xml)))
+      await s.ok(await main('DELETE', `${at}/${copy}`))
+      await s.ok(await main('DELETE', `${at}/${key}`))
+      await s.madeBy(await main('POST', `${at}/import`, await file(xml)))
+      if (rule === 'workflow') {
+        const passed = (
+          await new AuditLog(s.admin.server.db).query({}, { skip: 0, take: 100 })
+        ).items.filter((entry) => entry.action === 'Without approval')
+        expect(passed.length).toBe(7)
+      }
+      const space = await s.opened('Members')
+      const other = typeModel('nurse', 'Nurse')
+      const there = await s.refused(await s.call('POST', at, other, space))
+      expect(there.detail).toContain('changed in Main')
+    })
+  })
+
+for (const rule of RULES)
+  describe(`every change has a place (${dialectUnderTest}, story 906), with the ${rule}`, () => {
+    test('Main takes the Library’s folders, recorded, and none that would take an item with it', async () => {
+      const s = await site(rule)
+      const folder = (name: string, parent: string | null = null) =>
+        s.call('POST', `${V1}/element/folder`, { name, parent: parent ? { id: parent } : null })
+      const box = await s.madeBy(await folder('Menus'))
+      const inside = await s.madeBy(await folder('Footers', box))
+      const old = await s.madeBy(await folder('Old'))
+      await s.ok(await s.call('PUT', `${V1}/element/folder/${box}`, { name: 'Navigation' }))
+      await s.ok(
+        await s.call('PUT', `${V1}/element/folder/${inside}/move`, { target: { id: old } }),
+      )
+      const space = await s.opened('Menus')
+      await s.madeBy(await s.call('POST', `${V1}/element`, menu('Main', inside), space))
+      const bin = (key: string) => s.call('PUT', `${V1}/element/folder/${key}/move-to-recycle-bin`)
+      await s.publish(space)
+      const said = await s.refused(await bin(old))
+      expect(said.operationStatus).not.toBe('Covered')
+      expect(said.detail).toBe('This folder has items in it. Delete them first, in a workspace.')
+      await s.ok(await bin(box))
+      expect(await s.audited(box)).toContain('Trash')
+      expect((await s.audited(box)).length).toBe(3)
     })
 
     test('Main takes the folders of the Code section, and none whose name its files answer by', async () => {
@@ -348,6 +482,31 @@ for (const rule of RULES)
       const held = await s.refused(await rename('actions'))
       expect(held.message).toBe('This folder has actions in it. Change them in a workspace.')
       expect(existsSync(join(s.root, 'components/actions/shop/cart.ts'))).toBe(true)
+    })
+
+    test('Main takes a dictionary file, words changed and the recycle bin, each finished once', async () => {
+      const s = await site(rule)
+      const word = (name: string) => ({
+        name,
+        translations: [{ isoCode: 'en-US', translation: name }],
+      })
+      await s.madeBy(await s.call('POST', `${V1}/dictionary`, word('Menu')))
+      const id = await s.uploaded(
+        '<DictionaryItem Key="00000001-0000-4000-8000-000000001025" Name="Foot"><Value LanguageId="1" LanguageCultureAlias="en-US"><![CDATA[Foot]]></Value></DictionaryItem>',
+      )
+      await s.madeBy(
+        await s.call('POST', `${V1}/dictionary/import`, { temporaryFile: { id }, parent: null }),
+      )
+      const folder = async (name: string) =>
+        s.madeBy(await s.call('POST', `${V1}/element/folder`, { name, parent: null }))
+      const bin = (key: string) => s.call('PUT', `${V1}/element/folder/${key}/move-to-recycle-bin`)
+      const [kept, gone] = [await folder('Kept'), await folder('Gone')]
+      for (const key of [kept, gone]) await s.ok(await bin(key))
+      await s.ok(
+        await s.call('PUT', `${V1}/recycle-bin/element/folder/${kept}/restore`, { target: null }),
+      )
+      await s.ok(await s.call('DELETE', `${V1}/recycle-bin/element/folder/${gone}`))
+      await s.ok(await s.call('DELETE', `${V1}/element/folder/${kept}`))
     })
 
     test('who may arrange things is as it was', async () => {
@@ -572,41 +731,6 @@ for (const rule of RULES)
       expect(await isBlock()).toBe(false)
     })
 
-    test('a member type is changed in Main, by each act', async () => {
-      const s = await site(rule)
-      const more = rule === 'workflow' ? REASON : {}
-      const at = `${V1}/member-type`
-      const main = (method: string, path: string, body?: unknown, headers = more) =>
-        s.call(method, path, body, undefined, headers)
-      const model = typeModel('patient', 'Patient')
-      if (rule === 'workflow') {
-        const said = await s.refused(await main('POST', at, model, {}))
-        expect(said.covered).toMatchObject({ mainOnly: true, mayOverride: true })
-        expect(said.detail).toBe(
-          'Review covers "Patient". Give a reason to publish without approval.',
-        )
-      }
-      const key = await s.madeBy(await main('POST', at, model))
-      await s.ok(await main('PUT', `${at}/${key}`, { ...model, name: 'Person' }))
-      const copy = await s.madeBy(await main('POST', `${at}/${key}/copy`, { target: null }))
-      const xml = await (await s.call('GET', `${at}/${key}/export`)).text()
-      const file = async (text: string) => ({ file: { id: await s.uploaded(text) } })
-      await s.ok(await main('PUT', `${at}/${key}/import`, await file(xml)))
-      await s.ok(await main('DELETE', `${at}/${copy}`))
-      await s.ok(await main('DELETE', `${at}/${key}`))
-      await s.madeBy(await main('POST', `${at}/import`, await file(xml)))
-      if (rule === 'workflow') {
-        const passed = (
-          await new AuditLog(s.admin.server.db).query({}, { skip: 0, take: 100 })
-        ).items.filter((entry) => entry.action === 'Without approval')
-        expect(passed.length).toBe(7)
-      }
-      const space = await s.opened('Members')
-      const other = typeModel('nurse', 'Nurse')
-      const there = await s.refused(await s.call('POST', at, other, space))
-      expect(there.detail).toContain('changed in Main')
-    })
-
     test('Main takes an import from Settings → Schema, a reason asked only for a member type', async () => {
       const s = await site(rule)
       const bring = async (files: Record<string, string>) => {
@@ -659,6 +783,54 @@ for (const rule of RULES)
         }
     })
   })
+
+test(`with a change reported served, what a workspace holds is still changed in one (${dialectUnderTest}, story 1020)`, async () => {
+  const s = await site(undefined, { served: true })
+  const article = (await s.typeNamed('article'))?.key as string
+  const image = (await s.typeNamed('Image', 'media'))?.key as string
+  const textstring = '0cc0eba1-9960-42c9-bf9b-60e150b429ae'
+  const none = encodeURIComponent('/none.tsx')
+  const file = { file: { id: crypto.randomUUID() } }
+  const code = { name: 'x.tsx', parent: null, content: '' }
+  const refused: Array<[string, string, object?]> = [
+    ['POST', 'document-type', typeModel('news', 'News')],
+    ['POST', 'document-type', { ...typeModel('quote', 'Quote'), isElement: true }],
+    ['PUT', `document-type/${article}`, typeModel('article', 'Story')],
+    ['POST', `document-type/${article}/copy`, { target: null }],
+    ['POST', `document-type/${article}/template`, { name: 'A', alias: 'a', isDefault: true }],
+    ['POST', 'document-type/import', file],
+    ['PUT', `document-type/${article}/import`, file],
+    ['DELETE', `document-type/${article}`],
+    ['POST', 'media-type', typeModel('photo', 'Photo')],
+    ['PUT', `media-type/${image}`, typeModel('Image', 'Picture')],
+    ['POST', `media-type/${image}/copy`, { target: null }],
+    ['POST', 'media-type/import', file],
+    ['PUT', `media-type/${image}/import`, file],
+    ['DELETE', `media-type/${image}`],
+    ['POST', 'data-type', {}],
+    ['PUT', `data-type/${textstring}`, {}],
+    ['POST', `data-type/${textstring}/copy`, { target: null }],
+    ['DELETE', `data-type/${textstring}`],
+    ['POST', 'template', { name: 'news', alias: 'news', content: '' }],
+    ['PUT', `template/${typeTemplateKey(article)}`, { name: 'x', alias: 'x', content: '' }],
+    ['DELETE', `template/${typeTemplateKey(article)}`],
+    ...['partial-view', 'stylesheet', 'script'].flatMap(
+      (kind): Array<[string, string, object?]> => [
+        ['POST', kind, code],
+        ['PUT', `${kind}/${none}`, { content: '' }],
+        ['PUT', `${kind}/${none}/rename`, { name: 'y.tsx' }],
+        ['DELETE', `${kind}/${none}`],
+      ],
+    ),
+  ]
+  for (const [method, path, body] of refused) {
+    const said = await s.refused(await s.call(method, `${V1}/${path}`, body))
+    expect(said.title, `${method} ${path}`).toBe(BUILD_IN_A_WORKSPACE)
+    expect(said.detail).toBe(
+      'Types, data types, templates, components, stylesheets and scripts are changed in a workspace here: open one to change them.',
+    )
+  }
+})
 
 describe(`a member type under a workflow (${dialectUnderTest}, story 906)`, () => {
   test('is refused where nobody publishes without approval, sending no one to a workspace', async () => {

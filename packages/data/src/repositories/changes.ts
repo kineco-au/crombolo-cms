@@ -792,6 +792,21 @@ export class ChangeRepository {
       await this.#close(String(id), DbDate.fromDb(finished_at) ?? new Date())
   }
 
+  /** The edits still open, whoever's, that hold this path. */
+  async openHolding(path: string): Promise<string[]> {
+    const open = await this.#db.q
+      .selectFrom('content_transfer_run as r')
+      .innerJoin('change_item as i', 'i.run_id', 'r.id')
+      .select(['r.id', 'r.started_at'])
+      .distinct()
+      .where('r.change_kind', '=', 'edit')
+      .where('r.closed_at', 'is', null)
+      .where('i.path', '=', path)
+      .orderBy('r.started_at')
+      .execute()
+    return open.map(({ id }) => String(id))
+  }
+
   /** Whether another change took a page since this one began. */
   async #takenSince(id: string, pageKey: string): Promise<boolean> {
     const row = await this.#db.q

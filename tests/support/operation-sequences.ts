@@ -355,7 +355,7 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       key,
       kind: kind ?? (tree === 'pages' ? 'document' : tree === 'media' ? 'media' : 'element'),
       inWorkspace,
-      mayRefuse: /has not changed that page/,
+      mayRefuse: /has not changed that page|Undo that first\.$/,
       ...(changed ? { undoes: { ...changed, followed: undoes !== lastDone } } : {}),
     })
     if (!inWorkspace) for (const each of open.values()) each.alone = false
@@ -466,7 +466,9 @@ export function waitsFor(sequence: Sequence, faults: readonly Fault[]) {
         WAITING.find(
           (w) =>
             w.fault.test(said(fault)) &&
-            (w.after ? after(sequence, w.after) : w.pairs.some((id) => holds(sequence, id))),
+            (w.after
+              ? [w.after].flat().every((each) => after(sequence, each as RegExp))
+              : w.pairs.some((id) => holds(sequence, id))),
         )?.story ?? null,
     }))
 }

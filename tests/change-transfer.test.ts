@@ -4263,6 +4263,27 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     expect(await stands(target, ONE)).toMatchObject({ title: 'Edited', binned: false })
   }, 60_000)
 
+  for (const [named, top, moved] of [
+    ['first', THREE, TWO],
+    ['last', TWO, THREE],
+  ] as const)
+    test(`one moved into what comes out of the bin with its parent goes there too, ${named}`, async () => {
+      const [source, target] = [await three(), await three(true)]
+      for (const s of [source, target]) {
+        await s.move(top, null)
+        await s.move(ONE, top)
+        await s.bin(top)
+      }
+      const w = (await source.opened('Back')).key
+      await source.move(top, HOME, w)
+      await source.move(moved, ONE, w)
+      await source.merge(w)
+      expect(await stands(source, moved)).toMatchObject({ binned: false, under: ONE })
+      await arrives(target, (await newest(source)).bundle)
+      expect(await stands(target, top)).toMatchObject({ binned: false, under: HOME })
+      expect(await stands(target, moved)).toMatchObject({ binned: false, under: ONE })
+    }, 60_000)
+
   test('since a time: what was deleted, moved and restored', async () => {
     const [source, target] = [await three(), await three(true)]
     await source.bin(THREE)

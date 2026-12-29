@@ -15,6 +15,8 @@ Found by the pairs of operations of `938`, 2026-12-29, on SQLite and Postgres. I
 - **Media restored from the recycle bin in Main** is in no change either, so a site that takes this one’s changes never gets it back. Reported by people who host Crombolo, 2026-12-29, on 0.116.0 with media folders: `PUT /recycle-bin/media/{id}/restore` answers 200 and nothing new is listed to pass on. A page’s is recorded (`restored` in `placeInChange`, `content-events.ts`). Library items and folders were not tried. Not yet reproduced here.
 - **Binned by hand in Main and undone,** a page goes last among its siblings, though `docs/changes.md` says it goes back to its place (`content-events.ts`, about 253). One of the sequences of `934` fails on it.
 
+**Deleted too,** found by the sequences run for `1021`, 2026-12-29: a page deleted by hand in Main while a workspace moves one in beside it goes last when that is undone. Kept as *deleted beside what a workspace moves, then undone*, on the waiting list.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.

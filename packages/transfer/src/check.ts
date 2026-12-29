@@ -108,6 +108,8 @@ export function resolutionsFor(code: string): readonly string[] {
       ]
     case PLACE_IN_BIN:
       return ['restore it from the recycle bin', '--under <path|uuid> to place it somewhere else']
+    case PLACE_HOLDS_NONE:
+      return ['--under <path|uuid> to place it somewhere else']
     case PLACE_IN_WORKSPACE:
       return ['publish that workspace first', '--under <path|uuid> to place it somewhere else']
     case 'missing-dependency':
@@ -230,6 +232,11 @@ export const placeInBin = (bundleId: string): Finding => ({
 /** Story 1016: what an import straight to Main is told to go into is only in a workspace. */
 export const PLACE_IN_WORKSPACE = 'place-in-workspace'
 
+/** Story 1024: what it is told to go into can hold none of what it brings. */
+const PLACE_HOLDS_NONE = 'place-holds-none'
+/** Story 1024: brought with what goes there, and of a kind the place can't hold. */
+const NOT_UNDER = 'not-under'
+
 /** Story 979: an answer given is for something the bundle doesn't have. */
 const ANSWER_NAMES_NOTHING = 'answer-names-nothing'
 
@@ -256,8 +263,32 @@ export function placeNamed(check: TransferCheck, name: string): TransferCheck {
   }
 }
 
-/** Where a node of this kind with no parent here is placed: `under`, or a page's `pagesUnder`. */
-export const underOf = (
+/** Story 1024: what each kind goes in, and how a person hears of it. */
+const GOES_IN: Readonly<Record<string, { holder: string; many: string; choose: string }>> = {
+  document: { holder: ObjectTypes.Document, many: 'pages', choose: 'a page' },
+  media: { holder: ObjectTypes.Media, many: 'media', choose: 'a media folder' },
+  element: {
+    holder: ObjectTypes.ElementContainer,
+    many: 'Library items',
+    choose: 'a Library folder',
+  },
+}
+const CALLED: Readonly<Record<string, string>> = {
+  [ObjectTypes.Document]: 'a page',
+  [ObjectTypes.Media]: 'a media item',
+  [ObjectTypes.Element]: 'a Library item',
+  [ObjectTypes.ElementContainer]: 'a Library folder',
+}
+/** Why a place can't hold this kind; undefined where it can. */
+const holdsNone = (place: NodeRow, kind: string): string | undefined => {
+  const goes = GOES_IN[kind]
+  return !goes || goes.holder === place.objectType
+    ? undefined
+    : `${CALLED[place.objectType ?? ''] ?? 'something else'}, and holds no ${goes.many}`
+}
+
+/** What a node of this kind was told to go under: `under`, or a page's `pagesUnder`. */
+const toldUnder = (
   options: Pick<CheckOptions, 'under' | 'pagesUnder'>,
   kind: string,
 ): NodeRow | undefined =>
@@ -265,6 +296,15 @@ export const underOf = (
   kind.startsWith('blueprint')
     ? undefined
     : (options.under ?? (kind === 'document' ? options.pagesUnder : undefined))
+
+/** Where one with no parent here is placed: what it was told to go under, where that can hold it. */
+export const underOf = (
+  options: Pick<CheckOptions, 'under' | 'pagesUnder'>,
+  kind: string,
+): NodeRow | undefined => {
+  const place = toldUnder(options, kind)
+  return place && !holdsNone(place, kind) ? place : undefined
+}
 
 export interface CheckOptions {
   /**
@@ -535,6 +575,23 @@ export async function checkBundle(
       ),
     )
   }
+  const brought = new Set(set.nodes.map((node) => node.key))
+  const tops = set.nodes.filter(
+    ({ kind, parent }) => GOES_IN[kind] && !(parent && brought.has(parent)),
+  )
+  const under = options.under
+  if (under && tops.every(({ kind }) => holdsNone(under, kind)))
+    for (const { key, kind } of tops) {
+      if (await nodes.byKey(key)) continue
+      findings.push(
+        bundleFinding(
+          'blocking',
+          PLACE_HOLDS_NONE,
+          `"${under.text}" is ${holdsNone(under, kind)}. Choose ${GOES_IN[kind]?.choose}.`,
+        ),
+      )
+      break
+    }
   if (set.manifest.content === 'omitted')
     findings.push(
       bundleFinding(
@@ -758,7 +815,7 @@ export async function checkBundle(
     }
     if (existing && !existing.trashed) return planned('unchanged')
     const atTop = !parent
-    const under = underOf(options, kind)
+    const under = toldUnder(options, kind)
     if (atTop && under && under.objectType !== objectType) {
       finding(
         'blocking',
@@ -976,9 +1033,22 @@ export async function checkBundle(
 
     if (!existing) {
       const under = underOf(options, node.kind)?.key
+      const told = under ? undefined : toldUnder(options, node.kind)
       const placed = await hasParent(node.parent)
+      if (told && placed && !carriedNodes.has(node.parent as string))
+        findings.push({
+          kind: 'auto',
+          code: NOT_UNDER,
+          subjectType: node.kind === 'media' ? 'media' : 'document',
+          subjectKey: node.key,
+          subjectName: name,
+          propertyAlias: null,
+          culture: null,
+          message: `"${name}" goes where the file has it, as "${told.text}" is ${holdsNone(told, node.kind)?.replace(',', '')}.`,
+          link: null,
+        })
       // Story 984: one not brought by choice has a blocking finding of its own.
-      if (!placed && !under && carriedNodes.has(node.parent as string))
+      if (!placed && !under && (told || carriedNodes.has(node.parent as string)))
         findings.push({
           kind: 'auto',
           code: 'no-parent',
@@ -1287,7 +1357,7 @@ export async function checkBundle(
     // and only where the bundle is placed where it says.
     let moveTo: string | null | undefined
     let keepOrder = false
-    if (!underOf(options, node.kind)) {
+    if (!toldUnder(options, node.kind)) {
       const parentNow = current?.parentKey ?? null
       const found = placeSide(parentNow, node.parent, base, misplacedBefore.has(node.key))
       const side = takesAll && found !== 'same' ? 'take' : found

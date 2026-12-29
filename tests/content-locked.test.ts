@@ -425,6 +425,22 @@ describe(`a site that takes its content by change (${dialectUnderTest})`, () => 
     expect(await served.fieldValue(HOME, 'intro')).toBe('Hello')
   }, 20_000)
 
+  test('so does one that only binned an empty Library folder, which is nothing there', async () => {
+    const source = await site()
+    const made = await source.send('POST', `${V1}/element/folder`, { name: 'Old', parent: null })
+    const folder = made.headers.get('umb-generated-resource') as string
+    expect(
+      (await source.send('PUT', `${V1}/element/folder/${folder}/move-to-recycle-bin`, {})).status,
+    ).toBe(200)
+    const [change] = await source.changes()
+    const bundle = await source.take(`changes/${change?.id}/bundle`)
+    await source.close()
+    const served = await site(LOCKED)
+    const applied = await served.put(bundle)
+    expect(applied.status, await applied.clone().text()).toBe(200)
+    expect(await served.held([change?.key as string])).toEqual([change?.key as string])
+  }, 20_000)
+
   test('with the setting off, nothing changes', async () => {
     const s = await site()
     await s.edit(HOME, { title: 'Edited' })

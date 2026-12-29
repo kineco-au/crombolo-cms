@@ -28,6 +28,8 @@ export async function goesWith(
   for (const p of pending)
     if (p.kind === 'move' && p.key !== null && p.targetParentId !== null)
       movedTo.set(p.nodeId, p.targetParentId)
+  // One binned by itself stays in the bin by itself (story 1021).
+  const alone = new Set(pending.flatMap((p) => (p.kind === 'trash' ? [p.nodeId] : [])))
   const movedIn = Map.groupBy(movedTo.keys(), (id) => movedTo.get(id) as number)
   const below = new Map<number, number[]>()
   let next = going.map((p) => p.nodeId)
@@ -46,7 +48,7 @@ export async function goesWith(
         .execute()) {
         const id = Number(row.id)
         const key = normaliseUuid(String(row.unique_id))
-        if (movedTo.has(id) || keys.has(key)) continue
+        if (movedTo.has(id) || alone.has(id) || keys.has(key)) continue
         keys.add(key)
         below.get(Number(row.parent_id))?.push(id)
       }

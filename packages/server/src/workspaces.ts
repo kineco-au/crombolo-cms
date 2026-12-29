@@ -61,6 +61,7 @@ import {
   appliedWith,
   ChangeRepository,
   ContentTypeRepository,
+  cannotUndo,
   clearScratchOf,
   type Db,
   DocumentRepository,
@@ -69,6 +70,7 @@ import {
   inChunks,
   isPlainKey,
   isWorkspaceMember,
+  keepFromBin,
   keptText,
   type LinkEnd,
   LinkedWorkspaceRepository,
@@ -83,6 +85,7 @@ import {
   ORDER_PREFIX,
   type PagePlace,
   PLACE_PREFIX,
+  placesIn,
   readWorkflows,
   SCHEDULE_PREFIX,
   type StoredWorkflow,
@@ -1400,13 +1403,22 @@ export async function mergeRefusals(
     : []
   const staged = (workspace?.stagedChanges ?? []).flatMap((c) => c.schedules ?? [])
   const filed = (workspace?.stagedChanges ?? []).flatMap((c) => c.filed ?? [])
-  const byKey = new Map<string, { id: number; objectType: string | null; name: string }>()
+  const byKey = new Map<
+    string,
+    { id: number; objectType: string | null; name: string; trashed: boolean }
+  >()
   for (const key of new Set([
     ...staged.map((s) => normaliseUuid(s.key)),
     ...filed.flatMap((f) => [f.key, ...f.folders.map((d) => d.key)].map(normaliseUuid)),
   ])) {
     const node = await nodes.byKey(key)
-    if (node) byKey.set(key, { id: node.id, objectType: node.objectType, name: node.text ?? '' })
+    if (node)
+      byKey.set(key, {
+        id: node.id,
+        objectType: node.objectType,
+        name: node.text ?? '',
+        trashed: node.trashed,
+      })
   }
   const kinds = new Map<number, ChangeKind>()
   for (const row of scheduled) {
@@ -1509,6 +1521,7 @@ export async function mergeRefusals(
     let missing = false
     for (const folder of item.folders) {
       const here = byKey.get(normaliseUuid(folder.key))
+      if (folder.here && (!here || here.trashed)) continue
       if (!here) {
         missing = true
         break
@@ -3018,6 +3031,19 @@ export function createWorkspacesApi(
       404,
     )
 
+  /** Story 1021: refused where the item would go with what the workspace deletes, or into itself. */
+  const staysMoved = async (workspace: number, node: { id: number; path: string }) => {
+    const why = cannotUndo(await placesIn(db, workspace), node)
+    if (!why) return undefined
+    const { text } = (await new NodeRepository(db).byId(node.id)) ?? {}
+    return refused(
+      why === 'deleted'
+        ? `What "${text}" was in is deleted in this workspace. Undo that first.`
+        : `What "${text}" was in is inside it in this workspace. Undo that first.`,
+      409,
+    )
+  }
+
   const undoPage = async (
     found: Workspace,
     principal: Principal,
@@ -3046,14 +3072,23 @@ export function createWorkspacesApi(
     if (!mayChangeAt(principal, kind, chain, ['update']))
       return refused(`You may not change the ${KIND_WORDS[kind]} "${name}".`, 403)
     if (node.workspaceId === found.id)
-      await new DocumentRepository(db, { nodeState: options.nodeState })
-        .ofKind(kind)
-        .inWorkspace(found.id)
-        .delete(key)
+      try {
+        await new DocumentRepository(db, { nodeState: options.nodeState })
+          .ofKind(kind)
+          .inWorkspace(found.id)
+          .delete(key)
+      } catch (error) {
+        if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
+        throw error
+      }
     else {
+      const stays = await staysMoved(found.id, node)
+      if (stays) return stays
       await workspaces.dropPage(found.id, Number(node.id))
       await workspaces.dropPending(found.id, Number(node.id))
       await workspaces.dropSchedule(found.id, Number(node.id))
+      // What was made in what Main has in the bin does not go there with it (story 1021).
+      await keepFromBin(db, { id: Number(node.id) })
     }
     await workspaces.settled(found.id, { key })
     return { page: key, name }
@@ -5368,6 +5403,9 @@ export function createWorkspacesApi(
         if (!member || request.method !== 'DELETE') return undefined
         const id = Number(member)
         if (!Number.isInteger(id)) return refused('There is nothing here.', 404)
+        const node = await new NodeRepository(db).byId(id)
+        const stays = node && (await staysMoved(found.id, node))
+        if (stays) return stays
         await workspaces.dropPending(found.id, id)
         return new Response(null, { status: 204 })
       }),

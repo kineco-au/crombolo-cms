@@ -368,8 +368,9 @@ describe(`a workspace page Main's definitions no longer fit (${dialectUnderTest}
 
     const plan = await previewWorkspaceMerge(h.server.db, undefined, ws)
     const outcome = await merge(h, ws).catch((error: unknown) => ({ thrown: String(error) }))
-    expect({ findings: plan.findings.map((f) => f.name), outcome }).toMatchObject({
-      findings: ['Shoes'],
+    // It has lost its place, which the publish waits for (story 1021).
+    expect({ conflicts: plan.pending.map((p) => p.conflict), outcome }).toMatchObject({
+      conflicts: [expect.stringContaining('move "Shoes" somewhere in the workspace first')],
       outcome: { ok: false, blockers: [expect.stringContaining('"Shoes"')] },
     })
     expect(await shared.byKey(shoes.key)).toBeUndefined()

@@ -7,11 +7,12 @@ import type { Db } from '../database.ts'
 import { sql } from '../query.ts'
 import { inChunks } from '../read-ahead.ts'
 import type { CoreTables } from '../tables.gen.ts'
+import { placesIn } from './workspace-places.ts'
 
 export interface Gone {
   /** What goes, with all that is below each. */
   tops: number[]
-  /** What was moved out from below one of those before it went, with all that is below each. */
+  /** What was moved or binned out from below one of those, with all that is below each. */
   kept: number[]
   has(node: { path: string }): boolean
 }
@@ -28,39 +29,13 @@ export async function goneIn(db: Db, workspace: number | undefined): Promise<Gon
     .where('kind', '=', 'delete')
     .execute()
   if (deleted.length === 0) return undefined
-  const pending = await db.q
-    .selectFrom('workspace_pending as p')
-    .innerJoin('node as n', 'n.id', 'p.node_id')
-    .leftJoin('node as t', 't.id', 'p.target_parent_id')
-    .select(['p.node_id', 'p.kind', 'n.path', 't.path as into'])
-    .where('p.workspace_id', '=', workspace)
-    .where('p.kind', 'in', ['move', 'delete'])
-    .orderBy('p.id')
-    .execute()
-  /** Each it moved, by where it went; null for one it deleted. */
-  const did = new Map<number, string | null>()
-  const goes = (path: string, seen = new Set<number>()): boolean => {
-    for (const id of idsIn(path).reverse()) {
-      const into = did.get(id)
-      if (into === undefined) continue
-      if (into === null) return true
-      if (seen.has(id)) return false
-      return goes(into, seen.add(id))
-    }
-    return false
-  }
-  const paths = new Map<number, string>()
-  for (const { node_id, kind, path, into } of pending) {
-    const id = Number(node_id)
-    paths.set(id, String(path))
-    if (kind === 'delete') did.set(id, null)
-    // Nothing moves once it is gone, nor into what is.
-    else if (!goes(String(path)) && !goes(String(into ?? ''))) did.set(id, String(into ?? ''))
-  }
-  const tops = [...did.keys()].filter((id) => goes(paths.get(id) as string))
+  const places = await placesIn(db, workspace)
+  const goes = (path: string) => places.of({ path }).gone
+  const given = [...places.given]
+  const tops = given.flatMap(([id, { path }]) => (goes(path) ? [id] : []))
   const top = new Set(tops)
-  const kept = [...did.keys()].filter(
-    (id) => !top.has(id) && idsIn(paths.get(id) as string).some((above) => top.has(above)),
+  const kept = given.flatMap(([id, { path }]) =>
+    !top.has(id) && idsIn(path).some((above) => top.has(above)) ? [id] : [],
   )
   return { tops, kept, has: (node) => goes(node.path) }
 }

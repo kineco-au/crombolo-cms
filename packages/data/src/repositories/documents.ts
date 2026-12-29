@@ -109,6 +109,8 @@ import type { PageMarkers, ServedLanguage } from './served-before.ts'
 import { workedIn } from './workspace-activity.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goneIn } from './workspace-gone.ts'
+import { keepFromBin, keepFromDelete, markTrashed, putBackMade } from './workspace-lost-places.ts'
+import { placeInMain, placesIn, type WorkspacePlace } from './workspace-places.ts'
 import { WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
@@ -447,7 +449,16 @@ export class PublishBlockedError extends Error {
   }
 }
 
-/** The parent named for a new item is gone, or in the recycle bin. */
+/** Why an item can't go into another. */
+export type NotInto = 'holds-none' | 'below-itself' | 'in-bin'
+
+/** What is said of putting an item in another of a kind gathered in folders. */
+export const HOLDS_NONE: { readonly [kind in ContentKind]?: string } = {
+  element: 'A Library item can’t hold another. Choose a folder.',
+  blueprint: 'A blueprint can’t hold another. Choose a folder.',
+}
+
+/** The parent named for a new item is gone, holds none, or is in the recycle bin. */
 export class InvalidParentError extends Error {}
 
 /**
@@ -1165,9 +1176,32 @@ export class DocumentRepository {
 
   // ---------------------------------------------------------------- workspaces (story 375)
 
-  /** Whether an item may be beneath it: one seen here, or a folder, which is always Main's. */
-  #mayHold(node: NodeRow): boolean {
+  /** Whether a node is there, as this repository sees it, to put an item in: one it sees, or a folder. */
+  #isThere(node: NodeRow): boolean {
     return this.sees(node) || node.objectType === KINDS[this.kind].container
+  }
+
+  /**
+   * Story 1024: why an item can't go into one that is there, or `node` be moved into it: it holds
+   * none, as what is gathered in folders doesn't, or it is in the bin or below the item itself.
+   */
+  async whyNotInto(target: NodeRow, node?: NodeRow): Promise<NotInto | undefined> {
+    const container = KINDS[this.kind].container
+    if (container !== undefined && target.objectType !== container) return 'holds-none'
+    const place = await this.placeOf(target)
+    if (node && place.ids.includes(node.id)) return 'below-itself'
+    return place.binned ? 'in-bin' : undefined
+  }
+
+  /** The node an item is to be made in; refused with what is wrong with it. */
+  async #parentFor(key: string): Promise<NodeRow> {
+    const parent = await this.nodes.byKey(key)
+    if (!parent || !this.#isThere(parent))
+      throw new InvalidParentError('The parent could not be found.')
+    const why = await this.whyNotInto(parent)
+    if (why === 'holds-none') throw new InvalidParentError(HOLDS_NONE[this.kind] ?? '')
+    if (why) throw new InvalidParentError('The parent is in the recycle bin.')
+    return parent
   }
 
   /** Whether a node is one this repository may see: Main's, or its workspace's own, and not deleted there. */
@@ -1870,32 +1904,12 @@ export class DocumentRepository {
     node: NodeRow,
     alsoPublishing: ReadonlySet<number> = new Set(),
   ): Promise<boolean> {
-    const ids = node.path
-      .split(',')
-      .map(Number)
-      .filter((id) => id > 0 && id !== node.id && !alsoPublishing.has(id))
+    const { ids } = await this.placeOf(node)
     for (const id of ids) {
+      if (id === node.id || alsoPublishing.has(id)) continue
       if (!(await this.#publishedHere(id))) return false
     }
     return true
-  }
-
-  /** Whether the workspace moves the page, or one above it, out of the bin at its merge. */
-  async #leavesBin(node: NodeRow): Promise<boolean> {
-    const rows = await this.#db.q
-      .selectFrom('workspace_pending')
-      .select('id')
-      .where('workspace_id', '=', this.#workspace as number)
-      .where('kind', '=', 'move')
-      .where('node_id', 'in', [
-        node.id,
-        ...node.path
-          .split(',')
-          .map(Number)
-          .filter((id) => id > 0),
-      ])
-      .execute()
-    return rows.length > 0
   }
 
   /**
@@ -1909,7 +1923,7 @@ export class DocumentRepository {
     answer = true,
     beneathUnpublished = false,
   ): Promise<DocumentAggregate | undefined> {
-    if (node.trashed && !(await this.#leavesBin(node)))
+    if ((await this.placeOf(node)).binned)
       throw new PublishBlockedError('The document is in the recycle bin.')
     if (!beneathUnpublished && !(await this.#ancestorsPublishedInWorkspace(node)))
       throw new PublishBlockedError('An ancestor is not published.')
@@ -2887,7 +2901,7 @@ export class DocumentRepository {
   /**
    * Records a move, reorder or delete of a Main page, to be done at merge, with
    * where the page stood then, so the merge can tell what Main did since (story
-   * 380). The latest of a kind stands for the page.
+   * 380). The latest of a kind stands for the page, and one moved after it was binned is moved.
    */
   async #recordPending(
     node: NodeRow,
@@ -2899,7 +2913,7 @@ export class DocumentRepository {
       .deleteFrom('workspace_pending')
       .where('workspace_id', '=', workspace)
       .where('node_id', '=', node.id)
-      .where('kind', '=', kind)
+      .where('kind', 'in', kind === 'move' ? ['move', 'trash'] : [kind])
       .execute()
     await this.#db.q
       .insertInto('workspace_pending')
@@ -3938,16 +3952,10 @@ export class DocumentRepository {
         if (!contentTypeNode) throw new Error(`Unknown content type '${sent.contentTypeKey}'.`)
         const input = await repo.#inLanguagesHere(contentTypeNode.id, sent)
 
-        const parent = input.parentKey ? await repo.nodes.byKey(input.parentKey) : undefined
-        if (input.parentKey && !parent)
-          throw new InvalidParentError('The parent could not be found.')
-        if (parent?.trashed && !(this.#workspace !== undefined && (await repo.#leavesBin(parent))))
-          throw new InvalidParentError('The parent is in the recycle bin.')
+        const parent = input.parentKey ? await repo.#parentFor(input.parentKey) : undefined
         const workspace = this.#workspace
         if (workspace !== undefined && !KINDS[this.kind].workspaceObjectType)
           throw new WorkspaceRefusedError('This is made in Main only.')
-        if (parent && workspace !== undefined && !repo.#mayHold(parent))
-          throw new InvalidParentError('The parent could not be found.')
         const parentId = parent?.id ?? SystemNodes.Root
         const variants = input.keepNames
           ? input.variants
@@ -4878,8 +4886,7 @@ export class DocumentRepository {
     const node = await this.#nodes.byKey(key)
     if (!node || !this.sees(node)) return ['there is no such document here']
     const inWorkspace = this.#workspace !== undefined
-    if (node.trashed && !(inWorkspace && (await this.#leavesBin(node))))
-      return ['it is in the recycle bin']
+    if ((await this.placeOf(node)).binned) return ['it is in the recycle bin']
     const reasons: string[] = []
     const ancestorsPublished = inWorkspace
       ? await this.#ancestorsPublishedInWorkspace(node, alsoPublishing)
@@ -5753,6 +5760,7 @@ export class DocumentRepository {
           .set({ sort_order: await repo.#nextPlace(bin, node.id) })
           .where('id', '=', node.id)
           .execute()
+        await keepFromBin(tx, node)
         // The branch is no longer published: other nodes drop it, and so does site search.
         await queueForSearch(tx, branch)
         await repo.#instructContent(node.key)
@@ -5825,6 +5833,7 @@ export class DocumentRepository {
     await trashed(false)
     const out = await read()
     await trashed(true)
+    await keepFromBin(this.#db, node)
     for (const some of inChunks(served.map(({ id }) => id)))
       await this.#db.q
         .updateTable('document')
@@ -5971,6 +5980,7 @@ export class DocumentRepository {
         if (!node || !repo.sees(node)) return false
         if (!options.accessChecked) await repo.#assertAccess(kind, [node])
         if (node.workspaceId === this.#workspace) {
+          await repo.#refuseLosingMovedIn(node)
           // A Main page waiting to move in beneath it stays where Main has it (story 606).
           await tx.q
             .deleteFrom('workspace_pending')
@@ -5984,10 +5994,54 @@ export class DocumentRepository {
             )
             .execute()
           await deleteNodeRows(tx, { branch: node })
-        } else await repo.#recordPending(node, kind)
+        } else await repo.#recordRemoval(node, kind)
         return true
       }),
     )
+  }
+
+  /** One in Main's bin by itself is no change once binned again; binned by itself, it stays so. */
+  async #recordRemoval(node: NodeRow, kind: 'trash' | 'delete'): Promise<void> {
+    const workspace = this.#workspace as number
+    const own = (await placesIn(this.#db, workspace)).given.get(node.id)?.to
+    if (kind === 'trash' && own === 'bin') return
+    if (node.trashed)
+      await this.#db.q
+        .deleteFrom('workspace_pending')
+        .where('workspace_id', '=', workspace)
+        .where('node_id', '=', node.id)
+        .where('kind', 'in', ['move', 'trash'])
+        .execute()
+    if (kind === 'trash' && node.parentId === this.#recycleBin) return
+    await this.#recordPending(node, kind)
+  }
+
+  /** Main's items moved into one made here go back where Main has them, which may be deleted here. */
+  async #refuseLosingMovedIn(node: NodeRow): Promise<void> {
+    const places = await placesIn(this.#db, node.workspaceId as number)
+    const lost: number[] = []
+    for (const [id, { path, to }] of places.given) {
+      if (typeof to !== 'number' || !places.of({ path }).ids.includes(node.id)) continue
+      const above = path.split(',').slice(0, -1).join(',')
+      if (places.of({ path: above }).gone) lost.push(id)
+    }
+    if (lost.length === 0) return
+    const [first] = await this.#nodes.byIds(lost)
+    throw new WorkspaceRefusedError(
+      `"${first?.text ?? ''}" was moved into it, and what it was in is deleted here. Move "${first?.text ?? ''}" somewhere else first.`,
+    )
+  }
+
+  /** Where an item is as this repository sees it: with a workspace, as that has it. */
+  async placeOf(node: NodeRow): Promise<WorkspacePlace> {
+    return (await this.placesOf([node])).get(node.id) as WorkspacePlace
+  }
+
+  /** The same for several, by their nodes. */
+  async placesOf(nodes: readonly NodeRow[]): Promise<Map<number, WorkspacePlace>> {
+    const places =
+      this.#workspace === undefined ? undefined : await placesIn(this.#db, this.#workspace)
+    return new Map(nodes.map((node) => [node.id, places?.of(node) ?? placeInMain(node)]))
   }
 
   /**
@@ -6128,11 +6182,10 @@ export class DocumentRepository {
         await this.#assertMayWrite(tx)
         const node = await repo.nodes.byKey(key)
         if (!node || !repo.sees(node)) return 'notFound'
+        const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
+        if (targetKey && (!target || !repo.#isThere(target))) return 'notFound'
+        if (target && (await repo.whyNotInto(target, node))) return 'invalid'
         if (this.#workspace !== undefined) {
-          const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
-          if (targetKey && (!target || !repo.#mayHold(target))) return 'notFound'
-          if (target && (target.id === node.id || target.path.startsWith(`${node.path},`)))
-            return 'invalid'
           // A page made here moves; a Main page's move waits for the merge.
           if (node.workspaceId === this.#workspace) {
             const into = target?.id ?? SystemNodes.Root
@@ -6142,12 +6195,13 @@ export class DocumentRepository {
               .set({ sort_order: options.sortOrder ?? (await repo.#nextPlace(into, node.id)) })
               .where('id', '=', node.id)
               .execute()
+            await markTrashed(tx, node.id, false)
             // Story 606: placed again, it no longer waits for a parent Main deleted.
             await tx.q
               .deleteFrom('workspace_pending')
               .where('workspace_id', '=', node.workspaceId as number)
               .where('node_id', '=', node.id)
-              .where('kind', '=', 'orphaned')
+              .where('kind', 'in', ['orphaned', 'trash'])
               .execute()
           } else if (!node.trashed && node.parentId === (target?.id ?? SystemNodes.Root))
             // Back where Main has it: the move that was waiting is taken away (story 627).
@@ -6155,7 +6209,7 @@ export class DocumentRepository {
               .deleteFrom('workspace_pending')
               .where('workspace_id', '=', this.#workspace)
               .where('node_id', '=', node.id)
-              .where('kind', '=', 'move')
+              .where('kind', 'in', ['move', 'trash'])
               .execute()
           else
             await repo.#recordPending(node, 'move', {
@@ -6165,16 +6219,6 @@ export class DocumentRepository {
           await repo.#nameWhere(node, target?.id ?? SystemNodes.Root, options)
           return 'moved'
         }
-        const target = targetKey ? await repo.nodes.byKey(targetKey) : undefined
-        const container = KINDS[this.kind].container
-        if (
-          targetKey &&
-          (!target || (target.objectType !== this.objectType && target.objectType !== container))
-        )
-          return 'notFound'
-        if (target && (target.id === node.id || `${target.path},`.startsWith(`${node.path},`)))
-          return 'invalid'
-        if (target?.trashed) return 'invalid'
         const parentId = target?.id ?? SystemNodes.Root
         // Out of the bin is a restore, as Umbraco's Move treats it.
         if (node.trashed) {
@@ -6197,6 +6241,7 @@ export class DocumentRepository {
           .set({ sort_order: await repo.#nextPlace(parentId, node.id) })
           .where('id', '=', node.id)
           .execute()
+        if (node.trashed) await putBackMade(tx, node)
         // A provider outside the database filters on the paths it was given (story 273).
         const placed = searchesOutsideDatabase(tx) ? await repo.nodes.byId(node.id) : undefined
         if (placed) {
@@ -6235,7 +6280,8 @@ export class DocumentRepository {
     if (!source) return undefined
     if (targetKey) {
       const target = await this.#nodes.byKey(targetKey)
-      if (!target || !this.#mayHold(target)) return undefined
+      if (!target || !this.#isThere(target)) return undefined
+      await this.#parentFor(targetKey)
     }
     const copyOne = async (
       from: DocumentAggregate,
@@ -6322,10 +6368,15 @@ export class DocumentRepository {
     return this.#withTree(async () =>
       this.#db.transaction(async (tx) => {
         await this.#assertMayWrite(tx)
-        const parentId = parentKey
-          ? (await new NodeRepository(tx).byKey(parentKey))?.id
-          : SystemNodes.Root
+        const parent = parentKey ? await this.#child(tx).nodes.byKey(parentKey) : undefined
+        const parentId = parentKey ? parent?.id : SystemNodes.Root
         if (parentId === undefined) return 'notFound'
+        if (
+          parent &&
+          this.#workspace !== undefined &&
+          (await this.#child(tx).placeOf(parent)).binned
+        )
+          throw new InvalidParentError('What is in the recycle bin can’t be put in order here.')
         if (this.#workspace !== undefined)
           sorting = await allPlaces(tx, this.#workspace, parentId, this.objectType, sorting)
         const nodes = await new NodeRepository(tx).byKeys(sorting.map((s) => s.key))
@@ -6418,7 +6469,8 @@ export class DocumentRepository {
         else if (targetKey === null) parentKey = null
         else parentKey = (await repo.originalParent(key)) ?? null
         const parent = parentKey ? await repo.nodes.byKey(parentKey) : undefined
-        if (parentKey && (!parent || parent.trashed)) return 'invalid'
+        if (parentKey && (!parent || !repo.#isThere(parent) || (await repo.whyNotInto(parent))))
+          return 'invalid'
         if (!options.accessChecked) await repo.#assertAccess('restore', [node])
         await this.#assertMayWrite(tx)
         const parentId = parent?.id ?? SystemNodes.Root
@@ -6439,6 +6491,7 @@ export class DocumentRepository {
           .set({ original_parent_id: null, trashed_date: null })
           .where('node_id', '=', node.id)
           .execute()
+        await putBackMade(tx, node)
         await repo.#nameWhere(node, parentId, options)
         // Nothing published comes back, but a preview's drafts do.
         await repo.#instructContent(node.key)
@@ -7594,19 +7647,10 @@ export class DocumentRepository {
     return { names: new Map([...settled].filter(([key]) => changed.has(key))), taken }
   }
 
-  /** Where a page stands as this repository sees it; undefined for one in the recycle bin. */
-  async #placeOf(node: NodeRow): Promise<number | undefined> {
-    if (this.#workspace !== undefined && node.workspaceId !== this.#workspace) {
-      const moved = await this.#db.q
-        .selectFrom('workspace_pending')
-        .select('target_parent_id')
-        .where('workspace_id', '=', this.#workspace)
-        .where('node_id', '=', node.id)
-        .where('kind', '=', 'move')
-        .executeTakeFirst()
-      if (moved) return Number(moved.target_parent_id)
-    }
-    return node.trashed ? undefined : node.parentId
+  /** What a page is in as this repository sees it; undefined for one in the recycle bin. */
+  async #parentOf(node: NodeRow): Promise<number | undefined> {
+    const { ids, binned } = await this.placeOf(node)
+    return binned ? undefined : (ids.at(-2) ?? SystemNodes.Root)
   }
 
   /** What a save names a page: a name it changes is a free one, and one it leaves stays. */
@@ -7618,7 +7662,7 @@ export class DocumentRepository {
     const now = await this.#namesNow(node)
     const given = (each: Named) => (nameIn(now, each.culture) ?? nameIn(now, null)) !== each.name
     if (!variants.some(given)) return variants
-    const place = await this.#placeOf(node)
+    const place = await this.#parentOf(node)
     return place === undefined ? variants : this.#namedAt(node.key, place, variants, given)
   }
 
@@ -7688,7 +7732,7 @@ export class DocumentRepository {
     eventId: number,
     before: readonly Named[],
   ): Promise<string | undefined> {
-    const place = await this.#placeOf(node)
+    const place = await this.#parentOf(node)
     const now = await this.#namesNow(node)
     if (this.kind !== 'document' || place === undefined) return undefined
     const free = await this.#namedAt(
@@ -10356,38 +10400,6 @@ export async function latestContentVersionId(db: Db): Promise<number> {
   return Number(rows[0]?.n ?? 0)
 }
 
-/** Each top-most workspace page beneath `branch`, moved to the top of the tree and marked orphaned. */
-async function keepWorkspacePages(tx: Db, branch: Pick<NodeRow, 'id' | 'path'>): Promise<void> {
-  const found = await tx.q
-    .selectFrom('node')
-    .select(['id', 'path', 'workspace_id'])
-    .where('path', 'like', `${branch.path},%`)
-    .where('workspace_id', 'is not', null)
-    .orderBy('level')
-    .execute()
-  const nodes = new NodeRepository(tx)
-  const moved: string[] = []
-  for (const row of found) {
-    const path = String(row.path)
-    if (moved.some((top) => path.startsWith(`${top},`))) continue
-    const id = Number(row.id)
-    await nodes.move(id, SystemNodes.Root)
-    moved.push(path)
-    await tx.q
-      .insertInto('workspace_pending')
-      .values({
-        workspace_id: Number(row.workspace_id),
-        node_id: id,
-        kind: 'orphaned',
-        target_parent_id: null,
-        sort_order: null,
-        user_id: null,
-        recorded_at: DbDate.toDb(new Date()),
-      })
-      .execute()
-  }
-}
-
 /** The recycle bin a binned item is in, at whatever depth: the second step of its path. */
 const binOf = (node: Pick<NodeRow, 'path'>): number => Number(node.path.split(',')[1])
 
@@ -10420,8 +10432,8 @@ export async function deleteNodeRows(
   // A page made in a workspace beneath a Main page that goes is that workspace's
   // work: it moves to the top, marked for the merge to resolve (story 375). Beneath a page
   // the workspace made, it goes with the branch (story 606).
-  if (!('ids' in among) && among.branch.workspaceId === null)
-    await keepWorkspacePages(tx, among.branch)
+  if ('ids' in among) await keepFromDelete(tx, among)
+  else if (among.branch.workspaceId === null) await keepFromDelete(tx, among.branch)
   const versions = () =>
     tx.q.selectFrom('content_version').select('id').where('node_id', 'in', nodes())
   // A Main page a workspace changed leaves a marker its merge must answer (story 380).

@@ -127,10 +127,12 @@ const ANY = [
   'edit, then bin',
   'edit, then delete',
   'bin, then edit',
-  'bin, then delete',
   'bin, then move',
 ]
-/** Those one after the other refuses or asks about; what it lets through, so does together. */
+/**
+ * Those one after the other refuses or asks about; what it lets through, so does together: what
+ * Main has binned since can be deleted (1021), so "bin, then delete" is not among them.
+ */
 const REFUSED: Record<string, string[]> = {
   document: [
     ...ANY,

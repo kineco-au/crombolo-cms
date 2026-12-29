@@ -70,7 +70,7 @@ which.
 ## Which place takes what (story 906)
 
 Every change is taken by Main or by a workspace, also where Main takes changes only from a workspace
-(`CROMBOLO_MAIN_WORKSPACE_ONLY`) and where a workflow covers its kind. What makes something to be
+(`CROMBOLO_MAIN_WORKSPACE_ONLY`), where a workflow covers its kind, and where a change was reported served (story `1020`). What makes something to be
 reviewed is taken by the workspace; what only arranges things is taken by Main, directly.
 
 | Change | In a workspace | In Main, with the setting or a workflow covering it |
@@ -98,7 +98,7 @@ reviewed is taken by the workspace; what only arranges things is taken by Main, 
   does: the one change with no place, until the workflow is taken off types. The refusal never names a workspace.
 - **Who may make each change is the same** in both places, and each is in the audit log.
 - `tests/every-change-has-a-place.test.ts` goes through every operation a workspace refuses, with
-  the setting and with a workflow, and fails on one with no place.
+  the setting, with a workflow and with a change reported served, and fails on one with no place.
 
 ## How it is stored
 
@@ -150,17 +150,37 @@ wrote it.
 - **Pending moves, reorders and deletes** are `workspace_pending` rows, with where the
   page stood when each was recorded (`base_parent_id`, `base_sort_order`,
   `base_event_id`), so a publish can tell whether Main moved or changed it since; the
-  latest of a kind stands for the page. A Main page deleted with a workspace's page
-  beneath it leaves that page at the top of the tree, marked `orphaned` for the publish
-  until it is moved, the top level included.
+  latest of a kind stands for the page.
+- **Where a workspace has an item** (story `1021`) is said in one place: `placesIn` (`workspace-places.ts` in `@crombolo/data`), asked
+  through `DocumentRepository.placeOf`. It lays the last thing the workspace did to an item, and to each it is in, over where Main has
+  them: a move puts it where it went, a binning in the bin by itself, a deletion takes it away with what is still in it. The order they
+  were done in doesn't count, so what was moved or binned out of a branch is never lost with the branch, however often it is moved.
+  One moved after it was binned is moved, and is as live as it was. The publish does them in the same sense (`WorkspaceRepository.pending`):
+  orders, then moves, outermost first, then what is binned, then what is deleted.
+- **An item goes only where it can be** (story `1024`). What it is made in, moved into or copied into has to be in the place it is done in,
+  out of the bin there, able to hold others and not below the item itself: `DocumentRepository.whyNotInto` says which of these stops it, in Main
+  and in a workspace alike, by where that place has both. So Main makes nothing in what only a workspace has, a Library item or a blueprint
+  holds none, and two pages can't be moved each into the other. Going live, bringing back a version and putting in order are judged the same
+  way: what a workspace has taken out of Main's bin can go live there, and what is still in the bin can't be put in order. No page in a
+  workspace has a time of its own, as the workspace goes live whole.
+- **Put back to how Main has it, an item is no change** (story `1024`): moved back to where it stands in Main, or binned where Main has binned it
+  since, its pending row goes. What a workspace takes out of the bin is last where it goes, after what it made there.
+- **What a workspace made in something Main bins or deletes** (story `1021`, `workspace-lost-places.ts`), a Library folder too, goes to the
+  top of the workspace's tree with an `orphaned` row. The publish is refused until it is moved, the top level included, or deleted, and Changes
+  says that it has lost its place. The row holds what it was in while that is in the bin (`target_parent_id`), and it is in it again once Main
+  restores that. What the workspace has moved elsewhere itself keeps what was made in it. Undoing a move out of Main's bin puts back what was
+  moved, and what was made in it meanwhile is at the top too.
+- **A package imported into a Library folder that Main then bins or deletes** goes to the top at the publish, in the folders it brought. The
+  folder isn't made again: a staged change names the folder it goes in as `here` (`filed`, story `1021`).
+- **An undo that would lose the item is refused** (story `1021`): of a move or a binning, where what it was in is deleted in the workspace, and
+  of what the workspace made, where one of Main's was moved into it out of something deleted there.
 - **What a workspace deletes of Main's is gone from it at once** (story `1011`), with all below it: from its trees, lists
   and search, and a read, a change, a move or anything made in it answers 404 or 400. `goneIn` (`workspace-gone.ts` in
   `@crombolo/data`) says what that is, and every read of nodes in a workspace asks it (`NodeRepository`). What was moved
-  out of a branch before the branch was deleted stays, and is in the tree once published. The deletion is still listed
+  or binned out of a branch before the branch was deleted stays, and is where it went once published. The deletion is still listed
   under Changes, where undoing it brings all of it back. What is moved to the recycle bin is shown until the publish, as
   a workspace has no bin of its own to take it out of.
-- **Parts of one branch moved, changed, binned and deleted** in one workspace publish in the order they were done, and
-  are undone as one: [Changed more than once by one publish](changes.md#changed-more-than-once-by-one-publish-story-1011).
+- **Parts of one branch moved, changed, binned and deleted** in one workspace are undone as one: [Changed more than once by one publish](changes.md#changed-more-than-once-by-one-publish-story-1011).
 - **What is made, copied or moved there goes last** (story `1012`), after all it stands beside in the workspace:
   Main's, its own, and those it is to sort or move there (`nextPlace` in `nodes.ts`). At the publish it goes after all
   that is there in Main by then (`placeMade` in `child-order.ts`), so what Main made meanwhile comes before it, and two
@@ -1422,7 +1442,7 @@ tree's lock:
 - **An item moved out of the bin in a workspace publishes from any depth** (story `935`), with what is below it, whatever it was in staying
   in the bin. Its move holds that it stood in the bin (`workspace_pending.base_parent_id` is the bin itself). Main restoring it since is a conflict,
   *was moved in Main since*, by itself or with what is above it; Main deleting it for good is asked about by name (`gone`). An item the
-  workspace moved before Main put it in the bin is still refused: *is no longer in Main*.
+  workspace moved before Main put it in the bin is still refused: *is in the recycle bin in Main*.
 - **A deletion says how many items go with it** (story `913`), and so does a move to the recycle bin: all that is below at every level,
   less what the workspace moves out and with what it moves in or makes there (`goesWith` in `@crombolo/data`). What Main has
   added there since counts. `toAccept` has the numbers, `loses` (*12 pages go with it*) and `accept`, which accepts it as it is now

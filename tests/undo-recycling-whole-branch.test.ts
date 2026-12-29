@@ -287,6 +287,20 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
     expect((await standing(first)).every(({ served }) => served === null)).toBe(true)
   })
 
+  for (const where of WHERE)
+    test(`moved out of a draft by the publish that moved it, it is back in that, ${where}`, async () => {
+      const { top, draft } = await pages()
+      const deep = await s.make('document', s.fresh('Deep'), draft)
+      const before = await standing(top)
+      const here = await s.opened()
+      await s.ok('PUT', `/document/${deep}/move`, { target: null }, here)
+      await s.ok('PUT', `/document/${top}/move-to-recycle-bin`, undefined, here)
+      await s.publishing(here)
+      expect((await standing(top)).map(({ key }) => key)).not.toContain(deep)
+      await undo(await lastChange(), where)
+      expect(await standing(top)).toEqual(as(where, before))
+    })
+
   for (const [where, emptied] of [
     ...WHERE.map((w) => [w, false] as const),
     ['in Main', true],

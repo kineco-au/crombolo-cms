@@ -30,6 +30,7 @@ import {
   type Db,
   DocumentRepository,
   FolderRepository,
+  HOLDS_NONE,
   InvalidParentError,
   NodeRepository,
   type NodeRow,
@@ -437,13 +438,16 @@ export function createElementPort(
         await changed()
         return { ok: true as const }
       }
-      return result === 'notFound'
-        ? notFound('The element or target could not be found.')
-        : {
-            ok: false as const,
-            reason: 'An element cannot be moved below itself or into the recycle bin.',
-            status: 400,
-          }
+      if (result === 'notFound') return notFound('The element or target could not be found.')
+      const target = targetKey ? await nodes.byKey(targetKey) : undefined
+      const holdsNone = target && (await repo.whyNotInto(target)) === 'holds-none'
+      return {
+        ok: false as const,
+        reason: holdsNone
+          ? (HOLDS_NONE.element as string)
+          : 'An element cannot be moved into the recycle bin.',
+        status: 400,
+      }
     },
 
     async moveToRecycleBin(key) {
