@@ -104,7 +104,7 @@ const VIEW = `export default function Article({ model }) {
 
 /**
  * Release 1 has `summary`; release 2 renames it to `intro` with a value
- * migration; release 3 changes the title's editor to one nothing converts to,
+ * migration; release 3 changes the title's editor to one its values can't be,
  * which is the refusal case.
  */
 const RELEASES = {
@@ -565,11 +565,11 @@ describe('the upgrade, end to end through the CLI', () => {
     expect(await homePage('prod', 2)).toContain('<p id="intro">Intro: alpha</p>')
   })
 
-  test('a change nothing can convert is refused by both the check and the upgrade', async () => {
+  test('a change that would lose what a page holds is refused by both the check and the upgrade', async () => {
     const check = await cli('dev', 3, 'upgrade', 'check')
     expect(check.code).toBe(OUTCOMES.blocked.code)
     expect(check.out).toContain('change: breaking')
-    expect(check.out).toContain('no converter exists')
+    expect(check.out).toContain('cannot be converted from Umbraco.TextBox to Umbraco.TrueFalse')
 
     const refused = await cli('dev', 3, 'upgrade')
     expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)

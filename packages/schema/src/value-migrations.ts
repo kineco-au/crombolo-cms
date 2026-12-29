@@ -115,6 +115,9 @@ export function findConverter(from: string, to: string): ValueConverter | undefi
   return { from, to, convert: (value) => recastValue({ editor: from }, { editor: to }, value) }
 }
 
+/** Whether a converter registered for the two converts them, not the built-in rules. */
+export const hasOwnConverter = (from: string, to: string) => converters.has(key(from, to))
+
 /** One editor's value as another keeps it, by a converter registered for the two or the built-in one. */
 export const convertValue: ConvertValue = (from, to, value, at) => {
   const own = converters.get(key(from.editor, to.editor))

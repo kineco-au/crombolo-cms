@@ -42,7 +42,19 @@ import {
   type SyncReport,
   syncSchema,
 } from './sync.ts'
-import { findConverter, outputsOf, type ValueMigration } from './value-migrations.ts'
+import {
+  findConverter,
+  hasOwnConverter,
+  outputsOf,
+  type ValueMigration,
+} from './value-migrations.ts'
+
+/** A value a field given another editor can't keep: only `--force` upgrades over one, whatever the policy. */
+const VALUE_LOST = 'value-lost'
+
+/** Whether a finding stops the change until it is settled, whatever the site's policy. */
+export const stopsChange = (finding: Pick<Finding, 'kind' | 'code'>): boolean =>
+  finding.kind === 'blocking' || finding.code === VALUE_LOST
 
 /** Findings that only say what will happen, with nothing to settle first. */
 const SAID_ONLY = new Set([
@@ -592,7 +604,7 @@ export async function runCheck(
       findings.push({
         ...finding,
         kind: 'person',
-        code: 'value-conversion',
+        code: hasOwnConverter(was.editor, is.editor) ? 'value-conversion' : VALUE_LOST,
         message: `"${is.name}" on "${name}"${said}${where} cannot be converted from ${was.editor} to ${is.editor}: ${value.why}`,
       })
     }

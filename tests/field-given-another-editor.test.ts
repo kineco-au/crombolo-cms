@@ -198,10 +198,10 @@ async function site(kind: Kind) {
       return {
         check: () => runCheck(db, schema, at, options),
         fix: () => runFix(db, schema, at, options),
-        upgrade: (force?: string) =>
+        upgrade: (force?: string, policy: 'strict' | 'pending-allowed' = 'strict') =>
           runUpgrade(db, schema, at, {
             ...options,
-            policy: 'strict',
+            policy,
             ...(force ? { force } : {}),
           }),
         /** As the servers of the release before still read it. */
@@ -271,7 +271,7 @@ for (const kind of KINDS)
         await s.sync(as(TEXT))
         const key = await s.make(TEXT, 'five')
         const next = s.release(as(NUMBER))
-        expect(codes(await next.check())).toEqual(['person value-conversion'])
+        expect(codes(await next.check())).toEqual(['person value-lost'])
         expect((await next.fix()).skipped).toBe(1)
         expect((await next.upgrade()).action).toBe('refused')
         expect(await next.beforeIt(key)).toBe(s.as(TEXT, 'five') as string)
@@ -375,8 +375,8 @@ describe(`what a field given another editor holds next (${dialectUnderTest}, sto
     await s.save(key, TEXT, '6')
     expect((await s.sync({ editor: NUMBER })).action).toBe('refused')
     const next = s.release({ editor: NUMBER })
-    expect(codes((await next.fix()).check)).toEqual(['person value-conversion'])
-    expect(codes(await next.check())).toEqual(['person value-conversion'])
+    expect(codes((await next.fix()).check)).toEqual(['person value-lost'])
+    expect(codes(await next.check())).toEqual(['person value-lost'])
   })
 
   test('a value written on the old release after the fix is found and converted again', async () => {
@@ -411,6 +411,7 @@ describe(`what a field given another editor holds next (${dialectUnderTest}, sto
     const next = s.release({ editor: NUMBER })
     await next.fix()
     expect((await next.upgrade()).action).toBe('refused')
+    expect((await next.upgrade(undefined, 'pending-allowed')).action).toBe('refused')
     expect((await next.upgrade('agreed')).action).toBe('upgraded')
     expect([await s.read(five), await s.read(word)]).toEqual([5, undefined])
   })

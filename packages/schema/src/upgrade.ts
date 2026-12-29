@@ -31,6 +31,7 @@ import {
   culturesOf,
   fieldsGoingLive,
   runCheck,
+  stopsChange,
   typeNodeIdsCarrying,
 } from './check.ts'
 import type { LoadedSchema } from './load.ts'
@@ -259,7 +260,7 @@ export async function runUpgrade(
     const reasons = check.outstanding.filter((f) => {
       if (f.kind === 'blocking') return true
       if (f.kind === 'auto') return true
-      return options.policy === 'strict' && !options.force
+      return (options.policy === 'strict' || stopsChange(f)) && !options.force
     })
     if (reasons.length > 0) {
       const runId = await writeReport(db, check.findings, { source: 'upgrade' })

@@ -1281,6 +1281,9 @@ change is refused before anything is written, naming the first items and why:
   Migration 181 (`KeepValuesAsTheyAre`) converts those the back office kept as text before 0.117.0. One
   with a value that isn't a number or a date is left, and `crombolo upgrade check` names the item (`kept-as-text`). Once that is
   changed, `crombolo upgrade check --fix` and `upgrade` put it right.
+- **An `upgrade` over a value that would be lost** (`value-lost` in the check) is refused whatever `CROMBOLO_UPGRADE_POLICY`
+  says, `pending-allowed` too. `--force <reason>` goes ahead, and the field reads empty there. A value the site's own
+  converter refuses is `value-conversion`, which the policy decides.
 - **History that can't be converted** stays as it was written, and doesn't stop the change.
 - **`crombolo upgrade check` finds each** before a sync does, for every kind of item, and `--fix` converts them ahead of the
   upgrade ([packaging and upgrades](packaging-and-upgrades.md#as-built)). A workspace's own values can't be converted

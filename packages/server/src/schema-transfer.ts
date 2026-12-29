@@ -39,6 +39,7 @@ import {
   type SchemaUpgradedFrom,
   type SchemaUrls,
   type SyncReport,
+  stopsChange,
   validateSchemaSet,
 } from '@crombolo/schema'
 import { recordAudit } from './adapters/audit.ts'
@@ -403,7 +404,7 @@ export function createSchemaTransfer(
     }
   }
 
-  const blocking = (findings: readonly Finding[]) => findings.some((f) => f.kind === 'blocking')
+  const blocking = (findings: readonly Finding[]) => findings.some(stopsChange)
 
   /** The paths among `base` whose file no longer holds what it names. */
   const movedOn = (base: Record<string, string | null>) => {
@@ -686,7 +687,7 @@ export function createSchemaTransfer(
       if (problems.length > 0)
         return refused(400, 'The site would not accept it.', problems.slice(0, 50), 'problems')
       const stopping = findings.filter(
-        (f) => f.kind === 'blocking' && !(asked.retire && f.code === 'type-removed-with-content'),
+        (f) => stopsChange(f) && !(asked.retire && f.code === 'type-removed-with-content'),
       )
       if (stopping.length > 0)
         return refused(
