@@ -218,10 +218,14 @@ export class TakenFromMain {
         settled.add(key)
         if (each.row.trashed) {
           // It was in the bin already: what matters is whether it stands there as it did.
-          if (each.row.parentId === node.parentId) continue
+          const head = (await this.#shared.ofKind(each.kind).eventMarkers(key))?.head ?? null
+          if (each.row.parentId === node.parentId) {
+            // Edited there all the same, which undoing it puts back.
+            if (head !== each.was.head) row(each, { action: 'update', eventId: head })
+            continue
+          }
           const along = await this.#shared.nodes.below(node, [node.objectType as string])
-          const at = await this.#shared.ofKind(each.kind).eventMarkers(key)
-          row(each, { action: 'update', eventId: at?.head ?? null })
+          row(each, { action: 'update', eventId: head })
           kept.push(
             placeItem(
               key,

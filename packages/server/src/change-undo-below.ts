@@ -40,6 +40,8 @@ export type Why =
   | 'hostLanguage'
   | 'hostHeld'
   | 'folder'
+  | 'binAlone'
+  | 'binWith'
   | 'fromBin'
 
 export interface Left {
@@ -209,6 +211,10 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
     (names) =>
       `Anything live below ${names} comes back as a draft: this was deleted before changes kept that.`,
   ],
+  [
+    'binAlone',
+    (names) => `Back in the recycle bin by itself, not in what it was in there: ${names}.`,
+  ],
   ['ruleChanged', (names) => `Left as it is, as it has been changed since: who may see ${names}.`],
   ['rule', (names) => `Back as a draft, as who could see it can’t be put back: ${names}.`],
   [
@@ -239,6 +245,11 @@ export function leftSaid(left: readonly Left[], inWorkspace: boolean): string[] 
     const fromBin = named('fromBin')
     if (fromBin.length > 0)
       said.push(`Not back in the recycle bin, as that is done in Main only: ${listed(fromBin)}.`)
+    const alone = named('binWith')
+    if (alone.length > 0)
+      said.push(
+        `Left where it is in the recycle bin, as it is moved there in Main only: ${listed(alone)}.`,
+      )
     const folders = named('folder')
     if (folders.length > 0)
       said.push(`These folders stay, as folders are changed in Main only: ${listed(folders)}.`)

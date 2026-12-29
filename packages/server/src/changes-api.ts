@@ -552,7 +552,7 @@ export function createChangesApi(
         changes: way.changes,
         inTheWay: way.rows,
       })
-    if (way.moved.length > 0 || ((mustHold || asked.inWorkspace) && way.rows.length > 0))
+    if (way.moved.length > 0)
       return refused('Something it changed was changed again since.', 409, {
         inTheWay: way.rows,
         findings: way.rows.map((row) => row.name),
@@ -589,6 +589,7 @@ export function createChangesApi(
         const since = await undoInTheWay(tx, undoing, options.schema())
         if (now.mustHold || since.changes.length > 0 || since.moved.length > 0)
           throw new RevertRefused(since.rows.map((row) => row.name))
+        if (since.says.length > 0) throw new RevertRefused(since.says, since.says.join(' '))
         const going = now.plan
         if (going && going.refusals.length > 0)
           throw new LanguageNotAccepted(going.refusals.join(' '))

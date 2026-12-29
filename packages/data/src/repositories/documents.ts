@@ -5769,6 +5769,27 @@ export class DocumentRepository {
     )
   }
 
+  /** Story 1023: puts an item in the bin back beneath one there that it was in. */
+  async backInBin(key: string, parentKey: string): Promise<boolean> {
+    this.#refuseInWorkspace('What is in the recycle bin is put in order in Main only.')
+    return this.#withTree(() =>
+      this.#db.transaction(async (tx) => {
+        const repo = this.#child(tx)
+        const [node, parent] = [await repo.nodes.byKey(key), await repo.nodes.byKey(parentKey)]
+        if (!node?.trashed || !parent?.trashed) return false
+        if (parent.path.split(',').includes(String(node.id))) return false
+        await repo.nodes.move(node.id, parent.id)
+        await tx.q
+          .updateTable('document')
+          .set({ original_parent_id: null, trashed_date: null })
+          .where('node_id', '=', node.id)
+          .execute()
+        await repo.#instructContent(node.key)
+        return true
+      }),
+    )
+  }
+
   async delete(key: string, options: RemovalOptions = {}): Promise<boolean> {
     if (this.#workspace !== undefined) return this.#removeInWorkspace(key, 'delete', options)
     return this.#withTree(() => this.#delete(key, options))

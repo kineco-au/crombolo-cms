@@ -1194,6 +1194,41 @@ function repoFor(
   })
 }
 
+/**
+ * Story 1023: the items a publish named and left as they were, text and what is served alike, by
+ * key: undoing it has nothing to put back of either. Pure.
+ */
+export function leftAsTheyWere(
+  changeKind: string | null | undefined,
+  rows: readonly TransferChange[],
+  items: ReadonlyArray<Pick<ChangeItem, 'path' | 'after'>>,
+): Set<string> {
+  // Only a publish says where it took one down: nothing else tells that from doing nothing.
+  if (changeKind !== 'merge') return new Set()
+  const down = new Set(
+    items.flatMap(({ path, after }) =>
+      path.startsWith(PLACE_PREFIX) &&
+      after !== null &&
+      (JSON.parse(after) as PagePlace).published === false
+        ? [normaliseUuid(path.slice(PLACE_PREFIX.length))]
+        : [],
+    ),
+  )
+  return new Set(
+    rows.flatMap((row) => {
+      const key = normaliseUuid(row.nodeKey)
+      const same =
+        row.action === 'update' &&
+        row.eventId !== null &&
+        row.eventId === row.beforeEventId &&
+        !down.has(key) &&
+        (row.servedBefore ?? []).some((each) => each.eventId !== null) &&
+        (row.servedBefore ?? []).every((each) => each.eventId === row.eventId)
+      return same ? [key] : []
+    }),
+  )
+}
+
 /** Whether a change says what each language of the page served before it (story 594). */
 const servesAgain = (
   change: TransferChange,
@@ -1483,6 +1518,11 @@ export async function revertRun(
       const changesOf = new ChangeRepository(tx)
       const wasAt = await changesOf.itemsOf(runId, { pages: true })
       const keptOf = keptWhole(wasAt)
+      const asTheyWere = leftAsTheyWere(
+        (await new TransferRunRepository(tx).byId(runId))?.changeKind,
+        todo,
+        wasAt,
+      )
       const stays = (change: TransferChange) =>
         change.action === 'create' && options.drafts?.has(normaliseUuid(change.nodeKey)) === true
 
@@ -1587,7 +1627,7 @@ export async function revertRun(
       for (const change of todo) {
         if (change.action === 'create' || change.beforeEventId === null) continue
         if (remade.has(change.nodeKey)) continue
-        if (servesAgain(change)) continue
+        if (servesAgain(change) || asTheyWere.has(normaliseUuid(change.nodeKey))) continue
         await repo(change.kind).rollback(String(change.beforeEventId), {
           scope: { exact: true },
         })
@@ -1599,7 +1639,7 @@ export async function revertRun(
       for (const change of inTreeOrder(todo)) {
         if (change.action === 'create' || change.action === 'unrecycle' || change.kind === 'media')
           continue
-        if (remade.has(change.nodeKey)) continue
+        if (remade.has(change.nodeKey) || asTheyWere.has(normaliseUuid(change.nodeKey))) continue
         const documents = repo(change.kind)
         // Out of the bin it is a draft already.
         if (held(change)) continue

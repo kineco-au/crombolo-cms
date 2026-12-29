@@ -26,12 +26,13 @@ const undone = async (id: string, body: object = {}) => {
   const answer = await undo(id, body)
   const text = await answer.text()
   expect(`${answer.status} ${text}`).toMatch(/^200/)
-  return JSON.parse(text) as { revertId: string; undoWorkspace?: { key: string } }
+  return JSON.parse(text) as { revertId: string; undoWorkspace?: { key: string }; left: string[] }
 }
 /** Undoes a change in Main, or in a workspace that is then published. */
 const undoneBy = async (id: string, inWorkspace: boolean) => {
-  const { undoWorkspace } = await undone(id, inWorkspace ? { inWorkspace: true } : {})
-  if (undoWorkspace) await s.publishing(undoWorkspace.key)
+  const { undoWorkspace, left } = await undone(id, inWorkspace ? { inWorkspace: true } : {})
+  if (undoWorkspace) await s.publishing(undoWorkspace.key, ['in-recycle-bin'])
+  return left
 }
 /** Refused before anything is done, saying these; the preview says them too. */
 const refused = async (id: string, says: readonly string[], body: object = {}) => {
@@ -72,11 +73,12 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
       const workspace = await s.opened()
       await s.ok('PUT', `/element/${moves}/move`, { target: { id: other } }, workspace)
       await s.change('element', changes, 'Snow', workspace)
-      await s.publishing(workspace)
+      await s.publishing(workspace, ['in-recycle-bin'])
       expect([await where(moves), await nameOf('element', changes)]).toEqual([other, 'Snow'])
-      await undoneBy(await newest(), inWorkspace)
+      const left = await undoneBy(await newest(), inWorkspace)
       expect(await trashed(moves)).toBe(true)
-      expect(await where(moves)).toBe(box)
+      expect(await where(moves)).toBe('bin')
+      expect(left.join(' ')).toContain('Moves')
       expect([await where(changes), await nameOf('element', changes)]).toEqual([box, 'Winter'])
     })
 

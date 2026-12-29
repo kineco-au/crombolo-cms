@@ -424,8 +424,18 @@ It also puts back where a page was, the order of the pages beside it, and a page
 to the recycle bin that has since been deleted for good, made again under its own key (story 833).
 A page it moved or deleted goes back to its own place among those beside it; one changed
 before 0.113.0 goes last, as its place was not kept.
-It is refused, 409, where one of its pages was moved, deleted or restored since, the page it goes
-back under is gone, or the pages beside it were sorted since.
+It is refused, 409, where one of its pages was moved, deleted or restored since, or the pages beside it were sorted since.
+
+Nothing is put at the top level because what it was in is gone (story `1023`). The undo is refused, naming the item, and so does the preview (`says`): what it goes back into is in
+the recycle bin, and has to come out first, or has been deleted, and that deletion has to be undone first. What it goes back into is named to someone who may open it.
+
+**In the recycle bin** (story `1023`):
+
+- what was changed there has that undone there, unless it was changed again since;
+- what a publish moved within the bin, or changed there, goes back to where it was in it, as it was. A workspace doesn't move what is in the bin, so an undo in one names it in `left`;
+- what a publish took out of something in the bin goes back to the bin by itself (story `935`), and `left` names it.
+
+A publish that left an item's text and what is served as they were has neither to undo, so one that Main has taken down since stays down.
 
 A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
 good. The preview and the answer list it in `emptied`, and the preview's `items` say it becomes `empty`: a command line older

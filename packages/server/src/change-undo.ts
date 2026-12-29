@@ -70,7 +70,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { describeFileChange, type SchemaLanguage, saidOfText } from '@crombolo/schema'
-import { checkRevert, type RevertOptions, servedAgain } from '@crombolo/transfer'
+import { checkRevert, leftAsTheyWere, type RevertOptions, servedAgain } from '@crombolo/transfer'
 import { languagesIn, WORKSPACE_LANGUAGES } from './adapters/workspace-languages-read.ts'
 import { areaOfFile } from './change-areas.ts'
 import {
@@ -135,6 +135,10 @@ interface UndoPage {
   backTo?: { parentKey: string | null; sortOrder?: number | undefined }
   /** It was in the recycle bin before the change. */
   wasInBin: boolean
+  /** What it was in there, in the bin still (story 1023). */
+  binnedIn?: string
+  /** The change left its text and what is served as they were (story 1023). */
+  asItWas?: true
   /** Made by the change, and left as a draft for someone who may not delete it (story 840). */
   staysDraft: boolean
   /** Its type goes too, or that of what it is in, so it is deleted for good (story 1013). */
@@ -474,18 +478,14 @@ export async function readUndo(
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db, { nodeState })
   const access = new PublicAccessRepository(db)
-  const returning = new Set([
-    ...rows.flatMap((row) => (row.action === 'recycle' ? [normaliseUuid(row.nodeKey)] : [])),
-    ...belowIn(all).keys(),
-    ...binnedIn(all).keys(),
-  ])
   /** Where one in the bin goes back to: where the change found it, or else where the bin took it from. */
   const cameFrom = async (repo: DocumentRepository, key: string, was: RemovedTop | undefined) => {
-    const at = was && !was.isTrashed ? was.parentKey && normaliseUuid(was.parentKey) : undefined
-    if (at === null || (at && (returning.has(at) || (await nodes.byKey(at))))) return at
+    if (was && !was.isTrashed) return was.parentKey ? normaliseUuid(was.parentKey) : null
     return (await repo.originalParent(key)) ?? null
   }
   let pages: UndoPage[] = []
+  const left: Left[] = []
+  const asTheyWere = leftAsTheyWere(change.kind, rows, all)
   for (const row of rows) {
     if (!KINDS.has(row.kind) || row.action === 'skip') continue
     const kind = row.kind as ContentKind
@@ -507,10 +507,24 @@ export async function readUndo(
       was !== undefined &&
       !was.isTrashed &&
       (await parentKeyOf(nodes, node)) !== (was.parentKey && normaliseUuid(was.parentKey))
+    const goneFromBin = row.action === 'recycle' && !node && was?.isTrashed === true
+    const wasInBin =
+      row.action === 'unrecycle' ||
+      (row.action === 'update' && moved && place?.trashed === true) ||
+      goneFromBin
+    const wasIn = goneFromBin ? was.parentKey : wasInBin && place?.trashed ? place.parentKey : null
+    const inThere = wasIn ? await nodes.byKey(wasIn) : undefined
+    // One at the top of the bin is in the bin's own node.
+    const itself = wasIn != null && !(inThere && inThere.id <= 0)
+    // One it took out of the bin goes back there by itself (story 935).
+    const within = itself && inThere?.trashed && (goneFromBin || placed?.trashed)
+    if (itself && !within)
+      left.push({ key, name: node?.text ?? (was ? nameOfDocument(was) : key), why: 'binAlone' })
+    else if (within && node) left.push({ key, name: node.text ?? key, why: 'binWith' })
     const rule = rules.get(key)
     const changes = rule !== undefined && rule.before !== rule.after
     const ruleNow = changes && node ? JSON.stringify(await access.ruleOf(key)) : undefined
-    const left = ruleNow !== undefined && ruleNow !== (rule?.after ?? 'null')
+    const ruleLeft = ruleNow !== undefined && ruleNow !== (rule?.after ?? 'null')
     pages.push({
       row,
       key,
@@ -530,10 +544,9 @@ export async function readUndo(
         : row.action === 'update' && moved && !place?.trashed
           ? { backTo: { parentKey: place?.parentKey ?? null, sortOrder: place?.sortOrder } }
           : {}),
-      wasInBin:
-        row.action === 'unrecycle' ||
-        (row.action === 'update' && moved && place?.trashed === true) ||
-        (row.action === 'recycle' && !node && was?.isTrashed === true),
+      wasInBin,
+      ...(within && inThere ? { binnedIn: normaliseUuid(inThere.key) } : {}),
+      ...(asTheyWere.has(key) ? { asItWas: true as const } : {}),
       staysDraft: false,
       ...(row.action === 'recycle' && !node && was ? { remake: was } : {}),
       onlyDraft:
@@ -546,10 +559,10 @@ export async function readUndo(
               ? (was?.served ?? [])
               : [{ languageId: null, culture: null, eventId: row.beforePublishedEventId }])),
       now: node && !node.trashed ? ((await repo.eventMarkers(key))?.served ?? []) : [],
-      ...(rule && changes && !left
+      ...(rule && changes && !ruleLeft
         ? { access: { before: parsed(rule.before), after: parsed(rule.after) } }
         : {}),
-      ...(left && row.action === 'update' && ruleNow !== (rule?.before ?? 'null')
+      ...(ruleLeft && row.action === 'update' && ruleNow !== (rule?.before ?? 'null')
         ? { accessLeft: true as const }
         : {}),
       ...(row.action === 'recycle' && was?.limits ? { limits: was.limits } : {}),
@@ -569,7 +582,7 @@ export async function readUndo(
     node?.trashed && backTo ? [{ key, kind, node }] : [],
   )
   const out = await comesOut(db, documents, change.id, fromBin, binned, own)
-  const { back, left } = await whatComesBack(
+  const below = await whatComesBack(
     db,
     principal,
     tops,
@@ -578,6 +591,8 @@ export async function readUndo(
     holds,
     new Set([...fromBin, ...out.pages].map(({ key }) => key)),
   )
+  const { back } = below
+  left.push(...below.left)
   for (const { key, name, kind } of pages)
     if (kind === 'document' && out.untold.has(key)) left.push({ key, name, why: 'drafts' })
   const without = new Set(left.flatMap(({ key, why }) => (why === 'file' ? [key] : [])))
@@ -1058,15 +1073,17 @@ export async function undoInTheWay(
       rows.push({ key: page.key, name: page.name, by: await nameOf(changeId) })
   const known = new Set(rows.map((r) => r.key))
   const says: string[] = []
+  const changed: InTheWay[] = []
   const { outstanding } = await checkRevert(db, id, { mayOpen, beside: besideRevert(undo) })
   for (const finding of outstanding) {
     if (finding.code === 'later-run') continue
     if (finding.kind !== 'person') says.push(finding.message)
-    else if (!known.has(normaliseUuid(finding.subjectKey)))
-      rows.push({ key: normaliseUuid(finding.subjectKey), name: finding.subjectName, by: null })
+    // `heldUp` says that one, naming what it goes back into where that may be told.
+    else if (finding.code !== 'parent-in-bin' && !known.has(normaliseUuid(finding.subjectKey)))
+      changed.push({ key: normaliseUuid(finding.subjectKey), name: finding.subjectName, by: null })
   }
 
-  const moved: InTheWay[] = [...unsaid]
+  const moved: InTheWay[] = [...unsaid, ...changed]
   const own = new Set(undo.pages.map((p) => p.key))
   const comingBack = new Set([
     ...undo.pages.filter((p) => p.row.action === 'recycle').map((p) => p.key),
@@ -1074,13 +1091,16 @@ export async function undoInTheWay(
     ...undo.remadeFolders,
   ])
   const stands = async (page: UndoPage): Promise<boolean> => {
-    const { row, node, backTo } = page
+    const { row, node } = page
     if (row.action === 'create' || row.action === 'unrecycle') return true
     if (row.action === 'update') {
       if (!node) return false
       const item = undo.places.find((i) => i.path === `${PLACE_PREFIX}${page.key}`)
       const after = parsed<PagePlace>(item?.after ?? null)
-      if (node.trashed !== (after?.trashed === true)) return false
+      // One whose place it didn't change was in the bin all along: a later binning is a later change.
+      const was = parsed<PagePlace>(item?.before ?? null)
+      const moved = was?.parentKey !== after?.parentKey || was?.trashed !== after?.trashed
+      if (after && moved && node.trashed !== (after.trashed === true)) return false
       if (after && !node.trashed && (await parentKeyOf(nodes, node)) !== after.parentKey)
         return false
       if (page.wasInBin) {
@@ -1092,18 +1112,27 @@ export async function undoInTheWay(
     }
     if (row.action === 'recycle' && node && !node.trashed) return false
     if (row.action === 'recycle' && !node && !page.remake) return false
-    if (backTo?.parentKey && !comingBack.has(backTo.parentKey)) {
-      const parent = await nodes.byKey(backTo.parentKey)
-      if (!parent || parent.trashed) return false
-    }
     return true
   }
+  /** Why something can't go back into what it was in, where that is gone or in the bin (story 1023). */
+  const heldUp = async (name: string, into: string | null | undefined): Promise<void> => {
+    if (!into || comingBack.has(into)) return
+    const parent = await nodes.byKey(into)
+    if (parent && !parent.trashed) return
+    const shown = parent && (await mayOpen?.(into)) ? `"${parent.text ?? into}"` : 'something'
+    says.push(
+      parent
+        ? `"${name}" goes back into ${shown}, which is in the recycle bin. Take that out first.`
+        : `"${name}" goes back into something that has been deleted. Undo that deletion first.`,
+    )
+  }
   for (const folder of undo.folders)
-    if (!(await folderStands(db, folder, comingBack)))
-      moved.push({ key: folder.key, name: folder.name, by: null })
+    if (!folderStands(folder)) moved.push({ key: folder.key, name: folder.name, by: null })
+    else if (!folder.goes) await heldUp(folder.name, folder.parentKey)
   for (const page of undo.pages)
     if (!page.wentWith && !(await stands(page)))
       moved.push({ key: page.key, name: page.name, by: null })
+    else if (page.node || !page.wentWith) await heldUp(page.name, page.backTo?.parentKey)
   for (const { kind, parentKey, after } of undo.orders) {
     const now = (await documents.ofKind(kind).children(parentKey, 0, 10_000)).items.map((n) =>
       normaliseUuid(n.key),
@@ -1255,6 +1284,7 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
           const node = await nodes.byKey(page.key)
           if (node) items.push(...binnedItems(await binnedBelow(tx, repo, node)))
           await repo.moveToRecycleBin(page.key, { accessChecked: true })
+          if (page.binnedIn) await repo.backInBin(page.key, page.binnedIn)
           recordPlace(page.key)
         }
         if (waits.has(page)) {
@@ -1270,7 +1300,10 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
           if (live.length > 0)
             await repo.publish(page.key, culturesOf(live), { beneathUnpublished: true })
           if (newer) await repo.update(saveOf(page.remake), { answer: false })
-          if (page.wasInBin) await repo.moveToRecycleBin(page.key, { accessChecked: true })
+          if (page.wasInBin) {
+            await repo.moveToRecycleBin(page.key, { accessChecked: true })
+            if (page.binnedIn) await repo.backInBin(page.key, page.binnedIn)
+          }
           again.push(page)
           continue
         }
@@ -1391,7 +1424,8 @@ export const draftsLeft = (undo: ChangeUndo): Array<{ key: string; name: string 
 
 /** Whether what the change wrote to a page is not what stood before it. */
 const isChanged = (page: UndoPage): boolean =>
-  page.row.beforeEventId !== page.row.eventId || !sameValue(liveOf(page.before), liveOf(page.now))
+  !page.asItWas &&
+  (page.row.beforeEventId !== page.row.eventId || !sameValue(liveOf(page.before), liveOf(page.now)))
 
 const goesAway = (page: UndoPage): boolean => page.row.action === 'create' || page.wasInBin
 

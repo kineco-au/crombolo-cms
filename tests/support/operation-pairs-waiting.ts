@@ -38,65 +38,6 @@ export const WAITING: readonly Waits[] = [
     after: [/ in a workspace: import$/, / in Main: import$/],
   },
   {
-    story: 1023,
-    fault: /^refused: undoing it was refused: Something it changed was changed again since/,
-    pairs: everywhere('changed in the bin, then undone', ['pages']),
-    after: /: bin$/,
-  },
-  {
-    story: 1023,
-    fault: /^undone: .* (is in the top, not |has “)/,
-    pairs: [...everywhere('binned in the bin, changed, then undone', ['library'])],
-    after: /^library in a workspace: bin$/,
-  },
-  {
-    story: 1023,
-    fault: /^undone: .* is in the top, not /,
-    pairs: everywhere('brought back where what it was in is gone', ['pages', 'media']),
-    after: /in Main: delete$/,
-  },
-  {
-    story: 1023,
-    fault: /^undone: .* is in (?!the top).*, not /,
-    pairs: everywhere('moved into what is binned, then what it was in binned', ['pages', 'media']),
-    after: /in Main: bin$/,
-  },
-  {
-    story: 1023,
-    fault: /^undone: .* is in the top, not /,
-    pairs: [
-      ...everywhere('binned in both, apart, then undone', ['media']),
-      ...everywhere('binned, and what it was in deleted, then undone', ['pages']),
-    ],
-    after: /^(pages|media) in a workspace: (bin|delete)$/,
-  },
-  {
-    story: 1023,
-    fault: /^undone: .* has “/,
-    pairs: everywhere('binned in both, changed, then undone', ['media']),
-    after: [/^media in Main: bin$/, /^media in a workspace: change$/],
-  },
-  {
-    story: 1023,
-    fault: /^refused: undoing it was refused: Something it changed was changed again since/,
-    pairs: everywhere('taken down in the bin, then undone', ['pages']),
-    after: /^pages in Main: undo$/,
-  },
-  {
-    story: 1023,
-    fault: /^refused: undoing it was refused: Something it changed was changed again since/,
-    pairs: everywhere('taken down in a workspace, and binned by an undo, then undone', ['library']),
-    after: [/^library in a workspace: unpublish$/, /^library in Main: undo$/],
-  },
-  {
-    story: 1023,
-    fault: /^undone: .* serves “/,
-    pairs: everywhere('taken down after a publish that changed nothing, which is undone', [
-      'library',
-    ]),
-    after: [/^library in a workspace: publish$/, /^library in Main: unpublish$/],
-  },
-  {
     story: 1015,
     fault: /^undone: no change was recorded/,
     pairs: ['pages in Main: copy, then undo'],

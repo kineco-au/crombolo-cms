@@ -99,15 +99,6 @@ export async function foldersRemade(
   }
 }
 
-/** Whether a folder still stands as the change left it, and what it goes back into does. */
-export async function folderStands(
-  db: Db,
-  folder: UndoFolder,
-  comingBack: ReadonlySet<string>,
-): Promise<boolean> {
-  if (folder.goes) return folder.node !== undefined && !folder.node.trashed
-  if (folder.node && !folder.node.trashed) return false
-  if (!folder.parentKey || comingBack.has(folder.parentKey)) return true
-  const parent = await new NodeRepository(db).byKey(folder.parentKey)
-  return parent !== undefined && !parent.trashed
-}
+/** Whether a folder still stands as the change left it. */
+export const folderStands = ({ goes, made, node }: UndoFolder): boolean =>
+  goes ? made === true || (node !== undefined && !node.trashed) : !node || node.trashed
