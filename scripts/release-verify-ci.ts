@@ -1,8 +1,10 @@
 /**
  * Before a release publishes, checks the tagged commit passed CI on `main` as a release
  * commit: the run green, with the release tried beside the ones before it (story 601), the
- * browser suite and the load tests in it. Nothing in a message skips the first. A commit whose message says `--skip-load-tests` is let through without the load tests, and one
- * saying `--skip-browser-tests` without the browser suite.
+ * browser suite, the load tests and the sequences of operations (story 938) in it. Nothing in
+ * a message skips the first. A commit whose message says `--skip-load-tests` is let through
+ * without the load tests, one saying `--skip-browser-tests` without the browser suite, and one
+ * saying `--skip-sequences` without the sequences.
  *
  *   bun run release:verify-ci
  *
@@ -28,6 +30,7 @@ export interface CiJob {
 export const BROWSER_JOB = 'browser suite'
 export const BESIDE_JOBS = ['beside (newest)', 'beside (previous-minor)']
 export const isLoadJob = (name: string) => name.startsWith('load (')
+export const SEQUENCE_JOBS = ['sequences (sqlite)', 'sequences (postgres)']
 
 /** Why the tagged commit may not be published, or undefined when it may. */
 export function ciProblem(
@@ -47,10 +50,14 @@ export function ciProblem(
   const browser = jobs.find((job) => job.name === BROWSER_JOB)
   if (!message.includes('--skip-browser-tests') && (!browser || !passed(browser)))
     return `CI ran without the browser suite (${run.html_url}): the last commit needs --release.`
-  if (message.includes('--skip-load-tests')) return undefined
   const load = jobs.filter((job) => isLoadJob(job.name))
-  if (load.length === 0 || !load.every(passed))
+  if (!message.includes('--skip-load-tests') && (load.length === 0 || !load.every(passed)))
     return `CI ran without the load tests (${run.html_url}): the last commit needs --release.`
+  if (
+    !message.includes('--skip-sequences') &&
+    !SEQUENCE_JOBS.every((name) => jobs.some((job) => job.name === name && passed(job)))
+  )
+    return `CI ran without the sequences of operations (${run.html_url}): the last commit needs --release.`
   return undefined
 }
 

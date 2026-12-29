@@ -27,6 +27,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     count: 1,
     why: "whether a new item's id is in use: Main's row and the row of the workspace it is made in, never another workspace's",
   },
+  'packages/data/src/repositories/rule-of-copy.ts': {
+    count: 1,
+    why: "what an item in the recycle bin was in: Main's only, workspace_id IS NULL, as a workspace has no bin of its own",
+  },
   'packages/data/src/repositories/stored-damage.ts': {
     count: 1,
     why: 'whether what a field names is there at all: any row will do, as one only a workspace has is not gone',

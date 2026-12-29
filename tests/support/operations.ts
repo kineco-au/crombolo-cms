@@ -25,6 +25,8 @@ export interface Aim {
   workspace?: string
   /** Main or the workspace as it stands. */
   now: State
+  /** Main, where it is done in a workspace. */
+  main?: State
   /** The change an undo puts back. */
   change?: string
 }
@@ -250,16 +252,21 @@ export const OPERATIONS: Record<string, Operation> = {
         }),
       }
     },
-    meant({ key, kind, now, workspace }) {
+    meant({ key, kind, now, workspace, main }, after) {
       const item = now.get(key)
       if (!item) return { refused: GONE }
       if (item.binned) return { refused: IN_BIN }
       const above = chain(now, key).slice(1)
+      const next = changing(now)
+      const own = { name: item.name, title: item.title }
+      // Taken down in the workspace alone, it is as it was before (793).
+      const was = main?.get(key)?.live
+      const asItWas = was && JSON.stringify(was) === JSON.stringify(after.get(key)?.live)
+      change(next, key, { live: asItWas ? was : own })
+      // One that is live already is left as it is (793).
+      if (workspace && item.live) return now
       if (kind === 'document' && above.some((i) => !i.live))
         return { refused: 'what it is in is not live' }
-      if (workspace && item.live) return now
-      const next = changing(now)
-      change(next, key, { live: { name: item.name, title: item.title } })
       return next
     },
   },
@@ -299,7 +306,7 @@ export const OPERATIONS: Record<string, Operation> = {
         workspace,
       ),
     }),
-    meant({ s, key, now }) {
+    meant({ s, key, now, workspace }, after) {
       const item = now.get(key)
       if (!item) return { refused: GONE }
       const to = goesTo(s, now, key)
@@ -311,7 +318,11 @@ export const OPERATIONS: Record<string, Operation> = {
       // Out of the bin it is a draft, as a restore leaves it (919).
       if (item.binned)
         for (const each of [key, ...below(now, key)])
-          change(next, each, { binned: false, live: null })
+          change(next, each, {
+            binned: false,
+            // Live in the workspace before Main binned it, it is so there still.
+            live: workspace ? (after.get(each)?.live ?? null) : null,
+          })
       change(next, key, {
         parent: to,
         at: item.kind === 'document' || item.kind === 'media' ? last(now, to) : 0,
@@ -360,7 +371,7 @@ export const OPERATIONS: Record<string, Operation> = {
           parent: from.key === key ? to : copied.parent,
           binned: false,
           live: workspace ? own : null,
-          rule: null,
+          rule: from.rule,
           file: from.file,
         }
       }))
@@ -417,9 +428,11 @@ export const OPERATIONS: Record<string, Operation> = {
     meant({ s, key, now, workspace }, after) {
       const item = now.get(key)
       if (!item) return { refused: GONE }
+      const next = binnedAs(now, key, workspace ? s.madeThere : new Set())
+      if (!item.binned || !next.has(key)) return next
+      if (workspace && !after.has(key)) return { may: without(now, key) }
       // One inside what is in the bin already may be put in it by itself.
-      if (item.binned && after.get(key)?.parent !== null) return { may: now }
-      return binnedAs(now, key, workspace ? s.madeThere : new Set())
+      return { may: item.parent !== null && after.get(key)?.parent === null ? next : now }
     },
   },
   restore: {
@@ -526,9 +539,13 @@ export const OPERATIONS: Record<string, Operation> = {
       if (into.binned) return { refused: IN_BIN }
       const next = changing(now)
       const brought = s.brings(kind)
+      if (brought.some((b) => now.get(b.key)?.binned))
+        return { refused: 'what it brings is binned' }
       brought.forEach(({ key: each, name, parent }, n) => {
         const was = now.get(each)
         const own = text(kind === 'folder' && n > 0 ? 'element' : kind, name)
+        // Staged, its text is the package's again, for whoever publishes it to see.
+        if (was && workspace && after.get(each)?.name === name) change(next, each, own)
         // The Library's folders are made by the publish (616).
         if (was || (workspace && kind === 'folder' && n === 0)) return
         next.set(each, {
@@ -543,7 +560,12 @@ export const OPERATIONS: Record<string, Operation> = {
           file: null,
         })
       })
-      return next
+      // What was changed here since it came is not written over.
+      const stands = brought.every(({ key: each, name, parent }) => {
+        const was = now.get(each)
+        return !was || (was.name === name && was.parent === (parent ?? key))
+      })
+      return stands ? next : { may: next }
     },
   },
 }

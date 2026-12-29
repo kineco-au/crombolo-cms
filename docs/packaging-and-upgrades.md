@@ -1028,14 +1028,14 @@ bun run release:version 0.3.0   # manifests, bun.lock and the VERSION constant
 bun run check && bun run docker:test:sqlite   # Postgres runs in CI
 bun run release:dry-run         # pack and verify, publish nothing
 git commit -am "release 0.3.0 --release" && git push origin main
-# once that CI run has passed, tried beside the releases before it, with the browser suite
-# and the load tests:
+# once that CI run has passed, tried beside the releases before it, with the browser suite,
+# the load tests and the sequences of operations:
 git tag v0.3.0 && git push origin v0.3.0
 ```
 
 The tag is what publishes. `release.yml` runs no tests: its `verified` job checks the
 tagged commit passed `ci.yml` on `main` as a release commit, tried beside the releases
-before it, with the browser suite and the load tests (`--release` in its message; `bun run release:verify-ci`), then it checks
+before it, with the browser suite, the load tests and the sequences of operations (`--release` in its message; `bun run release:verify-ci`), then it checks
 the tag matches `packages/crombolo/package.json` and runs `release:publish`,
 which packs with Bun — that is what substitutes `workspace:*` for a real version —
 and uploads each tarball with npm, which signs provenance from the workflow's
@@ -1115,13 +1115,14 @@ only a commit it passed on `main`:
 | `next`, `spa` | the Next.js front ends (15 and 16) and the single-page app, built against the CMS |
 | `browser` | the Playwright suite — opt-in on `main`, always on a release commit (see below) |
 | `load`    | the load tests and benchmarks — on a release commit only |
+| `sequences` | ten minutes of operations one after another, chosen by a seed, on each database (story 938) — on a release commit only |
 | `beside`  | the release tried beside the ones before it — on a release commit only (see below) |
 
 The browser suite is the one job that does not run every time. It takes ~7 minutes
 at one worker and is the most sensitive to a busy runner, so on `main` it runs only
 when the commit message contains **`--browser-tests`** or **`--release`**. A release
-commit says `--release`, which runs the load tests as well, and a tag is published only
-on a commit whose run passed with both. Pull requests never run it.
+commit says `--release`, which runs the load tests and the sequences as well, and a tag is published only
+on a commit whose run passed with all three. Pull requests never run it.
 
 It installs Chromium onto the runner rather than running inside Playwright's image,
 because every other piece of that job is one the jobs above already prove works.

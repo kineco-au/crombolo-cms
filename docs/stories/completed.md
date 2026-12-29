@@ -346,6 +346,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `993` | Publish alone and writing a page (0.117.0) | should | S | done | — |
 | `994` | What Settings lets somebody read (0.117.0) | should | S | done | — |
 | `995` | A search total counts only what the caller may open (0.117.0) | could | S | done | — |
+| `1010` | A copy of a members-only page isn’t opened to everyone (0.117.0) | must | S | done | — |
 
 ### Epic J — Forms
 
@@ -414,6 +415,10 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `947` | An import keeps the order of media and Library items (0.117.0) | should | S | done | — |
 | `978` | A staged import changes only what its file holds (0.117.0) | must | M | done | — |
 | `981` | An import never publishes an unfinished draft (0.117.0) | must | S | done | — |
+| `979` | An answer given to an import is kept (0.117.0) | must | M | done | — |
+| `982` | Values for each environment survive export and import (0.117.0) | must | S | done | — |
+| `984` | What is imported lands where the file has it (0.117.0) | must | M | done | 947 |
+| `1016` | A package waiting in a workspace isn’t taken for one in Main (0.117.0) | must | S | done | — |
 
 ### Epic L — Routing
 

@@ -33,7 +33,7 @@ export async function rulesLeftBy(db: Db, said: readonly SaidAccess[]): Promise<
   const pages = await new PublicAccessRepository(db).rulesOf(
     said.flatMap((item) => (item.kind === 'document' ? [item.key] : [])),
   )
-  const nodes = new NodeRepository(db)
+  const nodes = new NodeRepository(db, { mainOnly: true })
   const media = new MediaAccessRepository(db)
   const names = new Map<string, string | null>()
   for (const keys of inChunks(pages.keys()))

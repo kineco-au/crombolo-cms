@@ -8,9 +8,14 @@ import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { inChunks } from '../read-ahead.ts'
 
-/** One node as an import left it. Values are keyed `alias|culture|segment`, names by culture. */
+/** One node as an import left it. Values are keyed by `appliedValueKey`, names by culture. */
 export interface AppliedState {
   values: Record<string, unknown>
+  /**
+   * Story 982: each environment's value is under a key of its own. Absent before 0.117.0, when the
+   * last of a field's values took the one key.
+   */
+  byEnvironment?: true
   names: Record<string, string>
   parent: string | null
   /** The order the bundle gave it among its siblings. */
@@ -19,8 +24,43 @@ export interface AppliedState {
   sortOrder: number
 }
 
-export const appliedValueKey = (alias: string, culture: string | null, segment: string | null) =>
-  `${alias}|${culture ?? ''}|${segment ?? ''}`
+export const appliedValueKey = (
+  alias: string,
+  culture: string | null,
+  segment: string | null,
+  environment?: string | null,
+) => `${alias}|${culture ?? ''}|${segment ?? ''}${environment ? `|${environment}` : ''}`
+
+interface AppliedField {
+  alias: string
+  culture: string | null
+  segment: string | null
+  environment?: string | null
+}
+
+/**
+ * Reads what an import remembered of a field, or undefined where that can't be told: an earlier
+ * release's one value for a field that has any for an environment in `among`. Pure.
+ */
+export function appliedReader(
+  state: AppliedState | undefined,
+  among: readonly AppliedField[],
+): (field: AppliedField) => { value: unknown } | undefined {
+  if (!state) return () => undefined
+  const shared = (v: AppliedField) => appliedValueKey(v.alias, v.culture, v.segment)
+  const unsure = new Set(
+    state.byEnvironment ? [] : among.filter((v) => v.environment).map((v) => shared(v)),
+  )
+  return (field) =>
+    unsure.has(shared(field))
+      ? undefined
+      : {
+          value:
+            state.values[
+              appliedValueKey(field.alias, field.culture, field.segment, field.environment)
+            ],
+        }
+}
 
 /** A node's row as it is kept by the change that put another in its place (story 957). */
 interface KeptRow {

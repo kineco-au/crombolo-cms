@@ -50,7 +50,8 @@ which.
   Main's stays as it is until the publish. A page whose rule the workspace never touched
   shows Main's.
 - **Copying a page** (story `627`), with the pages below it when asked: the copy is made in the
-  workspace, as the workspace has the page, without any page it deletes.
+  workspace, as the workspace has the page, without any page it deletes. It is for the people the
+  page is for ([permissions](permissions.md#who-may-see-a-copy), story `1010`).
 - **Rolling back** (story `691`): [Rolling back in a workspace](#rolling-back-in-a-workspace-story-691).
 - **Not yet:** the recycle bin, hostnames and
   notifications. Each is refused in a workspace with a reason, and done in Main.
