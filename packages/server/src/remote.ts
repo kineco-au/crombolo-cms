@@ -47,6 +47,7 @@ import {
   type UserGroupRecord,
   UserGroupRepository,
   type Workspace,
+  WorkspaceRefusedError,
   WorkspaceRepository,
 } from '@crombolo/data'
 import type { SiteSearchPort } from '@crombolo/render'
@@ -1928,7 +1929,12 @@ export function createRemote(options: RemoteOptions): Remote {
         title: "Reverting that run changes this site's structure",
         detail: 'It needs CROMBOLO_REMOTE_ACCESS=all and Crombolo.Remote.ApplyTypes.',
       })
-    await askOfRevert(db, config, runId)
+    try {
+      await askOfRevert(db, config, runId)
+    } catch (error) {
+      if (!(error instanceof WorkspaceRefusedError)) throw error
+      return problem(409, { code: 'revert-refused', title: error.message })
+    }
     const result = await revertRun(db, runId, {
       force: body.force === true,
       nodeId: config.nodeId,

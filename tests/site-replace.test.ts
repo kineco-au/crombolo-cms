@@ -47,7 +47,8 @@ import {
   syncSchemaDirectory,
   useSchemaStore,
 } from '@crombolo/server'
-import { loadBundle, revertRun } from '@crombolo/transfer'
+import { exportBundle, importBundle, loadBundle, revertRun } from '@crombolo/transfer'
+import { askOfRevert } from '../packages/server/src/bundle-install.ts'
 import { unpackChange } from '../packages/server/src/remote-changes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
@@ -538,6 +539,26 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
       expect([change, result.check.counts.update]).toEqual([change, 1])
       expect([change, await title()]).toEqual([change, 'Home title'])
     }
+  })
+
+  test('put back by a run that brings no type back, a page whose type is gone stays in the bin, saying why (story 1026)', async () => {
+    const { h, config, keys } = await site({ types: ['article'], css: 'site.css', pages: ['Home'] })
+    const db = h.server.db
+    const home = await new NodeRepository(db).byKeys(keys)
+    const { set } = await exportBundle(db, { roots: home, asGiven: [], descendants: true })
+    await new DocumentRepository(db, { nodeState: h.server.schema.nodeState }).delete(
+      keys[0] as string,
+    )
+    // Its content alone, with none of the site's files.
+    const { runId } = await importBundle(db, set, { publish: true })
+    const away = await revertRun(db, runId as string, { nodeId: 'test' })
+    expect(away.recycled).toHaveLength(1)
+    await askOfRevert(db, config, away.runId as string)
+    const types = new ContentTypeRepository(db)
+    await types.delete((await types.byAlias('article'))?.key as string)
+    await expect(askOfRevert(db, config, away.runId as string)).rejects.toThrow(
+      '"Home" can’t be restored, because its type "article" has been deleted',
+    )
   })
 
   test('a replace takes back the pages its file carries that are in the recycle bin here', async () => {

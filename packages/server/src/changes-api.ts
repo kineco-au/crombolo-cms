@@ -601,7 +601,6 @@ export function createChangesApi(
             mayOpen: mayOpenPage(tx, userActor(principal)),
             beside: besideRevert(undoing),
             drafts: new Set(drafts.map((page) => page.key)),
-            typesLater: true,
             limits: new Map(
               undoing.pages.flatMap((p) => (p.back && !p.remake ? [[p.key, p.back]] : [])),
             ),

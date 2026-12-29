@@ -28,6 +28,7 @@ import { normaliseUuid, ObjectTypes, type WorkflowKind } from '@crombolo/core'
 import {
   AccessPageError,
   answersByNode,
+  assertOutOfBin,
   ChangeRepository,
   currentSchemaState,
   type Db,
@@ -40,11 +41,13 @@ import {
   inBinAt,
   LEFT_OUT_PREFIX,
   Locks,
+  NodeRepository,
   type NodeRow,
   readWorkflows,
   recordInLedger,
   resolveNodeRef,
   TransferAnswerRepository,
+  TransferRunRepository,
   TrustedSignerRepository,
   writeReport,
 } from '@crombolo/data'
@@ -1678,6 +1681,15 @@ export async function sectionsOf(
   return { installed: family[0]?.id ?? runId, again: depth % 2 === 1 }
 }
 
+/** Story 1026: refuses to take out of the bin what has no type, where the revert brings no type back. */
+async function typesStillHere(db: Db, runId: string): Promise<void> {
+  const nodes = new NodeRepository(db)
+  for (const { nodeKey, action } of await new TransferRunRepository(db).changes(runId)) {
+    const node = action === 'recycle' ? await nodes.byKey(nodeKey) : undefined
+    if (node?.trashed) await assertOutOfBin(db, node)
+  }
+}
+
 /**
  * Story 789: refuses the files and dictionary a run's revert writes where they are in the way
  * of a scheduled workspace, before anything is put back.
@@ -1686,6 +1698,7 @@ export async function askOfRevert(db: Db, config: CromboloConfig, runId: string)
   const { installed, again } = await sectionsOf(db, runId)
   const writes = revertWrites(config, installed, again)
   await sensitiveFieldsAsked(db, config, writes)
+  if (!swappedSections(config, installed).includes('schema')) await typesStillHere(db, runId)
   if (!(await anythingScheduled(db))) return
   await filesInTheWay(db, writes)
   const kept = keptDictionary(config, installed, again)

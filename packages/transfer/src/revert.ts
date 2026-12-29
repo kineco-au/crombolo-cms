@@ -130,8 +130,6 @@ export interface RevertOptions {
   alongside?: readonly string[]
   /** Story 840: pages it made that are taken down and stay as drafts, not put in the recycle bin. */
   drafts?: ReadonlySet<string>
-  /** The caller brings types back after it, and checks what came out of the bin (story 1026). */
-  typesLater?: boolean
   /**
    * Story 931: who may see what comes out of the bin. Given, the caller sets it, and
    * puts back what was below; else both are read from what the run kept.
@@ -1224,10 +1222,7 @@ export async function revertRun(
         const folders = foldersOf(change.kind)
         const node = byKey.get(change.nodeKey)
         const to = node ? await folderPlace(tx, folders, node) : null
-        if (
-          (await folders.restore(change.nodeKey, to, { typesLater: options.typesLater })) ===
-          'invalid'
-        )
+        if ((await folders.restore(change.nodeKey, to, { typesLater: true })) === 'invalid')
           throw stillInBin(change)
         restored.push(change.nodeKey)
         backFolders.push({ key: change.nodeKey, kind: change.kind })
@@ -1246,7 +1241,7 @@ export async function revertRun(
         const back = await repo(change.kind).restore(change.nodeKey, undefined, {
           keepNames: true,
           accessChecked: true,
-          typesLater: options.typesLater,
+          typesLater: true,
         })
         if (back === 'invalid') throw stillInBin(change)
         restored.push(change.nodeKey)
