@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A site on Postgres goes on without an error once its database is put back (1073).** For some seconds after `crombolo restore`, or a restore with Postgres’s own tools, visitors could get an error page: each connection still had statements made for the tables before. Reads are now asked again, and visitors get their pages.
+  The same holds beside an upgrade that changes a table. A save caught at that moment may still fail; nothing of it is left, and it goes through when tried again. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* nothing to do.
+
 - **A long import of media goes on though a type is saved beside it (1074).** Each file after the save was refused with *This server is at schema 1.0.0+0 but the database is at 2.0.0+0; writes are refused until it is upgraded*, here and with `--profile`. They now go in, as the types are by then.
   Where the media type that files of one kind were made as is changed or removed meanwhile, the import stops at the next of them and names the file and the type. What went in stays, and running it again goes on. A site’s script that makes many changes, linking members, and the import of products had the same fault. No migration and no new command. `docs/operations.md`.
 

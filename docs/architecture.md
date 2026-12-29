@@ -251,6 +251,14 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
   nothing is saved in between. Whoever holds the row may still ask for `MemberTree` if it holds `ContentTree`, as
   undoing a members file does: a sync that wants the members holds the pages first. `KeyValues`, the migrations' lock, is taken last or alone: nothing holding it
   takes another.
+- **A statement whose table was made again** (story `1073`). Postgres refuses a statement prepared before a restore
+  made its tables and the `citext` type again, or an upgrade changed a table: *cached plan must not change result type*, or
+  *cache lookup failed for type*. `PostgresDb` then prepares every statement of its pool afresh, and:
+  - a statement outside a transaction is asked again. It was refused before it ran, so a write is made once;
+  - a transaction is taken back, and run again from its start only where it and all it ran only read. A `SELECT … FOR
+    UPDATE` or `FOR SHARE` counts as writing;
+  - one that wrote, and a lock's own, are not run again: the caller gets the error, and nothing of the transaction is left.
+    The next goes through.
 - **Bounded holds and waits** (story `559`). One stalled request must not stall a
   node, so every wait and hold has a limit, and none is a setting:
   - *A lock taken inside a transaction uses that transaction's connection.* The
