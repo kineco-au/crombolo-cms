@@ -357,6 +357,8 @@ it.
 | `1025` | Every change finished in Main is announced (0.117.0) | should | S | in progress | — |
 | `1036` | What is deleted for good can be brought back for 30 days | should | L | backlog | 943 |
 | `1039` | One package imported in a workspace and in Main stays one (0.117.0) | must | M | in progress | 1016, 1021 |
+| `1040` | What is edited and then deleted in one workspace goes on the other site too (0.117.0) | must | S | ready | — |
+| `1041` | What is only in the recycle bin doesn’t stop a change from another site (0.117.0) | must | M | ready | 430, 604 |
 
 ### Epic T — Types and templates
 
