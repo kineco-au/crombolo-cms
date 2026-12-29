@@ -182,9 +182,7 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
-| `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | in progress | 836, 957 |
 | `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | in progress | 984, 1016 |
-| `1038` | A content file from before takes no language of a block away unsaid (0.117.0) | must | S | in progress | — |
 
 ### Epic L — Routing
 
@@ -340,13 +338,9 @@ it.
 | `949` | Both databases end the same (0.117.0) | must | S | backlog | 938 |
 | `950` | A site comes back the same (0.117.0) | must | S | backlog | 938, 940 |
 | `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
-| `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | in progress | — |
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | ready | 955 |
 | `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | in progress | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
-| `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | in progress | 957 |
-| `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | in progress | 956, 957 |
-| `1023` | An undo puts each thing back where it was (0.117.0) | should | M | in progress | 1017, 1018 |
 | `1036` | Something can be deleted permanently | should | L | backlog | 943 |
 | `1040` | What is edited and then deleted in one workspace goes on the other site too (0.117.0) | must | S | in progress | — |
 | `1041` | What is only in the recycle bin doesn’t stop a change from another site (0.117.0) | must | M | in progress | 430, 604 |
@@ -358,10 +352,10 @@ it.
 | `1050` | Nothing is left out of every list (0.117.0) | must | M | in progress | 1015, 1039 |
 | `1051` | What a workspace has of an item is what it shows and publishes (0.117.0) | must | M | in progress | 1015, 1039 |
 | `1052` | An import that changes nothing doesn’t say that it is done (0.117.0) | should | S | in progress | 1015, 1039 |
-| `1053` | Undoing a restore of a Library folder leaves what was moved out of it (0.117.0) | should | S | ready | 1015, 1018 |
-| `1054` | An undo in a workspace puts an item back where it was (0.117.0) | must | M | ready | 1017, 1018, 1039 |
-| `1055` | Publishing a page beneath one that is down in Main says so (0.117.0) | should | S | ready | 1017, 1039 |
-| `1056` | A copy made in a workspace holds what the workspace has (0.117.0) | should | S | ready | 1017, 1039 |
+| `1053` | Undoing a restore of a Library folder leaves what was moved out of it (0.117.0) | should | S | in progress | 1015, 1018 |
+| `1054` | An undo in a workspace puts an item back where it was (0.117.0) | must | M | in progress | 1017, 1018, 1039 |
+| `1055` | Publishing a page beneath one that is down in Main says so (0.117.0) | should | S | in progress | 1017, 1039 |
+| `1056` | A copy made in a workspace holds what the workspace has (0.117.0) | should | S | in progress | 1017, 1039 |
 
 ### Epic T — Types and templates
 
