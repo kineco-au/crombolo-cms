@@ -5,7 +5,13 @@ import { join } from 'node:path'
 import { WORKSPACE_OPERATIONS, WORKSPACE_REFUSALS } from '@crombolo/api-management'
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import { SYSTEM_CONTENT_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
-import { AuditLog, type ContentTypeKind, ContentTypeRepository } from '@crombolo/data'
+import {
+  AuditLog,
+  ChangeRepository,
+  type ContentTypeKind,
+  ContentTypeRepository,
+  type Db,
+} from '@crombolo/data'
 import { writeZip } from '../packages/server/src/zip.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -25,12 +31,31 @@ const WORKSPACES = `${PLUGIN}/workspaces`
 const made: string[] = []
 const open: Harness[] = []
 afterEach(async () => {
-  while (open.length > 0)
-    await open
-      .pop()
-      ?.db.close()
-      .catch(() => {})
+  while (open.length > 0) {
+    const site = open.pop() as Harness
+    try {
+      await eachFinishedIsAnnounced(site.server.db)
+    } finally {
+      await site.db.close().catch(() => {})
+    }
+  }
 })
+
+/** Story 1025: whatever a test here did in Main, each change it finished was announced once. */
+async function eachFinishedIsAnnounced(db: Db) {
+  const events = await db.q
+    .selectFrom('content_event')
+    .select('facts')
+    .where('kind', '=', 'change-published')
+    .execute()
+  const told = events.map(
+    ({ facts }) =>
+      (JSON.parse(String(facts)) as { webhook: { change: { key: string } } }).webhook.change.key,
+  )
+  const edits = await new ChangeRepository(db).list(0, 500)
+  const finished = edits.items.filter((c) => c.kind === 'edit' && c.closedAt !== null)
+  expect(told.sort()).toEqual(finished.map((c) => c.key).sort())
+}
 afterAll(() => {
   for (const dir of made) rmSync(dir, { recursive: true, force: true })
 })
@@ -456,6 +481,31 @@ for (const rule of RULES)
       const held = await s.refused(await rename('actions'))
       expect(held.message).toBe('This folder has actions in it. Change them in a workspace.')
       expect(existsSync(join(s.root, 'components/actions/shop/cart.ts'))).toBe(true)
+    })
+
+    test('Main takes a dictionary file, words changed and the recycle bin, each finished once', async () => {
+      const s = await site(rule)
+      const word = (name: string) => ({
+        name,
+        translations: [{ isoCode: 'en-US', translation: name }],
+      })
+      await s.madeBy(await s.call('POST', `${V1}/dictionary`, word('Menu')))
+      const id = await s.uploaded(
+        '<DictionaryItem Key="00000001-0000-4000-8000-000000001025" Name="Foot"><Value LanguageId="1" LanguageCultureAlias="en-US"><![CDATA[Foot]]></Value></DictionaryItem>',
+      )
+      await s.madeBy(
+        await s.call('POST', `${V1}/dictionary/import`, { temporaryFile: { id }, parent: null }),
+      )
+      const folder = async (name: string) =>
+        s.madeBy(await s.call('POST', `${V1}/element/folder`, { name, parent: null }))
+      const bin = (key: string) => s.call('PUT', `${V1}/element/folder/${key}/move-to-recycle-bin`)
+      const [kept, gone] = [await folder('Kept'), await folder('Gone')]
+      for (const key of [kept, gone]) await s.ok(await bin(key))
+      await s.ok(
+        await s.call('PUT', `${V1}/recycle-bin/element/folder/${kept}/restore`, { target: null }),
+      )
+      await s.ok(await s.call('DELETE', `${V1}/recycle-bin/element/folder/${gone}`))
+      await s.ok(await s.call('DELETE', `${V1}/element/folder/${kept}`))
     })
 
     test('who may arrange things is as it was', async () => {
