@@ -6,12 +6,13 @@ import { expect } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { contentImport, importStager, siteReplaceCheck } from '@crombolo/cli'
-import { typeTemplateKey } from '@crombolo/core'
+import { ObjectTypes, typeTemplateKey } from '@crombolo/core'
 import {
   asMainWriter,
   type ContentKind,
   ContentTypeRepository,
   DocumentRepository,
+  FolderRepository,
   MediaAccessRepository,
   NodeRepository,
   type NodeRow,
@@ -90,6 +91,17 @@ export const photo = mediaType({
   properties: ${fields(false)},
 })
 `,
+  'components/media-types/album.type.ts': `import { mediaType, textstring } ${from}
+
+export const album = mediaType({
+  name: 'Album',
+  allowAtRoot: true,
+  get allowChildren() {
+    return [album]
+  },
+  properties: ${fields(false)},
+})
+`,
   'components/media-types/poster.type.ts': `import { mediaType, textstring } ${from}
 
 export const poster = mediaType({
@@ -107,6 +119,7 @@ const KIND_OF = {
   quote: 'element',
   banner: 'element',
   photo: 'media',
+  album: 'media',
   poster: 'media',
 } as const satisfies Record<string, ContentKind>
 export type TypeAlias = keyof typeof KIND_OF
@@ -348,6 +361,36 @@ export async function importingSite(way: Way) {
     /** Moves an item with nothing kept of it, as an import before 0.117.0 misplaced one. */
     misplace: (key: string, parent: string | null) =>
       writing(async () => expect(await of(key).move(key, parent)).toBe('moved')),
+    /** Moves an item as an editor does. One in the recycle bin comes out of it. */
+    move: async (key: string, parent: string | null) => {
+      const done = await h.call(
+        `/umbraco/management/api/v1/${KIND_OF[made.get(key) as TypeAlias]}/${key}/move`,
+        {
+          method: 'PUT',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ target: parent ? { id: parent } : null }),
+        },
+      )
+      expect(done.status).toBe(200)
+      await h.server.poll()
+    },
+    /** What an item of a type can be put in: a page, a media item or a Library folder. */
+    place: async (type: TypeAlias, name: string) => {
+      const kind = KIND_OF[type]
+      if (kind === 'document') return make('plain', { name })
+      if (kind === 'element')
+        return writing(
+          async () =>
+            (
+              await new FolderRepository(
+                db,
+                ObjectTypes.ElementContainer,
+                ObjectTypes.Element,
+              ).create({ name, parentKey: null })
+            ).key,
+        )
+      return make('album', { name })
+    },
     bin: (key: string) =>
       writing(async () => expect(await of(key).moveToRecycleBin(key)).toBe(true)),
     sort: (type: TypeAlias, parent: string | null, keys: string[], workspace?: number) =>
