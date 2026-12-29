@@ -58,10 +58,7 @@ export const WAITING: readonly Waits[] = [
     story: 1024,
     fault:
       /^(meant: done, though it is gone: |damage: in-no-list: .*under something that can’t hold it)/,
-    pairs: [
-      ...everywhere('imported into what a workspace made', ['pages', 'media']),
-      ...everywhere('made in what a workspace made', ['pages', 'media']),
-    ],
+    pairs: [...everywhere('made in what a workspace made', ['pages', 'media'])],
     after: /in Main: (make|import)$/,
   },
   {
