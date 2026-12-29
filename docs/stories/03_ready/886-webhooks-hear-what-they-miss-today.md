@@ -1,6 +1,6 @@
 # 886 — Webhooks hear what they miss today
 
-**Epic:** E — Cross-cutting · **Priority:** should · **Size:** L · **Release:** the one after 0.116.0
+**Epic:** E — Cross-cutting · **Priority:** should · **Size:** L · **Release:** 0.118.0
 **Depends on:** —
 
 ## Story

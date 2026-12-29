@@ -119,7 +119,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `631` | Matomo | should | S | ready | 602 |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
-| `886` | Webhooks hear what they miss today | should | L | ready | — |
+| `886` | Webhooks hear what they miss today (0.118.0) | should | L | ready | — |
 
 ### Epic F — Headless
 
@@ -141,7 +141,7 @@ requests, only server-side and build-time front ends can call it.
 | `188` | File storage for server bundles | should | M | ready | 063, 246 |
 | `586` | An assistant for editors, as an extension | could | L | ready | 178, 179 |
 | `828` | A host says a line about each extension | could | M | abandoned | dropped: the host shows it in a list of its own |
-| `916` | An extension reaches the Library | could | M | ready | 906 |
+| `916` | An extension reaches the Library (0.118.0) | could | M | ready | 906 |
 
 ### Epic H — Importing a site
 
@@ -220,7 +220,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `875` | The guides' smaller gaps | could | L | ready | 870 |
+| `875` | The guides' smaller gaps (0.118.0) | could | L | ready | 870 |
 
 ### Epic P — The command line
 
@@ -234,7 +234,7 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
-| `889` | A block is changed and published to Main in one command | could | M | ready | 862 |
+| `889` | A block is changed and published to Main in one command (0.118.0) | could | M | ready | 862 |
 | `944` | Emptying the recycle bin reaches the Library (0.117.0) | should | S | ready | — |
 
 ### Epic Q — A site from the command line
@@ -388,7 +388,7 @@ locked where the code is locked. The stories record decisions to settle before e
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
-| `932` | A type file is imported from the back office | should | M | ready | 923 |
+| `932` | A type file is imported from the back office (0.118.0) | should | M | ready | 923 |
 | `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | in progress | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | in progress | — |
