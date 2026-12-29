@@ -743,7 +743,7 @@ export function settled(id: string, faults: readonly Fault[]): string[] {
     .filter((says) => !EXCEPTED.some((e) => e.fault.test(says) && (!e.pairs || e.pairs.test(id))))
   const waits = WAITING.filter((w) => w.pairs.includes(id))
   return [
-    ...said.filter((says) => !waits.some((w) => w.fault.test(says))),
+    ...said.filter((says) => !waits.some((w) => w.fault.test(says) || w.follows?.test(says))),
     ...waits.flatMap((w) =>
       said.some((says) => w.fault.test(says))
         ? []

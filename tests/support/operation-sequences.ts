@@ -4,6 +4,7 @@
  */
 import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
+import { MIXED_OPERATIONS, mixedSteps, playedMixed } from './operation-mixed.ts'
 import { goLive, plain, type Run, type Step, step, visited } from './operation-pairs.ts'
 import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
 import {
@@ -40,8 +41,10 @@ export interface Planned {
 }
 
 export type Between = readonly [first: DialectName, second: DialectName]
+/** A tree of one kind, or the site with languages and types that the second alone judges. */
+export type SequenceTree = Tree | 'mixed'
 export interface Sequence {
-  tree: Tree
+  tree: SequenceTree
   steps: Planned[]
   /** The databases of the first site and the second, where they aren't both the run's (story 1049). */
   between?: Between
@@ -78,7 +81,8 @@ export function fromWords(words: readonly string[]): Planned[] {
     const undone = /^undo step (\d+)$/.exec(rest)?.[1]
     if (undone) return { ...base, operation: 'undo', undoes: Number(undone) }
     const [, operation = '', what = ''] = /^(\w+) (.+)$/.exec(rest) ?? []
-    if (!OPERATIONS[operation]) throw new Error(`“${says}” is no step: there is no such operation.`)
+    if (!OPERATIONS[operation] && !MIXED_OPERATIONS[operation])
+      throw new Error(`“${says}” is no step: there is no such operation.`)
     const made = MADE.exec(what)
     const on = made
       ? { madeBy: Number(made[2]), ...(made[1] ? { below: true as const } : {}) }
@@ -138,6 +142,7 @@ interface Thing {
 /** Five to ten steps from a seed: most on what an earlier step was done to, as people work. */
 export function sequenceOf(seed: number): Sequence {
   const next = numbers(seed)
+  if (seed % 4 === 3) return { tree: 'mixed', steps: mixedSteps(next, SEQUENCE_PLACES) }
   const one = <T>(of: readonly T[]) => of[Math.floor(next() * of.length)] as T
   const tree = one(TREES)
   const things: Thing[] = Object.entries(NAMED[tree]).map(([on, kind]) => ({
@@ -305,6 +310,7 @@ export async function played(
   { tree, steps, between }: Sequence,
   { alone = false }: { alone?: boolean } = {},
 ): Promise<Played> {
+  if (tree === 'mixed') return playedMixed(steps, between, alone)
   const s = await sequenceSite(tree, {}, between?.[0])
   const start = await stateOf(s)
   const shared = { faults: [] as Fault[], steps: [] as string[], closed: closedText(start) }
@@ -320,7 +326,7 @@ export async function played(
   /** What Main did last goes to the second site. */
   const carry = async (change: string | undefined) => {
     if (!second || shared.faults.length > 0) return
-    shared.faults.push(...(await second.follow({ change, writes })))
+    shared.faults.push(...(await second.follow({ changes: change ? [change] : [], writes })))
     shared.steps.push(...second.steps.splice(0))
   }
 

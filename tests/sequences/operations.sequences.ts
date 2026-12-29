@@ -23,6 +23,8 @@ const COUNT = number('COUNT', Number.POSITIVE_INFINITY)
 const UNTIL = Date.now() + number('SECONDS', 600) * 1000
 /** Without the second site (story 1049), to see what it adds. */
 const ALONE = Bun.env.CROMBOLO_SEQUENCES_ALONE === 'true'
+/** One tree alone, as `mixed`. */
+const TREE = Bun.env.CROMBOLO_SEQUENCES_TREE
 const SAY = Bun.env.CROMBOLO_SEQUENCES === 'say'
 /** So many causes are enough to look at from one run. */
 const MOST = 20
@@ -43,6 +45,7 @@ test(`sequences of operations (${dialectUnderTest}, story 938)`, async () => {
     const seed = FIRST + n * STEP
     const between = betweenOf(seed, dialectUnderTest)
     const sequence = { ...sequenceOf(seed), ...(between ? { between } : {}) }
+    if (TREE && sequence.tree !== TREE) continue
     const { faults, steps } = await played(sequence, { alone: ALONE })
     tried++
     if (SAY) console.log(`SEQUENCE ${JSON.stringify({ seed, tree: sequence.tree, steps, faults })}`)

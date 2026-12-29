@@ -1,0 +1,355 @@
+/**
+ * Story 1049: what a second site that takes each change found, which has no story of its own yet,
+ * with the sequences that show it. The fix of one takes it off, and keeps its sequences.
+ */
+
+import type { SequenceTree } from './operation-sequences.ts'
+import type { Kept } from './operation-sequences-kept.ts'
+
+interface Carried {
+  /** What a person would see, until it has a number. */
+  story: number | string
+  fault: RegExp
+  follows?: RegExp
+  after: readonly RegExp[]
+  kept: readonly Kept[]
+}
+
+const EACH: readonly SequenceTree[] = ['pages', 'media', 'library']
+const ITS = /^carried: /
+
+export const CARRIED: readonly Carried[] = [
+  {
+    story: 'what was saved as a draft and then published, in languages, never arrives, unsaid',
+    fault: /^carried: [^:]*: (live )?(name|title|note|about|photo)( in \S+)? is /,
+    follows: ITS,
+    after: [/^mixed in Main: (write|rename|note|pick|unpick|publish|undo)/],
+    kept: [
+      {
+        name: 'carried: saved in Main, then published',
+        trees: ['mixed'],
+        steps: ['Main: write Section', 'Main: publish Section'],
+      },
+      {
+        name: 'carried: saved in Main, then changed by a workspace',
+        trees: ['mixed'],
+        steps: ['Main: note Home', 'one workspace: writeDanish Home'],
+      },
+    ],
+  },
+  {
+    story:
+      'a language taken down goes live again on the other site with the next change to the page',
+    fault: /^carried: [^:]*: live \S+ in \S+ is “.*”, not nothing$/,
+    follows: ITS,
+    after: [/^mixed in /],
+    kept: [
+      {
+        name: 'carried: taken down in one language, then for members',
+        trees: ['mixed'],
+        steps: ['Main: unpublishDanish Section', 'Main: close Section'],
+      },
+      {
+        name: 'carried: taken down in one language, then sorted by a workspace',
+        trees: ['mixed'],
+        steps: ['one workspace: sort Home', 'Main: unpublishDanish Home'],
+      },
+    ],
+  },
+  {
+    story: 'a page changed over a draft both sites have is a conflict on the other',
+    fault: /^carried: it has a conflict, over a draft both had: /,
+    follows: ITS,
+    after: [/ in a workspace: /],
+    kept: [
+      {
+        name: 'carried: a page with a newer draft changed in a workspace',
+        trees: ['pages', 'library'],
+        steps: ['one workspace: change Newer', 'one workspace: go live'],
+      },
+    ],
+  },
+  {
+    story: 'a page with an edit not yet published isn’t changed or deleted on the other site',
+    fault: /^carried: it has a conflict, over what was left there: /,
+    follows: ITS,
+    after: [/^/],
+    kept: [
+      {
+        name: 'carried: a page with an edit not yet published binned',
+        trees: ['pages'],
+        steps: ['Main: change Within', 'Main: bin Within'],
+      },
+      {
+        name: 'carried: changed and binned by a workspace, then changed by another',
+        trees: ['mixed'],
+        steps: ['one workspace: rename About', 'one workspace: bin About', 'another: rename About'],
+      },
+    ],
+  },
+  {
+    story: 'a page for members copied is for anyone on the other site',
+    fault: /^carried: [^:]*: for is nothing, not “/,
+    after: [/^(pages|mixed) in .*: copy/],
+    kept: [
+      {
+        name: 'carried: a page for members copied',
+        trees: ['pages'],
+        steps: ['Main: copy Members'],
+      },
+    ],
+  },
+  {
+    story: 'who may see a page is lost where the change that says so bins it too',
+    fault: /^carried: [^:]*: for is nothing, not “/,
+    after: [/^mixed in a workspace: close/, /: (bin|delete)/],
+    kept: [
+      {
+        name: 'carried: made for members and binned by one change',
+        trees: ['mixed'],
+        steps: ['one workspace: close Section', 'one workspace: bin Section'],
+      },
+    ],
+  },
+  {
+    story: 'a page live with a newer draft, brought back by an undo, isn’t live on the other site',
+    fault: /^carried: [^:]*: live \S+( in \S+)? is nothing, not “/,
+    follows: ITS,
+    after: [/ in Main: undo/],
+    kept: [
+      {
+        name: 'carried: the bin of a page with a newer draft undone',
+        trees: ['pages'],
+        steps: ['one workspace: bin Newer', 'one workspace: go live', 'Main: undo step 2'],
+      },
+      {
+        name: 'carried: a deletion of one with a newer draft undone',
+        trees: ['pages', 'library'],
+        steps: ['Main: delete Newer', 'Main: undo step 1'],
+      },
+      {
+        name: 'carried: saved, taken down, then undone',
+        trees: ['mixed'],
+        steps: ['Main: note About', 'Main: unpublish About', 'Main: undo step 2'],
+      },
+    ],
+  },
+  {
+    story: 'a Library item copied beside itself is refused on the other site',
+    fault: /^carried: it has a conflict: .* was made here too, as ".*", at the same address/,
+    follows: ITS,
+    after: [/^(library|mixed) in .*: copy/],
+    kept: [
+      { name: 'carried: a Library item copied', trees: ['mixed'], steps: ['Main: copy Saying'] },
+      {
+        name: 'carried: copied by a workspace and in Main',
+        trees: ['library'],
+        steps: ['one workspace: copy Never', 'Main: copy Never'],
+      },
+    ],
+  },
+  {
+    story: 'an item and its last use, taken away by one change, are refused on the other site',
+    fault: /^carried: it has a conflict: .* is still used here by /,
+    follows: ITS,
+    after: [/^mixed in a workspace: (unpick|bin|delete)/],
+    kept: [
+      {
+        name: 'carried: no longer used, and binned by the same change',
+        trees: ['mixed'],
+        steps: ['one workspace: unpick Uses', 'one workspace: bin Photo'],
+      },
+      {
+        name: 'carried: binned with what uses it',
+        trees: ['mixed'],
+        steps: ['one workspace: bin Uses', 'one workspace: bin Photo'],
+      },
+    ],
+  },
+  {
+    story: 'pages put in order and binned by one change break the other site’s staging',
+    fault: /recycle bin can’t be put in order here/,
+    follows: ITS,
+    after: [/ in a workspace: sort/, / in a workspace: (bin|delete)/],
+    kept: [
+      {
+        name: 'carried: put in order, and what they are in binned',
+        trees: ['pages'],
+        steps: ['one workspace: sort Below', 'one workspace: bin Item'],
+      },
+    ],
+  },
+  {
+    story: 'pages put in order and one made there by one change are refused on the other site',
+    fault: /^carried: it has a conflict: .* pages were put in another order here since/,
+    follows: ITS,
+    after: [/ in a workspace: sort/],
+    kept: [
+      {
+        name: 'carried: put in order, and one more made there',
+        trees: ['pages'],
+        steps: ['one workspace: sort Below', 'one workspace: make Item'],
+      },
+    ],
+  },
+  {
+    story: 'what is moved into a page that the same change bins or deletes stays on the other site',
+    fault: /^carried: .*( is there, out of the bin|: bin is “out of the bin”, not “in the bin”)$/,
+    follows: ITS,
+    after: [/ in a workspace: (move|make)/, / in a workspace: (bin|delete)/],
+    kept: [
+      {
+        name: 'carried: moved into what is then deleted',
+        trees: ['pages', 'media'],
+        steps: ['one workspace: move Before', 'one workspace: delete Target'],
+      },
+      {
+        name: 'carried: moved into what is then binned',
+        trees: ['pages', 'media'],
+        steps: ['one workspace: move Item', 'one workspace: bin Target'],
+      },
+    ],
+  },
+  {
+    story: 'what was deleted for good from the first bin comes out of the second with its parent',
+    fault: /^carried: .* is there, out of the bin$/,
+    after: [/: (bin|delete)/, / in Main: delete/],
+    kept: [
+      {
+        name: 'carried: deleted out of the bin, then its parent taken out',
+        trees: ['media'],
+        steps: ['Main: bin Item', 'Main: delete Below', 'one workspace: move Item'],
+      },
+      {
+        name: 'carried: deleted out of the bin, then its parent brought back by an undo',
+        trees: ['media'],
+        steps: [
+          'one workspace: bin Below',
+          'one workspace: go live',
+          'Main: delete Below',
+          'Main: undo step 2',
+        ],
+      },
+    ],
+  },
+  {
+    story: 'media binned by hand, then by a change that is undone, comes out of the second bin',
+    fault: /^carried: [^:]*: bin is “out of the bin”, not “in the bin”/,
+    follows: ITS,
+    after: [/^(media|mixed) in Main: bin/, / in Main: undo/],
+    kept: [
+      {
+        name: 'carried: binned in Main, deleted by a workspace, and that undone',
+        trees: ['media'],
+        steps: [
+          'Main: bin Deep',
+          'one workspace: delete Deep',
+          'one workspace: go live',
+          'Main: undo step 3',
+        ],
+      },
+    ],
+  },
+  {
+    story: 'an undo that puts back in the bin what was taken out of it isn’t taken',
+    fault:
+      /^carried: (it has a conflict: .* could not be moved here|[^:]*: bin is “out of the bin”, not “in the bin”)/,
+    follows: ITS,
+    after: [/ in Main: (bin|delete)/, / in Main: undo/],
+    kept: [
+      {
+        name: 'carried: a restore undone',
+        trees: ['pages'],
+        steps: ['Main: bin Before', 'Main: restore Before', 'Main: undo step 2'],
+      },
+      {
+        name: 'carried: a move out of the bin undone',
+        trees: ['pages'],
+        steps: ['Main: bin Item', 'Main: move Item', 'Main: undo step 2'],
+      },
+    ],
+  },
+  {
+    story: 'a first publish undone stays live on the other site',
+    fault: /^carried: [^:]*: live \S+( in \S+)? is “.*”, not nothing$/,
+    after: [/: publish/, / in Main: undo/],
+    kept: [
+      {
+        name: 'carried: published for the first time by a workspace, then undone',
+        trees: ['pages'],
+        steps: ['one workspace: publish Never', 'one workspace: go live', 'Main: undo step 2'],
+      },
+    ],
+  },
+  {
+    story: 'an undo is refused on the other site for a name that both have beside it',
+    fault: /^carried: it has a conflict: .* is at the address of another page here/,
+    follows: ITS,
+    after: [/ in Main: undo/],
+    kept: [
+      {
+        name: 'carried: a move undone beside a copy of one name',
+        trees: ['pages'],
+        steps: ['Main: move Below', 'Main: move Below', 'Main: copy Below', 'Main: undo step 2'],
+      },
+    ],
+  },
+  {
+    story: 'a Library folder put in the bin stays out of it on the other site, unsaid',
+    fault: /^carried: [^:]*: (bin|in) is /,
+    after: [/^library in .*: (bin|delete)/],
+    kept: [
+      { name: 'carried: a Library folder binned', trees: ['library'], steps: ['Main: bin Below'] },
+    ],
+  },
+  {
+    story: 'the undo of an import can’t be taken to another site',
+    fault: /^carried: (the change was not given: .*bundle-before-files|[^:]*: (bin|in) is )/,
+    after: [/: import/, / in Main: undo/],
+    kept: [
+      {
+        name: 'carried: an import undone',
+        trees: EACH,
+        steps: ['Main: import Spare', 'Main: undo step 1'],
+      },
+      {
+        name: 'carried: an import by a workspace undone',
+        trees: ['library'],
+        steps: ['one workspace: import Below', 'one workspace: go live', 'Main: undo step 2'],
+      },
+    ],
+  },
+  {
+    story: 'what an undo puts back goes last on the other site',
+    fault: /^carried: in .* the order is /,
+    after: [/ in Main: undo/],
+    kept: [
+      {
+        name: 'carried: a move undone',
+        trees: ['pages', 'media'],
+        steps: ['one workspace: move Item', 'one workspace: go live', 'Main: undo step 2'],
+      },
+    ],
+  },
+  {
+    story: 'what one change moves into one place arrives in another order',
+    fault: /^carried: in .* the order is /,
+    after: [/ in a workspace: (move|make|copy)/],
+    kept: [
+      {
+        name: 'carried: two moved into one, one of them taken down',
+        trees: ['pages'],
+        steps: [
+          'one workspace: unpublish Below',
+          'one workspace: move Deep',
+          'one workspace: move Below',
+        ],
+      },
+      {
+        name: 'carried: two moved into one, one of them in Main too',
+        trees: ['media'],
+        steps: ['one workspace: move Deep', 'one workspace: move Picture', 'Main: move Picture'],
+      },
+    ],
+  },
+]

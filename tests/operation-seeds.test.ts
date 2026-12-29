@@ -25,7 +25,7 @@ describe('a sequence from a seed (story 938)', () => {
     const all = SEEDS.map(sequenceOf)
     const lengths = all.map(({ steps }) => steps.length)
     expect([Math.min(...lengths), Math.max(...lengths)]).toEqual([5, 10])
-    expect(new Set(all.map(({ tree }) => tree))).toEqual(new Set(TREES))
+    expect(new Set(all.map(({ tree }) => tree))).toEqual(new Set([...TREES, 'mixed']))
     const places = all.flatMap(({ steps }) => steps.map(({ place }) => place))
     expect(new Set(places)).toEqual(new Set(SEQUENCE_PLACES))
   })

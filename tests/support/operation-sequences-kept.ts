@@ -2,12 +2,13 @@
  * Story 938: sequences a seed found that broke a rule, in the fewest steps, each kept under a
  * name. One that waits for a story is on the list in `operation-pairs-waiting.ts` too.
  */
-import type { Between } from './operation-sequences.ts'
+import { CARRIED } from './operation-second-waiting.ts'
+import type { Between, SequenceTree } from './operation-sequences.ts'
 import type { Tree } from './operation-site.ts'
 
 export interface Kept {
   name: string
-  trees: readonly Tree[]
+  trees: readonly SequenceTree[]
   /** As `bun run test:sequences` prints them. */
   steps: readonly string[]
   /** Whether a second site takes each change of it (story 1049), which found it. */
@@ -827,47 +828,5 @@ export const KEPT: readonly Kept[] = [
       'one workspace: publish Deep',
     ],
   },
-  // Found by a second site that takes each change (story 1049).
-  {
-    name: 'carried: a page for members copied',
-    trees: ['pages'],
-    carried: true,
-    steps: ['Main: copy Members'],
-  },
-  {
-    name: 'carried: a Library folder binned',
-    trees: ['library'],
-    carried: true,
-    steps: ['Main: bin Below'],
-  },
-  {
-    name: 'carried: a page with a newer draft changed in a workspace',
-    trees: ['pages'],
-    carried: true,
-    steps: ['one workspace: change Newer', 'one workspace: go live'],
-  },
-  {
-    name: 'carried: a page with an edit not yet published binned',
-    trees: ['pages'],
-    carried: true,
-    steps: ['Main: change Within', 'Main: bin Within'],
-  },
-  {
-    name: 'carried: an import undone',
-    trees: ALL,
-    carried: true,
-    steps: ['Main: import Spare', 'Main: undo step 1'],
-  },
-  {
-    name: 'carried: a move undone',
-    trees: ['pages', 'media'],
-    carried: true,
-    steps: ['one workspace: move Item', 'one workspace: go live', 'Main: undo step 2'],
-  },
-  {
-    name: 'carried: the bin of a page with a newer draft undone',
-    trees: ['pages'],
-    carried: true,
-    steps: ['one workspace: bin Newer', 'one workspace: go live', 'Main: undo step 2'],
-  },
+  ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

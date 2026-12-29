@@ -139,7 +139,7 @@ const folder = async (s: OperationsSite, name: string, parent: string | null) =>
   return key
 }
 const PNG = encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(9) })
-const picture = async (s: OperationsSite, name: string, parent: string) => {
+export const picture = async (s: OperationsSite, name: string, parent: string | null) => {
   const temporaryFileId = crypto.randomUUID()
   const form = new FormData()
   form.set('Id', temporaryFileId)
@@ -150,7 +150,7 @@ const picture = async (s: OperationsSite, name: string, parent: string) => {
   return s.keyOf(
     await s.ok('POST', '/media', {
       mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
-      parent: { id: parent },
+      parent: parent ? { id: parent } : null,
       values: [{ alias: 'umbracoFile', culture: null, segment: null, value }],
       variants: [{ culture: null, segment: null, name }],
     }),
@@ -385,7 +385,7 @@ export function savedStart<T>(
   return made as Promise<Begun<T>>
 }
 
-const startOf = (tree: Tree, dialect?: DialectName) =>
+export const startOf = (tree: Tree, dialect?: DialectName) =>
   savedStart(dialect ? `${tree} on ${dialect}` : tree, async () => {
     const { bundle, brought } = await packaged(tree)
     process.on('exit', () => rmSync(bundle, { recursive: true, force: true }))

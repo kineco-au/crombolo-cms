@@ -2,6 +2,7 @@
  * Story 1049: a second site that takes each change of a first, by the requests a person's site
  * makes, and is compared with it after each. docs/testing.md, "Carried to a second site".
  */
+import { normaliseUuid } from '@crombolo/core'
 import { ChangeRepository, type DialectName } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import type { ChangeBundle } from '@crombolo/transfer'
@@ -49,10 +50,14 @@ export interface SecondStart {
   writes: readonly Written[]
   /** Type files of its own. */
   files?: Record<string, string>
+  /** Once it has its languages and nothing in them. */
+  languages?(s: OperationsSite): Promise<void>
   /** What it does before and after it is filled. */
   before?(s: OperationsSite): Promise<void>
   after?(s: OperationsSite): Promise<void>
 }
+
+const folderOf = (file = '') => /\/media\/([0-9a-f]{8})\//.exec(file)?.[1]
 
 /** A file made goes in a folder named by the start of a new id: here it is the one it has elsewhere. */
 async function withFolder(folder: string, make: () => Promise<void>): Promise<void> {
@@ -67,7 +72,7 @@ async function withFolder(folder: string, make: () => Promise<void>): Promise<vo
 
 const ITEM_MADE = new RegExp(`^${V1}/(document|media|element|element/folder)$`)
 
-async function filled(s: OperationsSite, { writes, from }: SecondStart): Promise<void> {
+async function filled(s: OperationsSite, { writes, from, languages }: SecondStart): Promise<void> {
   const ok = async (write: Written) => {
     const refused = await ask(s, write)
     if (refused.length > 0) throw new Error(`${write.method} ${write.path}: ${refused.join()}`)
@@ -75,15 +80,17 @@ async function filled(s: OperationsSite, { writes, from }: SecondStart): Promise
   const makes = writes.filter((w) => w.made && ITEM_MADE.test(w.path))
   const rest = writes.filter((w) => !makes.includes(w))
   const its = (w: Written) => makes.some(({ made }) => w.path.includes(made as string))
-  for (const write of rest.filter((w) => !its(w))) await ok(write)
+  const isLanguage = (w: Written) => w.path === `${V1}/language`
+  for (const write of rest.filter(isLanguage)) await ok(write)
+  await languages?.(s)
+  for (const write of rest.filter((w) => !its(w) && !isLanguage(w))) await ok(write)
   type Made = { parent?: { id: string } | null }
   const parentOf = (w: Written) => (JSON.parse(w.body as string) as Made).parent?.id ?? null
   const under = (parent: string | null) => makes.filter((w) => parentOf(w) === parent)
   const began = await wholeSite(from)
   const make = async (parent: string | null): Promise<void> => {
     for (const each of under(parent).reverse()) {
-      const src = began.get(`item ${each.made}`)?.get('umbracoFile')
-      const folder = /\/media\/([0-9a-f]{8})\//.exec(src ?? '')?.[1]
+      const folder = folderOf(began.get(`item ${each.made}`)?.get('umbracoFile'))
       await (folder ? withFolder(folder, () => ok(each)) : ok(each))
       await make(each.made as string)
     }
@@ -164,7 +171,49 @@ export const MAY_DIFFER: readonly MayDiffer[] = [
       )
     },
   },
+  {
+    story: 927,
+    why: 'the version of a site’s definitions is its own',
+    allows: ({ thing, first = '', second = '' }) => {
+      const bare = (says: string) => says.replace(/version: '[^']*'/, '')
+      return thing === 'file schema/schema.ts' && bare(first) === bare(second)
+    },
+  },
 ]
+
+/**
+ * Why the second may refuse a change whole, saying so, each decided by a story. The two part there,
+ * so the sequence ends.
+ */
+export interface MayRefuse {
+  story: number
+  why: string
+  allows(says: string, now: Whole): boolean
+}
+const USED = /"([^"]+)" is still used here by /
+export const MAY_REFUSE: readonly MayRefuse[] = [
+  {
+    story: 1043,
+    why: 'what is still used is not deleted: the first took it away all the same, and is still using it',
+    allows(says, now) {
+      const name = USED.exec(says)?.[1]
+      const out = [...now].filter(([thing]) => thing.startsWith('item '))
+      const gone = (key: string) => now.get(`item ${key}`)?.get('bin') !== 'out of the bin'
+      return (
+        name !== undefined &&
+        out.some(
+          ([, parts]) =>
+            parts.get('bin') === 'out of the bin' &&
+            [...parts].some(([of, value]) => isText(of) && keysIn(value).some(gone)),
+        )
+      )
+    },
+  },
+]
+const keysIn = (value: string) =>
+  [...value.matchAll(/[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}/g)].map(
+    ([key]) => normaliseUuid(key),
+  )
 
 const idOf = ({ thing, part: of }: Difference) => `${thing}|${of}`
 
@@ -210,9 +259,11 @@ function said(
 
 export interface SecondSite {
   s: OperationsSite
-  /** Takes what the first site's Main did last, and compares the two. */
-  follow(did: { change: string | undefined; writes: readonly Written[] }): Promise<Fault[]>
+  /** Takes what the first site's Main did last, and compares the two. Without a change, by hand. */
+  follow(did: { changes: readonly string[]; writes: readonly Written[] }): Promise<Fault[]>
   steps: string[]
+  /** Set once it refused a change for a reason a story decided: the two are not compared after. */
+  parted: boolean
   close(): Promise<void>
 }
 
@@ -250,14 +301,15 @@ export async function secondSite(
   const steps: string[] = []
 
   /** What the second had of an item a conflict names, where that says why. */
-  const draftOf = (page: string | undefined): string => {
-    const its = was.second.get(`item ${page}`)
-    if (!page || !its) return ''
-    if ([...allowed.keys()].some((id) => id.startsWith(`item ${page}|`)))
+  const draftOf = (pages: readonly string[]): string => {
+    if ([...allowed.keys()].some((id) => pages.some((key) => id.startsWith(`item ${key}|`))))
       return ', over what was left there'
-    const drafted = [...its].some(
-      ([of, says]) => its.has('live name') && isText(of) && its.get(`live ${of}`) !== says,
-    )
+    const drafted = pages.some((key) => {
+      const its = was.second.get(`item ${key}`) ?? new Map<string, string>()
+      return [...its].some(
+        ([of, says]) => its.has('live name') && isText(of) && its.get(`live ${of}`) !== says,
+      )
+    })
     return drafted ? ', over a draft both had' : ''
   }
 
@@ -285,12 +337,14 @@ export async function secondSite(
       conflicts?: Array<{ says: string; page?: string }>
       notes?: Array<{ says: string }>
     }
-    const pageOf = (says: string) =>
-      bundle.pages.find(({ before, after }) =>
-        [before, after].some((state) => state && says.includes(`"${state.name}"`)),
-      )?.key
+    const pagesOf = (says: string) =>
+      bundle.pages
+        .filter(({ before, after }) =>
+          [before, after].some((state) => state && says.includes(`"${state.name}"`)),
+        )
+        .map(({ key }) => key)
     const conflicts = (answer.conflicts ?? []).map(
-      ({ says, page }) => `it has a conflict${draftOf(page ?? pageOf(says))}: ${says}`,
+      ({ says, page }) => `it has a conflict${draftOf(page ? [page] : pagesOf(says))}: ${says}`,
     )
     if (conflicts.length > 0) return { left: [], faults: conflicts }
     if (!staged.ok) return refused(`it was not staged: ${staged.status} ${text}`)
@@ -309,21 +363,36 @@ export async function secondSite(
     return { left, faults: [] }
   }
 
-  return {
+  const site: SecondSite = {
     s,
     steps,
-    async follow({ change, writes }) {
+    parted: false,
+    async follow({ changes, writes }) {
+      if (site.parted) return []
       const left: string[] = []
       const faults: string[] = []
-      if (change) {
+      for (const change of changes) {
         const taken = await take(change)
+        if (taken.faults.length > 0) {
+          const now = await wholeSite(first)
+          const decided = (says: string) => MAY_REFUSE.some((rule) => rule.allows(says, now))
+          if (taken.faults.every(decided)) {
+            steps.push(`the other site refuses it: ${taken.faults.join(' ')}`)
+            site.parted = true
+            return []
+          }
+        }
         left.push(...taken.left)
         faults.push(...taken.faults)
-      } else
+      }
+      if (changes.length === 0)
         for (const write of writes) {
           // Emptying a bin is told to nobody (430).
           if (/\/recycle-bin\//.test(write.path) && write.method === 'DELETE') continue
-          faults.push(...(await ask(s, write)))
+          const its = (await wholeSite(first)).get(`item ${write.path.split('/').at(-1)}`)
+          const folder = folderOf(its?.get('umbracoFile'))
+          const asked = async () => void faults.push(...(await ask(s, write)))
+          await (folder ? withFolder(folder, asked) : asked())
         }
       await closeChanges(s)
       const now = { first: await wholeSite(first), second: await wholeSite(s) }
@@ -334,4 +403,5 @@ export async function secondSite(
     },
     close: () => s.close(),
   }
+  return site
 }
