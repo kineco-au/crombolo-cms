@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a crombolo release, push main with --release, tag once main's CI passes (SQLite, Postgres, the browser suite and the load tests), and watch the Release pipeline until it publishes, bumping the patch version and re-releasing each time a fix is needed. Use when asked to cut, ship or publish a release, or to get a failing release pipeline green.
+description: Cut a crombolo release, push main with --release, tag once main's CI passes (SQLite, Postgres, the browser suite, the load tests and the sequences of operations), and watch the Release pipeline until it publishes, bumping the patch version and re-releasing each time a fix is needed. Use when asked to cut, ship or publish a release, or to get a failing release pipeline green.
 ---
 
 # Releasing crombolo
@@ -8,7 +8,7 @@ description: Cut a crombolo release, push main with --release, tag once main's C
 **"Cut a new release" means the whole job, not just the tag.** Push it, then
 watch two things, fixing and re-releasing as below, until both are green and
 the packages are on npm: CI on `main`, which runs the unit suite on SQLite and
-Postgres (story 085), and on a release commit the browser suite and the load tests,
+Postgres (story 085), and on a release commit the browser suite, the load tests and the sequences of operations (story 938),
 and the Release pipeline the tag starts, which checks that run and publishes. Stop to ask only when a blocker needs
 the maintainer's input: a credential, a decision, or a failure with no safe fix.
 
@@ -57,27 +57,28 @@ pushed. A failed release is fixed by a **new** patch version.
 4. Commit everything the bump touched with the fix, release notes included,
    with the release switch in the message:
    `git commit -am "<what changed>; bump version->v<version> --release"`.
-   CI on `main` runs the browser suite and the load tests (about 30 minutes, beside
+   CI on `main` runs the browser suite, the load tests and ten minutes of sequences of operations (about 50 minutes, beside
    the rest of CI) only when the **last** commit's message says `--release`.
    The two `beside` jobs run then too: the release upgrades a database under an older
    release still running (story 601), and no switch skips them. A failure there names the
    step: the migration is wrong, so fix it, never the check.
    Postgres runs in CI on every push to `main`. **Only when the maintainer asks** to
    skip the load tests, the message says `--skip-load-tests` beside `--release`; to skip
-   the browser suite, `--skip-browser-tests`.
+   the browser suite, `--skip-browser-tests`; to skip the sequences, `--skip-sequences`, which
+   being asked to skip the others does not cover.
 5. **Push `main` alone first:** `git push --no-verify origin main` (the code
    was tested in step 1). Watch its CI, as below, and fix anything it finds with
    a new commit.
 6. **Only once it has passed,** `git tag v<version>` on that commit and
    `git push --no-verify origin v<version>`. The Release pipeline runs no tests: its
    `verified` job checks the tagged commit's CI run passed with the browser suite,
-   the load tests and the `beside` jobs (`release:verify-ci`), then it publishes, in about ten minutes. A
+   the load tests, the sequences and the `beside` jobs (`release:verify-ci`), then it publishes, in about ten minutes. A
    tag on a commit whose run is still going, failed, or lacked `--release` is refused
    there, and that refusal costs the version number, which this step is there to save.
 
 ## Watch it
 
-**CI** starts from the push of `main`, with the `load` jobs when the commit says
+**CI** starts from the push of `main`, with the `load` and `sequences` jobs when the commit says
 `--release`; **Release** from the push of the tag, which checks that run, then
 publishes. Check progress once a
 minute, not continuously.
@@ -100,10 +101,13 @@ A browser failure leaves `browser-report` as an artifact. Each failure's
    rerun alone before anything is changed.
 2. **Before the tag** (CI on `main`): fix it with a new commit, verify it
    locally (a Postgres failure with `docker compose run --rm cms-test bun run test <file>`), and
-   push `main` again with `--release`: the tag needs the browser suite and the load
-   tests to have passed on the commit it goes on. The version is not spent, so it does
+   push `main` again with `--release`: the tag needs the browser suite, the load
+   tests and the sequences to have passed on the commit it goes on. The version is not spent, so it does
    not change. A load test that failed on a flaky runner can be rerun on the same run
    (`gh run rerun <run-id> --failed`); the tag is judged by that run's result.
+   **A `sequences` job that failed** found a fault, and a rerun tries the same seeds. It prints
+   the seed and the fewest steps: keep them as a test and fix the fault, as `docs/testing.md` says
+   under "Operations one after another".
 3. **After the tag** (the Release pipeline): bump the **patch** version (0.14.1
    → 0.14.2), add its section to `docs/release-notes.md` (the fix, in a line),
    and cut it again as in "Cut it". Never reuse a pushed tag. If publish failed

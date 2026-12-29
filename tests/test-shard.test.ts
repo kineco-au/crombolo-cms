@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ROOT } from '../scripts/packages.ts'
 import { jobShard, secondsOf } from '../scripts/test-parallel.ts'
-import { shards, testFiles } from '../scripts/test-shard.ts'
+import { ciFiles, PAIRS, shards, testFiles } from '../scripts/test-shard.ts'
 import { mergeWeights, secondsFromLog } from '../scripts/test-weights.ts'
 
 describe('the test shards', () => {
@@ -34,6 +34,17 @@ describe('the test shards', () => {
   test('agree between jobs: the same input gives the same split', () => {
     const files = testFiles()
     expect(shards(files, 4, {})).toEqual(shards([...files].reverse(), 4, {}))
+  })
+
+  test('leave the pairs of operations out only where CI says so', () => {
+    const files = testFiles()
+    const pairs = files.filter((file) => PAIRS.test(file))
+    expect(pairs.length).toBeGreaterThan(10)
+    expect(ciFiles(files, {})).toEqual(files)
+    expect(ciFiles(files, { CROMBOLO_TEST_PAIRS: 'true' })).toEqual(files)
+    expect(ciFiles(files, { CROMBOLO_TEST_PAIRS: 'false' })).toEqual(
+      files.filter((file) => !pairs.includes(file)),
+    )
   })
 
   test('one shard is the whole suite', () => {
@@ -108,7 +119,12 @@ interface LoadJob {
 
 describe('the release load matrix, in CI', () => {
   const workflow = Bun.YAML.parse(readFileSync(join(ROOT, '.github/workflows/ci.yml'), 'utf8')) as {
-    jobs: { load: LoadJob; browser: { if: string } }
+    jobs: {
+      load: LoadJob
+      browser: { if: string }
+      sequences: LoadJob & { if: string }
+      test: LoadJob
+    }
   }
   const job = workflow.jobs.load
 
@@ -142,6 +158,27 @@ describe('the release load matrix, in CI', () => {
     expect(when).toContain("!contains(github.event.head_commit.message, '--skip-load-tests')")
     expect(workflow.jobs.browser.if).toContain("'--release'")
     expect(workflow.jobs.browser.if).toContain("'--browser-tests'")
+  })
+
+  test('runs the sequences of operations beside them, on both databases, unless it skips them', () => {
+    const { if: when, steps, env, strategy } = workflow.jobs.sequences
+    expect(when).toContain("github.ref == 'refs/heads/main'")
+    expect(when).toContain("contains(github.event.head_commit.message, '--release')")
+    expect(when).toContain("!contains(github.event.head_commit.message, '--skip-sequences')")
+    expect(when).not.toContain('--skip-load-tests')
+    expect(steps.at(-1)?.run).toBe('bun run test:sequences --minutes 10')
+    // The run's number is another for each push, and the same for a job run again.
+    expect(env.CROMBOLO_SEQUENCES_SEED).toMatch(/^\$\{\{ github\.run_id \}\}$/)
+    expect(strategy).toMatchObject({ matrix: { dialect: ['sqlite', 'postgres'] } })
+  })
+
+  test('runs the pairs of operations on SQLite every time, and on Postgres for a release', () => {
+    const { steps } = workflow.jobs.test
+    const suite = steps.find((step) => step.run?.startsWith('bun run test:ci:shard'))
+    const { CROMBOLO_TEST_PAIRS: pairs } = (suite as { env?: Record<string, string> }).env ?? {}
+    expect(pairs).toMatch(
+      /matrix\.dialect == 'sqlite' \|\| contains\(github\.event\.head_commit\.message, '--release'\)/,
+    )
   })
 
   test('runs the small site beside the concurrency test, not behind the large site', () => {

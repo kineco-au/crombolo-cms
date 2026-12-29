@@ -7,6 +7,8 @@ import { settleAnswers } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { publish, type Run, settled, step, visited } from './support/operation-pairs.ts'
 import { closedText, stateOf } from './support/operation-rules.ts'
+import { fromWords, played } from './support/operation-sequences.ts'
+import { KEPT } from './support/operation-sequences-kept.ts'
 import { type SequenceSite, sequenceSite, type Tree } from './support/operation-site.ts'
 import { typeMadeAgain } from './support/operation-type-pairs.ts'
 
@@ -25,6 +27,15 @@ const nothingBroke = async (run: Run, story: string) => {
   expect(await settleAnswers()).toEqual([])
   expect([...run.steps, ...settled(`sequence ${story}`, run.faults)]).toEqual(run.steps)
 }
+
+describe(`what a seed found (${dialectUnderTest}, story 938)`, () => {
+  for (const { name, trees, steps } of KEPT)
+    for (const tree of trees)
+      test(`${name} (${tree})`, async () => {
+        const { steps: did, faults } = await played({ tree, steps: fromWords(steps) })
+        expect([...did, ...settled(`sequence ${name} (${tree})`, faults)]).toEqual(did)
+      })
+})
 
 describe(`what was done one after another before (${dialectUnderTest}, story 938)`, () => {
   test('933: a type deleted, made again by its name with a page, then another workspace publishes', async () => {

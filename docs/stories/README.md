@@ -292,11 +292,11 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
 | `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | ready | 940 |
 | `960` | A published change keeps its media files (0.117.0) | must | M | in progress | — |
-| `961` | Emptying the media bin takes only what is in it (0.117.0) | must | S | ready | — |
-| `962` | A scheduled time is kept until it is done (0.117.0) | must | S | ready | — |
-| `963` | An upload is safe while it is being saved (0.117.0) | should | S | ready | — |
-| `964` | A job runs once, where it can (0.117.0) | must | M | ready | — |
-| `965` | A translation interrupted is tried again (0.117.0) | should | S | ready | — |
+| `961` | Emptying the media bin takes only what is in it (0.117.0) | must | S | in progress | — |
+| `962` | A scheduled time is kept until it is done (0.117.0) | must | S | in progress | — |
+| `963` | An upload is safe while it is being saved (0.117.0) | should | S | in progress | — |
+| `964` | A job runs once, where it can (0.117.0) | must | M | in progress | — |
+| `965` | A translation interrupted is tried again (0.117.0) | should | S | in progress | — |
 | `1000` | A publish that fails leaves nothing of itself (0.117.0) | must | M | in progress | — |
 | `1001` | A server that is behind says so and catches up (0.117.0) | must | M | ready | — |
 
@@ -363,11 +363,11 @@ it.
 | `1015` | A page copied or put back in Main is a change like any other (0.117.0) | should | S | ready | — |
 | `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | ready | 957 |
 | `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | ready | 956, 957 |
-| `1020` | Member types can be changed where a change was reported served (0.117.0) | must | S | ready | — |
-| `1021` | Nothing a workspace holds is lost with what it was in (0.117.0) | must | M | ready | — |
+| `1020` | Member types can be changed where a change was reported served (0.117.0) | must | S | in progress | — |
+| `1021` | Nothing a workspace holds is lost with what it was in (0.117.0) | must | M | in progress | — |
 | `1023` | An undo puts each thing back where it was (0.117.0) | should | M | backlog | 1017, 1018 |
-| `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | ready | — |
-| `1025` | Every change finished in Main is announced (0.117.0) | should | S | ready | — |
+| `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | in progress | — |
+| `1025` | Every change finished in Main is announced (0.117.0) | should | S | in progress | — |
 
 ### Epic T — Types and templates
 
@@ -405,6 +405,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `998` | A type’s new layout is published (0.117.0) | must | M | in progress | — |
 | `1008` | A type deleted or moved goes whole (0.117.0) | should | S | in progress | 1005 |
 | `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | in progress | 972 |
+| `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | ready | — |
 
 ### Epic U — The Components tab
 

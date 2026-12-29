@@ -73,6 +73,10 @@ point at `docs/stories/`.
 - **Crombolo's own tests can't pass by doing nothing (948).** A test now fails when a change it sent was refused and it never looked, or when the server
   failed on any request, unless it says it is about that. Nothing changes on a site. No migration. `docs/testing.md`, "Refusals and server errors".
 
+- **What people do in several steps is tried (938).** Crombolo's own tests now do every operation on pages, media, the Library and types after every other, in Main, in a
+  workspace and across the two, and, before each release, thousands of longer sequences chosen at random. What they found is fixed under the stories' own numbers. Nothing
+  changes on a site. No migration. `docs/testing.md`, "Operations one after another".
+
 - **A type that can't be made is refused whole (1005).** A page, element, media or member type sent through the API with no alias, or one no file can be named for, such as
   *has space*, answered with a server error and was left in the database with no file, its alias taken and the definitions' version raised. So was one renamed or copied to such
   an alias. It is now refused before anything is saved, with the alias and why, in Main and in a workspace. Words that mean something in code, such as `class` or `package`,
