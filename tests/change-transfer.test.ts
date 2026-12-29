@@ -5212,7 +5212,9 @@ export const varied = ${of}({
         await Bun.sleep(1100)
         const at = encodeURIComponent(new Date().toISOString())
         await Bun.sleep(1100)
-        await sites[0].rename(EN, 'New name')
+        const { key } = await sites[0].opened('Rename')
+        await sites[0].rename(EN, 'New name', key)
+        await sites[0].merge(key)
         const answer = await sites[1].put(
           await sites[0].take(`changes/since?at=${at}`),
           '?stage=true',
@@ -5220,9 +5222,7 @@ export const varied = ${of}({
         const said = (await answer.json()) as { workspace: string; conflicts: unknown[] }
         expect([answer.status, said.conflicts], JSON.stringify(said)).toEqual([200, []])
         await sites[1].merge(said.workspace, ['publishes-shared-draft'])
-        const [there, here] = [await sites[1].stands(), await sites[0].stands()]
-        for (const culture of [EN, DA])
-          expect(there[culture]?.[0]).toBe(here[culture]?.[0] as string)
+        await alike(sites)
       })
 
       test48('of a whole site, it is not among what differs', async () => {
