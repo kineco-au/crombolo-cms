@@ -101,6 +101,12 @@ export const CARRIED: readonly Carried[] = [
         ahead: true,
         steps: ['one workspace: make Within'],
       },
+      {
+        name: 'carried: a page for members copied in a workspace taken while open (1077)',
+        trees: ['pages'],
+        ahead: true,
+        steps: ['one workspace: copy Members'],
+      },
     ],
   },
   {

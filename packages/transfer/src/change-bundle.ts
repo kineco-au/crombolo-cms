@@ -101,11 +101,13 @@ export interface ChangeBundlePage {
   publishes?: { cultures: string[] | null }
   /** Story 793: it has a newer draft at the source, left there: `after` is what is live. */
   newerDraft?: true
-  /**
-   * Story 1077: who may see it, of one it deletes and also says so of. Absent where it doesn't,
-   * and before 0.117.0.
-   */
-  access?: BundleAccess | null
+}
+
+/** Story 1077: who may see a page its change also takes away, before it and after. */
+export interface ChangeRule {
+  page: string
+  before: BundleAccess | null
+  after: BundleAccess | null
 }
 
 /** A folder of the Library or of blueprints (story 616): a name and a place. */
@@ -210,6 +212,12 @@ export interface ChangeBundle {
    * order and the order it found.
    */
   orders?: ChangeOrder[]
+  /**
+   * Story 1077: who may see each page it changed the rule of and also put in the recycle bin or
+   * deleted, by itself or with what it is in. Absent when there are none, and before 0.117.0,
+   * which left them out unsaid.
+   */
+  rules?: ChangeRule[]
 }
 
 /** Story 730: a page, one field of it, or a file that stands as two linked workspaces agreed. */

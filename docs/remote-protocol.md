@@ -1968,6 +1968,8 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
   draft at its source, which is left there: `after` is what is live. A page not live at its source is
   staged as one that arrives down. A change from an earlier release is read as before; one that says
   a page was live before "as now" leaves a page that is down here down, and names it.
+- **Who may see a page the change also takes away** (story 1077, from 0.117.0): `rules: [{ page, before, after }]` in `change.json`,
+  beside its pages. A page the change makes or restores has its rule as `after.access`. An earlier release sends neither, and ignores `rules`.
 - **A body that does not match its hash,** or is not a whole change bundle, is 400.
 - **A slow answer** (story 607): a change's bundle, a workspace's change, staging, and the publish
   and its preview (`workspaces/{key}/publish`) may go 30 seconds without sending anything. A caller

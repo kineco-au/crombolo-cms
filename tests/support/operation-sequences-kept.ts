@@ -967,13 +967,6 @@ export const KEPT: readonly Kept[] = [
     steps: ['one workspace: copy Members'],
   },
   {
-    name: 'carried: a page for members copied in a workspace taken while open (1077)',
-    trees: ['pages'],
-    carried: true,
-    ahead: true,
-    steps: ['one workspace: copy Members'],
-  },
-  {
     name: 'carried: made for members and binned, taken while open (1077)',
     trees: ['mixed'],
     carried: true,

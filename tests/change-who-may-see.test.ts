@@ -68,7 +68,7 @@ describe(`who may see a page, on the other site (${dialectUnderTest})`, () => {
   }, 30_000)
 
   for (const how of ['bin', 'delete'] as const)
-    for (const ahead of [false, true])
+    for (const ahead of how === 'bin' ? [false, true] : [true])
       test(`made for members, then ${how === 'bin' ? 'binned' : 'deleted'}${ahead ? ', taken while open' : ''}: it comes out of the bin there for members`, async () => {
         const both = await sites()
         const { first, second } = both
@@ -132,8 +132,8 @@ describe(`who may see a page, on the other site (${dialectUnderTest})`, () => {
         copy = first.keyOf(await first.ok('POST', `/document/${members}/copy`, copyTo(null)))
       },
       (change) => {
+        delete change.rules
         for (const page of change.pages) {
-          delete page.access
           if (page.after) delete page.after.access
         }
       },

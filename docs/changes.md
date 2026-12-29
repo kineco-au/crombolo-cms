@@ -850,6 +850,11 @@ Management API's (above, "Moving a change without the remote").
   before anything is staged (409), naming the page by key. A group the target lacks is no
   refusal: the rule names it, nobody is in it there until someone is, and the stage and
   `check` answers say so in `notes`, as the publish view does.
+- **A page a change makes or takes out of the bin says who may see it,** though nobody set the rule in that change, as a copy is
+  given the rule of its original (story `1077`). It is the rule as the change left it: one changed since is read from the change that changed it.
+- **A page a change also takes away** (story `1077`). Its rule goes as `rules: [{ page, before, after }]`, for a page binned by the change or with what it is in, and for one a workspace
+  taken while open deletes. The other site puts it on the page in its bin, so the page is for the same people once it is taken out. Where it can't be, the change is refused as above. A page deleted for good by a
+  change already published has no rule left to send: in the other site's bin it is for whoever could see it there. A release before 0.117.0 sends none of this, and its changes are taken as they were.
 - **An import's change carries it too** (story `604`). An import keeps who may see each page it
   wrote, changed or not, as `access/<page key>`; its schedules; and where a page it moved stood.
   A whole site staged (`changes/from-site`) carries each page's rule and schedule, and edits since

@@ -495,6 +495,18 @@ point at `docs/stories/`.
 
 ### Security
 
+- **Who may see a page goes with it to the other site (1077).** Three changes left a members-only page open to everybody, or could not be taken, on a site that took them from another copy of the site:
+  - A members-only page copied, on its own or with those above it, was open there. A copy is now for the same members.
+  - A page made members-only and moved to the recycle bin by the same change was open there once it was taken out of the bin. Its rule is now on it.
+  - A workspace that made a page members-only and deleted what the page was in could not be taken while it was open, and nothing said why. It is taken.
+
+  Where the rule can't be put on the page, because its sign-in or no-access page isn't there, the change is refused, naming the page and why. **Affected:** sites that take changes from another copy of the site,
+  and have members-only pages. No migration and no new command. `docs/changes.md`.
+
+  *Upgrading:* **upgrade both sites.** The site a change is taken from has to say who may see the page, and the site that takes it has to keep the rule of what goes to the bin. A change published before
+  the upgrade says it too once it is taken again, but one already taken isn't put right. To find a page already open: for each copy of a members-only page, and each page in or out of the recycle bin that
+  was made members-only, run `crombolo content access show <page>` on both sites and compare. Close one with `crombolo content access set <page>`.
+
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
   permissions of single pages, could get past the limit through the Management API. They could read what is outside it: drafts and published pages, their history,
   notifications and public access, media, Library items and blueprints. They could also delete blueprints and their folders. Other changes, and publishing,
