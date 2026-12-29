@@ -358,6 +358,7 @@ it.
 | `1041` | What is only in the recycle bin doesn’t stop a change from another site (0.117.0) | must | M | in progress | 430, 604 |
 | `1043` | A page moved and taken down is taken down on the other site too (0.117.0) | must | S | in progress | — |
 | `1044` | A draft in a language that isn’t published doesn’t stop a deletion on the other site (0.117.0) | must | S | in progress | — |
+| `1045` | An edit to something in the bin leaves it in the bin on the other site (0.117.0) | must | S | ready | — |
 
 ### Epic T — Types and templates
 
