@@ -1490,7 +1490,11 @@ tree's lock:
   `published`, with when and by whom. It takes no more edits.
 - **Several at once** (`POST /publish`) are all published or none: a field two of them
   change differently is named before anything is written, and each is planned against
-  Main as the ones before it left it.
+  Main as the ones before it left it. That plan is held to everything a publish alone is (story 967): conflicts,
+  deletions, the bin, moves, times and what has to be accepted. So together they refuse, or ask about, whatever publishing them one after the
+  other in that order would, naming both: *In "B": once "A" is published, "Hours" was changed in Main since.* With `rehearse`, and in
+  `crombolo workspace publish "A,B"` without `--yes`, it is said and nothing is written. A release says the same of
+  what was not settled between its workspaces.
 - **One after another** (story 564): a workspace published after another meets the first's
   publish as it meets a change made in Main directly, its pages having begun from a Main
   older than that publish. Fields each changed apart both go in; one both changed differently
@@ -1637,9 +1641,10 @@ too (story `817`). Files (types, code, the dictionary, settings) clash where mer
 - **An agreement to a draft** (`publishes-shared-draft`, accepted as it is scheduled) covers that draft
   as it was. `go_live_accepted` holds it as `publishes-shared-draft:<page>@<event>`, the page's latest
   event in Main then; edited since, it stops the workspace. Scheduling again, accepting it again,
-  agrees to the draft as it is. One kept before 0.113.0, by kind or by page without an event, and one
-  an approval or a release holds, stands for the draft as it is until the next edit, when the
-  checkpoint writes the event it was at. A scheduled one published before it that leaves the draft
+  agrees to the draft as it is. A release keeps for each of its workspaces what was agreed to as it was
+  scheduled, one approved before included, and an approver's own agreement holds for a time set after it
+  (story `969`). One kept before 0.113.0, by kind or by page without an event, stands for the draft as it
+  is until the next edit, when the checkpoint writes the event it was at. A scheduled one published before it that leaves the draft
   moves its agreement on with it. No migration.
 - **Told to go ahead** by the header `Crombolo-Accept: scheduled`, `accept: ['scheduled']` where a body takes
   `accept`, or `--accept scheduled` at the command line. An administrator and a service account are asked as anyone is.
@@ -1765,6 +1770,24 @@ someone has changed since is left alone. The note names its database by the id e
 first starts on it (`Crombolo.DatabaseId` in `key_value`), and a server on another database that shares the
 folder leaves it alone: the schema lock is one database's. The same holds for a publish by hand, several together,
 and a change reverted, which is known by its own record.
+
+The media files a published change brings are finished the same way, from a note in the database (story 960,
+[changes.md](changes.md), "A change's media").
+
+### All live or not at all (story 1000)
+
+The same holds for a publish and for undoing a change.
+
+- **A file that can't be written** (a full disk, one the server may not write) refuses it with 409: *<file> can't be written on the site's server, so nothing was
+  changed.* Those written before it are put back at once, each only while it is still as it was written. One that can't be put back either
+  keeps the note, and is tried again by the next publish and each minute.
+- **Once the database has it, it was made,** and is answered so whatever fails after it. What follows (the schema store, media files, redirects, caches) is done one thing at a time, so one
+  that fails stops none of the others. It is an error in the log, `warnings` in the answer says some of it isn't finished, and the server tries it again each minute under the schema lock. The
+  note stays with `placed`, so that another server gives the schema store what it lacks if this one stops: the files as they are on disk then, never as the publish left them.
+- **An answer lost as it commits,** a connection closed at that moment, is not taken for a failure. The database is asked first, waiting for the rows the publish locked. Where it can't be asked
+  after three tries the files stay, and the note has the next recovery ask again.
+- **Undoing a change** finishes what a stopped publish left before it looks at anything, and again under the schema lock, so nothing puts its files back later. Notes are taken oldest first.
+- **Comparing the files on disk with the site's list** (`reconcileSiteFiles`) takes the schema lock itself: what another publish has half written is not recorded as a change made outside the back office.
 
 ### Open at the upgrade (story 793)
 

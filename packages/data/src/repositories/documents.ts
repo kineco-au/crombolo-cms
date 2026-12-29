@@ -106,6 +106,7 @@ import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
 import { mediaLimitsOfCopy, pageRuleOfCopy } from './rule-of-copy.ts'
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
+import { workedIn } from './workspace-activity.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goneIn } from './workspace-gone.ts'
 import { WorkspaceRepository } from './workspaces.ts'
@@ -1110,8 +1111,12 @@ export class DocumentRepository {
    * lock: two saves, or a save and a move, never interleave. The node a write
    * acts on is read inside, so it acts on where the node is now.
    */
-  #withTree<T>(fn: () => Promise<T>): Promise<T> {
-    return this.#inTreeLock ? fn() : this.#db.locks.withLock(KINDS[this.kind].lock, fn)
+  async #withTree<T>(fn: () => Promise<T>): Promise<T> {
+    const done = await (this.#inTreeLock
+      ? fn()
+      : this.#db.locks.withLock(KINDS[this.kind].lock, fn))
+    if (this.#workspace !== undefined) await workedIn(this.#db, this.#workspace)
+    return done
   }
 
   /**
@@ -2613,6 +2618,7 @@ export class DocumentRepository {
       .where('workspace_id', '=', workspace)
       .where('node_id', '=', node.id)
       .execute()
+    await workedIn(this.#db, workspace)
     return true
   }
 

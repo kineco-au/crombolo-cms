@@ -19,6 +19,7 @@ import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { LinkedWorkspaceRepository } from './linked-workspaces.ts'
 import { dropWorkspaceComments } from './page-comments.ts'
 import { reopenTranslationJob, settleTranslationJob } from './translation-jobs.ts'
+import { workedIn } from './workspace-activity.ts'
 import {
   type ConflictedItem,
   type GoLiveEvent,
@@ -963,6 +964,7 @@ export class WorkspaceRepository {
       .where('node_id', '=', nodeId)
     if (kinds) rows = rows.where('kind', 'in', [...kinds])
     await rows.execute()
+    await workedIn(this.#db, id)
   }
 
   /** A page's rows in the workspace go: its versions, values and state there. */
@@ -994,6 +996,7 @@ export class WorkspaceRepository {
         .where('workspace_id', '=', id)
         .where('node_id', '=', nodeId)
         .execute()
+    await workedIn(this.#db, id)
   }
 
   /**

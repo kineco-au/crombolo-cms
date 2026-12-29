@@ -251,7 +251,7 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
 | `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed` (deleted for good), `unpublished` or, for a language, `empty`, and `below`, how many come back below it), `goes`, `emptied`, `left` ([below](#what-was-below-it-story-931)), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |
-| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace?, accept? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack, emptied, drafts, left }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, emptied, drafts, left }` |
+| `POST /{id}/revert` `{ toWorkspace?, name?, inWorkspace?, accept? }` | puts it back, as a change of its own, or in a workspace: `{ revertId, workspace?, notBack, emptied, drafts, left, warnings? }`, or `{ revertId: null, undoWorkspace: { key, name }, notBack, emptied, drafts, left }` |
 | `POST /check` `{ since?, all? }` | checks what the site shares as a whole (below) |
 
 ### Main checked since a change (story 406)
@@ -670,9 +670,16 @@ Management API's (above, "Moving a change without the remote").
   which no address reaches) and served only on that workspace's own site; checking a
   change holds none. The publish puts them live, and asks of each one that replaces a
   file already there what changing that media item asks (`media:update` at its place,
-  the media start folder). A refused, discarded or published workspace's are cleared at
-  the next staging. Only a file one of the change's items names is taken: any other
+  the media start folder). A refused or discarded workspace's are cleared at the next staging or
+  publish. Only a file one of the change's items names is taken: any other
   under `media/` is left out, and staging says which.
+- **What a publish has yet to put live is noted** (story `960`, `packages/server/src/staged-media.ts`). The publish's transaction writes the
+  files the workspace holds to `Crombolo.MediaToPutLive:<workspace>` in `key_value`, and each is ticked off as it is copied. A server stopped
+  part way leaves the note: the next to start puts the rest live before it serves a page, and one already running does within a minute. Each file is copied under
+  the media tree's lock, so two servers never both do it, and of two publishes that bring the same file the later one's stays.
+- **A clear-out of held files** leaves those of an open workspace and of a published one. A workspace it can't find may be of a staging on
+  another server that hasn't committed, so it looks again under the lock the staging holds before it deletes.
+- **A held file that can't be found** is an error in the log, and `crombolo health` and Settings › Health Check name it, with its workspace, until its item has a file again.
 - **The folders above a blueprint or Library item** travel with it (`folders`, story `616`).
   On a site without them it is staged at the top level, and the publish makes the folders, with
   their keys, and puts it there. Discarding the workspace leaves none. Folders already there
@@ -1067,10 +1074,19 @@ refused, naming it (story `403`).
 ### Pending workspaces
 
 An administrator sees every open workspace, staged changes included, with its owner, its
-age and when it was last written in, at `GET <backoffice>/crombolo/api/workspaces/pending`,
+age and when anyone last worked in it, at `GET <backoffice>/crombolo/api/workspaces/pending`,
 and discards those idle longer than a number of days in one step with
-`POST /pending/discard { olderThanDays }`. The back office (`384`) and the command line
-(`386`) use these.
+`POST /pending/discard { olderThanDays }`. No screen or command calls either yet.
+
+- **Work is anything the workspace holds** (story `968`): pages, media and Library items saved, moved, put in order,
+  binned, deleted, taken down or given a time or a rule; types, templates, code, the dictionary, languages and settings; and a
+  change dropped again. Each dates the workspace to the minute once it is written (`workedIn` in
+  `packages/data/src/repositories/workspace-activity.ts`), which is the `updatedAt` the workspace lists and `crombolo workspace list`
+  show. Reading it, or what a change in Main does to it, is no work there.
+- **From before 0.117.0** some work has no date. A workspace that holds any counts as worked in until the site was first started
+  on 0.117.0 (`Crombolo.WorkspaceWorkDatedSince` in `key_value`). No migration.
+- **The clear-out leaves one in use** however long it is idle: sent for approval, approved, in a release or scheduled, as its owner may
+  not discard it either, or one whose types are used elsewhere. The answer is `{ discarded, left }`, `left` naming each with `why`.
 
 ## A site made in one place and served from another
 

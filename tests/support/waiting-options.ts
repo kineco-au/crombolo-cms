@@ -9,6 +9,7 @@ export const siteOptions = (root: string, emails: EmailMessage[], sqliteFile?: s
     siteDir: root,
     schemaDir: join(root, 'schema'),
     componentsDir: join(root, 'components'),
+    mediaDir: join(root, 'media'),
     componentsCacheDir: join(root, '.cache', 'components'),
     schemaWritable: true,
     workspaces: true,

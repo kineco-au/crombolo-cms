@@ -57,7 +57,6 @@ import {
 } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
-  ApprovalNoticeRepository,
   afterWrite,
   appliedWith,
   ChangeRepository,
@@ -73,6 +72,7 @@ import {
   keptText,
   type LinkEnd,
   LinkedWorkspaceRepository,
+  lastWorkedIn,
   MAIN_WORKSPACE_KEY,
   mainWriter,
   type NodePlace,
@@ -733,7 +733,24 @@ export const sentProblem = (workspace: SentWorkspace) =>
 
 /** "Prices is waiting for approval", or approved: for what another workspace asks of it. Pure. */
 export const sentWords = (workspace: SentWorkspace & { name: string }, quoted = true): string =>
-  `${quoted ? `"${workspace.name}"` : workspace.name} is ${workspace.goLive ? 'scheduled' : workspace.approvedAt ? 'approved and not published yet' : 'waiting for approval'}`
+  `${quoted ? `"${workspace.name}"` : workspace.name} is ${sentState(workspace)}`
+
+const sentState = (workspace: SentWorkspace): string =>
+  workspace.goLive
+    ? 'scheduled'
+    : workspace.approvedAt
+      ? 'approved and not published yet'
+      : 'waiting for approval'
+
+/** Story 968: why an open workspace is in use however long nobody has worked in it. Pure. */
+export const inUseWords = (
+  workspace: Pick<Workspace, 'approvedAt' | 'goLive' | 'release' | 'sent'>,
+): string | undefined =>
+  workspace.release
+    ? `It is in the release “${workspace.release.name}”.`
+    : workspace.sent
+      ? `It is ${sentState(workspace)}.`
+      : undefined
 
 /** Story 664: what is still done to a workspace waiting for approval: looking, sharing, its request. */
 const OPEN_WHILE_SENT = new Set([
@@ -884,7 +901,7 @@ export interface PendingWorkspace {
   ownerKey: string
   ownerName: string | null
   createdAt: string
-  /** When anything was last written in it. */
+  /** When anyone last worked in it, whatever they did. */
   lastActivity: string
   ageDays: number
   /** The changes from another site it holds, if it was staged with them. */
@@ -895,29 +912,19 @@ export interface PendingWorkspace {
 async function pendingWorkspaces(db: Db): Promise<PendingWorkspace[]> {
   const open = (await new WorkspaceRepository(db).all()).filter((w) => w.state === 'open')
   if (open.length === 0) return []
-  const latest = await db.q
-    .selectFrom('content_version')
-    .select(['workspace_id', (eb) => eb.fn.max('version_date').as('at')])
-    .where(
-      'workspace_id',
-      'in',
-      open.map((w) => w.id),
-    )
-    .groupBy('workspace_id')
-    .execute()
+  const worked = await lastWorkedIn(db, open)
   const owners = await new UserRepository(db).byKeys([...new Set(open.map((w) => w.ownerKey))])
   const now = Date.now()
   return open
     .map((w) => {
-      const written = latest.find((r) => Number(r.workspace_id) === w.id)?.at
-      const at = Math.max(w.updatedAt.getTime(), written ? new Date(String(written)).getTime() : 0)
+      const at = worked.get(w.id) ?? w.updatedAt
       return {
         key: w.key,
         name: w.name,
         ownerKey: w.ownerKey,
         ownerName: owners.find((u) => normaliseUuid(u.key) === w.ownerKey)?.name ?? null,
         createdAt: w.createdAt.toISOString(),
-        lastActivity: new Date(at).toISOString(),
+        lastActivity: at.toISOString(),
         ageDays: Math.floor((now - w.createdAt.getTime()) / 86_400_000),
         staged: w.stagedChanges,
       }
@@ -2281,7 +2288,11 @@ export function createWorkspacesApi(
     },
     tell: async (told) => options.tellGoLive?.(told),
     recover: async () => {
-      await options.recoverPublishes?.()
+      try {
+        await options.recoverPublishes?.()
+      } finally {
+        await options.merge?.().finish?.()
+      }
     },
     nudge: () => options.nudgeEvents?.(),
   })
@@ -4284,13 +4295,18 @@ export function createWorkspacesApi(
             return refused('Say how many days old, as olderThanDays.', 400)
           const before = Date.now() - days * 86_400_000
           const discarded: string[] = []
+          const left: Array<{ key: string; name: string; why: string }> = []
           for (const one of open) {
             if (new Date(one.lastActivity).getTime() >= before) continue
             const found = await workspaces.byKey(one.key)
-            // Story 788: a scheduled one takes no change, so it is never one left behind.
-            if (found?.state !== 'open' || found.goLive) continue
-            // Story 434: one whose types are in use elsewhere is left, as a discard of it is refused.
-            if ((await workspaces.typesUsedElsewhere(found.id)).length > 0) continue
+            // Someone came back to it while others were cleared.
+            if (found?.state !== 'open' || found.updatedAt.getTime() >= before) continue
+            // Story 968: left where its own owner may not discard it either.
+            const why = inUseWords(found) ?? (await usedElsewhere(found, principal))
+            if (why) {
+              left.push({ key: found.key, name: found.name, why })
+              continue
+            }
             const files = await filesNamedBy(db, found.id)
             await workspaces.discard(found.id, principal.id)
             options.onClosed?.(found.key)
@@ -4302,10 +4318,9 @@ export function createWorkspacesApi(
               `Discarded "${found.name}", idle since ${one.lastActivity}`,
               client,
             )
-            await new ApprovalNoticeRepository(db).noLongerReady(found.key)
             discarded.push(found.key)
           }
-          return json({ discarded })
+          return json({ discarded, left })
         }
         return new Response(null, { status: 405 })
       }),

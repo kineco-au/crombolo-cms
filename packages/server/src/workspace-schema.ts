@@ -25,7 +25,7 @@ import {
 } from 'node:fs'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { ACTIONS_DIR, MIDDLEWARE_DIR, ROUTES_DIR } from '@crombolo/common'
-import { type MergeUndo, valueHash } from '@crombolo/content'
+import { type MergeUndo, NotPutBack, type Restore, valueHash } from '@crombolo/content'
 import {
   atVersionOf,
   CHANGE_CLASSES,
@@ -1003,21 +1003,48 @@ export function createWorkspaceSchema(
   }
 
   /** Writes files where they live, returning how to put them back. */
-  function writeOut(entries: ReadonlyArray<[string, string | null]>): () => void {
-    const before = new Map<string, string | undefined>()
-    for (const [target, text] of entries) {
-      before.set(target, existsSync(target) ? readFileSync(target, 'utf8') : undefined)
-      if (text === null) rmSync(target, { force: true })
-      else {
-        mkdirSync(dirname(target), { recursive: true })
-        writeFileSync(target, text)
+  function writeOut(entries: ReadonlyArray<[string, string | null]>): Restore {
+    const written: Array<{ target: string; was: string | null; text: string | null }> = []
+    const now = (target: string) => (existsSync(target) ? readFileSync(target, 'utf8') : null)
+    const write = (target: string, text: string | null) => {
+      if (text === null) return rmSync(target, { force: true })
+      mkdirSync(dirname(target), { recursive: true })
+      writeFileSync(target, text)
+    }
+    /** Puts back what is still as it was written here, or as far as that got. */
+    const restore = () => {
+      const left: string[] = []
+      for (const { target, was, text } of written.toReversed())
+        try {
+          const has = now(target)
+          if (has !== was && (has === text || (has !== null && text?.startsWith(has))))
+            write(target, was)
+        } catch {
+          left.push(target)
+        }
+      if (left.length > 0) throw new NotPutBack(left.join(', '))
+    }
+    for (const [target, text] of entries)
+      try {
+        written.push({ target, was: now(target), text })
+        write(target, text)
+      } catch (error) {
+        logger('publish').error('{file} could not be written: {error}', {
+          file: target,
+          error: String(error),
+        })
+        const words = `${relative(config.siteDir, target)} can't be written on the site's server, so nothing was changed.`
+        try {
+          restore()
+        } catch (left) {
+          logger('publish').error('Files written before it could not be put back yet: {files}', {
+            files: (left as Error).message,
+          })
+          throw new NotPutBack(words, { cause: new FileMergeRefused(words) })
+        }
+        throw new FileMergeRefused(words)
       }
-    }
-    return () => {
-      for (const [target, text] of before)
-        if (text === undefined) rmSync(target, { force: true })
-        else writeFileSync(target, text)
-    }
+    return Object.assign(restore, { file: true as const })
   }
 
   const sharedTextNow = async (key: string): Promise<string | null> => {
