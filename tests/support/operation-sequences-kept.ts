@@ -440,4 +440,22 @@ export const KEPT: readonly Kept[] = [
       'Main: undo step 3',
     ],
   },
+  {
+    name: 'made in what is imported in both',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: import Target',
+      'one workspace: make what step 1 made',
+      'Main: import Target',
+    ],
+  },
+  {
+    name: 'imported in both, and what is below it deleted in Main',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: import Target',
+      'Main: import Target',
+      'Main: delete what is below what step 2 made',
+    ],
+  },
 ]
