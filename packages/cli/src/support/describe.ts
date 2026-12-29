@@ -355,3 +355,8 @@ export function describeContentMode(io: Io, content: 'omitted' | 'sealed' | 'ope
 /** A value on one line, as `content show` prints it; nothing for a null. */
 export const shownValue = (value: unknown): string =>
   value === null || value === undefined ? '' : JSON.stringify(value)
+
+/** The site's types in what an upgrade did. */
+export const upgradedSchema = (
+  schema: { action: string; version: string | null; revision: string | null } | null,
+): string => `${schema?.action} ${schema?.version ?? ''}+${schema?.revision ?? ''}`
