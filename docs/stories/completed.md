@@ -883,6 +883,20 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | done | 956, 957 |
 | `1023` | An undo puts each thing back where it was (0.117.0) | should | M | done | 1017, 1018 |
 | `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | done | — |
+| `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | done | — |
+| `1040` | What is edited and then deleted in one workspace goes on the other site too (0.117.0) | must | S | done | — |
+| `1041` | What is only in the recycle bin doesn’t stop a change from another site (0.117.0) | must | M | done | 430, 604 |
+| `1043` | A page moved and taken down is taken down on the other site too (0.117.0) | must | S | done | — |
+| `1044` | A draft in a language that isn’t published doesn’t stop a deletion on the other site (0.117.0) | must | S | done | — |
+| `1045` | An edit to something in the bin leaves it in the bin on the other site (0.117.0) | must | S | done | — |
+| `1048` | What is named in several languages is compared by those names (0.117.0) | must | S | done | — |
+| `1050` | Nothing is left out of every list (0.117.0) | must | M | done | 1015, 1039 |
+| `1051` | What a workspace has of an item is what it shows and publishes (0.117.0) | must | M | done | 1015, 1039 |
+| `1052` | An import that changes nothing doesn’t say that it is done (0.117.0) | should | S | done | 1015, 1039 |
+| `1053` | Undoing a restore of a Library folder leaves what was moved out of it (0.117.0) | should | S | done | 1015, 1018 |
+| `1054` | An undo in a workspace puts an item back where it was (0.117.0) | must | M | done | 1017, 1018, 1039 |
+| `1055` | Publishing a page beneath one that is down in Main says so (0.117.0) | should | S | done | 1017, 1039 |
+| `1056` | A copy made in a workspace holds what the workspace has (0.117.0) | should | S | done | 1017, 1039 |
 
 
 ### Epic T — Types and templates
@@ -921,6 +935,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1008` | A type deleted or moved goes whole (0.117.0) | should | S | done | 1005 |
 | `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | done | 972 |
 | `1028` | What is restored or paused as it is deleted stays (0.117.0) | must | S | done | — |
+| `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | done | — |
+| `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | done | — |
+| `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | done | — |
 
 
 ### Epic U — The Components tab

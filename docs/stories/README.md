@@ -109,6 +109,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
+| `1067` | Media moved by hand is judged by where it was, too (0.117.0) | should | S | ready | 908 |
 
 ### Epic E — Cross-cutting
 
@@ -342,23 +343,9 @@ it.
 | `950` | A site comes back the same (0.117.0) | must | S | backlog | 938, 940 |
 | `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | in progress | 955 |
-| `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | in progress | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
 | `1036` | Something can be deleted permanently | should | L | backlog | 943 |
-| `1040` | What is edited and then deleted in one workspace goes on the other site too (0.117.0) | must | S | in progress | — |
-| `1041` | What is only in the recycle bin doesn’t stop a change from another site (0.117.0) | must | M | in progress | 430, 604 |
-| `1043` | A page moved and taken down is taken down on the other site too (0.117.0) | must | S | in progress | — |
-| `1044` | A draft in a language that isn’t published doesn’t stop a deletion on the other site (0.117.0) | must | S | in progress | — |
-| `1045` | An edit to something in the bin leaves it in the bin on the other site (0.117.0) | must | S | in progress | — |
-| `1048` | What is named in several languages is compared by those names (0.117.0) | must | S | in progress | — |
 | `1049` | The random runs carry each change to a second site (0.117.0) | must | M | backlog | 938, 1043 |
-| `1050` | Nothing is left out of every list (0.117.0) | must | M | in progress | 1015, 1039 |
-| `1051` | What a workspace has of an item is what it shows and publishes (0.117.0) | must | M | in progress | 1015, 1039 |
-| `1052` | An import that changes nothing doesn’t say that it is done (0.117.0) | should | S | in progress | 1015, 1039 |
-| `1053` | Undoing a restore of a Library folder leaves what was moved out of it (0.117.0) | should | S | in progress | 1015, 1018 |
-| `1054` | An undo in a workspace puts an item back where it was (0.117.0) | must | M | in progress | 1017, 1018, 1039 |
-| `1055` | Publishing a page beneath one that is down in Main says so (0.117.0) | should | S | in progress | 1017, 1039 |
-| `1056` | A copy made in a workspace holds what the workspace has (0.117.0) | should | S | in progress | 1017, 1039 |
 | `1057` | The back office says what a restored item comes back without | could | S | backlog | 1041 |
 | `1059` | An undo puts an item back in its order after a later sort (0.117.0) | should | S | in progress | 1017 |
 | `1060` | An undo in Main after a later step leaves things as they were, or is refused (0.117.0) | must | M | in progress | 1017, 1053 |
@@ -394,10 +381,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `932` | A type file is imported from the back office (0.118.0) | should | M | ready | 923 |
-| `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | in progress | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
-| `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | in progress | — |
-| `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | in progress | — |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | ready | — |
 | `1047` | A site converts a field’s values its own way (0.118.0) | should | M | backlog | 975 |
 | `1062` | A start refused for a removed type and a lost value can be forced (0.117.0) | should | S | in progress | 975 |
