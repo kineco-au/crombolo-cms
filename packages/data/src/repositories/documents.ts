@@ -5899,7 +5899,8 @@ export class DocumentRepository {
     items: readonly ServedAgain[],
     read: () => Promise<R>,
   ): Promise<R> {
-    const { served } = await this.#servedAgain(items)
+    // Story 1060: one given a newer draft in the bin had the same version live before it.
+    const { served } = await this.#servedAgain(items, true)
     const trashed = (is: boolean) =>
       this.#db.q
         .updateTable('node')
@@ -5923,6 +5924,7 @@ export class DocumentRepository {
 
   async #servedAgain<T extends ServedAgain>(
     items: readonly T[],
+    draftsSince = false,
   ): Promise<{ served: Array<{ id: number; key: string }>; not: T[] }> {
     const yes = this.#db.dialect.boolValue(true) as boolean
     const served: Array<{ id: number; key: string }> = []
@@ -5963,7 +5965,7 @@ export class DocumentRepository {
           (each) => each.eventId !== null && (each.languageId === null || own.has(each.languageId)),
         )
         const same =
-          item.head === ((await reader.#headEvent(id))?.id ?? null) &&
+          (draftsSince || item.head === ((await reader.#headEvent(id))?.id ?? null)) &&
           (live.length === 0 ||
             (item.published === ((await reader.#publishedEventId(id)) ?? null) &&
               live.every((each) =>

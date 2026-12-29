@@ -6,6 +6,9 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An undo after a later step says what it leaves, and loses nothing (1060).** Undoing a move to the recycle bin named nothing that had been moved out of there since, or binned by itself; it now says what it leaves where it is. Undoing the restore of a media item that had gone to the bin again with its
+  folder said it was done and did nothing; it is refused, as for pages. What was changed in the bin and deleted from it comes back live as it was, with that text as a draft, and a page with a newer draft comes back where it was, not at the top level. No migration and no new command. `docs/changes.md`, “Reverting”.
+
 - **Nothing made in a workspace is left out of every list (1050).** A page or media item made in something a workspace had taken out of Main’s recycle bin, and then binned there again, **was in no list**: not in the tree, nor in the recycle bin.
   So was one made in something that was moved into what Main then put in the bin. The first is now in the workspace’s recycle bin with what it was made in; the second is at the top level of the workspace, where Changes says that it has lost its place, and goes back if Main restores that. No migration and no new command. `docs/workspaces.md`.
 

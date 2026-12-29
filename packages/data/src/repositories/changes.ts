@@ -1252,8 +1252,8 @@ export class ChangeRepository {
     changeId: string,
     top: string,
     below: KeptBelow,
-    /** What the one at the top served, where it goes too. */
-    live?: RemovedTop['live'],
+    /** What the one at the top served, and its text where that is newer, where it goes too. */
+    stood: Partial<Pick<RemovedTop, 'live' | 'values' | 'variants'>> = {},
   ): Promise<void> {
     await this.#keptNoMore(changeId, below.items)
     await this.items(changeId, belowItems(below))
@@ -1262,7 +1262,7 @@ export class ChangeRepository {
     if (!item?.before) return
     const was = JSON.parse(item.before) as RemovedTop
     const inBin = [...new Set([...(was.inBin ?? []), ...below.inBin])]
-    const before = JSON.stringify({ ...was, ...(live ? { live } : {}), ...keptAbove({ inBin }) })
+    const before = JSON.stringify({ ...was, ...stood, ...keptAbove({ inBin }) })
     await namingTexts(this.#db, { texts: [before] }, async (tx) => {
       await tx.q
         .updateTable('change_item')

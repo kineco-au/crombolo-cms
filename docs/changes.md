@@ -443,7 +443,14 @@ the recycle bin, and has to come out first, or has been deleted, and that deleti
 
 - what was changed there has that undone there, unless it was changed again since;
 - what a publish moved within the bin, or changed there, goes back to where it was in it, as it was. A workspace doesn't move what is in the bin, so an undo in one names it in `left`;
-- what a publish took out of something in the bin goes back to the bin by itself (story `935`), and `left` names it.
+- what a publish took out of something in the bin goes back to the bin by itself (story `935`), and `left` names it;
+- what was restored and has gone to the bin again since, with what it is in, can't go there by itself: undoing the restore is refused and names it, for pages, media and Library items (story `1060`).
+
+A Library item keeps its own row in the change that binned its folder, so one moved out or binned by itself since is a later change to the same item. That undo is refused, where a page's
+goes on and names what it leaves. Media binned by hand is in no change, so there is nothing to undo; binned by a publish, it is as a page.
+
+An item changed in the bin and then deleted from it comes back as it was live, with the text it was given there as a newer draft, into what it was in (story `1060`). For a page binned by itself the undo is
+refused, as its change there is a later one.
 
 A publish that left an item's text and what is served as they were has neither to undo, so one that Main has taken down since stays down, and one changed since is in the way of nothing.
 
@@ -524,7 +531,8 @@ an item at `pages/<key>` with the class `binned`, holding its latest version, wh
 bundle to another site leaves them out, as above.
 
 The undo takes the branch out and serves each again by the versions it was served by, with a newer draft beside it (`serveAgain`). Where a version is no longer
-the latest or the live one, it is brought back as a rollback brings it. One that has been moved elsewhere since is left there. Such an undo in Main keeps a row
+the latest or the live one, it is brought back as a rollback brings it. One that has been moved out of the bin since, or binned by
+itself, is left where it is, and `left` names it with what is below it (story `1060`): what a later step did stays. Such an undo in Main keeps a row
 for each page that comes back, `unrecycle` or `create`, so that it can be undone in its turn. In a workspace, a page made beneath one that the workspace
 takes out of the bin goes there with it.
 

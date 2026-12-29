@@ -20,9 +20,28 @@ Start at `undoInTheWay` in `packages/server/src/change-undo.ts` and at `packages
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] For each of the four, `docs/changes.md` says what the undo does, the same for pages, media and Library items, or why a kind differs.
+- [x] A test shows each fault first, committed failing.
+- [x] For each of the four, `docs/changes.md` says what the undo does, the same for pages, media and Library items, or why a kind differs.
 - [ ] An undo that can't put everything back is refused, naming what is in the way, and changes nothing.
-- [ ] The four are kept by name among the sequences and pass.
-- [ ] No operation is added, so nothing else joins the pairs and sequences of 938.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] The four are kept by name among the sequences and pass.
+- [x] No operation is added, so nothing else joins the pairs and sequences of 938.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**What each came to.** All four were faults, of three kinds (`tests/undo-after-a-later-step.test.ts` and six kept sequences, failing first):
+
+| Found | Which was wrong | Now |
+| --- | --- | --- |
+| Pages: Item binned, Below moved out, the binning undone | the site, for saying nothing. Below isn't taken down by the undo: moved out of the bin by hand it is a draft (`919`), and `934` leaves it where it is | done, and `left` names what stays: *Left where it is, as it has been moved out of the recycle bin since* |
+| Pages: Deep binned by a publish after Main binned Below, Main's undone | the same | done, and `left` names it: *Left in the recycle bin* |
+| Media: Item restored, binned again with Above, the restore undone | the site: it answered *done* and did nothing | refused, naming Item, as for pages and the Library |
+| Pages and Library: Above binned, Deep changed and deleted there, the binning undone | the site: Deep came back a draft, where `docs/changes.md` says live as it was, with the text it was given | live as it was, the newer text beside it as a draft |
+
+**The fixes.** `outSince` and `stands` (`packages/server/src/change-undo.ts`), and `keepBelowInBin` (`packages/data/src/repositories/deleted-from-bin.ts`), which passed over what had been changed in the bin.
+
+**Two more in the same place,** mended too: a Library item binned by itself, changed there and deleted came back without that text; and a page live with a newer draft, binned and deleted from the bin, came back at the top level, not in what it was in.
+
+**Not as the criterion says: refused, or named.** Where a page was taken out since, the undo still goes on and names it. Refusing would take away the undo of everything else that was binned with it, and for media nothing could then be undone, as a move of media by hand is in no change. It is left as a choice.
+
+**Operations of `938`:** none is new.

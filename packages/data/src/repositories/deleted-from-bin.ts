@@ -46,8 +46,8 @@ export async function keepBelowInBin(
       published: kept.stood.published ?? null,
       served: kept.stood.served,
     })
-  // An item of a Library folder has a row of its own in the change, not one below the folder.
-  const row = inside && !binned.has(own) ? await rowOf(db, change, own) : undefined
+  // A Library item has a row of its own in the change, in a folder too, not one below the folder.
+  const row = (inside ? !binned.has(own) : !kept?.stood) ? await rowOf(db, change, own) : undefined
   if (row)
     stood.push({
       key: own,
@@ -80,7 +80,23 @@ export async function keepBelowInBin(
   }
   const items = below.items.map(({ key, was }) => asKept(key, was))
   if (inside && was) items.unshift(asKept(own, was as RemovedWith))
-  await changes.keptWith(change, topKey, { ...below, items }, inside ? undefined : was?.live)
+  // A text it was given in the bin is what comes back, over what was live (story 1060).
+  const head = kept?.stood?.head ?? row?.beforeEventId ?? null
+  const changed = !inside && head !== null && (await repo.eventMarkers(own))?.head !== head
+  await changes.keptWith(
+    change,
+    topKey,
+    { ...below, items },
+    inside || !was
+      ? {}
+      : {
+          ...(changed ? { values: was.values, variants: was.variants } : {}),
+          // Read from the bin, where it is in nothing: it goes back to where it was.
+          ...(was.live && kept
+            ? { live: { ...was.live, parentKey: kept.parentKey, sortOrder: kept.sortOrder } }
+            : {}),
+        },
+  )
 }
 
 const rowOf = async (db: Db, change: string, key: string) =>

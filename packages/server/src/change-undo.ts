@@ -109,6 +109,7 @@ import {
   CODE_FILE_AREAS,
   chainsOf,
   fileRefusals,
+  mayOpenAmong,
   mayOpenAt,
   mergeRefusals,
 } from './workspaces.ts'
@@ -414,6 +415,34 @@ async function comesOut(
   return { pages, untold }
 }
 
+/**
+ * Story 1060: what went to the bin below one that comes out of it, and has been taken out of there
+ * since: it is left where it is now, named to whoever may open it there.
+ */
+async function outSince(
+  db: Db,
+  principal: Principal,
+  binned: ReadonlyMap<string, BinnedWith>,
+  own: ReadonlySet<string>,
+  tops: ReadonlyArray<{ key: string }>,
+  coming: readonly UndoPage[],
+): Promise<Left[]> {
+  const back = new Set([...own, ...coming.map(({ key }) => key)])
+  const below = topOfEach(binned, new Set(tops.map(({ key }) => key)))
+  const nodes = await new NodeRepository(db).byKeys([...below.keys()].filter((k) => !back.has(k)))
+  const open = await mayOpenAmong(
+    db,
+    principal,
+    nodes.map((node) => normaliseUuid(node.key)),
+  )
+  const shown = [...nodes].sort((a, b) => a.level - b.level || a.sortOrder - b.sortOrder)
+  return shown.flatMap((node) => {
+    const key = normaliseUuid(node.key)
+    if (!open.has(key)) return []
+    return [{ key, name: node.text ?? key, why: node.trashed ? 'bin' : 'movedOut' } as const]
+  })
+}
+
 const HOST_WHY = { taken: 'host', language: 'hostLanguage', free: 'hostHeld' } as const
 
 /** Who may see each thing it brings back, and what is said of those less open than they were. */
@@ -618,6 +647,7 @@ export async function readUndo(
   left.push(...below.left.filter(({ key, why }) => why !== 'unknown' || !lostTops.has(key)))
   for (const [key] of lost)
     left.push({ key, name: binned.get(key)?.variants[0]?.name ?? key, why: 'deleted' })
+  left.push(...(await outSince(db, principal, binned, own, [...tops, ...fromBin], out.pages)))
   for (const { key, name, kind } of pages)
     if (kind === 'document' && out.untold.has(key)) left.push({ key, name, why: 'drafts' })
   const without = new Set(left.flatMap(({ key, why }) => (why === 'file' ? [key] : [])))
@@ -1164,7 +1194,13 @@ export async function undoInTheWay(
   const stands = async (page: UndoPage): Promise<boolean> => {
     const { row, node, backTo } = page
     if (movedOut.has(page.key)) return false
-    if (row.action === 'unrecycle') return !(await holdsMore(page.key, node))
+    if (row.action === 'unrecycle') {
+      // In the bin again below something else, it can't go back there by itself (story 1060).
+      const into = node?.trashed && node.parentId > 0 ? await nodes.byId(node.parentId) : undefined
+      if (into && !own.has(normaliseUuid(into.key)) && page.binnedIn !== normaliseUuid(into.key))
+        if (!goingBack.has(into.id)) return false
+      return !(await holdsMore(page.key, node))
+    }
     if (row.action === 'create') return true
     if (row.action === 'update') {
       if (!node) return false

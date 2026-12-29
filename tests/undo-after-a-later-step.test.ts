@@ -85,10 +85,11 @@ describe(`an undo after a later step (${dialectUnderTest}, story 1060)`, () => {
       expect(await place(first)).toEqual({ in: null, binned: false })
     })
 
-    test(`nothing is named where all of it comes back, ${there}`, async () => {
+    test(`nothing is named but what is in the bin by itself, ${there}`, async () => {
       s = await operationsSite()
       const [first, second] = [await live('First'), await live('Second')]
       const page = await live('Page', first)
+      const stays = await live('Stays', first)
       await bin('document', first)
       const change = await newest()
       await move('document', page, second)
@@ -96,7 +97,9 @@ describe(`an undo after a later step (${dialectUnderTest}, story 1060)`, () => {
       expect(moved).not.toBe(change)
       await s.ok('POST', `${CHANGES}/${moved}/revert`, {})
       expect((await place(page)).binned).toBe(true)
-      expect(await undone(change, inWorkspace)).toEqual([])
+      // Undone, a move out of the bin puts it there by itself (story 935).
+      expect(await undone(change, inWorkspace)).toEqual(['Left in the recycle bin: "Page".'])
+      expect(await place(stays)).toEqual({ in: first, binned: false })
     })
   }
 
@@ -114,4 +117,17 @@ describe(`an undo after a later step (${dialectUnderTest}, story 1060)`, () => {
     expect(text).toContain('File')
     expect(await place(file)).toEqual({ in: folder, binned: true })
   })
+
+  for (const inWorkspace of [false, true])
+    test(`one live with a newer draft, deleted from the bin, goes back into what it was in, undone in ${inWorkspace ? 'a workspace' : 'Main'}`, async () => {
+      s = await operationsSite()
+      const first = await live('First')
+      const page = await live('Page', first)
+      await s.change('document', page, 'Newer')
+      await bin('document', page)
+      const change = await newest()
+      await s.ok('DELETE', `/recycle-bin/document/${page}`)
+      await undone(change, inWorkspace)
+      expect(await place(page)).toEqual({ in: first, binned: false })
+    })
 })
