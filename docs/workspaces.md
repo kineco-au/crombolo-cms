@@ -340,9 +340,10 @@ wrote it.
 - **What a workspace deleted leaves Main** at the publish: a type or data type is in no list, and nothing is
   made of it, there or in a workspace opened after (story `903`). What kept values or items still need is
   retired ([schema-as-code](schema-as-code.md), "Removal is retirement").
-- **Items a workspace bins with their type are deleted for good with it** (story `1026`), so none is left in the
-  bin without a type. The publish asks first, naming each (`page-deleted`), and its undo brings back the type and
-  the items. One moved out of what is deleted keeps its type, so the deletion is refused, naming it.
+- **What is in the recycle bin doesn't keep its type** (story `1026`). The type is set aside and the items stay in the bin,
+  those the workspace bins and those already there. The publish names them, and says that they can't be restored
+  until the type is back. An item out of the bin, in a draft or an open workspace, still stops the deletion, named.
+  So does one moved out of what is binned. See [schema-as-code](schema-as-code.md), "Removal is retirement".
 - **A type renamed there is the same type** (story `1026`): it is known by its key (`definition-identity.ts`), so
   its publish takes Main's items with it, those in the recycle bin too, and asks only about the new name (`type-renamed`).
 - **A Main delete of a type or data type an open workspace changed** is refused, 409,
