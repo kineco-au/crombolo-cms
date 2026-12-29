@@ -23,6 +23,8 @@ export default class WorkspaceConflicts extends BaseCommand {
       const { items } = await site.json<{
         items: Array<{
           item: string
+          /** Names what it was shown with, for `resolve` to carry. */
+          against?: string
           name: string
           other: { name: string | null; by: string | null } | null
           /** Story 730: the other site, for a conflict with the workspace it is linked to. */
@@ -32,7 +34,7 @@ export default class WorkspaceConflicts extends BaseCommand {
       if (items.length === 0) this.say('  No conflicts.')
       for (const c of items)
         this.say(
-          `  ${c.item}  (${c.name})${c.site ? `  with ${c.site}` : c.other ? `  theirs by ${c.other.by ?? 'someone'}, "${c.other.name ?? 'a change'}"` : ''}`,
+          `  ${c.item}${c.against ? `@${c.against}` : ''}  (${c.name})${c.site ? `  with ${c.site}` : c.other ? `  theirs by ${c.other.by ?? 'someone'}, "${c.other.name ?? 'a change'}"` : ''}`,
         )
       if (items.length > 0) this.outcome = 'conflicts_found'
       return { items }

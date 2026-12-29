@@ -10241,7 +10241,7 @@ crombolo workspace resolve <workspace> <item> [--profile <profile>] [--env <env>
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `workspace` | string | The workspace, by its name or key, or main for what the site holds. Required. |
-| `item` | string | A page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to. Required. |
+| `item` | string | A page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to. With the @ and letters `conflicts` ends it with, it is refused where either side changed since. Required. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |

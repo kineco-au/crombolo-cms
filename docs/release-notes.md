@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What was agreed to is what is published (971).** Someone who could see a workspace but not change a page could drop the page's waiting move or deletion from it. It now asks the same right as undoing it on the page. An approver's *looked at* stayed on a page whose times, or whose place, had changed since. **An answer to a conflict was taken though Main's value had changed since it was shown**, so what nobody had seen was replaced; it is now refused, to be chosen again, in the back office and with *Update from Main*. `crombolo workspace conflicts` names what each was shown with, for `resolve`. A workspace waiting for approval that was changed by settling a conflict in its release went on with the approvals it had; its approval now starts again, and its sender and approvers are told. The publish at the last approval now goes by the workflow that approved it, not by one changed since. No migration and no new command. `docs/workspaces.md`, "Publish".
+
+  *Upgrading:* a script reading the plain output of `crombolo workspace conflicts` finds `@` and twelve characters after each item; `-o json` keeps `item` as it was.
+
 - **An upgrade that fails, is stopped or is killed leaves the older servers right (966).** One that failed after a step they can't follow let them serve again, from a database they misread, as did running `crombolo upgrade` a second time; they now hold until they are replaced. One killed while it waited left them on the holding page
   for good; they now serve again within four minutes. Ctrl-C while it waits lets them go at once. `crombolo status` and `crombolo health` say that an upgrade is under way, or stopped, and what to do. A server whose clock is wrong, or whose holding page is slow, isn't taken for stopped, and one started during an upgrade
   runs no jobs. No migration and no new command. `docs/operations.md`, "Upgrading a site on several servers".

@@ -19,7 +19,7 @@ export default class WorkspaceResolve extends BaseCommand {
     item: Args.string({
       required: true,
       description:
-        'a page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to',
+        'a page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to. With the @ and letters `conflicts` ends it with, it is refused where either side changed since',
     }),
   }
   static override flags = {
@@ -55,7 +55,12 @@ export default class WorkspaceResolve extends BaseCommand {
     return onSite(this, flags, args.workspace, async (site, chosen) => {
       // Story 730: one with the workspace it is linked to on another site.
       const linked = args.item.startsWith(LINKED)
-      const item = linked ? args.item.slice(LINKED.length) : args.item
+      const named = linked ? args.item.slice(LINKED.length) : args.item
+      const [, item, against] = /^(.*?)(?:@([0-9a-f]{12}))?$/s.exec(named) as unknown as [
+        string,
+        string,
+        string | undefined,
+      ]
       const page = /^([0-9a-f-]{36})#(.+)$/i.exec(item)
       if (page) {
         if (!flags.mine && !flags.theirs)
@@ -63,6 +68,7 @@ export default class WorkspaceResolve extends BaseCommand {
         await site.json('POST', `workspaces/${chosen?.key}/conflicts`, {
           page: page[1],
           answers: { [page[2] as string]: flags.mine ? 'mine' : 'theirs' },
+          ...(against ? { against: { [page[2] as string]: against } } : {}),
           ...(linked ? { linked } : {}),
         })
       } else {

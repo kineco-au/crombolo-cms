@@ -418,7 +418,7 @@ export function createReleases(options: ReleasesOptions) {
             ? { value: said(conflict.field, value) }
             : {}),
         mayTake: sees && (await options.mayNotChange(other, reader, conflict)) === undefined,
-        again: other.approvedAt !== undefined,
+        again: other.approvedAt !== undefined || other.sent === true,
       }
     }
     const out: ReleaseConflict[] = []
@@ -689,14 +689,12 @@ export function createReleases(options: ReleasesOptions) {
   }
 
   type Pick = Awaited<ReturnType<typeof picksOf>>[number]
+  /** One whose approval no longer stands, and whether it starts again as it waits. */
+  type Again = { workspace: Workspace; restarted: boolean; tell?: () => Promise<void> }
 
   /** Writes each picked value into the other workspace, whose approval no longer stands. */
-  const give = async (
-    tx: Db,
-    principal: Principal,
-    picks: readonly Pick[],
-  ): Promise<Workspace[]> => {
-    const again: Workspace[] = []
+  const give = async (tx: Db, principal: Principal, picks: readonly Pick[]): Promise<Again[]> => {
+    const again: Again[] = []
     for (const { from, to, conflict } of picks) {
       const schema = options.schema()
       const done = await giveValue(
@@ -718,8 +716,9 @@ export function createReleases(options: ReleasesOptions) {
           409,
         )
       }
-      if (to.approvedAt && !again.some((w) => w.id === to.id)) {
-        if (await requests.settledWith(tx, principal, to)) again.push(to)
+      if ((to.approvedAt || to.sent) && !again.some((one) => one.workspace.id === to.id)) {
+        const settled = await requests.settledWith(tx, principal, to)
+        if (settled) again.push({ workspace: to, ...settled })
       }
     }
     return again
@@ -728,7 +727,7 @@ export function createReleases(options: ReleasesOptions) {
   const settledAudit = async (
     principal: Principal,
     picks: readonly Pick[],
-    again: readonly Workspace[],
+    again: readonly Again[],
   ) => {
     for (const { from, to, conflict } of picks)
       await options.audit(
@@ -737,13 +736,17 @@ export function createReleases(options: ReleasesOptions) {
         { ...to, workspace: true },
         `"${conflict.name}" in "${to.name}" takes the value of "${from.name}"`,
       )
-    for (const one of again)
+    for (const { workspace: one, restarted, tell } of again) {
       await options.audit(
         principal,
-        'Opened to change',
+        restarted ? 'Approval started again' : 'Opened to change',
         { ...one, workspace: true },
-        `Opened "${one.name}" to change, which takes its approvals away`,
+        restarted
+          ? `Changed "${one.name}" while it waited, so its approval starts again`
+          : `Opened "${one.name}" to change, which takes its approvals away`,
       )
+      await tell?.()
+    }
   }
 
   /** Puts them in on this transaction, their own times gone; refused whole where one no longer can be. */
@@ -1530,7 +1533,7 @@ export function createReleases(options: ReleasesOptions) {
       const picks = asks.settle
         ? await picksOf((await between(chosen)).conflicts, asks.settle, principal)
         : []
-      let again: Workspace[] = []
+      let again: Again[] = []
       const write = () =>
         db.transaction(async (tx) => {
           const made = await releases(tx).create(name, principal.id)
@@ -1644,7 +1647,7 @@ export function createReleases(options: ReleasesOptions) {
         return { ready, answers: clashes.answers, holds: await holdsOf(chosen) }
       }
       if (scheduled) time = await timed(scheduled)
-      let again: Workspace[] = []
+      let again: Again[] = []
       const write = () =>
         db.transaction(async (tx) => {
           const now = await releases(tx).locked(release.id)
@@ -1743,7 +1746,7 @@ export function createReleases(options: ReleasesOptions) {
         throw new ApprovalRefused(RELEASE_SAID.scheduled, 409)
       const members = await membersOf(release)
       const picks = await picksOf((await between(members)).conflicts, settle, principal)
-      let again: Workspace[] = []
+      let again: Again[] = []
       if (picks.length > 0) {
         await underTrees(() =>
           db.transaction(async (tx) => {
@@ -1872,18 +1875,19 @@ export function createReleases(options: ReleasesOptions) {
       // Settled, an approved one is not what was approved.
       const again = ready.filter((r) => r.approval && clashes.settled.has(r.workspace.id))
       if (again.length > 0) {
+        let reopened: Again[] = []
         await db.transaction(async (tx) => {
           const open = await releases(tx).locked(release.id)
           if (open?.goLive?.state === 'scheduled') await unscheduleOn(tx, open, principal.id)
           await lockRows(tx, members)
-          for (const { workspace } of again) await requests.settledWith(tx, principal, workspace)
+          reopened = []
+          for (const { workspace } of again) {
+            const settled = await requests.settledWith(tx, principal, workspace)
+            if (settled) reopened.push({ workspace, ...settled })
+          }
           for (const [id, own] of clashes.answers) await times(tx).answer(id, own)
         })
-        await settledAudit(
-          principal,
-          [],
-          again.map((r) => r.workspace),
-        )
+        await settledAudit(principal, [], reopened)
         options.nudge()
         return { outcome, reopened: again.map((r) => r.workspace.name) }
       }

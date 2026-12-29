@@ -435,7 +435,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   async #settle(view, conflict, side) {
     try {
       if (conflict.site) await workspacesApi.answerLinked(view.key, conflict, side)
-      else await workspacesApi.answer(view.key, conflict.key, conflict.field, side)
+      else
+        await workspacesApi.answer(view.key, conflict.key, conflict.field, side, conflict.against)
       this._merge = { ...this._merge, settled: [...this._merge.settled, { ...conflict, side }] }
     } catch (error) {
       this._merge = { ...this._merge, says: error.message }

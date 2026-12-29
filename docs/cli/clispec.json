@@ -34104,7 +34104,7 @@
           "name": "item",
           "type": "string",
           "required": true,
-          "description": "a page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to"
+          "description": "a page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to. With the @ and letters `conflicts` ends it with, it is refused where either side changed since"
         },
         {
           "name": "--profile",

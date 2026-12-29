@@ -3,7 +3,9 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { DocumentPermissions } from '@crombolo/core'
 import {
   DocumentRepository,
+  pauseWrites,
   readWorkflows,
+  resumeWrites,
   syncWorkflows,
   UserGroupRepository,
   WorkspaceRepository,
@@ -243,6 +245,15 @@ describe(`what was agreed to is what is published (${dialectUnderTest}, story 97
       await s.ok(await answer(s, key, home, conflict.field, conflict.against))
     })
 
+    test('is refused while editing is paused', async () => {
+      const s = await site()
+      const { home, key, conflict } = await clash(s)
+      await pauseWrites(s.db, { reason: 'a restore' })
+      expect((await answer(s, key, home, conflict.field, conflict.against)).status).toBe(409)
+      await resumeWrites(s.db)
+      await s.ok(await answer(s, key, home, conflict.field, conflict.against))
+    })
+
     test('with Update from Main too', async () => {
       const s = await site()
       const { home, key, conflict } = await clash(s)
@@ -291,7 +302,7 @@ describe(`what was agreed to is what is published (${dialectUnderTest}, story 97
     const told = s.emails.flatMap((e) => e.to.map((t) => `${t.email}: ${e.subject}`)).join('\n')
     expect(told).toContain('legal@example.com: Waiting for your approval again: New pricing')
     expect(told).toContain('editor@example.com: Needs approval again: New pricing')
-    expect((await s.events()).filter((e) => e.alias === 'ApprovalStageReached').length).toBe(3)
+    expect((await s.events()).filter((e) => e.alias === 'StageReached').length).toBe(3)
     // Approved again, what the approvers saw is what waits.
     await s.approve(s.people.legal, pricing)
     await s.approve(s.people.brand, pricing)

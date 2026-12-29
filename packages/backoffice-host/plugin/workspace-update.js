@@ -258,14 +258,33 @@ export class CromboloUpdateView extends LitElement {
     this._busy = true
     try {
       const answers = updateAnswers(this.diff?.clashes, this._chosen, this.#edited)
-      await workspacesApi.update(this.workspaceKey, { ...this.item, answers })
+      const against = Object.fromEntries(
+        (this.diff?.clashes ?? []).map((clash) => [clash.id, clash.against]),
+      )
+      await workspacesApi.update(this.workspaceKey, { ...this.item, answers, against })
       tellWorkspacesChanged()
       this.dispatchEvent(new CustomEvent('crombolo-updated', { bubbles: true, composed: true }))
     } catch (error) {
       this._said = error.message
+      await this.#lookAgain()
     } finally {
       this._busy = false
     }
+  }
+
+  /** What both changed as it is now, each still as it was shown keeping what was chosen for it. */
+  async #lookAgain() {
+    const before = new Map((this.diff?.clashes ?? []).map((clash) => [clash.id, clash.against]))
+    const diff = await workspacesApi.changeDiff(this.workspaceKey, this.item).catch(() => null)
+    if (!diff) return
+    const same = new Set(
+      (diff.clashes ?? []).filter((c) => before.get(c.id) === c.against).map((c) => c.id),
+    )
+    const kept = (chosen) =>
+      Object.fromEntries(Object.entries(chosen).filter(([id]) => same.has(id)))
+    this.#edited = kept(this.#edited)
+    this._chosen = kept(this._chosen)
+    this.diff = diff
   }
 
   #choices(clash, group) {

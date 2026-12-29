@@ -885,8 +885,12 @@ export const workspacesApi = {
   copy: (key, body) => call(`/${key}/changes/copy`, { method: 'POST', body }),
   dropPending: (key, id) => call(`/${key}/pending/${id}`, { method: 'DELETE' }),
   plan: (key) => call(`/${key}/publish`),
-  answer: (key, page, field, side) =>
-    call(`/${key}/conflicts`, { method: 'POST', body: { page, answers: { [field]: side } } }),
+  /** `against` names what it was shown with, so one changed since is asked again (story 971). */
+  answer: (key, page, field, side, against) =>
+    call(`/${key}/conflicts`, {
+      method: 'POST',
+      body: { page, answers: { [field]: side }, against: { [field]: against } },
+    }),
   /** Story 730: its copy on another site, `{ link }`, null where it has none. */
   link: (key) => call(`/${key}/link`),
   /** Story 730: a conflict with its copy on another site settled, a page's field or a file. */

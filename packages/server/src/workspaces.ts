@@ -57,6 +57,7 @@ import {
 } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
+  AnswerOutdatedError,
   afterWrite,
   appliedWith,
   assertNodeMayWrite,
@@ -89,6 +90,7 @@ import {
   SCHEDULE_PREFIX,
   type StoredWorkflow,
   scratchRecordsOf,
+  shownAs,
   TransferRunRepository,
   textIfKept,
   UnknownLanguageError,
@@ -1658,6 +1660,10 @@ async function groupNotes(
   )
 }
 
+/** Story 971: what each answer was given against, as whoever gives it says. */
+const againstOf = (asked: unknown): Record<string, unknown> =>
+  asked && typeof asked === 'object' ? { ...asked } : {}
+
 /** A merge's plan as its routes answer it. */
 const planView = (plan: MergePlan) => ({
   pages: plan.pages.map((p) => ({
@@ -1680,7 +1686,11 @@ const planView = (plan: MergePlan) => ({
     kind: p.pending.kind,
     ...(p.conflict ? { conflict: p.conflict } : {}),
   })),
-  conflicts: plan.conflicts.map((c) => ({ ...c, words: fieldWords(c.field) })),
+  conflicts: plan.conflicts.map((c) => ({
+    ...c,
+    words: fieldWords(c.field),
+    against: shownAs(c.mine, c.theirs),
+  })),
   // Story 730: conflicts with its copy on another site, named for it.
   ...(plan.linked
     ? {
@@ -3064,6 +3074,32 @@ export function createWorkspacesApi(
     return { page: key, name }
   }
 
+  /** Story 971: a move, sort or deletion waiting in it dropped, by someone who may undo it on its page. */
+  const dropPart = async (
+    found: Workspace,
+    principal: Principal,
+    nodeId: number,
+  ): Promise<Response | { name: string }> => {
+    if (found.stagedReadOnly) return refused(STAGED_WHOLE, 409)
+    const waiting = (await workspaces.pending(found.id)).find((p) => p.nodeId === nodeId)
+    if (!waiting) return refused('There is nothing here.', 404)
+    const node = waiting.key
+      ? await new NodeRepository(db, { workspace: found.id }).byKey(waiting.key)
+      : undefined
+    const kind = node?.objectType ? KIND_OF[node.objectType] : undefined
+    const name = waiting.name || node?.text || (waiting.key ?? 'a page')
+    if (kind) {
+      const chain = (await chainsOf(db, [nodeId])).get(nodeId) ?? []
+      if (!mayChangeAt(principal, kind, chain, ['update']))
+        return refused(`You may not change the ${KIND_WORDS[kind]} "${name}".`, 403)
+    }
+    await db.transaction(async (tx) => {
+      await assertNodeMayWrite(tx, options.nodeState ?? BASELINE_NODE_STATE)
+      await new WorkspaceRepository(tx).dropPending(found.id, nodeId)
+    })
+    return { name }
+  }
+
   /** Why it cannot be discarded for the types it made, as this person may be told; undefined where it can. */
   const usedElsewhere = async (found: Workspace, person: Principal) => {
     const uses = await workspaces.typesUsedElsewhere(found.id)
@@ -3563,10 +3599,13 @@ export function createWorkspacesApi(
     if (asked.keep !== undefined && !keep) return refused('Keep "mine" or "main".', 400)
     const item = await changedItem(found, principal, asked)
     if (item instanceof Response) return item
-    const clashed = (clashes: readonly UpdateCard[]) =>
+    const clashed = (
+      clashes: readonly UpdateCard[],
+      message = `Main and this workspace both changed ${item.name}. Choose which to keep for each.`,
+    ) =>
       json(
         {
-          message: `Main and this workspace both changed ${item.name}. Choose which to keep for each.`,
+          message,
           refusals: clashes.map((c) => c.field),
           clashes,
         },
@@ -3591,8 +3630,17 @@ export function createWorkspacesApi(
       const unanswered = clashes.filter((c) => !(c.id in answers))
       if (unanswered.length > 0) return clashed(unanswered)
       try {
-        if (!(await docs.rebaseWorkspacePage(item.page, answers))) return upToDate
+        if (!(await docs.rebaseWorkspacePage(item.page, answers, againstOf(asked.against))))
+          return upToDate
       } catch (error) {
+        if (error instanceof AnswerOutdatedError) {
+          const now = await pageAgainstMain(found, item)
+          const again = now.merge ? pageClashes(now.merge.fields, now.names) : []
+          return clashed(
+            again.filter((c) => error.fields.includes(c.id)),
+            error.message,
+          )
+        }
         if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
         throw error
       }
@@ -5341,10 +5389,12 @@ export function createWorkspacesApi(
           found.id,
         )
         try {
-          if (!UUID.test(page) || !(await docs.rebaseWorkspacePage(page, answers)))
+          const against = againstOf(asked.against)
+          if (!UUID.test(page) || !(await docs.rebaseWorkspacePage(page, answers, against)))
             return refused('The workspace has not changed that page.', 404)
         } catch (error) {
-          if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
+          if (error instanceof WorkspaceRefusedError || error instanceof AnswerOutdatedError)
+            return refused(error.message, 409)
           throw error
         }
         const plan = await merging.preview(found, principal)
@@ -5366,13 +5416,15 @@ export function createWorkspacesApi(
     any(
       ':key/pending/*member',
       'content',
-      inOne(async ({ request }, { found }, _sub, member) => {
+      inOne(async ({ request, principal, client }, { found }, _sub, member) => {
         const merging = await mergeable(found)
         if (merging instanceof Response) return merging
         if (!member || request.method !== 'DELETE') return undefined
         const id = Number(member)
         if (!Number.isInteger(id)) return refused('There is nothing here.', 404)
-        await workspaces.dropPending(found.id, id)
+        const dropped = await dropPart(found, principal, id)
+        if (dropped instanceof Response) return dropped
+        await audit(principal, 'Undo', found, `Undid the changes to "${dropped.name}"`, client)
         return new Response(null, { status: 204 })
       }),
     ),

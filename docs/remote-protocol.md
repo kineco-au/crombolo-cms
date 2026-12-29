@@ -1822,7 +1822,7 @@ level is `content`:
   its title the question and each thing in `items`.
 - **Main's changes brought into one item** (story 679): `GET <api>/environments/{id}/workspaces/{key}/changes/diff?page=|path=`
   says what differs and what both changed (`clashes`), and
-  `POST <api>/environments/{id}/workspaces/{key}/changes/update` `{ page | path, answers?, keep? }`
+  `POST <api>/environments/{id}/workspaces/{key}/changes/update` `{ page | path, answers?, keep?, against? }`
   brings them in, the back office's routes ([workspaces](workspaces.md#bringing-mains-changes-into-one-item-story-679)),
   at level `content`; `crombolo workspace update` sends them. A clash left unanswered is
   `conflict` (409), its title saying so and each clash in `items`.

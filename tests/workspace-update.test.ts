@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import { DocumentPermissions } from '@crombolo/core'
 import {
   ContentTypeRepository,
+  shownAs,
   UserGroupRepository,
   WorkspaceFileRepository,
   WorkspaceRepository,
@@ -50,7 +51,7 @@ const CSS = 'body {\n  color: black;\n  margin: 0;\n  padding: 0;\n}\n'
 const TITLE = 'title||'
 
 type TypeModel = { properties: Array<Record<string, unknown>> } & Record<string, unknown>
-type Card = { id: string; field: string; mine: string; theirs: string }
+type Card = { id: string; field: string; mine: string; theirs: string; against?: string }
 type Diff = { changedInMain: boolean; code: boolean; cards: Card[]; clashes: Card[] }
 
 async function site(config: Record<string, unknown> = {}) {
@@ -215,7 +216,15 @@ describe(`a page changed in Main (${dialectUnderTest})`, () => {
     const said = await s.diff(sale.key, { page: home })
     expect(said.changedInMain).toBe(true)
     expect(said.code).toBe(false)
-    expect(said.clashes).toEqual([{ id: TITLE, field: 'Title', mine: 'Spring', theirs: 'Summer' }])
+    expect(said.clashes).toEqual([
+      {
+        id: TITLE,
+        field: 'Title',
+        mine: 'Spring',
+        theirs: 'Summer',
+        against: shownAs('Spring', 'Summer'),
+      },
+    ])
     expect(said.cards).toEqual(
       expect.arrayContaining([
         { id: TITLE, field: 'Title', mine: 'Spring', theirs: 'Summer' },
