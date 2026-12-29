@@ -878,4 +878,25 @@ export const KEPT: readonly Kept[] = [
       'Main: undo step 3',
     ],
   },
+  {
+    name: 'imported and undone there, imported in Main, then binned there',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: import Item',
+      'one workspace: undo what step 1 made',
+      'Main: import Item',
+      'one workspace: bin what step 3 made',
+    ],
+  },
+  {
+    name: 'put in order there, moved in Main, published, another moved there, then the publish undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: sort Item',
+      'Main: move Item',
+      'one workspace: go live',
+      'Main: move Above',
+      'Main: undo step 3',
+    ],
+  },
 ]
