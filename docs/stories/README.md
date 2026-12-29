@@ -358,9 +358,9 @@ it.
 | `1055` | Publishing a page beneath one that is down in Main says so (0.117.0) | should | S | in progress | 1017, 1039 |
 | `1056` | A copy made in a workspace holds what the workspace has (0.117.0) | should | S | in progress | 1017, 1039 |
 | `1057` | The back office says what a restored item comes back without | could | S | backlog | 1041 |
-| `1059` | An undo puts an item back in its order after a later sort (0.117.0) | should | S | ready | 1017 |
-| `1060` | An undo in Main after a later step leaves things as they were, or is refused (0.117.0) | must | M | ready | 1017, 1053 |
-| `1061` | What a workspace sets live again has the workspace's text, not Main's newer (0.117.0) | must | S | ready | 1051 |
+| `1059` | An undo puts an item back in its order after a later sort (0.117.0) | should | S | in progress | 1017 |
+| `1060` | An undo in Main after a later step leaves things as they were, or is refused (0.117.0) | must | M | in progress | 1017, 1053 |
+| `1061` | What a workspace sets live again has the workspace's text, not Main's newer (0.117.0) | must | S | in progress | 1051 |
 
 ### Epic T — Types and templates
 
