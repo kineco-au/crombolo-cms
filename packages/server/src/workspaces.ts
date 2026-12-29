@@ -3140,6 +3140,7 @@ export function createWorkspacesApi(
     await db.transaction(async (tx) => {
       await assertNodeMayWrite(tx, options.nodeState ?? BASELINE_NODE_STATE)
       await new WorkspaceRepository(tx).dropPending(found.id, nodeId)
+      await keepFromBin(tx, { id: nodeId })
     })
     return { name }
   }

@@ -113,7 +113,13 @@ import type { PageMarkers, ServedLanguage } from './served-before.ts'
 import { workedIn } from './workspace-activity.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goneIn } from './workspace-gone.ts'
-import { keepFromBin, keepFromDelete, markTrashed, putBackMade } from './workspace-lost-places.ts'
+import {
+  holdsOwn,
+  keepFromBin,
+  keepFromDelete,
+  markTrashed,
+  putBackMade,
+} from './workspace-lost-places.ts'
 import { placeInMain, placesIn, type WorkspacePlace } from './workspace-places.ts'
 import { WorkspaceRefusedError } from './workspace-refused.ts'
 import { intoMains, settleTwins } from './workspace-twins.ts'
@@ -1948,7 +1954,7 @@ export class DocumentRepository {
       throw new PublishBlockedError('The document is in the recycle bin.')
     if (!beneathUnpublished && !(await this.#ancestorsPublishedInWorkspace(node)))
       throw new PublishBlockedError('An ancestor is not published.')
-    await this.#touch(node)
+    const mine = await this.#touch(node)
     const variant = await this.#variesByCulture(node.id)
     const available = variant ? await this.#workspaceCultures(node.id, 'available') : []
     const targets = variant ? (cultures && cultures.length > 0 ? [...cultures] : available) : null
@@ -1973,11 +1979,12 @@ export class DocumentRepository {
     await this.#assertMandatoryFilled(node, targets)
     const written = this.#hand?.heads.get(node.id)?.name
     const head = written === undefined ? await this.#workspaceHead(node.id) : { text: written }
-    const shared = head ? undefined : await this.#headEvent(node.id)
+    // Named as in the version it began from, whatever Main has called it since (story 1051).
+    const began = head ? undefined : await this.#versionHead(mine.baseEventId)
     const eventId = await this.#insertWorkspaceEvent(
       node.id,
       'publish',
-      String(head?.text ?? shared?.name ?? node.text ?? ''),
+      String(head?.text ?? began?.text ?? node.text ?? ''),
       undefined,
     )
     await this.#setWorkspaceDocument(node.id, {
@@ -2048,12 +2055,22 @@ export class DocumentRepository {
         if (stands.cultures.length === 0 ? stands.live : down.length === 0) return repo.#load(node)
         const t = tx.dialect.boolValue(true) as boolean
         const edited = (await repo.#workspaceHead(node.id)) !== undefined
-        const undone = down.filter((c) => c.was).map((c) => c.culture)
-        if (stands.was && !mine.published) {
+        // Story 1055: one Main has taken down since is not as it was, so it is to go live anew.
+        const main = repo.inWorkspace(undefined)
+        const still = fromDbBool((await main.#documentRow(node.id))?.published)
+        const inMain = new Set(
+          (await main.#pageCulturesLive(node.id)).flatMap((c) =>
+            c.live ? [c.culture.toLowerCase()] : [],
+          ),
+        )
+        const asItWas = (c: (typeof down)[number]) =>
+          c.was && still && inMain.has(c.culture.toLowerCase())
+        const undone = down.filter(asItWas).map((c) => c.culture)
+        const whole = stands.cultures.length === 0
+        if (stands.was && still && !mine.published && (whole || undone.length > 0)) {
           await repo.#setWorkspaceDocument(node.id, {
             published: true,
-            publishedEventId:
-              (await this.inWorkspace(undefined).#publishedEventId(node.id)) ?? null,
+            publishedEventId: (await main.#publishedEventId(node.id)) ?? null,
             edited,
           })
         }
@@ -2071,11 +2088,11 @@ export class DocumentRepository {
             .execute()
           repo.#written(node.id, 'page-languages')
         }
-        const others = down.filter((c) => !c.was).map((c) => c.culture)
-        if (stands.cultures.length === 0 ? !stands.was : others.length > 0)
+        const others = down.filter((c) => !asItWas(c)).map((c) => c.culture)
+        if (whole ? !(stands.was && still) : others.length > 0)
           return repo.#publishInWorkspace(
             node,
-            stands.cultures.length === 0 ? null : others,
+            whole ? null : others,
             true,
             options.beneathUnpublished,
           )
@@ -3088,7 +3105,7 @@ export class DocumentRepository {
   async trashed(parentKey: string | null, skip: number, take: number): Promise<Page<NodeRow>> {
     const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : this.#recycleBin
     if (parentId === undefined) return { total: 0, items: [] }
-    return this.#nodes.children(parentId, this.objectType, skip, take, true)
+    return this.#nodes.children(parentId, this.objectType, skip, take, true, [], this.#workspace)
   }
 
   siblings(key: string, before: number, after: number) {
@@ -6071,7 +6088,10 @@ export class DocumentRepository {
     )
   }
 
-  /** One in Main's bin by itself is no change once binned again; binned by itself, it stays so. */
+  /**
+   * One in Main's bin by itself is no change once binned again, but for what the workspace made or
+   * moved into it, which goes along (story 1050); binned by itself, it stays so.
+   */
   async #recordRemoval(node: NodeRow, kind: 'trash' | 'delete'): Promise<void> {
     const workspace = this.#workspace as number
     const own = (await placesIn(this.#db, workspace)).given.get(node.id)?.to
@@ -6083,8 +6103,14 @@ export class DocumentRepository {
         .where('node_id', '=', node.id)
         .where('kind', 'in', ['move', 'trash'])
         .execute()
-    if (kind === 'trash' && node.parentId === this.#recycleBin) return
+    if (
+      kind === 'trash' &&
+      node.parentId === this.#recycleBin &&
+      !(await holdsOwn(this.#db, workspace, node))
+    )
+      return
     await this.#recordPending(node, kind)
+    if (kind === 'trash' && node.trashed) await keepFromBin(this.#db, node)
   }
 
   /** Main's items moved into one made here go back where Main has them, which may be deleted here. */

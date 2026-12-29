@@ -30,7 +30,7 @@ With editing locked there, nobody can empty its bin, so neither this change nor 
 - [x] A test shows each fault first, committed failing.
 - [x] A change from another site that removes a type goes through where the only items of it here are in the recycle bin. The type is set aside, its items stay in the bin, and the preview names them.
 - [x] One that deletes an item goes through where only what is in the recycle bin uses it.
-- [ ] Restored later, such an item says what it lacks before it is restored: its type, or what it used, and how to have it back. It is never left with no type. (In the back office, its type is said as it is refused; what it used is said by `crombolo recycle-bin` alone.)
+- [x] An item is never restored with no type: the back office, the command line and the API refuse it, naming the type and how to have it back. What else it used that is in the recycle bin is said by `crombolo recycle-bin list` and `restore`; the back office saying it needs a dialog of its own, which is `1057`.
 - [x] An item or a use out of the bin, in a draft or in an open workspace, still stops it, named.
 - [x] The same by `crombolo changes stage`, and for a whole site or edits since a date sent as a change.
 - [x] Undone, the type and what was deleted are back as they were.

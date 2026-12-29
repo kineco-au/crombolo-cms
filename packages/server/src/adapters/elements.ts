@@ -164,7 +164,7 @@ export function createElementPort(
     const parentId = parentKey ? (await nodes.byKey(parentKey))?.id : SystemNodes.ElementRecycleBin
     return parentId === undefined
       ? { total: 0, items: [] }
-      : nodes.childrenOf(parentId, LIBRARY, skip, take, undefined, true)
+      : nodes.childrenOf(parentId, LIBRARY, skip, take, inWorkspace, true)
   }
   const failure = (error: unknown) => {
     if (error instanceof WriteRejectedError)
