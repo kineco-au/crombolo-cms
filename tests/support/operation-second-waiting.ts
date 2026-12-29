@@ -88,6 +88,48 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
+    story: 'a page made in a workspace that is taken while open arrives not live',
+    fault: /^carried: [^:]*: live \S+( in \S+)? is nothing, not “/,
+    after: [/: (make|copy|import), taken while open/],
+    kept: [
+      {
+        name: 'carried: made in a workspace taken while open',
+        trees: ['pages'],
+        ahead: true,
+        steps: ['one workspace: make Within'],
+      },
+    ],
+  },
+  {
+    story: 'what an open workspace put in order is taken without its order, unsaid',
+    fault: /^carried: in .* the order is /,
+    after: [/: sort, taken while open/],
+    kept: [
+      {
+        name: 'carried: put in order in a workspace taken while open',
+        trees: ['pages', 'media'],
+        ahead: true,
+        steps: ['one workspace: sort Above'],
+      },
+    ],
+  },
+  {
+    story: 'what an import makes again after it was deleted for good is left out, unsaid',
+    fault: /^carried: .* is not there$/,
+    after: [/ in Main: import/, / in Main: delete/],
+    kept: [
+      {
+        name: 'carried: imported again after a deletion',
+        trees: ['media'],
+        steps: [
+          'Main: import Below',
+          'Main: delete what is below what step 1 made',
+          'Main: import what step 1 made',
+        ],
+      },
+    ],
+  },
+  {
     story: 'a page for members copied is for anyone on the other site',
     fault: /^carried: [^:]*: for is nothing, not “/,
     after: [/^(pages|mixed) in .*: copy/],

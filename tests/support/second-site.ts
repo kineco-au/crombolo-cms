@@ -259,6 +259,8 @@ function said(
 
 export interface SecondSite {
   s: OperationsSite
+  /** Takes an open workspace of the first, which is published there next. */
+  takeOpen(workspace: string): Promise<void>
   /** Takes what the first site's Main did last, and compares the two. Without a change, by hand. */
   follow(did: { changes: readonly string[]; writes: readonly Written[] }): Promise<Fault[]>
   steps: string[]
@@ -314,9 +316,9 @@ export async function secondSite(
   }
 
   /** Stages a change and publishes it: what it left out, or why it was not taken. */
-  const take = async (change: string): Promise<{ left: string[]; faults: string[] }> => {
+  const take = async (from: string): Promise<{ left: string[]; faults: string[] }> => {
     const refused = (says: string) => ({ left: [], faults: [says] })
-    const given = await remote(first, `changes/${change}/bundle`)
+    const given = await remote(first, from)
     if (!given.ok) return refused(`the change was not given: ${await given.text()}`)
     const bytes = new Uint8Array(await given.arrayBuffer())
     const bundle = JSON.parse(
@@ -363,16 +365,22 @@ export async function secondSite(
     return { left, faults: [] }
   }
 
+  /** What came of the open workspace it took. */
+  let open: Awaited<ReturnType<typeof take>> | undefined
   const site: SecondSite = {
     s,
     steps,
     parted: false,
+    async takeOpen(workspace) {
+      if (!site.parted) open = await take(`workspaces/${workspace}/change`)
+    },
     async follow({ changes, writes }) {
       if (site.parted) return []
       const left: string[] = []
       const faults: string[] = []
       for (const change of changes) {
-        const taken = await take(change)
+        const taken = open ?? (await take(`changes/${change}/bundle`))
+        open = undefined
         if (taken.faults.length > 0) {
           const now = await wholeSite(first)
           const decided = (says: string) => MAY_REFUSE.some((rule) => rule.allows(says, now))

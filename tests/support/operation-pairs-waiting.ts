@@ -12,7 +12,8 @@ export interface Waits {
   /** What comes with it, and alone would be another fault. */
   follows?: RegExp
   pairs: readonly string[]
-  /** Steps after which a longer sequence shows it too, as `tree in place: operation`; all of them. */
+  /** Steps after which a longer sequence shows it too, as `tree in place: operation`; all of them.
+   *  In a workspace the second site takes while it is open, `, taken while open` follows. */
   after?: RegExp | readonly RegExp[]
 }
 export interface Excepted {

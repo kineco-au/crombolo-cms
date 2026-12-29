@@ -48,6 +48,8 @@ export interface Sequence {
   steps: Planned[]
   /** The databases of the first site and the second, where they aren't both the run's (story 1049). */
   between?: Between
+  /** Its workspaces are taken by the second site while they are open, where Main is as they found it. */
+  ahead?: boolean
 }
 
 /** On Postgres, two of three seeds go from one database to the other; on SQLite there is no other. */
@@ -55,6 +57,9 @@ export const betweenOf = (seed: number, dialect: DialectName): Between | undefin
   dialect === 'sqlite'
     ? undefined
     : ([undefined, ['postgres', 'sqlite'], ['sqlite', 'postgres']] as const)[seed % 3]
+
+/** One seed in five sends its workspaces before they are published. */
+export const aheadOf = (seed: number) => seed % 5 === 0
 
 const PLACE = new RegExp(`^(${SEQUENCE_PLACES.join('|')}): (.+)$`)
 const MADE = /^(what is below )?what step (\d+) made$/
@@ -307,10 +312,10 @@ interface Done {
  * site takes each change of Main's as it is made, unless it is to go without.
  */
 export async function played(
-  { tree, steps, between }: Sequence,
+  { tree, steps, between, ahead = false }: Sequence,
   { alone = false }: { alone?: boolean } = {},
 ): Promise<Played> {
-  if (tree === 'mixed') return playedMixed(steps, between, alone)
+  if (tree === 'mixed') return playedMixed(steps, { between, alone, ahead })
   const s = await sequenceSite(tree, {}, between?.[0])
   const start = await stateOf(s)
   const shared = { faults: [] as Fault[], steps: [] as string[], closed: closedText(start) }
@@ -386,10 +391,14 @@ export async function played(
     run.began = began
     run.mixed = !run.alone
     const before = shared.steps.length
+    if (ahead && run.alone) await second?.takeOpen(run.workspace)
     const published = await goLive(run, run.alone)
     for (let n = before; n < shared.steps.length; n++)
       shared.steps[n] = `${place}, ${shared.steps[n]}`
-    if (!published) return undefined
+    if (!published) {
+      if (second && ahead) second.parted = true
+      return undefined
+    }
     open.delete(place)
     for (const each of open.values()) each.alone = false
     await gained(now)
@@ -576,8 +585,12 @@ function holds({ tree, steps }: Sequence, id: string): boolean {
 const said = ({ rule, says }: Fault) => `${rule}: ${says}`
 
 /** Whether it has a step after which a story's fault shows. */
-const after = ({ tree, steps }: Sequence, which: RegExp) =>
-  steps.some(({ place, operation }) => which.test(`${tree} in ${placeOf(place)}: ${operation}`))
+const after = ({ tree, steps, ahead }: Sequence, which: RegExp) =>
+  steps.some(({ place, operation }) =>
+    which.test(
+      `${tree} in ${placeOf(place)}: ${operation}${ahead && place !== 'Main' ? ', taken while open' : ''}`,
+    ),
+  )
 
 /** The story each fault waits for, where a pair in the sequence fails so too; null for a new one. */
 export function waitsFor(sequence: Sequence, faults: readonly Fault[]) {

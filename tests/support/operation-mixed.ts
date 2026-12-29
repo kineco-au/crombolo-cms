@@ -597,6 +597,15 @@ const beside = (
           own.values.push(value(alias, null, says))
         const key = there.keyOf(await there.ok('POST', '/document', own))
         await there.ok('PUT', `/document/${key}/move-to-recycle-bin`)
+        const rare = there.keyOf(
+          await there.ok('POST', '/element', {
+            documentType: { id: await aliasIn(there, 'rare') },
+            parent: null,
+            values: [value('title', null, 'Its own rare')],
+            variants: [named(null, 'Its own rare')],
+          }),
+        )
+        await there.ok('PUT', `/element/${rare}/move-to-recycle-bin`)
       },
     },
     labels,
@@ -665,8 +674,15 @@ export function mixedSteps(next: () => number, places: readonly SequencePlace[])
 /** Does the steps, each change of Main's taken on the second site, and says where the two part. */
 export async function playedMixed(
   steps: readonly Planned[],
-  between: readonly [DialectName, DialectName] | undefined,
-  alone: boolean,
+  {
+    between,
+    alone,
+    ahead,
+  }: {
+    between?: readonly [DialectName, DialectName] | undefined
+    alone: boolean
+    ahead: boolean
+  },
 ): Promise<{ steps: string[]; faults: Fault[] }> {
   const { saved, more } = await startOn(between?.[0])
   const on = between ? { dialect: between[0] } : {}
@@ -677,6 +693,8 @@ export async function playedMixed(
   const said: string[] = []
   const faults: Fault[] = []
   const open = new Map<string, string>()
+  /** The workspaces since whose opening Main has changed. */
+  const late = new Set<string>()
   const done = new Map<number, { made?: string; kind?: MixedKind; changes: string[] }>()
 
   /** Does it in Main, and has the second site take what that made. */
@@ -685,6 +703,7 @@ export async function playedMixed(
     writes.length = 0
     const answer = await act()
     await closeChanges(s)
+    if (answer.ok) for (const place of open.keys()) late.add(place)
     const changes = (await changesOf(s)).filter((each) => !before.has(each)).reverse()
     return [answer, changes]
   }
@@ -721,9 +740,14 @@ export async function playedMixed(
       ...plan.findings.map((f) => f.id),
       ...(plan.toAccept ?? []).map((a) => a.accept),
     ]
+    if (ahead && !late.has(place)) await second?.takeOpen(workspace)
     const [answer, changes] = await inMain(() => s.send('POST', `${at}/publish`, { accept }))
-    if (!(await tell(`${place}, publish`, answer))) return []
+    if (!(await tell(`${place}, publish`, answer))) {
+      if (second && ahead) second.parted = true
+      return []
+    }
     open.delete(place)
+    late.delete(place)
     await follow(changes)
     return changes
   }
