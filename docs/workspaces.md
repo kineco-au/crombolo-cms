@@ -177,6 +177,12 @@ wrote it.
   says that it has lost its place. Moved to the top level, by *Move to…* or `crombolo content move`, it is kept there (story `1039`). The row holds what it was in while that is in the bin (`target_parent_id`), and it is in it again once Main
   restores that. What the workspace has moved elsewhere itself keeps what was made in it. Undoing a move out of Main's bin puts back what was
   moved, and what was made in it meanwhile is at the top too.
+  It holds as well for what was made in something the workspace has *moved into* what Main bins (story `1050`), and it goes back once Main restores that.
+- **What a workspace takes out of Main's bin and bins again takes along what it made there** (story `1050`). It is then a change of the workspace's, and what
+  it made is listed in the recycle bin as that workspace reads it, beside what is in Main's. With nothing of its own in it, binning it again is no change.
+  The publish takes it out of the bin while what the workspace has in it goes there, and puts it back in the same transaction; it is no part of the change recorded.
+- **An item set to go live keeps the name it has in the workspace** (story `1051`): one the workspace has only taken down is named as in the version it began
+  from, whatever Main has called it since.
 - **A package imported into a Library folder that Main then bins or deletes** goes to the top at the publish, in the folders it brought. The
   folder isn't made again: a staged change names the folder it goes in as `here` (`filed`, story `1021`).
 - **An undo that would lose the item is refused** (story `1021`): of a move or a binning, where what it was in is deleted in the workspace, and
@@ -750,7 +756,7 @@ and the workspace is kept.
   (`WorkspaceMedia`, `WorkspaceElement`), and a change to a Main item is a version of
   the workspace's, its moves and deletes waiting for the publish. An item made there is moved at
   once, and binning or deleting it takes it away, with its file unless something else names that
-  (story `891`). The order items are put in is published too (story `892`). Their recycle bins, the
+  (story `891`). The order items are put in is published too (story `892`). The *Restore* of their recycle bins, the
   Library's folders and copying a Library item are Main's. A Library item is rolled back in a
   workspace as a page is (story 691).
 - **A file is placed as any upload is,** at a path never reused in the site's one store,
