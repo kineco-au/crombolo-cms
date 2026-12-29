@@ -225,6 +225,9 @@ point at `docs/stories/`.
 
   *Upgrading:* a users file exported before the upgrade can't tell all from none. It gives none, and the import says so for each group: export it again, or choose the places in Users. A group that is already on a site is left as it is.
 
+- **What was in the recycle bin is taken from a site only by who may open it (908).** Someone limited to a folder, with *Pull*, was given a page, media item or Library item from elsewhere once it had been restored into their folder, with its text from before. It is now judged by where it was binned from as well. The other way,
+  a page of their own that was made and binned within ten minutes was refused among the edits since a time. It is given. Where nothing says where an item was binned from, as for one restored before this release, only someone who may open the recycle bin is given it. No migration and no new command. `docs/permissions.md`.
+
 - **A change sent to another site brings all of it (986).** A page taken out of the recycle bin and edited in one change arrived with its old text, and one restored in an open workspace was left out when that workspace was sent. What was
   asked for since a date held no moves, deletions or restores, and a page made and then binned since arrived as a draft. None of this was said. All of it now arrives. What can't be carried, such as a media item moved elsewhere,
   is named in the change and where it arrives. No migration and no new command. `docs/changes.md`, "Between sites".

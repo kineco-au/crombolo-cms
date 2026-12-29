@@ -1,50 +1,92 @@
 /** Who may take what was changed since a time (stories 908, 986): it must be theirs to open where it is, and where it was. */
 import type { ChangeKind, Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid } from '@crombolo/core'
-import { type ChangedSince, type Db, inChunks, NodeRepository, nodePlaces } from '@crombolo/data'
+import {
+  binnedFrom,
+  type ChangedSince,
+  type Db,
+  inChunks,
+  NodeRepository,
+  type NodeRow,
+} from '@crombolo/data'
 import { closedAmong, KIND_OF, mayOpenAt } from './workspaces.ts'
 
 /** What of it someone may not open, by name. */
 export async function closedSince(
   db: Db,
   principal: Principal,
-  keys: Iterable<string>,
+  touched: Iterable<string>,
   { stood, deleted, logged }: Pick<ChangedSince, 'stood' | 'deleted' | 'logged'>,
 ): Promise<string[]> {
   if (principal.isAdmin) return []
-  const placed = new Map(
-    [...stood].flatMap(([key, { parentKey, trashed }]) =>
-      parentKey === undefined || trashed ? [] : [[key, parentKey] as const],
-    ),
-  )
+  const keys = [...new Set([...touched].map(normaliseUuid))]
   const nodes = new NodeRepository(db)
-  const chains = new Map<string, readonly string[]>()
-  const kinds = new Map<string, ChangeKind>()
-  const names = new Map<string, string>()
-  for (const some of inChunks(
-    new Set([...placed].flat().flatMap((key) => (key ? [normaliseUuid(key)] : []))),
-  )) {
-    const rows = await nodes.byKeys(some)
-    const places = await nodePlaces(db, rows)
+  const byKey = new Map<string, NodeRow | undefined>()
+  const byId = new Map<number, NodeRow>()
+  const learn = (rows: readonly NodeRow[]) => {
     for (const row of rows) {
-      const key = normaliseUuid(row.key)
-      chains.set(key, places.get(row.id)?.chain ?? [])
-      const kind = row.objectType ? KIND_OF[row.objectType] : undefined
-      if (kind) kinds.set(key, kind)
-      names.set(key, row.text ?? '')
+      byKey.set(normaliseUuid(row.key), row)
+      byId.set(row.id, row)
     }
   }
-  /** A parent's ancestors then itself; one deleted since is read from what was kept of it. */
-  const chainOf = (parent: string | null, seen: readonly string[] = []): readonly string[] => {
-    const key = parent && normaliseUuid(parent)
-    if (!key || seen.includes(key)) return []
-    return chains.get(key) ?? [...chainOf(deleted.get(key)?.parentKey ?? null, [...seen, key]), key]
+  for (const some of inChunks(new Set(keys))) learn(await nodes.byKeys(some))
+  const above = new Set([...byId.values()].flatMap((row) => row.path.split(',').map(Number)))
+  for (const some of inChunks([...above].filter((id) => id > 0 && !byId.has(id))))
+    learn(await nodes.byIds(some))
+  const rowOf = async (key: string) => {
+    if (!byKey.has(key)) {
+      byKey.set(key, undefined)
+      learn(await nodes.byKeys([key]))
+    }
+    return byKey.get(key)
   }
-  const away = [...placed].flatMap(([key, parent]) => {
-    const kind = kinds.get(key) ?? (deleted.get(key)?.kind as ChangeKind | undefined) ?? 'document'
-    return mayOpenAt(principal, { kind, chain: [...chainOf(parent), key], trashed: false })
-      ? []
-      : [names.get(key) || deleted.get(key)?.variants[0]?.name || logged.get(key)?.name || key]
-  })
+
+  /** What an item was in then: null at the top level, undefined where nothing says. */
+  const parentThen = async (key: string): Promise<string | null | undefined> => {
+    const then = stood.get(key)
+    if (then && !then.trashed && then.parentKey !== undefined) return then.parentKey
+    const row = await rowOf(key)
+    if (!row) return deleted.get(key)?.parentKey
+    const log = logged.get(key)
+    // Out of the bin by itself since, not with what it was in.
+    if (then?.trashed && (log?.restored || then.parentKey !== undefined)) return then.binnedFrom
+    if (!row.trashed) {
+      const parent = byId.get(row.parentId) ?? (await nodes.byId(row.parentId))
+      return row.parentId > 0 && parent ? normaliseUuid(parent.key) : null
+    }
+    // Binned more than once since, or moved first, what it was in last isn't what it was in then.
+    return log?.moved || log?.restored ? undefined : binnedFrom(db, key)
+  }
+  const chains = new Map<string, readonly string[] | undefined>()
+  /** The keys of what an item was in then, and its own last; undefined where nothing says. */
+  const chainThen = async (key: string): Promise<readonly string[] | undefined> => {
+    if (chains.has(key)) return chains.get(key)
+    chains.set(key, undefined)
+    const parent = await parentThen(key)
+    const over = parent ? await chainThen(normaliseUuid(parent)) : []
+    const chain = parent === undefined || !over ? undefined : [...over, key]
+    chains.set(key, chain)
+    return chain
+  }
+
+  const placed = new Map<string, readonly string[]>()
+  const away: string[] = []
+  for (const key of keys) {
+    const row = await rowOf(key)
+    const kept = deleted.get(key)
+    const then = stood.get(key)
+    // Deleted since, nothing is given of one that nothing was kept of, or that was in the bin.
+    if (!row && (then?.trashed || (!kept && then?.parentKey === undefined))) continue
+    const kind =
+      (row?.objectType ? KIND_OF[row.objectType] : (kept?.kind as ChangeKind | undefined)) ??
+      'document'
+    const known = await chainThen(key)
+    const chain = known && [...known]
+    if (chain) placed.set(key, chain)
+    // In the bin now, the bin is asked of below.
+    else if (row?.trashed) continue
+    if (!mayOpenAt(principal, { kind, chain: chain ?? [key], trashed: !chain }))
+      away.push(row?.text || kept?.variants[0]?.name || logged.get(key)?.name || key)
+  }
   return [...new Set([...(await closedAmong(db, principal, keys, placed)), ...away])]
 }

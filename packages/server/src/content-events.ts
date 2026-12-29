@@ -240,12 +240,18 @@ async function placeInChange(
       if (!doc) return undefined
       const from =
         event.type === 'restored'
-          ? { parentKey: null, trashed: true }
+          ? { parentKey: null, trashed: true, binnedFrom: event.binnedFrom }
           : (event.from ?? { parentKey: doc.parentKey, trashed: false })
       const before = {
         parentKey: from.parentKey,
         published: doc.published,
-        ...(from.trashed ? { trashed: true, along: await docs.keysBelow(event.key) } : {}),
+        ...(from.trashed
+          ? {
+              trashed: true,
+              along: await docs.keysBelow(event.key),
+              binnedFrom: 'binnedFrom' in from ? from.binnedFrom : undefined,
+            }
+          : {}),
         ...('sortOrder' in from ? { sortOrder: from.sortOrder } : {}),
       }
       const after = { parentKey: doc.parentKey, published: doc.published }
@@ -712,7 +718,8 @@ export function createMediaEventSink(options: {
       const items = [event.key, ...along].map((key) => ({ key, kind: 'media' }))
       await changes.broughtBy(userKey, items, 'unrecycle')
       const { parentKey, published } = doc
-      await changes.cameOut(userKey, event.key, along, { parentKey, published })
+      const after = { parentKey, published }
+      await changes.cameOut(userKey, event.key, along, after, event.binnedFrom)
       const beside = (await media.children(parentKey, 0, 10_000)).items
       await changes.amongSiblings(
         userKey,
@@ -797,6 +804,7 @@ export function createElementEventSink(
     changes: ChangeRepository,
     userKey: string,
     came: readonly LibraryStood[],
+    binnedFrom: string | null | undefined,
     actor: Actor,
   ) {
     const items = came.map((one) =>
@@ -813,6 +821,7 @@ export function createElementEventSink(
       top.key,
       along.map((one) => normaliseUuid(one.key)),
       { parentKey: top.parentKey, published: false },
+      binnedFrom,
     )
     const closed = await changes.closeOpen(userKey)
     if (closed)
@@ -832,7 +841,8 @@ export function createElementEventSink(
       await changes.pageSavedBy(userKey, item, event.stood ?? NOTHING_BEFORE)
       return
     }
-    if ('came' in event) return recordRestored(tx, changes, userKey, event.came ?? [], actor)
+    if ('came' in event)
+      return recordRestored(tx, changes, userKey, event.came ?? [], event.binnedFrom, actor)
     const taken = 'was' in event ? (event.was ?? []) : []
     const [top] = taken
     if (!top) return
