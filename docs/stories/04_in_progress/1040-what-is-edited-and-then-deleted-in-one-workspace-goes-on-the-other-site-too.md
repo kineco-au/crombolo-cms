@@ -22,9 +22,16 @@ By their reading, not proven: the change keeps the item as the workspace last ha
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] Edited, moved, taken down or given a rule in a workspace and then deleted there, a page, media item, folder and Library item is deleted on the other site, with nothing asked that a deletion alone doesn’t ask.
-- [ ] The change’s `before` is what Main had, and undoing the publish brings back that.
-- [ ] Changed on the second site since, it is still a conflict.
-- [ ] Every pair of operations in a workspace that ends in a deletion is carried to a second site, which ends the same.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] Edited, moved, taken down or given a rule in a workspace and then deleted there, a page, media item, folder and Library item is deleted on the other site, with nothing asked that a deletion alone doesn’t ask.
+- [x] The change’s `before` is what Main had, and undoing the publish brings back that.
+- [x] Changed on the second site since, it is still a conflict.
+- [x] Every pair of operations in a workspace that ends in a deletion is carried to a second site, which ends the same.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+- **A published change** already kept one row for an item edited and deleted (story `1011`), so its `before` is what Main had, and an undo brings that back. The tests hold it to that.
+- **An open workspace** sent both the edit and the deletion, and the second was then a conflict with the first. `exportWorkspace` in `packages/server/src/change-transfer.ts` sends the deletion alone.
+- **Media and Library items deleted in an open workspace weren't sent at all:** what waits was looked up among pages only. It is now looked up by what the item is.
+- Folders of media are tested as media. The Library's folders are changed in Main only, so no workspace's change deletes one.
