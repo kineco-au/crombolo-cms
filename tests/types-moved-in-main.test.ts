@@ -527,18 +527,21 @@ describe(`moved in Main while the work waits (${dialectUnderTest}, story 996)`, 
   })
 
   test('staged on another site that has moved it, it is published where that site has it', async () => {
-    const [from, to] = [await waitingSite(), await waitingSite()]
-    await giveAdminsInstallCode(to.admin)
+    const from = await waitingSite()
     const key = await withField(from, 'Sent on')
-    const bundle = await from.ok(await from.remote(from.admin, 'GET', `workspaces/${key}/change`))
+    const sent = await from.ok(await from.remote(from.admin, 'GET', `workspaces/${key}/change`))
+    const [bundle, sha256] = [await sent.arrayBuffer(), sent.headers.get('crombolo-sha256')]
+    // Only now: on Postgres the two have one database after the other.
+    const to = await waitingSite()
+    await giveAdminsInstallCode(to.admin)
     await moveNote(to)
     const staged = await to.admin.server.fetch(
       new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/changes?stage=true`, {
         method: 'PUT',
-        body: await bundle.arrayBuffer(),
+        body: bundle,
         headers: {
           cookie: to.admin.cookie(),
-          'crombolo-sha256': bundle.headers.get('crombolo-sha256') as string,
+          'crombolo-sha256': sha256 as string,
           'content-type': 'application/gzip',
         },
       }),
