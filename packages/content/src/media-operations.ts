@@ -29,9 +29,12 @@ import {
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
+  type FilesToDelete,
   filesAnswered,
+  filesDeleted,
   filesNotNeeded,
   filesOfNodes,
+  filesToDelete,
   forgetFiles,
   InvalidParentError,
   inBinAlready,
@@ -41,6 +44,7 @@ import {
   NodeRepository,
   type NodeRow,
   nodePlaces,
+  noteFilesToDelete,
   ofTypes,
   type RollbackScope,
   ruleOf,
@@ -220,6 +224,8 @@ export interface MediaOperationsOptions {
   background?: (queuedBy: string) => { enqueue(name: string, payload: unknown): Promise<string> }
   /** How many items a branch holds before its trash, restore, move, delete or emptying is queued. */
   largeBranch?: number
+  /** How many items emptying the bin deletes in one transaction: `EMPTY_BIN_CHUNK`. */
+  emptyBinChunk?: number
   /** Story 684: in Main, the gate a workflow covering media holds every write to. */
   coveredKind?: KindGate
 }
@@ -278,8 +284,11 @@ export function mediaJobHandlers(
     ],
     [
       MEDIA_JOBS.delete,
-      async (p: { key: string; fromBin: boolean; by: QueuedBy }) =>
-        settled(await media.delete(jobActor(p.by), p.key, { fromBin: p.fromBin, inline: true })),
+      async (p: { key: string; fromBin: boolean; by: QueuedBy }) => {
+        const done = await media.delete(jobActor(p.by), p.key, { fromBin: p.fromBin, inline: true })
+        // Gone already: a server stopped once it had deleted it (story 961).
+        if (done.ok || done.kind !== 'notFound') settled(done)
+      },
     ],
     [
       MEDIA_JOBS.emptyBin,
@@ -307,6 +316,7 @@ export interface MediaChange {
 
 const IN_BIN = 'It is in the recycle bin.'
 const NOT_FOUND = 'The media item could not be found.'
+const NOT_IN_BIN = 'The media item is not in the recycle bin'
 
 const refuse = (kind: Refusal['kind'], status: number, reason: string): Refusal => ({
   ok: false,
@@ -592,6 +602,39 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     await forgetFiles(db, gone)
     return gone
   }
+  const deleteFiles = async (left: FilesToDelete) => {
+    await removeFiles(left.paths)
+    await filesDeleted(db, left)
+  }
+  /** Deletes the files of a deletion a server stopped after (story 961); one that can't be stays noted. */
+  const finishDeleting = async () => {
+    if (options.files)
+      for (const left of await filesToDelete(db)) await deleteFiles(left).catch(() => {})
+  }
+  /** A deletion with its files, which are noted in its transaction and go once it has committed. */
+  const commitDeleting = async <T extends { paths: readonly string[] }>(
+    actor: MediaActor,
+    write: (tx: DocumentRepository, txDb: Db) => Promise<T>,
+    announce: (result: T) => readonly MediaEvent[],
+    touched: (result: T) => MediaChange,
+  ): Promise<T> => {
+    let left: FilesToDelete | undefined
+    const result = await commit(
+      actor,
+      async (tx, txDb) => {
+        const done = await write(tx, txDb)
+        left =
+          options.files && done.paths.length > 0
+            ? await noteFilesToDelete(txDb, done.paths)
+            : undefined
+        return done
+      },
+      announce,
+      touched,
+    )
+    if (left) await deleteFiles(left)
+    return result
+  }
   /** A workspace keeps the current file alone; in Main a replaced one is its versions' (story 846). */
   const dropReplaced = async (was: readonly DocumentValue[], now: DocumentAggregate) => {
     if (options.repository?.workspace === undefined) return
@@ -705,7 +748,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   /**
    * Empties the bin a chunk at a time, deepest first, each chunk a transaction of
    * its own and its files removed once it has committed: a background job's way,
-   * so no transaction holds a hundred thousand rows (story 246).
+   * so no transaction holds a hundred thousand rows (story 246). Each chunk asks again
+   * whether its root is still in the bin, and leaves one restored since (story 961).
    */
   const emptyInChunks = async (
     actor: MediaActor,
@@ -713,40 +757,43 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     progress: (done: number, total: number) => Promise<void>,
   ): Promise<number> => {
     const total = await branchSize(roots)
-    const keys = await branchKeys(db, roots)
+    const keys: string[] = []
     let done = 0
     let deleted = 0
     for (const root of roots) {
-      await repo.atomically((tx, txDb) => keepBelowInBin(txDb, tx, root))
-      for (;;) {
-        const chunk = await db.q
-          .selectFrom('node as n')
-          .select('n.id')
-          .where((eb) => eb.or([eb('n.id', '=', root.id), eb('n.path', 'like', `${root.path},%`)]))
-          .orderBy('n.level', 'desc')
-          .orderBy('n.id')
-          .limit(EMPTY_BIN_CHUNK)
-          .execute()
-        if (chunk.length === 0) break
-        const ids = chunk.map((row) => Number(row.id))
-        const last = ids.includes(root.id)
-        const paths = await filesOfNodes(db, { ids })
-        await commit(
+      for (let first = true; ; first = false) {
+        const chunk = await commitDeleting(
           actor,
-          async (tx) => {
+          async (tx, txDb) => {
+            const now = await tx.nodes.byId(root.id)
+            if (!now?.trashed) return { root, rows: [], last: false, paths: [] }
+            if (first) await keepBelowInBin(txDb, tx, now)
+            const rows = await txDb.q
+              .selectFrom('node as n')
+              .select(['n.id', 'n.unique_id'])
+              .where((eb) =>
+                eb.or([eb('n.id', '=', now.id), eb('n.path', 'like', `${now.path},%`)]),
+              )
+              .orderBy('n.level', 'desc')
+              .orderBy('n.id')
+              .limit(options.emptyBinChunk ?? EMPTY_BIN_CHUNK)
+              .execute()
+            const ids = rows.map((row) => Number(row.id))
+            const paths = await filesOfNodes(txDb, { ids })
             await tx.deleteNodes(ids)
-            return last
+            return { root: now, rows, last: ids.includes(now.id), paths }
           },
-          (finished): MediaEvent[] =>
-            finished
+          ({ root, last }): MediaEvent[] =>
+            last
               ? [{ type: 'deleted', key: root.key, name: root.text ?? null, fromBin: true }]
               : [],
-          () => branches([root]),
+          ({ root }) => branches([root]),
         )
-        await removeFiles(paths)
-        done += ids.length
+        if (chunk.rows.length === 0) break
+        keys.push(...chunk.rows.map((row) => normaliseUuid(String(row.unique_id))))
+        done += chunk.rows.length
         await progress(done, total)
-        if (last) {
+        if (chunk.last) {
           deleted += 1
           break
         }
@@ -1114,10 +1161,10 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       key: string,
       deleting: { fromBin?: boolean; inline?: boolean } = {},
     ): Promise<Result<{ queued?: string }>> {
+      await finishDeleting()
       const node = await nodes.byKey(key)
       if (!node || !isMedia(node)) return refuse('notFound', 404, NOT_FOUND)
-      if (deleting.fromBin && !node.trashed)
-        return refuse('invalid', 400, 'The media item is not in the recycle bin')
+      if (deleting.fromBin && !node.trashed) return refuse('invalid', 400, NOT_IN_BIN)
       if (!(await permits(actor, deleting.fromBin ? 'bin' : key, { branch: true })))
         return forbidden()
       const queued = await queueWhenLarge(actor, [node], deleting.inline, MEDIA_JOBS.delete, {
@@ -1125,19 +1172,22 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         fromBin: deleting.fromBin === true,
       })
       if (queued) return { ok: true, queued }
-      const paths = await filesIn(node)
-      try {
-        const removed = await commit(
-          actor,
-          (tx) => tx.delete(key),
-          (done) => (done ? [{ type: 'deleted', key, name: node.text ?? null }] : []),
-          () => branches([node]),
-        )
-        if (!removed) return refuse('notFound', 404, NOT_FOUND)
-      } catch (error) {
-        return refusalFrom(error, options.refusalReason)
-      }
-      await removeFiles(paths)
+      const done = await commitDeleting(
+        actor,
+        async (tx, txDb) => {
+          const now = await tx.nodes.byKey(key)
+          if (!now) return { paths: [] }
+          if (deleting.fromBin && !now.trashed) return { paths: [], inBin: false }
+          const paths = await filesOfNodes(txDb, { branch: now })
+          return (await tx.delete(key)) ? { paths, gone: now } : { paths: [] }
+        },
+        ({ gone }) => (gone ? [{ type: 'deleted', key, name: gone.text ?? null }] : []),
+        ({ gone }) => branches([gone ?? node]),
+      ).catch((error: unknown) => refusalFrom(error, options.refusalReason))
+      if ('ok' in done) return done
+      const { gone, inBin } = done
+      if (inBin === false) return refuse('invalid', 400, NOT_IN_BIN)
+      if (!gone) return refuse('notFound', 404, NOT_FOUND)
       return { ok: true }
     },
 
@@ -1150,29 +1200,36 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       } = {},
     ): Promise<Result<{ deleted: number; queued?: string }>> {
       if (!(await permits(actor, 'bin'))) return forbidden()
-      const roots = await repo.trashedRoots()
-      const queued = await queueWhenLarge(actor, roots, run.inline, MEDIA_JOBS.emptyBin, {})
+      await finishDeleting()
+      const listed = await repo.trashedRoots()
+      const queued = await queueWhenLarge(actor, listed, run.inline, MEDIA_JOBS.emptyBin, {})
       if (queued) return { ok: true, deleted: 0, queued }
       if (run.progress)
-        return { ok: true, deleted: await emptyInChunks(actor, roots, run.progress) }
-      const paths: string[] = []
-      for (const node of roots) paths.push(...(await filesIn(node)))
-      const keys = await branchKeys(db, roots)
-      const gone = await commit(
+        return { ok: true, deleted: await emptyInChunks(actor, listed, run.progress) }
+      const { gone } = await commitDeleting(
         actor,
-        async (tx) => {
-          const out: Array<{ key: string; name: string | null }> = []
-          for (const node of roots)
-            if (await tx.delete(node.key)) out.push({ key: node.key, name: node.text ?? null })
-          return out
+        async (tx, txDb) => {
+          const roots = await tx.trashedRoots()
+          const paths: string[] = []
+          for (const node of roots) paths.push(...(await filesOfNodes(txDb, { branch: node })))
+          const keys = await branchKeys(txDb, roots)
+          const gone: NodeRow[] = []
+          for (const node of roots) if (await tx.delete(node.key)) gone.push(node)
+          return { gone, keys, paths }
         },
-        (done): MediaEvent[] => [
-          ...done.map((node): MediaEvent => ({ type: 'deleted', ...node, fromBin: true })),
-          { type: 'binEmptied', keys: done.length > 0 ? keys : [] },
+        ({ gone, keys }): MediaEvent[] => [
+          ...gone.map(
+            ({ key, text }): MediaEvent => ({
+              type: 'deleted',
+              key,
+              name: text ?? null,
+              fromBin: true,
+            }),
+          ),
+          { type: 'binEmptied', keys: gone.length > 0 ? keys : [] },
         ],
-        () => branches(roots),
+        ({ gone }) => branches(gone),
       )
-      await removeFiles(paths)
       return { ok: true, deleted: gone.length }
     },
 

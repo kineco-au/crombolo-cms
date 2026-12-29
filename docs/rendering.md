@@ -891,14 +891,22 @@ export default defineConfig({
 - **Run** on a node that owns writes (`all` or `api`), one job at a time per
   node, claimed so two nodes never run the same one. A job that throws is
   tried again after 30 seconds, then a minute, two, four, up to an hour
-  between, five times in all; then it is failed and kept with its error.
+  between, five times in all; then it is failed and kept with its error. A try
+  whose node died counts as one, so a job that brings its server down is failed
+  after five.
+- **Only where its code is** (story 964): a node takes no job whose code it
+  hasn't, nor an event its config doesn't handle, so during a deploy one waits
+  for a server that has it. One no server has had the code for in a day is
+  failed, saying so. A bundle that is off keeps its jobs.
 - **Stopping** aborts the running job's `signal`. A job that finishes, or
   throws, within ten seconds is done or queued again; one that has not is put
   back in the queue without counting the attempt. A node that dies leaves its
-  job to be queued again two minutes after its last heartbeat.
+  job to be queued again two minutes after its last heartbeat. A node that was
+  only out of touch for that long has lost the job: its `signal` aborts, and
+  nothing it does then changes the job or sends what it asked to send.
 - **Schedules** are cron's five fields, read in an IANA timezone (UTC when none
   is named), so 02:00 stays 02:00 local across daylight saving. Exactly one
-  node queues each occurrence. After downtime a missed occurrence runs once,
+  node queues each occurrence, in the transaction that marks it run. After downtime a missed occurrence runs once,
   however many were missed; `missed: 'skip'` drops it instead. A new schedule
   waits for its first occurrence.
 - **Refused at boot:** an export that is not a function, one function listed

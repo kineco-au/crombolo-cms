@@ -23,6 +23,7 @@ import {
   textsOf,
   withTexts,
 } from './kept-texts.ts'
+import { workedIn } from './workspace-activity.ts'
 
 /** Where a workspace keeps its dictionary among its files. */
 export const WORKSPACE_DICTIONARY = 'content/dictionary.jsonl'
@@ -321,6 +322,7 @@ export class WorkspaceFileRepository {
           .values({ workspace_id: workspaceId, path, base_hash: null, hash, class: changeClass })
           .execute()
     })
+    await workedIn(this.#db, workspaceId)
   }
 
   /**
@@ -405,6 +407,7 @@ export class WorkspaceFileRepository {
           })
           .execute()
     })
+    await workedIn(this.#db, workspaceId)
   }
 
   /**

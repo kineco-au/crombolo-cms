@@ -8,7 +8,6 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import {
   acceptedAgain,
   inReleaseWords,
-  namesDraft,
   type ScheduledConflict,
   type WorkspaceMergeOutcome,
 } from '@crombolo/content'
@@ -70,6 +69,7 @@ import {
   GO_LIVE_SAID,
   type GoLiveTold,
   isBusy,
+  keepingClaim,
   LATE_AT_MOST_MS,
   lateBy,
   type ReleaseTimer,
@@ -895,10 +895,18 @@ export function createReleases(options: ReleasesOptions) {
       members[0]
     if (!named) return { reason: GO_LIVE_REASONS.failed, about: null }
     const start = `In "${named.name}": `
-    const says = blocker.startsWith(start) ? blocker.slice(start.length) : blocker
+    const says = (blocker.startsWith(start) ? blocker.slice(start.length) : blocker).replace(
+      /\.\s*$/,
+      '',
+    )
+    const other = members.find((w) => w !== named && says.includes(`"${w.name}"`))
     return {
       reason: await cannotWords(named),
-      about: { workspace: named.key, reason: says.replace(/\.\s*$/, '') },
+      about: {
+        workspace: named.key,
+        reason: other ? says.replaceAll(`"${other.name}"`, await nameTo(other, undefined)) : says,
+        ...(other ? { other: { workspace: other.key, reason: says } } : {}),
+      },
     }
   }
 
@@ -1195,6 +1203,19 @@ export function createReleases(options: ReleasesOptions) {
       return undefined
     const claim = await releases().claim(id, goLive.token, new Date(Date.now() - CLAIM_STALE_MS))
     if (!claim) return undefined
+    return keepingClaim(
+      () => releases().renew(id, claim),
+      () => publishClaimed({ ...release, goLive }, claim, members, now),
+    )
+  }
+
+  const publishClaimed = async (
+    release: WorkspaceRelease & { goLive: NonNullable<WorkspaceRelease['goLive']> },
+    claim: string,
+    members: Awaited<ReturnType<typeof membersOf>>,
+    now: Date,
+  ): Promise<{ key: string; reason?: string } | undefined> => {
+    const { id, goLive } = release
     const failed = (reason: string, about: ReleaseReason | null = null) =>
       notPublished(release, claim, reason, about)
     try {
@@ -1846,8 +1867,8 @@ export function createReleases(options: ReleasesOptions) {
       )
       if (asks.rehearse) return { outcome }
       const agreed = new Map<number, string[]>()
-      for (const { workspace, approval } of ready)
-        if (!approval) agreed.set(workspace.id, await options.agreed(workspace, accepted))
+      for (const { workspace } of ready)
+        agreed.set(workspace.id, await options.agreed(workspace, accepted))
       // Settled, an approved one is not what was approved.
       const again = ready.filter((r) => r.approval && clashes.settled.has(r.workspace.id))
       if (again.length > 0) {
@@ -1884,13 +1905,11 @@ export function createReleases(options: ReleasesOptions) {
         const time = { at: asks.at, by: principal.id, tried, setAt: now }
         await releases(tx).setTime(release.id, time)
         const notices = new ApprovalNoticeRepository(tx)
-        for (const { workspace, approval } of ready) {
+        for (const { workspace } of ready) {
           await times(tx).set(workspace.id, {
             ...time,
             holds: holds.get(workspace.id) as string,
-            accepted: (approval?.accepted ?? agreed.get(workspace.id) ?? []).filter(
-              (a) => !namesDraft(a),
-            ),
+            accepted: agreed.get(workspace.id) ?? [],
             main: main.get(workspace.id) as Awaited<ReturnType<typeof mainThen>>,
           })
           await times(tx).answer(workspace.id, clashes.answers.get(workspace.id) ?? [])

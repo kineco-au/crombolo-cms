@@ -46,7 +46,12 @@ import {
   WorkspaceRepository,
   type WorkspaceScope,
 } from '@crombolo/data'
-import { aliasFromName, definitionAliasProblem, exportSchemaSet } from '@crombolo/schema'
+import {
+  aliasFromName,
+  definitionAliasProblem,
+  exportSchemaSet,
+  type SchemaTypeKind,
+} from '@crombolo/schema'
 import { readContentTypeUdt, writeContentTypeUdt } from '../content-type-udt.ts'
 import { folderPath, foldersOnDisk, nameFolder } from '../definition-folders.ts'
 import { filesInTheWay } from '../scheduled-in-main.ts'
@@ -61,6 +66,7 @@ import {
   definitionsSaved,
   refusedCompositions,
   type SchemaFiles,
+  type SchemaFileWriter,
   savedWhole,
   schemaProblems,
   workspaceSchemaProblems,
@@ -229,15 +235,22 @@ export async function savedIfValid<T>(
   }
 }
 
+/** Runs a change of a folder; `changed` says of its result whether anything did. */
+type FolderChange = <T>(
+  key: string,
+  work: (folders: FolderRepository) => Promise<T>,
+  changed: (result: T) => boolean,
+) => Promise<T>
+
 export function createFolderPort(
   folders: FolderRepository,
   tree: ReturnType<typeof createSettingsTree>,
   afterChange: () => Promise<void>,
-  /** Story 789: runs a change that moves definitions, undone where it is in a scheduled one's way. */
-  saving: <T>(work: (folders: FolderRepository) => Promise<T>) => Promise<T> = (work) =>
-    work(folders),
-  /** Story 1004: whether its folders are folders on disk too, and so are named as one can be. */
-  onDisk = false,
+  /**
+   * For folders that are on disk too, and so are named as one can be (story 1004): runs a change
+   * of the folder `key`, and of the files that go with it, whole or not at all (story 1008).
+   */
+  onDisk?: FolderChange,
 ): FolderPort {
   /** The name as it is kept, one a folder on disk can have and no other beside it has. */
   const named = async (name: string, parentKey: string | null, own?: string) => {
@@ -253,6 +266,13 @@ export function createFolderPort(
     const like = items.find((one) => one.key !== own && sameFolderName(one.text ?? '', name))
     if (like) throw new FolderRefused(`There is already a folder ${like.text}.`)
   }
+  const change: FolderChange =
+    onDisk ??
+    (async (_key, work, changed) => {
+      const result = await work(folders)
+      if (changed(result)) await afterChange()
+      return result
+    })
   return {
     folder: (key) => folders.byKey(key),
     async createFolder(input) {
@@ -269,20 +289,26 @@ export function createFolderPort(
       const folder = await folders.byKey(key)
       if (!folder) return false
       const kept = name === folder.name ? name : await named(name, folder.parentKey, folder.key)
-      const ok = await saving((own) => own.rename(key, kept))
-      if (ok) await afterChange()
-      return ok
+      return change(
+        key,
+        (own) => own.rename(key, kept),
+        (renamed) => renamed,
+      )
     },
-    async deleteFolder(key) {
-      const result = await saving((own) => own.delete(key))
-      if (result === 'deleted') await afterChange()
-      return result
-    },
+    deleteFolder: (key) =>
+      change(
+        key,
+        (own) => own.delete(key),
+        (result) => result === 'deleted',
+      ),
     async moveFolder(key, targetKey) {
       const folder = onDisk ? await folders.byKey(key) : undefined
       if (folder) await alone(folder.name, targetKey, folder.key)
-      const result = await saving((own) => own.move(key, targetKey))
-      if (result === 'moved') await afterChange()
+      const result = await change(
+        key,
+        (own) => own.move(key, targetKey),
+        (moved) => moved === 'moved',
+      )
       return result === 'target-in-bin' ? 'target-not-found' : result
     },
     siblings: tree.siblings,
@@ -304,6 +330,71 @@ export function createFolderPort(
         total: hits.length,
         items: await tree.shape(hits.slice(paging.skip, paging.skip + paging.take)),
       }
+    },
+  }
+}
+
+/**
+ * How a type, a data type or a folder of them is moved or deleted: its row and its files in one
+ * transaction, whole or not at all (story 1008).
+ */
+function arranging(
+  db: Db,
+  files: SchemaFiles | undefined,
+  writerOn: (handle: Db, on: SchemaFiles | undefined) => SchemaFileWriter | undefined,
+  folder: { of: SchemaTypeKind | 'data'; container: string; item: string },
+  options: { workspace?: WorkspaceScope; onMoved?: () => void | Promise<void> },
+) {
+  const whole = <T>(
+    work: (tx: Db) => Promise<T>,
+    changed: (result: T) => boolean,
+    write: (writer: SchemaFileWriter | undefined, tx: Db) => Promise<void> | undefined,
+  ) =>
+    savedWhole(db, files, async (tx, on) => {
+      const value = await work(tx)
+      if (changed(value)) await write(writerOn(tx, on), tx)
+      return { ok: true as const, value }
+    })
+  const inMain = <T>(tx: Db, work: (handle: Db) => Promise<T>) =>
+    definitionsSaved(tx, options.workspace ? undefined : files, work)
+  const foldersOn = (handle: Db) => new FolderRepository(handle, folder.container, folder.item)
+  const pathOf = async (handle: Db, key: string) => {
+    const own = foldersOn(handle)
+    const found = await own.byKey(key)
+    return found && [...(await own.pathOf(key)), found.name].join('/')
+  }
+  const change: FolderChange = async (key, work, changed) => {
+    const from = await pathOf(db, key)
+    const done = await whole(
+      (tx) => inMain(tx, (handle) => work(foldersOn(handle))),
+      changed,
+      async (writer, tx) => {
+        const to = await pathOf(tx, key)
+        await writer?.rewriteAll(from && to ? { of: folder.of, from, to } : undefined)
+      },
+    )
+    if (!done.ok) throw new FolderRefused(done.reason, done.status)
+    if (changed(done.value)) await options.onMoved?.()
+    return done.value
+  }
+  return {
+    folders: change,
+    async remove(
+      work: (tx: Db) => Promise<boolean>,
+      write: (writer: SchemaFileWriter) => Promise<void> | undefined,
+    ): Promise<boolean | PortFailure> {
+      const done = await whole(work, Boolean, (writer) => writer && write(writer))
+      return done.ok ? done.value : done
+    },
+    async move(work: (tx: Db) => Promise<boolean>): Promise<boolean | PortFailure> {
+      const done = await whole(
+        (tx) => inMain(tx, work),
+        Boolean,
+        (writer) => writer?.rewriteAll(),
+      )
+      if (!done.ok) return done
+      if (done.value) await options.onMoved?.()
+      return done.value
     },
   }
 }
@@ -350,6 +441,8 @@ export interface ContentTypePortOptions extends ContentTypeRepositoryOptions {
   beforeWrite?: () => Promise<void>
   /** Told after a type of Main's is saved, as its pages may hold their text differently now. */
   onSaved?: () => void
+  /** Told after a type or a folder of them is moved in Main, its template with it. */
+  onMoved?: () => void | Promise<void>
 }
 
 /**
@@ -419,11 +512,13 @@ export function createContentTypePort(
         ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
         : undefined,
     )
-  const rewrite = () => files?.rewriteAll() ?? Promise.resolve()
-  const savedInMain = <T>(work: (tx: Db) => Promise<T>) =>
-    definitionsSaved(db, workspace ? undefined : schemaFiles, work)
-  const foldersSaved = <T>(work: (folders: FolderRepository) => Promise<T>) =>
-    savedInMain((tx) => work(new FolderRepository(tx, containerType, objectType)))
+  const arrange = arranging(
+    db,
+    schemaFiles,
+    writerOn,
+    { of: kind, container: containerType, item: objectType },
+    { workspace, onMoved: options.onMoved },
+  )
 
   const decorate = async (item: TreeItem) => {
     const aggregate = await repo.byKey(item.key)
@@ -461,9 +556,11 @@ export function createContentTypePort(
 
   /** Whether an alias is another's: a deleted type with nothing made of it lets its own go. */
   const aliasTaken = async (alias: string, exceptKey?: string) => {
-    if (!(await repo.aliasExists(alias, exceptKey))) return false
-    const held = workspace ? undefined : await repo.retiredByAlias(alias)
-    return !held || held.used
+    const exists = await repo.aliasExists(alias, exceptKey)
+    if (!exists && !workspace) return false
+    const held = exists && workspace ? undefined : await repo.retiredByAlias(alias)
+    if (!held) return exists
+    return held.used && held.key !== normaliseUuid(exceptKey ?? '')
   }
   /** Story 903: one made again by a deleted type's alias is that type, its items with it. */
   const madeAgain = async (aggregate: ContentTypeAggregate): Promise<ContentTypeAggregate> => {
@@ -638,9 +735,11 @@ export function createContentTypePort(
         }
         if (fileBefore)
           await filesInTheWay(db, [{ path: fileBefore.path, before: fileBefore.text, after: null }])
-        const removed = await repo.delete(key)
-        if (removed && before) await files?.remove(before.alias)
-        if (removed && fileBefore)
+        const removed = await arrange.remove(
+          (tx) => repoOn(tx).delete(key),
+          (writer) => (before ? writer.remove(before.alias) : undefined),
+        )
+        if (removed === true && fileBefore)
           await recordEdit(db, how.person.id, fileBefore.path, fileBefore.text, null)
         return removed
       },
@@ -672,11 +771,7 @@ export function createContentTypePort(
         return out
       },
 
-      async move(key, parentKey) {
-        const moved = await savedInMain((tx) => repoOn(tx).move(key, parentKey))
-        if (moved) await rewrite()
-        return moved
-      },
+      move: (key, parentKey) => arrange.move((tx) => repoOn(tx).move(key, parentKey)),
 
       async copy(key, parentKey, principal: Principal) {
         await options.beforeWrite?.()
@@ -889,12 +984,11 @@ export function createContentTypePort(
         return contentTypeJsonSchema(aggregate, properties)
       },
 
-      folders: underSchemaLock(db, createFolderPort(folders, tree, rewrite, foldersSaved, true), [
-        'createFolder',
-        'renameFolder',
-        'deleteFolder',
-        'moveFolder',
-      ]),
+      folders: underSchemaLock(
+        db,
+        createFolderPort(folders, tree, async () => {}, arrange.folders),
+        ['createFolder', 'renameFolder', 'deleteFolder', 'moveFolder'],
+      ),
       async treeRoot(paging: TreePage): Promise<Page<TreeItem>> {
         return tree.treeRoot(paging)
       },
@@ -936,11 +1030,14 @@ export function createDataTypePort(
       ? createWorkspaceSchemaFileWriter(handle, on, 'document', workspace)
       : createSchemaFileWriter(handle, on))
   const files = writerOn(db, schemaFiles)
-  const rewrite = () => files?.rewriteAll() ?? Promise.resolve()
-  const savedInMain = <T>(work: (tx: Db) => Promise<T>) =>
-    definitionsSaved(db, workspace ? undefined : schemaFiles, work)
-  const foldersSaved = <T>(work: (folders: FolderRepository) => Promise<T>) =>
-    savedInMain((tx) => work(new FolderRepository(tx, ObjectTypes.DataTypeContainer, objectType)))
+  const repoOn = (handle: Db) => new DataTypeRepository(handle, workspace ? { workspace } : {})
+  const arrange = arranging(
+    db,
+    schemaFiles,
+    writerOn,
+    { of: 'data', container: ObjectTypes.DataTypeContainer, item: objectType },
+    { workspace },
+  )
   const tree = createSettingsTree(
     nodes,
     ObjectTypes.DataTypeContainer,
@@ -1065,9 +1162,12 @@ export function createDataTypePort(
           return 'in-workspace' as const
         if (fileBefore)
           await filesInTheWay(db, [{ path: fileBefore.path, before: fileBefore.text, after: null }])
-        const removed = await repo.delete(key)
-        if (removed && before.alias) await files?.removeDataType(before.alias)
-        if (removed && fileBefore)
+        const { alias } = before
+        const removed = await arrange.remove(
+          (tx) => repoOn(tx).delete(key),
+          (writer) => (alias ? writer.removeDataType(alias) : undefined),
+        )
+        if (removed === true && fileBefore)
           await recordEdit(db, how.by, fileBefore.path, fileBefore.text, null)
         return removed
       },
@@ -1077,13 +1177,7 @@ export function createDataTypePort(
       typesUsing: (key) => repo.typesUsing(key),
       isUsed: (key) => repo.isUsed(key),
       propertyIsUsed: (contentTypeKey, alias) => repo.isPropertyUsed(contentTypeKey, alias),
-      async move(key, parentKey) {
-        const moved = await savedInMain((tx) =>
-          new DataTypeRepository(tx, workspace ? { workspace } : {}).move(key, parentKey),
-        )
-        if (moved) await rewrite()
-        return moved
-      },
+      move: (key, parentKey) => arrange.move((tx) => repoOn(tx).move(key, parentKey)),
       async copy(key, parentKey, principal: Principal) {
         await options.beforeWrite?.()
         const source = await repo.byKey(key)
@@ -1097,12 +1191,11 @@ export function createDataTypePort(
         })
         return (await save(copy, principal, await placeIn(folders, parentKey))) ?? copy
       },
-      folders: underSchemaLock(db, createFolderPort(folders, tree, rewrite, foldersSaved, true), [
-        'createFolder',
-        'renameFolder',
-        'deleteFolder',
-        'moveFolder',
-      ]),
+      folders: underSchemaLock(
+        db,
+        createFolderPort(folders, tree, async () => {}, arrange.folders),
+        ['createFolder', 'renameFolder', 'deleteFolder', 'moveFolder'],
+      ),
       treeRoot: tree.treeRoot,
       treeChildren: tree.treeChildren,
 

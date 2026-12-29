@@ -730,8 +730,9 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       const done = await undoPublished(id, name)
       if (!done) return
       workspacesChanged()
-      if (done.undoWorkspace) showWorkspace(done.undoWorkspace.key)
-      else this._summary = undefined
+      if (done.undoWorkspace) return showWorkspace(done.undoWorkspace.key)
+      this._summary = undefined
+      this._status = (done.warnings ?? []).join(' ')
     } catch (error) {
       this._status = error.message
     }

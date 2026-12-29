@@ -276,7 +276,7 @@ import {
   createWorkspaceDraftSource,
   loadDraftNode,
 } from './adapters/documents.ts'
-import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
+import { filesNotSaved, type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
 import { createTypeTemplateFiles } from './adapters/type-templates.ts'
 import { type AfterAsker, Afters, askingAfter, requestReference } from './after.ts'
 import { ANALYTICS, ANALYTICS_SCRIPT_PATH, createAnalytics } from './analytics.ts'
@@ -509,11 +509,11 @@ import { settingsAttention } from './settings-attention.ts'
 import { SETTINGS_OPERATION, type SettingsScope } from './settings-edits.ts'
 import { SiteAssets } from './site-assets.ts'
 import { unknownHostProvided } from './site-file.ts'
-import { clearPendingRun, reconcileSiteFilesLocked } from './site-files.ts'
+import { clearPendingRun, reconcileSiteFiles } from './site-files.ts'
 import { PublicFiles } from './site-public.ts'
 import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
-import { openStaged } from './staged-media.ts'
+import { finishPuttingLive, openStaged } from './staged-media.ts'
 import { assertMayStage, StagingUnavailable } from './staging-unavailable.ts'
 import { createSynonyms, SYNONYMS } from './synonyms.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
@@ -3455,7 +3455,7 @@ export async function createServer(
   // Story 685: either way, an import's run waits no longer for the code it brought.
   if (!core.schema.compatibilityMode) {
     if (config.syncSchemaAtBoot || !existsSync(config.schemaDir))
-      await reconcileSiteFilesLocked(db, workspaceSchema, { by: core.schema.nodeId, start: true })
+      await reconcileSiteFiles(db, workspaceSchema, { by: core.schema.nodeId, start: true })
     else await clearPendingRun(db)
   }
   // Story 378: a workspace that changed its views renders in a process of its own.
@@ -3538,7 +3538,13 @@ export async function createServer(
     // Story 787: whoever sent and held a workspace told it is approved.
     tellReady: (ready) => tellReady(db, { email, backOfficeUrl: backOfficeUrl(config) }, ready),
     tellGoLive: (told) => tellGoLive(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
-    recoverPublishes: () => recoverPublishes(db, config, schema.nodeId),
+    recoverPublishes: async () => {
+      try {
+        await recoverPublishes(db, config, schema.nodeId)
+      } finally {
+        await finishPuttingLive(db, mediaStore)
+      }
+    },
     nudgeEvents: () => wake('events'),
     // Story 695: an import's rights stand in for the sender of its locked workspace.
     mayStage: (principal, workspace) => importRights(principal, workspace),
@@ -3910,6 +3916,9 @@ export async function createServer(
     locked: () => contentLocked(config),
     gate: pluginGate,
     media: mediaFiles,
+    recover: () => recoverPublishes(db, config, schema.nodeId),
+    follow: async (name, work) =>
+      (await core.operations.merge.follow?.(name, work)) ?? (await work().then(() => true)),
   })
   const previewLinkPath = `${paths.pluginPath}/api/preview-link`
   const selfAudited = [
@@ -6736,6 +6745,11 @@ export async function createServer(
           if (result?.ok && arranged && !workspace && !isRowKind(body.of) && !isRowKind(body.kind))
             await onViewsChange(CONTENT_TYPES_DIR)
           return result ? folderResponse(result) : new Response('Not Found', { status: 404 })
+        }).catch((error: unknown) => {
+          // A workspace's files are written once its own copy is arranged.
+          const failure = filesNotSaved(error)
+          if (!failure) throw error
+          return folderResponse({ ok: false, status: 'failed', message: failure.reason })
         })
       }
       return new Response('Not Found', { status: 404 })

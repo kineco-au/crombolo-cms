@@ -684,19 +684,40 @@ export function draftMoved(
   return [...accepted.filter((a) => !named.includes(a)), draftAgreement(key, now)]
 }
 
-/** Whether a plan can go: no conflict, nothing pending that cannot, no blocking finding, and every other accepted. */
-export function mergeBlockers(plan: MergePlan, accepted: readonly string[]): string[] {
-  const reasons = [
-    ...plan.conflicts.map(
-      (c) => `"${c.name}": ${fieldWords(c.field)} was changed in both the workspace and Main.`,
-    ),
-    ...(plan.linked ?? []).map((c) =>
-      c.field === undefined
-        ? `${c.name} was changed in both the workspace and its copy on ${c.site}.`
-        : `"${c.name}": ${fieldWords(c.field)} was changed in both the workspace and its copy on ${c.site}.`,
-    ),
-    ...plan.pending.flatMap((p) => (p.conflict ? [p.conflict] : [])),
-    ...plan.findings.filter((f) => f.blocking || !acceptedIn(plan, f, accepted)).map((f) => f.says),
-  ]
-  return reasons
+/** What stands in a plan's way, and the item it is about, where it is about one. */
+export interface MergeBlocker {
+  says: string
+  key: string | null
+  nodeId?: number
 }
+
+/** What stands in a plan's way: conflicts, what is pending and cannot go, blocking findings, and every other not accepted. */
+export function mergeBlockersOf(plan: MergePlan, accepted: readonly string[]): MergeBlocker[] {
+  return [
+    ...plan.conflicts.map((c) => ({
+      key: c.key,
+      says: `"${c.name}": ${fieldWords(c.field)} was changed in both the workspace and Main.`,
+    })),
+    ...(plan.linked ?? []).map((c) => ({
+      key: c.kind === 'page' ? c.key : null,
+      says:
+        c.field === undefined
+          ? `${c.name} was changed in both the workspace and its copy on ${c.site}.`
+          : `"${c.name}": ${fieldWords(c.field)} was changed in both the workspace and its copy on ${c.site}.`,
+    })),
+    ...plan.pending.flatMap(({ pending, conflict }) =>
+      conflict ? [{ key: pending.key, nodeId: pending.nodeId, says: conflict }] : [],
+    ),
+    ...plan.findings
+      .filter((f) => f.blocking || !acceptedIn(plan, f, accepted))
+      .map((f) => ({
+        key: f.key,
+        says: f.says,
+        ...(f.id.startsWith('gone:') ? { nodeId: Number(f.id.slice('gone:'.length)) } : {}),
+      })),
+  ]
+}
+
+/** What stands in a plan's way, in words; none where it can go. */
+export const mergeBlockers = (plan: MergePlan, accepted: readonly string[]): string[] =>
+  mergeBlockersOf(plan, accepted).map((b) => b.says)

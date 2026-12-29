@@ -14,7 +14,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, relative, sep } from 'node:path'
+import { basename, dirname, join, relative, sep } from 'node:path'
 import type { NewTypePlace, PortFailure } from '@crombolo/api-management/domain'
 import type { ContentTypeAggregate, DataTypeModel } from '@crombolo/core'
 import {
@@ -59,7 +59,7 @@ import {
   writeSetup,
 } from '@crombolo/schema'
 import { type CromboloConfig, contentFilesLocked } from '../config.ts'
-import { folderPath, nameAsAsked } from '../definition-folders.ts'
+import { type DiskWatch, folderPath, isSameFolder, nameAsAsked } from '../definition-folders.ts'
 import {
   COMPONENTS_PREFIX,
   type DefinitionTree,
@@ -68,13 +68,14 @@ import {
   withMainOnly,
 } from '../definition-tree.ts'
 import { type ExtensionOffer, extensionFieldProblems, offerOf } from '../extension-offers.ts'
+import { importRoots, movedFiles, moveFiles, moveFolderFiles, movesUnder } from '../file-moves.ts'
 import { logger } from '../logging.ts'
 import { settingsAt } from '../mains-version.ts'
 import { anythingScheduled, type FileWrite, filesInTheWay } from '../scheduled-in-main.ts'
 import { publishSchema } from '../schema-store.ts'
 import { templateRenameEdits } from '../type-template-rename.ts'
 
-export interface SchemaFiles {
+export interface SchemaFiles extends DiskWatch {
   schemaDir: string
   /** Where the definitions kept beside their templates are; `components` beside `schemaDir` when not said. */
   componentsDir?: string
@@ -88,8 +89,6 @@ export interface SchemaFiles {
    * Absent when the schema is a directory on disk, which needs no publishing.
    */
   onChanged?(): Promise<void>
-  /** Told of a file about to be written or taken away, so a save that fails can put it back. */
-  changing?(file: string): void
 }
 
 /** A data type in the folder a new one was asked for in (story 525). */
@@ -112,6 +111,13 @@ function placed(
     model: folder === undefined ? change.model : { ...change.model, folder: folder || undefined },
     ...(change.kind === 'document' && place.kind && !asForm ? { as: place.kind } : {}),
   }
+}
+
+/** A folder of definitions renamed or moved, by its paths under its kind's own. */
+export interface FolderMove {
+  of: SchemaTypeKind | 'data'
+  from: string
+  to: string
 }
 
 export interface SchemaFileWriter {
@@ -141,8 +147,11 @@ export interface SchemaFileWriter {
   writeLanguages(): Promise<void>
   /** The URL options in `schema.ts`, the version left as it is. */
   writeUrlOptions(urls: SchemaUrls): Promise<void>
-  /** After a move or a folder change: every file, from the database, where it differs. */
-  rewriteAll(): Promise<void>
+  /**
+   * After a move or a folder change: every file, from the database, where it differs, a type's
+   * template beside it. `folder` is the one renamed or moved, taken with everything in it.
+   */
+  rewriteAll(folder?: FolderMove): Promise<void>
   /** A type's or data type's file as the site has it, by its path in the site; undefined where none. */
   fileOf(kind: SchemaTypeKind | 'data', alias: string): { path: string; text: string } | undefined
 }
@@ -319,29 +328,60 @@ class NotKept extends Error {
   }
 }
 
+const NOT_SAVED =
+  "Nothing was changed, because the site's files couldn't be saved. The disk or the store they are kept in may be full, or closed to changes."
+
+/** The store the files are kept in, or a workspace's copy of them, would not take a change. */
+export class FilesNotSaved extends Error {
+  constructor(override readonly cause: unknown) {
+    super(NOT_SAVED)
+  }
+}
+
+/** Runs what keeps files off this disk, so that its failure is told as one of files (story 1008). */
+export async function keepingFiles<T>(keep: () => Promise<T> | undefined): Promise<T | undefined> {
+  try {
+    return await keep()
+  } catch (error) {
+    throw new FilesNotSaved(error)
+  }
+}
+
+/** Why files were not saved, logged and told; undefined for an error of anything else. */
+export function filesNotSaved(error: unknown): PortFailure | undefined {
+  const onDisk = error instanceof Error && 'syscall' in error && 'path' in error
+  if (!onDisk && !(error instanceof FilesNotSaved)) return undefined
+  logger('schema').error("The site's files couldn't be saved: {error}", {
+    error: String(error instanceof FilesNotSaved ? error.cause : error),
+  })
+  return { ok: false, status: 500, reason: NOT_SAVED }
+}
+
 /**
  * Runs a save of a definition, its row and its file, in one transaction: where any of it is
- * refused or fails, neither is kept, and the files are as they were (story 1005). `work` is
- * given the files to write with.
+ * refused or fails, neither is kept, and the files are as they were (story 1005). A deletion and
+ * a move are the same (story 1008). `work` is given the files to write with.
  */
 export async function savedWhole<T extends { ok: true }>(
   db: Db,
   files: SchemaFiles | undefined,
   work: (tx: Db, files: SchemaFiles | undefined) => Promise<T | PortFailure>,
 ): Promise<T | PortFailure> {
-  const before = new Map<string, string | undefined>()
+  const before = new Map<string, Buffer | undefined>()
+  const undos: (() => void)[] = []
   const newDirs = new Set<string>()
   let sent = false
   const watched = files && {
     ...files,
     changing(file: string) {
       if (before.has(file)) return
-      before.set(file, existsSync(file) ? readFileSync(file, 'utf8') : undefined)
+      before.set(file, existsSync(file) ? readFileSync(file) : undefined)
       for (let dir = dirname(file); !existsSync(dir); dir = dirname(dir)) newDirs.add(dir)
     },
+    undoing: (undo: () => void) => void undos.push(undo),
     onChanged: async () => {
       sent = true
-      await files.onChanged?.()
+      await keepingFiles(() => files.onChanged?.())
     },
   }
   try {
@@ -351,12 +391,31 @@ export async function savedWhole<T extends { ok: true }>(
       return done
     })
   } catch (error) {
-    for (const [file, text] of before) {
-      if (text !== undefined) writeFileSync(file, text)
-      else if (existsSync(file)) rmSync(file)
+    // Each on its own, so one that fails too does not keep the rest from going back.
+    const back = (undo: () => void) => {
+      try {
+        undo()
+      } catch (failed) {
+        logger('schema').error('Part of a change that failed could not be put back: {error}', {
+          error: String(failed),
+        })
+      }
     }
+    for (const undo of undos.reverse()) back(undo)
+    // What is new goes first, which leaves a full disk the room to put the rest back.
+    for (const [file, text] of before)
+      if (text === undefined) back(() => rmSync(file, { force: true }))
+    for (const [file, text] of before)
+      if (text !== undefined)
+        back(() => {
+          if (existsSync(file) && readFileSync(file).equals(text)) return
+          mkdirSync(dirname(file), { recursive: true })
+          writeFileSync(file, text)
+        })
     for (const dir of [...newDirs].sort((a, b) => b.length - a.length))
-      if (existsSync(dir) && readdirSync(dir).length === 0) rmdirSync(dir)
+      back(() => {
+        if (existsSync(dir) && readdirSync(dir).length === 0) rmdirSync(dir)
+      })
     // Part of it may have reached the store.
     if (sent)
       await files?.onChanged?.().catch((failed: unknown) =>
@@ -367,6 +426,8 @@ export async function savedWhole<T extends { ok: true }>(
     if (error instanceof NotKept) return error.failure
     if (error instanceof DefinitionWriteError)
       return { ok: false, status: 400, reason: error.message }
+    const failure = filesNotSaved(error)
+    if (failure) return failure
     throw error
   }
 }
@@ -399,6 +460,47 @@ export function createSchemaFileWriter(
         writeFileSync(edit.file, edit.next)
       }
     }
+  }
+
+  const roots = importRoots({ componentsDir: componentsDirOf(files), schemaDir: files.schemaDir })
+  const site = dirname(files.schemaDir)
+  const inSite = (file: string) => relative(site, file).split(sep).join('/')
+  /** Refuses a move onto a file that is there, or in the way of what is scheduled. */
+  const clear = async (moves: ReadonlyMap<string, string>) => {
+    for (const [from, to] of moves)
+      if (existsSync(to) && !isSameFolder(from, to))
+        throw new DefinitionWriteError(
+          `Nothing was changed: there is already a file ${inSite(to)}.`,
+        )
+    await filesInTheWay(
+      db,
+      movedFiles(roots, moves).map((file) => ({ ...file, path: inSite(file.path) })),
+    )
+  }
+  /** Takes a folder, and then each definition not in the folder it is to be in, with its template (story 1008). */
+  const toFolders = async (changes: readonly DefinitionChange[], folder?: FolderMove) => {
+    if (folder && folder.from !== folder.to) {
+      const root = definitionsRoot(files, folder.of)
+      const [from, to] = [join(root, folder.from), join(root, folder.to)]
+      if (existsSync(from)) {
+        await clear(movesUnder(from, to))
+        moveFolderFiles(roots, from, to, files)
+      }
+    }
+    const loaded = load()
+    const moves = new Map<string, string>()
+    for (const { kind: of, model } of changes) {
+      const file = definitionFileOf(loaded, of, model.alias)
+      const to = file && join(definitionsRoot(files, of), model.folder ?? '')
+      if (!to || to === dirname(file) || isSameFolder(to, dirname(file))) continue
+      moves.set(file, join(to, basename(file)))
+      const template = join(dirname(file), `${model.alias}.tsx`)
+      if (of === 'document' && existsSync(template))
+        moves.set(template, join(to, basename(template)))
+    }
+    if (moves.size === 0) return
+    await clear(moves)
+    moveFiles(roots, moves, files)
   }
 
   return {
@@ -464,7 +566,7 @@ export function createSchemaFileWriter(
     async remove(alias) {
       if (!managed() || !files.writable) return
       const file = definitionFileOf(load(), kind, alias)
-      if (file) rmSync(file, { force: true })
+      if (file) write([{ file, next: null }])
       await settle()
     },
 
@@ -492,7 +594,7 @@ export function createSchemaFileWriter(
     async removeDataType(alias) {
       if (!managed() || !files.writable) return
       const file = definitionFileOf(load(), 'data', alias)
-      if (file) rmSync(file, { force: true })
+      if (file) write([{ file, next: null }])
       await settle()
     },
 
@@ -528,10 +630,11 @@ export function createSchemaFileWriter(
       await settle()
     },
 
-    async rewriteAll() {
+    async rewriteAll(folder) {
       if (!managed() || !files.writable) return
+      const set = await exportSchemaSet(db, loadSite(files).set.version)
+      await toFolders(definitionChanges(set), folder)
       const loaded = loadSite(files)
-      const set = await exportSchemaSet(db, loaded.set.version)
       const problems = validateSchemaSet(set)
       if (problems.length > 0) {
         const detail = problems.map((p) => `${p.file}: ${p.message}`).join('; ')
@@ -555,7 +658,7 @@ export function createSchemaFileWriter(
       }
       // Written into it by its new name, a folder renamed by its case alone may keep the old one.
       for (const { kind: of, model } of changes)
-        if (model.folder) nameAsAsked(definitionsRoot(files, of), model.folder)
+        if (model.folder) nameAsAsked(definitionsRoot(files, of), model.folder, files.undoing)
       await settle()
     },
 
@@ -675,7 +778,9 @@ export function createWorkspaceSchemaFileWriter(
     if (!edits) return false
     // Member types and workflows are Main's alone (stories 540, 674): nothing a workspace saves changes one.
     for (const edit of edits.filter((e) => !isMainOnlyKey(e.key)))
-      await store.write(workspace.id, edit.key, edit.next, changeClassOf(edit.next))
+      await keepingFiles(() =>
+        store.write(workspace.id, edit.key, edit.next, changeClassOf(edit.next)),
+      )
     return true
   }
   /** A type's or data type's change, as the edits to the workspace's files. */

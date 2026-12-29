@@ -21,7 +21,7 @@ import {
   normaliseUuid,
   ObjectTypes,
 } from '@crombolo/core'
-import type { Db } from '@crombolo/data'
+import { type Db, readKeyValue, writeKeyValue } from '@crombolo/data'
 import { type PublishedCache, type PublishedContent, urlSegmentFor } from '@crombolo/render'
 import type { MediaFileStore } from './media-files.ts'
 import type { MediaStore } from './media-store.ts'
@@ -316,11 +316,23 @@ export function fileLinksIn(componentsDir: string): Map<string, string[]> {
   return found
 }
 
+/** When each upload no version names was first seen so, by its key: a store says no file's age. */
+const UNNAMED = 'Crombolo.UnnamedFileUploads'
+const HOUR_MS = 60 * 60_000
+
 /**
  * Removes each File upload no version names any more (story 450): one whose
- * version was cleaned up, or whose File was deleted. Answers how many went.
+ * version was cleaned up, or whose File was deleted. One is left until it has gone unnamed for
+ * an hour, as it may be of a save under way (story 963). Answers how many went.
  */
-export async function removeUnnamedFileObjects(db: Db, store: MediaStore): Promise<number> {
+export async function removeUnnamedFileObjects(
+  db: Db,
+  store: MediaStore,
+  now = new Date(),
+): Promise<number> {
+  const before = (await readKeyValue(db, UNNAMED)) ?? '{}'
+  const seen = JSON.parse(before) as Record<string, number>
+  const still: Record<string, number> = {}
   let removed = 0
   for (const key of await store.list(FILE_OBJECT_PREFIX)) {
     const named = await db.q
@@ -332,8 +344,15 @@ export async function removeUnnamedFileObjects(db: Db, store: MediaStore): Promi
       .limit(1)
       .execute()
     if (named.length > 0) continue
+    const since = seen[key] ?? now.getTime()
+    if (now.getTime() - since < HOUR_MS) {
+      still[key] = since
+      continue
+    }
     await store.delete(key)
     removed += 1
   }
+  const after = JSON.stringify(still)
+  if (after !== before) await writeKeyValue(db, UNNAMED, after)
   return removed
 }

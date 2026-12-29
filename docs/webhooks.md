@@ -290,7 +290,14 @@ to a crash or a restart (story 171).
    that run jobs. Each row is claimed with
    `UPDATE … WHERE state = 'pending' … RETURNING`, so on a cluster exactly one
    node sends it. A claim left by a node that died is released after 15
-   minutes.
+   minutes, at the next run, and counts as one of the five attempts. A node
+   whose claim was released changes nothing of it (story 964).
+
+A delivery to the site's own code or a bundle waits for a server whose code
+handles the event, as during a deploy, and fails once none has for a day. Which
+code hears of an event is decided by the server that dispatches it: an event
+dispatched by a server still on the old code isn't delivered to a handler only
+the new code has.
 
 A publish quickly followed by an unpublish raises both events, because each
 event carries the facts from its own commit. Receivers should de-duplicate on

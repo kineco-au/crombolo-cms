@@ -193,8 +193,11 @@ export class MediaFileStore {
     }
   }
 
-  /** Moves a temporary upload into the media root; undefined when it is gone or expired. */
-  async place(id: string): Promise<PlacedFile | undefined> {
+  /**
+   * Moves a temporary upload into the media root; undefined when it is gone or expired. With
+   * `keep` it is copied, for a save that may yet be refused to use it up once it stands.
+   */
+  async place(id: string, { keep = false } = {}): Promise<PlacedFile | undefined> {
     const temporary = await this.temporary(id)
     if (!temporary) return undefined
     const source = await this.store.get(this.#tempKey(id, temporary.fileName))
@@ -220,17 +223,18 @@ export class MediaFileStore {
       }
       return file
     })
-    await this.deleteTemporary(id)
+    if (!keep) await this.deleteTemporary(id)
     return placed
   }
 
   /**
    * Moves a temporary upload to a key of the caller's choosing, where a File's
-   * upload is kept (story 450); undefined when it is gone or expired.
+   * upload is kept (story 450); undefined when it is gone or expired. `keep` as for `place`.
    */
   async placeAt(
     id: string,
     key: string,
+    { keep = false } = {},
   ): Promise<{ bytes: number; contentType: string } | undefined> {
     const temporary = await this.temporary(id)
     if (!temporary) return undefined
@@ -241,7 +245,7 @@ export class MediaFileStore {
       await this.store.put(key, body, { contentType })
       return size
     })
-    await this.deleteTemporary(id)
+    if (!keep) await this.deleteTemporary(id)
     return { bytes, contentType }
   }
 

@@ -181,8 +181,16 @@ the service's own words ("DeepL is busy."), or that it stopped.
   the job in review, still waiting with the service's word, or, when the service failed, exit code
   9 (`unavailable`) with its reason.
 - Each try is a background job of its own (`crombolo:core`, `translation.service`), shown with the
-  site's other jobs. A node that stops in the middle of a try leaves the job waiting with no next
-  try; Try now starts it again.
+  site's other jobs.
+- **A try cut off as its node stopped** (story 965) is taken up by the next node to run jobs. One
+  that hadn't reached the service, or was asking a slow one for a job it already had, is made
+  again a little later, up to five in a row. Where the service had been given the job and hadn't
+  answered, it may have it and may charge for it, so the job stops being tried and says so: Try
+  now sends it again. A connector is given the job's `id`, the same on every try, by which a
+  service can tell a repeat.
+- **What a service answered is kept until it is all in place,** so a node that stops, or a fault,
+  while the workspace is filled costs no second translation. A workspace begun is gone on with.
+  `translation collect` stopped as it runs is not taken up: collect it again.
 
 ### DeepL
 

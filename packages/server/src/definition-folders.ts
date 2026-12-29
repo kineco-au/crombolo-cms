@@ -24,17 +24,29 @@ export type DefinitionKind =
   | 'member-types'
   | 'data-types'
 
+/** Told of what is about to change on disk, so that it can be put back (story 1008). */
+export interface DiskWatch {
+  changing?(file: string): void
+  undoing?(undo: () => void): void
+}
+
 export interface FolderOptions {
   /** The directory the kind's folder is in. */
   componentsDir: string
   writable: boolean
   /** Publishes the directory to a shared store, when there is one. */
   onChanged?: () => Promise<void>
+  undoing?: DiskWatch['undoing']
 }
 
 export type FolderResult =
   | { ok: true; path?: string }
-  | { ok: false; status: 'readOnly' | 'invalid' | 'notFound' | 'conflict'; message: string }
+  | {
+      ok: false
+      /** `failed` where the files could not be changed (story 1008). */
+      status: 'readOnly' | 'invalid' | 'notFound' | 'conflict' | 'failed'
+      message: string
+    }
 
 const READ_ONLY: FolderResult = {
   ok: false,
@@ -108,20 +120,24 @@ export function standingFolder(root: string, raw: unknown): string | undefined {
  * Gives a folder on disk the name `folder` has, where the disk takes the case of a name, or how an
  * accent is written, for nothing and holds it by another (story 1007).
  */
-export function nameAsAsked(root: string, folder: string): void {
+export function nameAsAsked(root: string, folder: string, undoing?: DiskWatch['undoing']): void {
   let at = root
   for (const part of folder.split('/').filter(Boolean)) {
     const names = foldersOnDisk(at)('')
     const was = names.includes(part)
       ? undefined
       : names.find((one) => isSameFolder(join(at, one), join(at, part)))
-    if (was) moveFolder(join(at, was), join(at, part))
+    if (was) {
+      const [before, after] = [join(at, was), join(at, part)]
+      undoing?.(() => renameOnDisk(after, before))
+      renameOnDisk(before, after)
+    }
     at = join(at, part)
   }
 }
 
 /** Renames a folder. By its case alone some disks do nothing when asked once, so it goes by another name. */
-function moveFolder(from: string, to: string): void {
+export function renameOnDisk(from: string, to: string): void {
   if (!isSameFolder(from, to)) {
     renameSync(from, to)
     return
@@ -191,6 +207,16 @@ async function changed(options: FolderOptions, path?: string): Promise<FolderRes
   return path === undefined ? { ok: true } : { ok: true, path }
 }
 
+/** Makes a folder, and those it is in. */
+export function makeFolder(dir: string, watch: DiskWatch = {}): void {
+  const made: string[] = []
+  for (let at = dir; !existsSync(at); at = dirname(at)) made.push(at)
+  watch.undoing?.(() => {
+    for (const at of made) if (existsSync(at) && readdirSync(at).length === 0) rmdirSync(at)
+  })
+  mkdirSync(dir, { recursive: true })
+}
+
 export async function createFolder(
   kind: DefinitionKind,
   raw: unknown,
@@ -204,7 +230,7 @@ export async function createFolder(
   if (!path) return refused('invalid', 'Give the folder a name.')
   const target = join(root, path)
   if (existsSync(target)) return refused('conflict', alreadyThere(path))
-  mkdirSync(target, { recursive: true })
+  makeFolder(target, options)
   return changed(options, path)
 }
 
@@ -229,7 +255,7 @@ export async function renameFolder(
   if (existsSync(join(root, to)) && !isSameFolder(join(root, from), join(root, to)))
     return refused('conflict', alreadyThere(to))
   mkdirSync(dirname(join(root, to)), { recursive: true })
-  moveFolder(join(root, from), join(root, to))
+  renameOnDisk(join(root, from), join(root, to))
   return changed(options, to)
 }
 
@@ -248,11 +274,12 @@ export async function deleteFolder(
     return { ok: false, status: 'notFound', message: `There is no folder ${path}.` }
   if (readdirSync(target).some((name) => !name.startsWith('.')))
     return { ok: false, status: 'conflict', message: `${path} is not empty.` }
+  options.undoing?.(() => mkdirSync(target, { recursive: true }))
   rmdirSync(target)
   return changed(options)
 }
 
-const STATUS = { readOnly: 403, invalid: 400, notFound: 404, conflict: 409 } as const
+const STATUS = { readOnly: 403, invalid: 400, notFound: 404, conflict: 409, failed: 500 } as const
 
 /** A folder change as an answer. */
 export const folderResponse = (result: FolderResult): Response =>

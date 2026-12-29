@@ -381,7 +381,7 @@ async function folderChange<T>(title: string, change: () => Promise<T>): Promise
     return await change()
   } catch (error) {
     if (!(error instanceof FolderRefused)) throw error
-    return problemResponse(problemDetails({ title, status: 400, detail: error.message }))
+    return problemResponse(problemDetails({ title, status: error.status, detail: error.message }))
   }
 }
 
@@ -448,7 +448,10 @@ export function registerFolderHandlers(
     return new Response(null, { status: 200 })
   })
   router.handle(`Delete${area}FolderById`, async ({ params }) => {
-    const result = await folders.deleteFolder(params.id as string)
+    const result = await folderChange('Could not delete the folder', () =>
+      folders.deleteFolder(params.id as string),
+    )
+    if (result instanceof Response) return result
     if (result === 'not-found') return problemResponse(notFound('The folder could not be found'))
     if (result === 'not-empty')
       return problemResponse(
@@ -906,6 +909,14 @@ export function registerContentTypeHandlers(
   handle(`Put${T}ByIdMove`, async (ctx) => {
     const body = (await ctx.request.json()) as Record<string, unknown>
     const moved = await port.move(ctx.params.id as string, refOf(body.target))
+    if (typeof moved === 'object')
+      return problemResponse(
+        problemDetails({
+          title: `Could not move the ${noun}`,
+          status: moved.status ?? 400,
+          detail: moved.reason,
+        }),
+      )
     if (!moved) return problemResponse(notFound(`The ${noun} could not be found`))
     return new Response(null, { status: 200 })
   })

@@ -180,6 +180,14 @@ export async function reconcileSiteFiles(
   source: SiteFileSource,
   how: { run?: string; by: string; start?: boolean },
 ): Promise<Reconciled> {
+  return db.locks.withLock(Locks.Schema, () => reconcileLocked(db, source, how))
+}
+
+async function reconcileLocked(
+  db: Db,
+  source: SiteFileSource,
+  how: { run?: string; by: string; start?: boolean },
+): Promise<Reconciled> {
   // Read before the transaction: the files and the dictionary are read on the site's own connection.
   const now = await siteFilesNow(source, db)
   return db.transaction(async (tx) => {
@@ -287,10 +295,3 @@ export async function recordTableRows(db: Db, by: string): Promise<string | unde
     return changeId
   })
 }
-
-/** Reconciles under the schema lock, as the start-up sync holds it. */
-export const reconcileSiteFilesLocked = (
-  db: Db,
-  source: SiteFileSource,
-  how: { run?: string; by: string; start?: boolean },
-) => db.locks.withLock(Locks.Schema, () => reconcileSiteFiles(db, source, how))

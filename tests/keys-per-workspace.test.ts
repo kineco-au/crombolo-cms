@@ -92,8 +92,8 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: "a type and every workspace's copy of it: what names any of them uses the type",
   },
   'packages/data/src/repositories/content-types.ts': {
-    count: 17,
-    why: 'types; Main’s properties, joined to a type of no workspace; whether a parent is a File or a Product catalogue, which its own type key says alike in every copy',
+    count: 18,
+    why: 'types, a deleted one’s Main row by the key its workspace copy came from among them; Main’s properties, joined to a type of no workspace; whether a parent is a File or a Product catalogue, which its own type key says alike in every copy',
   },
   'packages/data/src/repositories/data-types.ts': {
     count: 4,

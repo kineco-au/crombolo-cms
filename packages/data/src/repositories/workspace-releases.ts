@@ -491,6 +491,16 @@ export class WorkspaceReleaseRepository {
     return Number(taken.numUpdatedRows ?? 0) > 0 ? claim : undefined
   }
 
+  /** Says the server that has it is still at it, so it is no other's (story 962). */
+  async renew(id: number, claim: string): Promise<void> {
+    await this.#db.q
+      .updateTable('workspace_release')
+      .set({ go_live_claimed_at: DbDate.toDb(new Date()) })
+      .where('id', '=', id)
+      .where('go_live_claim', '=', claim)
+      .execute()
+  }
+
   /** Gives a claim back, for the next run to take. */
   async release(id: number, claim: string): Promise<void> {
     await this.#db.q

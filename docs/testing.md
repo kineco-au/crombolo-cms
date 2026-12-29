@@ -1472,6 +1472,19 @@ FOUND seed 604, 3 of 5 steps:
 
 **On an ordinary push** CI runs the pairs on SQLite alone: `CROMBOLO_TEST_PAIRS` is false for its Postgres jobs, but for a release.
 
+## A server stopped at a point
+
+`reached('<point>')` (`packages/core/src/stop-points.ts`, story `960`) names a place where a server stopping matters. On a real site it does nothing. A test gives
+`atStopPoints` what to do there, and `tests/support/stopped-at.ts` has the two uses:
+
+- `stoppedAt(point, work, nth)` leaves the work there for good, as a server that died, and the test goes on with another server on the same database.
+- `meanwhile(point, then, work)` runs something else there, then lets the work go on.
+
+The points are the `StopPoint` type's. `publish:all-written` is inside the transaction with every file on disk, for a publish and an undo; `publish:committed` is just after it.
+
+A stop inside a transaction needs a process of its own (`tests/support/stops-publishing.ts`), as one left open here would hold its locks. A new point goes in the
+`StopPoint` type with what is true there.
+
 ## When a test may read source
 
 A test runs what it is about. One that looks for lines in this repository's own source fails when a line is reworded and
@@ -1642,6 +1655,8 @@ harness's own calls, which is held to server errors but not to refusals.
 | `tests/type-refused-whole.test.ts` | leaves no data type | a data type's file cannot be written, to see that none is left |
 | `tests/type-refused-whole.test.ts` | leaves nothing in the store a site keeps its schema in | the schema store refuses a file, to see that no type is left |
 | `tests/type-refused-whole.test.ts` | leaves no type in a workspace | a workspace's file cannot be written, to see that no type is left |
+| `tests/type-moved-whole.test.ts` | leaves a … | the schema store fails, or a file is where a folder would go, to see nothing deleted or moved |
+| `tests/type-moved-whole.test.ts` | leaves a workspace’s … | a workspace's files cannot be written, to see its type kept |
 
 ## One database only
 

@@ -224,6 +224,14 @@ export const propertyAliasOf = (row: { id: unknown; alias: unknown }): string =>
 }
 const heldAlias = (alias: string, id: number): string => `${propertyAliasOf({ id, alias })}-${id}`
 
+/** A deleted type, by the alias it had; `used` where items or blocks are still made of it. */
+export interface RetiredType {
+  key: string
+  kind: ContentTypeKind
+  isElement: boolean
+  used: boolean
+}
+
 /** Whether items are made of a type, or of one composed of it. */
 const usedType = (eb: ExpressionBuilder<{ ct: CoreTables['content_type'] } & CoreTables, 'ct'>) =>
   eb.or([
@@ -1223,6 +1231,7 @@ export class ContentTypeRepository {
       const now = DbDate.toDb(new Date())
       const existing = ownNode(await repo.nodes.byKey(aggregate.key), [this.#objectType])
       if (!this.#copiesOf) await repo.#freeAlias(aggregate.alias, aggregate.key)
+      else await repo.#freeCopyAlias(aggregate.alias, existing?.id)
       if (existing) await repo.#keepSensitive(aggregate.key, aggregate)
       const parentId = aggregate.parentKey
         ? ((await repo.nodes.byKey(aggregate.parentKey))?.id ?? SystemNodes.Root)
@@ -2127,12 +2136,41 @@ export class ContentTypeRepository {
     return out
   }
 
-  /** The deleted type of Main's an alias was, of any kind, which one made again by it is. */
-  async retiredByAlias(
-    alias: string,
-  ): Promise<
-    { key: string; kind: ContentTypeKind; isElement: boolean; used: boolean } | undefined
-  > {
+  /** One of Main's deleted in this workspace alone, by the alias it had there (story 1013). */
+  async #retiredHere(alias: string): Promise<RetiredType | undefined> {
+    const workspace = this.#workspace as WorkspaceScope
+    const row = await this.#db.q
+      .selectFrom('content_type as ct')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .select(['ct.origin_key', 'ct.is_element', 'n.node_object_type'])
+      .where('ct.alias', '=', alias)
+      .where('ct.workspace_id', '=', workspace.id)
+      .where('ct.retired_at', 'is not', null)
+      .executeTakeFirst()
+    const kind = (Object.keys(WORKSPACE_TYPE_OBJECT_TYPES) as ContentTypeKind[]).find(
+      (k) => WORKSPACE_TYPE_OBJECT_TYPES[k] === normaliseUuid(String(row?.node_object_type)),
+    )
+    if (!row || !kind) return undefined
+    const key = normaliseUuid(String(row.origin_key))
+    const used = await this.#db.q
+      .selectFrom('content_type as ct')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .select('ct.node_id')
+      .where('n.unique_id', '=', key)
+      .where((eb) => usedType(eb))
+      .executeTakeFirst()
+    return {
+      key,
+      kind,
+      isElement: fromDbBool(row.is_element),
+      used: used !== undefined || (await anyBlockOf(this.#db, key)),
+    }
+  }
+
+  /** The deleted type an alias was, of any kind, which one made again by it is: this workspace's, or Main's. */
+  async retiredByAlias(alias: string): Promise<RetiredType | undefined> {
+    const here = this.#workspace ? await this.#retiredHere(alias) : undefined
+    if (here) return here
     const rows = await this.#db.q
       .selectFrom('content_type as ct')
       .innerJoin('node as n', 'n.id', 'ct.node_id')
@@ -2166,6 +2204,24 @@ export class ContentTypeRepository {
     if (!held || held.key === normaliseUuid(forKey)) return
     if (held.used) throw new AliasOfDeletedType(alias)
     await new ContentTypeRepository(this.#db, { kind: held.kind }).delete(held.key)
+  }
+
+  /** The same in a workspace, where the row of a deleted type stays, as it hides Main's. */
+  async #freeCopyAlias(alias: string, forNode: number | undefined): Promise<void> {
+    const held = await this.#db.q
+      .selectFrom('content_type')
+      .select('node_id')
+      .where('workspace_id', '=', this.#copiesOf as number)
+      .where('alias', '=', alias)
+      .where('retired_at', 'is not', null)
+      .executeTakeFirst()
+    const id = Number(held?.node_id)
+    if (!held || id === forNode) return
+    await this.#db.q
+      .updateTable('content_type')
+      .set({ alias: heldAlias(alias, id) })
+      .where('node_id', '=', id)
+      .execute()
   }
 
   async contentCount(typeKey: string): Promise<number> {

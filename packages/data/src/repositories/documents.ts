@@ -106,6 +106,7 @@ import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
 import { mediaLimitsOfCopy, pageRuleOfCopy } from './rule-of-copy.ts'
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
+import { workedIn } from './workspace-activity.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goneIn } from './workspace-gone.ts'
 import { keepFromBin, keepFromDelete, markTrashed, putBackMade } from './workspace-lost-places.ts'
@@ -1121,8 +1122,12 @@ export class DocumentRepository {
    * lock: two saves, or a save and a move, never interleave. The node a write
    * acts on is read inside, so it acts on where the node is now.
    */
-  #withTree<T>(fn: () => Promise<T>): Promise<T> {
-    return this.#inTreeLock ? fn() : this.#db.locks.withLock(KINDS[this.kind].lock, fn)
+  async #withTree<T>(fn: () => Promise<T>): Promise<T> {
+    const done = await (this.#inTreeLock
+      ? fn()
+      : this.#db.locks.withLock(KINDS[this.kind].lock, fn))
+    if (this.#workspace !== undefined) await workedIn(this.#db, this.#workspace)
+    return done
   }
 
   /**
@@ -2627,6 +2632,7 @@ export class DocumentRepository {
       .where('workspace_id', '=', workspace)
       .where('node_id', '=', node.id)
       .execute()
+    await workedIn(this.#db, workspace)
     return true
   }
 
@@ -4098,6 +4104,25 @@ export class DocumentRepository {
       contentTypeNodeId: Number(row.content_type_id),
       published: fromDbBool(row.published),
     }))
+  }
+
+  /** The languages each of these has, by its node; one in none is left out. Main's. */
+  async languagesOfNodes(nodeIds: readonly number[]): Promise<Map<number, string[]>> {
+    const out = new Map<number, string[]>()
+    for (const some of inChunks(nodeIds))
+      for (const row of await this.#db.q
+        .selectFrom('document_culture_variation as dcv')
+        .innerJoin('language as l', 'l.id', 'dcv.language_id')
+        .select(['dcv.node_id', 'l.iso_code'])
+        .where('dcv.node_id', 'in', some)
+        .where('dcv.available', '=', this.#db.dialect.boolValue(true) as boolean)
+        .orderBy('l.id')
+        .execute())
+        out.set(Number(row.node_id), [
+          ...(out.get(Number(row.node_id)) ?? []),
+          String(row.iso_code),
+        ])
+    return out
   }
 
   /** A type's pages (by its node id), the most recently edited first: Main's, trashed ones excluded. */
@@ -6947,9 +6972,12 @@ export class DocumentRepository {
     }))
   }
 
-  /** Takes a due schedule for this process; false when another node already did. */
-  async claimSchedule(id: number): Promise<boolean> {
-    const rows = await this.#db.q
+  /**
+   * Takes a due schedule, in the transaction that does what it says (story 962), so a server that
+   * stops leaves both or neither; false when another node already did.
+   */
+  async claimSchedule(id: number, tx: Db = this.#db): Promise<boolean> {
+    const rows = await tx.q
       .deleteFrom('content_schedule')
       .where('id', '=', id)
       .returning('id')

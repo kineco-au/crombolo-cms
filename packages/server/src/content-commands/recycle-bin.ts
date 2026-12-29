@@ -106,10 +106,13 @@ export const planEmptyBin = (
     return plan
   })
 
+const restored = async (db: CommandSite['db'], key: string) =>
+  (await new NodeRepository(db).byKey(key))?.trashed === false
+
 /**
  * The items planned, deleted for good through the operations: each is recorded and announced as a
- * delete from the back office's bin is, and a media item's files go with it. One gone already is
- * passed over; one refused tells what was deleted before it.
+ * delete from the back office's bin is, and a media item's files go with it. One gone already, or
+ * restored since, is passed over; one refused tells what was deleted before it.
  */
 export const emptyBin = (
   asked: ContentAsked,
@@ -118,7 +121,9 @@ export const emptyBin = (
   asked.withSite(async (site) => {
     needBin(asked, [...new Set(input.items.map(({ kind }) => kind))])
     const there = await new NodeRepository(site.db).byKeys(input.items.map(({ key }) => key))
-    const names = new Map(there.map((node) => [node.key, node.text ?? node.key]))
+    const names = new Map(
+      there.filter((node) => node.trashed).map((node) => [node.key, node.text ?? node.key]),
+    )
     const items = input.items.filter(({ key }) => names.has(normaliseUuid(key)))
     await deletePages(asked, site, items, false)
     const deleted = items.filter(({ kind }) => kind === 'content').map(({ key }) => key)
@@ -126,6 +131,7 @@ export const emptyBin = (
     const media = chosen.length > 0 ? await site.media() : undefined
     for (const { key } of chosen) {
       const gone = await media?.delete(asked.actor(), key, { fromBin: true })
+      if (gone && !gone.ok && (await restored(site.db, key))) continue
       if (gone && !gone.ok && gone.kind !== 'notFound')
         throw new CommandRefusal(
           kindOf(gone.kind),

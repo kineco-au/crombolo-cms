@@ -34,6 +34,56 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. An item already lost from the lists is named by `crombolo content check`. Code that makes an item in a Library item through the Management API gets a 400.
 
+- **Workspaces published together keep each other's work (967).** Publishing several at once checked each against Main, but not against what the others had just done. An edit in one was published and deleted by another in one go, two moves of a page left the last one's, and nothing said so.
+  Together they are now refused, or asked about, wherever publishing them one after the other in that order would be, for pages, media, Library items and the dictionary. The answer names both workspaces, and nothing is written. `crombolo workspace publish "A,B"` says so before anything is published, and a release
+  does where two of its workspaces were not settled. No migration and no new command. `docs/workspaces.md`, "Several at once".
+
+  *Upgrading:* a script that publishes several workspaces at once may now get 409 where one undoes another. Settle it in one of them, or accept what it names.
+
+- **A publish is all live or not at all, and says which (1000).** A file the server couldn't write, on a full disk say, stopped a publish or an undo halfway: files already written stayed live though it said it failed. All are now put back, and it says which file couldn't be
+  written. A publish that was made but couldn't reach the schema store, or do something else that follows, was answered as failed. It is now answered as published, says that some of it isn't finished, and the site tries again every minute; so is an undo. Undoing such a publish no longer
+  has its files come back later. A connection to the database lost as it commits no longer takes the files out of a publish that was made. A publish under way is no longer recorded as a change made outside the back office. No migration and no new command. `docs/workspaces.md`, "All live or not at all".
+
+- **A published change keeps its media files (960).** The files a change from another site brings were copied live after its publish had committed. Another publish or staging at that moment, on the same server or another, deleted those not copied yet, and nothing
+  said so. So did a server stopped before it had copied them all. The files left are now noted with the publish: the next server to start puts them live before it serves a page, and one already running does within a minute. A staging on one server no longer has its files deleted by
+  another before it commits. A file that can't be found is an error in the log, and `crombolo health` names it. No migration and no new command. `docs/changes.md`, "A change's media".
+
+- **Clearing out idle workspaces leaves the ones in use (968).** A workspace's last activity counted only saved pages, media and Library items. One worked in daily on its types, templates, code, dictionary or settings, or where pages
+  were moved, put in order, binned, deleted or taken down, looked idle since it was opened. An administrator's clear-out (`POST …/workspaces/pending/discard`) then discarded it for good. All work now counts, in that list, in the clear-out and in `crombolo workspace list`.
+  The clear-out also discarded workspaces sent for approval, approved or in a release. It now leaves them, and its answer names each it left and why, in the new `left`. No migration and no new command. `docs/changes.md`, "Pending workspaces".
+
+  *Upgrading:* some work done before the upgrade has no date. A workspace that holds any counts as worked in until the day you upgrade, so a clear-out may leave it a while longer.
+
+- **A scheduled release publishes the drafts it was agreed to (969).** Scheduling a release asks whether a draft in Main may go live with it. The answer was lost as the time was saved: the release was then said to be unable to
+  be published, and wasn't. A workspace scheduled alone lost its approver's agreement the same way, and couldn't be scheduled. What is agreed to as the time is set, or by an approver before it, now holds at that time. So does an
+  agreement to a deletion that takes more than when it was approved. A draft edited since is still not agreed to, and stops the release as before. No migration and no new command. `docs/workspaces.md`, "An agreement to a draft".
+
+  *Upgrading:* a release that says it can't be published because of a draft needs scheduling once more, agreeing to the draft.
+
+- **A scheduled time is kept until it is done (962).** A time to publish or unpublish a page or Library item was used up as it came, before it was tried. Where editing was paused, the page was busy, an older server was still running during a deploy or the server
+  stopped, **the page stayed public past its time**, or never went live, and the time was gone. It is now kept, and tried again every minute until it is done. One that fails no longer holds up the others due with it. One refused for good is given up as before. A server
+  behind the database now leaves background jobs to one that is current, as the docs said. A scheduled workspace or release whose publish takes over five minutes is no longer begun by a second server. No migration and no new command. `docs/operations.md`, "Health while the database moves".
+
+  *Upgrading:* times that were lost before the upgrade don't come back: check pages that should have come down while editing was paused or during a deploy.
+
+- **A job runs once, on a server that has it (964).** During a deploy, a server still on the old code failed a job or an event that only the new code handles, for good. It now leaves it for a server that has the code, and one no server has had for a day is failed, saying so. **A job that
+  brings its server down is failed after five tries**, where it was run again for ever; so is a webhook delivery. A server that lost touch and came back can no longer put back a job another is running, or has done. An occurrence of a schedule isn't lost by a stop as it is queued, and a delivery held by
+  a server that died is let go after 15 minutes, not up to an hour and a quarter. No migration and no new command. `docs/rendering.md`, "Background jobs", and `docs/webhooks.md`.
+
+  *Upgrading:* the release before this still fails what it has no code for, so the first deploy isn't covered. Run such a job again in Settings → Background jobs. Jobs of a bundle that was removed fail after a day, where they waited for ever.
+
+- **An upload is safe while it is saved (963).** The hourly clean-up of a File's old uploads, which runs where version clean-up is on, could delete one being saved at that moment. It now removes one only when no version has named it for an hour. A save refused after its upload was placed, as the site
+  was busy or another upload had expired, can be sent again with the same upload, where it said it *has expired or does not exist*. No migration and no new command. `docs/operations.md`, "Media storage".
+
+- **A translation interrupted is tried again (965).** A site that stopped while a page was with the translation service left it *sent*, with no next try and no reason, until somebody pressed **Try now**; one stopped while the translation was put in place left half of it in a workspace nobody was told of.
+  Both are now finished by themselves. Where the service may already have the job, it says so and waits for **Try now**, so nothing is paid for twice unasked. What came back is kept until it is all in place, so a fault there no longer sends the job again. No migration and no new command. `docs/translation.md`, "How a job waits".
+
+  *Upgrading:* a translation left so before the upgrade stays as it is: press **Try now**.
+
+- **Emptying the media bin leaves what was restored (961).** A picture or folder taken out of the recycle bin while somebody emptied it was deleted for good, with its file, though restoring it said it worked. What was in a restored folder was left with
+  no folder above it. What is restored now stays, whether the bin is emptied in the back office, by its background job or with `crombolo recycle-bin empty`, and when one item is deleted. The command passes over what was restored since it listed it, where it
+  stopped. Files left behind by a server that stopped are deleted when the job goes on. No migration and no new command. `docs/data-model.md`, "Emptying the media bin".
+
 - **Several changes to one branch in a workspace publish and undo as one (1011).** Undoing a publish that had moved, changed and then deleted parts of one branch didn't give Main back what it had. A page came back with the workspace's
   text, or where the workspace had moved it. Below a branch moved into a page that was then deleted, nothing was live again and **its members-only rule was gone**. Other such undos were refused with *Something it changed was changed again since*, though nothing was.
   Each item is now kept as Main had it before the publish, and the undo puts it back with its place, order, address and rule. What a workspace deletes is also gone from its tree, lists and search at once, and can't be
@@ -46,6 +96,31 @@ point at `docs/stories/`.
   It now goes last, as it does in Main, and after anything Main made meanwhile. An order chosen in the workspace is kept. No migration and no new command. `docs/workspaces.md`, "How it is stored".
 
   *Upgrading:* what open workspaces made before the upgrade shows where it did there, and goes last when the workspace is published, unless somebody had put it before one of Main's. What is live already stays where it is: sort it where it stands first.
+
+- **A type is deleted or moved whole, or not at all (1008).** Deleting or moving a page, block, media or member type, a data type or a folder of them changed the database first and the files after. Where the disk or the schema store failed between, the two differed, and the next sync went by the files. Now neither changes, in Main or in a workspace, and the answer says why. A save that fails this way says why too.
+- **A type moved through the Management API takes its template with it (1008).** Moving a type, or renaming or moving a folder of them, left the template in the old folder. It now goes along, with everything else in a folder, as it does in Settings. A move onto a file that is already there is refused. Content files that import a type moved in Settings now follow it as well.
+  No migration and no new command. `docs/schema-as-code.md`, "The backoffice writes files".
+
+  *Upgrading:* a template an earlier move left behind still draws its type, as it is found by its name. Move it beside its type by hand if you want it there.
+
+- **A type deleted in a workspace can be made again there (1013).** Making a page, block or media type again by the name of one just deleted in the workspace was a server error. It is now that type again, as it is in Main, and one made as another kind takes the name. A data type made again was not found by its name there.
+  Publishing a media type made again as a page type, or a sync of files that say so, was a server error too. No migration and no new command. `docs/workspaces.md`, "Types and data types".
+- **Undoing a change never leaves a page without its type (1013).** Undoing a change that made a type and pages of it deleted the type and left the pages in the recycle bin, where they could be restored with no type. Pages, Library items and media the change made of that type are now deleted for good with it,
+  and the undo says *Removed* for each before it is made. Undoing that undo brings the type and its pages back as they were. `docs/changes.md`, "What a revert leaves".
+
+  *Upgrading:* nothing to do. `crombolo content check` names pages an earlier undo left without a type (`type-gone`).
+
+- **A required field can be renamed and released (976).** `crombolo types check`, `crombolo upgrade` and a production start looked for a required field by its new name only, so after a rename every page counted as having no value and the release was refused. The field is now found by its key and
+  keeps its values. A field that varies by language, made required, was asked for in every language of the site, and `--fix` skipped a page with a value in any of them, so it could never be released. Only the languages a page has are counted now, and the `default` or `--set` fills each that lacks a value.
+  A field renamed and made required, given another editor or varied by language in one release waits for the release to change, as one that keeps its name does. No migration and no new command. `docs/packaging-and-upgrades.md`, "Three kinds of finding".
+
+  *Upgrading:* nothing to do.
+
+- **A type's new layout is published with it (998).** A type arranged again in a workspace was published without its new arrangement: the order of its fields, a field moved to another tab or group, tabs and groups renamed, reordered
+  or added empty, and comments edited in its file were all dropped, though the publish said it had worked. *Update from Main* and the next change from the command line dropped them too, and so did a workspace kept on two sites. Where Main hasn't changed the type, its file is now published exactly as the workspace has it.
+  Where both changed it, what only one side changed is kept, comments too, and what both changed differently is a conflict to answer. That goes for page, block and media types and compositions. No migration and no new command. `docs/workspaces.md`, "Merging".
+
+  *Upgrading:* nothing to do. A publish may now ask about a type that it used to publish without its layout. A type arranged in a workspace published by an earlier release has to be arranged again.
 
 - **Purging types leaves what a workspace still uses (974).** `crombolo types purge` deleted a field removed in Main with all its text, though an open workspace's own copy of the type still had it: the field was emptied there.
   It is now kept, and the command names it with the workspace. It goes at the next purge once that workspace is published without it or discarded. Turning off *varies by environment* on a field in Main also deleted

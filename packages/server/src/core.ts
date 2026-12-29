@@ -28,8 +28,11 @@ import {
   appendCacheInstruction,
   beforeEditBegins,
   ContentTypeRepository,
+  compareStates,
+  currentSchemaState,
   DataTypeRepository,
   type Db,
+  datingWork,
   ExtensionSettingRepository,
   JobRepository,
   type JobWake,
@@ -136,7 +139,7 @@ import {
 import type { ExtensionProcess } from './extension-process.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
 import { switchOffUntrusted } from './grant-trust.ts'
-import { heldSends, type LetGo, queueSends } from './held-sends.ts'
+import { heldSends, type LetGo, queueSends, SENDS_OWNER } from './held-sends.ts'
 import {
   createBundleIdentityProviders,
   IdentityProviderOverrides,
@@ -160,6 +163,7 @@ import {
   CORE_JOB_OWNER,
   createJobRunner,
   type JobHandler,
+  type JobInfo,
   type JobOwner,
   siteJobHandlers,
   siteJobProblems,
@@ -202,9 +206,10 @@ import { bundleSiteRoutes, routeGenerations, routesBeside, servesRoutes } from '
 import { removeOldSearches } from './site-searches.ts'
 import { createSendsPort, sendsOwner } from './site-sends.ts'
 import { createSiteServices } from './site-services.ts'
+import { finishPuttingLive } from './staged-media.ts'
 import { useTableOwners } from './table-rows-files.ts'
 import { recordCacheLookup, startTelemetry, tracedDb, tracedEmail } from './telemetry.ts'
-import { TRANSLATION_SERVICE_JOB } from './translation.ts'
+import { MOST_CUT_OFF, TRANSLATION_SERVICE_JOB } from './translation.ts'
 import { redirectAfterUrlChange, type UrlChangeContext } from './url-settings.ts'
 import { assertViewRuntime } from './view-runtime.ts'
 import { watchedPost } from './watched-post.ts'
@@ -487,11 +492,19 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     nodeId: config.nodeId,
     interception,
     owners: () => jobOwners(),
+    others: () => [
+      { owner: SENDS_OWNER },
+      // One that is off, or did not start, keeps its jobs.
+      ...bundlePackages
+        .filter((pkg) => !config.bundles.some((bundle) => bundle.id === pkg.id))
+        .map(({ id }) => ({ owner: id })),
+    ],
     // Queued where jobs do not run: the worker hears of it now.
     onEnqueued: () => {
       if (!runsJobs(config)) wake('jobs')
     },
     onSends: () => wake('jobs'),
+    behind: async () => compareStates(schema.nodeState, await currentSchemaState(db)) < 0,
     // Story 699: a translation waits while the site is short of memory.
     waiting: () =>
       memory?.paused() ? [{ owner: CORE_JOB_OWNER, name: TRANSLATION_SERVICE_JOB }] : [],
@@ -505,6 +518,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     nodeId: config.nodeId,
     interception,
     owners: () => [sending],
+    failsCodeless: false,
   })
   for (const pkg of bundlePackages) {
     const entry = config.extensions?.[pkg.id]
@@ -570,7 +584,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // Story 788: the files of a publish a server stopped in, before anything reads them.
   if (owns) {
     await ensureDatabaseId(db)
-    await recoverPublishes(db, config, config.nodeId)
+    await datingWork(db)
+    await recoverPublishes(db, config, config.nodeId).catch((error: unknown) =>
+      logger('publish').error('A publish left files that could not be put right: {error}', {
+        error: String(error),
+      }),
+    )
   }
   const copied = await useSchemaStore(config)
   if (config.schemaStore)
@@ -791,6 +810,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // queued on a site that cannot send; development sends to the console.
   const notifier = createContentNotifier(db, { canSend: () => emailReady(email) })
   const mediaFiles = new MediaFileStore(mediaStore)
+  // Story 960: what a server stopped after a publish had yet to put live, before any page is served.
+  if (!db.readOnly)
+    await finishPuttingLive(db, mediaStore).catch((error: unknown) =>
+      logger('media').error('Published media files left to put live could not be looked for', {
+        error,
+      }),
+    )
   const webhooks = createWebhookService({
     db,
     secretKey: config.secretKey,
@@ -801,6 +827,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       allowPrivateAddresses: config.allowPrivateAddresses,
     },
     isBundleOn: (bundleId) => bundleGrants.isOn(bundleId),
+    hasBundle: (bundleId) => bundlePackages.some((pkg) => pkg.id === bundleId),
     bundleOrigins: (bundleId) => {
       const pkg = bundlePackages.find((candidate) => candidate.id === bundleId)
       return pkg && !isSchema3(pkg) ? declaredOrigins(pkg) : undefined
@@ -908,7 +935,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
                 owner: CORE_JOB_OWNER,
                 name: TRANSLATION_SERVICE_JOB,
                 payload: JSON.stringify({ job, tries }),
-                maxAttempts: 1,
+                // As many as are cut off by a stop, and one that says so.
+                maxAttempts: MOST_CUT_OFF + 1,
                 queuedBy: `translation ${job}`,
                 runAt: at,
               })
@@ -1670,8 +1698,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         ...(mediaJobHandlers(operations.media) as Map<string, JobHandler>),
         [
           TRANSLATION_SERVICE_JOB,
-          (payload: { job: string; tries: number }) =>
-            operations.translations.attempt(payload.job, payload.tries),
+          (payload: { job: string; tries: number }, { job }: { job: JobInfo }) =>
+            operations.translations.attempt(payload.job, payload.tries, job.id),
         ],
       ]),
       schedules: [],
@@ -1681,6 +1709,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     {
       id: SITE_OWNER,
       handlers: siteJobs,
+      events: Object.keys(config.events ?? {}),
       schedules: config.schedules ?? [],
       context: () => ({
         ...(siteChains[0] ? { db: databaseFor(siteChains[0]) } : {}),

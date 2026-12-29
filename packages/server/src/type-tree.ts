@@ -4,7 +4,7 @@
  * (story 520), read from disk, and its types. A folder made, renamed or deleted is that one folder; a type
  * moved takes its definition and its template, and the imports follow.
  */
-import { existsSync, readdirSync, renameSync, rmdirSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
 import {
@@ -36,7 +36,7 @@ import {
   typeKindOf,
 } from '@crombolo/schema'
 import { recordEdit } from './adapters/change-recording.ts'
-import { type SchemaFiles, schemaFiles } from './adapters/schema-files.ts'
+import { type SchemaFiles, savedWhole, schemaFiles } from './adapters/schema-files.ts'
 import type { CromboloConfig } from './config.ts'
 import {
   createFolder,
@@ -55,7 +55,14 @@ import {
   SCHEMA_PREFIX,
   withMainOnly,
 } from './definition-tree.ts'
-import { type MovedFile, movedFiles, moveFiles, movesUnder } from './file-moves.ts'
+import {
+  importRoots,
+  type MovedFile,
+  movedFiles,
+  moveFiles,
+  moveFolderFiles,
+  movesUnder,
+} from './file-moves.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 
 export interface TypeTreeItem {
@@ -275,36 +282,63 @@ async function settle(change: TypeTreeChange, moved: readonly MovedFile[]): Prom
   }
   const state = await currentSchemaState(db)
   await updateSchemaStateHash(db, state.id, hashSchemaSet(loaded.set))
-  for (const file of moved)
-    await recordEdit(db, change.by, keyIn(files, file.path), file.before, file.after)
+  for (const file of recorded(files, moved))
+    await recordEdit(db, change.by, file.path, file.before, file.after)
   await files.onChanged?.()
 }
 
-/** A file's key in the site. */
-const keyIn = (files: SchemaFiles, path: string) => {
-  const componentsDir = componentsDirOf(files)
-  return path.startsWith(`${componentsDir}${sep}`)
-    ? `components/${relative(componentsDir, path).split(sep).join('/')}`
-    : `schema/${relative(files.schemaDir, path).split(sep).join('/')}`
+/** What moved among the definitions, templates and settings, by its key in the site; content files are not Main's record. */
+function recorded(files: SchemaFiles, moved: readonly MovedFile[]): MovedFile[] {
+  const at = [
+    [componentsDirOf(files), 'components'],
+    [files.schemaDir, 'schema'],
+  ] as const
+  return moved.flatMap((file) => {
+    const root = at.find(([dir]) => file.path.startsWith(`${dir}${sep}`))
+    if (!root) return []
+    return [{ ...file, path: `${root[1]}/${relative(root[0], file.path).split(sep).join('/')}` }]
+  })
 }
 
-/** Moves the files; in Main, once nothing scheduled is in the way, or told to go ahead. */
+/** In Main, once nothing scheduled is in the way of the move, or told to go ahead. */
+async function clear(change: TypeTreeChange, moves: ReadonlyMap<string, string>): Promise<void> {
+  if (!change.inWorkspace)
+    await filesInTheWay(change.db, recorded(change.files, movedFiles(roots(change.files), moves)))
+}
+
 async function moved(
   change: TypeTreeChange,
   moves: ReadonlyMap<string, string>,
 ): Promise<MovedFile[]> {
-  if (!change.inWorkspace)
-    await filesInTheWay(
-      change.db,
-      movedFiles(roots(change.files), moves).map((file) => ({
-        ...file,
-        path: keyIn(change.files, file.path),
-      })),
-    )
-  return moveFiles(roots(change.files), moves)
+  await clear(change, moves)
+  return moveFiles(roots(change.files), moves, change.files)
 }
 
-const roots = (files: SchemaFiles) => [componentsDirOf(files), files.schemaDir]
+const roots = (files: SchemaFiles) =>
+  importRoots({ componentsDir: componentsDirOf(files), schemaDir: files.schemaDir })
+
+/** Runs a change of the tree in its turn, its files and its rows whole or not at all (story 1008). */
+const inTurn = (
+  change: TypeTreeChange,
+  work: (change: TypeTreeChange) => Promise<FolderResult>,
+): Promise<FolderResult> =>
+  change.db.locks.withLock(Locks.Schema, async () => {
+    let refusal: FolderResult | undefined
+    const done = await savedWhole(change.db, change.files, async (tx, on) => {
+      const result = await work({ ...change, db: tx, files: on ?? change.files })
+      if (result.ok) return result
+      refusal = result
+      return { ok: false, reason: result.message }
+    })
+    if (done.ok) return done
+    return (
+      refusal ?? {
+        ok: false,
+        status: done.status === 500 ? 'failed' : 'invalid',
+        message: done.reason,
+      }
+    )
+  })
 
 /** A media type, member type or data type put in the database folder at `path`. */
 async function moveRowItem(db: Db, kind: RowKind, alias: string, path: string[]) {
@@ -327,12 +361,12 @@ async function moveRowItem(db: Db, kind: RowKind, alias: string, path: string[])
 
 /** Story 525: a media type, member type or data type's file to a folder of its row. */
 export function moveRowType(
-  change: TypeTreeChange,
+  asked: TypeTreeChange,
   kind: RowKind,
   alias: unknown,
   rawFolder: unknown,
 ) {
-  return change.db.locks.withLock(Locks.Schema, async (): Promise<FolderResult> => {
+  return inTurn(asked, async (change) => {
     const root = join(rowBase(change.files, kind), ROW_DIRS[kind])
     const file = load(change.files).files.get(definitionFileKey(kind, String(alias)))
     if (!file || relative(root, file).startsWith('..'))
@@ -350,8 +384,8 @@ export function moveRowType(
 }
 
 /** A type's definition and its template go to a folder, which is made if it is not there. */
-export function moveType(change: TypeTreeChange, alias: unknown, rawFolder: unknown) {
-  return change.db.locks.withLock(Locks.Schema, async (): Promise<FolderResult> => {
+export function moveType(asked: TypeTreeChange, alias: unknown, rawFolder: unknown) {
+  return inTurn(asked, async (change) => {
     const componentsDir = componentsDirOf(change.files)
     const loaded = load(change.files)
     const file = loaded.files.get(String(alias))
@@ -378,13 +412,13 @@ export function moveType(change: TypeTreeChange, alias: unknown, rawFolder: unkn
 
 /** A folder renamed, or moved, with everything in it. */
 export function renameTypeFolder(
-  change: TypeTreeChange,
+  asked: TypeTreeChange,
   kind: TypeKind | RowKind,
   rawFrom: unknown,
   rawTo: unknown,
 ) {
   const dir = isRowKind(kind) ? ROW_DIRS[kind] : CONTENT_TYPES_DIR
-  return change.db.locks.withLock(Locks.Schema, async (): Promise<FolderResult> => {
+  return inTurn(asked, async (change) => {
     const root = join(
       isRowKind(kind) ? rowBase(change.files, kind) : componentsDirOf(change.files),
       dir,
@@ -401,21 +435,13 @@ export function renameTypeFolder(
     const same = isSameFolder(join(root, from), join(root, to))
     if (existsSync(join(root, to)) && !same)
       return refused('conflict', `There is already a folder ${to}.`)
-    const moves = movesUnder(join(root, from), join(root, to))
-    const files = await moved(change, moves)
-    // One folder by both names, where a computer takes case for nothing: its files stayed, and it is renamed.
-    if (same) renameSync(join(root, from), join(root, to))
-    const emptied = (dir: string) => {
-      for (const entry of readdirSync(dir, { withFileTypes: true }))
-        if (entry.isDirectory()) emptied(join(dir, entry.name))
-      if (readdirSync(dir).length === 0) rmdirSync(dir)
-    }
-    if (!same) emptied(join(root, from))
-    if (moves.size === 0 && !same)
-      await createFolder(isRowKind(kind) ? ROW_DIRS[kind] : kind, to, {
-        componentsDir: dirname(root),
-        writable: true,
-      })
+    await clear(change, movesUnder(join(root, from), join(root, to)))
+    const files = moveFolderFiles(
+      roots(change.files),
+      join(root, from),
+      join(root, to),
+      change.files,
+    )
     await settle(change, files)
     return { ok: true, path: to }
   })
@@ -442,19 +468,19 @@ export async function typeTreeAction(
   if (!isTypeKind(body.kind) && !isRowKind(body.kind))
     return refused('invalid', 'That is not a kind of type.')
   const dir = isRowKind(body.kind) ? ROW_DIRS[body.kind] : body.kind
-  const place = {
-    componentsDir: isRowKind(body.kind)
-      ? rowBase(change.files, body.kind)
-      : componentsDirOf(change.files),
+  const { kind } = body
+  const place = ({ files }: TypeTreeChange) => ({
+    componentsDir: isRowKind(kind) ? rowBase(files, kind) : componentsDirOf(files),
     writable: true,
-    onChanged: change.files.onChanged?.bind(change.files),
-  }
+    onChanged: files.onChanged?.bind(files),
+    undoing: files.undoing?.bind(files),
+  })
   if (method === 'POST')
     return change.inWorkspace
       ? refused('invalid', 'In a workspace, a folder is made by moving a type into it.')
-      : createFolder(dir, body.path, place)
-  if (method === 'PUT') return renameTypeFolder(change, body.kind, body.from, body.to)
-  if (method === 'DELETE') return deleteFolder(dir, body.path, place)
+      : inTurn(change, (own) => createFolder(dir, body.path, place(own)))
+  if (method === 'PUT') return renameTypeFolder(change, kind, body.from, body.to)
+  if (method === 'DELETE') return inTurn(change, (own) => deleteFolder(dir, body.path, place(own)))
   return undefined
 }
 

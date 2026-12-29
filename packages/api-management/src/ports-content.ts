@@ -38,6 +38,8 @@ export type PortFailure = {
   operationStatus?: string
   /** Validation failures, when the reason is the request's values. */
   errors?: DocumentValidationError[]
+  /** The site can't be written to now: the same may be asked again later. */
+  passing?: true
 }
 
 export interface SkipTake {
@@ -187,7 +189,14 @@ export interface ElementPort {
 }
 
 /** A folder can't be given that name there, or go there: the message says why (story 1004). */
-export class FolderRefused extends Error {}
+export class FolderRefused extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message)
+  }
+}
 
 export interface FolderPort {
   /** Name search over the tree's folders and items. */
@@ -196,6 +205,7 @@ export interface FolderPort {
   createFolder(input: FolderInput): Promise<{ ok: true; key: string } | PortFailure>
   /** Throws `FolderRefused` for a name it can't have. */
   renameFolder(key: string, name: string): Promise<boolean>
+  /** Throws `FolderRefused` where its files could not be changed. */
   deleteFolder(key: string): Promise<'deleted' | 'not-empty' | 'not-found'>
   /** Throws `FolderRefused` where one of its name is there. */
   moveFolder(
@@ -296,7 +306,8 @@ export interface ContentTypePort extends TreePort {
     variesByCulture?: boolean
     isForm?: boolean
   }): Promise<Array<{ type: ContentTypeAggregate; folderPath: string[]; isCompatible: boolean }>>
-  move(key: string, parentKey: string | null): Promise<boolean>
+  /** A failure where its files could not be moved with it (story 1008). */
+  move(key: string, parentKey: string | null): Promise<boolean | PortFailure>
   copy(
     key: string,
     parentKey: string | null,
@@ -358,7 +369,8 @@ export interface DataTypePort extends TreePort {
       contentType: { key: string; alias: string; name: string; icon: string }
     }>
   >
-  move(key: string, parentKey: string | null): Promise<boolean>
+  /** A failure where its files could not be moved with it (story 1008). */
+  move(key: string, parentKey: string | null): Promise<boolean | PortFailure>
   copy(
     key: string,
     parentKey: string | null,
