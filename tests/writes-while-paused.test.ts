@@ -23,7 +23,7 @@ import { OPERATIONS, type Place } from './support/operations.ts'
 import { type OperationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
 /** What a server writes of itself, whether or not anybody edits. */
-const OWN = /^(server|audit_log|.*_fts.*|.*session.*|.*token.*)$/
+const OWN = /^(server|audit_log|.*_fts.*|.*search.*|.*session.*|.*token.*)$/
 
 /** Every row there is, by table. */
 async function rowsOf(db: Db): Promise<Map<string, string>> {

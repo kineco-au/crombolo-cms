@@ -2128,6 +2128,9 @@ export async function createServer(
   const pluginGate: Gate = async (lock, request) => {
     const refused = await whileLocked(lock, request)
     if (refused || lock !== 'content') return refused
+    // An answer to a linked workspace's conflict is refused as a staging is (story 860).
+    if (/\/workspaces\/[^/]+\/(conflicts|files\/resolve)$/.test(new URL(request.url).pathname))
+      return
     try {
       await mayWriteNow()
     } catch (error) {
