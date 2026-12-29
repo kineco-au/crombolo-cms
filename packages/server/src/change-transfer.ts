@@ -651,6 +651,7 @@ const isPublishedNode = (node: BundleNode) => node.kind === 'document' || node.k
 const NEWER_DRAFT_LEFT = 'has a newer draft where it came from, which is left there.'
 const NEWER_DRAFT_KEPT =
   "was not live as it is here where it came from, so this site's is left as it is."
+const STAYS_BINNED = 'is in the recycle bin here, and stays there.'
 const NOT_LIVE_KEPT = "is not live where it came from, so this site's is left as it is."
 
 /**
@@ -1558,6 +1559,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       const place = places.get(normaliseUuid(row.nodeKey))
       if (place) placeOn(page, place)
+      if (row.action === 'unrecycle') page.restored = true
       // Story 782: read from the event the change left, as `before` is published as it is now.
       if (publishes && page.after?.published && !page.draft) {
         page.publishes = publishes
@@ -3107,11 +3109,16 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
     // Story 430: an earlier change staged here that bins it is undone by one that brings it back.
     const own = await held.nodes.byKey(page.key)
-    for (const id of new Set([node, own].flatMap((each) => each?.id ?? [])))
-      if (await job.waitsForBin(id))
-        await new WorkspaceRepository(db).dropPending(workspace.id, id, ['trash'])
+    const comesOut = page.restored === true || page.action === 'create'
+    if (comesOut)
+      for (const id of new Set([node, own].flatMap((each) => each?.id ?? [])))
+        if (await job.waitsForBin(id))
+          await new WorkspaceRepository(db).dropPending(workspace.id, id, ['trash'])
     // Story 411: restored from the bin there, and in this site's bin, it comes out here too.
-    const binned = node?.trashed === true && !(await comingOut(workspace, node))
+    const inBin = node?.trashed === true && !(await comingOut(workspace, node))
+    const binned = inBin && comesOut
+    // Story 1045: any other change to what is in the bin here leaves it there.
+    const stays = inBin && !comesOut
     if (node && binned) {
       const parent = page.parentKey ? await shared.nodes.byKey(page.parentKey) : undefined
       if (parent?.trashed && !(await comingOut(workspace, parent))) {
@@ -3199,8 +3206,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         { answer: false },
       )
     }
-    const placed = !binned && page.beforeParentKey !== undefined && now.parentKey !== page.parentKey
+    const placed = !inBin && page.beforeParentKey !== undefined && now.parentKey !== page.parentKey
     await save(here)
+    if (stays) {
+      job.leave(page, STAYS_BINNED)
+      accept(`in-recycle-bin:${page.key}`)
+      return
+    }
     if (placed) {
       // Story 606: taken out of the bin there, a page made here still stands where it was made.
       const outOfBin = page.restored === true && own?.workspaceId === workspace.id
