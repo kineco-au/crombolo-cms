@@ -16,6 +16,7 @@ import {
   type ContentTypeAggregate,
   ContentVariation,
   ENVIRONMENT_VARIATION,
+  editorAlias18,
   type FormTypeSettings,
   isFileFolderType,
   isFileTreeType,
@@ -652,11 +653,11 @@ export class ContentTypeRepository {
     const rows = await tx.q
       .selectFrom('property_type as p')
       .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
-      .select(['p.id', 'p.variations', 'd.db_type'])
+      .select(['p.id', 'p.variations', 'd.db_type', 'd.editor_alias'])
       .where('p.id', 'in', [id, ...copies])
       .execute()
     const stored = (row: (typeof rows)[number]) =>
-      `${row.db_type}|${Number(row.variations) & ~ContentVariation.Culture}`
+      `${row.db_type}|${editorAlias18(String(row.editor_alias))}|${Number(row.variations) & ~ContentVariation.Culture}`
     const main = rows.find((row) => Number(row.id) === id)
     if (!main) return
     for (const row of rows)

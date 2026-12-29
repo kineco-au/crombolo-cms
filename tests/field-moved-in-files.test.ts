@@ -269,7 +269,7 @@ describe(`a property cut from one file to another (${dialectUnderTest})`, () => 
     await s.sync(files(COMPOSED, on('first')))
     await s.page('first')
     const { findings } = await s.check(files(COMPOSED, on('second', KEY, 'mediaPicker')))
-    expect(findings.map((f) => f.code)).toContain('no-converter')
+    expect(findings.map((f) => [f.kind, f.code])).toContainEqual(['person', 'value-conversion'])
   })
 })
 

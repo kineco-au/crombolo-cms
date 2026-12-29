@@ -252,6 +252,7 @@ for (const kind of ['document', 'element'] as const)
         'RestoredAsDrafts',
         'AddFoldersInBin',
         'AddCompositionOrder',
+        'KeepValuesAsTheyAre',
       ])
       expect(await s.states(restored)).toEqual(DRAFT)
       expect(await s.states(restored, workspace)).toEqual(DRAFT)

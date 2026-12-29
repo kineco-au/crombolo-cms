@@ -686,6 +686,13 @@ async function upgradeEvent(tx: Db, nodeId: number): Promise<number> {
   return id
 }
 
+/** Runs `fn` with no page, media item, Library item or member saved meanwhile. */
+export const holdingEveryItem = <T>(db: Db, fn: () => Promise<T>): Promise<T> =>
+  [Locks.MemberTree, Locks.ContentTree, Locks.MediaTree].reduce<() => Promise<T>>(
+    (inner, lock) => () => db.locks.withLock(lock, inner),
+    fn,
+  )()
+
 /**
  * Runs `fn` holding the content tree where the language setting of a type or of a property is
  * changing, as its items are written with it. Taken before the transaction, as a page write takes it: inside
@@ -738,16 +745,15 @@ export async function holdingItems<T>(
       ),
     ),
   )
-  if (!starts && !changes && !written) return fn()
+  if (written) return holdingEveryItem(db, fn)
+  if (!starts && !changes) return fn()
   const items = () => db.locks.withLock(Locks.ContentTree, fn)
   // Media first, as whatever takes both does.
-  const media =
-    written ||
-    types.some(
-      (row) =>
-        normaliseUuid(String(row.node_object_type)) === ObjectTypes.MediaType &&
-        changing.some(({ type }) => named(type, String(row.unique_id), String(row.alias))),
-    )
+  const media = types.some(
+    (row) =>
+      normaliseUuid(String(row.node_object_type)) === ObjectTypes.MediaType &&
+      changing.some(({ type }) => named(type, String(row.unique_id), String(row.alias))),
+  )
   return media ? db.locks.withLock(Locks.MediaTree, items) : items()
 }
 

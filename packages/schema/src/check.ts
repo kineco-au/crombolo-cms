@@ -29,6 +29,7 @@ import {
   SYSTEM_CONTENT_TYPES,
   SYSTEM_MEDIA_TYPES,
   SYSTEM_MEMBER_TYPE,
+  settleStorage,
   standing,
 } from '@crombolo/data'
 import { propertyKeyFor, shippedPropertyKeys, typeKeyFor } from './keys.ts'
@@ -50,6 +51,7 @@ const SAID_ONLY = new Set([
   'type-renamed',
   'property-renamed',
   'property-languages-dropped',
+  'kept-as-text',
 ])
 
 /** The four classes, now `@crombolo/core`'s (story 382). */
@@ -612,6 +614,27 @@ export async function runCheck(
         code: 'value-conversion',
         message: `"${is.name}": ${converting.length} value(s) convert from ${was.editor} to ${is.editor}`,
       })
+  }
+
+  // ---- numbers and dates kept as text, as a data type made in the back office once was
+  for (const { key, name, lost } of await settleStorage(db, { say: true })) {
+    const items = await itemsOf(db, lost)
+    const [first] = lost
+    findings.push({
+      kind: first ? 'person' : 'auto',
+      code: 'kept-as-text',
+      subjectType: 'data-type',
+      subjectKey: key,
+      subjectName: name,
+      propertyAlias: null,
+      culture: null,
+      message: `"${name}" is kept as text, so a template is given text for it${
+        first
+          ? `: "${items(first.nodeId).name}" has a value that ${first.why}${lost.length > 1 ? `, and ${lost.length - 1} more` : ''}. Change that, then run check --fix`
+          : '; check --fix and upgrade put it right'
+      }`,
+      link: `${backOfficePath}/section/settings/workspace/data-type/edit/${key}`,
+    })
   }
 
   // ---- the site's value migrations

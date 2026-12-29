@@ -6,6 +6,7 @@
 import {
   BLOCK_EDITORS,
   type BlockFieldChange,
+  dateFromText,
   type EditorSettings,
   isRecast,
   normaliseUuid,
@@ -13,6 +14,7 @@ import {
   recastBlocks,
   recastValue,
   STORAGE_COLUMN,
+  storageTypeFor,
   ValueNotKept,
   type ValueStorageTypeName,
 } from '@crombolo/core'
@@ -22,13 +24,20 @@ import { queueForSearch } from '../search.ts'
 import type { CoreTables } from '../tables.gen.ts'
 import { fromStorage, toStorage } from '../value-columns.ts'
 import { propertyAliasOf } from './content-types.ts'
-import { liveValues } from './language-setting.ts'
+import { holdingEveryItem, liveValues } from './language-setting.ts'
 
 const BATCH = 500
 /** What the shorter text column holds. */
 const SHORT_TEXT = 512
 /** Items a refusal names. */
 const NAMED = 3
+/** The editors whose values have a column of their own. */
+const KEPT_AS_THEY_ARE = [
+  'Umbraco.Integer',
+  'Umbraco.Decimal',
+  'Umbraco.TrueFalse',
+  'Umbraco.DateTime',
+]
 
 export interface FieldForm extends EditorSettings {
   config: Record<string, unknown>
@@ -185,6 +194,8 @@ export interface RecastOptions {
   convert?: ConvertValue
   /** The values of one workspace only. */
   only?: number
+  /** Leaves what blocks hold, which says itself what wrote it. */
+  leaveBlocks?: boolean
 }
 
 /** A row as the change has it: `value` in `storage`, or why it can't be. */
@@ -218,7 +229,7 @@ class Plan {
   ): Promise<Plan> {
     const plan = new Plan(db, changes, after, options)
     for (const change of changes.values()) plan.#of(change)
-    plan.#blocks = await blockChanges(db, [...changes.values()])
+    if (!options.leaveBlocks) plan.#blocks = await blockChanges(db, [...changes.values()])
     if (plan.#blocks)
       plan.#holders = [...after]
         .filter(([id, f]) => holdsBlocks(f.editor) && !changes.has(id))
@@ -551,6 +562,89 @@ export async function readInWorkspace(
       return field ? { ...row, ...NO_VALUE, property_type_id: field.id } : row
     }
   }
+}
+
+/** A data type whose numbers or dates are kept as text, and what stops them being kept as they are. */
+export interface KeptAsText {
+  key: string
+  name: string
+  editor: string
+  lost: FieldRecast['lost']
+}
+
+const fromText: ConvertValue = (from, to, value) => {
+  const date = to.editor === 'Umbraco.DateTime' && value ? dateFromText(String(value)) : undefined
+  if (date) return date.toISOString()
+  return recastValue({ ...from, editor: 'Umbraco.Plain.String' }, to, value)
+}
+
+/**
+ * Data types made in the back office before 0.117.0 kept a number, a yes or no, or a date as text,
+ * so a template was given text: each is kept as one from a file is, with its workspaces' copies,
+ * unless an item has a value that isn't one. Answers those left; `say` changes none, and answers all.
+ */
+export async function settleStorage(
+  db: Db,
+  { say = false }: { say?: boolean } = {},
+): Promise<KeptAsText[]> {
+  const rows = (
+    await db.q
+      .selectFrom('data_type as d')
+      .innerJoin('node as n', 'n.id', 'd.node_id')
+      .select(['d.node_id', 'd.origin_key', 'd.workspace_id', 'd.editor_alias', 'd.db_type'])
+      .select(['n.unique_id', 'n.text'])
+      .where('d.db_type', 'in', ['Ntext', 'Nvarchar'])
+      .where('d.editor_alias', 'in', KEPT_AS_THEY_ARE)
+      .orderBy('d.node_id')
+      .execute()
+  ).map((row) => ({ ...row, key: normaliseUuid(String(row.origin_key ?? row.unique_id)) }))
+  const settle = async () => {
+    const left: KeptAsText[] = []
+    for (const key of new Set(rows.map((row) => row.key))) {
+      const members = rows.filter((row) => row.key === key)
+      const [first] = members
+      if (!first) continue
+      const editor = String(first.editor_alias)
+      const ids = members.map((row) => Number(row.node_id))
+      const types = await db.q
+        .selectFrom('property_type as p')
+        .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+        .select(['p.id', 'ct.workspace_id'])
+        .where('p.data_type_id', 'in', ids)
+        .execute()
+      const changes = new Map<number, FieldChange>()
+      for (const workspace of new Set(types.map((row) => row.workspace_id))) {
+        const forms = await fieldForms(db, workspace === null ? undefined : Number(workspace))
+        for (const { id } of types.filter((row) => row.workspace_id === workspace)) {
+          const was = forms.get(Number(id))
+          if (was) changes.set(Number(id), { was, is: { ...was, storage: storageTypeFor(editor) } })
+        }
+      }
+      const after = new Map([...changes].map(([id, { is }]) => [id, is]))
+      const plan = await Plan.of(db, changes, after, { convert: fromText, leaveBlocks: true })
+      const lost = plan.recasts().flatMap((field) => field.lost)
+      if (say || lost.length > 0) {
+        left.push({ key, name: String(first.text ?? ''), editor, lost })
+        continue
+      }
+      await plan.each(async (row, recast) => {
+        if ('why' in recast || recast.value === null) return
+        await db.q
+          .updateTable('property_value')
+          .set(written(recast.value, recast.storage) as Updateable<CoreTables['property_value']>)
+          .where('id', '=', row.id)
+          .execute()
+      })
+      await db.q
+        .updateTable('data_type')
+        .set({ db_type: storageTypeFor(editor) })
+        .where('node_id', 'in', ids)
+        .execute()
+    }
+    return left
+  }
+  // Nothing is saved meanwhile: a server of the release before may be serving.
+  return say || rows.length === 0 ? settle() : holdingEveryItem(db, settle)
 }
 
 async function liveIds(db: Db, properties: readonly number[]): Promise<Set<number>> {

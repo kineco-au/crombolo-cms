@@ -12,13 +12,14 @@ import {
   type Db,
   DocumentRepository,
   type Finding,
-  Locks,
+  holdingEveryItem,
   latestPreparedState,
   type MigratedValue,
   migrate,
   readLedger,
   recastAhead,
   recordInLedger,
+  settleStorage,
   writeReport,
 } from '@crombolo/data'
 import {
@@ -53,6 +54,9 @@ export interface FixReport {
   runId: string
 }
 
+/** What migration 181 left as text for a value since changed is kept as it is (story 975). */
+const settled = (db: Db) => holdingEveryItem(db, () => db.transaction((tx) => settleStorage(tx)))
+
 /** Applies everything additive and every conversion now, under a prepared state. */
 export async function runFix(
   db: Db,
@@ -62,6 +66,7 @@ export async function runFix(
 ): Promise<FixReport> {
   // Expand steps first: the site part of the check needs the framework's tables.
   await migrate(db, cromboloPlan, { by: options.by })
+  await settled(db)
   const before = await runCheck(db, loaded, node, options)
   const blocking = before.findings.filter((f) => f.kind === 'blocking')
   if (blocking.length > 0) {
@@ -129,11 +134,9 @@ export async function runFix(
   // ---- fields given another editor: what every item holds, converted beside what it holds now
   if (going) {
     const started = performance.now()
-    const recasts = await db.locks.withLock(Locks.MediaTree, () =>
-      db.locks.withLock(Locks.ContentTree, () =>
-        db.transaction((tx) =>
-          recastAhead(tx, going.before, going.after, { since: stateId, convert: convertValue }),
-        ),
+    const recasts = await holdingEveryItem(db, () =>
+      db.transaction((tx) =>
+        recastAhead(tx, going.before, going.after, { since: stateId, convert: convertValue }),
       ),
     )
     for (const { was, is, lost, converts } of recasts) {
@@ -247,10 +250,11 @@ export async function runUpgrade(
   node: SyncNode,
   options: UpgradeOptions,
 ): Promise<UpgradeReport> {
-  return db.locks.withLock(Locks.ContentTree, async () => {
+  return holdingEveryItem(db, async () => {
     // The framework's steps are expand-only and ledgered, so they run before the
     // check that may still refuse the site's change.
     const framework = await migrate(db, cromboloPlan, { by: options.by })
+    await settled(db)
     const check = await runCheck(db, loaded, node, options)
     const reasons = check.outstanding.filter((f) => {
       if (f.kind === 'blocking') return true

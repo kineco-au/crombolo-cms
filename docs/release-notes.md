@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A field given another editor keeps what it holds (975).** Changing a data type's editor left the values as they were: text in what was now a number, JSON in a text box, or nothing at all, and what was typed next could be dropped with nothing said. Now what the field holds is converted with the change, on pages, media,
+  members and Library items, in blocks, drafts, history and workspaces: text to a number, a date, rich text or a list and back, and so on. Where something would be lost, the change is refused before anything is written, in the back office, a sync and a publish, naming the items and why. The same holds for a field given another
+  data type, and one removed and added again with another. `crombolo upgrade check` finds each, for media and members too, and `--fix` converts them, each time a field is changed back and forth. No new command. `docs/schema-as-code.md`, "A field given another editor".
+- **A number is a number wherever its data type was made (975).** A number, yes or no, or date and time field made in the back office was kept as text, so a template was given `"5"` on one site and `5` on another. Both are now kept as their editor has them. Migration 181 (`KeepValuesAsTheyAre`) converts those there are.
+
+  *Upgrading:* where such a data type was made in the back office, templates and the Delivery API now get a number, or `true` or `false`, instead of text (a date reads as it did): look for a template that compares with `"5"`. A data type with a value that isn't one is left as it was, and `crombolo upgrade check` names the item (`kept-as-text`).
+  Change the value, then run `crombolo upgrade check --fix`. A sync or a deploy that changes an editor may now be refused where it went ahead before: change the values it names, or add a new field. The answer to such a change through the Management API is 409.
+
 - **A type copied into a folder in a workspace stays there (997).** A type or data type made in a folder or copied into one in a workspace was put at the top the next time it was saved, and published there. It now stays in its folder. The Management API also says of a Library folder in the recycle bin that it is there:
   `GET /element/folder/{id}` always answered `isTrashed: false`. No migration and no new command. `docs/workspaces.md`, "Types and data types".
 

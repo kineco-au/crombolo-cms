@@ -34,6 +34,7 @@ import {
   scratchRecordsMigration,
   seedIdentity,
   userHandlesMigration,
+  valuesAsTheyAreMigration,
   WorkspaceRepository,
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
@@ -124,7 +125,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
 
     await undoOwnWorkspacesNamed(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         approvalNoticesMigration.to,
         ownWorkspacesNamedMigration.to,
@@ -149,6 +150,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         personPicturesMigration.to,
         userHandlesMigration.to,
         compositionOrderMigration.to,
+        valuesAsTheyAreMigration.to,
       ],
     )
     await db.q

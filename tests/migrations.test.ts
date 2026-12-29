@@ -258,6 +258,8 @@ describe(`migrations (${dialectUnderTest})`, () => {
       'AddRejectionThreads',
       // Gives everyone there a handle (story 869).
       'AddUserHandles',
+      // Reads which data types keep a number or a date as text (story 975).
+      'KeepValuesAsTheyAre',
     ])
     expect(steps[2]?.statements?.some((sql) => /CREATE TABLE property_value/.test(sql))).toBe(true)
     // Nothing ran

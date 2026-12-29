@@ -598,6 +598,7 @@ describe(`an entry from 0.108.0, deleted after the upgrade (story 764, ${dialect
         'RestoredAsDrafts',
         'AddFoldersInBin',
         'AddCompositionOrder',
+        'KeepValuesAsTheyAre',
       ])
       expect(await tablesHolding(db, ...WORDS)).toEqual(['form_entry_value'])
       await new FormEntryRepository(db).remove(entry.id)

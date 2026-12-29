@@ -1240,8 +1240,8 @@ Every kind of change to the definitions and files has a class, by one table in
   that varies by language, and a property or type removed, which is retired (below);
 - `data-requiring` needs values filled or converted first: a property made mandatory,
   a rule its values must meet;
-- `breaking` loses what editors entered: a property's editor changed where values
-  cannot convert, a property made invariant, a purge, a page deleted.
+- `breaking` loses what editors entered: a property's editor changed
+  ([below](#a-field-given-another-editor)), a property made invariant, a purge, a page deleted.
 
 A publish lists each item of each file it changes (`describeFileChange`), with its class
 and how many items it takes something from (below).
@@ -1249,6 +1249,46 @@ Anything that loses data, removes or renames (`ACCEPTED_BY_NAME`) must be accept
 person before the publish goes ahead: by its id (`property-retired:page.summary`) or by
 its kind (`property-retired`, `page-deleted`), which accepts every item of that kind and
 still lists each. A change that only adds needs nothing accepted.
+
+### A field given another editor
+
+A field is given another editor by changing its data type's, by giving it another data type, or by
+adding a removed one again with another (story `975`). What it holds is then converted, in one
+transaction with the change, wherever it is: pages, media, members and Library items, live, drafts and
+history, by language and environment, and in blocks at any depth. Where a value would lose something, the
+change is refused before anything is written, naming the first items and why:
+
+> "Held" on "Page" can’t be changed to this, because what’s in it would be lost. "Home" has a value there that is
+> not a number. Change it first, or add a new field.
+
+| From | To | Refused where a value |
+| --- | --- | --- |
+| Text, text area, Markdown, email, label | each other, rich text, lines | has several lines, for a text box; isn't an address, for an email |
+| the same | a number, yes or no, a date or time, a colour, one of a list | isn't one: `05`, more than 15 digits, a time for a date only, not among the options |
+| Rich text | text | has formatting or blocks |
+| Number, yes or no | each other, text | is a number other than 0 and 1, for yes or no |
+| Date, time | each other, text | has a time zone, or a time the other can't hold |
+| Lines, tags, a checkbox list, dropdowns | each other, text | has several, for one; isn't among the options |
+| Colour | text | – |
+| One that holds several, or a range | the one that holds one | has more than one |
+
+- **Pickers, links, uploads, blocks, a slider and a colour with a label** go to nothing else: with any
+  value there, the change is refused. So does anything else to them.
+- **An editor that isn't built in** keeps its values as they are. The site's own converter
+  (`registerConverter`) goes first, for any pair.
+- **How a value is stored follows its editor,** wherever the data type was made: a number, a yes or no and a
+  date have a column each. A text area made a text box still holds long text, as nothing of it need go.
+  Migration 181 (`KeepValuesAsTheyAre`) converts those the back office kept as text before 0.117.0. One
+  with a value that isn't a number or a date is left, and `crombolo upgrade check` names the item (`kept-as-text`). Once that is
+  changed, `crombolo upgrade check --fix` and `upgrade` put it right.
+- **History that can't be converted** stays as it was written, and doesn't stop the change.
+- **`crombolo upgrade check` finds each** before a sync does, for every kind of item, and `--fix` converts them ahead of the
+  upgrade ([packaging and upgrades](packaging-and-upgrades.md#as-built)). A workspace's own values can't be converted
+  ahead: they are as the upgrade goes live, and one that would be lost is named as in a workspace.
+- A field changed, changed back and changed again is converted each time.
+
+The rules are in `packages/core/src/value-recast.ts`, and what goes through the items in
+`packages/data/src/repositories/recast-fields.ts`. `tests/editor-pairs.test.ts` tries every pair.
 
 **How many it affects** (story `832`, `countAffected` in `@crombolo/data`): a type or property removed, a
 property purged, a data type removed, an editor changed, a property no longer varying by language or by

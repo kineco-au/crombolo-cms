@@ -127,7 +127,8 @@ What follows from it:
   filter hands an older node the original. A migration therefore versions
   *values*, not documents: no document event is written, `is_current` moves to
   the twin for current rows, and history converts everywhere it exists
-  (`convertHistory`, story 599), one no converter takes staying as it was. That is
+  (`convertHistory`, story 599), one no converter takes staying as it was. A change of editor
+  made by a sync or a save, with no upgrade between, converts the rows where they are (story `975`). That is
   what makes rolling back a deployment safe without restoring a backup.
 - **Retirement needs nothing.** A retired property's versions sit untouched;
   revival reads the latest.
