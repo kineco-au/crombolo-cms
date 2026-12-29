@@ -110,7 +110,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
-| `987` | A user group arrives with the places it works in (0.117.0) | should | S | in progress | — |
 
 ### Epic E — Cross-cutting
 
@@ -184,12 +183,9 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
-| `980` | A staged import keeps people’s edits, as the check says (0.117.0) | must | M | in progress | 979 |
-| `983` | Content files hold all of a block and of a media folder (0.117.0) | must | M | in progress | — |
-| `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | ready | 836, 957 |
-| `986` | A change sent to another site brings all of it (0.117.0) | should | S | in progress | — |
+| `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | in progress | 836, 957 |
 | `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | in progress | 984, 1016 |
-| `1038` | A content file from before takes no language of a block away unsaid (0.117.0) | must | S | ready | — |
+| `1038` | A content file from before takes no language of a block away unsaid (0.117.0) | must | S | in progress | — |
 
 ### Epic L — Routing
 
@@ -355,11 +351,11 @@ it.
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
 | `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | ready | — |
 | `1015` | A page copied or put back in Main is a change like any other (0.117.0) | should | S | ready | — |
-| `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | ready | 957 |
-| `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | ready | 956, 957 |
+| `1017` | Smaller faults with the recycle bin (0.117.0) | could | S | in progress | 957 |
+| `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | in progress | 956, 957 |
 | `1020` | Member types can be changed where a change was reported served (0.117.0) | must | S | in progress | — |
 | `1021` | Nothing a workspace holds is lost with what it was in (0.117.0) | must | M | in progress | — |
-| `1023` | An undo puts each thing back where it was (0.117.0) | should | M | backlog | 1017, 1018 |
+| `1023` | An undo puts each thing back where it was (0.117.0) | should | M | in progress | 1017, 1018 |
 | `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | in progress | — |
 | `1025` | Every change finished in Main is announced (0.117.0) | should | S | in progress | — |
 | `1036` | What is deleted for good can be brought back for 30 days | should | L | backlog | 943 |
