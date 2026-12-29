@@ -495,7 +495,13 @@ export function asPublished(
  * An undo puts back what was there before, or names what it can't. What changed since stands;
  * `before` and `after` are the site as the change found and left it.
  */
-export function putBack(before: State, after: State, now: State): State {
+export function putBack(
+  before: State,
+  after: State,
+  now: State,
+  /** What was deleted from the bin, as it was then: a text it was given there comes back with it. */
+  gone: State = new Map(),
+): State {
   const out = new Map<string, Item>()
   const same = (a: Item, b: Item, fields: ReadonlyArray<keyof Item>) =>
     fields.every((field) => JSON.stringify(a[field]) === JSON.stringify(b[field]))
@@ -506,12 +512,27 @@ export function putBack(before: State, after: State, now: State): State {
   for (const key of new Set([...before.keys(), ...now.keys()])) {
     const [was, left, is] = [before.get(key), after.get(key), now.get(key)]
     if (!was && left && is) {
+      // An imported folder stays with what else is put in it, and what the change made goes without.
+      const stays = (folder: string | null) =>
+        folder !== null &&
+        !before.has(folder) &&
+        after.get(folder)?.kind === 'folder' &&
+        below(now, folder).some((each) => !after.has(each))
+      if (stays(key)) {
+        out.set(key, is)
+        continue
+      }
       // What a change made goes to the bin, with what it made below it.
-      const top = !left.parent || before.has(left.parent)
+      const top = !left.parent || before.has(left.parent) || stays(left.parent)
       const into = is.parent === null ? undefined : is.parent
       const goesBack = into && after.get(into)?.binned && before.get(into)?.binned === false
+      // A Library folder goes back to the bin whole.
+      const folder = left.parent ? before.get(left.parent) : undefined
+      const whole =
+        folder?.kind === 'folder' && folder.binned && !after.get(folder.key)?.binned && !is.binned
       if (is.binned && !goesBack) out.set(key, is)
-      else out.set(key, { ...is, binned: true, live: null, parent: top ? null : is.parent })
+      else
+        out.set(key, { ...is, binned: true, live: null, parent: top && !whole ? null : is.parent })
       continue
     }
     if (!was) {
@@ -520,7 +541,10 @@ export function putBack(before: State, after: State, now: State): State {
     }
     // What was deleted for good from the bin comes back with what it was put there with (934).
     if (!left || (!is && left.binned && !was.binned)) {
-      out.set(key, was)
+      const last = left && gone.get(key)
+      const given =
+        last && last.kind !== 'folder' && (last.name !== left.name || last.title !== left.title)
+      out.set(key, given ? { ...was, name: last.name, title: last.title } : was)
       continue
     }
     if (!is) continue

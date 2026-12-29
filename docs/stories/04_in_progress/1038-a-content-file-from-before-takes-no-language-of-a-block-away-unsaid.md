@@ -17,9 +17,24 @@ Found while `983`, `986` and `987` were built, 2026-12-29. The first follows fro
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] Applying or importing a file whose block says no languages, onto a block that has text in more than one here, asks first, naming the block and the languages, in the check, `site apply`, `content import` and a staged import. Accepted, it does as the file says; with nothing accepted, nothing is written.
-- [ ] A file written by 0.117.0 asks nothing more than it does now.
-- [ ] `content show` and its diff say a segment’s value and the environment of each value.
-- [ ] A group’s blueprint folder arrives as its other places do since `987`, and a file that can’t say it says so.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] Applying or importing a file whose block says no languages, onto a block that has text in more than one here, asks first, naming the block and the languages, in the check, `site apply`, `content import` and a staged import. Accepted, it does as the file says; with nothing accepted, nothing is written.
+- [x] A file written by 0.117.0 asks nothing more than it does now.
+- [x] `content show` and its diff say a segment’s value and the environment of each value.
+- [x] A group’s blueprint folder arrives as its other places do since `987`, and a file that can’t say it says so.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+Tests: `tests/content-files-from-before.test.ts`, and "one folder of the blueprints" in `tests/bundle-user-groups.test.ts`, on SQLite and Postgres. The behaviour is in [bundles](../../bundles.md), "Values", and [content transfer](../../content-transfer.md), "Three ways: what the last import applied".
+
+What the tests showed, failing first: all three held. An old file took the English text of a block away straight to Main and staged, with nothing asked. `content show` left out the segment's value, and gave two values of one field with no environment. The blueprint folder didn't arrive.
+
+- **What is asked.** `blockLanguagesLost` (`packages/core/src/block-exposure.ts`) finds a block here with text in several languages for a field that the file gives one text for, with no language. `checkBundle` then asks, as `local-edit`, so the back office, `--resolve`, a staged import and kept answers take it as any other.
+- **Only of content files,** told by the bundle's `createdBy`: a site's export has always held each language. An extension's own pages are left alone, as they follow their package.
+- **A replace never meets it.** It takes only a whole-site file, which content files don't make.
+- **What a file of 0.117.0 can still ask.** One whose block truly holds a single text for no language, applied onto one with text in several, takes text away too, so it asks. Written from the site it is applied to, a file asks nothing.
+- **What isn't asked.** An old file doesn't say where a block shows, or hold a segment's value, and one of 0.117.0 with nothing to say looks the same.
+- **`shownFor`** (`packages/server/src/undo.ts`) says the segment and environment of a value, for pages, Library items and members, and a version's differences are told apart by them.
+- **`blueprintStartNodeKey`** travels in a users file, planned with the other places a group starts from.
+- **No migration.**

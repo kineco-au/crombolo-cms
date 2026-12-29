@@ -6,6 +6,7 @@ import type { DocumentRepository, ServedAgain } from './documents.ts'
 import { type KeptLimits, keptLimits } from './kept-limits.ts'
 import type { NodeRepository, NodeRow } from './nodes.ts'
 import { binnedIn, keptBelow, type RemovedWith, removedWith } from './removed-below.ts'
+import { TransferRunRepository } from './transfer-runs.ts'
 
 /** The item of the recycle bin's own that this one is, or is below. */
 async function topInBin(nodes: NodeRepository, node: NodeRow): Promise<NodeRow | undefined> {
@@ -45,6 +46,15 @@ export async function keepBelowInBin(
       published: kept.stood.published ?? null,
       served: kept.stood.served,
     })
+  // An item of a Library folder has a row of its own in the change, not one below the folder.
+  const row = inside && !binned.has(own) ? await rowOf(db, change, own) : undefined
+  if (row)
+    stood.push({
+      key: own,
+      head: row.beforeEventId,
+      published: row.beforePublishedEventId,
+      served: row.servedBefore ?? [],
+    })
   const { below, was } = await repo.readAsServed(node, stood, async () => {
     const limitsOf = async (some: readonly NodeRow[]) => {
       const out = new Map<string, KeptLimits>()
@@ -72,6 +82,11 @@ export async function keepBelowInBin(
   if (inside && was) items.unshift(asKept(own, was as RemovedWith))
   await changes.keptWith(change, topKey, { ...below, items }, inside ? undefined : was?.live)
 }
+
+const rowOf = async (db: Db, change: string, key: string) =>
+  (await new TransferRunRepository(db).changes(change)).find(
+    (row) => row.action === 'recycle' && normaliseUuid(row.nodeKey) === key,
+  )
 
 /** The rule an item gave what was below it: its own, or the one above. Pure. */
 const standsOver = ({ access, media }: KeptLimits): KeptLimits => ({

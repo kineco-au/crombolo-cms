@@ -20,6 +20,7 @@ import {
   type Fault,
   type Item,
   type ItemKind,
+  type Labels,
   opened,
   PUBLISHED,
   putBack,
@@ -358,7 +359,7 @@ export async function step(
   }
   if (operation === 'undo') {
     const should = undoes
-      ? putBack(undoes.before, undoes.after, now)
+      ? putBack(undoes.before, undoes.after, now, s.goneAs)
       : undoneThere(s, now, main, key, after)
     if (whole.done) {
       const said = undoes
@@ -410,7 +411,7 @@ export async function step(
 const AN_IMPORT = /crombolo site revert/
 /** An undo may wait for a later change of the same things. */
 const LATER =
-  /^Something changed later touches the same things|^A page it changed was edited since|touched the same content afterwards|saved since the import/
+  /^Something changed later touches the same things|^A page it changed was edited since|touched the same content afterwards|(saved|moved) since the import/
 
 /** Both states with what a workspace is to move last where it goes: it is put there at the publish. */
 function toCome(
@@ -443,13 +444,16 @@ function movedOn({ before, after }: { before: State; after: State }, now: State)
     const [was, left, is] = [before, after, now].map((state) => JSON.stringify(state.get(key)))
     if (was === left) continue
     if (left !== is) return true
-    // What was put under what it made would go with it.
-    if (!before.has(key) && below(now, key).some((each) => !after.has(each))) return true
+    // What was put under what it made, or took out of the bin, would go with it.
+    const goes = !before.has(key) || (before.get(key)?.binned && after.get(key)?.binned === false)
+    if (goes && below(now, key).some((each) => !after.has(each))) return true
     const into = before.get(key)?.parent
     if (into && after.has(into) && !after.get(into)?.binned && now.get(into)?.binned !== false)
       return true
   }
-  return false
+  // One that left everything as it was touched something no state shows, which may be changed since.
+  const none: Labels = new Map()
+  return differs(none, before, after).length === 0 && differs(none, after, now).length > 0
 }
 
 /** What visitors get, held to what Main has live and to what only members could open. */

@@ -493,7 +493,11 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     await s.call('DELETE', BIN)
     await s.binFolder(shelf)
     const answer = await s.undo(made?.id)
-    expect([answer.status, await answer.text()]).toEqual([409, expect.stringContaining('"Box"')])
+    const { message } = (await answer.json()) as { message: string }
+    expect([answer.status, message]).toEqual([
+      409,
+      '"Box" goes back into "Shelf", which is in the recycle bin. Take that out first.',
+    ])
     expect(await s.binnedKeys(shelf)).toEqual([])
     await s.restoreFolder(shelf)
     await s.ok(await s.undo(made?.id))

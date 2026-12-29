@@ -25,11 +25,24 @@ Found by reading while `955`, `956` and `957` were built, 2026-12-29, and by the
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] Each of these is put back whole, or named in the preview and the answer as left, from the back office and the command line.
-- [ ] Opened in a workspace, a change brings each kind of thing it changed, or says which it can’t.
-- [ ] Any number of imports are undone, newest first, and the next import’s check acts as if they had not been made.
-- [ ] A version listed can be shown and kept.
-- [ ] An item that was in the bin before a publish is in the bin again once it is undone, whatever the publish did with it.
-- [ ] A blueprint an undo deleted comes back when that undo is undone.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] Each of these is put back whole, or named in the preview and the answer as left, from the back office and the command line.
+- [x] Opened in a workspace, a change brings each kind of thing it changed, or says which it can’t.
+- [x] Any number of imports are undone, newest first, and the next import’s check acts as if they had not been made.
+- [x] A version listed can be shown and kept.
+- [x] An item that was in the bin before a publish is in the bin again once it is undone, whatever the publish did with it.
+- [x] A blueprint an undo deleted comes back when that undo is undone.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+`tests/undo-leaves-nothing-out.test.ts` and its `-cli`. All failed first but two, which passed when they were written: `site revert` moving a page back, and the blueprint an undo deleted.
+
+- **Reopened:** story `958`.
+- **What an import remembers:** an import that writes over a record which had itself written over one keeps the whole of it in its change (`imported/<key>`, class `over`), so each undo has the one before it. No migration. Of imports made before 0.117.0 one step is kept, as before.
+- **Two open edits to files:** an edit closes when another has taken the file since it began, as it did for a page (`#takenSince`, `changes.ts`).
+- **Made and binned in one edit:** its undo leaves the page in the bin, with what was made below it. One deleted for good still comes back, as that is the only way to it.
+- **A workspace’s version** is shown, compared and kept: `pageVersion` takes the workspace, and `content history show`, `compare` and `keep` take `--workspace`.
+- **From the bin, deleted by a publish:** it goes back to the bin. An undo in a workspace says it is left, as a workspace doesn’t fill Main’s bin.
+
+**Operations of `938`:** none is new.
