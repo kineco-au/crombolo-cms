@@ -2289,6 +2289,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const basesOf = new Map<string, Record<string, Record<string, unknown>>>()
     const madeHere = new Set<string>()
     const liveNotes: ChangeConflict[] = []
+    /** Story 1043: those that did nothing of what they hold. */
+    const notApplied = new Set<string>()
     const filedOf = new Map<string, Filed[]>()
     for (const each of todo) {
       const { media } = each
@@ -2500,6 +2502,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           says: `${job.notLive.size === 1 ? '1 arrives' : `${job.notLive.size} arrive`} not live: ${[...job.notLive.values()].join(', ')}`,
         })
       liveNotes.push(...job.left)
+      if (job.keptBack.size > 0 && !linked && (await didNothing(workspace, change))) {
+        notApplied.add(change.key)
+        liveNotes.push({
+          change: change.key,
+          item: 'not applied',
+          says: `"${named}" changes nothing here, so it is not counted as applied.`,
+        })
+      }
       // Story 456: a page the change leaves holding blocks a save would refuse is a conflict.
       const left = { ...expecting(change.pages.map((p) => p.key)), settled: job.settled }
       for (const page of ordered) {
@@ -2528,6 +2538,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     conflicts.push(...names.conflicts)
     const staged = [...(workspace.stagedChanges ?? [])]
     for (const { change } of todo) {
+      if (notApplied.has(change.key)) continue
       // Story 395: a schedule is set on Shared by the merge (story 423), which drops a workspace's.
       const schedules = change.pages.flatMap((p) =>
         p.after?.schedule ? [{ key: p.key, kind: p.kind, entries: p.after.schedule }] : [],
@@ -2640,6 +2651,18 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...(waiting.length > 0 ? { waiting } : {}),
       ...(accept.length > 0 ? { accept } : {}),
     }
+  }
+
+  /** Story 1043: whether a workspace holds nothing of a change just staged in it. */
+  async function didNothing(workspace: Workspace, change: ChangeBundle): Promise<boolean> {
+    if (change.files.length > 0 || (change.orders ?? []).length > 0) return false
+    if (change.pages.some((page) => page.after?.schedule)) return false
+    const its = new Set(change.pages.map((page) => normaliseUuid(page.key)))
+    const made = await Promise.all(
+      PAGE_KINDS.map((kind) => repo(kind, workspace.id).workspaceMergePages()),
+    )
+    const pending = await new WorkspaceRepository(db).pending(workspace.id)
+    return ![...made.flat(), ...pending].some(({ key }) => key && its.has(normaliseUuid(key)))
   }
 
   /**
@@ -2865,8 +2888,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     /** Story 793: the pages staged that stay down, by key, and those left as they are here. */
     const notLive = new Map<string, string>()
     const left: ChangeConflict[] = []
+    /** Story 1043: the pages with something of the change's not taken here. */
+    const keptBack = new Set<string>()
     const job = {
       settled,
+      keptBack,
       notLive,
       left,
       down(page: ChangeBundlePage) {
@@ -3311,8 +3337,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
     }
     if (page.newerDraft) job.leave(page, NEWER_DRAFT_LEFT)
-    else if (live.kept && (kept > 0 || taken.size === 0))
+    else if (live.kept && (kept > 0 || taken.size === 0)) {
       job.leave(page, page.draft ? NEWER_DRAFT_KEPT : NOT_LIVE_KEPT)
+      if (kept > 0) job.keptBack.add(normaliseUuid(page.key))
+    }
     // Story 460: the rule goes on the staged copy as it is, beside the page's content.
     const rule = taken.get(ACCESS_FIELD) as PageAccess | null | undefined
     const ruleTaken = taken.delete(ACCESS_FIELD)
