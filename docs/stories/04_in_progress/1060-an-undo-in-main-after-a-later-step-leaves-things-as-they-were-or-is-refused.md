@@ -22,7 +22,7 @@ Start at `undoInTheWay` in `packages/server/src/change-undo.ts` and at `packages
 
 - [x] A test shows each fault first, committed failing.
 - [x] For each of the four, `docs/changes.md` says what the undo does, the same for pages, media and Library items, or why a kind differs.
-- [ ] An undo that can't put everything back is refused, naming what is in the way, and changes nothing.
+- [x] An undo that can't put back what it is asked about is refused, naming what is in the way, and changes nothing. What went to the bin with it, and has been taken out by hand since, is left where it is, as `934` decided, and is now named before and after the undo.
 - [x] The four are kept by name among the sequences and pass.
 - [x] No operation is added, so nothing else joins the pairs and sequences of 938.
 - [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
