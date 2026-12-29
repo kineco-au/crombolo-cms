@@ -50,7 +50,8 @@ which.
   Main's stays as it is until the publish. A page whose rule the workspace never touched
   shows Main's.
 - **Copying a page** (story `627`), with the pages below it when asked: the copy is made in the
-  workspace, as the workspace has the page, without any page it deletes. One in the recycle bin is copied, there or in
+  workspace, as the workspace has the page, without any page it deletes. What Main has moved beneath it since is copied with it, beside a copy
+  of the same page that the workspace made there (story `1056`). One in the recycle bin is copied, there or in
   Main, with what went there with it (story `1017`). It is for the people the
   page is for ([permissions](permissions.md#who-may-see-a-copy), story `1010`).
 - **Rolling back** (story `691`): [Rolling back in a workspace](#rolling-back-in-a-workspace-story-691).
@@ -1028,6 +1029,9 @@ from it.
   reorder or delete (`dropPage`, `dropPending`, `dropSchedule`); one made there is deleted
   there with what is below it, as a delete in the workspace does. A page's conflict is
   settled with it.
+- **It goes where Main has it now** (story `1054`), in what the workspace has that in: out of the recycle bin where the workspace has moved what it is in
+  out of there. Undoing a deletion brings back what the workspace had made in the item too. Where Main has binned the item meanwhile, what was made in it is
+  at the top level, its place lost, as it would be had it never been deleted.
 - **A file** is brought to Main's text now (`WorkspaceSchema.putBack`): one the workspace
   copies (types, templates, stylesheets, scripts) takes Main's text, or goes where Main has
   none; the dictionary, the settings and a site file carried to the publish lose the
@@ -1591,7 +1595,9 @@ remote protocol, several workspaces together, a request's last approval and a he
 - **Bringing one back:** `publishing/bring-back` with `Crombolo-Workspace`, `{ page, cultures? }`;
   `bringBack(page)`; or `crombolo content bring-back <page> --workspace <name>`, `--culture` for one
   language. It needs Publish, or a covering workflow, and undoes a take-down made there too. A page
-  that is live already is left as it is. A Library item is brought back in whatever folder it is, as a folder is never live or down
+  that is live already is left as it is. Beneath a page that is not live it is refused, as publishing it in Main is, unless the workspace alone took it
+  down: it is then as Main has it, and nothing goes live by it. One that Main has taken down since is brought back as any that is down in Main is, so it
+  goes live with the workspace once the publish's question about that is accepted (story `1055`). A Library item is brought back in whatever folder it is, as a folder is never live or down
   (story `1014`). One in the recycle bin is refused, naming the folder that went there with it; one deleted, saying that it or what it was in is gone.
 - **The publishing request's own workspace** (*Publish to Main*, `--to-main`, a schedule to Main)
   publishes what was asked and nothing else (`Workspace.asPublished`). Kept after a conflict, or sent

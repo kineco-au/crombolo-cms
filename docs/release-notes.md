@@ -6,6 +6,9 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What is brought back in a workspace goes live, or is refused (1055).** A page or Library item taken down in a workspace, and then in Main too, was said to be brought back there, and stayed down when the workspace was published. It now goes live with it, once the question that Main took it down since is
+  accepted. Beneath a page that is down it is refused, as publishing it in Main is. No migration and no new command. `docs/workspaces.md`, “What goes live”.
+
 - **Updating from Main asks about languages only where both changed them (1002).** On a site with no `schema/languages.ts`, a workspace that added or changed a language was told by *Update from Main* of a conflict nobody had made. Answering it was refused with *That file has no conflict to answer*, and what Main had changed in its languages wasn’t taken.
   It now takes what Main changed and asks only where both changed the same. No migration and no new command. `docs/workspaces.md`.
 

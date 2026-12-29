@@ -1,6 +1,8 @@
 /** Story 1055: what a workspace brings back that Main has taken down too, or that is beneath what Main has down. */
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
+import { BACKOFFICE, V1 } from './support/harness.ts'
+import { DA, EN, languageSite } from './support/language-site.ts'
 import { stateOf } from './support/operation-rules.ts'
 import { type SequenceSite, sequenceSite, type Tree } from './support/operation-site.ts'
 import { expectUndamaged } from './support/undamaged.ts'
@@ -46,7 +48,7 @@ describe(`brought back in a workspace (story 1055, ${dialectUnderTest})`, () => 
         await down(s, key)
         expect(await bringBack(s, workspace, key)).toEqual({ outcome: 'done', says: '' })
         expect((await stateOf(s, workspace)).get(key)?.live).toEqual(was?.live)
-        await publish(s, workspace)
+        expect(await publish(s, workspace)).toEqual(['unpublished-since'])
         expect((await stateOf(s)).get(key)?.live).toEqual(was?.live)
       }))
 
@@ -72,4 +74,52 @@ describe(`brought back in a workspace (story 1055, ${dialectUnderTest})`, () => 
       expect(await publish(s, workspace)).toEqual([])
       expect((await stateOf(s)).get(item)).toEqual(was as never)
     }))
+
+  for (const [taken, cultures] of [
+    ['Danish', [DA]],
+    ['every language', [EN, DA]],
+  ] as const)
+    test(`${taken} taken down there and then in Main is live again as it was`, async () => {
+      const s = await languageSite({ varies: true, workspaces: true })
+      const at = `${BACKOFFICE}/crombolo/api`
+      const send = async (method: string, path: string, body: unknown, workspace?: string) => {
+        const answer = await s.h.call(path, {
+          method,
+          headers: {
+            'content-type': 'application/json',
+            ...(workspace ? { 'crombolo-workspace': workspace } : {}),
+          },
+          body: JSON.stringify(body),
+        })
+        expect(answer.status, await answer.clone().text()).toBeLessThan(300)
+        return answer
+      }
+      try {
+        const home = await s.create(
+          { [EN]: 'Home', [DA]: 'Hjem' },
+          { [EN]: 'Welcome', [DA]: 'Velkommen' },
+        )
+        await s.publish(home, [EN, DA])
+        const was = await s.live(home)
+        const { key } = (await (
+          await send('POST', `${at}/workspaces`, { name: 'Spring' })
+        ).json()) as { key: string }
+        const path = `${V1}/document/${home}/unpublish`
+        await send('PUT', path, { cultures }, key)
+        await send('PUT', path, { cultures })
+        expect(await s.live(home)).not.toEqual(was)
+        const back = await send(
+          'POST',
+          `${at}/publishing/bring-back`,
+          { page: home, cultures },
+          key,
+        )
+        expect(await back.json()).toMatchObject({ outcome: 'done' })
+        await send('POST', `${at}/workspaces/${key}/publish`, { accept: ['unpublished-since'] })
+        expect(await s.live(home)).toEqual(was)
+        await expectUndamaged(s.h)
+      } finally {
+        await s.close()
+      }
+    })
 })

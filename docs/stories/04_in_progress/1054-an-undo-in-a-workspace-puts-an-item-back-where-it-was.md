@@ -21,8 +21,35 @@ In fewest steps:
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] Each is tried again on `main` first, and settled as a fault or as a rule of the test’s that was wrong, with why written here.
-- [ ] An undo in a workspace leaves each item where it was before what is undone, or is refused and names why, for pages, media and Library items.
-- [ ] Each is kept by name among the sequences.
+- [x] A test shows each fault first, committed failing.
+- [x] Each is tried again on `main` first, and settled as a fault or as a rule of the test’s that was wrong, with why written here.
+- [x] An undo in a workspace leaves each item where it was before what is undone, or is refused and names why, for pages, media and Library items.
+- [x] Each is kept by name among the sequences.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**None of the five is a fault of the site.** Each was replayed by its steps:
+
+| Steps | Now |
+| --- | --- |
+| Media: moved Deep, binned Target, undid Deep | right: Deep is back in Below, where Main has it and out of the bin. It was kept by name before; now for pages too |
+| Media: moved Item, binned Target, undid Item | the same |
+| Media: deleted Below, moved Item, Main binned Item, undid Below | **the test's rule was wrong** |
+| Pages: moved Deep, Main binned Deep and Target, undid Deep | right: Deep is in Main's bin by itself, where Main has it |
+| Pages: made in Members, deleted Members, Main binned Members, undid Members | **the test's rule was wrong** |
+
+**The two rules,** both in `undoneThere` (`tests/support/operation-pairs.ts`):
+
+- *Deleted out of what is moved out of Main's bin.* The rule had Below out of the bin and Deep, in it, still in the bin because Main has Deep there. Main has it there only because it went with Item, and the workspace took Item out. What is below an item is in the bin when the item is.
+- *Made in what is deleted, which Main bins.* The rule took what the workspace had made for gone. Undoing a deletion brings that back, and since Main has the page in the bin, what was made is at the top with its place lost: the same as if the page had never been deleted (`1021`).
+
+`tests/operation-rules.test.ts` puts a fault in on purpose to show that the mended rule still finds one.
+
+**Looked for further, and not found.** All 3,425 ways to do two things to a branch in a workspace and Main (move, bin, delete, make; three for a Library item, with restores), then undo one in the workspace, and 1,377 with a second workspace publishing between: no rule broken, for pages, media and Library items, on SQLite.
+So nothing in `workspace-places.ts` was changed.
+
+**Kept by name:** *a branch moved into what is binned with it, and its move undone*, *deleted out of what is moved out of Main's bin, and that undone*, *moved into what Main bins after it, and its move undone*, *made in what is deleted, which Main bins, and the deletion undone*. A workspace doesn't change Library folders, so
+the Library has only the one that needs none.
+
+**The copy of the test database on Postgres** (`tests/support/operation-site.ts`) is made whatever sessions earlier files left open: those in this run's own database are ended first. It refuses any database that isn't the run's own.
