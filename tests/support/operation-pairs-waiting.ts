@@ -39,12 +39,6 @@ export const WAITING: readonly Waits[] = [
   },
   {
     story: 1023,
-    fault: /^undone: .* is (out of the bin|in .*, not the top)/,
-    pairs: everywhere('put in a folder, whose binning is undone twice', ['library']),
-    after: /^library in Main: undo$/,
-  },
-  {
-    story: 1023,
     fault: /^refused: undoing it was refused: Something it changed was changed again since/,
     pairs: everywhere('changed in the bin, then undone', ['pages']),
     after: /: bin$/,
