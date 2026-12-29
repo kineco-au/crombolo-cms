@@ -13,11 +13,13 @@ import {
   SystemNodes,
 } from '@crombolo/core'
 import {
+  type BinLacks,
   currentSchemaState,
   type Db,
   DocumentRepository,
   FolderRepository,
   isOfType,
+  lackingInBin,
   NodeRepository,
   type NodeRow,
   type WorkspaceScope,
@@ -321,6 +323,8 @@ export interface BinItem {
    * when its path is null.
    */
   from: { key: string | null; path: string | null; gone: boolean }
+  /** Story 1041: what it would come back without; absent where nothing. */
+  lacks?: BinLacks
 }
 
 /** What a hosted site says that lists and restores the Library's recycle bin. */
@@ -393,6 +397,7 @@ export async function binItems(
       db,
       roots.map((node) => node.key),
     )
+    const lacks = await lackingInBin(db, roots)
     for (const node of roots) {
       const trashedAt = dates.get(node.id)
       if (cutoff !== undefined && (!trashedAt || trashedAt.getTime() > cutoff)) continue
@@ -418,6 +423,7 @@ export async function binItems(
         trashedAt: trashedAt?.toISOString() ?? null,
         by: trashers.get(node.key) ?? null,
         from,
+        ...(lacks.has(node.key) ? { lacks: lacks.get(node.key) as BinLacks } : {}),
       })
     }
   }

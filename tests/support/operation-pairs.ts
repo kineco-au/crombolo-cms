@@ -5,6 +5,7 @@
 import { describe, expect, test } from 'bun:test'
 import { settleAnswers } from './answers.ts'
 import { dialectUnderTest } from './db.ts'
+import { carried } from './operation-carried.ts'
 import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
 import {
   asMeant,
@@ -184,6 +185,8 @@ export interface Run {
   began: State
   /** Whether Main changed since, so that an order the workspace made is among other items. */
   mixed?: boolean
+  /** What a refused publish asked about, by item, with Main's as it was then. */
+  answered?: ReadonlyMap<string, string>
 }
 
 const OTHERS = (s: SequenceSite, state: State) =>
@@ -210,11 +213,11 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
       const moved = chain(after, each).some((i) => s.movedThere.has(i.key) && i.key !== key)
       if (!main.has(each) || (moved && !next.has(each))) next.set(each, after.get(each) as Item)
     }
-    // Back in Main's bin, it leaves what was made in it at the top (1021).
+    // Back in Main's bin, it leaves what was made in it at the top (1021), deleted with it or not (1054).
     if (after.get(key)?.binned)
-      for (const each of below(now, key))
+      for (const each of [...below(now, key), ...(s.wentThere.get(key) ?? [])])
         if (!main.has(each) && after.get(each)?.parent === null)
-          for (const one of [each, ...below(now, each)]) next.set(one, after.get(one) as Item)
+          for (const one of [each, ...below(after, each)]) next.set(one, after.get(one) as Item)
     return next
   }
   if (!was) {
@@ -258,7 +261,6 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
       // What was moved out of it stays where it went.
       if (own && s.movedThere.has(each) && !chain(now, each).some((i) => i.key === key)) continue
       const item = main.get(each) as Item
-      const goes = binned || item.binned
       const down = own && !own.live && !after.get(each)?.live
       // What went with it is back as the workspace had written it.
       const back = own ? undefined : after.get(each)
@@ -268,8 +270,10 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
       const live = s.liveThere.has(each) ? (after.get(each)?.live ?? null) : asWritten || item.live
       next.set(each, {
         ...(own ?? { ...item, ...(back ? { name: back.name, title: back.title } : {}) }),
-        binned: goes,
-        live: goes || down ? null : live,
+        // Put in order before what it is in was deleted, it is in that order again (1054).
+        ...(own ? {} : { at: s.sortedThere.get(each) ?? item.at }),
+        binned,
+        live: binned || down ? null : live,
       })
     }
   return under()
@@ -344,10 +348,18 @@ export async function step(
   say(whole.done ? 'done' : `refused: ${whole.reason}`)
 
   if (workspace && whole.done && /^(bin|delete)$/.test(operation)) s.removedThere.add(key)
+  if (workspace && whole.done && operation === 'delete')
+    s.wentThere.set(
+      key,
+      below(now, key).filter((each) => s.madeThere.has(each)),
+    )
+  if (workspace && whole.done && operation === 'sort')
+    for (const each of children(after, after.get(key)?.parent ?? null))
+      s.sortedThere.set(each.key, each.at)
   if (workspace && whole.done && operation === 'move') s.movedThere.add(key)
   if (workspace && whole.done && operation === 'publish') s.liveThere.add(key)
   if (workspace && whole.done && operation === 'undo')
-    for (const own of [s.movedThere, s.liveThere]) own.delete(key)
+    for (const own of [s.movedThere, s.liveThere, s.sortedThere]) own.delete(key)
   const finish = async () => {
     if (workspace && whole.done && /^(undo|move)$/.test(operation)) s.removedThere.delete(key)
     if (!inWorkspace) noteBinned(s, now, after)
@@ -489,6 +501,13 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
   const view = async () => (await (await s.send('GET', `${at}/publish`)).json()) as Preview
   let plan = await view()
   const asked = [...plan.findings.map((f) => f.id), ...plan.conflicts.map((c) => c.field)]
+  // Answered at a publish that was refused, it isn't asked again while Main has the item as it was.
+  const asMainHas = (key: string) => JSON.stringify({ ...main.get(key), at: 0 })
+  const answered = [...(run.answered ?? [])].filter(([key, was]) => was === asMainHas(key))
+  run.answered = new Map([
+    ...answered,
+    ...plan.conflicts.map(({ key }) => [key, asMainHas(key)] as const),
+  ])
   for (const { key, field } of plan.conflicts)
     await reasonOf(
       await s.send('POST', `${at}/conflicts`, { page: key, answers: { [field]: 'mine' } }),
@@ -527,9 +546,13 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
     else if (made) here.set(key, { ...made, name, parent: into, binned: false })
   }
   faults.push(
-    ...asPublished(s.labels, { began: run.began, here, main }, after, asked.length > 0).filter(
-      ({ says }) => !run.mixed || !/^in .* the order is /.test(says),
-    ),
+    ...asPublished(
+      s.labels,
+      { began: run.began, here, main },
+      after,
+      asked.length > 0,
+      new Set(answered.map(([key]) => key)),
+    ).filter(({ says }) => !run.mixed || !/^in .* the order is /.test(says)),
   )
   await visited(run, after)
   noteBinned(s, main, after)
@@ -537,11 +560,15 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
   return { change, before: main, after }
 }
 
-/** Publishes the workspace, then undoes that where nothing else was done. */
-export async function publish(run: Run, alone: boolean): Promise<void> {
+/**
+ * Publishes the workspace, then undoes that where nothing else was done; with a second site, that
+ * takes the change first.
+ */
+export async function publish(run: Run, alone: boolean, second?: SequenceSite): Promise<void> {
   const { s, faults } = run
   const published = await goLive(run, alone)
   if (!alone || !published) return
+  if (second) faults.push(...(await carried(s, second, published, run.steps)))
   const { change, before: main, after } = published
   if (differs(s.labels, main, after).length === 0) return
   const undone = await reverted(s, change as string)
@@ -560,8 +587,14 @@ export async function publish(run: Run, alone: boolean): Promise<void> {
   await visited(run, now)
 }
 
+/** Whether what a pair publishes is taken on a second site: what one workspace did to one item. */
+export const isCarried = ({ where, on }: Pick<Pair, 'where' | 'on'>) =>
+  where === 'in a workspace' && on === 'it'
+
 export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: string[] }> {
   const s = await sequenceSite(pair.tree)
+  const other = isCarried(pair) ? await sequenceSite(pair.tree) : undefined
+  const sites = other ? [s, other] : [s]
   const { tree, first, then, on, subject } = pair
   const [one, two] = placesOf(pair.where)
   const across = one !== two
@@ -603,7 +636,9 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
       const its = kindAt(key)
       if (operation === 'publish' && PUBLISHED.has(its)) {
         if (place === 'Main') await s.change(its as never, key, s.fresh('Draft'))
-        else await s.ok('PUT', `/${its}/${key}/unpublish`, { cultures: null })
+        else
+          for (const each of sites)
+            await each.ok('PUT', `/${its}/${key}/unpublish`, { cultures: null })
       }
       if (operation === 'restore' && (isFirst || !(first === 'bin' && key === focus))) {
         const before = await stateOf(s)
@@ -622,7 +657,7 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
         const change = (await changesOf(s)).find((each) => !had.includes(each))
         earlier.set(key, { change, before, after: await stateOf(s) })
       }
-      await closeChanges(s)
+      for (const each of sites) await closeChanges(each)
     }
     await prepare(first, focus, one, true)
     if (second && !(second === focus && then === first && then !== 'undo'))
@@ -670,21 +705,22 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
           : {}),
       })
     } else run.steps.push(`${then}: there is nothing ${on} to do it to`)
-    if (run.workspace) await publish(run, !across)
+    if (run.workspace) await publish(run, !across, other)
     else await visited(run, await stateOf(s))
   } finally {
-    await expectUndamaged(s.h).catch((error: Error) => {
-      const [, ...says] = error.message.split('\n')
-      run.faults.push(...breaks('damage', says.length > 0 ? says : [error.message]))
-    })
+    for (const each of sites)
+      await expectUndamaged(each.h).catch((error: Error) => {
+        const [, ...says] = error.message.split('\n')
+        run.faults.push(...breaks('damage', says.length > 0 ? says : [error.message]))
+      })
     run.faults.push(...breaks('server error', await settleAnswers()))
-    await s.close().catch(() => {})
+    for (const each of sites) await each.close().catch(() => {})
   }
   return { steps: run.steps, faults: plain(run, s) }
 }
 
 /** The faults without keys, each once. */
-export function plain(run: Run, s: SequenceSite): Fault[] {
+export function plain(run: Pick<Run, 'faults'>, s: SequenceSite): Fault[] {
   const seen = new Set<string>()
   return run.faults.flatMap(({ rule, says }) => {
     let text = says

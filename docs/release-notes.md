@@ -6,6 +6,41 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What is done to one item arrives whole on another site (1043, 1045, 1044, 1040).** **A page moved and taken down in one workspace stayed public on the site its change was taken to,** at its old address, though the change said it was applied. **An edit to something in the recycle bin took it out of the bin there.**
+  Both now arrive as they were done, for pages, media and Library items, in one language or all. A draft in a language that isn’t published arrives as a draft; it was left out, and the page couldn’t be deleted there later. What was edited, moved or closed and then deleted in one workspace goes as a deletion alone, from an open workspace too, where a deleted media
+  or Library item wasn’t sent at all. A change that does nothing of what it holds now says so, and isn’t counted as applied, so it can be taken again. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade both sites, the one that receives first. **Then look for a page left public, or something that came back out of the bin,** on each site that takes changes from another: export the site the changes come from with `crombolo site export`, and on the other run
+  `crombolo changes stage <file> --into check --source <name> --base now --prune --dry-run`. It names every item that differs, and those the first site no longer has, and writes nothing. Take down, move or delete what it names, or run it without `--dry-run` to do so in a workspace.
+
+- **What is named in several languages is compared by those names (1048).** A change that deleted or edited a page, media item or Library item in several languages could be refused on another site, *“…” was changed here since*, though nobody had touched it there, and every retry said the same.
+  The two sites had taken its name from different languages. Its name in each language is compared now, and what is said of an item names it in the site’s default language. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade the site that receives. Then take again a change that was refused so.
+
+- **What is only in the recycle bin doesn’t stop a change from another site (1041).** A change that removed a type was refused where the only items of it were in the bin, and one that deleted a picture where only a page in the bin used it. Both now go through. The items stay in the bin, and the publish view names them.
+  An item or a use anywhere else still stops the change, and is now named. An item whose type is gone can’t be restored until the type is back, and says so. `crombolo recycle-bin list` and `restore` say what an item would come back without: its type, or what it uses that is in the bin too.
+  Undoing a replace puts back the types it removed whatever version its file had, where an undo of a newer one left the pages without them. An item whose type the undo doesn’t bring back is asked about before anything is changed. No migration and no new command.
+  `docs/changes.md`, “Between sites”, and `docs/content-transfer.md`.
+
+  *Upgrading:* a change to a site is now refused if it deletes something that a workspace open there uses. Drop the use in that workspace, or close it. `crombolo recycle-bin list -o json` gives `lacks` for an item that lacks something.
+
+- **Nothing made in a workspace is left out of every list (1050).** A page or media item made in something a workspace had taken out of Main’s recycle bin, and then binned there again, **was in no list**: not in the tree, nor in the recycle bin.
+  So was one made in something that was moved into what Main then put in the bin. The first is now in the workspace’s recycle bin with what it was made in; the second is at the top level of the workspace, where Changes says that it has lost its place, and goes back if Main restores that. No migration and no new command. `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do. An item already lost from the lists is named by `crombolo content check`.
+
+- **A workspace keeps its own name for what it sets to go live (1051).** A page or Library item that a workspace had taken down, and Main renamed meanwhile, took Main’s new name when the workspace set it to go live again, without a word. It keeps the name it has there. No migration and no new command. `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do.
+
+- **An import under something that isn’t there is refused (1052).** Imported in a workspace, under something only another workspace has, a package was said to be done and nothing arrived. It is refused before anything is opened or written, *What it is imported into isn’t here. Choose another place.*, from the back office, the command line and the Management API. No migration and no new command. `docs/content-transfer.md`.
+
+  *Upgrading:* a script that applies a package this way now fails.
+
+- **What is brought back in a workspace goes live, or is refused (1055).** A page or Library item taken down in a workspace, and then in Main too, was said to be brought back there, and stayed down when the workspace was published. It now goes live with it, once the question that Main took it down since is
+  accepted. Beneath a page that is down it is refused, as publishing it in Main is. No migration and no new command. `docs/workspaces.md`, “What goes live”.
+
 - **Updating from Main asks about languages only where both changed them (1002).** On a site with no `schema/languages.ts`, a workspace that added or changed a language was told by *Update from Main* of a conflict nobody had made. Answering it was refused with *That file has no conflict to answer*, and what Main had changed in its languages wasn’t taken.
   It now takes what Main changed and asks only where both changed the same. No migration and no new command. `docs/workspaces.md`.
 

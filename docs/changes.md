@@ -829,11 +829,26 @@ Management API's (above, "Moving a change without the remote").
 - **A page taken out of the recycle bin** by a change comes out of it on the other site too, with what the change did to it besides:
   its edits, its rule, and whether it went live (story `986`). What the other site changed before it binned the page is a conflict
   like any other. An open workspace's change holds what the workspace took out of the bin. A site of a release before 0.117.0 restores the page and leaves its edits, so upgrade the site that receives first.
+- **An edit to something in the recycle bin** leaves it in the bin on the other site (story `1045`). The change says so of each item, as `binned`: whether it was in the bin, by itself or
+  in something else, once the change was done, whatever became of it since. What only the other site has in its bin is taken out by an edit carried to it (story `430`). A change with no such mark, from a release before
+  0.117.0, is treated as before, and an older site ignores the mark, so upgrade both. A change that edits an item and then bins it carries the deletion: the other site's bin keeps the item as it was there.
+- **Moved and taken down by one change,** an item is moved and down on the other site too, for all its languages or for one (story `1043`). A change published by an earlier release kept the item's place twice; it is read right
+  when it is taken from a site on 0.117.0.
+- **A draft in a language that isn't published** arrives as a draft, with what else the change did (story `1044`). What is live on the other site and wasn't where the change was made is left as it is, and named in `notes`.
+  A page whose draft an earlier release left out is deleted with nothing asked: the site knows that the change before the deletion was applied there and that nothing has been written to the page since. Where several changes were
+  applied at once it can't tell, and the deletion is a conflict, as it is for a draft somebody wrote there.
+- **An item in several languages** is compared by its name in each (story `1048`). A change also gives it one `name`, for what is said of it, and each site has its own idea of which language that is in, so that name is compared only for an item with no languages.
+  Where the change is taken, what is said names the item in that site's default language, if it has a name in it.
+- **A change that does nothing of what it holds** says so in `notes`, *changes nothing here, so it is not counted as applied*, and can be taken again (story `1043`). One whose result the site has already is still counted.
+- **Edited and then deleted in one workspace,** an item goes as a deletion alone, `before` being what Main had, from an open workspace as from a published change (story `1040`).
 - **What no change carries is named as left out:** a page's earlier addresses, and, when a whole
   site is staged, who may see a media item.
 - **A type goes with its last pages** (story `604`). A change that removes a type and deletes its
   pages is staged and published, each accepted; a page of the type it does not delete refuses it, by
   name, and the publish looks again as it runs.
+- **What is only in the recycle bin doesn't stop a change** (story `1041`). A type another site removed goes where its only items here are in the bin. They stay there, and the preview and the publish view name them.
+  An item is deleted where only something in the bin uses it. An item or a use anywhere else, in a draft or an open workspace, still stops it, by name. The same rule holds for a type removed here ([`schema-as-code.md`](schema-as-code.md), "What is only in the recycle bin"), and so does what is said of restoring one. `crombolo recycle-bin list` and `restore` say what an item would come back without, before it is
+  restored: its type, or what it uses that is in the bin too (`lacks` in the JSON).
 - **A page carries no template** (stories `498`, `505`): it is drawn by its type's. A
   change is format 2; one of format 1, made by 0.92 or earlier, whose pages carried
   their template, is refused, naming 0.92 as the release to apply it with. One holding media in

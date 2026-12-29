@@ -428,6 +428,22 @@ export function pickBinItem(items: readonly BinItem[], ref: string): BinItem {
   })
 }
 
+/** What an item in the bin would come back without, and what to do about it (story 1041). */
+export function lacksSaid({ lacks }: BinItem): string[] {
+  const named = (names: readonly string[]) => names.map((name) => `"${name}"`).join(', ')
+  const { types = [], uses = [] } = lacks ?? {}
+  return [
+    ...(types.length > 0
+      ? [
+          `its type was removed: ${named(types)}. Undo the change that removed it, then restore this`,
+        ]
+      : []),
+    ...(uses.length > 0
+      ? [`it uses what is in the recycle bin too: ${named(uses)}. Restore that as well`]
+      : []),
+  ]
+}
+
 /** An item that cannot go back where it was, refused, naming --to. */
 export function refuseGonePlace(item: BinItem): void {
   const gone = placeGone(item)

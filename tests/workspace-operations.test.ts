@@ -35,6 +35,10 @@ const PARTLY: Record<string, string> = {
   GetMemberTypeByIdExport: 'member types are Main’s',
 }
 
+for (const kind of ['Document', 'Media', 'Element'])
+  for (const list of ['Root', 'Children'])
+    PARTLY[`GetRecycleBin${kind}${list}`] = 'only what is binned: in-some-list.test.ts tries it'
+
 const tries = [CONTENT_TRIES, DEFINITION_TRIES, FILE_TRIES].flatMap((kinds) =>
   Object.values(kinds).flat(),
 )

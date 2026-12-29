@@ -7,7 +7,7 @@ import { exportSite, syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
 import { expectUndamaged } from './support/undamaged.ts'
-import { makeType, PAGE, type TypeKind } from './support/workspace-definition-tries.ts'
+import { makeType, PAGE, property, type TypeKind } from './support/workspace-definition-tries.ts'
 import {
   ACCEPT,
   type OperationsSite,
@@ -281,6 +281,58 @@ describe(`a type goes with its items in the recycle bin (${dialectUnderTest}, st
     })
     expect(shelf.status).toBe(409)
     expect(await shelf.text()).toContain('is of the type \\"Going block\\", which has been deleted')
+  })
+
+  test('a page with a block of it: *Settings* keeps the type, and one a sync took keeps no page in the bin', async () => {
+    const s = await site()
+    const block = KINDS[1]
+    const own = await makeType(s, block[1], undefined, GOING)
+    const list = crypto.randomUUID()
+    const listed = {
+      name: 'Blocks',
+      parent: null,
+      editorAlias: 'Umbraco.BlockList',
+      editorUiAlias: 'Umb.PropertyEditorUi.BlockList',
+    }
+    const offers = (blocks: unknown[]) => ({
+      ...listed,
+      values: [{ alias: 'blocks', value: blocks }],
+    })
+    await s.ok('POST', '/data-type', { id: list, ...offers([{ contentElementTypeKey: own }]) })
+    const type = await makeType(s, PAGE, undefined, {
+      properties: [property('list', 'List', list)],
+    })
+    const contentKey = crypto.randomUUID()
+    const value = {
+      layout: { 'Umbraco.BlockList': [{ contentKey }] },
+      contentData: [
+        {
+          key: contentKey,
+          contentTypeKey: own,
+          values: [{ alias: 'words', culture: null, segment: null, value: 'Kept' }],
+        },
+      ],
+      settingsData: [],
+      expose: [{ contentKey, culture: null, segment: null }],
+    }
+    const page = s.keyOf(
+      await s.ok('POST', '/document', {
+        documentType: { id: type },
+        parent: null,
+        values: [{ alias: 'list', culture: null, segment: null, value }],
+        variants: [{ culture: null, segment: null, name: 'Has one' }],
+      }),
+    )
+    await s.ok('PUT', `/data-type/${list}`, offers([]))
+    await bin(s, KINDS[0], page)
+    await s.refused('Has one', 'DELETE', `/document-type/${own}`)
+
+    // A sync goes by the items made of a type alone: a live page would keep its block too.
+    rmSync(fileOf(s, block))
+    expect((await sync(s)).problems).toEqual([])
+    expect(await typeIsThere(s, block, own)).toBe(false)
+    expect((await restore(s, KINDS[0], page)).status).toBe(200)
+    expect(JSON.stringify(await words(s, KINDS[0], page))).toContain('Kept')
   })
 
   test('undoing what binned it is refused until the type is back', async () => {

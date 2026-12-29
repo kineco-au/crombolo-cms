@@ -47,12 +47,35 @@ import {
   syncSchemaDirectory,
   useSchemaStore,
 } from '@crombolo/server'
-import { exportBundle, importBundle, loadBundle, revertRun } from '@crombolo/transfer'
+import {
+  checkRevert,
+  exportBundle,
+  importBundle,
+  loadBundle,
+  type RevertOptions,
+  revertRun,
+} from '@crombolo/transfer'
 import { askOfRevert } from '../packages/server/src/bundle-install.ts'
 import { unpackChange } from '../packages/server/src/remote-changes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, schemaTs, writeFiles } from './support/schema-files.ts'
+
+/** Reverts as its callers do: what is asked first, the content, then the files and types (story 1041). */
+async function revertWhole(
+  db: Harness['server']['db'],
+  config: CromboloConfig,
+  runId: string,
+  options: RevertOptions = {},
+) {
+  const answer = { resolveAll: options.resolveAll }
+  const asked = await askOfRevert(db, config, runId, answer)
+  const done = await revertRun(db, runId, { nodeId: 'test', ...options, ...asked })
+  const sections = done.runId
+    ? await revertSections(db, config, runId, done.runId, answer)
+    : undefined
+  return { ...done, sections }
+}
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -249,13 +272,11 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     expect((await store.list('')).some((key) => key.endsWith('photo.png'))).toBe(true)
 
     // Reverted: the content, the files and the dictionary are what they were.
-    const reverted = await revertRun(db, result.runId as string, {
-      nodeId: 'test',
+    const reverted = await revertWhole(db, b.config, result.runId as string, {
       resolveAll: 'discard',
     })
     expect(reverted.runId).toBeDefined()
-    const sections = await revertSections(db, b.config, result.runId as string)
-    expect(sections.dictionary).toBe(true)
+    expect(reverted.sections?.dictionary).toBe(true)
     expect(await live(b.config, db)).toEqual(['Old news'])
     expect(existsSync(join(b.root, 'css', 'other.css'))).toBe(true)
     expect(existsSync(join(b.root, 'css', 'site.css'))).toBe(false)
@@ -320,9 +341,8 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     const { bin: _, ...asBefore } = before
     let last = runId as string
     for (const back of [true, false, true, false]) {
-      const { runId: done, check } = await revertRun(db, last, { nodeId: 'test' })
+      const { runId: done, check } = await revertWhole(db, b.config, last)
       expect(done, JSON.stringify(check.outstanding)).toBeDefined()
-      await revertSections(db, b.config, last, done)
       last = done as string
       if (back) expect(await whole()).toMatchObject(asBefore)
       else expect(await whole()).toEqual(after)
@@ -354,7 +374,7 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
       backupTaken: true,
     })
     await access.remove(news)
-    const reverted = await revertRun(b.h.server.db, runId as string, { nodeId: 'test' })
+    const reverted = await revertWhole(b.h.server.db, b.config, runId as string)
     expect(reverted).toMatchObject({ runId: expect.any(String), asDrafts: [] })
     expect(await access.ruleOf(news)).toEqual(rule)
   }, 10_000)
@@ -375,7 +395,7 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
       replace: 'replace',
       backupTaken: true,
     })
-    const reverted = await revertRun(db, runId as string, { nodeId: 'test' })
+    const reverted = await revertWhole(db, b.config, runId as string)
     expect(reverted).toMatchObject({ runId: expect.any(String), asDrafts: [] })
     expect((await served()).filter((key) => before.includes(key))).toEqual(before)
   }, 10_000)
@@ -400,8 +420,7 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     })
     await access.remove(news)
     await new DocumentRepository(db).delete(login)
-    const reverted = await revertRun(db, runId as string, {
-      nodeId: 'test',
+    const reverted = await revertWhole(db, b.config, runId as string, {
       resolveAll: 'discard',
       mayOpen: 'everyone',
     })
@@ -562,12 +581,20 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     const { runId } = await importBundle(db, set, { publish: true })
     const away = await revertRun(db, runId as string, { nodeId: 'test' })
     expect(away.recycled).toHaveLength(1)
-    await askOfRevert(db, config, away.runId as string)
+    expect((await checkRevert(db, away.runId as string)).outstanding).toEqual([])
     const types = new ContentTypeRepository(db)
     await types.delete((await types.byAlias('article'))?.key as string)
-    await expect(askOfRevert(db, config, away.runId as string)).rejects.toThrow(
-      '"Home" can’t be restored, because its type "article" has been deleted',
-    )
+    const refused = await revertWhole(db, config, away.runId as string)
+    expect(refused.runId).toBeUndefined()
+    expect(refused.check.outstanding).toMatchObject([
+      {
+        code: 'type-gone',
+        message: expect.stringContaining(
+          '"Home" can’t be restored, because its type "article" has been deleted',
+        ),
+      },
+    ])
+    expect((await new NodeRepository(db).byKey(keys[0] as string))?.trashed).toBe(true)
   })
 
   test('a replace takes back the pages its file carries that are in the recycle bin here', async () => {
@@ -612,8 +639,7 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     expect(again.check.outstanding.map((finding) => finding.code)).toContain('local-trashed')
 
     // Reverting the replace puts "Old news" back in the recycle bin, and brings back what it recycled.
-    const reverted = await revertRun(db, back.runId as string, {
-      nodeId: 'test',
+    const reverted = await revertWhole(db, b.config, back.runId as string, {
       resolveAll: 'discard',
     })
     expect(reverted.runId).toBeDefined()
@@ -626,8 +652,7 @@ describe(`replacing a site (${dialectUnderTest})`, () => {
     expect(binned.map((row) => String(row.text))).toEqual(['Old news'])
 
     // And reverting that revert takes it back out again.
-    const redone = await revertRun(db, reverted.runId as string, {
-      nodeId: 'test',
+    const redone = await revertWhole(db, b.config, reverted.runId as string, {
       resolveAll: 'discard',
     })
     expect(redone.runId).toBeDefined()

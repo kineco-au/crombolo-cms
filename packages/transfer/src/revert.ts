@@ -74,6 +74,7 @@ import {
   type TransferRun,
   TransferRunRepository,
   usingOf,
+  whyNotOutOfBin,
 } from '@crombolo/data'
 import { placesOf } from './import.ts'
 import { BUNDLE_FOLDERS, type BundleFolderKind, isBundleFolder } from './model.ts'
@@ -111,6 +112,11 @@ export function revertResolutionsFor(code: string): readonly string[] {
         'take what it goes back into out of the recycle bin first',
         '--resolve <key>=skip to leave it in the recycle bin',
       ]
+    case 'type-gone':
+      return [
+        'bring the type back first: undo the change that deleted it, or make a type of that name again',
+        '--resolve <key>=skip to leave it in the recycle bin',
+      ]
     case 'dictionary-changed-since':
       return [
         '--resolve dictionary=discard to put it back anyway, losing those words',
@@ -140,6 +146,8 @@ export interface RevertOptions {
   backOfficePath?: string
   /** Story 985: what the caller asks about beside the run's content, the dictionary. */
   asks?: readonly Finding[]
+  /** Story 1041: the types there once the caller has put the run's files back; those there now if not given. */
+  types?: ReadonlySet<string>
   /** Story 816: the pages a refusal may name, for who asked; none where it is not given. */
   mayOpen?: ((key: string) => Promise<boolean>) | 'everyone'
   /** Pages that go to the recycle bin with it, an extension's root. */
@@ -157,7 +165,7 @@ export interface RevertOptions {
     madeAgain?: ReadonlySet<string>
     /** Where it moves pages and media back to. */
     moved?: ReadonlyMap<string, string | null>
-    /** It puts the change's files back too. */
+    /** It puts the change's files back too, after this, and asks `assertTypesBack`. */
     files?: boolean
   }
 }
@@ -391,6 +399,26 @@ export async function checkRevert(
     })
   }
 
+  /** Story 1041: an item that would come out of the bin with a type that is gone. The changes API asks that itself. */
+  const typeGone = async (node: NodeRow, name: string) => {
+    if (options.beside || !node.trashed) return
+    // It comes back with what it is below, which says it.
+    if (node.path.split(',').some((id) => id !== String(node.id) && backIds.has(id))) return
+    const message = await whyNotOutOfBin(db, node, undefined, options.types)
+    if (!message) return
+    findings.push({
+      kind: 'person',
+      code: 'type-gone',
+      subjectType: node.objectType === ObjectTypes.Media ? 'media' : 'document',
+      subjectKey: node.key,
+      subjectName: name,
+      propertyAlias: null,
+      culture: null,
+      message,
+      link: null,
+    })
+  }
+
   const moves: MoveBack[] = []
   const rowOf = new Map(changes.map((c) => [normaliseUuid(c.nodeKey), c]))
   const comesBack = (key: string) => {
@@ -459,6 +487,7 @@ export async function checkRevert(
         continue
       }
     }
+    if (!bin) await typeGone(node, name)
     moves.push({ key, name, item, to: was.parentKey, bin, sortOrder: was.sortOrder })
   }
   /** Of what is below something going, what this moves out of it first. */
@@ -598,6 +627,7 @@ export async function checkRevert(
       if (change.action === 'recycle') {
         const folders = new FolderRepository(db, objectType, itemType)
         await heldInBin(node, name, await folderPlace(db, folders, node))
+        await typeGone(node, name)
         plan.push({ key: change.nodeKey, name, action: 'unrecycle', resolution })
         continue
       }
@@ -645,8 +675,10 @@ export async function checkRevert(
     // A replace took it out of the recycle bin (story 476): reverting puts it back.
     const unrecycled = change.action === 'unrecycle'
     const repo = repoFor(db, nodeState, change.kind)
-    if (change.action === 'recycle')
+    if (change.action === 'recycle') {
       await heldInBin(node, name, (await repo.originalParent(change.nodeKey)) ?? null)
+      await typeGone(node, name)
+    }
 
     // One earlier version of a media item can be deleted for good (story 846).
     const before =
@@ -1388,8 +1420,12 @@ async function movedBack(
       ? { parentKey: (await folders.byKey(key))?.parentKey ?? null, published: false }
       : (await placesOf(tx, [key])).get(key)
     const done = folders
-      ? await folders.move(key, to)
-      : await pagesOf(kindOfNode(node)).move(key, to, { keepNames: true, accessChecked: true })
+      ? await folders.move(key, to, { typesLater: true })
+      : await pagesOf(kindOfNode(node)).move(key, to, {
+          keepNames: true,
+          accessChecked: true,
+          typesLater: true,
+        })
     return done === 'moved' ? now : undefined
   }
   for (;;) {
@@ -1579,6 +1615,8 @@ export async function revertRun(
       // Folders the previous revert recycled come back first, so what was in them
       // has somewhere to return to. It recorded them deepest first, so this is
       // parents first, and it kept where each one was.
+      // Asked of already: by `checkRevert`, or by the caller once its files are back.
+      const typesLater = !options.beside || options.beside.files === true
       const backFolders: Array<{ key: string; kind: BundleFolderKind }> = []
       for (const change of [...folderChanges].reverse()) {
         if (change.action !== 'recycle') continue
@@ -1598,7 +1636,7 @@ export async function revertRun(
           continue
         }
         const to = node ? await folderPlace(tx, folders, node) : null
-        if ((await folders.restore(change.nodeKey, to, { typesLater: true })) === 'invalid')
+        if ((await folders.restore(change.nodeKey, to, { typesLater })) === 'invalid')
           throw stillInBin(change)
         restored.push(change.nodeKey)
         backFolders.push({ key: change.nodeKey, kind: change.kind })
@@ -1646,7 +1684,7 @@ export async function revertRun(
         const back = await repo(change.kind).restore(change.nodeKey, undefined, {
           keepNames: true,
           accessChecked: true,
-          typesLater: true,
+          typesLater,
         })
         if (back === 'invalid') throw stillInBin(change)
         restored.push(change.nodeKey)

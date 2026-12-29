@@ -1352,9 +1352,11 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
     if (item) record(item)
   }
   const move = async (documents: DocumentRepository, page: UndoPage) => {
-    const moved = await documents
-      .ofKind(page.kind)
-      .move(page.key, page.backTo?.parentKey ?? null, { keepNames: true, accessChecked: true })
+    const moved = await documents.ofKind(page.kind).move(page.key, page.backTo?.parentKey ?? null, {
+      keepNames: true,
+      accessChecked: true,
+      typesLater: true,
+    })
     if (moved !== 'moved') throw new UndoRefused(cannotGoBack(page))
   }
   // What the page goes back beneath is itself back first (stories 931 and 934).

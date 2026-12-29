@@ -12,7 +12,7 @@ import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import { MergeUndo, mayOpenPage, userActor } from '@crombolo/content'
 import { normaliseUuid, reached, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import {
-  assertOutOfBin,
+  assertTypesBack,
   binnedIn,
   type ChangeItem,
   ChangeRepository,
@@ -691,14 +691,13 @@ export function createChangesApi(
             done.items.filter((item) => !own.has(item.path)),
           )
         }
-        // Its types are back by now, so one still without its type stays in the bin (story 1026).
-        for (const { nodeKey, action } of pages) {
-          const node =
-            action === 'recycle' ? await new NodeRepository(tx).byKey(nodeKey) : undefined
-          if (node && !node.trashed) await assertOutOfBin(tx, node)
-        }
 
         await record.items(reverting, await places.rest(reverting))
+        // Story 1041: nothing it took out of the bin is left with a type that is still gone.
+        await assertTypesBack(
+          tx,
+          undoing.pages.flatMap((p) => (p.row.action === 'recycle' || p.backTo ? [p.key] : [])),
+        )
         await putRulesLater(tx, reverting, rulesLater)
         await unscheduleDrafts(new DocumentRepository(tx), undoing)
         await applied?.atEnd()

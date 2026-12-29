@@ -1381,7 +1381,10 @@ workspace's publish or a change from another site. The type is set aside and its
 - They are listed, opened, searched and deleted there as before, with their type's name.
 - They come out by no way until the type is back, nor does a page or folder with one in it: *"Old note" can’t be
   restored, because its type "Note" has been deleted.* `whyNotOutOfBin` (`packages/data/src/repositories/binned-types.ts`)
-  is the one place that says it.
+  is the one place that says it, naming every type that is missing. An undo that puts files or types back asks it of the types
+  there will be, before anything is changed (story `1041`, [`content-transfer.md`](content-transfer.md#its-own-dry-run)).
+- A page with a block of a deleted type is not held back: a sync lets a block type go while live pages have blocks of it, so
+  the page comes back as it was, its values kept. *Settings* and `types remove` still refuse to delete a block type such a page has.
 - Undo the change that deleted the type, put its file back, or make a type of that name again, and they can be restored.
 - `types purge` keeps such a type, and `crombolo health` doesn't call it damage. `upgrade check` names the items (`type-removed-from-binned`).
 - An open workspace that takes one out of the bin counts as using the type.

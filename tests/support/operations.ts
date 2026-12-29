@@ -145,8 +145,10 @@ function matched(
     if (!item || !made) return
     out.push(as(item, made))
     const [should, are] = [children(from, of), children(after, copy)]
-    should.forEach((child, n) => {
-      const found = are.find((a) => a.title === child.title && a.name === child.name) ?? are[n]
+    should.forEach((child) => {
+      // Two of one name and text are two copies (1056).
+      const same = are.findIndex((a) => a.title === child.title && a.name === child.name)
+      const [found] = are.splice(Math.max(same, 0), 1)
       if (found) walk(child.key, found.key)
       else out.push({ ...child, key: `a copy of ${child.name}`, parent: copy, live: null })
     })
@@ -290,7 +292,8 @@ export const OPERATIONS: Record<string, Operation> = {
       change(next, key, { live: asItWas ? was : own })
       // One that is live already is left as it is (793).
       if (workspace && item.live) return now
-      if (kind === 'document' && above.some((i) => !i.live))
+      // Taken down here alone, it is put back as Main has it, beneath one that is down or not (1055).
+      if (kind === 'document' && !was && above.some((i) => !i.live))
         return { refused: 'what it is in is not live' }
       return next
     },

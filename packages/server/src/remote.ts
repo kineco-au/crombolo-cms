@@ -47,7 +47,6 @@ import {
   type UserGroupRecord,
   UserGroupRepository,
   type Workspace,
-  WorkspaceRefusedError,
   WorkspaceRepository,
 } from '@crombolo/data'
 import type { SiteSearchPort } from '@crombolo/render'
@@ -1931,15 +1930,9 @@ export function createRemote(options: RemoteOptions): Remote {
       })
     // The words changed since are lost where it is told to go over what was changed.
     const words = body.force === true ? { resolutions: { dictionary: 'discard' as const } } : {}
-    let asks: Awaited<ReturnType<typeof askOfRevert>>
-    try {
-      asks = await askOfRevert(db, config, runId, words)
-    } catch (error) {
-      if (!(error instanceof WorkspaceRefusedError)) throw error
-      return problem(409, { code: 'revert-refused', title: error.message })
-    }
+    const asked = await askOfRevert(db, config, runId, words)
     const result = await revertRun(db, runId, {
-      asks,
+      ...asked,
       force: body.force === true,
       nodeId: config.nodeId,
       backOfficePath: config.backOfficePath,

@@ -83,6 +83,7 @@ export class FolderRepository {
   async move(
     key: string,
     parentKey: string | null,
+    options: { typesLater?: boolean | undefined } = {},
   ): Promise<'moved' | 'not-found' | 'target-not-found' | 'target-in-bin' | 'below-itself'> {
     const node = await this.#nodes.byKey(key)
     if (!node || node.objectType !== this.#objectType) return 'not-found'
@@ -91,7 +92,7 @@ export class FolderRepository {
     if (target && `${target.path},`.startsWith(`${node.path},`)) return 'below-itself'
     if (target?.trashed) return 'target-in-bin'
     if (node.trashed) {
-      await assertOutOfBin(this.#db, node)
+      if (!options.typesLater) await assertOutOfBin(this.#db, node)
       await this.#outOfBin(node)
     }
     await this.#nodes.move(node.id, target?.id ?? SystemNodes.Root)

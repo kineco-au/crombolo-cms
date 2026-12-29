@@ -491,11 +491,16 @@ const BINS: readonly number[] = [
   SystemNodes.ElementRecycleBin,
 ]
 
-/** Tells whether a workspace moves an item, or what it is below, out of the bin (story 430). */
+/** Whether a workspace took an item out of Main's bin, put things in it and binned it again (story 1050). */
+const binnedAgain = (p: WorkspacePending): boolean =>
+  p.kind === 'trash' && p.baseParentId !== null && BINS.includes(p.baseParentId)
+
+/** Tells whether a workspace moves an item, or what it is below, out of the bin (story 430), if only to bin it again. */
 const comingOut = (pending: readonly WorkspacePending[]): ((node: NodeRow) => boolean) => {
   const moved = new Set(
     pending.flatMap((p) =>
-      p.kind === 'move' && p.baseParentId !== null && BINS.includes(p.baseParentId)
+      binnedAgain(p) ||
+      (p.kind === 'move' && p.baseParentId !== null && BINS.includes(p.baseParentId))
         ? [p.nodeId]
         : [],
     ),
@@ -1629,6 +1634,18 @@ async function apply(
       .adoptWorkspacePages(
         plan.pages.flatMap(({ page }) => (page.made && page.kind === kind ? [page.nodeId] : [])),
       )
+  // What is to be binned again is out while the workspace's go in it, and its own change is none.
+  const backInBin = new Set<number>()
+  for (const { pending } of plan.pending) {
+    if (!binnedAgain(pending) || pending.key === null) continue
+    const shared = sharedAll.ofKind(pending.objectKind ?? 'document')
+    if (!(await shared.nodes.byId(pending.nodeId))?.trashed) continue
+    const was = (await shared.originalParent(pending.key)) ?? null
+    const alone = { accessChecked: true, keepNames: true }
+    if ((await shared.move(pending.key, was, alone)) !== 'moved' && was !== null)
+      await shared.move(pending.key, null, alone)
+    backInBin.add(pending.nodeId)
+  }
   for (const { pending } of plan.pending) {
     if (pending.kind !== 'move' || pending.key === null) continue
     const shared = sharedAll.ofKind(pending.objectKind ?? 'document')
@@ -1667,7 +1684,7 @@ async function apply(
   )
   // A page taken out of the bin above stands elsewhere now: it is asked about on its own.
   const refusals = async (action: 'publish' | 'unpublish') =>
-    outOfBin.size === 0
+    outOfBin.size + backInBin.size === 0
       ? options.publishRefusals?.(
           plan.pages.flatMap((p) => (p[action] ? [normaliseUuid(p.page.key)] : [])),
           action,
@@ -1678,6 +1695,15 @@ async function apply(
     refused[action]
       ? refused[action].get(normaliseUuid(key))
       : options.publishRefusal?.(key, action)
+  /** Story 1043: one for each page, from where it stood before the first thing done to it. */
+  const keepPlace = (...[key, before, after]: Parameters<typeof placeItem>) => {
+    const { path } = placeItem(key, before, after)
+    const held = out.removed.findIndex((i) => i.path === path)
+    const first = held < 0 ? {} : JSON.parse(out.removed[held]?.before ?? '{}')
+    const item = placeItem(key, { ...before, ...first }, after)
+    if (held < 0) out.removed.push(item)
+    else out.removed[held] = item
+  }
   const takenDown: string[] = []
   // Nothing moves until every page is written, so where each is and its type are read once.
   await sharedAll.writingTogether(keys, async (writer) => {
@@ -1789,12 +1815,10 @@ async function apply(
     // Story 411: its change says it was taken down, as the page read back cannot.
     const now = await end.ofKind(page.kind).byKey(page.key)
     if (now)
-      out.removed.push(
-        placeItem(
-          page.key,
-          { parentKey: now.parentKey, published: true },
-          { parentKey: now.parentKey, published: now.published },
-        ),
+      keepPlace(
+        page.key,
+        { parentKey: now.parentKey, published: true },
+        { parentKey: now.parentKey, published: now.published },
       )
   }
 
@@ -1934,7 +1958,7 @@ async function apply(
     // A delete takes the page's history with it: its change keeps the page as it stood (story 383).
     // Story 411: so does one moved to the bin, which the bin may empty before the change is taken.
     if (pending.kind === 'delete' || pending.kind === 'trash') {
-      const doc = there ? undefined : await shared.asRemoved(key)
+      const doc = there || backInBin.has(pending.nodeId) ? undefined : await shared.asRemoved(key)
       if (there && pending.kind === 'delete') await taken.goes(there)
       else if (doc)
         out.removed.push({
@@ -1962,17 +1986,15 @@ async function apply(
       if (pending.sortOrder !== null) await shared.sort(to, [{ key, sortOrder: pending.sortOrder }])
       if ((pending.objectKind ?? 'document') === 'document') await misplaced(key, pending.name)
       const published = (await shared.byKey(key))?.published ?? false
-      out.removed.push(
-        placeItem(
-          key,
-          {
-            ...from,
-            published: from.trashed ? false : published,
-            ...(from.trashed ? { trashed: true } : {}),
-            ...(left ? { along: left.along } : {}),
-          },
-          { parentKey: to, published },
-        ),
+      keepPlace(
+        key,
+        {
+          ...from,
+          published: from.trashed ? false : published,
+          ...(from.trashed ? { trashed: true } : {}),
+          ...(left ? { along: left.along } : {}),
+        },
+        { parentKey: to, published },
       )
     } else if (pending.kind === 'trash') {
       // By itself, also where what it was in is there already (story 1021).
@@ -2006,6 +2028,10 @@ async function apply(
       })
     // Story 383: what it moved or deleted is in its change too, once per page.
     const gone = pending.kind === 'trash' || pending.kind === 'delete'
+    if (backInBin.has(pending.nodeId)) {
+      madeAndBinned = true
+      continue
+    }
     const after = gone ? undefined : await shared.eventMarkers(key)
     const recorded = out.pages.find((p) => p.key === key)
     if (recorded?.action === 'create' && gone) {

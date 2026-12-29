@@ -641,11 +641,9 @@ export function restoreSectionFiles(
     for (const section of swapped) {
       const destination = destinationOf(config, section)
       if (!destination) continue
-      const previous = join(dir, PREVIOUS_DIR, section)
-      const reverted = join(dir, REVERTED_DIR, section)
-      const [from, to] = again ? [reverted, previous] : [previous, reverted]
-      // Swapped already, as before 0.117.0 a revert of a revert left the files: not emptied.
-      if (!holdsAny(from) && holdsAny(to)) continue
+      const back = swapBack(dir, section, again)
+      if (!back) continue
+      const { from, to } = back
       rmSync(to, { recursive: true, force: true })
       moveContents(destination, to)
       moveContents(from, destination)
@@ -812,6 +810,46 @@ export interface StagedSections {
    * its imports resolve when it is read (story 507). Read only: never swapped in.
    */
   besideSchema?: string
+}
+
+/** Where reverting a run takes a section's files from, and what it keeps those here in; undefined where it leaves them. */
+function swapBack(dir: string, section: BundleSection, again: boolean) {
+  const previous = join(dir, PREVIOUS_DIR, section)
+  const reverted = join(dir, REVERTED_DIR, section)
+  const [from, to] = again ? [reverted, previous] : [previous, reverted]
+  // Swapped already, as before 0.117.0 a revert of a revert left the files: not emptied.
+  return !holdsAny(from) && holdsAny(to) ? undefined : { from, to }
+}
+
+/**
+ * Story 1041: the site's definitions as reverting a run leaves them, in copies to read before
+ * it does. Beside each other under the run's folder, as a staged install's are.
+ */
+export function definitionsReverted(
+  config: CromboloConfig,
+  runId: string,
+  again: boolean,
+): { config: CromboloConfig; close: () => void } {
+  const run = join(config.siteDir, RUN_BACKUP_DIR, runId)
+  const swapped = swappedSections(config, runId)
+  const dir = mkdtempSync(join(run, 'asked-'))
+  const close = () => rmSync(dir, { recursive: true, force: true })
+  try {
+    const next: StagedSections['next'] = {}
+    for (const section of ['schema', 'components'] as const) {
+      const here = destinationOf(config, section)
+      if (!here) continue
+      const from = (swapped.includes(section) && swapBack(run, section, again)?.from) || here
+      const copy = join(dir, section)
+      mkdirSync(copy)
+      if (existsSync(from)) cpSync(from, copy, { recursive: true })
+      next[section] = copy
+    }
+    return { config: stagedConfig(config, { dir, next, written: [] }), close }
+  } catch (error) {
+    close()
+    throw error
+  }
 }
 
 const holdsAny = (dir: string) => existsSync(dir) && readdirSync(dir).length > 0
