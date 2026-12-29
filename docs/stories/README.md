@@ -350,6 +350,7 @@ it.
 | `1049` | The random runs carry each change to a second site (0.117.0) | must | M | in progress | 938, 1043 |
 | `1057` | The back office says what a restored item comes back without | could | S | ready | 1041 |
 | `1065` | What is below an item in the bin stays with it (0.117.0) | should | S | in progress | 1060 |
+| `1070` | An undo puts an item back in its order beside a copy made since (0.117.0) | should | S | in progress | 1059 |
 
 ### Epic T — Types and templates
 
