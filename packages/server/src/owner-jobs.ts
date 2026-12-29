@@ -14,6 +14,8 @@ import {
   type JobRow,
   type JobState,
   type JobsHere,
+  notingRefusedWrites,
+  readWritesPaused,
 } from '@crombolo/data'
 import { currentInterceptPlace, outsideAfter, outsideLines } from '@crombolo/render'
 import { type Cron, isTimezone, nextOccurrence, parseCron } from './cron.ts'
@@ -277,6 +279,8 @@ export function createJobRunner(options: {
   let stopping = new AbortController()
   let running: { job: JobRow; done: Promise<void> } | undefined
   let staleAt = 0
+  /** The jobs that met a pause on editing here, left until it is over (story 1028). */
+  const paused = new Set<string>()
   let lastClaimAt: Date | null = null
 
   const ownerOf = (id: string) => options.owners().find((owner) => owner.id === id)
@@ -362,12 +366,20 @@ export function createJobRunner(options: {
     const attributes = { 'crombolo.job.name': `${job.owner}/${job.name}` }
     let outcome = 'succeeded'
     let sends: SendToQueue[] = []
+    let mayNotWrite = false
     try {
       await inSpan(
         `job ${job.owner}/${job.name}`,
         { ...attributes, 'crombolo.job.attempt': job.attempts },
         async () => {
-          const call = () => handler(job.payload, { ...owner.context(), job: info })
+          const call = () =>
+            notingRefusedWrites(async (noted) => {
+              try {
+                return await handler(job.payload, { ...owner.context(), job: info })
+              } finally {
+                mayNotWrite = noted.met
+              }
+            })
           // The site's jobs may change content (story 298), named for the audit.
           const run = async () => {
             if (owner.id !== 'site') return void (await call())
@@ -395,8 +407,9 @@ export function createJobRunner(options: {
       if (last && sends.length > 0) options.onSends?.()
     } catch (error) {
       await held.end(false)
-      if (signal.aborted) {
+      if (signal.aborted || mayNotWrite) {
         outcome = 'released'
+        if (mayNotWrite) paused.add(job.id)
         await jobs.release(job)
         return
       }
@@ -504,13 +517,16 @@ export function createJobRunner(options: {
       }
       let ran = 0
       if (behind) return ran
+      if (paused.size > 0 && !(await readWritesPaused(options.db))) paused.clear()
       while (ran < limit && !stopping.signal.aborted) {
         const here = options
           .owners()
           .filter((owner) => owner.on())
           .map(jobsOf)
         if (here.length === 0) break
-        const job = await jobs.claimNext(options.nodeId, now(), here, options.waiting?.())
+        const job = await jobs.claimNext(options.nodeId, now(), here, options.waiting?.(), [
+          ...paused,
+        ])
         if (!job) break
         const done = run(job)
         lastClaimAt = now()

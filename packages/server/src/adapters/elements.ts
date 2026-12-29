@@ -26,6 +26,8 @@ import {
 } from '@crombolo/core'
 import {
   appendCacheInstruction,
+  assertNodeMayWrite,
+  BASELINE_NODE_STATE,
   ContentTypeRepository,
   type Db,
   DocumentRepository,
@@ -99,6 +101,7 @@ export function createElementPort(
     | 'valuesAsKept'
     | 'valuesCompared'
     | 'folderHoldsItems'
+    | 'mayWrite'
     | 'restoreFolder'
     | 'standing'
   > {
@@ -395,6 +398,10 @@ export function createElementPort(
       } catch (error) {
         return failure(error)
       }
+    },
+
+    async mayWrite() {
+      await assertNodeMayWrite(db, options.nodeState ?? BASELINE_NODE_STATE)
     },
 
     async madeHere(key) {

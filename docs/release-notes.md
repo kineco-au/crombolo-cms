@@ -6,6 +6,12 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What is restored or paused as it is deleted stays (1028).** A page taken out of the recycle bin as somebody else deleted it was deleted for good, with what was below it; it now stays, and the deletion is refused. **While editing was paused, much was still written:** pages, media and Library items could be
+  moved to the bin, deleted for good and undone, and types, templates and Library folders changed, in Main and in workspaces. All are now refused with the reason. A queued move or deletion of media waits for editing to resume, where it was done during the pause or failed for good. So does any background job
+  whose write is refused. No migration and no new command. `docs/operations.md`, "Pausing editing".
+
+  *Upgrading:* a script that changes types or empties the recycle bin over HTTP while editing is paused now gets 409. Resume first.
+
 - **Workspaces published together keep each other's work (967).** Publishing several at once checked each against Main, but not against what the others had just done. An edit in one was published and deleted by another in one go, two moves of a page left the last one's, and nothing said so.
   Together they are now refused, or asked about, wherever publishing them one after the other in that order would be, for pages, media, Library items and the dictionary. The answer names both workspaces, and nothing is written. `crombolo workspace publish "A,B"` says so before anything is published, and a release
   does where two of its workspaces were not settled. No migration and no new command. `docs/workspaces.md`, "Several at once".

@@ -7,6 +7,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { ambient, cutOffs, insideTransaction } from './ambient.ts'
 import { ContentBusyError, DEFAULT_RETRY, type RetryPolicy, retryContention } from './busy.ts'
 import type { Db } from './database.ts'
+import { askedOfEdit } from './editing.ts'
 import { beginAtCheckpoint } from './main-checkpoint.ts'
 
 export const DEFAULT_LOCK_TIMEOUT_MS = 15_000
@@ -149,6 +150,7 @@ async function reentrant<T>(
     try {
       const run = () =>
         held.run(holding, async () => {
+          await askedOfEdit(id, current, [Locks.Schema, Locks.MediaTree, Locks.ContentTree])
           await beginAtCheckpoint(id)
           return fn()
         })

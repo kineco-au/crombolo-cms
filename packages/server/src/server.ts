@@ -110,7 +110,9 @@ import {
 import {
   ApprovalNoticeRepository,
   appendCacheInstruction,
+  asEdit,
   asMainWriter,
+  assertNodeMayWrite,
   byActor,
   ContentTypeRepository,
   classifyContention,
@@ -139,6 +141,7 @@ import {
   mainWriter,
   memoryStandings,
   NodeRepository,
+  noEdit,
   PublicAccessRepository,
   RedirectRepository,
   readAllWorkflows,
@@ -429,6 +432,7 @@ import {
   watchDirectory,
 } from './live-reload.ts'
 import { firstAnswers, liveSiteAnswersOf, liveSiteStatus, mayOpenLiveSide } from './live-site.ts'
+import { MANAGEMENT_WRITES } from './locked-writes.ts'
 import { configureLogging, logger } from './logging.ts'
 import { lostTextResponse } from './lost-text.ts'
 import { type ContentOutcome, createMarketplace } from './marketplace.ts'
@@ -514,7 +518,7 @@ import { PublicFiles } from './site-public.ts'
 import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
 import { finishPuttingLive, openStaged } from './staged-media.ts'
-import { assertMayStage, StagingUnavailable } from './staging-unavailable.ts'
+import { assertMayStage, mayNotWriteResponse, StagingUnavailable } from './staging-unavailable.ts'
 import { createSynonyms, SYNONYMS } from './synonyms.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
 import {
@@ -686,7 +690,16 @@ import { recoverPublishes } from './publish-journal.ts'
 import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
 import { TYPES_OFF } from './report-problems.ts'
-import { any, lockGate, mount, type RouteTable, read, routeTable, write } from './route-table.ts'
+import {
+  any,
+  type Gate,
+  lockGate,
+  mount,
+  type RouteTable,
+  read,
+  routeTable,
+  write,
+} from './route-table.ts'
 import { createRoutes, type DeclaredRoute, SITE_ROUTE_OWNER, siteRouteProblems } from './routes.ts'
 import {
   changeRouteFolder,
@@ -2102,10 +2115,22 @@ export async function createServer(
     },
   }
   // Story 543: a content write to the back office's own API is refused while content is locked.
-  const pluginGate = lockGate(
+  const whileLocked = lockGate(
     () => contentLocked(config),
     () => lockedRefusal(config.contentEditedAt ?? null),
   )
+  // Story 1028: and while editing is paused, whether or not it takes a lock that asks.
+  const pluginGate: Gate = async (lock, request) => {
+    const refused = await whileLocked(lock, request)
+    if (refused || lock !== 'content') return refused
+    try {
+      await mayWriteNow()
+    } catch (error) {
+      const paused = mayNotWriteResponse(error)
+      if (!paused) throw error
+      return paused
+    }
+  }
   const entryRoutes = createEntryRoutes({ db, ...entryDeps, gate: pluginGate })
   const entriesSource = formEntriesSourceFor(config, { client: core.liveSite?.client })
   // Story 549: each owner's tables, as Data and the live site's routes read them.
@@ -3179,6 +3204,7 @@ export async function createServer(
         answered ??
         inTheWayResponse(error) ??
         lostTextResponse(error) ??
+        mayNotWriteResponse(error) ??
         membersSourceResponse(error)
       )
     },
@@ -3193,6 +3219,7 @@ export async function createServer(
     // Story 375: a request in a workspace, with the workspace held while it runs.
     // Story 395: outside a named one, schema is refused and what is not served is not offered.
     scope: async (request, principal, operation) => {
+      if (MANAGEMENT_WRITES[operation.operationId] === 'allowed') noEdit()
       const named = workspaceHeaderOf(request)
       const view = named ? undefined : await servedView(db)
       if (view && isSchemaWrite(operation.operationId, request.method)) return schemaInWorkspace()
@@ -3974,6 +4001,11 @@ export async function createServer(
     return afters.answering(request, () => answerRequest(request))
   }
 
+  /** Story 1028: asked of a request with the lock had that it writes types, files or content under. */
+  async function mayWriteNow(): Promise<void> {
+    await assertNodeMayWrite(db, schema.nodeState, { lock: false })
+  }
+
   async function answerRequest(request: Request): Promise<Response> {
     // Story 636: standing aside for an upgrade, it reads nothing from the database.
     if (poller.holding && new URL(request.url).pathname !== '/health')
@@ -3987,7 +4019,11 @@ export async function createServer(
     try {
       return await asMainWriter(writer, () =>
         withAuditContext(() =>
-          withConflictWatch(core.operations.conflicts, db, () => traced(request)),
+          withConflictWatch(core.operations.conflicts, db, () =>
+            request.method === 'GET' || request.method === 'HEAD'
+              ? traced(request)
+              : asEdit(mayWriteNow, () => traced(request)),
+          ),
         ),
       )
     } finally {
@@ -4020,7 +4056,10 @@ export async function createServer(
           notingChanges(noted, () => inWorkspaceSite(request, () => answer(request))),
         ).catch((error: unknown) => {
           const inTheWay =
-            inTheWayResponse(error) ?? definitionsRefusedResponse(error) ?? lostTextResponse(error)
+            inTheWayResponse(error) ??
+            definitionsRefusedResponse(error) ??
+            lostTextResponse(error) ??
+            mayNotWriteResponse(error)
           if (inTheWay) return inTheWay
           if (error instanceof StagingUnavailable)
             return Response.json(
@@ -11071,7 +11110,8 @@ export async function createServer(
             new Response(null, { status: 404 }),
         )
       } catch (error) {
-        const refused = inTheWayResponse(error) ?? lostTextResponse(error)
+        const refused =
+          inTheWayResponse(error) ?? lostTextResponse(error) ?? mayNotWriteResponse(error)
         if (refused) return refused
         throw error
       }

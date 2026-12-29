@@ -35,6 +35,8 @@ import {
   type TranslationOrder,
 } from '@crombolo/core'
 import {
+  assertNodeMayWrite,
+  BASELINE_NODE_STATE,
   ContentTypeRepository,
   DataTypeRepository,
   type Db,
@@ -60,6 +62,7 @@ import {
   type Workspace,
   WorkspaceFileRepository,
   WorkspaceRepository,
+  WriteRejectedError,
 } from '@crombolo/data'
 import {
   readXliff,
@@ -286,6 +289,10 @@ export function createTranslations(options: TranslationOptions) {
   const documents = new DocumentRepository(db, repository)
   const lookup = createNodeLookup(db)
   const refuse = (status: number, message: string) => new TranslationRefusal(status, message)
+
+  const mayPlace = async () => {
+    await assertNodeMayWrite(db, repository.nodeState ?? BASELINE_NODE_STATE)
+  }
 
   const languagesNow = () => new LanguageRepository(db).all()
 
@@ -1205,6 +1212,7 @@ export function createTranslations(options: TranslationOptions) {
         } else if (texts.size > 0) {
           const saved = await savePage(principal, job, item, texts, within)
           placed = saved.placed
+          if (placed.length === 0) await mayPlace()
           problems.push(...saved.problems)
         }
         taken += placed.length
@@ -1285,6 +1293,8 @@ export function createTranslations(options: TranslationOptions) {
   async function attempt(id: string, tries: number, by = '', now = new Date()): Promise<void> {
     const job = await store.byId(id)
     if (!job?.service) return
+    // Nothing is asked of the service that couldn't be put in place now (story 1028).
+    await mayPlace()
     const before = await store.underWay(id)
     if (by && before?.by === by) return cutOff(job, before, now)
     if (job.state !== 'sent') return
@@ -1444,6 +1454,7 @@ export function createTranslations(options: TranslationOptions) {
         held,
       })
     } catch (error) {
+      if (error instanceof WriteRejectedError) throw error
       const says = error instanceof Error ? error.message : String(error)
       for (const item of await store.items(job.id))
         if (!item.returned && item.problems.length === 0)

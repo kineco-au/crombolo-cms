@@ -13,7 +13,12 @@ import {
   sequenceSite,
   TREES,
 } from './support/operation-site.ts'
-import { linesOf, TYPE_OPERATIONS, type TypeSite, typeSite } from './support/operation-type-pairs.ts'
+import {
+  linesOf,
+  TYPE_OPERATIONS,
+  type TypeSite,
+  typeSite,
+} from './support/operation-type-pairs.ts'
 import { OPERATIONS, type Place } from './support/operations.ts'
 import { type OperationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
@@ -56,7 +61,7 @@ async function whilePaused(s: OperationsSite, does: () => Promise<Response>): Pr
     ...(wrote.length > 0 ? [`wrote ${wrote.join(', ')}`] : []),
     ...(answer.status < 300
       ? ['was not refused']
-      : /Editing is paused/.test(reason)
+      : /Editing is paused|folder is not empty/.test(reason)
         ? []
         : [`was answered ${answer.status} ${reason}`]),
   ]

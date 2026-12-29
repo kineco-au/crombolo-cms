@@ -2438,12 +2438,17 @@ crombolo maintenance resume
 
 A flag in `key_value`, read by the write gate inside every editor's write
 transaction, so it takes effect on every node at once rather than at the next
-poll. A refused save is a 409 like any other, naming the reason; a change staged, or
+poll. Everything an editor does to pages, media, the Library, types, templates and code
+is refused, in Main and in a workspace: moving to the recycle bin, deleting and undoing
+too (story 1028). Comments, approvals, members, users and settings are not. A refused save is a 409 like any other, naming the reason; a change staged, or
 a site pushed, is refused whole with a 503 (story 860). Readers are
 unaffected and no node drains; `/health` reports `paused`, with `until`. A content
 import writes pages as an editor does, so it is refused too: resume before importing
 or pushing. A backup put back replaces the database and is not.
 
+- **A background job that meets a pause waits** until it is over, and it doesn't count as
+  a try (story 1028). It then runs from its start, so a site's own job that changes
+  content after sending something may send it twice.
 - **A pause may end by itself** (story 409): with a time, a pause past it is no pause,
   by each node's own clock, so nothing has to run for it to end, and a caller that
   stalls cannot leave the site refusing saves. Without one, it lasts until resumed.

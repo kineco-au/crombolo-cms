@@ -59,6 +59,8 @@ import {
   ACCESS_PREFIX,
   afterWrite,
   appliedWith,
+  assertNodeMayWrite,
+  BASELINE_NODE_STATE,
   ChangeRepository,
   ContentTypeRepository,
   clearScratchOf,
@@ -3045,17 +3047,20 @@ export function createWorkspacesApi(
     const chain = (await chainsOf(db, [Number(node.id)])).get(Number(node.id)) ?? []
     if (!mayChangeAt(principal, kind, chain, ['update']))
       return refused(`You may not change the ${KIND_WORDS[kind]} "${name}".`, 403)
-    if (node.workspaceId === found.id)
-      await new DocumentRepository(db, { nodeState: options.nodeState })
-        .ofKind(kind)
-        .inWorkspace(found.id)
-        .delete(key)
-    else {
-      await workspaces.dropPage(found.id, Number(node.id))
-      await workspaces.dropPending(found.id, Number(node.id))
-      await workspaces.dropSchedule(found.id, Number(node.id))
-    }
-    await workspaces.settled(found.id, { key })
+    await new DocumentRepository(db, { nodeState: options.nodeState })
+      .ofKind(kind)
+      .inWorkspace(found.id)
+      .atomically(async (pages, tx) => {
+        await assertNodeMayWrite(tx, options.nodeState ?? BASELINE_NODE_STATE)
+        const held = new WorkspaceRepository(tx)
+        if (node.workspaceId === found.id) await pages.delete(key)
+        else {
+          await held.dropPage(found.id, Number(node.id))
+          await held.dropPending(found.id, Number(node.id))
+          await held.dropSchedule(found.id, Number(node.id))
+        }
+        await held.settled(found.id, { key })
+      })
     return { page: key, name }
   }
 
