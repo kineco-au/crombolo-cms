@@ -1381,8 +1381,9 @@ with the pages and Library items named. It counts what is edited and what is liv
 inside blocks included. It doesn't count old versions, a field that goes in the same change, or what a publish changes itself:
 that is asked once the publish has written its pages. `types sync --force-retire-types` goes ahead, as does
 `upgrade --force "<reason>" --force-retire-types`, and the blocks' values are kept until the type is back.
-Replacing a whole site, undoing that, and uninstalling an extension take a type away whatever has blocks of it, as they do
-one with items: they put the site's definitions back as a whole.
+Replacing a whole site, undoing that, and undoing an install (an extension uninstalled with its content among them) take a
+type away whatever has blocks of it, as they do one with items: they put the site's definitions back as a whole. The types of
+an extension uninstalled on its own stay until no item is made of them and no page has blocks of them.
 
 **What is only in the recycle bin doesn't stop it** (story `1026`), whether the type goes by a sync, *Settings*, a
 workspace's publish or a change from another site. The type is set aside and its items wait in the bin:

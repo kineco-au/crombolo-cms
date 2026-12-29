@@ -35,6 +35,7 @@ import {
   type ExtensionItem,
   type ExtensionItemKind,
   ExtensionItemRepository,
+  itemsUsing,
   LanguageRepository,
   Locks,
   NodeRepository,
@@ -652,7 +653,7 @@ function schemaFileOf(
 }
 
 /**
- * The types removed extensions left that no content is of any more, the bin included,
+ * The types removed extensions left that no content is of any more, the bin included, and no page has blocks of,
  * taken out of the site's schema; a data type once its extension's other types have
  * gone and no type of the site's uses it. Run once the bin is emptied, a page is deleted from it, and at start. Answers
  * the aliases removed. A sync that refuses puts the files back, and they wait.
@@ -668,7 +669,11 @@ export async function sweepExtensionTypes(db: Db, config: CromboloConfig): Promi
   for (const item of waiting) {
     if (item.kind === 'data-type') continue
     const count = await (item.kind === 'media-type' ? media : documents).contentCount(item.key)
-    if (count === 0) going.push(item)
+    const { blocks } = await itemsUsing(db, {
+      key: item.key,
+      kind: item.kind === 'media-type' ? 'media' : 'document',
+    })
+    if (count === 0 && blocks.length === 0) going.push(item)
     else staying.add(item.extensionId)
   }
   const leaving = new Set(going.map((item) => item.key))
