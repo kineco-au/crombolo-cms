@@ -34,7 +34,7 @@ Found by the pairs of operations of `938`, 2026-12-29, on SQLite and Postgres. I
 **What is recorded.** `packages/server/src/content-events.ts` takes a copy, a version put back and a restore into a change of whoever did it, for pages, media and the Library. `broughtBy` (`packages/data/src/repositories/changes.ts`) records what came with it, and `cameOut` what a branch out of the bin held.
 A draft (a copy, or a page or Library item put back) stays in the person's open change. A version of a media item put back and all that is restored finish it, announced once.
 
-**Undone.** What was restored goes back to the bin, and what was copied goes there. `holdsMore` (`packages/server/src/change-undo.ts`) refuses it where something was put in one since, as that would go too. `placeBack` puts a page back where it was, before what took its place since: the bin keeps `sortOrder` with it.
+**Undone.** What was restored goes back to the bin, and what was copied goes there. `holdsMore` (`packages/server/src/change-undo.ts`) refuses it where something was put in one since, as that would go too. `undoInTheWay` refuses it too where something was moved out since: a move of media or in the Library is in no change, so nothing else says so. `placeBack` puts a page back where it was, before what took its place since: the bin keeps `sortOrder` with it.
 
 **On another site.** What came out of the bin is marked `restored` in the bundle, and carries its files: a site that had deleted it makes it again. A Library folder comes out whole (`packages/transfer/src/revert.ts`).
 
@@ -46,7 +46,7 @@ An empty Library folder deleted without the bin (by the Management API only) is 
 
 The undo of an undo in the Library, on the waiting list for `1017`, passes with this and is off it.
 
-**Found by the sequences.** The undo of a Library folder's restore couldn't be undone: it named the folders in it outermost first, and they are put back in the opposite order. Mended, and kept in `tests/support/operation-sequences-kept.ts` with three more, whose expectations were wrong and not the site.
+**Found by the sequences.** The undo of a Library folder's restore couldn't be undone: it named the folders in it outermost first, and they are put back in the opposite order. And undoing a restore put in the bin what had been moved out of it since. Both are mended, and kept in `tests/support/operation-sequences-kept.ts` with three more, whose expectations were wrong and not the site.
 
 **Still open.** A page deleted in Main, and put back after a workspace has published another order of what was beside it, goes back by its number. The sequences expect it one place later (`Main: delete Target` between a workspace's `sort Target` and its publish). With the others in another order, neither is its old place.
 

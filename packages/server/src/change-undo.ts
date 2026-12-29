@@ -1097,6 +1097,15 @@ export async function undoInTheWay(
   for (const page of undo.pages)
     if (!page.wentWith && !(await stands(page)))
       moved.push({ key: page.key, name: page.name, by: null })
+  // Story 1015: what came out of the bin with something and was moved out of it since is not binned with it.
+  for (const { path, before } of undo.places) {
+    const along = parsed<PagePlace>(before)?.along ?? []
+    const top = along.length > 0 ? await nodes.byKey(path.slice(PLACE_PREFIX.length)) : undefined
+    if (!top || top.trashed) continue
+    for (const node of await nodes.byKeys(along))
+      if (!node.trashed && !node.path.split(',').includes(String(top.id)))
+        moved.push({ key: normaliseUuid(node.key), name: node.text ?? '', by: null })
+  }
   for (const { kind, parentKey, after } of undo.orders) {
     const now = (await documents.ofKind(kind).children(parentKey, 0, 10_000)).items.map((n) =>
       normaliseUuid(n.key),

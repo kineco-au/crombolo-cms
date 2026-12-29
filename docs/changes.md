@@ -228,7 +228,7 @@ Media deleted by hand is not recorded.
 **Copied, put back or restored** (story 1015). A copy, with all that is below it, an earlier version put back, and what is taken out of the recycle bin are
 recorded for pages, media and the Library alike. What has to be published to be seen, a copy or a page or Library item put back as a draft, stays in the person's open change; the
 rest finishes it, and `Crombolo.ChangePublished` is raised once. Media and Library folders taken out of the bin come out whole at a site that takes the change, each with its file and in its place,
-and are made again there where that site had deleted them. Undoing it puts them back in the bin; it is refused where something was put in one since, as that would go too.
+and are made again there where that site had deleted them. Undoing it puts them back in the bin; it is refused where something was put in one since, as that would go too, or moved out of it and is still out of the bin.
 Other acts by hand on media and on what is live in the Library are in no change: making, changing, moving, putting in order and publishing. `NOT_RECORDED` in
 `tests/support/operations.ts` lists them, and the pairs and sequences of story 938 fail for any other write in Main that is in none.
 
