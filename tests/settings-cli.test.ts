@@ -8,6 +8,7 @@ import {
   ContentEventRepository,
   ContentNotificationRepository,
   readWritesPaused,
+  type WebhookDelivery,
   WebhookDeliveryRepository,
 } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
@@ -69,7 +70,8 @@ async function queued(here: LocalSite) {
     const [delivery] = await deliveries.enqueue([
       { subscriber: 'hook-key', eventAlias: 'Umbraco.ContentPublish', payload: {} },
     ])
-    await deliveries.fail(delivery as string, '503 from the subscriber')
+    const claimed = await deliveries.claim(delivery as string)
+    await deliveries.fail(claimed as WebhookDelivery, '503 from the subscriber')
     const notifications = new ContentNotificationRepository(db)
     await notifications.enqueue([
       {

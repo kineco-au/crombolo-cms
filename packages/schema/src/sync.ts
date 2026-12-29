@@ -549,6 +549,54 @@ export async function syncSchema(
             for (const { repo } of kinds)
               for (const type of await repo.all())
                 for (const { key } of type.properties) wasOn.set(key, type.alias)
+          type Kind = (typeof kinds)[number]
+          const retireThere = async (
+            kind: Kind,
+            { key, alias, name }: { key: string; alias: string; name: string },
+          ) => {
+            // Story 677: named, whatever is leaving, so a person knows which to change.
+            const staying = await itemsStaying(kind.repo, key, options.leaving ?? new Set(), true)
+            if (staying.count > 0 && !options.forceRetireTypes)
+              throw new SchemaSyncRefused(
+                `${kind.noun} "${alias}" was removed but ${staying.count} ${kind.items} of it exist${staying.named}; keep it, or retire it once they have gone`,
+                { alias, name, items: staying.items, named: staying.named },
+              )
+            await kind.repo.delete(key)
+            report.retiredTypes.push(alias)
+          }
+          const retireInMain = async (kind: Kind, key: string, alias: string) => {
+            const staying = await itemsStaying(kind.repo, key, options.leaving)
+            if (staying.count > 0 && !options.forceRetireTypes)
+              throw new SchemaSyncRefused(
+                `${kind.noun} "${alias}" was removed from schema/ but ${staying.count} ${kind.items} of it exist${staying.named}; restore the file, or retire it deliberately with --force-retire-types`,
+              )
+            await kind.repo.refuseSensitiveLoss(key)
+            await tx.q
+              .updateTable('content_type')
+              .set({ retired_at: DbDate.toDb(new Date()) })
+              .where('node_id', '=', (eb) =>
+                eb.selectFrom('node').select('id').where('unique_id', '=', key),
+              )
+              .execute()
+            report.retiredTypes.push(alias)
+          }
+          // Story 1013: one made again as another kind takes the alias, so the first goes before it is saved.
+          for (const kind of kinds) {
+            if (workspace && kind.name === 'member') continue
+            const own = new Set([...(settledTypeKeys.get(kind.name)?.values() ?? [])])
+            const taken = new Set(
+              kinds.flatMap((k) => (k === kind ? [] : k.types.map(({ alias }) => alias))),
+            )
+            for (const type of await kind.repo.all()) {
+              if (!taken.has(type.alias) || own.has(type.key)) continue
+              if (status === 'prepared')
+                throw new SchemaSyncRefused(
+                  `"${type.alias}" is a ${kind.noun} on the site and another kind of type in the files; release it under another alias, or remove the ${kind.noun} in a release before this one`,
+                )
+              if (workspace) await retireThere(kind, type)
+              else await retireInMain(kind, type.key, type.alias)
+            }
+          }
           for (const kind of kinds) {
             // A workspace holds no member type (story 540): it reads Main's.
             if (workspace && kind.name === 'member') continue
@@ -582,6 +630,9 @@ export async function syncSchema(
               const typeKey = key
               const retired = existing ? await kind.repo.retiredProperties(existing.key) : []
               const liveByAlias = new Map((existing?.properties ?? []).map((p) => [p.alias, p]))
+              const liveByKey = new Map(
+                (existing?.properties ?? []).map((p) => [p.key.toLowerCase(), p]),
+              )
               const shippedProperties = shippedPropertyKeys(kind.name, t.alias)
 
               const containers: ContentTypeAggregate['containers'] = []
@@ -619,7 +670,7 @@ export async function syncSchema(
                 // Under a prepared state an existing property keeps its editor: the old
                 // nodes still edit it, and the converted values wait for the cut-over.
                 let dataTypeKey = dataTypeKeyByAlias.get(p.type) ?? ''
-                const liveProperty = liveByAlias.get(p.alias)
+                const liveProperty = liveByKey.get(key.toLowerCase()) ?? liveByAlias.get(p.alias)
                 if (
                   status === 'prepared' &&
                   liveProperty &&
@@ -820,25 +871,7 @@ export async function syncSchema(
                 if (SYSTEM_MEDIA_TYPES.some((t) => t.key === key)) continue
                 if (key === SYSTEM_MEMBER_TYPE.key) continue
                 if (SYSTEM_CONTENT_TYPES.some((t) => t.key === key)) continue
-                // Story 677: named, whatever is leaving, so a person knows which to change.
-                const staying = await itemsStaying(
-                  kind.repo,
-                  key,
-                  options.leaving ?? new Set(),
-                  true,
-                )
-                if (staying.count > 0 && !options.forceRetireTypes)
-                  throw new SchemaSyncRefused(
-                    `${kind.noun} "${listed.alias}" was removed but ${staying.count} ${kind.items} of it exist${staying.named}; keep it, or retire it once they have gone`,
-                    {
-                      alias: listed.alias,
-                      name: listed.name,
-                      items: staying.items,
-                      named: staying.named,
-                    },
-                  )
-                await kind.repo.delete(key)
-                report.retiredTypes.push(listed.alias)
+                await retireThere(kind, listed)
               }
               continue
             }
@@ -860,21 +893,7 @@ export async function syncSchema(
                 report.deferred.push(`${row.alias} (retire type)`)
                 continue
               }
-              const staying = await itemsStaying(kind.repo, key, options.leaving)
-              if (staying.count > 0 && !options.forceRetireTypes) {
-                throw new SchemaSyncRefused(
-                  `${kind.noun} "${row.alias}" was removed from schema/ but ${staying.count} ${kind.items} of it exist${staying.named}; restore the file, or retire it deliberately with --force-retire-types`,
-                )
-              }
-              await kind.repo.refuseSensitiveLoss(key)
-              await tx.q
-                .updateTable('content_type')
-                .set({ retired_at: DbDate.toDb(new Date()) })
-                .where('node_id', '=', (eb) =>
-                  eb.selectFrom('node').select('id').where('unique_id', '=', key),
-                )
-                .execute()
-              report.retiredTypes.push(String(row.alias))
+              await retireInMain(kind, key, String(row.alias))
             }
           }
 

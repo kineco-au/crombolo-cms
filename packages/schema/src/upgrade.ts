@@ -24,6 +24,8 @@ import {
   type CheckOptions,
   type CheckReport,
   conversionLedgerName,
+  culturesLacking,
+  culturesOf,
   runCheck,
   typeNodeIdsCarrying,
 } from './check.ts'
@@ -81,7 +83,7 @@ export async function runFix(
   const set = options.set ?? {}
 
   for (const affected of await affectedProperties(db, loaded)) {
-    const { type: t, property: p, typeAggregate } = affected
+    const { type: t, property: p, typeAggregate, heldAs } = affected
     const carriers = await typeNodeIdsCarrying(db, typeAggregate.key)
     const documents = await docs.documentsOfTypes(carriers)
 
@@ -89,16 +91,17 @@ export async function runFix(
     const fill = set[`${t.alias}.${p.alias}`] ?? p.default
     if (affected.newlyMandatory && fill !== undefined) {
       let filled = 0
+      // One that starts to vary at the cut-over is still one value, which is carried to each language.
+      const varies = p.variesByCulture && affected.live?.variesByCulture !== false
+      const cultures = varies ? await culturesOf(db, documents) : () => []
       for (const doc of documents) {
-        const values = await docs.currentValuesByAlias(doc.nodeId, [p.alias])
-        const has = values.some((v) => v.value !== null && v.value !== undefined && v.value !== '')
-        if (has) continue
+        const values = await docs.currentValuesByAlias(doc.nodeId, [heldAs])
+        const lacking = culturesLacking(values, varies, cultures(doc.nodeId))
+        if (lacking.length === 0) continue
         await docs.appendUnderState(
           doc.key,
-          [{ alias: p.alias, culture: null, segment: null, value: fill }],
-          {
-            schemaStateId: stateId,
-          },
+          lacking.map((culture) => ({ alias: heldAs, culture, segment: null, value: fill })),
+          { schemaStateId: stateId },
         )
         filled += 1
       }
@@ -119,11 +122,11 @@ export async function runFix(
       for (const doc of documents) {
         await docs.convertHistory(
           doc.key,
-          p.alias,
-          (value, at) => [[p.alias, converter.convert(value, { documentKey: doc.key, ...at })]],
+          heldAs,
+          (value, at) => [[heldAs, converter.convert(value, { documentKey: doc.key, ...at })]],
           { schemaStateId: stateId, storage: toStorage },
         )
-        for (const v of await docs.currentValuesByAlias(doc.nodeId, [p.alias])) {
+        for (const v of await docs.currentValuesByAlias(doc.nodeId, [heldAs])) {
           if (v.value === null || v.value === undefined) continue
           if (ledgered.has(name) && v.schemaStateId >= stateId) continue
           try {
@@ -136,7 +139,7 @@ export async function runFix(
               doc.key,
               [
                 {
-                  alias: p.alias,
+                  alias: heldAs,
                   culture: v.culture,
                   segment: v.segment,
                   value,

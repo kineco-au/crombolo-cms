@@ -5,7 +5,7 @@
  * reorder and delete is done; then the workspace is closed. Anything refused
  * undoes all of it. A rehearsal runs the same and undoes it on purpose.
  */
-import { type DocumentValue, normaliseUuid, ObjectTypes, sameValue } from '@crombolo/core'
+import { type DocumentValue, normaliseUuid, ObjectTypes, reached, sameValue } from '@crombolo/core'
 import {
   ACCESS_PREFIX,
   type Arrival,
@@ -69,18 +69,18 @@ import type { Actor } from './actor.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
 import { mergedPages, type PageOutcome, scheduledOutcomes } from './merged-pages.ts'
 import {
-  acceptedIn,
   changedInBin,
   fieldWords,
-  IN_RECYCLE_BIN,
   type LinkedMergeConflict,
   type LossCounts,
   livenessSettled,
   lossAccepted,
+  type MergeBlocker,
   type MergeConflict,
   type MergeFinding,
   type MergePlan,
   mergeBlockers,
+  mergeBlockersOf,
   type PageMergePlan,
   planWorkspaceMerge,
   type SettledFor,
@@ -142,6 +142,11 @@ export interface WorkspaceMergeOptions {
   still?(tx: Db): Promise<string | undefined>
   /** Story 788: the last thing on the merge's transaction, once the change it made is known. */
   closing?(tx: Db, change: { id: string; key: string }): Promise<void>
+  /**
+   * Story 1000: runs what follows the commit, and answers whether it could. What it couldn't do is
+   * its own to say and to do later: the publish was made.
+   */
+  follow?(work: () => Promise<void>): Promise<boolean>
   /** Story 788: made at the time it was scheduled for, which its event says. */
   scheduledFor?: Date
   /** Story 789: what each settled with others scheduled, by its id; as it holds them by default. */
@@ -187,15 +192,25 @@ export interface WorkspaceFileMerging {
   }>
 }
 
+/** How a publish's files ended: as they should be, published with something to follow, or not all put back. */
+export type FilesEnd = 'over' | 'to-follow' | 'to-put-back'
+
+/** A write that failed, with files written before it that couldn't be put back either. */
+export class NotPutBack extends Error {}
+
+/** What puts something a merge did back; `file` where recovery does too, from the note of it. */
+export type Restore = (() => void) & { file?: true }
+
 /**
  * What a merge wrote outside its transaction, and how to put each back (story 559):
  * an undone merge, or one cut off as it stalled, leaves no file behind, and one
  * cut off writes nothing more.
  */
 export class MergeUndo {
-  #restores: Array<() => void> = []
-  #ended: Array<() => void> = []
+  #restores: Restore[] = []
+  #ended: Array<(how: FilesEnd) => void> = []
   #undone = false
+  #stuck = false
   /** The change being made, where it publishes no workspace: a revert's. */
   change?: string
   /** Every file it writes, in the one journal it keeps (`publish-journal.ts`). */
@@ -209,25 +224,52 @@ export class MergeUndo {
   ) {}
 
   /** Story 788: runs `fn` once the merge is undone, or all of it is done. */
-  whenOver(fn: () => void): void {
+  whenOver(fn: (how: FilesEnd) => void): void {
     this.#ended.push(fn)
   }
 
-  over(): void {
-    for (const fn of this.#ended.splice(0)) fn()
+  over(how: FilesEnd = 'over'): void {
+    for (const fn of this.#ended.splice(0)) fn(how)
   }
 
   /** Runs `write`, which returns what puts it back; refused once the merge is undone. */
-  keep(write: () => () => void): void {
+  keep(write: () => Restore): void {
     if (this.#undone) throw new Error('Publishing it was undone, so it writes nothing more.')
-    this.#restores.push(write())
+    try {
+      this.#restores.push(write())
+    } catch (error) {
+      if (error instanceof NotPutBack) this.#stuck = true
+      throw error instanceof NotPutBack ? (error.cause ?? error) : error
+    }
   }
 
   undo(): void {
     this.#undone = true
-    for (const restore of this.#restores.reverse()) restore()
-    this.#restores = []
-    this.over()
+    for (const restore of this.#restores.splice(0).reverse())
+      try {
+        restore()
+      } catch {
+        this.#stuck = true
+      }
+    this.over(this.#stuck ? 'to-put-back' : 'over')
+  }
+
+  /**
+   * After a commit that failed (story 1000): whether it was made all the same, its answer lost.
+   * Where it wasn't, it is undone; where nobody can say, its files are left as they are, and
+   * their note to the recovery that asks again.
+   */
+  async madeAfterAll(asked: () => Promise<boolean>): Promise<boolean> {
+    if (this.#undone) return false
+    let made: boolean | undefined
+    for (let tries = 0; made === undefined && tries < 3; tries++) {
+      if (tries > 0) await new Promise((resolve) => setTimeout(resolve, 500))
+      made = await asked().catch(() => undefined)
+    }
+    if (made === undefined) this.#restores = this.#restores.filter((restore) => !restore.file)
+    if (made === undefined) this.#stuck = true
+    if (!made) this.undo()
+    return made === true
   }
 }
 
@@ -370,9 +412,6 @@ function oncePerPage(pages: readonly PageChange[]): PageChange[] {
 
 /** Accepting that a value is kept with its property, which its type in Main no longer has. */
 const VALUE_ON_REMOVED = 'value-on-removed-property'
-
-/** Asked of a workspace again once those published before it are in Main. */
-const ASKED_AGAIN: ReadonlySet<string> = new Set([IN_RECYCLE_BIN, 'page-deleted', VALUE_ON_REMOVED])
 
 class Rehearsed extends Error {}
 
@@ -821,6 +860,41 @@ function betweenThem(
   return out
 }
 
+/**
+ * Whether a publish whose commit was not answered was made. Its rows are locked first, so a commit
+ * still on its way is waited for.
+ */
+const wasPublished = (db: Db, list: readonly Workspace[]): Promise<boolean> =>
+  db.transaction(async (tx) => {
+    for (const id of list.map((w) => w.id).sort((a, b) => a - b))
+      await new WorkspaceGoLiveRepository(tx).locked(id)
+    return (await new WorkspaceRepository(tx).byId((list[0] as Workspace).id))?.state === 'merged'
+  })
+
+/** Whether a change to an item is lost to a deletion its workspace settled for in the release. */
+const settledAsDeleted = (finding: MergeFinding, before: MergePlan, settled: SettledFor): boolean =>
+  before.pages.some(
+    ({ page }) =>
+      finding.id === `gone:${page.nodeId}` && settled(page.key, '@deleted') !== undefined,
+  )
+
+/** Which of the workspaces published before it changed what one is refused for: all of them, where it can't be told. Pure. */
+function madeBy(
+  { key, nodeId }: MergeBlocker,
+  earlier: ReadonlyArray<{ workspace: Workspace; plan: MergePlan }>,
+): string {
+  const same = (its: string | null, node: number) =>
+    node === nodeId || (key !== null && its !== null && normaliseUuid(its) === normaliseUuid(key))
+  const did = earlier.filter(
+    ({ plan }) =>
+      plan.pages.some((p) => same(p.page.key, p.page.nodeId)) ||
+      plan.pending.some(({ pending }) => same(pending.key, pending.nodeId)),
+  )
+  const names = (did.length > 0 ? did : earlier).map((e) => `"${e.workspace.name}"`)
+  const last = names.pop() ?? ''
+  return names.length > 0 ? `${names.join(', ')} and ${last} are published` : `${last} is published`
+}
+
 /** Story 790: what a workspace in a release says of being published alone. Pure. */
 export const inReleaseWords = (release: { name: string }) => `In release ${release.name}`
 
@@ -857,17 +931,26 @@ export async function runWorkspaceMerge(
     list.map((w) => w.id),
     options.rehearse === true,
   )
+  /** All of it was written, so only its commit can have failed. */
+  const maybeMade = () => outcome?.ok === true && options.rehearse !== true
+  let committed = false
   // Files sync Main's schema, which takes the schema lock: taken first, as every
   // schema write takes it before the content tree's.
   const files = options.files
   // Media is written too (story 390), under its own tree's lock.
-  const locked = <T>(fn: () => Promise<T>) => {
+  const locked = (fn: () => Promise<void>) => {
     // Undone while the locks are still held, so nobody reads a file that is about to go back.
-    const undoing = () =>
-      fn().catch((error: unknown) => {
-        undo.undo()
-        throw error
-      })
+    const undoing = async () => {
+      try {
+        await fn()
+      } catch (error) {
+        if (!maybeMade() || !(await undo.madeAfterAll(() => wasPublished(options.db, list)))) {
+          undo.undo()
+          throw error
+        }
+      }
+      committed = true
+    }
     const media = () => options.db.locks.withLock(Locks.MediaTree, undoing)
     return files ? options.db.locks.withLock(Locks.Schema, media) : media()
   }
@@ -893,32 +976,51 @@ export async function runWorkspaceMerge(
         }
         const filePlans: unknown[] = []
         const fileBlockers: string[] = []
-        for (const workspace of list) {
+        for (const [n, workspace] of list.entries()) {
           const planned = files
             ? await files.plan(workspace.id, tx, [...filePlans])
             : { conflicts: [], findings: [], ready: null }
           filePlans.push(planned.ready)
           const accepted = options.accepted ?? []
-          for (const c of [
-            ...planned.conflicts,
-            ...planned.findings.filter((f) => !lossAccepted(f, accepted)).map((f) => f.says),
-          ])
-            fileBlockers.push(list.length > 1 ? `In "${workspace.name}": ${c}` : c)
+          const saidOf = (plan: typeof planned) => [
+            ...plan.conflicts,
+            ...plan.findings.filter((f) => !lossAccepted(f, accepted)).map((f) => f.says),
+          ]
+          const said = saidOf(planned)
+          // Those not there without the ones before it come of them.
+          const alone =
+            files && n > 0 && said.length > 0
+              ? saidOf(await files.plan(workspace.id, tx, []))
+              : said
+          const once = madeBy({ says: '', key: null }, first.slice(0, n))
+          for (const c of said)
+            fileBlockers.push(
+              list.length === 1
+                ? c
+                : `In "${workspace.name}": ${alone.includes(c) ? '' : `once ${once}, `}${c}`,
+            )
         }
         // Story 414: the schedules each workspace set, and any Main changed since.
-        const schedules: ScheduledPage[][] = []
-        const scheduleBlockers: string[] = []
-        for (const workspace of list) {
+        const schedulesOf = async (workspace: Workspace) => {
           const planned: ScheduledPage[] = []
+          const blockers: MergeBlocker[] = []
           for (const row of await workspaces.scheduled(workspace.id)) {
             const { entries, changed } = await scheduleAgainst(shared, workspace.id, row)
             if (changed && !(options.accepted ?? []).includes(SCHEDULE_CHANGED))
-              scheduleBlockers.push(
-                `"${row.name}": its schedule was changed in Main since. Accept "schedule-changed" to set it as the workspace has it.`,
-              )
+              blockers.push({
+                key: row.key,
+                says: `"${row.name}": its schedule was changed in Main since. Accept "schedule-changed" to set it as the workspace has it.`,
+              })
             planned.push({ nodeId: row.nodeId, key: row.key, name: row.name, entries })
           }
+          return { planned, blockers }
+        }
+        const schedules: ScheduledPage[][] = []
+        const scheduleBlockers: string[] = []
+        for (const workspace of list) {
+          const { planned, blockers } = await schedulesOf(workspace)
           schedules.push(planned)
+          scheduleBlockers.push(...blockers.map((b) => b.says))
         }
         // Story 816: those of a workspace merged after another are asked once that one is in Main.
         const madeHere = new Set(
@@ -984,6 +1086,9 @@ export async function runWorkspaceMerge(
         }
         const merged: Done['merged'] = []
         const refusals: string[] = []
+        /** What stops the workspace being written, naming it, and those published before it. */
+        let inIts = (blocker: MergeBlocker) => blocker.says
+        const refuse = (says: string) => void refusals.push(inIts({ says, key: null }))
         const scheduled: string[] = []
         const done: Done['done'] = []
         const named: NameTaken[] = []
@@ -1010,7 +1115,7 @@ export async function runWorkspaceMerge(
               : undefined
           const why = action ? await options.publishRefusal?.(page.key, action) : undefined
           if (why) {
-            refusals.push(`"${page.name}": ${why}`)
+            refuse(`"${page.name}": ${why}`)
             return false
           }
           const had = await repo.scheduleEntries(page.key)
@@ -1025,7 +1130,7 @@ export async function runWorkspaceMerge(
             })),
           ])
           if (!set) {
-            refusals.push(`"${page.name}": its schedule could not be set, as it is not in Main.`)
+            refuse(`"${page.name}": its schedule could not be set, as it is not in Main.`)
             return false
           }
           await record({ type: 'scheduled', key: page.key })
@@ -1057,6 +1162,10 @@ export async function runWorkspaceMerge(
         for (const [n, workspace] of list.entries()) {
           saying = []
           said.push(saying)
+          const earlier = first.slice(0, n)
+          if (list.length > 1)
+            inIts = (b) =>
+              `In "${workspace.name}": ${n > 0 ? `once ${madeBy(b, earlier)}, ` : ''}${b.says}`
           // Its files first, so its pages are written against the types they need.
           let afterPages: (() => Promise<void>) | undefined
           if (files) {
@@ -1083,19 +1192,24 @@ export async function runWorkspaceMerge(
             n === 0
               ? (first[0] as { plan: MergePlan }).plan
               : await planFor(shared, workspaces, workspace, tx, options.answers?.get(workspace.id))
-          if (n > 0)
-            refusals.push(
-              ...[
-                ...(await accessBlockers(plan.findings)),
-                // Story 913: one before it put these in the bin, or more beneath what it deletes.
-                ...plan.findings.flatMap((f) =>
-                  ASKED_AGAIN.has(f.id.split(':')[0] as string) &&
-                  !acceptedIn(plan, f, options.accepted ?? [])
-                    ? [f.says]
-                    : [],
-                ),
-              ].map((b) => `In "${workspace.name}": ${b}`),
-            )
+          if (n > 0) {
+            const settled = settledBy(options.answers?.get(workspace.id) ?? [])
+            const before = first[n] as { plan: MergePlan }
+            const found = [
+              ...(await accessBlockers(plan.findings)).map((says) => ({ says, key: null })),
+              ...mergeBlockersOf(
+                {
+                  ...plan,
+                  findings: plan.findings.filter(
+                    (f) => !ofAccessPages(f) && !settledAsDeleted(f, before.plan, settled),
+                  ),
+                },
+                options.accepted ?? [],
+              ),
+              ...(await schedulesOf(workspace)).blockers,
+            ]
+            refusals.push(...found.map(inIts))
+          }
           if (refusals.length > 0) break
           const writer = shared.reading({
             settled: new ReadAhead(),
@@ -1116,8 +1230,7 @@ export async function runWorkspaceMerge(
             workspace: workspace.id,
             pages,
             removed: items,
-            refuse: (says) =>
-              refusals.push(list.length > 1 ? `In "${workspace.name}": ${says}` : says),
+            refuse,
             misplacedAccepted: () =>
               Boolean(workspace.stagedChanges?.length) &&
               (options.accepted ?? []).includes(MISPLACED_PAGES),
@@ -1217,6 +1330,7 @@ export async function runWorkspaceMerge(
           if (!options.rehearse) await options.closing?.(tx, { id: changeId, key: made.key })
         }
         for (const each of written) await each.atEnd?.()
+        if (!options.rehearse) await reached('publish:all-written')
         outcome = {
           ok: true,
           merged,
@@ -1235,14 +1349,27 @@ export async function runWorkspaceMerge(
       }),
     )
   } catch (error) {
-    // The database is as it was: so are the files, a lock that was refused included.
-    undo.undo()
-    if (!(error instanceof Rehearsed) && !(error instanceof Undone)) throw error
-    return outcome as WorkspaceMergeOutcome
+    if (!committed) {
+      // The database is as it was: so are the files, a lock that was refused included.
+      undo.undo()
+      if (!(error instanceof Rehearsed) && !(error instanceof Undone)) throw error
+      return outcome as WorkspaceMergeOutcome
+    }
   }
-  for (const w of written) await w.after()
-  undo.over()
-  if (outcome?.ok) for (const event of events) options.events.afterCommit?.(event, options.actor)
+  await reached('publish:committed')
+  const follow =
+    options.follow ??
+    (async (work: () => Promise<void>) => {
+      await work()
+      return true
+    })
+  let followed = true
+  for (const w of written) followed = (await follow(() => w.after())) && followed
+  undo.over(followed ? 'over' : 'to-follow')
+  if (outcome?.ok)
+    await follow(async () => {
+      for (const event of events) options.events.afterCommit?.(event, options.actor)
+    })
   return outcome as WorkspaceMergeOutcome
 }
 

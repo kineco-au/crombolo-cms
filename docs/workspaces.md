@@ -254,6 +254,9 @@ wrote it.
   Main's, with the class of the change (`none`, `additive`, `data-requiring`,
   `breaking`). It is checked against the workspace's own definitions (story 344's
   check), and refused where the site's schema files are read-only.
+- **A type deleted there can be made again by its name** (story `1013`), as in Main: it is that type again,
+  with the fields it is given now. Where it is made as another kind, the deleted one lets go of the name, unless items or
+  blocks are still made of it, which is refused.
 - **With the header,** the type and data-type operations listed in `WORKSPACE_OPERATIONS`
   work in the workspace: copying, importing and giving a page type its template among them
   (stories `892`, `906`). Folders and moving a type in its tree are Main's (`WORKSPACE_REFUSALS`,
@@ -261,15 +264,19 @@ wrote it.
   the site's (`WORKSPACE_SHARED_SCHEMA_READS`). A guard test holds every type and
   data-type operation to one of the three.
 - **Merging** merges each changed file three ways (its text at open, the workspace's,
-  Main's now) by line (`node-diff3`). Changes that don't overlap merge. A type's file
-  whose lines overlap is then published as a type (`type-file-merge.ts`, story 474): Main's
-  is the base, and what the workspace has that Main lacks is laid over it, so two
-  workspaces that each added a property both keep theirs. A property only one side
-  changed takes the change, and one only one side removed goes; allowed children,
-  compositions and templates are joined; a setting both changed (a name, an icon, the
-  default template) is Main's. What is left is a conflict that refuses the publish,
-  naming the file: a property both changed differently, or removed on one side and
-  changed on the other. The merged files are synced into Main on the merge's own
+  Main's now) by line (`node-diff3`). Changes that don't overlap merge. A type's file only one
+  side changed is that side's, to the letter (story `998`). One both changed is published as a
+  type (`type-file-merge.ts`, story 474): Main's is the base, and what the workspace has that
+  Main lacks is laid over it, so two workspaces that each added a property both keep theirs. A
+  property only one side changed takes the change, and one only one side removed goes; so does a
+  setting, a name or an icon say; allowed children and compositions are joined. Its layout is
+  merged the same way (`type-layout.ts`): the order of its fields, tabs and groups, the one a
+  field is in, and what a tab or group is called are the side's that changed them. A field added
+  goes after the one it follows where it was added, Main's first. A tab or group that has the
+  fields of one that is gone is that one renamed. The comments of both stay, whichever file they
+  are in (`definition-merge.ts`). What is left is a conflict that refuses the publish,
+  naming the file: a property, a setting or the layout both changed differently, a property
+  removed on one side and changed or moved on the other, or comments that can't all be kept. The merged files are synced into Main on the merge's own
   transaction, under the schema lock, the version moved by the greatest class, before the
   workspace's pages are written; then written into `schema/`, and put back if the publish is
   undone. A page made of a type made in the workspace moves onto Main's type of that key.
@@ -1483,7 +1490,11 @@ tree's lock:
   `published`, with when and by whom. It takes no more edits.
 - **Several at once** (`POST /publish`) are all published or none: a field two of them
   change differently is named before anything is written, and each is planned against
-  Main as the ones before it left it.
+  Main as the ones before it left it. That plan is held to everything a publish alone is (story 967): conflicts,
+  deletions, the bin, moves, times and what has to be accepted. So together they refuse, or ask about, whatever publishing them one after the
+  other in that order would, naming both: *In "B": once "A" is published, "Hours" was changed in Main since.* With `rehearse`, and in
+  `crombolo workspace publish "A,B"` without `--yes`, it is said and nothing is written. A release says the same of
+  what was not settled between its workspaces.
 - **One after another** (story 564): a workspace published after another meets the first's
   publish as it meets a change made in Main directly, its pages having begun from a Main
   older than that publish. Fields each changed apart both go in; one both changed differently
@@ -1571,8 +1582,8 @@ transaction. `packages/server/src/workspace-go-live.ts` holds the rules,
   back, writing nothing. One that failed is tried again at each look; one that passed is not.
 - **At its time** one server claims it (`go_live_claim`), checks and tries it again, and publishes it as
   whoever set the time, on the rights they have then. The claim is read again under the row's lock inside the
-  publish, and the time is ended in that same transaction, so it is published once. A claim five minutes
-  old, whose server died, is another's to take. Two for the same time are published in the order they were
+  publish, and the time is ended in that same transaction, so it is published once. The claim is renewed each minute while the
+  publish goes on (story `962`), so one five minutes old is of a server that died, and is another's to take. Two for the same time are published in the order they were
   scheduled, each apart.
 - **Not published** (`failed`): nothing is written, the reason is kept and told, it stays read only
   with its approvals, and it is never tried again. It is published by hand, given a new time or taken off.
@@ -1630,9 +1641,10 @@ too (story `817`). Files (types, code, the dictionary, settings) clash where mer
 - **An agreement to a draft** (`publishes-shared-draft`, accepted as it is scheduled) covers that draft
   as it was. `go_live_accepted` holds it as `publishes-shared-draft:<page>@<event>`, the page's latest
   event in Main then; edited since, it stops the workspace. Scheduling again, accepting it again,
-  agrees to the draft as it is. One kept before 0.113.0, by kind or by page without an event, and one
-  an approval or a release holds, stands for the draft as it is until the next edit, when the
-  checkpoint writes the event it was at. A scheduled one published before it that leaves the draft
+  agrees to the draft as it is. A release keeps for each of its workspaces what was agreed to as it was
+  scheduled, one approved before included, and an approver's own agreement holds for a time set after it
+  (story `969`). One kept before 0.113.0, by kind or by page without an event, stands for the draft as it
+  is until the next edit, when the checkpoint writes the event it was at. A scheduled one published before it that leaves the draft
   moves its agreement on with it. No migration.
 - **Told to go ahead** by the header `Crombolo-Accept: scheduled`, `accept: ['scheduled']` where a body takes
   `accept`, or `--accept scheduled` at the command line. An administrator and a service account are asked as anyone is.
@@ -1758,6 +1770,24 @@ someone has changed since is left alone. The note names its database by the id e
 first starts on it (`Crombolo.DatabaseId` in `key_value`), and a server on another database that shares the
 folder leaves it alone: the schema lock is one database's. The same holds for a publish by hand, several together,
 and a change reverted, which is known by its own record.
+
+The media files a published change brings are finished the same way, from a note in the database (story 960,
+[changes.md](changes.md), "A change's media").
+
+### All live or not at all (story 1000)
+
+The same holds for a publish and for undoing a change.
+
+- **A file that can't be written** (a full disk, one the server may not write) refuses it with 409: *<file> can't be written on the site's server, so nothing was
+  changed.* Those written before it are put back at once, each only while it is still as it was written. One that can't be put back either
+  keeps the note, and is tried again by the next publish and each minute.
+- **Once the database has it, it was made,** and is answered so whatever fails after it. What follows (the schema store, media files, redirects, caches) is done one thing at a time, so one
+  that fails stops none of the others. It is an error in the log, `warnings` in the answer says some of it isn't finished, and the server tries it again each minute under the schema lock. The
+  note stays with `placed`, so that another server gives the schema store what it lacks if this one stops: the files as they are on disk then, never as the publish left them.
+- **An answer lost as it commits,** a connection closed at that moment, is not taken for a failure. The database is asked first, waiting for the rows the publish locked. Where it can't be asked
+  after three tries the files stay, and the note has the next recovery ask again.
+- **Undoing a change** finishes what a stopped publish left before it looks at anything, and again under the schema lock, so nothing puts its files back later. Notes are taken oldest first.
+- **Comparing the files on disk with the site's list** (`reconcileSiteFiles`) takes the schema lock itself: what another publish has half written is not recorded as a change made outside the back office.
 
 ### Open at the upgrade (story 793)
 

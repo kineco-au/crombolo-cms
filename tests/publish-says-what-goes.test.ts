@@ -124,7 +124,9 @@ describe(`what was changed is in the recycle bin (${dialectUnderTest})`, () => {
     }
     const [status, said] = await publish(['page-deleted'])
     expect(status).toBeGreaterThanOrEqual(400)
-    expect(said).toContain('In \\"Second\\": \\"Winter\\" is in the recycle bin in Main')
+    expect(said).toContain(
+      'In \\"Second\\": once \\"First\\" is published, \\"Winter\\" is in the recycle bin in Main',
+    )
     expect((await publish(['page-deleted', 'in-recycle-bin']))[0]).toBe(200)
     expect(await s.inBin(key)).toBe(true)
   })

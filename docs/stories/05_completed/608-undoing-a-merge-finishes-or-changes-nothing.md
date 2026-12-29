@@ -57,3 +57,5 @@ The refusal also came back as a fault, not as an answer saying what stands in th
 - Reopening the undone work as a workspace, and the audit entry, still come after the transaction.
 - A change whose undo failed before this stays marked as reverted: the release notes say what to
   do. Tests are in `tests/change-transfer.test.ts`.
+- **Changed by `1013` (0.117.0):** a page the change made of a type it made too is deleted with the type, not left in
+  the recycle bin. Undoing the undo brings both back.

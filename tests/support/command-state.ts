@@ -8,6 +8,7 @@ import { Glob } from 'bun'
 export const KEEPS_STATE: readonly string[] = [
   'packages/api-management/src/audit.ts',
   'packages/contracts/src/spec.ts',
+  'packages/core/src/stop-points.ts',
   'packages/crombolo/src/testing.ts',
   'packages/data/src/audit.ts',
   'packages/data/src/main-checkpoint.ts',

@@ -21,6 +21,7 @@ import {
   mediaViewOf,
   normaliseUuid,
   ObjectTypes,
+  reached,
   SITE_SETTINGS_FILE,
   SystemNodes,
   sameButVersion,
@@ -1940,6 +1941,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             held = filesHeld(store)
             const done = await run(createChangeTransfer({ ...options, db: tx, within: held }), tx)
             if (done.refused) throw new StagedNothing(done)
+            await reached('staging:files-held')
             return done
           }),
         ),

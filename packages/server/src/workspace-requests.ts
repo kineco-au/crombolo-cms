@@ -17,7 +17,6 @@ import {
   coveredWords,
   inReleaseWords,
   type MergePlan,
-  namesDraft,
   type SkipInMain,
   type WorkspaceMergeOutcome,
 } from '@crombolo/content'
@@ -1013,7 +1012,10 @@ export interface ScheduledApproval {
   /** The workflows that approved it, as they stood then, and those its sender skipped. */
   approvedBy: StoredWorkflow[]
   skipped: string[]
+  /** What it is published with: what was agreed to on its approval, and as its time was set. */
   accepted: string[]
+  /** What was agreed to on its approval alone. */
+  agreed: string[]
   /** What it held as it was approved. */
   holds: string | null
   merge(
@@ -3105,16 +3107,14 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const parts = await new ApprovalRepository(db).ofWorkspaceRequest(request.id)
       const approvedBy = parts.map((p): StoredWorkflow => ({ workflow: p.workflow, version: '' }))
       const skipped = parts.filter((p) => PASSED_BY.has(p.state)).map((p) => p.workflow.alias)
-      // Story 817: a draft of Main's agreed to as the time was set, or as it was edited since.
-      const accepted = [
-        ...request.accepted,
-        ...(workspace.goLive?.accepted ?? []).filter((a) => namesDraft(a)),
-      ]
+      // Stories 817 and 969: what was agreed to as the time was set, or a draft edited since.
+      const accepted = [...new Set([...request.accepted, ...(workspace.goLive?.accepted ?? [])])]
       return {
         requestId: request.id,
         approvedBy,
         skipped,
         accepted,
+        agreed: request.accepted,
         holds: request.approvedHolds,
         async merge(setter, run) {
           const about = await aboutOf(setter, request, workspace)

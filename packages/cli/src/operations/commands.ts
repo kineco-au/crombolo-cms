@@ -1003,7 +1003,7 @@ export async function mediaAdd(
   const repository = {
     nodeState: schema.nodeState,
     nodeId: schema.nodeId,
-    valueIntake: createFileIntake(files),
+    valueIntake: createFileIntake(db, files),
   }
   const port = createMediaPort(db, repository)
   const media = createMediaOperations({

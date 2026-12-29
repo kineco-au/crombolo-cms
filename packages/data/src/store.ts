@@ -3,6 +3,8 @@
  * process never runs (story 822). `index.ts` is this and those. Nothing here may import a
  * migration: `tests/workspace-process-loads.test.ts` holds it.
  */
+
+export { afterCommit } from './after-commit.ts'
 export * from './after-standing.ts'
 export { insideTransaction } from './ambient.ts'
 export * from './analytics-figures.ts'
@@ -64,6 +66,7 @@ export * from './repositories/extension-items.ts'
 export * from './repositories/extension-jobs.ts'
 export * from './repositories/extension-settings.ts'
 export * from './repositories/external-logins.ts'
+export * from './repositories/files-to-delete.ts'
 export * from './repositories/folders.ts'
 export * from './repositories/form-entries.ts'
 export * from './repositories/goes-with.ts'
@@ -112,6 +115,7 @@ export * from './repositories/type-uses.ts'
 export * from './repositories/user-data.ts'
 export * from './repositories/users.ts'
 export * from './repositories/webhooks.ts'
+export * from './repositories/workspace-activity.ts'
 export * from './repositories/workspace-errors.ts'
 export * from './repositories/workspace-events.ts'
 export * from './repositories/workspace-files.ts'

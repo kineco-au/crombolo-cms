@@ -9,10 +9,12 @@ import {
   readdirSync,
   readFileSync,
   renameSync,
+  rmdirSync,
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { quotedPath } from '@crombolo/core'
+import { type DiskWatch, isSameFolder, makeFolder, renameOnDisk } from './definition-folders.ts'
 
 const SPECIFIER = /((?:\bfrom|\bimport)\s*\(?\s*)(['"])(\.{1,2}\/(?:(?!\2)[^\n])*)\2/g
 const ENDINGS = ['', '.ts', '.tsx'] as const
@@ -71,6 +73,13 @@ export interface MovedFile {
   after: string | null
 }
 
+/** The folders whose files may import a definition or a template. */
+export const importRoots = (dirs: { componentsDir: string; schemaDir: string }): string[] => [
+  dirs.componentsDir,
+  dirs.schemaDir,
+  join(dirname(dirs.schemaDir), 'content'),
+]
+
 /** What moving the files would change, their imports followed; nothing is moved. */
 export function movedFiles(
   roots: readonly string[],
@@ -101,13 +110,45 @@ export function movedFiles(
 export function moveFiles(
   roots: readonly string[],
   moves: ReadonlyMap<string, string>,
+  watch: DiskWatch = {},
 ): MovedFile[] {
   const changed = movedFiles(roots, moves)
+  for (const file of [...moves.keys(), ...moves.values(), ...changed.map(({ path }) => path)])
+    watch.changing?.(file)
   for (const [from, to] of moves) {
     mkdirSync(dirname(to), { recursive: true })
     renameSync(from, to)
   }
   for (const { path, before, after } of changed)
     if (after !== null && (before === null || !moves.has(path))) writeFileSync(path, after)
+  return changed
+}
+
+/** Takes away the folders under one that hold nothing, and it where it then holds nothing. */
+export function removeEmptied(dir: string, watch: DiskWatch = {}): void {
+  for (const entry of readdirSync(dir, { withFileTypes: true }))
+    if (entry.isDirectory()) removeEmptied(join(dir, entry.name), watch)
+  if (readdirSync(dir).length > 0) return
+  watch.undoing?.(() => mkdirSync(dir, { recursive: true }))
+  rmdirSync(dir)
+}
+
+/** Moves a folder with everything in it, its imports following. The caller has checked the way is clear. */
+export function moveFolderFiles(
+  roots: readonly string[],
+  from: string,
+  to: string,
+  watch: DiskWatch = {},
+): MovedFile[] {
+  // One folder by both names, where a computer takes case for nothing: its files stay, and it is renamed.
+  const same = isSameFolder(from, to)
+  const changed = moveFiles(roots, movesUnder(from, to), watch)
+  if (same) {
+    watch.undoing?.(() => renameOnDisk(to, from))
+    renameOnDisk(from, to)
+  } else {
+    makeFolder(to, watch)
+    removeEmptied(from, watch)
+  }
   return changed
 }

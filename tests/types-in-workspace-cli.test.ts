@@ -118,6 +118,25 @@ describe(`types only a workspace has, from the command line (${dialectUnderTest}
     expect((await own('Fields')).get(PAGE)).not.toContain('lead')
   }, 120_000)
 
+  test('its layout stays when Main changed the type and another command changes it (story 998)', async () => {
+    ok('workspace', 'open', 'Laid out')
+    const at = ['--workspace', 'Laid out']
+    ok('types', 'tab', 'add', 'contentPage', 'Later', ...at)
+    ok('types', 'property', 'add', 'contentPage', 'intro', '--type', 'textstring', ...at)
+    writeFiles(here.dir, {
+      [PAGE]: PAGE_TEXT.replace(
+        "name: 'Title' },\n",
+        "name: 'Title' },\n    fromMain: { type: textstring, name: 'From Main' },\n",
+      ),
+    })
+    ok('types', 'sync')
+    ok('types', 'property', 'update', 'contentPage', 'intro', '--name', 'Said first', ...at)
+    const text = (await own('Laid out')).get(PAGE) as string
+    writeFiles(here.dir, { [PAGE]: PAGE_TEXT })
+    ok('types', 'sync')
+    for (const said of ["name: 'Later'", 'Said first', 'From Main']) expect(text).toContain(said)
+  }, 180_000)
+
   test('a data type only it has is used, updated and removed', async () => {
     ok('workspace', 'open', 'Shades')
     const at = ['--workspace', 'Shades']

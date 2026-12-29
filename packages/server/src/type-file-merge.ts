@@ -2,7 +2,8 @@
  * A type's file merged three ways as a type rather than by line (story 474): Main's is
  * the base, and what the workspace has that Main lacks is laid over it.
  */
-import type { SchemaContentType, SchemaGroup, SchemaProperty, SchemaTab } from '@crombolo/schema'
+import type { SchemaContentType, SchemaProperty } from '@crombolo/schema'
+import { changedBy, laidOut, layoutsOf, orderOf, type TypeLayout } from './type-layout.ts'
 
 export type TypeFileMerge =
   | { text: string }
@@ -38,83 +39,17 @@ const LISTS = ['compositions', 'allowChildren'] as const satisfies ReadonlyArray
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 const definition = ({ key: _key, ...rest }: SchemaProperty) => rest
 
-/** Where a property sits: a tab, a group in it, or a group or the type itself. */
-interface Place {
-  tab?: SchemaTab
-  group?: SchemaGroup
-}
-
-function propertiesOf(t: SchemaContentType): Map<string, { p: SchemaProperty; at: Place }> {
-  const out = new Map<string, { p: SchemaProperty; at: Place }>()
-  for (const p of t.properties) out.set(p.alias, { p, at: {} })
-  for (const group of t.groups ?? [])
-    for (const p of group.properties) out.set(p.alias, { p, at: { group } })
-  for (const tab of t.tabs) {
-    for (const p of tab.properties) out.set(p.alias, { p, at: { tab } })
-    for (const group of tab.groups)
-      for (const p of group.properties) out.set(p.alias, { p, at: { tab, group } })
-  }
-  return out
-}
-
-/** The list a property in `at` (of another copy of the type) belongs in, made where missing. */
-function listFor(t: SchemaContentType, at: Place): SchemaProperty[] {
-  const named = <T extends { name: string; alias?: string }>(
-    items: T[],
-    wanted: T,
-    make: () => T,
-  ) => {
-    const found = items.find(
-      (i) => (wanted.alias && i.alias === wanted.alias) || i.name === wanted.name,
-    )
-    if (found) return found
-    const made = make()
-    items.push(made)
-    return made
-  }
-  if (!at.tab && !at.group) return t.properties
-  if (!at.tab && at.group) {
-    t.groups ??= []
-    return named(t.groups, at.group, () => ({ ...(at.group as SchemaGroup), properties: [] }))
-      .properties
-  }
-  const tab = named(t.tabs, at.tab as SchemaTab, () => ({
-    ...(at.tab as SchemaTab),
-    properties: [],
-    groups: [],
-  }))
-  if (!at.group) return tab.properties
-  return named(tab.groups, at.group, () => ({ ...(at.group as SchemaGroup), properties: [] }))
-    .properties
-}
-
-function remove(t: SchemaContentType, alias: string): void {
-  const drop = (list: SchemaProperty[]) => {
-    const i = list.findIndex((p) => p.alias === alias)
-    if (i >= 0) list.splice(i, 1)
-  }
-  drop(t.properties)
-  for (const g of t.groups ?? []) drop(g.properties)
-  for (const tab of t.tabs) {
-    drop(tab.properties)
-    for (const g of tab.groups) drop(g.properties)
-  }
-}
-
-/**
- * Whose order a list has, of what all three hold: the side's that changed it, Main's where neither
- * or both alike did; undefined where each did otherwise (story 936).
- */
-function orderOf(was: string[], mine: string[], theirs: string[]): string[] | undefined {
-  const all = (list: string[]) =>
-    list.filter((item) => [was, mine, theirs].every((side) => side.includes(item)))
-  const [w, m, t] = [all(was), all(mine), all(theirs)]
-  if (same(m, w) || same(m, t)) return theirs
-  return same(t, w) ? mine : undefined
-}
+const placed = (t: SchemaContentType, layout: TypeLayout) =>
+  new Map(
+    [
+      ...t.properties,
+      ...(t.groups ?? []).flatMap((g) => g.properties),
+      ...t.tabs.flatMap((tab) => [...tab.properties, ...tab.groups.flatMap((g) => g.properties)]),
+    ].map((p) => [p.alias, { p, at: layout.placeOf.get(p.alias) as string }] as const),
+  )
 
 /** `items` with those `order` names in its order, the others where they are. */
-function inOrderOf(items: string[], order: string[]): string[] {
+function inOrderOf(items: string[], order: readonly string[]): string[] {
   const named = order.filter((item) => items.includes(item))
   return items.map((item) => (order.includes(item) ? (named.shift() as string) : item))
 }
@@ -131,11 +66,41 @@ function settingsOver(was: SchemaProperty, mine: SchemaProperty, theirs: SchemaP
   return out as unknown as SchemaProperty
 }
 
+interface Placed {
+  p: SchemaProperty
+  at: string
+}
+
+/** Whether a field is as it was, and where it was. */
+const unchanged = (then: Placed, now: Placed) =>
+  then.at === now.at && same(definition(then.p), definition(now.p))
+
+/** A field each side has, as merged; undefined where the two changed it differently. */
+function fieldOf(
+  then: SchemaProperty | undefined,
+  mine: SchemaProperty,
+  theirs: SchemaProperty,
+  prefer: boolean,
+): SchemaProperty | undefined {
+  let there = theirs
+  // Another field of the name put in its place, with the key it has (story 928).
+  if (then && !same(mine.key, then.key) && !same(mine.key, theirs.key)) {
+    if (same(theirs.key, then.key)) there = { ...theirs, key: mine.key }
+    else if (!prefer) return undefined
+  }
+  if (same(definition(mine), definition(there))) return there
+  if (then && same(definition(then), definition(there))) return { ...mine, key: there.key }
+  if (then && same(definition(then), definition(mine))) return there
+  if (!prefer) return undefined
+  return then ? settingsOver(then, mine, there) : there
+}
+
 /**
  * A type's three sides merged as a model: `theirs` is Main's, the base; `base` what the
  * workspace started from, undefined where it made the type. What the workspace has that
- * Main lacks or left as it was is laid over it; a property or setting both changed
- * differently, or one removed on one side and changed on the other, is a contradiction.
+ * Main lacks or left as it was is laid over it, its layout too (`type-layout.ts`); a property,
+ * a setting or a place both changed differently, or a property removed on one side and
+ * changed on the other, is a contradiction.
  * Two types of different keys under one alias merge only when `otherType` allows, as
  * updating from Main does. With `prefer`, nothing contradicts: `theirs` stands, a property
  * both changed setting by setting.
@@ -153,10 +118,14 @@ export function mergeTypeModels(
 
   const prefer = options.prefer === 'theirs'
   const out = structuredClone(t)
+  // Two types joined have no common base: Main's settings stand.
+  const stands = prefer || (!was && options.otherType)
   for (const field of SCALARS) {
     if (same(m[field], t[field])) continue
-    // Two types joined have no common base: Main's settings stand.
-    if (!was) continue
+    if (!was) {
+      if (stands) continue
+      return { conflict: 'contradiction' }
+    }
     if (same(t[field], was[field])) (out as unknown as Record<string, unknown>)[field] = m[field]
     else if (!same(m[field], was[field]) && !prefer) return { conflict: 'contradiction' }
   }
@@ -169,52 +138,45 @@ export function mergeTypeModels(
     out[field] = order ? inOrderOf(kept, order) : kept
   }
 
-  const ours = propertiesOf(m)
-  const shared = propertiesOf(out)
-  const earlier = was ? propertiesOf(was) : new Map<string, { p: SchemaProperty }>()
-  for (const [alias, { p, at }] of ours) {
-    const there = shared.get(alias)
+  const layouts = layoutsOf(was, m, t)
+  const ours = placed(m, layouts.mine)
+  const shared = placed(out, layouts.theirs)
+  const earlier = was && layouts.was ? placed(was, layouts.was) : new Map<string, Placed>()
+  const fields = new Map<string, Placed>()
+  for (const [alias, there] of shared) {
+    const mine = ours.get(alias)
     const then = earlier.get(alias)
-    // Another field of the name put in its place, with the key it has (story 928).
-    const rekeyed = then !== undefined && !same(p.key, then.p.key)
-    if (there) {
-      if (rekeyed && !same(p.key, there.p.key)) {
-        if (same(there.p.key, then.p.key)) there.p.key = p.key
-        else if (!prefer) return { conflict: 'contradiction' }
-      }
-      if (same(definition(p), definition(there.p))) continue
-      if (then && same(definition(then.p), definition(there.p))) {
-        const list = listFor(out, there.at)
-        const i = list.findIndex((q) => q.alias === alias)
-        list[i] = { ...p, key: there.p.key }
-        continue
-      }
-      if (then && same(definition(then.p), definition(p))) continue
-      if (!prefer) return { conflict: 'contradiction' }
-      if (then) {
-        const list = listFor(out, there.at)
-        list[list.findIndex((q) => q.alias === alias)] = settingsOver(then.p, p, there.p)
-      }
+    if (mine) {
+      const p = fieldOf(then?.p, mine.p, there.p, prefer)
+      const at = then
+        ? (changedBy(then.at, mine.at, there.at)?.now ?? (prefer ? there.at : undefined))
+        : stands || mine.at === there.at
+          ? there.at
+          : undefined
+      if (!p || at === undefined) return { conflict: 'contradiction' }
+      fields.set(alias, { p, at })
       continue
     }
-    if (then && !rekeyed) {
-      // Main removed it: gone, unless the workspace changed it meanwhile.
-      if (prefer || same(definition(then.p), definition(p))) continue
+    if (then && same(there.p.key, then.p.key)) {
+      // The workspace removed it: gone, unless Main changed or moved it meanwhile.
+      if (unchanged(then, there)) continue
+      if (!prefer) return { conflict: 'contradiction' }
+    }
+    fields.set(alias, there)
+  }
+  for (const [alias, mine] of ours) {
+    if (shared.has(alias)) continue
+    const then = earlier.get(alias)
+    if (then && same(mine.p.key, then.p.key)) {
+      // Main removed it: gone, unless the workspace changed or moved it meanwhile.
+      if (prefer || unchanged(then, mine)) continue
       return { conflict: 'contradiction' }
     }
     // The workspace's own: on another type its key is Main's type's to derive.
-    listFor(out, at).push(otherType ? { ...p, key: undefined } : p)
+    fields.set(alias, otherType ? { ...mine, p: { ...mine.p, key: undefined } } : mine)
   }
-  for (const [alias, { p }] of shared) {
-    if (ours.has(alias)) continue
-    const then = earlier.get(alias)
-    if (!then || !same(p.key, then.p.key)) continue
-    // The workspace removed it: gone, unless Main changed it meanwhile.
-    if (!same(definition(then.p), definition(p))) {
-      if (prefer) continue
-      return { conflict: 'contradiction' }
-    }
-    remove(out, alias)
-  }
-  return { model: out }
+  const layout = laidOut(layouts, fields, stands)
+  if (!layout) return { conflict: 'contradiction' }
+  const { groups: _, ...rest } = out
+  return { model: { ...rest, ...layout } }
 }

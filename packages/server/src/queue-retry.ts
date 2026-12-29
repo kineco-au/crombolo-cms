@@ -5,6 +5,9 @@ export const MAX_ATTEMPTS = 5
 /** How long after each failed attempt to try again. */
 const BACKOFF_MS = [60_000, 5 * 60_000, 15 * 60_000, 60 * 60_000]
 
+/** A delivery a node took and never finished is let go after this long: that node died. */
+export const DELIVERY_STALE_AFTER_MS = 15 * 60_000
+
 export interface RunReport {
   claimed: number
   done: number

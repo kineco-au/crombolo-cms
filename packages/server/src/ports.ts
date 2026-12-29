@@ -61,6 +61,7 @@ import {
 } from '@crombolo/data'
 import { type PublishedCache, templatesIn } from '@crombolo/render'
 import {
+  CONTENT_TYPES_DIR,
   loadSchemaDirectory,
   type SchemaUserGroup,
   setupText,
@@ -699,7 +700,8 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
           backOfficeUrl: backOfficeUrl(options.config),
         })
       : undefined)
-  const valueIntake = operations?.valueIntake ?? createFileIntake(mediaFiles)
+  const valueIntake =
+    operations?.valueIntake ?? (options.db ? createFileIntake(options.db, mediaFiles) : undefined)
   deps.oembed = createOEmbedService(options.fetch)
   // The whole components tree, which is one root with folders rather than
   // Umbraco's split of ~/Views and ~/Views/Partials. The backoffice reaches it
@@ -932,7 +934,13 @@ export function createDeps(options: DepsOptions): ManagementApiDeps {
         nodeState: options.schema?.nodeState,
         kind,
         onSaved: () => (kind === 'media' ? everythingChanged() : options.cache?.invalidate()),
-        ...(kind === 'document' ? { templates: templatesHere, hasTemplate } : {}),
+        ...(kind === 'document'
+          ? {
+              templates: templatesHere,
+              hasTemplate,
+              onMoved: () => options.onViewsChange?.(CONTENT_TYPES_DIR),
+            }
+          : {}),
         ...(workspace ? inWorkspace(workspace) : {}),
       })
     deps.contentTypes = inWorkspaces(typePort('document'), (w) => typePort('document', w))

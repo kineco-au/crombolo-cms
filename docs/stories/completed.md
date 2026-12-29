@@ -630,6 +630,13 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `815` | An action can be saved again after a dropped connection | should | S | done | 812 |
 | `948` | Tests can’t pass by doing nothing (0.117.0) | must | M | done | — |
 | `940` | A site’s content is checked for damage (0.117.0) | must | L | done | — |
+| `960` | A published change keeps its media files (0.117.0) | must | M | done | — |
+| `1000` | A publish that fails leaves nothing of itself (0.117.0) | must | M | done | — |
+| `961` | Emptying the media bin takes only what is in it (0.117.0) | must | S | done | — |
+| `962` | A scheduled time is kept until it is done (0.117.0) | must | S | done | — |
+| `963` | An upload is safe while it is being saved (0.117.0) | should | S | done | — |
+| `964` | A job runs once, where it can (0.117.0) | must | M | done | — |
+| `965` | A translation interrupted is tried again (0.117.0) | should | S | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -849,6 +856,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1009` | A value for one environment stays in its workspace (0.117.0) | must | S | done | 989 |
 | `1011` | Several changes to one branch in a workspace publish and undo as one (0.117.0) | must | L | done | 955, 956, 957 |
 | `1012` | What is made in a workspace goes last, as in Main (0.117.0) | must | S | done | — |
+| `967` | Workspaces published together keep each other’s work (0.117.0) | must | M | done | — |
+| `968` | Clearing out idle workspaces leaves the ones in use (0.117.0) | must | S | done | — |
+| `969` | A scheduled release publishes at its time (0.117.0) | must | S | done | — |
 
 
 ### Epic T — Types and templates
@@ -882,6 +892,10 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `972` | A type others are built from can’t be deleted from under them (0.117.0) | must | S | done | — |
 | `973` | Blocks inside areas survive a sync (0.117.0) | must | M | done | — |
 | `974` | Purging types leaves what a workspace still uses (0.117.0) | must | S | done | — |
+| `976` | A required field can be renamed and released (0.117.0) | must | S | done | — |
+| `998` | A type’s new layout is published (0.117.0) | must | M | done | — |
+| `1008` | A type deleted or moved goes whole (0.117.0) | should | S | done | 1005 |
+| `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | done | 972 |
 
 
 ### Epic U — The Components tab

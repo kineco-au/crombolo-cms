@@ -10,7 +10,6 @@ import type { Principal } from '@crombolo/api-management/domain'
 import {
   acceptedAgain,
   inReleaseWords,
-  namesDraft,
   type ScheduledConflict,
   type Touches,
   valueHash,
@@ -74,6 +73,19 @@ export const TRIED_BEFORE_MS = 60 * 60_000
 export const LATE_AT_MOST_MS = 60 * 60_000
 /** A claim a server took and never finished is another's after this long: that server died. */
 export const CLAIM_STALE_MS = 5 * 60_000
+
+/** Renews a claim each minute while `work` goes on (story 962). */
+export async function keepingClaim<T>(
+  renew: () => Promise<void>,
+  work: () => Promise<T>,
+): Promise<T> {
+  const timer = setInterval(() => void renew().catch(() => {}), 60_000)
+  try {
+    return await work()
+  } finally {
+    clearInterval(timer)
+  }
+}
 
 export const GO_LIVE_SAID = {
   readOnly: 'Scheduled, so it can’t be changed.',
@@ -620,10 +632,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
   }
 
   /** Publishes one that is due, or says why not; undefined where another server has it. */
-  const publish = async (
-    workspace: Workspace,
-    now: Date,
-  ): Promise<{ published: true } | { reason: string } | undefined> => {
+  const publish = async (workspace: Workspace, now: Date): ReturnType<typeof publishClaimed> => {
     const goLive = workspace.goLive
     if (goLive?.state !== 'scheduled') return undefined
     // Story 789: after those due before it, which another server may be publishing now.
@@ -635,6 +644,18 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       new Date(Date.now() - CLAIM_STALE_MS),
     )
     if (!claim) return undefined
+    return keepingClaim(
+      () => times().renew(workspace.id, claim),
+      () => publishClaimed(workspace, goLive, claim, now),
+    )
+  }
+
+  const publishClaimed = async (
+    workspace: Workspace,
+    goLive: WorkspaceGoLive,
+    claim: string,
+    now: Date,
+  ): Promise<{ published: true } | { reason: string } | undefined> => {
     const failed = async (reason: string, about?: WorkspaceGoLive['about']) =>
       (await notPublished(workspace, goLive, claim, reason, about)) ? { reason } : undefined
     try {
@@ -919,7 +940,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         ])
       // Story 817: a draft agreed to again is agreed to as it is now.
       const accepted = approval
-        ? approval.accepted.filter((a) => !namesDraft(a))
+        ? approval.agreed
         : acceptedAgain(workspace.goLive?.accepted ?? [], asked.accept ?? [])
       for (const person of [principal, setter]) {
         const refused = await options.refusals(workspace, person, approval)
