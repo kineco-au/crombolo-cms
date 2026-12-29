@@ -169,12 +169,14 @@ export async function waitingTold<T extends { kind: string; subject: string; say
   { items, waiting = [] }: { items: readonly T[]; waiting?: readonly TypeInUse[] },
   workspace?: number,
 ): Promise<T[]> {
-  const told = new Map(
-    (await waitsTold(db, person, waiting, workspace)).map((one) => [one.type, one] as const),
-  )
+  const told = await waitsTold(db, person, waiting, workspace)
   return items.map((item) => {
-    const said = item.kind === 'type-retired' ? told.get(item.subject) : undefined
-    return said ? { ...item, says: item.says.replace(said.counted, () => said.says) } : item
+    if (item.kind !== 'type-retired') return item
+    const said = told.filter((one) => one.type === item.subject)
+    return {
+      ...item,
+      says: said.reduce((says, one) => says.replace(one.counted, () => one.says), item.says),
+    }
   })
 }
 

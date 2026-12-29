@@ -123,6 +123,7 @@ function start() {
 const CHECK = 'crombolo upgrade check'
 const FORCE = 'crombolo upgrade --force "<reason>"'
 const RETIRE = 'crombolo types sync --force-retire-types'
+const BOTH = 'crombolo upgrade --force "<reason>" --force-retire-types'
 
 beforeAll(async () => {
   mkdirSync(join(ROOT, 'output'), { recursive: true })
@@ -207,4 +208,71 @@ describe('a development start refused over what items hold (story 975)', () => {
     await server.says('└─')
     await server.stop()
   }, 300_000)
+})
+
+describe('a development start refused for a removed type and a lost value at once (story 1062)', () => {
+  const LOST = /"Kept event" \(Event\): its "Title" \S+/
+  const REMOVED = /"story" was removed.*"Kept story"/
+
+  beforeAll(async () => {
+    writeFileSync(file('event'), type(3, 'Event', 'textstring'))
+    writeFileSync(file('story'), type(4, 'Story', 'textstring'))
+    const synced = await cli('types', 'sync')
+    if (synced.code !== 0) throw new Error(synced.out)
+    for (const [alias, name] of [
+      ['event', 'Kept event'],
+      ['story', 'Kept story'],
+    ] as const) {
+      const seeded = await run(join(dir, 'seed.ts'), 'seed', alias, name)
+      if (seeded.code !== 0) throw new Error(seeded.out)
+    }
+    writeFileSync(file('event'), type(3, 'Event', 'trueFalse'))
+    rmSync(file('story'))
+  }, 180_000)
+
+  test('the start names both and the commands for both, and the check lists both', async () => {
+    const refused = await cli('start')
+    expect(refused.code).not.toBe(0)
+    expect(refused.out).toMatch(LOST)
+    expect(refused.out).toMatch(REMOVED)
+    expect(refused.out).toContain(CHECK)
+    expect(refused.out).toContain(BOTH)
+    expect(refused.out).not.toContain(RETIRE)
+
+    const check = await cli('upgrade', 'check')
+    expect(check.out).toContain('"Title" on "Kept event"')
+    expect(check.out).toContain('"story" was removed')
+  }, 180_000)
+
+  test('neither command goes over what the other is for, and each names the one for both', async () => {
+    const forced = await cli('upgrade', '--force', 'Titles are switches now')
+    expect(forced.code).not.toBe(0)
+    expect(forced.out).toContain('"story" was removed')
+    expect(forced.out).toContain('--force-retire-types')
+
+    const retired = await cli('types', 'sync', '--force-retire-types')
+    expect(retired.code).not.toBe(0)
+    expect(retired.out).toMatch(LOST)
+    expect(retired.out).toContain(BOTH)
+
+    const unexplained = await cli('upgrade', '--force-retire-types')
+    expect(unexplained.code).not.toBe(0)
+  }, 180_000)
+
+  test('told both, it says what goes, goes ahead and records both, and the site starts', async () => {
+    const forced = await cli('upgrade', '--force', 'Stories have gone', '--force-retire-types')
+    expect(forced.code, forced.out).toBe(0)
+    expect(forced.out).toContain('"Title" on "Kept event"')
+    expect(forced.out).toContain('"story" was removed')
+
+    const ledger = await run(join(dir, 'seed.ts'), 'ledger')
+    const row = JSON.parse(ledger.out.trim().split('\n').at(-1) as string).at(-1)
+    expect(row.note).toContain('forced: Stories have gone')
+    expect(row.note).toContain('story')
+    expect(row.applied_by).toMatch(/\S/)
+
+    const server = start()
+    await server.says('└─')
+    await server.stop()
+  }, 180_000)
 })

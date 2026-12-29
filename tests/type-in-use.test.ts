@@ -250,7 +250,8 @@ describe(`the name of a block type pages have blocks of (${dialectUnderTest})`, 
     writeFileSync(settings, text.replace(/version: '[^']+'/, `version: '${major + 1}.0.0'`))
     const { config } = s.h.server
     const node = { nodeId: config.nodeId, revision: config.schemaRevision }
-    expect((await syncSchemaDirectory(s.db, config, node)).problems).toEqual([])
+    const forced = await syncSchemaDirectory(s.db, config, node, { forceRetireTypes: true })
+    expect(forced.action).toBe('applied')
     const body = { alias, name: s.fresh('Another') }
     // The server running is behind now, and may not write (story 1001).
     await expect(makeType(s, PAGE, undefined, body)).rejects.toThrow('the database is at')

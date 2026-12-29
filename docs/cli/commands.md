@@ -13916,13 +13916,14 @@ crombolo commerce stock catalogue.ts --reset-stock
 Back up, apply pending framework migrations, cut over, and record them. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo upgrade [--plan] [--force <force>] [--set <set>] [--backup-taken]
+crombolo upgrade [--plan] [--force <force>] [--force-retire-types] [--set <set>] [--backup-taken]
 ```
 
 | Argument | Type | What it is |
 | --- | --- | --- |
 | `--plan` | boolean | Print the DDL pending framework migrations would run, and stop. |
 | `--force` | string | Go on over outstanding findings, saying why. |
+| `--force-retire-types` | boolean | With --force, retire a type the files no longer have even though content uses it. |
 | `--set` | string[] | A value for a new mandatory property: <type>.<property>=<value>. |
 | `--backup-taken` | boolean | A backup was taken another way: Postgres needs this, or CROMBOLO_PG_DUMP. |
 
@@ -13937,6 +13938,7 @@ crombolo upgrade [--plan] [--force <force>] [--set <set>] [--backup-taken]
 - `groupsLosing` (array of object)
   - `group` (string)
   - `loses` (array of string)
+- `forcedOver` (array of string)
 - `schema` (object)
 - `plan` (object)
 - `olderServers` (array of object)

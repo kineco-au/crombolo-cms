@@ -23,6 +23,7 @@ import {
   type FieldValue,
   type Finding,
   itemsLosingLanguages,
+  itemsUsing,
   LanguageRepository,
   latestPreparedState,
   madeAgainApart,
@@ -42,6 +43,7 @@ import {
   type SyncOptions,
   type SyncReport,
   syncSchema,
+  usedBy,
 } from './sync.ts'
 import {
   findConverter,
@@ -52,6 +54,9 @@ import {
 
 /** A value a field given another editor can't keep: only `--force` upgrades over one, whatever the policy. */
 const VALUE_LOST = 'value-lost'
+
+/** A type the files no longer have, with items out of the bin: only agreed to by name (story 1062). */
+export const TYPE_IN_USE = 'type-removed-with-content'
 
 /** Whether a finding stops the change until it is settled, whatever the site's policy. */
 export const stopsChange = (finding: Pick<Finding, 'kind' | 'code'>): boolean =>
@@ -246,22 +251,35 @@ async function itemsOf(db: Db, values: readonly FieldValue[]) {
 }
 
 /**
- * What these files do to what items hold, from trying them: what `check --fix` has converted already
- * is left out.
+ * What these files do to what items hold and which types they remove, from trying them: what
+ * `check --fix` has converted already is left out.
  */
-export async function fieldsGoingLive(
+export async function goingLive(
   db: Db,
   loaded: LoadedSchema,
   node: SyncNode,
   options: CheckOptions,
-): Promise<SyncReport['fields']> {
+): Promise<SyncReport> {
   // A type that can't go for what is made of it is a finding of its own.
   const how = { ...options, forceRetireTypes: true, dryRun: true, status: 'current' as const }
-  return (await syncSchema(db, loaded, node, how)).fields
+  return syncSchema(db, loaded, node, how)
 }
 
-const fieldRecasts = async (...of: Parameters<typeof fieldsGoingLive>) =>
-  (await fieldsGoingLive(...of))?.recasts ?? []
+/** The files refused as a whole, as a finding. */
+export const syncRefused = ({ reason, problems }: SyncReport): Finding => ({
+  kind: 'blocking',
+  code: 'sync-refused',
+  subjectType: 'file',
+  subjectKey: 'schema',
+  subjectName: 'schema/',
+  propertyAlias: null,
+  culture: null,
+  message: [
+    reason ?? 'the sync refused',
+    ...problems.map(({ file, message }) => `${file}: ${message}`),
+  ].join('; '),
+  link: null,
+})
 
 export async function runCheck(
   db: Db,
@@ -333,24 +351,15 @@ export async function runCheck(
       message: problem.message,
       link: null,
     })
-  if (sync.action === 'refused' && sync.problems.length === 0)
-    findings.push({
-      kind: 'blocking',
-      code: 'sync-refused',
-      subjectType: 'file',
-      subjectKey: 'schema',
-      subjectName: 'schema/',
-      propertyAlias: null,
-      culture: null,
-      message: sync.reason ?? 'the sync refused',
-      link: null,
-    })
+  if (sync.action === 'refused' && sync.problems.length === 0) findings.push(syncRefused(sync))
 
   const types = new ContentTypeRepository(db)
   const docs = new DocumentRepository(db)
   const ledger = await readLedger(db)
   const ledgered = new Set(ledger.filter((r) => r.kind === 'value').map((r) => r.name))
   const prepared = await latestPreparedState(db)
+
+  const tried = sync.action === 'refused' ? undefined : await goingLive(db, loaded, node, options)
 
   // ---- types removed while they have content; the shipped types need no file
   const shipped = new Set([
@@ -409,33 +418,48 @@ export async function runCheck(
         })
       if (inFiles.has(String(row.alias).toLowerCase()) || keysInFiles.has(key) || shipped.has(key))
         continue
-      const count = (await repo.itemsStaying(key)).length
-      const waiting = await repo.itemsWaiting(key)
-      if (waiting.length > 0) {
-        const more = waiting.length - 5
-        const named = waiting.slice(0, 5).map(({ name }) => JSON.stringify(name))
-        findings.push({
-          kind: 'auto',
-          code: 'type-removed-from-binned',
-          subjectType: `${kind}-type` as const,
-          subjectKey: key,
-          subjectName: String(row.alias),
-          propertyAlias: null,
-          culture: null,
-          message: `${noun} "${row.alias}" was removed from schema/, and what is made of it in the recycle bin can’t be restored until it is back: ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
-          link: null,
-        })
-      }
-      if (count === 0) continue
-      findings.push({
-        kind: 'blocking',
-        code: 'type-removed-with-content',
+      const using = await itemsUsing(db, { key, kind })
+      const { waiting, binnedBlocks } = using
+      const binned = {
+        kind: 'auto' as const,
+        code: 'type-removed-from-binned',
         subjectType: `${kind}-type` as const,
         subjectKey: key,
         subjectName: String(row.alias),
         propertyAlias: null,
         culture: null,
-        message: `${noun} "${row.alias}" was removed from schema/ but ${count} ${items} of it exist`,
+        link: null,
+      }
+      if (binnedBlocks.length > 0)
+        findings.push({
+          ...binned,
+          message: `${noun} "${row.alias}" was removed from schema/, and ${binnedBlocks.length} item(s) in the recycle bin have blocks of it, which aren’t shown until it is back`,
+        })
+      if (waiting.length > 0) {
+        const more = waiting.length - 5
+        const named = waiting.slice(0, 5).map(({ name }) => JSON.stringify(name))
+        findings.push({
+          ...binned,
+          message: `${noun} "${row.alias}" was removed from schema/, and what is made of it in the recycle bin can’t be restored until it is back: ${named.join(', ')}${more > 0 ? ` and ${more} more` : ''}`,
+        })
+      }
+      // As the files leave it, where they could be tried: a field may go with the type.
+      const counted =
+        tried?.action === 'would-apply'
+          ? tried.removed?.find((one) => normaliseUuid(one.key) === normaliseUuid(key))?.counted
+          : using.made.length + using.blocks.length > 0
+            ? `${noun} "${row.alias}" was removed from schema/ but ${usedBy(using, items)}`
+            : undefined
+      if (counted === undefined) continue
+      findings.push({
+        kind: 'blocking',
+        code: TYPE_IN_USE,
+        subjectType: `${kind}-type` as const,
+        subjectKey: key,
+        subjectName: String(row.alias),
+        propertyAlias: null,
+        culture: null,
+        message: counted,
         link: null,
       })
     }
@@ -572,7 +596,7 @@ export async function runCheck(
   }
 
   // ---- fields given another editor, of every kind of item and in blocks (story 975)
-  const recasts = sync.action === 'refused' ? [] : await fieldRecasts(db, loaded, node, options)
+  const recasts = tried?.fields?.recasts ?? []
   const current = await currentSchemaState(db)
   const fixed =
     prepared !== undefined && prepared.id > current.id && compareStates(prepared, node) === 0

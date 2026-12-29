@@ -119,6 +119,7 @@ export async function checkSchemaDirectory(
  * item by item, and the commands that show them all or go ahead (story 975).
  */
 export function schemaRefusal(report: SyncReport): string {
+  const { removed = [] } = report
   if (!report.lost)
     return (
       report.reason ??
@@ -131,9 +132,12 @@ export function schemaRefusal(report: SyncReport): string {
       : []),
   ])
   return [
+    ...removed.map(({ says }) => says),
     'what these items hold does not fit the new editor, and would be lost:',
     ...lines,
-    'See them all with `crombolo upgrade check`. Change them first, or go ahead without what they hold: `crombolo upgrade --force "<reason>"`.',
+    removed.length > 0
+      ? 'See them all with `crombolo upgrade check`. Put the files back and change these items first, or retire what was removed and go ahead without what they hold: `crombolo upgrade --force "<reason>" --force-retire-types`.'
+      : 'See them all with `crombolo upgrade check`. Change them first, or go ahead without what they hold: `crombolo upgrade --force "<reason>"`.',
   ].join('\n')
 }
 

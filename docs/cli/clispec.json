@@ -27618,6 +27618,14 @@
           }
         },
         {
+          "name": "forcedOver",
+          "type": "array",
+          "description": "each finding --force went over",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "schema",
           "type": "object",
           "nullable": true
@@ -27681,6 +27689,11 @@
           "name": "--force",
           "type": "string",
           "description": "go on over outstanding findings, saying why"
+        },
+        {
+          "name": "--force-retire-types",
+          "type": "boolean",
+          "description": "with --force, retire a type the files no longer have even though content uses it"
         },
         {
           "name": "--set",

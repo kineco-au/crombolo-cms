@@ -1289,8 +1289,13 @@ change is refused before anything is written, naming the first items and why:
   and why. Both work while no server runs. Saved while a development server runs, the change is refused with the same message in its log,
   and the server goes on with the definitions it had. A removed type with items out of the bin is named in the same way, and goes by
   `crombolo types sync --force-retire-types`.
+- **Refused for a removed type and a lost value at once** (story `1062`), the start names both, and
+  `crombolo upgrade --force "<reason>" --force-retire-types` goes ahead with both. `--force` alone never retires a type that items
+  use, and `types sync --force-retire-types` alone never loses a value. The upgrade prints each thing it went over, and its row in
+  the ledger says who, why and which types were retired.
 - **A field removed and made again, stored another way,** is refused by none of this: what the old one held is kept as it was
-  stored, and a publish asks about it (story `922`).
+  stored, and a publish asks about it (story `922`). So for one a workspace took away and made again while Main's was live:
+  the publish asks once, by `property-editor-changed`, then converts what fits and keeps the rest as it was.
 - **History that can't be converted** stays as it was written, and doesn't stop the change.
 - **`crombolo upgrade check` finds each** before a sync does, for every kind of item, and `--fix` converts them ahead of the
   upgrade ([packaging and upgrades](packaging-and-upgrades.md#as-built)). A workspace's own values can't be converted
@@ -1370,6 +1375,16 @@ refuses to boot, as above, unless `crombolo types sync --force-retire-types`
 retires it deliberately. Its documents stay where they are and still load —
 moving them to the recycle bin is a content decision, made in the backoffice.
 
+**Blocks of a type keep it as items of its own do** (story `1063`). A sync, a start, *Settings*, `types remove`, a workspace's
+publish, a change from another site and an undo all ask `itemsUsing` (`packages/data/src/repositories/type-uses.ts`), and refuse
+with the pages and Library items named. It counts what is edited and what is live, in Main and in every open workspace, blocks
+inside blocks included. It doesn't count old versions, a field that goes in the same change, or what a publish changes itself:
+that is asked once the publish has written its pages. `types sync --force-retire-types` goes ahead, as does
+`upgrade --force "<reason>" --force-retire-types`, and the blocks' values are kept until the type is back.
+Replacing a whole site, undoing that, and undoing an install (an extension uninstalled with its content among them) take a
+type away whatever has blocks of it, as they do one with items: they put the site's definitions back as a whole. The types of
+an extension uninstalled on its own stay until no item is made of them and no page has blocks of them.
+
 **What is only in the recycle bin doesn't stop it** (story `1026`), whether the type goes by a sync, *Settings*, a
 workspace's publish or a change from another site. The type is set aside and its items wait in the bin:
 
@@ -1378,8 +1393,9 @@ workspace's publish or a change from another site. The type is set aside and its
   restored, because its type "Note" has been deleted.* `whyNotOutOfBin` (`packages/data/src/repositories/binned-types.ts`)
   is the one place that says it, naming every type that is missing. An undo that puts files or types back asks it of the types
   there will be, before anything is changed (story `1041`, [`content-transfer.md`](content-transfer.md#its-own-dry-run)).
-- A page with a block of a deleted type is not held back: a sync lets a block type go while live pages have blocks of it, so
-  the page comes back as it was, its values kept. *Settings* and `types remove` still refuse to delete a block type such a page has.
+- A page in the bin with a block of a type doesn't keep that type either, but it isn't held there when the type goes. It
+  comes back with the block's value kept, and the block isn't shown until the type is back. Sites have pages with blocks of
+  types that a sync took before 0.117.0 (story `1063`), and holding those would leave one binned by mistake with no way out.
 - Undo the change that deleted the type, put its file back, or make a type of that name again, and they can be restored.
 - `types purge` keeps such a type, and `crombolo health` doesn't call it damage. `upgrade check` names the items (`type-removed-from-binned`).
 - An open workspace that takes one out of the bin counts as using the type.

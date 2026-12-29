@@ -9,9 +9,9 @@
 import { AuthStore } from '@crombolo/auth'
 import { normaliseUuid } from '@crombolo/core'
 import {
-  currentSchemaState,
   type Db,
   type Finding,
+  heldSchemaState,
   type TransferRun,
   TransferRunRepository,
   UserGroupRepository,
@@ -159,11 +159,11 @@ export async function importUsers(
   if (elsewhere) throw new CommandError(elsewhere)
   const { bundle, people } = readPeopleFile(config, 'users', options.file, options.passphrase)
   const manifest = bundle.set.manifest
-  const state = await currentSchemaState(db)
-  const nodeState = { version: state.version, revision: state.revision }
   const importer = options.importer ? normaliseUuid(options.importer) : undefined
 
   const decided = await db.transaction(async (tx) => {
+    const state = await heldSchemaState(tx)
+    const nodeState = { version: state.version, revision: state.revision }
     const planned = await planPeople(tx, people, {
       resolutions: options.resolutions ?? {},
       resolveAll: options.resolveAll,
