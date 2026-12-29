@@ -643,6 +643,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `964` | A job runs once, where it can (0.117.0) | must | M | done | — |
 | `965` | A translation interrupted is tried again (0.117.0) | should | S | done | — |
 | `1001` | A server that is behind says so and catches up (0.117.0) | must | M | done | — |
+| `1046` | A server is never behind its own types (0.117.0) | should | S | done | — |
 
 ### Epic S — Workspaces and changes
 
