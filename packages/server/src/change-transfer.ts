@@ -1787,8 +1787,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const node = await repo('document', undefined, reads).nodes.byId(p.nodeId)
         if (node?.workspaceId === workspace.id) binned.push(node.path)
       }
+    const going = new Set(
+      pendings.flatMap((p) =>
+        (p.kind === 'trash' || p.kind === 'delete') && p.key ? [p.key] : [],
+      ),
+    )
     for (const page of made) {
       if (!isPageKind(page.kind)) continue
+      // Story 1040: edited, then deleted, it goes as a deletion alone, `before` what Main has.
+      if (going.has(page.key) && !page.made) continue
       if (binned.length > 0) {
         const path = (await repo(page.kind, undefined, reads).nodes.byId(page.nodeId))?.path
         if (path && binned.some((top) => `${path},`.startsWith(`${top},`))) continue
@@ -1828,11 +1835,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       pages.push(out)
     }
     // Story 730: where it moved a page Main holds, to a place either site knows by its key.
-    const going = new Set(
-      pendings.flatMap((p) =>
-        (p.kind === 'trash' || p.kind === 'delete') && p.key ? [p.key] : [],
-      ),
-    )
     for (const pending of pendings) {
       if (pending.kind !== 'move' || !pending.key || going.has(pending.key)) continue
       const { nodes } = repo('document', undefined, reads)
@@ -1866,8 +1868,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     for (const pending of pendings) {
       if (pending.kind !== 'delete' && pending.kind !== 'trash') continue
       if (!pending.key) continue
-      const kind = (pending.objectKind ?? 'document') as PageKind
-      if (!isPageKind(kind)) continue
+      const node = await repo('document', undefined, reads).nodes.byId(pending.nodeId)
+      const kind = PAGE_KINDS.find((k) => PAGE_OBJECT_TYPES[k] === node?.objectType)
+      if (!kind) continue
       const before = (await repo(kind, undefined, reads).byKey(pending.key)) ?? null
       if (before) pages.push(pageOf(pending.key, kind, 'delete', before, before, null, null))
     }
