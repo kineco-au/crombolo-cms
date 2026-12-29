@@ -4581,14 +4581,15 @@ export const note = blockType({
   test('document: renamed, moved, put in order, given a rule and taken down, it is all so there too', async () => {
     const sites = [await begun('document', site), await begun('document', siteBeside)] as const
     const [source] = sites
-    const FIRST = '6b2f1f0e-3c1d-4a8e-9f00-000000001046'
-    for (const s of sites) await s.page('First', { title: 'First' }, { key: FIRST, parent: INTO })
+    const [A, B] = ['6b2f1f0e-3c1d-4a8e-9f00-000000001046', '6b2f1f0e-3c1d-4a8e-9f00-000000001047']
+    for (const s of sites)
+      for (const key of [A, B]) await s.page('Below', { title: key }, { key, parent: ITEM })
     const { key } = await source.opened('Away')
     for (const does of ['rename', 'move', 'restrict'] as const) await source[does](key)
     const sorted = await source.send(
       'PUT',
       `${V1}/document/sort`,
-      { parent: { id: INTO }, sorting: [ITEM, FIRST].map((id, sortOrder) => ({ id, sortOrder })) },
+      { parent: { id: ITEM }, sorting: [B, A].map((id, sortOrder) => ({ id, sortOrder })) },
       { 'crombolo-workspace': key },
     )
     expect(sorted.status, await sorted.clone().text()).toBeLessThan(300)
@@ -4600,8 +4601,8 @@ export const note = blockType({
       const rule = await s.send('GET', `${V1}/document/${ITEM}/public-access`)
       expect(await rule.text()).toContain('Trade only')
       const nodes = new NodeRepository(s.h.server.db)
-      const [first, item] = [await nodes.byKey(FIRST), await nodes.byKey(ITEM)]
-      expect(Number(item?.sortOrder)).toBeLessThan(Number(first?.sortOrder))
+      const [first, second] = [await nodes.byKey(B), await nodes.byKey(A)]
+      expect(Number(first?.sortOrder)).toBeLessThan(Number(second?.sortOrder))
     }
   }, 60_000)
 
@@ -4683,15 +4684,6 @@ export const note = blockType({
         expect([await s.isBinned(), (await s.stands()).name]).toEqual([true, 'Renamed'])
     }, 60_000)
 
-    test(`${kind}: edited in Main in the bin, it stays in the bin on the other site, edited`, async () => {
-      const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
-      const [source, target] = sites
-      for (const s of sites) await s.bin()
-      await source.rename()
-      await taken(sites, ['in-recycle-bin'])
-      expect([await target.isBinned(), (await target.stands()).name]).toEqual([true, 'Renamed'])
-    }, 60_000)
-
     test(`${kind}: in the bin on the other site alone, an edit takes it out (story 430)`, async () => {
       const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
       const [source, target] = sites
@@ -4765,49 +4757,60 @@ export const note = blockType({
     }, 60_000)
   }
 
-  for (const inMain of [true, false])
-    test(`media: its file replaced in the bin, ${inMain ? 'in Main' : 'in a workspace'}, it stays there with the new one`, async () => {
-      const [source, target] = [await site(), await siteBeside()]
-      const { key: made } = await source.opened('Make')
-      const { key } = await source.image('Tree', made)
-      await source.merge(made)
-      const first = await target.put((await newest(source)).bundle, '?accept=file-added')
-      expect(first.status, await first.clone().text()).toBe(200)
-      const w = inMain ? undefined : (await source.opened('Replace')).key
-      const form = new FormData()
-      const id = crypto.randomUUID()
-      const data = new Uint8Array(36).fill(90)
-      const png = encodePng({ width: 3, height: 3, data }) as Uint8Array<ArrayBuffer>
-      form.set('Id', id)
-      form.set('File', new File([png], 'Tree.png'))
-      const sent = await source.h.call(`${V1}/temporary-file`, { method: 'POST', body: form })
-      expect(sent.status).toBe(201)
-      const inside: Record<string, string> = w ? { 'crombolo-workspace': w } : {}
-      const was = (await (
-        await source.h.call(`${V1}/media/${key}`, { headers: inside })
-      ).json()) as { values: Array<{ alias: string }> }
-      const value = { src: '', temporaryFileId: id, crops: [], focalPoint: null }
-      const values = was.values.map((v) => (v.alias === 'umbracoFile' ? { ...v, value } : v))
-      const replace = async () => {
-        const put = await source.send('PUT', `${V1}/media/${key}`, { ...was, values }, inside)
-        expect(put.status, await put.clone().text()).toBeLessThan(300)
-      }
-      if (w) await replace()
-      for (const s of [source, target]) {
-        const gone = await s.send('PUT', `${V1}/media/${key}/move-to-recycle-bin`)
-        expect(gone.status).toBeLessThan(300)
-      }
-      if (w) await source.merge(w, ['in-recycle-bin'])
-      else await replace()
-      const arrived = await target.put((await newest(source)).bundle, '?accept=in-recycle-bin')
-      expect(arrived.status, await arrived.clone().text()).toBe(200)
-      const there = (await (await target.h.call(`${V1}/media/${key}`)).json()) as {
-        isTrashed: boolean
-        values: Array<{ alias: string; value: unknown }>
-      }
-      expect(there.isTrashed).toBe(true)
-      expect(Number(there.values.find((v) => v.alias === 'umbracoWidth')?.value)).toBe(3)
-    }, 60_000)
+  // Media and Library items saved in Main are no change of their own, so none carries them.
+  test('document: edited in Main in the bin, it stays in the bin on the other site, edited', async () => {
+    const sites = [await begun('document', site), await begun('document', siteBeside)] as const
+    const [source, target] = sites
+    const { key } = await source.opened('Bin')
+    await source.bin(key)
+    await source.merge(key, ['page-deleted'])
+    await taken(sites, ['page-deleted'])
+    await source.rename()
+    await taken(sites, ['in-recycle-bin'])
+    expect([await target.isBinned(), (await target.stands()).name]).toEqual([true, 'Renamed'])
+  }, 60_000)
+
+  test('media: its file replaced in the bin, it stays there with the new one', async () => {
+    const [source, target] = [await site(), await siteBeside()]
+    const { key: made } = await source.opened('Make')
+    const { key } = await source.image('Tree', made)
+    await source.merge(made)
+    const first = await target.put((await newest(source)).bundle, '?accept=file-added')
+    expect(first.status, await first.clone().text()).toBe(200)
+    const w = (await source.opened('Replace')).key
+    const form = new FormData()
+    const id = crypto.randomUUID()
+    const data = new Uint8Array(36).fill(90)
+    const png = encodePng({ width: 3, height: 3, data }) as Uint8Array<ArrayBuffer>
+    form.set('Id', id)
+    form.set('File', new File([png], 'Tree.png'))
+    const sent = await source.h.call(`${V1}/temporary-file`, { method: 'POST', body: form })
+    expect(sent.status).toBe(201)
+    const inside = { 'crombolo-workspace': w }
+    const was = (await (await source.h.call(`${V1}/media/${key}`, { headers: inside })).json()) as {
+      values: Array<{ alias: string }>
+    }
+    const value = { src: '', temporaryFileId: id, crops: [], focalPoint: null }
+    const values = was.values.map((v) => (v.alias === 'umbracoFile' ? { ...v, value } : v))
+    const put = await source.send('PUT', `${V1}/media/${key}`, { ...was, values }, inside)
+    expect(put.status, await put.clone().text()).toBeLessThan(300)
+    for (const s of [source, target]) {
+      const { key: bin } = await s.opened('Bin')
+      const path = `${V1}/media/${key}/move-to-recycle-bin`
+      const gone = await s.send('PUT', path, undefined, { 'crombolo-workspace': bin })
+      expect(gone.status).toBeLessThan(300)
+      await s.merge(bin, ['page-deleted'])
+    }
+    await source.merge(w, ['in-recycle-bin'])
+    const arrived = await target.put((await newest(source)).bundle, '?accept=in-recycle-bin')
+    expect(arrived.status, await arrived.clone().text()).toBe(200)
+    const there = (await (await target.h.call(`${V1}/media/${key}`)).json()) as {
+      isTrashed: boolean
+      values: Array<{ alias: string; value: unknown }>
+    }
+    expect(there.isTrashed).toBe(true)
+    expect(Number(there.values.find((v) => v.alias === 'umbracoWidth')?.value)).toBe(3)
+  }, 60_000)
 
   const BEFORE = {
     document: ['rename', 'move', 'unpublish', 'restrict'],
@@ -4971,6 +4974,7 @@ export const varied = ${of}({
         await ok('PUT', `${kind}/${ITEM}`, { ...was, values }, w)
       },
       delete: (w: string) => ok('DELETE', `${kind}/${ITEM}`, undefined, w),
+      bin: (w: string) => ok('PUT', `${kind}/${ITEM}/move-to-recycle-bin`, undefined, w),
     }
   }
   type Begun = Awaited<ReturnType<typeof begun>>
@@ -5095,8 +5099,10 @@ export const varied = ${of}({
   for (const kind of ['document', 'element', 'media'] as const)
     test(`${kind}: a language written in the bin, it stays there with it (story 1045)`, async () => {
       const sites = await both(kind)
-      await carry(sites, 'Delete', (w) => sites[0].delete(w), DELETED)
-      await sites[0].write(DA, 'Ny')
+      const { key } = await sites[0].opened('Write')
+      await sites[0].write(DA, 'Ny', key)
+      await carry(sites, 'Bin', (w) => sites[0].bin(w), DELETED)
+      await sites[0].merge(key, ['in-recycle-bin'])
       const sent = await sites[1].put((await newest(sites[0])).bundle, '?accept=in-recycle-bin')
       expect(sent.status, await sent.clone().text()).toBe(200)
       expect(await sites[1].isBinned()).toBe(true)
