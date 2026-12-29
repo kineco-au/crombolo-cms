@@ -4552,6 +4552,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           before: before?.state ?? null,
           after: now?.state ?? null,
           lastChange: null,
+          ...(before?.binned && now && !now.binned ? { restored: true as const } : {}),
           ...(now?.state.published && drafts.has(key) ? { draft: true as const } : {}),
           ...(now?.state.published && newer.has(key) ? { newerDraft: true as const } : {}),
         })
