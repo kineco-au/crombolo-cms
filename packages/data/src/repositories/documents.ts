@@ -100,10 +100,13 @@ import { AccessPageError, inTheWay } from './access-pages.ts'
 import { propertyAliasOf } from './content-types.ts'
 import { keepBelowInBin } from './deleted-from-bin.ts'
 import { languagesDown } from './languages-down.ts'
+import { putOwnMediaLimits } from './limits-opened.ts'
 import { fileOwners, recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
+import { mediaLimitsOfCopy, pageRuleOfCopy } from './rule-of-copy.ts'
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
+import { workedIn } from './workspace-activity.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goneIn } from './workspace-gone.ts'
 import { WorkspaceRepository } from './workspaces.ts'
@@ -283,6 +286,8 @@ export interface SaveDocumentInput {
   keepNames?: boolean
   /** What a save leaves as it is: these languages' values, and the shared ones (story 581). */
   keeps?: MediaSaved['keeps']
+  /** Story 1010: what a new one is a copy of, a blueprint too: who may see that may see it. */
+  copyOf?: string
 }
 
 /** How a removal or a restore is made. */
@@ -423,6 +428,8 @@ export interface DocumentRepositoryOptions {
   inTreeLock?: boolean
   /** The workspace it reads and writes in (story 375); absent, Main. */
   workspace?: number
+  /** A key only a workspace holds is not here (story 1016). */
+  mainOnly?: boolean
   /** What a job going through many pages reads through (story 607); absent, each read is its own. */
   reads?: SharedReads
   /** Where each name a page could not have is noted (story 739). */
@@ -523,6 +530,8 @@ export interface WorkspacePageMerge {
   twinNodeId?: number
   /** Something of another kind has its key in Main, so it can't be published (story 1007). */
   idInUse?: true
+  /** Story 1010: the rule one made here was copied with. */
+  ruleCopied?: PageAccess
   level: number
   contentTypeKey: string
   parentKey: string | null
@@ -875,6 +884,7 @@ export class DocumentRepository {
   #intake: ValueIntake | undefined
   #inTreeLock: boolean
   #workspace: number | undefined
+  #mainOnly: boolean | undefined
   #reads: SharedReads | undefined
   #taken: NameTaken[] | undefined
 
@@ -884,6 +894,7 @@ export class DocumentRepository {
     this.#taken = options.taken
     this.#nodes = new NodeRepository(db, {
       workspace: options.workspace,
+      mainOnly: options.mainOnly,
       pages: options.reads?.pages ?? options.reads?.transaction?.start,
     })
     this.#nodeState = options.nodeState ?? BASELINE_NODE_STATE
@@ -894,6 +905,7 @@ export class DocumentRepository {
     this.#intake = options.valueIntake
     this.#inTreeLock = options.inTreeLock ?? false
     this.#workspace = options.workspace
+    this.#mainOnly = options.mainOnly
   }
 
   /** The workspace it reads and writes in (story 375); undefined for Main. */
@@ -910,6 +922,7 @@ export class DocumentRepository {
       valueIntake: this.#intake,
       inTreeLock: this.#inTreeLock,
       workspace,
+      mainOnly: workspace === undefined ? this.#mainOnly : undefined,
       reads: this.#reads,
       taken: this.#taken,
     })
@@ -927,6 +940,7 @@ export class DocumentRepository {
       valueIntake: this.#intake,
       inTreeLock: this.#inTreeLock,
       workspace: this.#workspace,
+      mainOnly: this.#mainOnly,
       reads: { ...this.#reads, ...reads },
       taken: this.#taken,
     })
@@ -1022,6 +1036,7 @@ export class DocumentRepository {
       valueIntake: this.#intake,
       inTreeLock: this.#inTreeLock,
       workspace: this.#workspace,
+      mainOnly: this.#mainOnly,
       reads: this.#reads,
       taken: this.#taken,
     })
@@ -1096,8 +1111,12 @@ export class DocumentRepository {
    * lock: two saves, or a save and a move, never interleave. The node a write
    * acts on is read inside, so it acts on where the node is now.
    */
-  #withTree<T>(fn: () => Promise<T>): Promise<T> {
-    return this.#inTreeLock ? fn() : this.#db.locks.withLock(KINDS[this.kind].lock, fn)
+  async #withTree<T>(fn: () => Promise<T>): Promise<T> {
+    const done = await (this.#inTreeLock
+      ? fn()
+      : this.#db.locks.withLock(KINDS[this.kind].lock, fn))
+    if (this.#workspace !== undefined) await workedIn(this.#db, this.#workspace)
+    return done
   }
 
   /**
@@ -1117,6 +1136,7 @@ export class DocumentRepository {
       valueIntake: this.#intake,
       inTreeLock: this.#inTreeLock,
       workspace: this.#workspace,
+      mainOnly: this.#mainOnly,
       reads: this.#reads,
       taken: this.#taken,
     })
@@ -1131,6 +1151,7 @@ export class DocumentRepository {
       // A child runs inside whatever its parent took.
       inTreeLock: true,
       workspace: this.#workspace,
+      mainOnly: this.#mainOnly,
       // Never the pages': a write reads what it writes as it stands.
       ...(this.#reads ? { reads: { ...this.#reads, pages: undefined } } : {}),
       taken,
@@ -2476,6 +2497,7 @@ export class DocumentRepository {
         ).get(normaliseUuid(node.key)) ?? {}
       for (const field of fields) if (field.field in bases) field.base = bases[field.field]
     }
+    const ruleCopied = fresh ? storedAccess(held?.base_access) : undefined
     const document = await this.#documentRow(theirsId)
     const publishedHere = wd.published && (await ownEvent(wd.publishedEventId))
     const parent = node.parentId > 0 ? await this.#nodes.byId(node.parentId) : undefined
@@ -2499,6 +2521,7 @@ export class DocumentRepository {
       made: fresh,
       ...(twinId !== undefined ? { twinNodeId: twinId } : {}),
       ...(idInUse ? { idInUse } : {}),
+      ...(ruleCopied ? { ruleCopied } : {}),
       level: node.level,
       contentTypeKey: typeKey,
       parentKey: parent && parent.id !== SystemNodes.Root ? parent.key : null,
@@ -2544,11 +2567,29 @@ export class DocumentRepository {
     return storedAccess(row?.access)
   }
 
+  /** Story 1010: the rule a page made in this workspace was copied with, if any. */
+  async ruleCopied(key: string): Promise<PageAccess | null> {
+    const node = await this.#nodes.byKey(key)
+    if (this.#workspace === undefined || node?.workspaceId !== this.#workspace) return null
+    const row = await this.#db.q
+      .selectFrom('workspace_document')
+      .select('base_access')
+      .where('workspace_id', '=', this.#workspace)
+      .where('node_id', '=', node.id)
+      .executeTakeFirst()
+    return storedAccess(row?.base_access) ?? null
+  }
+
   /**
    * Story 460: who may see a page, set in this workspace, or `null` to remove Main's. The
-   * first time, Main's rule then is kept as its merge base. False for a page it cannot see.
+   * first time, Main's rule then is kept as its merge base; for one made there as a copy, the rule
+   * it was `copied` with (story 1010). False for a page it cannot see.
    */
-  async setWorkspaceAccess(key: string, access: PageAccess | null): Promise<boolean> {
+  async setWorkspaceAccess(
+    key: string,
+    access: PageAccess | null,
+    { copied = false }: { copied?: boolean } = {},
+  ): Promise<boolean> {
     const workspace = this.#workspace
     if (workspace === undefined) throw new WorkspaceRefusedError('Only a workspace holds a rule.')
     const node = await this.#nodes.byKey(key)
@@ -2566,7 +2607,7 @@ export class DocumentRepository {
       row?.access === null || row?.access === undefined
         ? {
             base_access: JSON.stringify(
-              await new PublicAccessRepository(this.#db).ruleOfNode(node.id),
+              copied ? access : await new PublicAccessRepository(this.#db).ruleOfNode(node.id),
             ),
           }
         : {}
@@ -2577,6 +2618,7 @@ export class DocumentRepository {
       .where('workspace_id', '=', workspace)
       .where('node_id', '=', node.id)
       .execute()
+    await workedIn(this.#db, workspace)
     return true
   }
 
@@ -3982,6 +4024,7 @@ export class DocumentRepository {
             { made: true },
           )
           await repo.#writeWorkspaceCultures(node.id, eventId, variants)
+          await repo.#keepRuleOf(input.copyOf, node)
           return answer ? repo.#load({ ...node, text: name }) : undefined
         }
         const eventId = await repo.#insertEvent(node.id, 'save', name, input.userId, false)
@@ -3995,6 +4038,7 @@ export class DocumentRepository {
           { made: true },
         )
         await repo.#writeCultureVariations(node.id, eventId, variants)
+        await repo.#keepRuleOf(input.copyOf, node)
 
         const created = await repo.#load({ ...node, text: name })
         if (!created) throw new Error('Document could not be read back after creation.')
@@ -4002,6 +4046,27 @@ export class DocumentRepository {
         return created
       }),
     )
+  }
+
+  /** Story 1010: puts on a new item the rule it needs to be for those who may see its original. */
+  async #keepRuleOf(copyOf: string | undefined, to: NodeRow): Promise<void> {
+    if (copyOf === undefined || this.kind === 'element' || this.kind === 'member') return
+    const from = await this.nodes.byKey(copyOf)
+    if (!from) throw new InvalidParentError('What it is a copy of could not be found.')
+    if (this.kind === 'media') {
+      const limits = await mediaLimitsOfCopy(this.#db, { from, to })
+      if (limits) await putOwnMediaLimits(this.#db, to.key, limits)
+      return
+    }
+    const rule = await pageRuleOfCopy(this.#db, { from, to, workspace: this.#workspace })
+    if (!rule) return
+    if (this.#workspace !== undefined) {
+      await this.setWorkspaceAccess(to.key, rule, { copied: true })
+      return
+    }
+    if (!(await new PublicAccessRepository(this.#db).put(to.key, rule)))
+      throw new InvalidParentError('A page that who may see it names could not be found.')
+    await this.#publicAccessChanged(this.#db)
   }
 
   /** Documents of these types (by content type node id), trashed ones excluded. */
@@ -6174,6 +6239,7 @@ export class DocumentRepository {
         values: from.values,
         variants,
         userId: options.userId,
+        copyOf: from.key,
       })
       return created.key
     }

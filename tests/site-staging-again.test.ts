@@ -28,10 +28,10 @@ import {
   type BundleNode,
   type ContentSet,
   loadBundle,
+  placedIn,
   writeBundle,
   writeBundlePackage,
 } from '@crombolo/transfer'
-import { placedIn } from '../packages/server/src/change-transfer.ts'
 import { fileSystemMediaStore } from '../packages/server/src/media-store.ts'
 import { exportSite } from '../packages/server/src/site-file.ts'
 import { openStaged, stagedKeys } from '../packages/server/src/staged-media.ts'

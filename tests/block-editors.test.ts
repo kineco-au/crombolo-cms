@@ -493,6 +493,31 @@ describe(`the block editors refuse what Umbraco's refuse (${dialectUnderTest})`,
     expect(refused[0]?.message).toContain('A card needs a title')
     // Nothing was applied.
     expect(await new DocumentRepository(target.h.server.db).nodes.byKey(key)).toBeUndefined()
+
+    // Story 982: blocks of one environment's own are held to them too, and named as its.
+    const forOne: ContentSet = {
+      ...set,
+      nodes: set.nodes.map((n, at) => ({
+        ...n,
+        values: n.values.flatMap((v) =>
+          v.property === 'cards'
+            ? [
+                v,
+                ...(broken.nodes[at]?.values ?? [])
+                  .filter((b) => b.property === 'cards')
+                  .map((b) => ({ ...b, environment: 'production' })),
+              ]
+            : [v],
+        ),
+      })),
+    }
+    const checked = await importBundle(target.h.server.db, forOne, { nodeId: 'target' })
+    expect(checked.runId).toBeUndefined()
+    expect(
+      checked.check.outstanding
+        .filter((f) => f.code === 'invalid-blocks')
+        .map((f) => f.propertyAlias),
+    ).toEqual(['cards@production'])
     expect(await new TransferRunRepository(target.h.server.db).recent()).toEqual([])
   })
 })

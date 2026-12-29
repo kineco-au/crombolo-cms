@@ -498,6 +498,8 @@ export interface SaveDocument {
   parentKey: string | null
   values: DocumentValue[]
   variants: Array<{ culture: string | null; segment: string | null; name: string }>
+  /** The blueprint a new page starts from (story 1010). */
+  copyOf?: string
 }
 
 export interface DocumentDomains {

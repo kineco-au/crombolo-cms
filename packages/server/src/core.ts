@@ -32,6 +32,7 @@ import {
   currentSchemaState,
   DataTypeRepository,
   type Db,
+  datingWork,
   ExtensionSettingRepository,
   JobRepository,
   type JobWake,
@@ -205,6 +206,7 @@ import { bundleSiteRoutes, routeGenerations, routesBeside, servesRoutes } from '
 import { removeOldSearches } from './site-searches.ts'
 import { createSendsPort, sendsOwner } from './site-sends.ts'
 import { createSiteServices } from './site-services.ts'
+import { finishPuttingLive } from './staged-media.ts'
 import { useTableOwners } from './table-rows-files.ts'
 import { recordCacheLookup, startTelemetry, tracedDb, tracedEmail } from './telemetry.ts'
 import { MOST_CUT_OFF, TRANSLATION_SERVICE_JOB } from './translation.ts'
@@ -582,7 +584,12 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // Story 788: the files of a publish a server stopped in, before anything reads them.
   if (owns) {
     await ensureDatabaseId(db)
-    await recoverPublishes(db, config, config.nodeId)
+    await datingWork(db)
+    await recoverPublishes(db, config, config.nodeId).catch((error: unknown) =>
+      logger('publish').error('A publish left files that could not be put right: {error}', {
+        error: String(error),
+      }),
+    )
   }
   const copied = await useSchemaStore(config)
   if (config.schemaStore)
@@ -803,6 +810,13 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // queued on a site that cannot send; development sends to the console.
   const notifier = createContentNotifier(db, { canSend: () => emailReady(email) })
   const mediaFiles = new MediaFileStore(mediaStore)
+  // Story 960: what a server stopped after a publish had yet to put live, before any page is served.
+  if (!db.readOnly)
+    await finishPuttingLive(db, mediaStore).catch((error: unknown) =>
+      logger('media').error('Published media files left to put live could not be looked for', {
+        error,
+      }),
+    )
   const webhooks = createWebhookService({
     db,
     secretKey: config.secretKey,

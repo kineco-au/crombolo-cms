@@ -10,7 +10,6 @@ import type { Principal } from '@crombolo/api-management/domain'
 import {
   acceptedAgain,
   inReleaseWords,
-  namesDraft,
   type ScheduledConflict,
   type Touches,
   valueHash,
@@ -941,7 +940,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         ])
       // Story 817: a draft agreed to again is agreed to as it is now.
       const accepted = approval
-        ? approval.accepted.filter((a) => !namesDraft(a))
+        ? approval.agreed
         : acceptedAgain(workspace.goLive?.accepted ?? [], asked.accept ?? [])
       for (const person of [principal, setter]) {
         const refused = await options.refusals(workspace, person, approval)

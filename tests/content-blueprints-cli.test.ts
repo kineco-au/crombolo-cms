@@ -6,6 +6,7 @@
  */
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync } from 'node:fs'
+import { PublicAccessRepository } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { writeTreeSchema } from './support/content-tree.ts'
 import { ADMIN, signInAsGroup } from './support/harness.ts'
@@ -242,6 +243,31 @@ describe('in a site folder', () => {
     )
     expect(deleted).toHaveLength(2)
     expect(deleted[0]).toMatchObject({ category: 'content', entity_key: removed.key })
+  }, 120_000)
+
+  test('a copy of a members-only page, and one from a blueprint of it, is for those members (1010)', async () => {
+    ok('content', 'new', '/Club', '--type', 'contentPage')
+    const [club, about] = ['/Club', '/About'].map(
+      (path) => json<{ key: string }>(run('content', 'show', path, '-o', 'json')).key,
+    ) as [string, string]
+    await withSiteDb(here, (db) =>
+      new PublicAccessRepository(db).save({
+        nodeKey: club,
+        loginNodeKey: about,
+        errorNodeKey: about,
+        memberGroupNames: ['Friends'],
+        memberUserNames: [],
+      }),
+    )
+    ok('content', 'blueprint', 'new', 'Club page', '--from', '/Club')
+    const made = [
+      ['content', 'new', '/Club two', '--blueprint', 'Club page'],
+      ['content', 'copy', '/Club', '--to', '/About'],
+    ].map((args) => json<{ key: string }>(run(...args, '-o', 'json')).key)
+    for (const key of made)
+      expect(
+        await withSiteDb(here, async (db) => await new PublicAccessRepository(db).ruleOf(key)),
+      ).toMatchObject({ memberGroups: ['Friends'] })
   }, 120_000)
 })
 

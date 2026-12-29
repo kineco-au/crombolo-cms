@@ -157,6 +157,7 @@ export default class Revert extends BaseCommand {
         emptied?: Array<{ name: string }>
         drafts?: Array<{ key: string; name: string }>
         left?: string[]
+        warnings?: string[]
       }>('POST', path, {
         ...(flags['to-workspace'] ? { toWorkspace: true, name: flags['to-workspace'] } : {}),
         ...(flags['in-workspace'] ? { inWorkspace: true } : {}),
@@ -168,6 +169,7 @@ export default class Revert extends BaseCommand {
         this.say(flags['to-workspace'] ? `  reopened as "${flags['to-workspace']}"` : '  reverted')
       for (const page of done.drafts ?? []) this.say(`  "${page.name}": ${BECOMES.unpublished}`)
       this.#left(lost(done), done.left)
+      for (const warning of done.warnings ?? []) this.say(`  ${warning}`)
       return {
         reverted: !done.undoWorkspace,
         workspace: done.workspace ?? null,

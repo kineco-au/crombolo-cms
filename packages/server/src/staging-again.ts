@@ -28,7 +28,13 @@ import {
   WorkspaceRepository,
   WorkspaceRequestRepository,
 } from '@crombolo/data'
-import type { ChangeBundle, ChangeBundlePage, ChangePageState } from '@crombolo/transfer'
+import {
+  type ChangeBundle,
+  type ChangeBundlePage,
+  type ChangePageState,
+  placedIn,
+  reordered,
+} from '@crombolo/transfer'
 import {
   type CarriedMedia,
   type ChangeConflict,
@@ -39,7 +45,6 @@ import {
   liveIn,
   liveOn,
   namedByChange,
-  placedIn,
   type SitePage,
   type SiteSnapshot,
   type StageOutcome,
@@ -199,13 +204,22 @@ export async function ordersLeft(
   db: Db,
   repository: ChangeTransferOptions['repository'],
   workspace: Workspace,
-  change: Pick<ChangeBundle, 'pages'>,
+  change: Pick<ChangeBundle, 'pages' | 'orders'>,
 ) {
   const out: NonNullable<SiteSnapshot['orders']> = {}
+  for (const { parentKey, keys } of change.orders ?? [])
+    out[parentKey ?? ''] = {
+      came: keys,
+      left: await orderShown(db, repository, parentKey, workspace),
+      whole: keys,
+    }
+  const placed = new Set<string>()
   for (const page of change.pages) {
     const parent = orderedUnder(page.kind, page.parentKey) ?? ''
-    if (!page.siblings || out[parent]) continue
+    if (!page.siblings || placed.has(parent)) continue
+    placed.add(parent)
     out[parent] = {
+      ...out[parent],
       came: page.siblings.map(normaliseUuid),
       left: await orderShown(db, repository, parent || null, workspace),
     }
@@ -711,6 +725,8 @@ async function stageOn(
     key: entry?.key ?? change.key,
     name: entry?.name ?? change.name,
     ...delta,
+    // Settled below, against the order the workspace has.
+    orders: undefined,
   }
   const outcome = await transfer.stage(
     [
@@ -1072,6 +1088,11 @@ async function stageOn(
       [orderedUnder('element', null), 'the top level of the Library'],
     ])
     const wanted = new Map<string, string[]>()
+    const whole = new Map((change.orders ?? []).map((o) => [o.parentKey ?? '', o.keys]))
+    for (const [parent, keys] of whole) wanted.set(parent, keys)
+    // One the last import put in order, and this one has as Main does.
+    for (const [parent, { whole: was }] of Object.entries(before?.orders ?? {}))
+      if (was && !whole.has(parent)) wanted.set(parent, await shown(parent || null))
     for (const page of change.pages)
       if (page.siblings && isOrdered(page.kind))
         wanted.set(orderedUnder(page.kind, page.parentKey) ?? '', page.siblings.map(normaliseUuid))
@@ -1094,13 +1115,28 @@ async function stageOn(
     }
     const clashes: Array<Omit<ChangeConflict, 'change'>> = []
     const unknown: string[] = []
-    const plans: Array<{ parent: string; order: string[]; base: string[]; left?: string[] }> = []
+    const plans: Array<{
+      parent: string
+      order: string[]
+      base: string[]
+      left?: string[]
+      whole?: string[]
+    }> = []
     for (const [parent, order] of wanted) {
       const main = await shown(parent || null)
       const now = await shown(parent || null, workspace)
-      const fresh = placed(main, placedBy(came, parent, order), order)
-      const then = before?.orders?.[parent]
-      const earlier = then && placed(main, placedBy(asked, parent, then.came), then.came)
+      const put = whole.get(parent)
+      const start = put ? reordered(main, put) : main
+      const fresh = placed(start, placedBy(came, parent, order), order)
+      const then =
+        before?.orders?.[parent] ?? (before && put ? { came: main, left: main } : undefined)
+      const earlier =
+        then &&
+        placed(
+          then.whole ? reordered(main, then.whole) : main,
+          placedBy(asked, parent, then.came),
+          then.came,
+        )
       const node = parent ? await nodes.byKey(parent) : undefined
       const place = await orderPlace(db, parent || null)
       const name =
@@ -1129,6 +1165,7 @@ async function stageOn(
         order,
         base,
         ...(edited || !then ? { left: fresh } : {}),
+        ...(put ? { whole: put } : {}),
       })
     }
     return {
@@ -1152,8 +1189,12 @@ async function stageOn(
       },
       async left() {
         const out: NonNullable<SiteSnapshot['orders']> = {}
-        for (const { parent, order, left } of plans)
-          out[parent] = { came: order, left: left ?? (await shown(parent || null, workspace)) }
+        for (const { parent, order, left, whole } of plans)
+          out[parent] = {
+            came: order,
+            left: left ?? (await shown(parent || null, workspace)),
+            ...(whole ? { whole } : {}),
+          }
         return out
       },
     }

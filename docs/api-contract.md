@@ -321,9 +321,10 @@ endpoints are **absent from `OpenApi.json`** but mandatory. See
 the back-office shell routes.
 
 Crombolo's own routes under `<backoffice>/crombolo/api/` are outside it too, among
-them workspaces (story `375`, [workspaces](workspaces.md)). The one header crombolo
-adds to the contract's own operations is `Crombolo-Workspace`, which names the
-workspace a page read or write is in.
+them workspaces (story `375`, [workspaces](workspaces.md)). Crombolo adds two headers
+to the contract's own operations: `Crombolo-Workspace`, which names the workspace a page
+read or write is in, and `Crombolo-Blueprint`, which names the blueprint a new page
+starts from (story `1010`, [permissions](permissions.md#who-may-see-a-copy)).
 
 `POST …/security/back-office/login` has non-obvious status codes:
 200 / **401** invalid / **402 Payment Required** = 2FA required (body

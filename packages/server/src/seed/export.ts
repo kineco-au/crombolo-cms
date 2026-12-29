@@ -308,6 +308,7 @@ export async function exportSeed(
       alias: string
       culture: string | null
       segment: string | null
+      environment?: string | null
       value: unknown
     }>,
     editors: ReadonlyMap<string, string>,
@@ -316,10 +317,11 @@ export async function exportSeed(
     for (const v of values) {
       if (v.segment !== null || v.value === null || v.value === undefined) continue
       const value = await shorthand(editors.get(v.alias) ?? '', v.value)
-      if (v.culture === null) out[v.alias] = value
+      const named = v.environment ? `${v.alias}@${v.environment}` : v.alias
+      if (v.culture === null) out[named] = value
       else {
         const own = (out[v.culture] as Record<string, unknown> | undefined) ?? {}
-        own[v.alias] = value
+        own[named] = value
         out[v.culture] = own
       }
     }

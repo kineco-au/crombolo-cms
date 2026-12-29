@@ -430,6 +430,24 @@ Story 990. A copy is a new page, and a permission set on the original doesn't ho
 and is refused if one lacks either, saying how many and not which. Nothing is copied. In a workspace the pages are those it has there, where it has them. The same holds for
 `crombolo content copy --descendants`, its `--dry-run`, and MCP. The page alone is copied as before. Only pages are copied with what is below them. No command was added.
 
+### Who may see a copy
+
+Story 1010. A copy is for the people its original is for, whoever makes it, and publishing it asks nothing more. It is worked out in one place, as an item is made
+(`packages/data/src/repositories/rule-of-copy.ts`):
+
+- **A page with a members-only rule** gives its copy the same rule, wherever it goes. So does each page below it that has one.
+- **A page that keeps to the rule of one above it** gives its copy that rule, unless the copy lands under one that lets in nobody else.
+- **An open page** gives its copy none: the copy is for whoever may see where it goes.
+- **In a workspace** it is the rule as the workspace has it. One the workspace moves out from under a rule keeps that rule on its copies, as the move may yet be dropped. The rule goes along when the
+  copy is published or copied to another workspace, and needs no *Public access*, unless somebody changes it on the copy.
+- **From the recycle bin,** the rule over where the page was counts.
+- **A blueprint** keeps the rule of the page it was made from, and gives it to each page made from it. It is not shown on the blueprint and can't be changed there: make the blueprint again from an open page.
+  A page it names as sign-in or no-access page can't be deleted before the blueprint is. It goes with the blueprint to another site. Whatever makes a page from a blueprint through the
+  Management API sends the blueprint's key in `Crombolo-Blueprint` with `POST /document`, as the back office does; without it the page is open.
+- **Media** aren't copied by any screen or command. Code that does so through the repository keeps the item's rule, its own settings and who made it.
+
+Opening a copy to more people is done on the copy, by somebody with *Public access*. No command was added.
+
 ### Going back to a version, and copying a change
 
 Story 991. Both ask what saving the same thing would, and only of what differs: a field that stays as it is is never in the way.
