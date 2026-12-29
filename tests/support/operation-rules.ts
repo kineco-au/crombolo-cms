@@ -443,6 +443,8 @@ export function asPublished(
   { began, here, main }: { began: State; here: State; main: State },
   after: State,
   asked: boolean,
+  /** Those asked about, and answered, at a publish that was refused. */
+  answered: ReadonlySet<string> = new Set(),
 ): Fault[] {
   const faults: Fault[] = []
   const [mineNamed, mainNamed] = [renamedBeside(here, after), renamedBeside(main, after)]
@@ -482,7 +484,7 @@ export function asPublished(
       }
       faults.push({ rule: 'published', says: `${name}: ${field} is ${n}, not ${m === b ? t : m}` })
     }
-    if (both && !asked)
+    if (both && !asked && !answered.has(key))
       faults.push({ rule: 'unasked', says: `${name} was changed in both, and nothing was asked` })
   }
   const same = differs(labels, here, after).filter((says) => says.startsWith('in '))

@@ -6,7 +6,6 @@ import { settleAnswers } from './answers.ts'
 import { goLive, plain, type Run, type Step, step, visited } from './operation-pairs.ts'
 import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
 import {
-  below,
   breaks,
   children,
   closedText,
@@ -204,9 +203,23 @@ const PARTS = [
 /** Main's side of what a workspace changed, as it was when that was first changed; null for no item. */
 type Base = Map<string, Partial<Item> | null>
 
+/** What went along with a step on an item, each with Main's side of it from before that step. */
+type Along = Map<string, Map<string, Partial<Item> | null | undefined>>
+
+/** Undoes what was done to an item: what went along with it is as its own steps left it. */
+function dropBase(base: Base, along: Along, key: string): void {
+  base.delete(key)
+  for (const [each, was] of along.get(key) ?? [])
+    if (was === undefined) base.delete(each)
+    else base.set(each, was)
+  along.delete(key)
+}
+
 /** Keeps Main's side of what a step in a workspace changed, all but where it is for `target`. */
 function noteBase(
   base: Base,
+  along: Along,
+  on: string,
   target: string | undefined,
   before: State,
   after: State,
@@ -219,6 +232,12 @@ function noteBase(
     const place = (part: readonly string[]) => part.includes('parent') || part.includes('at')
     const parts = PARTS.filter((part) => (key === target && !place(part)) || !same(part))
     if (parts.length === 0 || base.get(key) === null) continue
+    if (key === on) for (const went of along.values()) went.delete(key)
+    else {
+      const went = along.get(on) ?? new Map<string, Partial<Item> | null | undefined>()
+      if (!went.has(key)) went.set(key, base.get(key))
+      along.set(on, went)
+    }
     if (!theirs) base.set(key, null)
     else {
       const taken = Object.fromEntries(
@@ -274,7 +293,7 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
   const shared = { faults: [] as Fault[], steps: [] as string[], closed: closedText(start) }
   const byName = new Map([...s.labels].map(([key, name]) => [name, key]))
   const main: Run = { ...shared, s, began: start }
-  type Open = Run & { base: Base; alone: boolean; imported?: boolean }
+  type Open = Run & { base: Base; along: Along; alone: boolean; imported?: boolean }
   const open = new Map<SequencePlace, Open>()
   const done = new Map<number, Done>()
   const nth = new Map<number, number>()
@@ -296,7 +315,14 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       movedThere: new Set(),
       liveThere: new Set(),
     }
-    const run: Open = { ...shared, s: own, began: await stateOf(s), base: new Map(), alone: true }
+    const run: Open = {
+      ...shared,
+      s: own,
+      began: await stateOf(s),
+      base: new Map(),
+      along: new Map(),
+      alone: true,
+    }
     if (!importing) Object.assign(run, { workspace: await s.opened(place) })
     open.set(place, run)
     return run
@@ -400,16 +426,15 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       else open.delete(place)
     }
     if (inWorkspace) {
-      const { base } = run as Open
+      const { base, along } = run as Open
       const refused = shared.steps.at(-1)?.includes(': refused')
       if (refused) {
         // It did nothing, which `step` has seen to.
-      } else if (operation === 'undo')
-        for (const each of [key, ...below(did.after, key)]) base.delete(each)
+      } else if (operation === 'undo') dropBase(base, along, key)
       else {
         // These take the whole item into the workspace; the others only what they change.
         const whole = /^(change|publish|unpublish)$/.test(operation) ? key : undefined
-        noteBase(base, whole, did.before, did.after, await stateOf(s))
+        noteBase(base, along, key, whole, did.before, did.after, await stateOf(s))
       }
       for (const [n, [other, r]] of others.entries())
         shared.faults.push(

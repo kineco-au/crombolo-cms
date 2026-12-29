@@ -183,6 +183,8 @@ export interface Run {
   began: State
   /** Whether Main changed since, so that an order the workspace made is among other items. */
   mixed?: boolean
+  /** What a refused publish asked about, by item, with Main's as it was then. */
+  answered?: ReadonlyMap<string, string>
 }
 
 const OTHERS = (s: SequenceSite, state: State) =>
@@ -485,6 +487,13 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
   const view = async () => (await (await s.send('GET', `${at}/publish`)).json()) as Preview
   let plan = await view()
   const asked = [...plan.findings.map((f) => f.id), ...plan.conflicts.map((c) => c.field)]
+  // Answered at a publish that was refused, it isn't asked again while Main has the item as it was.
+  const asMainHas = (key: string) => JSON.stringify({ ...main.get(key), at: 0 })
+  const answered = [...(run.answered ?? [])].filter(([key, was]) => was === asMainHas(key))
+  run.answered = new Map([
+    ...answered,
+    ...plan.conflicts.map(({ key }) => [key, asMainHas(key)] as const),
+  ])
   for (const { key, field } of plan.conflicts)
     await reasonOf(
       await s.send('POST', `${at}/conflicts`, { page: key, answers: { [field]: 'mine' } }),
@@ -523,9 +532,13 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
     else if (made) here.set(key, { ...made, name, parent: into, binned: false })
   }
   faults.push(
-    ...asPublished(s.labels, { began: run.began, here, main }, after, asked.length > 0).filter(
-      ({ says }) => !run.mixed || !/^in .* the order is /.test(says),
-    ),
+    ...asPublished(
+      s.labels,
+      { began: run.began, here, main },
+      after,
+      asked.length > 0,
+      new Set(answered.map(([key]) => key)),
+    ).filter(({ says }) => !run.mixed || !/^in .* the order is /.test(says)),
   )
   await visited(run, after)
   noteBinned(s, main, after)

@@ -110,7 +110,13 @@ import type { PageMarkers, ServedLanguage } from './served-before.ts'
 import { workedIn } from './workspace-activity.ts'
 import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goneIn } from './workspace-gone.ts'
-import { keepFromBin, keepFromDelete, markTrashed, putBackMade } from './workspace-lost-places.ts'
+import {
+  holdsOwn,
+  keepFromBin,
+  keepFromDelete,
+  markTrashed,
+  putBackMade,
+} from './workspace-lost-places.ts'
 import { placeInMain, placesIn, type WorkspacePlace } from './workspace-places.ts'
 import { intoMains, settleTwins } from './workspace-twins.ts'
 import { WorkspaceRepository } from './workspaces.ts'
@@ -1939,7 +1945,7 @@ export class DocumentRepository {
       throw new PublishBlockedError('The document is in the recycle bin.')
     if (!beneathUnpublished && !(await this.#ancestorsPublishedInWorkspace(node)))
       throw new PublishBlockedError('An ancestor is not published.')
-    await this.#touch(node)
+    const mine = await this.#touch(node)
     const variant = await this.#variesByCulture(node.id)
     const available = variant ? await this.#workspaceCultures(node.id, 'available') : []
     const targets = variant ? (cultures && cultures.length > 0 ? [...cultures] : available) : null
@@ -1964,11 +1970,12 @@ export class DocumentRepository {
     await this.#assertMandatoryFilled(node, targets)
     const written = this.#hand?.heads.get(node.id)?.name
     const head = written === undefined ? await this.#workspaceHead(node.id) : { text: written }
-    const shared = head ? undefined : await this.#headEvent(node.id)
+    // Named as in the version it began from, whatever Main has called it since (story 1051).
+    const began = head ? undefined : await this.#versionHead(mine.baseEventId)
     const eventId = await this.#insertWorkspaceEvent(
       node.id,
       'publish',
-      String(head?.text ?? shared?.name ?? node.text ?? ''),
+      String(head?.text ?? began?.text ?? node.text ?? ''),
       undefined,
     )
     await this.#setWorkspaceDocument(node.id, {
@@ -3079,7 +3086,7 @@ export class DocumentRepository {
   async trashed(parentKey: string | null, skip: number, take: number): Promise<Page<NodeRow>> {
     const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : this.#recycleBin
     if (parentId === undefined) return { total: 0, items: [] }
-    return this.#nodes.children(parentId, this.objectType, skip, take, true)
+    return this.#nodes.children(parentId, this.objectType, skip, take, true, [], this.#workspace)
   }
 
   siblings(key: string, before: number, after: number) {
@@ -6038,7 +6045,10 @@ export class DocumentRepository {
     )
   }
 
-  /** One in Main's bin by itself is no change once binned again; binned by itself, it stays so. */
+  /**
+   * One in Main's bin by itself is no change once binned again, but for what the workspace made or
+   * moved into it, which goes along (story 1050); binned by itself, it stays so.
+   */
   async #recordRemoval(node: NodeRow, kind: 'trash' | 'delete'): Promise<void> {
     const workspace = this.#workspace as number
     const own = (await placesIn(this.#db, workspace)).given.get(node.id)?.to
@@ -6050,8 +6060,14 @@ export class DocumentRepository {
         .where('node_id', '=', node.id)
         .where('kind', 'in', ['move', 'trash'])
         .execute()
-    if (kind === 'trash' && node.parentId === this.#recycleBin) return
+    if (
+      kind === 'trash' &&
+      node.parentId === this.#recycleBin &&
+      !(await holdsOwn(this.#db, workspace, node))
+    )
+      return
     await this.#recordPending(node, kind)
+    if (kind === 'trash' && node.trashed) await keepFromBin(this.#db, node)
   }
 
   /** Main's items moved into one made here go back where Main has them, which may be deleted here. */

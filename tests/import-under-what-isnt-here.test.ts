@@ -94,10 +94,10 @@ describe(`an import under what isn’t here (${dialectUnderTest}, story 1052)`, 
     expect(await new NodeRepository(db).byKey(spare)).toBeUndefined()
     rmSync(bundle, { recursive: true, force: true })
   })
+})
 
-  test('its check says what to do, and nothing of a workspace', () => {
-    const says = resolutionsFor('place-not-here').join(' ')
-    expect(says).toContain('--under')
-    expect(says).not.toContain('workspace')
-  })
+test('the check of an import under what isn’t here says what to do, and nothing of a workspace', () => {
+  const says = resolutionsFor('place-not-here').join(' ')
+  expect(says).toContain('--under')
+  expect(says).not.toContain('workspace')
 })

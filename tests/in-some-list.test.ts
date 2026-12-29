@@ -2,9 +2,13 @@
 import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { WorkspaceRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
+import { BACKOFFICE } from './support/harness.ts'
+import { changesOf } from './support/operation-site.ts'
 import { using } from './support/placed-in-a-workspace.ts'
 
 setDefaultTimeout(60_000)
+
+const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
 
 type There = Parameters<Parameters<typeof using>[1]>[0]
 
@@ -72,6 +76,14 @@ describe(`nothing is left out of every list (${dialectUnderTest}, story 1050)`, 
           expect(await isIn('spare', here)).toBe('binned in below')
           await publish()
           expect(await listedIn(t, 'spare')).toBe('binned in below')
+          const { s } = t
+          const [change] = await changesOf(s)
+          const undone = await s.send('POST', `${CHANGES}/${change}/revert`, {})
+          expect([undone.status, await listedIn(t, 'spare'), await listedIn(t, 'below')]).toEqual([
+            200,
+            'top',
+            'bin',
+          ])
         }))
 
       test('taken out and binned again with nothing in it, it is no change', () =>
