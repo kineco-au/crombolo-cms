@@ -36,6 +36,8 @@ Found by the random sequences of `938`, 2026-12-29. Each fault is reproduced, in
 
 **Two questions, each asked in one place.** Where an item is, as Main or a workspace has it, is `placeOf` (`1021`). Whether another can go into it is `whyNotInto`, beside it in `packages/data/src/repositories/documents.ts`: it isn’t there, it is in the bin, it can hold none, or it is below the item itself. Making, moving, copying, restoring and ordering ask both, in the repository, so the back office, the API, the command line and an import get the same answer. A folder’s parent is checked as well (`folders.ts`).
 
+**Undoing in a workspace.** Each item goes back after what it goes back into (`parentsBackFirst` in `change-undo.ts`), as nothing moves into what is still in the bin. One that a publish moved out of a branch it binned was otherwise left where the publish put it.
+
 **Publishing.** What a workspace made goes into Main before anything is moved, so what it made can hold what it takes out of the bin. `takenAway` in `publishing.ts` judges what may be set to go live.
 
 **Times.** No page in a workspace has a time of its own: *A workspace goes live whole, so its pages are not scheduled on their own.* That stays.
