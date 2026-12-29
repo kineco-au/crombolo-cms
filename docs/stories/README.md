@@ -366,6 +366,9 @@ it.
 | `1051` | What a workspace has of an item is what it shows and publishes (0.117.0) | must | M | ready | 1015, 1039 |
 | `1052` | An import that changes nothing doesn’t say that it is done (0.117.0) | should | S | ready | 1015, 1039 |
 | `1053` | Undoing a restore of a Library folder leaves what was moved out of it (0.117.0) | should | S | ready | 1015, 1018 |
+| `1054` | An undo in a workspace puts an item back where it was (0.117.0) | must | M | ready | 1017, 1018, 1039 |
+| `1055` | Publishing a page beneath one that is down in Main says so (0.117.0) | should | S | ready | 1017, 1039 |
+| `1056` | A copy made in a workspace holds what the workspace has (0.117.0) | should | S | ready | 1017, 1039 |
 
 ### Epic T — Types and templates
 

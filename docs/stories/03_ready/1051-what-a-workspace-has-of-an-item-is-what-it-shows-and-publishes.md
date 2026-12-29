@@ -13,6 +13,8 @@ Found 2026-12-29 by the sequences of `938` on the branch of `1015`. Not yet look
 
 - **Library, seed 329498924, and pages, seed 329490986:** a workspace takes an item down, Main changes it, and the workspace brings it back. It then shows Main’s new text. One that was live in Main comes back right, tried by hand, which leaves items that were never live or are in Main’s bin.
 - **Pages, seed 329490100:** `one workspace: unpublish Below`, `Main: move Below`, `one workspace: bin Target`, `one workspace: undo Target`, `Main: change Below`. The publish leaves Main’s new name.
+- **Pages,** from the branch of `1017`, seen once: `one workspace: unpublish Down`, `Main: change Down`, `one workspace: publish Down`. The workspace shows and serves Main’s new name.
+- **Media,** the same: `another: change Spare`, `another: bin Deep`, `one workspace: delete Deep`, `another: go live`, `one workspace: change Spare`, `Main: undo step 4`, `one workspace: go live`, `Main: delete Below`. Spare was changed in both and nothing was asked.
 
 ## Acceptance criteria
 
