@@ -4897,13 +4897,40 @@ export const varied = ${of}({
     media: { 'components/media-types/varied.type.ts': typed('mediaType', 'allowAtRoot: true,') },
   }
   type Kind = keyof typeof FILES
+  /** `other`: its languages the other way round; `main`, its default; `danish`, a name in Danish. */
+  type Set = { other?: boolean; main?: string; danish?: (name: string) => string }
+  type Site = Awaited<ReturnType<typeof site>>
   type Read = {
     values: Array<{ alias: string; culture: string | null; value: unknown }>
     variants: Array<{ culture: string | null; name: string; state?: string }>
   }
   const TYPE = { document: 'documentType', element: 'documentType', media: 'mediaType' } as const
 
-  async function begun(kind: Kind, make: typeof site) {
+  /**
+   * The two languages under each other's ids, as a site that made them the other way round has
+   * them, so that a database reads them in the other order.
+   */
+  const swapped = async (s: Site) => {
+    const { db } = s.h.server
+    const rows = await db.q
+      .selectFrom('language')
+      .select(['id', 'iso_code', 'culture_name', 'is_default'])
+      .execute()
+    const [en, da] = [EN, DA].map((iso) => rows.find((row) => row.iso_code === iso))
+    if (!en || !da) throw new Error('The site has not got both languages.')
+    const set = (id: number, { id: _, ...values }: Partial<typeof en>) =>
+      db.q.updateTable('language').set(values).where('id', '=', id).execute()
+    await set(en.id, { iso_code: 'xx' })
+    await set(da.id, en)
+    await set(en.id, da)
+    s.h.server.cache.invalidate()
+  }
+
+  async function begun(
+    kind: Kind,
+    make: typeof site,
+    { other = false, main = EN, danish = (name: string) => name }: Set = {},
+  ) {
     const s = await make({ files: FILES[kind] as Record<string, string> })
     const ok = async (method: string, path: string, body?: unknown, workspace?: string) => {
       const inside: Record<string, string> = workspace ? { 'crombolo-workspace': workspace } : {}
@@ -4919,6 +4946,8 @@ export const varied = ${of}({
     })
     await ok('POST', 'language', language(DA, 'Danish', false))
     await ok('PUT', `language/${EN}`, language(EN, 'English', true))
+    if (main === DA) await ok('PUT', `language/${DA}`, language(DA, 'Danish', true))
+    if (other) await swapped(s)
     const type = await s.h.server.db.q
       .selectFrom('content_type as t')
       .innerJoin('node as n', 'n.id', 't.node_id')
@@ -4930,7 +4959,11 @@ export const varied = ${of}({
       [TYPE[kind]]: { id: type.key },
       parent: null,
       values: [EN, DA].map((culture) => ({ alias: 'title', culture, segment: null, value: name })),
-      variants: [EN, DA].map((culture) => ({ culture, segment: null, name })),
+      variants: [EN, DA].map((culture) => ({
+        culture,
+        segment: null,
+        name: culture === DA ? danish(name) : name,
+      })),
     })
     const publishSchedules = [{ culture: EN }, { culture: DA }]
     await ok('POST', kind, item(ITEM, 'Item'))
@@ -4972,6 +5005,11 @@ export const varied = ${of}({
           v.alias === 'title' && v.culture === culture ? { ...v, value } : v,
         )
         await ok('PUT', `${kind}/${ITEM}`, { ...was, values }, w)
+      },
+      rename: async (culture: string, name: string, w?: string) => {
+        const was = await read(w)
+        const variants = was.variants.map((v) => (v.culture === culture ? { ...v, name } : v))
+        await ok('PUT', `${kind}/${ITEM}`, { ...was, variants }, w)
       },
       delete: (w: string) => ok('DELETE', `${kind}/${ITEM}`, undefined, w),
       bin: (w: string) => ok('PUT', `${kind}/${ITEM}/move-to-recycle-bin`, undefined, w),
@@ -5116,6 +5154,120 @@ export const varied = ${of}({
     await carry(sites, 'Delete', (w) => sites[0].delete(w), DELETED)
     expect(await sites[1].isBinned()).toBe(true)
   }, 60_000)
+
+  const danish = (name: string) => `${name} på dansk`
+  /** The second site's languages the other way round, or the first's. */
+  const ORDERS = { 'the other site': [false, true], 'the first site': [true, false] } as const
+  const named = async (kind: Kind, [first, second]: readonly [boolean, boolean]) =>
+    [
+      await begun(kind, site, { other: first, danish }),
+      await begun(kind, siteBeside, { other: second, danish }),
+    ] as const
+
+  for (const kind of ['document', 'element', 'media'] as const)
+    for (const [where, order] of Object.entries(ORDERS)) {
+      const test48 = (says: string, run: () => Promise<void>) =>
+        test(
+          `${kind}: ${says}, the languages the other way round on ${where} (story 1048)`,
+          run,
+          60_000,
+        )
+
+      for (const does of ['bin', 'delete'] as const)
+        test48(`${does === 'bin' ? 'binned' : 'deleted'}, unchanged there, it goes`, async () => {
+          const sites = await named(kind, order)
+          await carry(sites, 'Away', (w) => sites[0][does](w), DELETED)
+          expect(await sites[1].isBinned()).toBe(true)
+        })
+
+      for (const culture of [EN, DA])
+        test48(`renamed there in ${culture}, its deletion is refused, naming it`, async () => {
+          const sites = await named(kind, order)
+          await sites[1].rename(culture, 'Hers')
+          const said = await staged(sites, 'Away', (w) => sites[0].bin(w), DELETED)
+          expect([said.status, said.conflicts.map((c) => c.says)]).toEqual([
+            409,
+            ['"Away": "Item" was changed here since, so it is not deleted.'],
+          ])
+        })
+
+      test48('edited and renamed in one language, it meets no conflict', async () => {
+        const sites = await named(kind, order)
+        await carry(sites, 'Edit', async (w) => {
+          await sites[0].write(DA, 'Ny', w)
+          await sites[0].rename(DA, 'Nyt navn', w)
+        })
+        await alike(sites)
+        await carry(sites, 'Again', (w) => sites[0].rename(EN, 'New name', w))
+        await alike(sites)
+      })
+
+      test48('of a whole site, it is not among what differs', async () => {
+        const [source, target] = await named(kind, order)
+        const out = join(
+          mkdtempSync(join(process.cwd(), 'output', 'change-transfer-out-')),
+          's.tgz',
+        )
+        dirs.push(dirname(out))
+        await exportSite(source.h.server.db, source.h.server.config, { out, media: false })
+        const bytes = new Uint8Array(readFileSync(out))
+        const answer = await target.remote(
+          'changes/from-site?source=first&into=First&base=now&check=true',
+          {
+            method: 'PUT',
+            body: bytes as BodyInit,
+            headers: {
+              'content-type': 'application/gzip',
+              'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
+            },
+          },
+        )
+        const text = await answer.text()
+        expect(answer.status, text).toBe(200)
+        expect(text).not.toContain(ITEM)
+        expect(text).not.toContain('Item')
+      })
+    }
+
+  test('what is said of an item names it in the default language of the site it is said on (story 1048)', async () => {
+    const sites = [
+      await begun('element', site, { danish }),
+      await begun('element', siteBeside, { main: DA, danish }),
+    ] as const
+    await sites[1].rename(EN, 'Hers')
+    const said = await staged(sites, 'Away', (w) => sites[0].bin(w), DELETED)
+    expect(said.conflicts.map((c) => c.says)).toEqual([
+      '"Away": "Item på dansk" was changed here since, so it is not deleted.',
+    ])
+  }, 60_000)
+
+  type Does = (s: Begun, w: string) => Promise<unknown>
+  const DOES: Record<string, Does> = {
+    write: (s, w) => s.write(DA, 'Ny', w),
+    rename: (s, w) => s.rename(EN, 'New name', w),
+    move: (s, w) => s.move(w),
+    'take down in one': (s, w) => s.unpublish([DA], w),
+    'take down in all': (s, w) => s.unpublish(null, w),
+    bin: (s, w) => s.bin(w),
+  }
+  for (const kind of ['document', 'element', 'media'] as const)
+    for (const [first, one] of Object.entries(DOES))
+      for (const [then, two] of Object.entries(DOES)) {
+        if (first === then || first === 'bin') continue
+        if (kind === 'media' && `${first} ${then}`.includes('take down')) continue
+        test(`${kind}: ${first}, then ${then}, in one workspace, both sites end the same (stories 1043 and 1048)`, async () => {
+          const sites = await named(kind, ORDERS['the other site'])
+          const work = async (w: string) => {
+            await one(sites[0], w)
+            await two(sites[0], w)
+          }
+          await carry(sites, 'Both', work, then === 'bin' ? DELETED : [])
+          // What a change also deletes keeps the text it had in the other site's bin.
+          if (then !== 'bin') await alike(sites)
+          for (const is of ['isBinned', 'isInside'] as const)
+            expect([is, await sites[1][is]()]).toEqual([is, await sites[0][is]()])
+        }, 60_000)
+      }
 })
 
 describe(`what is only in the recycle bin doesn’t stop a change (${dialectUnderTest}, story 1041)`, () => {
