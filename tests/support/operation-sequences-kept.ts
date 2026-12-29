@@ -415,6 +415,26 @@ export const KEPT: readonly Kept[] = [
     steps: ['Main: import Spare', 'Main: bin what step 1 made', 'one workspace: import Before'],
   },
   {
+    name: 'restored, that undone, and the undo undone',
+    trees: ['library'],
+    steps: ['Main: bin Above', 'Main: restore Above', 'Main: undo step 2', 'Main: undo step 3'],
+  },
+  {
+    name: 'restored, something in it binned by itself, then the restore undone',
+    trees: ['media', 'library'],
+    steps: ['Main: bin Above', 'Main: restore Above', 'Main: bin Deep', 'Main: undo step 2'],
+  },
+  {
+    name: 'moved into what is binned with it, which is undone',
+    trees: ['media'],
+    steps: ['one workspace: move Deep', 'one workspace: bin Target', 'one workspace: undo Target'],
+  },
+  {
+    name: 'moved into what is binned with it, and its move undone',
+    trees: ['media'],
+    steps: ['one workspace: move Deep', 'one workspace: bin Target', 'one workspace: undo Deep'],
+  },
+  {
     name: 'taken out of the bin, then set to go live',
     trees: ['pages', 'library'],
     steps: ['Main: bin Above', 'one workspace: move Never', 'one workspace: publish Never'],

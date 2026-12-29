@@ -213,15 +213,19 @@ describe(`put back in Main (story 1015, ${dialectUnderTest})`, () => {
       ['library', 'deep', 'below'],
     ] as const) {
       test(`${tree}: ${name} is a finished change, announced once, and undone`, () =>
-        inMain(tree, async ({ bin, restore, changeOf, undo, state, key }) => {
+        inMain(tree, async ({ bin, restore, changeOf, undo, state, key, changes }) => {
           await bin(name)
           const binned = await state()
           const change = await changeOf(() => restore(name, from))
+          const restored = await state()
           expect(change.closedAt).toBeTruthy()
           expect(change.announced).toEqual(['move'])
           expect((await state()).get(key(name))?.parent).toBe(key(from))
           expect(await undo(change.id)).toBe('')
           expect(branch(await state(), key(name))).toEqual(branch(binned, key(name)))
+          const [undone] = await changes()
+          expect(await undo(undone?.id as string)).toBe('')
+          expect(branch(await state(), key(name))).toEqual(branch(restored, key(name)))
         }))
 
       test(`${tree}: ${name} is restored on the site that takes the change`, async () => {

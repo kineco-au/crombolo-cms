@@ -222,9 +222,11 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
     return under()
   }
   const is = now.get(key)
-  // One going with what it is in goes with it still.
+  // One going with what Main has it in goes with it still.
   const into = was.parent === null ? undefined : now.get(was.parent)
-  const goesAlong = is ? is.binned && is.parent !== null : was.parent !== null && !into
+  const goesAlong = is
+    ? is.binned && is.parent !== null && is.parent === was.parent
+    : was.parent !== null && !into
   if (goesAlong) {
     const { name, title, rule } = was
     if (is) next.set(key, { ...is, name, title, rule, live: after.get(key)?.live ?? null })
@@ -235,6 +237,14 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
   // What was binned in the workspace and moved out again is a draft, and so is what is below it.
   const above = into && s.movedThere.has(into.key) && !into.live && main.get(into.key)?.live
   next.set(key, { ...was, binned, live: binned || above ? null : was.live })
+  // What the workspace moved into it went to the bin with it, and comes back with it.
+  if (is?.binned && !binned)
+    for (const each of below(now, key)) {
+      const own = now.get(each) as Item
+      const moved = chain(now, each).some((i) => s.movedThere.has(i.key) && i.key !== key)
+      if (moved && main.has(each) && !below(main, key).includes(each))
+        next.set(each, { ...own, binned: false, live: after.get(each)?.live ?? null })
+    }
   if (!is || is.binned !== binned || (was.live && !is.live))
     for (const each of below(main, key)) {
       const between = chain(main, each).slice(0, -chain(main, key).length)
