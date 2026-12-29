@@ -77,7 +77,7 @@ import {
 } from '@crombolo/data'
 import { placesOf } from './import.ts'
 import { BUNDLE_FOLDERS, type BundleFolderKind, isBundleFolder } from './model.ts'
-import { inTheirPlaces } from './order.ts'
+import { inTheirPlaces, sortedBack } from './order.ts'
 import { isPersonKind, removePerson } from './people-apply.ts'
 import { movedSince } from './places.ts'
 
@@ -1005,7 +1005,7 @@ async function placesInOrder(
   }
   for (const beside of Map.groupBy(places, (p) => `${p.kind}:${p.parentKey}`).values()) {
     const [{ kind, parentKey }] = beside as [(typeof places)[number]]
-    await pagesOf(kind).sort(parentKey, beside)
+    await sortedBack(pagesOf(kind), parentKey, beside)
   }
 }
 

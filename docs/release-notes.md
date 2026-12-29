@@ -6,6 +6,8 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An undo gives a page or media item its place in the order again, however it is undone (1059).** Where the items beside it had been sorted since, an undo in a workspace and `crombolo site revert` put it after the one that had taken its place. Both now put it before, as an undo in Main does. No migration and no new command. `docs/changes.md`, “Reverting”.
+
 - **An undo after a later step says what it leaves, and loses nothing (1060).** Undoing a move to the recycle bin named nothing that had been moved out of there since, or binned by itself; it now says what it leaves where it is. Undoing the restore of a media item that had gone to the bin again with its
   folder said it was done and did nothing; it is refused, as for pages. What was changed in the bin and deleted from it comes back live as it was, with that text as a draft, and a page with a newer draft comes back where it was, not at the top level. No migration and no new command. `docs/changes.md`, “Reverting”.
 

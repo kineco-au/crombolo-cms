@@ -106,6 +106,12 @@ export async function readOnce<T>(
 export const stateOf = (s: OperationsSite, workspace?: string): Promise<State> =>
   readOnce(s, `state ${workspace}`, () => readState(s, workspace))
 
+/** Put back by an undo, it is before what has taken its number since (story 1059). */
+const first = (item: Item): Item => {
+  const order = Math.floor(item.at)
+  return { ...item, at: order + (item.at - order) / 1e6 }
+}
+
 /** Two in one place are in the order they were made. */
 const placed = (order: number | null | undefined, id: number) =>
   order === null || order === undefined ? undefined : order + id / 1e9
@@ -546,7 +552,7 @@ export function putBack(
       const last = left && gone.get(key)
       const given =
         last && last.kind !== 'folder' && (last.name !== left.name || last.title !== left.title)
-      out.set(key, given ? { ...was, name: last.name, title: last.title } : was)
+      out.set(key, first(given ? { ...was, name: last.name, title: last.title } : was))
       continue
     }
     if (!is) continue
@@ -561,7 +567,7 @@ export function putBack(
       !same(was, left, ['parent', 'binned']) &&
       (is.binned || was.binned || same(left, is, ['parent', 'binned']))
     )
-      next = to(next, was, ['parent', 'binned'])
+      next = first(to(next, was, ['parent', 'binned', 'at']))
     // One taken out of a branch in the bin goes back to the bin by itself (935).
     if (was.binned && !left.binned && was.parent !== left.parent) next = { ...next, parent: null }
     out.set(key, next)

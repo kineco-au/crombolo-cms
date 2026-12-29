@@ -774,4 +774,30 @@ export const KEPT: readonly Kept[] = [
     trees: ['pages', 'library'],
     steps: ['Main: bin Deep', 'Main: change Deep', 'Main: delete Deep', 'Main: undo step 1'],
   },
+  {
+    name: 'deleted, another put in its place in the order, then undone',
+    trees: ['pages'],
+    steps: [
+      'one workspace: delete Down',
+      'Main: delete Never',
+      'one workspace: go live',
+      'Main: sort Below',
+      'Main: undo step 2',
+    ],
+  },
+  {
+    name: 'binned, another put in its place by a publish, then undone',
+    trees: ['pages'],
+    steps: ['Main: bin Down', 'another: sort Below', 'another: go live', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned by a publish, another put in its place, then undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: bin Down',
+      'one workspace: go live',
+      'Main: sort Below',
+      'Main: undo step 2',
+    ],
+  },
 ]

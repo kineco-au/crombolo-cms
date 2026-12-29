@@ -73,10 +73,12 @@ import {
 import { describeFileChange, type SchemaLanguage, saidOfText } from '@crombolo/schema'
 import {
   checkRevert,
+  givingWay,
   leftAsTheyWere,
   movedSince,
   type RevertOptions,
   servedAgain,
+  sortedBack,
   untouchedIn,
 } from '@crombolo/transfer'
 import { languagesIn, WORKSPACE_LANGUAGES } from './adapters/workspace-languages-read.ts'
@@ -1298,37 +1300,27 @@ async function placeBack(documents: DocumentRepository, pages: readonly UndoPage
   )
   for (const beside of beneath.values()) {
     const { kind, backTo } = beside[0] as UndoPage
-    const repo = documents.ofKind(kind)
-    const parentKey = backTo?.parentKey ?? null
-    const places = beside.map((p) => ({ key: p.key, sortOrder: p.backTo?.sortOrder as number }))
-    // One that is not there keeps none of the others from its place.
-    if ((await repo.sort(parentKey, places)) === 'notFound')
-      for (const place of places) await repo.sort(parentKey, [place])
-    // Something that took the same place since goes after it.
-    const at = new Map(places.map(({ key, sortOrder }) => [key, sortOrder]))
-    const { items } = await repo.children(parentKey, 0, 10_000)
-    const back = (item: { key: string }) => at.has(normaliseUuid(item.key))
-    const taken = new Set(at.values())
-    if (!items.some((item) => !back(item) && taken.has(item.sortOrder))) continue
-    const wanted = [...items].sort(
-      (a, b) => a.sortOrder - b.sortOrder || Number(back(b)) - Number(back(a)),
-    )
-    await repo.sort(
-      parentKey,
-      wanted.map((item, sortOrder) => ({ key: item.key, sortOrder })),
+    await sortedBack(
+      documents.ofKind(kind),
+      backTo?.parentKey ?? null,
+      beside.map((p) => ({ key: p.key, sortOrder: p.backTo?.sortOrder as number })),
     )
   }
 }
 
-/** In a workspace: puts pages made again where they stood, an order given only where they would not be. */
-async function madeInPlace(own: DocumentRepository, pages: readonly UndoPage[]): Promise<void> {
-  const again = pages.filter((p) => p.remake && p.backTo?.sortOrder !== undefined)
+/**
+ * In a workspace: puts what goes back where it stood, an order given only where it would not be.
+ * What it moves there shows none of its places until it is published, so the rest give way to it.
+ */
+async function backInPlace(own: DocumentRepository, pages: readonly UndoPage[]): Promise<void> {
+  const again = pages.filter(
+    (p) => p.backTo?.sortOrder !== undefined && !goesAway(p) && isOrdered(p.kind),
+  )
   for (const beside of Map.groupBy(
     again,
     (p) => `${p.kind}:${p.backTo?.parentKey ?? ''}`,
   ).values()) {
     const { kind, backTo } = beside[0] as UndoPage
-    if (!isOrdered(kind)) continue
     const repo = own.ofKind(kind)
     const parentKey = backTo?.parentKey ?? null
     const at = new Map(beside.map((p) => [p.key, p.backTo?.sortOrder as number]))
@@ -1338,7 +1330,31 @@ async function madeInPlace(own: DocumentRepository, pages: readonly UndoPage[]):
     const away = new Set(
       rows.flatMap((row) => (moving.has(row.id) ? [normaliseUuid(row.key)] : [])),
     )
-    const now = items.filter((item) => !away.has(normaliseUuid(item.key)))
+    const movedIn = beside.flatMap((p) =>
+      p.remake ? [] : [{ key: p.key, sortOrder: p.backTo?.sortOrder as number }],
+    )
+    const made = beside.length > movedIn.length
+    const now = items.filter(
+      (item) =>
+        !away.has(normaliseUuid(item.key)) &&
+        !movedIn.some((one) => one.key === normaliseUuid(item.key)),
+    )
+    const order = givingWay<{ key: string; sortOrder: number }>([...now, ...movedIn], at)
+    for (const { item, sortOrder } of order ?? [])
+      if (movedIn.includes(item) && sortOrder !== item.sortOrder)
+        await repo.move(item.key, parentKey, { keepNames: true, accessChecked: true, sortOrder })
+    if (order) {
+      const others = order.filter(({ item }) => !movedIn.includes(item))
+      await repo.sort(
+        parentKey,
+        others
+          // Main's stay in no order of the workspace's but where they give way.
+          .filter(({ item, sortOrder }) => made || sortOrder !== item.sortOrder)
+          .map(({ item, sortOrder }) => ({ key: item.key, sortOrder })),
+      )
+      continue
+    }
+    if (!made) continue
     const placeOf = (item: (typeof now)[number]) =>
       at.get(normaliseUuid(item.key)) ?? item.sortOrder
     const wanted = [...now].sort((a, b) => placeOf(a) - placeOf(b))
@@ -1726,7 +1742,7 @@ export async function undoInWorkspace(
       if (free) await repo.rename(page.key, free)
     }
     await unscheduleDrafts(own, undo)
-    await madeInPlace(own, undo.pages)
+    await backInPlace(own, undo.pages)
     for (const { kind, parentKey, before } of undo.orders)
       await sortBack(own.ofKind(kind), parentKey, before)
     const items = await new ChangeRepository(db).itemsOf(undo.change.id, { pages: true })

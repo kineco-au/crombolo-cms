@@ -53,7 +53,9 @@ describe(`what an undo puts back after a later sort (${dialectUnderTest}, story 
   for (const kind of ['document', 'media'] as const)
     for (const [taken, take] of Object.entries(TAKEN))
       for (const [where, undo] of Object.entries(UNDONE))
-        for (const sortedIn of ['Main', 'a workspace'])
+        for (const sortedIn of ['Main', 'a workspace']) {
+          // A revert from the command line makes nothing again that was deleted for good.
+          if (taken === 'deleted' && where.includes('site revert')) continue
           test(`${kind}, ${taken}, sorted in ${sortedIn}, undone ${where}: at its own number`, async () => {
             s = await operationsSite()
             const parent = await s.make(kind, 'Parent')
@@ -85,4 +87,5 @@ describe(`what an undo puts back after a later sort (${dialectUnderTest}, story 
             await undo(change)
             expect(await shown()).toBe('BDCAE')
           })
+        }
 })
