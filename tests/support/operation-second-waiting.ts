@@ -1,14 +1,13 @@
 /**
- * Story 1049: what a second site that takes each change found, which has no story of its own yet,
- * with the sequences that show it. The fix of one takes it off, and keeps its sequences.
+ * What a second site that takes each change found (story 1049), by the story that fixes it, with
+ * the sequences that show it. The fix of one takes it off, and keeps its sequences.
  */
 
 import type { SequenceTree } from './operation-sequences.ts'
 import type { Kept } from './operation-sequences-kept.ts'
 
 interface Carried {
-  /** What a person would see, until it has a number. */
-  story: number | string
+  story: number
   fault: RegExp
   follows?: RegExp
   after: readonly RegExp[]
@@ -20,7 +19,8 @@ const ITS = /^carried: /
 
 export const CARRIED: readonly Carried[] = [
   {
-    story: 'what was saved as a draft and then published, in languages, never arrives, unsaid',
+    // What was saved as a draft and then published, in languages, never arrives, unsaid.
+    story: 1075,
     fault: /^carried: [^:]*: (live )?(name|title|note|about|photo)( in \S+)? is /,
     follows: ITS,
     after: [/^mixed in Main: (write|rename|note|pick|unpick|publish|undo)/],
@@ -38,8 +38,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story:
-      'a language taken down goes live again on the other site with the next change to the page',
+    // A language taken down goes live again on the other site with the next change to the page.
+    story: 1076,
     fault: /^carried: [^:]*: live \S+ in \S+ is “.*”, not nothing$/,
     follows: ITS,
     after: [/^mixed in /],
@@ -57,7 +57,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a page changed over a draft both sites have is a conflict on the other',
+    // A page changed over a draft both sites have is a conflict on the other.
+    story: 1075,
     fault: /^carried: it has a conflict, over a draft both had: /,
     follows: ITS,
     after: [/ in a workspace: /],
@@ -70,7 +71,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a page with an edit not yet published isn’t changed or deleted on the other site',
+    // A page with an edit not yet published isn’t changed or deleted on the other site.
+    story: 1075,
     fault: /^carried: it has a conflict, over what was left there: /,
     follows: ITS,
     after: [/^/],
@@ -88,7 +90,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a page made in a workspace that is taken while open arrives not live',
+    // A page made in a workspace that is taken while open arrives not live.
+    story: 1083,
     fault: /^carried: [^:]*: live \S+( in \S+)? is nothing, not “/,
     after: [/: (make|copy|import), taken while open/],
     kept: [
@@ -101,7 +104,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'what an open workspace put in order is taken without its order, unsaid',
+    // What an open workspace put in order is taken without its order, unsaid.
+    story: 1079,
     fault: /^carried: in .* the order is /,
     after: [/: sort, taken while open/],
     kept: [
@@ -114,8 +118,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story:
-      'an item and a field of its type, taken away in a workspace taken while open, are refused',
+    // An item and a field of its type, taken away in a workspace taken while open, are refused.
+    story: 1080,
     fault: /^carried: it has a conflict: .* was changed here since, so it is not deleted/,
     follows: ITS,
     after: [/^mixed in a workspace: removeField/, /: (bin|delete), taken while open/],
@@ -129,7 +133,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'one item binned by itself out of what is in the bin, taken while open, stays in it',
+    // One item binned by itself out of what is in the bin, taken while open, stays in it.
+    story: 1078,
     fault: /^carried: [^:]*: in is “.*”, not “the top”$/,
     after: [/: (bin|delete), taken while open/],
     kept: [
@@ -142,7 +147,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'what an import makes again after it was deleted for good is left out, unsaid',
+    // What an import makes again after it was deleted for good is left out, unsaid.
+    story: 1082,
     fault: /^carried: ([^:]*: (bin|in) is |.* is not there$)/,
     after: [/ in Main: import/, / in Main: delete/],
     kept: [
@@ -158,7 +164,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a Library folder made in a workspace that is taken while open isn’t taken, unsaid',
+    // A Library folder made in a workspace that is taken while open isn’t taken, unsaid.
+    story: 1083,
     fault: /^carried: ([^:]*: in is “the top”, not “.*”|.* is not there)$/,
     after: [/^(library|mixed) in a workspace: import, taken while open/],
     kept: [
@@ -171,7 +178,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'what a workspace put in order and took out of Main’s bin is refused, taken while open',
+    // What a workspace put in order and took out of Main’s bin is refused, taken while open.
+    story: 1079,
     fault:
       /^carried: it has a conflict: .* is in the recycle bin here, and so is the page it belongs/,
     follows: ITS,
@@ -191,7 +199,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'what a workspace changed and binned has another name or file in the other site’s bin',
+    // What a workspace changed and binned has another name or file in the other site’s bin.
+    story: 1078,
     fault: /^carried: [^:]*: (name|file) is “.*”, not “.*”$/,
     after: [
       / in Main: (bin|delete)/,
@@ -227,7 +236,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a page for members copied is for anyone on the other site',
+    // A page for members copied is for anyone on the other site.
+    story: 1077,
     fault: /^carried: [^:]*: for is nothing, not “/,
     after: [/^(pages|mixed) in .*: copy/],
     kept: [
@@ -239,7 +249,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a page made for members, and the page they sign in on deleted, can’t be staged there',
+    // A page made for members, and the page they sign in on deleted, can’t be staged there.
+    story: 1077,
     fault: /^carried: it has a conflict: .* could not be staged here/,
     follows: ITS,
     after: [/^mixed in a workspace: close/, /: (bin|delete)/],
@@ -253,7 +264,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'who may see a page is lost where the change that says so bins it too',
+    // Who may see a page is lost where the change that says so bins it too.
+    story: 1077,
     fault: /^carried: [^:]*: for is nothing, not “/,
     after: [/^mixed in a workspace: close/, /: (bin|delete)/],
     kept: [
@@ -265,7 +277,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a page live with a newer draft, brought back by an undo, isn’t live on the other site',
+    // A page live with a newer draft, brought back by an undo, isn’t live on the other site.
+    story: 1075,
     fault: /^carried: [^:]*: live \S+( in \S+)? is nothing, not “/,
     follows: ITS,
     after: [/ in Main: undo/],
@@ -288,7 +301,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a Library item copied beside itself is refused on the other site',
+    // A Library item copied beside itself is refused on the other site.
+    story: 1081,
     fault: /^carried: it has a conflict: .* was made here too, as ".*", at the same address/,
     follows: ITS,
     after: [/^(library|mixed) in .*: copy/],
@@ -302,7 +316,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'an item and its last use, taken away by one change, are refused on the other site',
+    // An item and its last use, taken away by one change, are refused on the other site.
+    story: 1080,
     fault: /^carried: it has a conflict: .* is still used here by /,
     follows: ITS,
     after: [/^mixed in a workspace: (unpick|bin|delete)/],
@@ -320,7 +335,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'pages put in order and binned by one change break the other site’s staging',
+    // Pages put in order and binned by one change break the other site’s staging.
+    story: 1078,
     fault: /recycle bin can’t be put in order here/,
     follows: ITS,
     after: [/ in a workspace: sort/, / in a workspace: (bin|delete)/],
@@ -333,7 +349,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'pages put in order and one made there by one change are refused on the other site',
+    // Pages put in order and one made there by one change are refused on the other site.
+    story: 1079,
     fault: /^carried: it has a conflict: .* pages were put in another order here since/,
     follows: ITS,
     after: [/ in a workspace: sort/],
@@ -346,7 +363,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'what is moved into a page that the same change bins or deletes stays on the other site',
+    // What is moved into a page that the same change bins or deletes stays on the other site.
+    story: 1078,
     fault:
       /^carried: .*( is there, out of the bin|: bin is “out of the bin”, not “in the bin”|: in is “.*”, not “.*”)$/,
     follows: ITS,
@@ -370,7 +388,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'what was deleted for good from the first bin comes out of the second with its parent',
+    // What was deleted for good from the first bin comes out of the second with its parent.
+    story: 1078,
     fault: /^carried: .* is there, out of the bin$/,
     after: [/: (bin|delete)/, / in Main: delete/],
     kept: [
@@ -382,7 +401,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'media binned by hand, then by a change that is undone, comes out of the second bin',
+    // Media binned by hand, then by a change that is undone, comes out of the second bin.
+    story: 1078,
     fault: /^carried: [^:]*: bin is “out of the bin”, not “in the bin”/,
     follows: ITS,
     after: [/^(media|mixed) in Main: bin/, / in Main: undo/],
@@ -400,7 +420,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'an undo that puts back in the bin what was taken out of it isn’t taken',
+    // An undo that puts back in the bin what was taken out of it isn’t taken.
+    story: 1078,
     fault:
       /^carried: (it has a conflict: .* could not be moved here|[^:]*: bin is “out of the bin”, not “in the bin”)/,
     follows: ITS,
@@ -419,7 +440,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a publish undone, or a take-down done again, stays live on the other site',
+    // A publish undone, or a take-down done again, stays live on the other site.
+    story: 1076,
     fault: /^carried: [^:]*: live \S+( in \S+)? is “.*”, not (nothing|“.*”)$/,
     after: [/: (un)?publish/, / in Main: undo/],
     kept: [
@@ -441,7 +463,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a move or a copy is refused on the other site for a name something beside it has',
+    // A move or a copy is refused on the other site for a name something beside it has.
+    story: 1081,
     fault:
       /^carried: it has a conflict: .* (is at the address of another page here|was made here too, as ".*", at the same address)/,
     follows: ITS,
@@ -471,7 +494,8 @@ export const CARRIED: readonly Carried[] = [
   },
   {
     // One site alone shows it.
-    story: 'taken down, binned with its parent, and the take-down undone: it isn’t live again',
+    // Taken down, binned with its parent, and the take-down undone: it isn’t live again.
+    story: 1084,
     fault: /^undone: .* serves nothing, not “/,
     after: [/ in Main: unpublish/, / in Main: (bin|delete)/, / in Main: undo/],
     kept: [
@@ -484,7 +508,8 @@ export const CARRIED: readonly Carried[] = [
   },
   {
     // One site alone shows it.
-    story: 'an item deleted out of what is in the bin leaves another there said to be damaged',
+    // An item deleted out of what is in the bin leaves another there said to be damaged.
+    story: 1084,
     fault:
       /^damage: (version-gone: page ".*" \(.*\) in \S+: It is marked as published in this language, and isn’t published\.[;\s]*)+$/,
     after: [/^mixed in .*: (bin|delete)/, /: delete/],
@@ -502,7 +527,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'a Library folder put in the bin stays out of it on the other site, unsaid',
+    // A Library folder put in the bin stays out of it on the other site, unsaid.
+    story: 1078,
     fault: /^carried: [^:]*: (bin|in) is /,
     after: [/^library in .*: (bin|delete)/],
     kept: [
@@ -510,7 +536,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'the undo of an import can’t be taken to another site',
+    // The undo of an import can’t be taken to another site.
+    story: 1082,
     fault: /^carried: (the change was not given: .*bundle-before-files|[^:]*: (bin|in) is )/,
     after: [/: import/, / in Main: undo/],
     kept: [
@@ -527,7 +554,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'what an undo puts back goes last on the other site',
+    // What an undo puts back goes last on the other site.
+    story: 1079,
     fault: /^carried: in .* the order is /,
     after: [/ in Main: undo/],
     kept: [
@@ -539,7 +567,8 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    story: 'what one change moves into one place arrives in another order',
+    // What one change moves into one place arrives in another order.
+    story: 1079,
     fault: /^carried: in .* the order is /,
     after: [/ in a workspace: (move|make|copy)/],
     kept: [

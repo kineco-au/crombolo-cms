@@ -32,7 +32,7 @@ Edits made on both sites, and a different release on each, stay with `1029`.
 - [x] A run from SQLite to Postgres and one from Postgres to SQLite are among them, on release builds. — One seed in three each way on Postgres (`betweenOf`), and the `sequences` job of a release runs there.
 - [x] Each rule of what may differ names its story, and a test shows it failing on a fault put there on purpose. — `tests/second-site.test.ts`.
 - [x] How long it adds is measured and written in `938`. The ten minutes of a release are lengthened if fewer sequences are tried than before. — `938`, “How long it takes”; the job runs 20 minutes.
-- [ ] Each fault found is a story of its own in 0.117.0.
+- [x] Each fault found is a story of its own in 0.117.0. — 32 faults, by cause, in `1075` to `1084`; the list names the story of each.
 - [x] `docs/testing.md` says how a seed is run again with its second site. — “Operations one after another”.
 - [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes. — It adds tests only; `docs/testing.md` and the release notes say so.
 
@@ -60,7 +60,7 @@ Edits made on both sites, and a different release on each, stay with `1029`.
 | `1045` | Changed by a workspace while it is in Main's bin, for pages and media, and 12 of `1043`'s own |
 | `1048` | Two sequences kept for it, and the random seeds of two minutes |
 
-**What it found** is in `tests/support/operation-second-waiting.ts`: each fault with the sequences that show it, waiting for a story of its own. A seed that meets one ends there, so
+**What it found** is in `tests/support/operation-second-waiting.ts`: each fault with the sequences that show it, under the story that fixes it. A seed that meets one ends there, so
 what lies behind them isn't seen until they are fixed.
 
 **Not covered:** edits made on both sites, and another release on each (`1029`).
