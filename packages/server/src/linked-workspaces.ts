@@ -4,9 +4,11 @@
  * end keeps the link, and this reads and writes this end's: what it would send, what comes
  * in and what is settled here. Nothing here merges into Main. docs/workspaces.md.
  */
+import { isDeepStrictEqual } from 'node:util'
 import type { Principal } from '@crombolo/api-management/domain'
 import { normaliseUuid } from '@crombolo/core'
 import {
+  AnswerOutdatedError,
   type Db,
   type DocumentRepositoryOptions,
   isWorkspaceMember,
@@ -15,9 +17,13 @@ import {
   type LinkedState,
   type LinkedWorkspace,
   LinkedWorkspaceRepository,
+  Locks,
   NOTHING_AGREED,
+  noEdit,
+  shownAs,
   UserRepository,
   type Workspace,
+  WorkspaceFileRepository,
   WorkspaceRepository,
   WorkspaceRequestRepository,
 } from '@crombolo/data'
@@ -50,6 +56,7 @@ import {
 import { atMainsVersion } from './mains-version.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { holdStaged } from './staged-media.ts'
+import { asStagingUnavailable } from './staging-unavailable.ts'
 import { createEnds } from './workspace-end.ts'
 import { sentWords, takeRefused } from './workspaces.ts'
 
@@ -466,6 +473,37 @@ export function createLinkedWorkspaces(options: {
               state: found.before,
             })
         }
+        // Another push may have opened one of this name as this one was: the later goes.
+        const opened = outcome.workspace
+        const taken = await alone(async () => {
+          const named = await db.q
+            .selectFrom('workspace')
+            .select('name')
+            .where('state', '=', 'open')
+            .where('name', '=', opened.name)
+            .where('id', '!=', opened.id)
+            .executeTakeFirst()
+          if (!named) return undefined
+          await new WorkspaceFileRepository(db).discard(opened.id)
+          await workspaces.discard(opened.id, principal.id, { quiet: true })
+          return String(named.name)
+        })
+        if (taken) {
+          return {
+            workspace: undefined,
+            skipped: [],
+            refused: true,
+            nameTaken: taken,
+            conflicts: [
+              {
+                change: received.change.key,
+                item: 'workspace',
+                says: `An open workspace here is called "${taken}" already, so nothing was staged.`,
+              },
+            ],
+            ...listed(received.change),
+          }
+        }
         const link: LinkedWorkspace = {
           workspaceKey: outcome.workspace.key,
           workspaceId: outcome.workspace.id,
@@ -484,53 +522,7 @@ export function createLinkedWorkspaces(options: {
         return { ...outcome, ...listed(received.change), link: answer }
       }
 
-      const { found, link } = await linkedHere(asked, principal)
-      const { theirs, own, reconciled, change } = await plan(received, link, found)
-      const outcome = await take(
-        found,
-        change,
-        mediaOf(
-          received.media,
-          change.pages.map((p) => p.after),
-        ),
-        principal,
-        reconciled,
-      )
-      if (outcome.refused) return { ...outcome, ...listed(change) }
-      // What a conflict names is held with the workspace too, for when it is settled so.
-      const named = reconciled.fresh.map((c) => {
-        const page = c.page as ChangeBundlePage | undefined
-        return page?.after ?? { values: [{ value: c.theirs }] }
-      })
-      for (const [url, bytes] of mediaOf(received.media, named)) {
-        const key = carriedKey(options.media, url)
-        if (key) await holdStaged(options.media.store, found.key, key, bytes)
-      }
-      const now = (await workspaces.byId(found.id)) ?? found
-      const next: LinkedWorkspace = {
-        ...link,
-        site: asked.site,
-        otherName: asked.name,
-        revision: link.revision + 1,
-        agreed: agreedAfter({
-          theirs,
-          agreed: link.agreed,
-          decided: reconciled.decided,
-          before: own,
-          after: await endOf(now, link.agreed, theirs),
-        }),
-        conflicts: reconciled.conflicts,
-      }
-      await links.save({ ...next, workspace: now })
-      const answer = await answerOf(now, next, theirs)
-      await links.save({ ...next, workspace: now, toBring: answer.toBring })
-      return {
-        ...outcome,
-        workspace: now,
-        conflicts: [...outcome.conflicts, ...said(received.change, reconciled.fresh)],
-        ...listed(change),
-        link: answer,
-      }
+      return alone(() => receiveInto(received, asked, principal))
     },
 
     /** This end keeps what the other answered, or catches up with an exchange it missed. */
@@ -538,24 +530,31 @@ export function createLinkedWorkspaces(options: {
       workspace: Workspace,
       asked: LinkAsked & { revision: number; agreed: LinkedState; toBring: number },
     ): Promise<void> {
-      const link = await linkOf(workspace)
-      if (link && link.otherKey !== asked.workspace)
-        throw new LinkRefused(
-          409,
-          'linked-elsewhere',
-          `"${workspace.name}" is linked to "${link.otherName}" on ${link.site.name}`,
-        )
-      if (link && link.revision > asked.revision)
-        throw new LinkRefused(409, 'link-moved', `"${workspace.name}" has agreed more since`)
-      await links.save({
-        workspace,
-        site: asked.site,
-        otherKey: asked.workspace,
-        otherName: asked.name,
-        revision: asked.revision,
-        agreed: asked.agreed,
-        conflicts: link?.conflicts ?? [],
-        toBring: asked.toBring,
+      // Its locks only keep it from an exchange under way: nothing the workspace holds changes.
+      noEdit()
+      const agreed = structuredClone(asked.agreed)
+      ;(await atVersion()).record(agreed.files)
+      await alone(async () => {
+        const link = await linkOf(workspace)
+        if (link && link.otherKey !== asked.workspace)
+          throw new LinkRefused(
+            409,
+            'linked-elsewhere',
+            `"${workspace.name}" is linked to "${link.otherName}" on ${link.site.name}`,
+          )
+        const crossed = link?.revision === asked.revision && !isDeepStrictEqual(link.agreed, agreed)
+        if (link && (link.revision > asked.revision || crossed))
+          throw new LinkRefused(409, 'link-moved', `"${workspace.name}" has agreed more since`)
+        await links.save({
+          workspace,
+          site: asked.site,
+          otherKey: asked.workspace,
+          otherName: asked.name,
+          revision: asked.revision,
+          agreed,
+          conflicts: link?.conflicts ?? [],
+          toBring: asked.toBring,
+        })
       })
     },
 
@@ -579,60 +578,66 @@ export function createLinkedWorkspaces(options: {
       page: string,
       answers: Readonly<Record<string, 'mine' | 'theirs'>>,
       principal: Principal,
+      /** What each was shown with (story 999). */
+      against: Readonly<Record<string, unknown>> = {},
     ): Promise<StageOutcome | undefined> {
-      const link = await linkOf(workspace)
-      const key = normaliseUuid(page)
-      const chosen = (link?.conflicts ?? []).filter(
-        (c) => c.kind === 'page' && c.key === key && answers[c.field as string] !== undefined,
-      )
-      if (!link || chosen.length === 0) return undefined
-      const taken = chosen.filter((c) => answers[c.field as string] === 'theirs')
-      let outcome: StageOutcome = { workspace, skipped: [], conflicts: [] }
-      if (taken.length > 0) {
-        const own = await endOf(workspace, link.agreed, {
-          files: {},
-          pages: {
-            [key]: { name: taken[0]?.name ?? key, kind: taken[0]?.pageKind ?? '', fields: {} },
-          },
-        })
-        const reading = own.read.get(key)
-        const gone = taken.find((c) => c.field === DELETED)
-        const pages: ChangeBundlePage[] = []
-        const takenBack: Array<{ page: string; kind: 'move' | 'trash' }> = []
-        const undone: Array<{ page: string; field: string }> = []
-        if (gone) {
-          if (gone.theirs === true) {
-            if (reading?.exists) pages.push(pageDeleted(key, reading))
-          } else {
-            if (reading?.binned) takenBack.push({ page: key, kind: 'trash' })
-            if (gone.page) pages.push(gone.page as ChangeBundlePage)
-          }
-        } else if (reading) {
-          const takes = new Map<string, Take>()
-          for (const c of taken) {
-            const field = c.field as string
-            takes.set(field, { value: 'theirs' in c ? { value: c.theirs } : undefined })
-            if ('theirs' in c) continue
-            undone.push({ page: key, field })
-            if (field === PLACE) takenBack.push({ page: key, kind: 'move' })
-          }
-          const began = own.change.pages.find((p) => normaliseUuid(p.key) === key)?.before
-          pages.push(pageTaking(key, reading, began, takes))
-        }
-        outcome = await take(
-          workspace,
-          settling(workspace, link, { pages, files: [] }),
-          new Map(),
-          principal,
-          { takenBack, undone },
+      await transfer().assertWritable()
+      return alone(async () => {
+        const link = await linkOf(workspace)
+        const key = normaliseUuid(page)
+        const chosen = (link?.conflicts ?? []).filter(
+          (c) => c.kind === 'page' && c.key === key && answers[c.field as string] !== undefined,
         )
-        if (outcome.refused || outcome.conflicts.length > 0) return outcome
-      }
-      await links.setConflicts(
-        workspace.key,
-        link.conflicts.filter((c) => !chosen.includes(c)),
-      )
-      return outcome
+        if (!link || chosen.length === 0) return undefined
+        await stillAsShown(workspace, chosen, (c) => against[c.field as string])
+        const taken = chosen.filter((c) => answers[c.field as string] === 'theirs')
+        let outcome: StageOutcome = { workspace, skipped: [], conflicts: [] }
+        if (taken.length > 0) {
+          const own = await endOf(workspace, link.agreed, {
+            files: {},
+            pages: {
+              [key]: { name: taken[0]?.name ?? key, kind: taken[0]?.pageKind ?? '', fields: {} },
+            },
+          })
+          const reading = own.read.get(key)
+          const gone = taken.find((c) => c.field === DELETED)
+          const pages: ChangeBundlePage[] = []
+          const takenBack: Array<{ page: string; kind: 'move' | 'trash' }> = []
+          const undone: Array<{ page: string; field: string }> = []
+          if (gone) {
+            if (gone.theirs === true) {
+              if (reading?.exists) pages.push(pageDeleted(key, reading))
+            } else {
+              if (reading?.binned) takenBack.push({ page: key, kind: 'trash' })
+              if (gone.page) pages.push(gone.page as ChangeBundlePage)
+            }
+          } else if (reading) {
+            const takes = new Map<string, Take>()
+            for (const c of taken) {
+              const field = c.field as string
+              takes.set(field, { value: 'theirs' in c ? { value: c.theirs } : undefined })
+              if ('theirs' in c) continue
+              undone.push({ page: key, field })
+              if (field === PLACE) takenBack.push({ page: key, kind: 'move' })
+            }
+            const began = own.change.pages.find((p) => normaliseUuid(p.key) === key)?.before
+            pages.push(pageTaking(key, reading, began, takes))
+          }
+          outcome = await take(
+            workspace,
+            settling(workspace, link, { pages, files: [] }),
+            new Map(),
+            principal,
+            { takenBack, undone },
+          )
+          if (outcome.refused || outcome.conflicts.length > 0) return outcome
+        }
+        await links.setConflicts(
+          workspace.key,
+          link.conflicts.filter((c) => !chosen.includes(c)),
+        )
+        return outcome
+      })
     },
 
     /** Settles a file both ends changed: this end's, the other's, or a text written for it. */
@@ -641,34 +646,42 @@ export function createLinkedWorkspaces(options: {
       path: string,
       answer: { side: 'mine' | 'theirs' } | { text: string },
       principal: Principal,
+      against?: string,
     ): Promise<StageOutcome | undefined> {
-      const link = await linkOf(workspace)
-      const found = link?.conflicts.find((c) => c.kind === 'file' && c.key === path)
-      if (!link || !found) return undefined
-      let outcome: StageOutcome = { workspace, skipped: [], conflicts: [] }
-      if ('text' in answer || answer.side === 'theirs') {
-        const own = await endOf(workspace, { files: { [path]: null }, pages: {} })
-        const value =
-          'text' in answer
-            ? { value: answer.text }
-            : 'theirs' in found
-              ? { value: found.theirs }
-              : undefined
-        const file = fileTaking(path, own, value)
-        outcome = await take(
-          workspace,
-          settling(workspace, link, { pages: [], files: file.before === file.after ? [] : [file] }),
-          new Map(),
-          principal,
-          { takenBack: [], undone: [] },
+      await transfer().assertWritable()
+      return alone(async () => {
+        const link = await linkOf(workspace)
+        const found = link?.conflicts.find((c) => c.kind === 'file' && c.key === path)
+        if (!link || !found) return undefined
+        await stillAsShown(workspace, [found], () => against)
+        let outcome: StageOutcome = { workspace, skipped: [], conflicts: [] }
+        if ('text' in answer || answer.side === 'theirs') {
+          const own = await endOf(workspace, { files: { [path]: null }, pages: {} })
+          const value =
+            'text' in answer
+              ? { value: answer.text }
+              : 'theirs' in found
+                ? { value: found.theirs }
+                : undefined
+          const file = fileTaking(path, own, value)
+          outcome = await take(
+            workspace,
+            settling(workspace, link, {
+              pages: [],
+              files: file.before === file.after ? [] : [file],
+            }),
+            new Map(),
+            principal,
+            { takenBack: [], undone: [] },
+          )
+          if (outcome.refused || outcome.conflicts.length > 0) return outcome
+        }
+        await links.setConflicts(
+          workspace.key,
+          link.conflicts.filter((c) => c !== found),
         )
-        if (outcome.refused || outcome.conflicts.length > 0) return outcome
-      }
-      await links.setConflicts(
-        workspace.key,
-        link.conflicts.filter((c) => c !== found),
-      )
-      return outcome
+        return outcome
+      })
     },
 
     /** Whether a file is in conflict with the other end. */
@@ -676,6 +689,95 @@ export function createLinkedWorkspaces(options: {
       const link = await linkOf(workspace)
       return link?.conflicts.some((c) => c.kind === 'file' && c.key === path) === true
     },
+  }
+
+  /** A change taken into the workspace it is linked to, as both stand once nothing else writes. */
+  async function receiveInto(
+    received: Received,
+    asked: LinkAsked,
+    principal: Principal,
+  ): Promise<LinkedOutcome> {
+    const { found, link } = await linkedHere(asked, principal)
+    const { theirs, own, reconciled, change } = await plan(received, link, found)
+    const outcome = await take(
+      found,
+      change,
+      mediaOf(
+        received.media,
+        change.pages.map((p) => p.after),
+      ),
+      principal,
+      reconciled,
+    )
+    if (outcome.refused) return { ...outcome, ...listed(change) }
+    // What a conflict names is held with the workspace too, for when it is settled so.
+    const named = reconciled.fresh.map((c) => {
+      const page = c.page as ChangeBundlePage | undefined
+      return page?.after ?? { values: [{ value: c.theirs }] }
+    })
+    for (const [url, bytes] of mediaOf(received.media, named)) {
+      const key = carriedKey(options.media, url)
+      if (key) await holdStaged(options.media.store, found.key, key, bytes)
+    }
+    const now = (await workspaces.byId(found.id)) ?? found
+    const next: LinkedWorkspace = {
+      ...link,
+      site: asked.site,
+      otherName: asked.name,
+      revision: link.revision + 1,
+      agreed: agreedAfter({
+        theirs,
+        agreed: link.agreed,
+        decided: reconciled.decided,
+        before: own,
+        after: await endOf(now, link.agreed, theirs),
+      }),
+      conflicts: reconciled.conflicts,
+    }
+    await links.save({ ...next, workspace: now })
+    const answer = await answerOf(now, next, theirs)
+    await links.save({ ...next, workspace: now, toBring: answer.toBring })
+    return {
+      ...outcome,
+      workspace: now,
+      conflicts: [...outcome.conflicts, ...said(received.change, reconciled.fresh)],
+      ...listed(change),
+      link: answer,
+    }
+  }
+
+  /**
+   * Holds off everything that saves here or publishes, so what is read is what is written over
+   * (story 999).
+   */
+  function alone<T>(work: () => Promise<T>): Promise<T> {
+    return db.locks
+      .withLock(Locks.Schema, () =>
+        db.locks.withLock(Locks.MediaTree, () => db.locks.withLock(Locks.ContentTree, work)),
+      )
+      .catch((error: unknown) => {
+        throw asStagingUnavailable(error)
+      })
+  }
+
+  /** Refuses an answer over a conflict that is another than the one it was shown. */
+  async function stillAsShown(
+    workspace: Workspace,
+    chosen: readonly LinkedConflict[],
+    against: (conflict: LinkedConflict) => unknown,
+  ): Promise<void> {
+    if (chosen.every((c) => against(c) === undefined)) return
+    const live = new Map(
+      (await transfer().linkedConflicts(workspace)).map((c) => [
+        `${c.key}#${c.field ?? ''}`,
+        shownAs(c.mine, c.theirs),
+      ]),
+    )
+    const outdated = chosen.filter((c) => {
+      const given = against(c)
+      return given !== undefined && given !== live.get(`${c.key}#${c.field ?? ''}`)
+    })
+    if (outdated.length > 0) throw new AnswerOutdatedError(outdated.map((c) => c.field ?? c.key))
   }
 
   /** An answer to a conflict, as the change staging takes: the other end's, under its own key. */

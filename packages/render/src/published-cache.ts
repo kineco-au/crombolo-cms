@@ -504,6 +504,20 @@ export class PublishedCache {
     this.#options = options
   }
 
+  /** The first generation built from a database put back; none before it is kept. */
+  #putBackAt = 0
+
+  /**
+   * Dropped as the database was put back (story 1001): what is built next replaces what is
+   * served, though its checkpoint may be lower.
+   */
+  putBack(): void {
+    this.invalidate()
+    this.#putBackAt = this.#generation
+    this.#snapshot = { ...this.#snapshot, checkpoint: undefined }
+    this.#coveredTo = undefined
+  }
+
   /** Dropped on publish or unpublish; the next read rebuilds it. */
   invalidate(): void {
     this.#loaded = false
@@ -585,7 +599,7 @@ export class PublishedCache {
         snapshot.checkpoint !== undefined &&
         this.#snapshot.checkpoint !== undefined &&
         snapshot.checkpoint < this.#snapshot.checkpoint
-      if (generation >= this.#snapshotGeneration && !older) {
+      if (generation >= Math.max(this.#snapshotGeneration, this.#putBackAt) && !older) {
         this.#snapshot = snapshot
         this.#snapshotGeneration = generation
         this.#coveredTo = undefined

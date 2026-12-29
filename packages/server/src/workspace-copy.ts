@@ -18,6 +18,7 @@ import {
   type DocumentRepository,
   hasSide,
   keptText,
+  Locks,
   type MergeField,
   NodeRepository,
   type NodeRow,
@@ -459,7 +460,6 @@ export function createWorkspaceCopy(
   async function apply(from: Workspace, to: Workspace, planned: CopyPlan): Promise<void> {
     const all = [...planned.along, planned.item]
     const store = new WorkspaceFileRepository(db)
-    const fromFiles = new Map((await store.changes(from.id)).map((c) => [c.path, c]))
     const files = all.filter((c): c is CopiedFile => !isPage(c))
     const before = await db.q
       .selectFrom('workspace_file')
@@ -472,14 +472,17 @@ export function createWorkspaceCopy(
       db,
       before.flatMap((row) => [row.base_hash, row.hash]),
     )
-    await build(
-      to,
-      files.map((f) => ({
-        ...f,
-        text: fromFiles.get(f.path)?.now ?? null,
-        class: fromFiles.get(f.path)?.class ?? null,
-      })),
-    )
+    await db.locks.withLock(Locks.Schema, async () => {
+      const now = new Map((await store.changes(from.id)).map((c) => [c.path, c]))
+      await build(
+        to,
+        files.map((f) => ({
+          ...f,
+          text: now.get(f.path)?.now ?? null,
+          class: now.get(f.path)?.class ?? null,
+        })),
+      )
+    })
     try {
       for (const page of all.filter(isPage)) await copyPage(from, to, page)
     } catch (error) {

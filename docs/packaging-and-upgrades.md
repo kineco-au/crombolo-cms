@@ -454,11 +454,35 @@ holding page while the database is still as it knows it, says so under a key of 
 own, and from then on answers every request from that copy and fails `/health`
 (`packages/server/src/holding-page.ts`, `upgrade-holding.ts`). `upgrade` waits for
 each to say so or stop being seen, never refuses over them, and names them. After
-the contract the announcement stays, so an older server holds until it is replaced;
-an upgrade that runs no contract withdraws it. Every server on the new release is
+the contract the announcement stays, so an older server holds until it is replaced,
+whatever fails after it; an upgrade that ran no contract withdraws it. Once it is finished, every server on the new release is
 told to reload, and `Crombolo.SiteUpgraded` is raised for a CDN. A server from
 before 636 does not know to step aside; it is named as not answering. The operator's
 steps are in `operations.md`, "Upgrading a site on several servers".
+
+**An upgrade that stops** (story 966). The announcement says which upgrade made it (`id`), the newest
+ledger row then (`ledger`), and a count the upgrade moves on every ten seconds (`beat`). It is
+`broken` once an upgrade ended with a contract in, and `done` once one finished.
+
+- *With a contract ledgered since `ledger`* it stands, whatever became of the upgrade. Running
+  `crombolo upgrade` again finishes it, and takes nothing back where no contract is left to run.
+- *With none*, a server that has seen the count stand still for three minutes by its own clock drops it for every
+  server, and what stood before it (`before`) stands again. Any server on 0.117.0 or later does so,
+  holding or not.
+- *Who is running* is judged by whether a server's row in `server` moves on while the upgrade watches, and an
+  answer is taken for this upgrade by the `id` it names, so no two clocks are compared. One not seen for
+  a minute by the upgrade's clock is watched for two polls first, and not named if it says nothing.
+
+What a server from before 0.117.0 does, beside an upgrade by this release or a later one:
+
+| | 0.103 to 0.116 |
+|---|---|
+| The upgrade fails or is stopped with Ctrl-C before a contract | Serves again at its next poll: the upgrade withdraws the announcement |
+| The upgrade is killed before a contract | Holds until `crombolo upgrade` is run again, or until a server on 0.117.0 or later has run for three minutes |
+| The upgrade fails after a contract | Holds until it is replaced. An upgrade by a release before 0.117.0 let it serve again |
+| Its holding page takes long | Isn't seen meanwhile, so the upgrade gives it the whole wait (105 seconds) before it says that it stopped |
+| It starts while an upgrade is announced | Runs jobs until its first poll, some seconds later |
+| Its answer | Names no upgrade: it is taken where it says that server's release, answers from before having been cleared |
 
 #### The upgrade dashboard ships in the first release
 

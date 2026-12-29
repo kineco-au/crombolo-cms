@@ -1,0 +1,204 @@
+/** Story 1028: while editing is paused nothing an editor does writes, wherever it is done. */
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { type Db, pauseWrites, resumeWrites } from '@crombolo/data'
+import { dialectUnderTest } from './support/db.ts'
+import { kindOf } from './support/operation-pairs.ts'
+import { type ItemKind, reasonOf, stateOf } from './support/operation-rules.ts'
+import {
+  changesOf,
+  closeChanges,
+  noteBinned,
+  reverted,
+  type SequenceSite,
+  sequenceSite,
+  TREES,
+} from './support/operation-site.ts'
+import {
+  linesOf,
+  TYPE_OPERATIONS,
+  type TypeSite,
+  typeSite,
+} from './support/operation-type-pairs.ts'
+import { OPERATIONS, type Place } from './support/operations.ts'
+import { type OperationsSite, WORKSPACES } from './support/workspace-operations.ts'
+
+/** What a server writes of itself, whether or not anybody edits. */
+const OWN = /^(server|audit_log|.*_fts.*|.*search.*|.*session.*|.*token.*)$/
+
+/** Every row there is, by table. */
+async function rowsOf(db: Db): Promise<Map<string, string>> {
+  const tables = await db.query<{ name: string }>(
+    db.dialect.name === 'postgres'
+      ? "SELECT table_name AS name FROM information_schema.tables WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'"
+      : "SELECT name FROM sqlite_master WHERE type = 'table'",
+  )
+  const out = new Map<string, string>()
+  for (const { name } of tables)
+    if (!OWN.test(name)) {
+      const rows = await db.query(`SELECT * FROM "${name}"`)
+      out.set(
+        name,
+        rows
+          .map((row) => JSON.stringify(row))
+          .sort()
+          .join('\n'),
+      )
+    }
+  return out
+}
+
+/** Does it while editing is paused: what was wrong with that, if anything. */
+async function whilePaused(s: OperationsSite, does: () => Promise<Response>): Promise<string[]> {
+  const before = await rowsOf(s.db)
+  // A command says why it stopped, where a request is answered.
+  const answer = await does().catch((error: Error) =>
+    Response.json({ message: error.message }, { status: 409 }),
+  )
+  const after = await rowsOf(s.db)
+  const wrote = [...after].flatMap(([table, rows]) => (rows === before.get(table) ? [] : [table]))
+  const reason = await reasonOf(answer)
+  return [
+    ...(wrote.length > 0 ? [`wrote ${wrote.join(', ')}`] : []),
+    ...(answer.status < 300
+      ? ['was not refused']
+      : /Editing is paused|folder is not empty/.test(reason)
+        ? []
+        : [`was answered ${answer.status} ${reason}`]),
+  ]
+}
+
+const PLACES: readonly Place[] = ['Main', 'a workspace']
+
+for (const tree of TREES)
+  for (const place of PLACES)
+    describe(`${tree} in ${place} while editing is paused (${dialectUnderTest}, story 1028)`, () => {
+      let s: SequenceSite
+      let workspace: string | undefined
+      let change: string
+
+      beforeAll(async () => {
+        s = await sequenceSite(tree)
+        const kind = kindOf(tree, 'branch')
+        const before = await stateOf(s)
+        const run = async (operation: string, key: string, of: ItemKind, there = workspace) => {
+          const now = await stateOf(s, there)
+          const { answer } = await (OPERATIONS[operation] as (typeof OPERATIONS)[string]).run({
+            s,
+            key,
+            kind: of,
+            now,
+            ...(there ? { workspace: there, main: before } : {}),
+          })
+          expect(`${operation} ${answer.status} ${await reasonOf(answer)}`).toMatch(/ 20\d /)
+        }
+        const { spare, deep, below } = s.keys
+        // In the bin, for what is done there, and a change to undo.
+        await run('bin', spare, kind)
+        noteBinned(s, before, await stateOf(s))
+        change = (await changesOf(s))[0] as string
+        await closeChanges(s)
+        if (place === 'Main') return
+        workspace = await s.opened('Here')
+        const own = tree === 'library' ? 'element' : kind
+        await run('change', tree === 'library' ? deep : below, own)
+        if (tree !== 'media') await run('unpublish', deep, own)
+      }, 120_000)
+      afterAll(() => s?.close())
+
+      const kinds = tree === 'library' ? (['branch', 'leaf'] as const) : (['branch'] as const)
+      for (const subject of kinds)
+        for (const [name, operation] of Object.entries(OPERATIONS)) {
+          const kind = kindOf(tree, subject)
+          if (operation.not?.(kind, place, true)) continue
+          if (name === 'undo' && tree === 'media' && place === 'Main') continue
+          if (name === 'undo' && subject === 'leaf' && place === 'Main') continue
+          if (name === 'restore' && subject === 'leaf') continue
+          test(`${kind}: ${operation.says}`, async () => {
+            const { item, spare, deep, below } = s.keys
+            const leaf = subject === 'leaf' || (name === 'publish' && place === 'a workspace')
+            const key =
+              name === 'restore'
+                ? spare
+                : leaf
+                  ? deep
+                  : name === 'undo' && place === 'a workspace'
+                    ? below
+                    : item
+            const main = await stateOf(s)
+            const now = workspace ? await stateOf(s, workspace) : main
+            await pauseWrites(s.db, { reason: 'a restore' })
+            const wrong = await whilePaused(
+              s,
+              async () =>
+                (
+                  await operation.run({
+                    s,
+                    key,
+                    kind,
+                    now,
+                    change,
+                    ...(workspace ? { workspace, main } : {}),
+                  })
+                ).answer,
+            )
+            await resumeWrites(s.db)
+            expect(wrong).toEqual([])
+          }, 60_000)
+        }
+
+      if (place === 'Main')
+        for (const [says, path] of [
+          ['one deleted from the bin', () => `/${s.keys.spare}`],
+          ['the bin emptied', () => ''],
+        ] as const)
+          test(says, async () => {
+            const at = tree === 'pages' ? 'document' : tree === 'media' ? 'media' : 'element'
+            const one = tree === 'library' && path() !== '' ? 'element/folder' : at
+            await pauseWrites(s.db, { reason: 'a restore' })
+            const wrong = await whilePaused(s, () =>
+              s.send('DELETE', `/recycle-bin/${one}${path()}`),
+            )
+            await resumeWrites(s.db)
+            expect(wrong).toEqual([])
+          }, 60_000)
+    })
+
+for (const place of PLACES)
+  describe(`types in ${place} while editing is paused (${dialectUnderTest}, story 1028)`, () => {
+    for (const [name, operation] of Object.entries(TYPE_OPERATIONS))
+      test(operation.says, async () => {
+        const t: TypeSite = await typeSite('unused')
+        const { s } = t
+        try {
+          const workspace = place === 'Main' ? undefined : await s.opened('Here')
+          const first = name === 'undo' ? 'rename' : operation.needs
+          if (first) {
+            const before = await linesOf(t, workspace)
+            const done = await TYPE_OPERATIONS[first]?.run(t, before, workspace)
+            expect(done?.status).toBeLessThan(300)
+          }
+          const [change] = await changesOf(s)
+          await closeChanges(s)
+          const files = workspace
+            ? (
+                await s.read<{ changes: Array<{ path: string }> }>(
+                  `${WORKSPACES}/${workspace}/files`,
+                )
+              ).changes
+            : []
+          const now = await linesOf(t, workspace)
+          await pauseWrites(s.db, { reason: 'a restore' })
+          const wrong = await whilePaused(s, () =>
+            name !== 'undo'
+              ? operation.run(t, now, workspace)
+              : workspace
+                ? s.send('DELETE', `${WORKSPACES}/${workspace}/changes`, { path: files[0]?.path })
+                : reverted(s, change as string),
+          )
+          expect(wrong).toEqual([])
+          expect(await linesOf(t, workspace)).toEqual(now)
+        } finally {
+          await s.close()
+        }
+      }, 60_000)
+  })

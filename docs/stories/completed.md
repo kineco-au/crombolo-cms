@@ -29,6 +29,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `195` | A bundle's media directory, with its own manifest | should | M | done | 193 |
 | `480` | Crombolo under the Apache licence | should | S | done | — |
 | `636` | Servers on an older release step aside during an upgrade | must | M | done | 618 |
+| `966` | An upgrade that stops leaves the servers right (0.117.0) | must | M | done | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -641,6 +642,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `963` | An upload is safe while it is being saved (0.117.0) | should | S | done | — |
 | `964` | A job runs once, where it can (0.117.0) | must | M | done | — |
 | `965` | A translation interrupted is tried again (0.117.0) | should | S | done | — |
+| `1001` | A server that is behind says so and catches up (0.117.0) | must | M | done | — |
 
 ### Epic S — Workspaces and changes
 
@@ -866,6 +868,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1020` | Member types can be changed where a change was reported served (0.117.0) | must | S | done | — |
 | `1021` | Nothing a workspace holds is lost with what it was in (0.117.0) | must | M | done | — |
 | `1024` | What is made or moved goes only where it can be (0.117.0) | must | M | done | — |
+| `971` | What was agreed to is what is published (0.117.0) | should | S | done | 967 |
+| `999` | A file is never written over a change nobody saw (0.117.0) | must | M | done | 971 |
 
 
 ### Epic T — Types and templates
@@ -903,6 +907,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `998` | A type’s new layout is published (0.117.0) | must | M | done | — |
 | `1008` | A type deleted or moved goes whole (0.117.0) | should | S | done | 1005 |
 | `1013` | A type deleted and made again, or undone with its pages (0.117.0) | should | S | done | 972 |
+| `1028` | What is restored or paused as it is deleted stays (0.117.0) | must | S | done | — |
 
 
 ### Epic U — The Components tab

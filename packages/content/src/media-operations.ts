@@ -26,6 +26,8 @@ import {
 import {
   appendCacheInstruction,
   askAhead,
+  assertNodeMayWrite,
+  BASELINE_NODE_STATE,
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
@@ -394,6 +396,9 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   const types = typesAsPlaced(db, 'media', options.repository?.workspace)
   const nodeId = options.repository?.nodeId
 
+  const mayWrite = (at: Db) =>
+    assertNodeMayWrite(at, options.repository?.nodeState ?? BASELINE_NODE_STATE)
+
   const whole = <T>(write: () => Promise<T>): Promise<T> =>
     options.files?.whole ? options.files.whole(write, unsaved) : write()
   /** The placed files nothing saved names: a write may be in though its connection was lost. */
@@ -424,6 +429,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     // Only the transaction: what is told of it after runs once the files are an item's.
     const result = await whole(() =>
       repo.atomically(async (tx, txDb) => {
+        await mayWrite(txDb)
         const written = await write(tx, txDb)
         const said = announce(written)
         if (said.length > 0) {
@@ -472,6 +478,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   ): Promise<string | undefined> => {
     if (inline || !options.background || rows.length === 0) return undefined
     if ((await branchSize(rows)) <= largeBranch) return undefined
+    await mayWrite(db)
     await askAhead(db, rows, job === MEDIA_JOBS.move)
     const by: QueuedBy = { name: actorName(actor), userKey: actorUserKey(actor) }
     return options.background(by.name).enqueue(job, { ...payload, by })
@@ -1394,5 +1401,26 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     /** The repository these operations write through, for reads that go with them. */
     repository: repo,
   }
-  return guardedByKind(operations, MEDIA_WRITES, options.coveredKind)
+  /** A write refused as this server may not write now is an answer, whichever it is. */
+  const answered =
+    <A extends unknown[], T>(write: (...args: A) => Promise<T>) =>
+    (...args: A): Promise<T | Refusal> =>
+      write(...args).catch((error: unknown) => {
+        if (error instanceof WriteRejectedError) return refusalFrom(error)
+        throw error
+      })
+  const answering = {
+    ...operations,
+    trash: answered(operations.trash),
+    trashMany: answered(operations.trashMany),
+    delete: answered(operations.delete),
+    deleteVersion: answered(operations.deleteVersion),
+    emptyBin: answered(operations.emptyBin),
+    restore: answered(operations.restore),
+    move: answered(operations.move),
+    moveMany: answered(operations.moveMany),
+    sort: answered(operations.sort),
+    sortChildrenBy: answered(operations.sortChildrenBy),
+  }
+  return guardedByKind(answering, MEDIA_WRITES, options.coveredKind)
 }

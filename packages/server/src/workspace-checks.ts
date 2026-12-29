@@ -12,6 +12,7 @@ import {
   keptText,
   LostTextError,
   lostTextWords,
+  shownAs,
   textIfKept,
   UserRepository,
   type Workspace,
@@ -455,6 +456,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
           base: field?.base ?? null,
           mine: field?.mine ?? null,
           theirs: field?.theirs ?? null,
+          against: shownAs(field?.mine, field?.theirs),
           other: await lastChangeOf({ node: c.key }),
         })
       }
@@ -467,6 +469,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
           base: f.base,
           mine: f.mine,
           theirs: f.theirs,
+          against: shownAs(f.mine, f.theirs),
           other: await lastChangeOf({ path: f.path }),
         })
       }
@@ -480,6 +483,7 @@ export function createWorkspaceChecks(options: WorkspaceCheckOptions) {
           base: c.base,
           mine: c.mine,
           theirs: c.theirs,
+          against: shownAs(c.mine, c.theirs),
           other: null,
           site: c.site,
         })

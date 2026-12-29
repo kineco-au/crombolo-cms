@@ -6,6 +6,7 @@
  * value in `schema/schema.ts`, `revision` a monotonic number supplied at
  * deploy time. See docs/packaging-and-upgrades.md.
  */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
 import { parseWritesPaused, WRITES_PAUSED_KEY, type WritesPaused } from './maintenance.ts'
@@ -97,20 +98,44 @@ export async function currentSchemaState(db: Db, lock = false): Promise<SchemaSt
   }
 }
 
+interface Noted {
+  met: boolean
+  within?: Noted
+}
+const refusals = new AsyncLocalStorage<Noted>()
+
+/** Runs `work`, noting whether a write of its was refused as this server may not write now. */
+export async function notingRefusedWrites<T>(
+  work: (noted: { readonly met: boolean }) => Promise<T>,
+): Promise<T> {
+  const noted: Noted = { met: false, within: refusals.getStore() }
+  return refusals.run(noted, () => work(noted))
+}
+
+const refused = <E extends WriteRejectedError>(error: E): E => {
+  for (let noted = refusals.getStore(); noted; noted = noted.within) noted.met = true
+  return error
+}
+
 /**
- * Called inside every write transaction. Returns the state to stamp on what is
- * written, or throws when the node is behind the database.
+ * Called inside every write transaction. Returns the state to stamp on what is written, or throws
+ * when the node is behind the database or editing is paused. `lock: false` where the schema's
+ * lock is held, or the state may be moved on by the same work.
  */
-export async function assertNodeMayWrite(db: Db, node: NodeSchemaState): Promise<SchemaStateRow> {
-  const current = await currentSchemaState(db, true)
-  if (compareStates(node, current) < 0) throw new WriteRejectedError(node, current)
+export async function assertNodeMayWrite(
+  db: Db,
+  node: NodeSchemaState,
+  { lock = true }: { lock?: boolean } = {},
+): Promise<SchemaStateRow> {
+  const current = await currentSchemaState(db, lock)
+  if (compareStates(node, current) < 0) throw refused(new WriteRejectedError(node, current))
   const pausedRow = await db.q
     .selectFrom('key_value')
     .select('value')
     .where('key', '=', WRITES_PAUSED_KEY)
     .executeTakeFirst()
   const paused = parseWritesPaused(pausedRow?.value)
-  if (paused) throw new WritesPausedError(node, current, paused)
+  if (paused) throw refused(new WritesPausedError(node, current, paused))
   return current
 }
 

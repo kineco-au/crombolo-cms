@@ -19005,6 +19005,14 @@
           "type": "string"
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the servers still running as it was put back",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "before",
           "type": "string",
           "description": "the backup of the site as it was"
@@ -34127,7 +34135,7 @@
           "name": "item",
           "type": "string",
           "required": true,
-          "description": "a page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to"
+          "description": "a page’s part as `conflicts` names it (<key>#<part>), or a file’s path; either after linked: for one with the site it is linked to. With the @ and letters `conflicts` ends it with, it is refused where either side changed since"
         },
         {
           "name": "--profile",

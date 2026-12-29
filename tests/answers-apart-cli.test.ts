@@ -1,5 +1,6 @@
 /**
- * Story 907: `workspace resolve` settles the one part it names, here and on a hosted site.
+ * Story 907: `workspace resolve` settles the one part it names, here and on a hosted site;
+ * story 971: and not over a value another than the one `conflicts` showed.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
@@ -33,6 +34,12 @@ async function follow(run: (...args: string[]) => Promise<Ran>) {
   await ok('content', 'publish', '/Home')
   const { key } = JSON.parse(await ok('content', 'show', '/Home', '-o', 'json')) as { key: string }
 
+  const [shown = ''] = (await conflicts()).match(new RegExp(`${key}#title\\S+`)) ?? []
+  await ok('content', 'update', '/Home', '--set', 'title=Theirs title again')
+  await ok('content', 'publish', '/Home')
+  const outdated = await run('workspace', 'resolve', 'Spring', shown, '--mine')
+  expect(outdated.code).not.toBe(0)
+  expect(`${outdated.out}${outdated.err}`).toContain('changed again')
   expect(await conflicts()).toContain(`${key}#title||`)
   await ok('workspace', 'resolve', 'Spring', `${key}#title||`, '--mine')
   const left = await conflicts()
@@ -43,10 +50,10 @@ async function follow(run: (...args: string[]) => Promise<Ran>) {
   await ok('workspace', 'resolve', 'Spring', `${key}#body||`, '--theirs')
   expect(await conflicts()).not.toContain(key)
   await ok('workspace', 'publish', 'Spring', '--yes')
-  const shown = await ok('content', 'show', '/Home', '-o', 'json')
-  expect(shown).toContain('Mine title')
-  expect(shown).toContain('Theirs')
-  expect(shown).not.toContain('<p>Mine</p>')
+  const now = await ok('content', 'show', '/Home', '-o', 'json')
+  expect(now).toContain('Mine title')
+  expect(now).toContain('Theirs')
+  expect(now).not.toContain('<p>Mine</p>')
 }
 
 describe('workspace resolve', () => {

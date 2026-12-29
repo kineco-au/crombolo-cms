@@ -885,8 +885,12 @@ export const workspacesApi = {
   copy: (key, body) => call(`/${key}/changes/copy`, { method: 'POST', body }),
   dropPending: (key, id) => call(`/${key}/pending/${id}`, { method: 'DELETE' }),
   plan: (key) => call(`/${key}/publish`),
-  answer: (key, page, field, side) =>
-    call(`/${key}/conflicts`, { method: 'POST', body: { page, answers: { [field]: side } } }),
+  /** `against` names what it was shown with, so one changed since is asked again (story 971). */
+  answer: (key, page, field, side, against) =>
+    call(`/${key}/conflicts`, {
+      method: 'POST',
+      body: { page, answers: { [field]: side }, against: { [field]: against } },
+    }),
   /** Story 730: its copy on another site, `{ link }`, null where it has none. */
   link: (key) => call(`/${key}/link`),
   /** Story 730: a conflict with its copy on another site settled, a page's field or a file. */
@@ -894,11 +898,16 @@ export const workspacesApi = {
     conflict.kind === 'file'
       ? call(`/${key}/files/resolve`, {
           method: 'POST',
-          body: { path: conflict.key, side, linked: true },
+          body: { path: conflict.key, side, linked: true, against: conflict.against },
         })
       : call(`/${key}/conflicts`, {
           method: 'POST',
-          body: { page: conflict.key, answers: { [conflict.field]: side }, linked: true },
+          body: {
+            page: conflict.key,
+            answers: { [conflict.field]: side },
+            linked: true,
+            against: { [conflict.field]: conflict.against },
+          },
         }),
   merge: (key, accept) => call(`/${key}/publish`, { method: 'POST', body: { accept } }),
   /** Story 788: given a time to go live at, an ISO one, or another; and the time taken off. */

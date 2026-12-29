@@ -41,6 +41,7 @@ export interface CacheInstruction {
   kind: CacheInstructionKind
   payload: Record<string, unknown>
   createdBy: string | null
+  createdAt: number
   /** The content checkpoint it moved to (story 174); null for a views instruction. */
   checkpoint: number | null
 }
@@ -315,13 +316,21 @@ export async function cacheInstructionsAfter(db: Db, afterId: number): Promise<C
   return rows.map(instructionOf)
 }
 
-const INSTRUCTION_COLUMNS = ['id', 'kind', 'payload', 'created_by', 'checkpoint'] as const
+const INSTRUCTION_COLUMNS = [
+  'id',
+  'kind',
+  'payload',
+  'created_by',
+  'created_at',
+  'checkpoint',
+] as const
 
 const instructionOf = (row: Record<string, unknown>): CacheInstruction => ({
   id: Number(row.id),
   kind: String(row.kind) as CacheInstructionKind,
   payload: row.payload ? (JSON.parse(String(row.payload)) as Record<string, unknown>) : {},
   createdBy: (row.created_by as string | null) ?? null,
+  createdAt: DbDate.fromDb(row.created_at)?.getTime() ?? 0,
   checkpoint:
     row.checkpoint === null || row.checkpoint === undefined ? null : Number(row.checkpoint),
 })

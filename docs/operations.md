@@ -1757,8 +1757,17 @@ workspaces included, which a whole-site file (`site export`) does not.
 - **A restore backs up the site as it is first,** so `restore --last` undoes it. It puts the
   database back whole (on Postgres, tables made since are dropped, then `pg_restore
   --clean`), and makes the site's folders and media hold what the backup holds. It is
-  refused while `crombolo start` serves the site, and asks first unless `--yes`; a server
-  started another way has to be stopped by hand.
+  refused while `crombolo start` serves the site, and asks first unless `--yes`.
+- **Servers still running are named** before it asks (story 1001), wherever they run, by what each
+  says of itself in the database every few seconds; looking takes seven seconds where one was seen in
+  the last five minutes. `--yes` goes on with them running, and `-o json` lists them as `servers`.
+  Each serves what was put back within a minute, whether `crombolo restore` or the host's own
+  Postgres tools put it back: a server sees that the last change it read is gone. What is saved
+  while the restore runs may be lost, so stop them, or pause editing, where that matters.
+  - The files are put back in this folder alone. A server with a disk of its own keeps the types,
+    templates and code it has: deploy it again where the backup's are others.
+  - On SQLite, use `crombolo restore` rather than copying a file over the database while a server
+    runs: SQLite may damage a file replaced beneath it. Stop the server first to copy one.
 - **Postgres tools:** `pg_dump` and `pg_restore` from the `PATH` when they are as new as the
   server; otherwise, when Docker runs, the same tools in a `postgres:<server major>` image
   (on the host's network on Linux, through `host.docker.internal` elsewhere); otherwise
@@ -2379,7 +2388,8 @@ replaced. A release with a step they cannot follow (a contract) is handled by
    read from the database, `/health` failing with `holding: true`. `upgrade`
    waits until each has said so or stopped being seen (a poll and half a
    minute), then runs the steps. A server too old to know this is named as not
-   answering: restart it on the new release.
+   answering: restart it on the new release. Ctrl-C while it waits changes
+   nothing, and the servers serve again.
 3. Start servers on the new release; a load balancer sends visitors to them as
    the older ones fail `/health`. Without one, visitors see the holding page
    until the new release runs.
@@ -2388,6 +2398,18 @@ replaced. A release with a step they cannot follow (a contract) is handled by
    ([`webhooks.md`](webhooks.md)).
 5. Stop the older servers. `crombolo status` and the Settings health check name
    any still running.
+
+**If the upgrade stops before it is finished** (story 966), `crombolo status` and `crombolo health` say so,
+and what to do:
+
+- *Stopped part-way:* a step the older servers can't follow has run, so they go on answering the
+  holding page. Run `crombolo upgrade` again to finish it.
+- *Stopped before it changed anything*, as when its machine went away: the servers on 0.117.0 or later
+  serve the site again by themselves within four minutes. Those on an earlier release do once
+  `crombolo upgrade` runs again, or a server on 0.117.0 or later has run for as long.
+
+A server answering the holding page runs no jobs, one started meanwhile included. Making its page may take
+it a minute; past that it answers the built-in page.
 
 **The holding page** is an ordinary page of the site, chosen in Settings → Content
 settings → URLs or with `crombolo seo set holdingPage <page>`; like the not-found
@@ -2438,12 +2460,17 @@ crombolo maintenance resume
 
 A flag in `key_value`, read by the write gate inside every editor's write
 transaction, so it takes effect on every node at once rather than at the next
-poll. A refused save is a 409 like any other, naming the reason; a change staged, or
+poll. Everything an editor does to pages, media, the Library, types, templates and code
+is refused, in Main and in a workspace: moving to the recycle bin, deleting and undoing
+too (story 1028). Comments, approvals, members, users and settings are not. A refused save is a 409 like any other, naming the reason; a change staged, or
 a site pushed, is refused whole with a 503 (story 860). Readers are
 unaffected and no node drains; `/health` reports `paused`, with `until`. A content
 import writes pages as an editor does, so it is refused too: resume before importing
 or pushing. A backup put back replaces the database and is not.
 
+- **A background job that meets a pause waits** until it is over, and it doesn't count as
+  a try (story 1028). It then runs from its start, so a site's own job that changes
+  content after sending something may send it twice.
 - **A pause may end by itself** (story 409): with a time, a pause past it is no pause,
   by each node's own clock, so nothing has to run for it to end, and a caller that
   stalls cannot leave the site refusing saves. Without one, it lasts until resumed.

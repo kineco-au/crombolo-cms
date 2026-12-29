@@ -35,6 +35,7 @@ import {
   type ChangeApproval,
   ChangeRepository,
   type Db,
+  DocumentRepository,
   goingAhead,
   hasSide,
   isWorkspaceMember,
@@ -125,6 +126,8 @@ export interface CoveredItem {
   does: CoveredDoing[]
   /** Story 666: the item as the workspace has it, so a mark knows whether it changed since. */
   version: string
+  /** The same as a release before 0.117 reads it, where that is another: a mark made there has it. */
+  versionBefore?: string | undefined
 }
 
 /** Which workflows a workspace's change asks, and what each covers. */
@@ -227,6 +230,13 @@ function coveringPage(
 }
 
 /** Story 666: a short fingerprint of what a workspace holds of an item. */
+/** Whether a mark was made on an item as it is now, by this release or one before it. Pure. */
+const isMarked = (
+  mark: Pick<WorkspaceMark, 'version'>,
+  item: Pick<CoveredItem, 'version' | 'versionBefore'> | undefined,
+): boolean =>
+  item !== undefined && (mark.version === item.version || mark.version === item.versionBefore)
+
 const versionOf = (facts: readonly unknown[]): string =>
   new Bun.CryptoHasher('sha1').update(JSON.stringify(facts)).digest('hex').slice(0, 16)
 
@@ -243,9 +253,16 @@ export async function workspaceCoverage(
   plan: MergePlan,
   workflows?: readonly StoredWorkflow[],
 ): Promise<WorkspaceCoverage> {
+  const pages = new DocumentRepository(db).inWorkspace(workspace.id)
+  const scheduled = await Promise.all(
+    (await new WorkspaceRepository(db).scheduled(workspace.id)).map(async (row) => ({
+      ...row,
+      entries: await pages.scheduleEntries(row.key),
+    })),
+  )
   return coverageOf(db, plan, {
     workspace: workspace.id,
-    scheduled: await new WorkspaceRepository(db).scheduled(workspace.id),
+    scheduled,
     files: await new WorkspaceFileRepository(db).changes(workspace.id),
     workflows,
   })
@@ -257,7 +274,7 @@ export async function coverageOf(
   plan: Pick<MergePlan, 'pages' | 'pending'>,
   held: {
     workspace?: number
-    scheduled?: ReadonlyArray<{ key: string; name: string; nodeId: number }>
+    scheduled?: ReadonlyArray<{ key: string; name: string; nodeId: number; entries?: unknown }>
     files: ReadonlyArray<{
       path: string
       base: string | null
@@ -272,9 +289,13 @@ export async function coverageOf(
   const stored = held.workflows ?? (await readWorkflows(db))
   const nodes = new NodeRepository(db, { workspace: held.workspace })
   const items = new Map<string, CoveredItem>()
-  /** What the workspace holds of each item, read into its version. */
+  /** What the workspace holds of each item, read into its version; and as releases before 0.117 read it. */
   const facts = new Map<string, unknown[]>()
-  const fact = (key: string, value: unknown) => facts.set(key, [...(facts.get(key) ?? []), value])
+  const factsBefore = new Map<string, unknown[]>()
+  const fact = (key: string, value: unknown, before = value) => {
+    facts.set(key, [...(facts.get(key) ?? []), value])
+    factsBefore.set(key, [...(factsBefore.get(key) ?? []), before])
+  }
   /** Each page's chains (where it stands, and where a move takes it) and its type. */
   const where = new Map<string, { chains: string[][]; typeAlias: string | undefined }>()
   const { chainOfNode, aliasOfType, aliasOfNode } = placesIn(db, nodes, held.chains)
@@ -288,12 +309,13 @@ export async function coverageOf(
     const kind = KIND_OF[page.kind as keyof typeof KIND_OF]
     if (!kind) continue
     const key = normaliseUuid(page.key)
-    fact(key, {
+    const facts = {
       made: page.made === true,
       fields: page.fields.map((f) => [f.field, f.mine ?? null]),
       publish: publish ?? null,
       unpublish: unpublish ?? null,
-    })
+    }
+    fact(key, page.made ? { ...facts, parent: page.parentKey ?? null } : facts, facts)
     if (page.made) note({ kind, key, name }, 'make')
     else if (take.length > 0) note({ kind, key, name }, 'change')
     if (publish) note({ kind, key, name }, 'publish')
@@ -319,7 +341,8 @@ export async function coverageOf(
     const kind = KIND_OF[(pending.objectKind ?? 'document') as keyof typeof KIND_OF]
     if (!kind) continue
     const key = normaliseUuid(pending.key)
-    fact(key, [pending.kind, pending.targetParentId ?? null])
+    const facts = [pending.kind, pending.targetParentId ?? null]
+    fact(key, pending.sortOrder == null ? facts : [...facts, pending.sortOrder], facts)
     note({ kind, key, name: pending.name }, doing)
     if (kind !== 'page') continue
     const held = where.get(key) ?? {
@@ -337,7 +360,8 @@ export async function coverageOf(
 
   // Story 665: a schedule set in it publishes or takes down later, so it counts as publishing.
   for (const row of held.scheduled ?? []) {
-    fact(row.key, row)
+    const { entries, ...facts } = row
+    fact(row.key, entries ? [facts, entries] : facts, facts)
     note({ kind: 'page', key: row.key, name: row.name }, 'publish')
     if (!where.has(row.key))
       where.set(row.key, {
@@ -358,7 +382,11 @@ export async function coverageOf(
     )
   }
 
-  for (const item of items.values()) item.version = versionOf(facts.get(item.key) ?? [])
+  for (const item of items.values()) {
+    item.version = versionOf(facts.get(item.key) ?? [])
+    const before = versionOf(factsBefore.get(item.key) ?? [])
+    if (before !== item.version) item.versionBefore = before
+  }
   const all = stored.map((s) => s.workflow)
   const covering = new Map<string, WorkspaceCoverage['workflows'][number]>()
   const uncovered: CoveredItem[] = []
@@ -1122,7 +1150,7 @@ export const whoIsAsked = (
   coverage.workflows.map(({ workflow, items }) => ({
     alias: workflow.alias,
     name: workflow.name,
-    items: items.map(({ version: _version, ...item }) => item),
+    items: items.map(({ version: _version, versionBefore: _before, ...item }) => item),
     maySkip: skips.has(workflow.alias) && skips.get(workflow.alias) === undefined,
   }))
 
@@ -1551,12 +1579,12 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     const now = new Map(
       [...coverage.workflows.flatMap((w) => w.items), ...coverage.uncovered].map((i) => [
         `${i.kind}:${i.key}`,
-        i.version,
+        i,
       ]),
     )
     return new Set(
       marks
-        .filter((m) => m.mark === 'rejected' && now.get(`${m.itemKind}:${m.itemKey}`) === m.version)
+        .filter((m) => m.mark === 'rejected' && isMarked(m, now.get(`${m.itemKind}:${m.itemKey}`)))
         .map((m) => `${m.itemKind}:${m.itemKey}`),
     )
   }
@@ -1768,8 +1796,9 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         .filter((m) => m.itemKind === item.kind && m.itemKey === item.key)
         .sort((a, b) => a.markedAt.getTime() - b.markedAt.getTime())
         .at(-1)
+      const { versionBefore: _before, ...shown } = item
       return {
-        ...item,
+        ...shown,
         where: places.get(item.key) ?? [],
         mark: standing
           ? {
@@ -1780,7 +1809,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
                 name: people.get(normaliseUuid(standing.markedBy)) ?? standing.markedBy,
               },
               at: standing.markedAt.toISOString(),
-              changedSince: standing.version !== item.version,
+              changedSince: !isMarked(standing, item),
             }
           : null,
       }
@@ -1792,7 +1821,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
             m.workflow === workflow &&
             m.itemKind === item.kind &&
             m.itemKey === item.key &&
-            m.version === item.version,
+            isMarked(m, item),
         )
         .sort((a, b) => b.markedAt.getTime() - a.markedAt.getTime())
       const last = found.find((m) => m.mark === 'rejected') ?? found[0]
@@ -2210,14 +2239,14 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     }
     const approvals = await approvalsOf(request, principal)
     const through = throughWords(approvals)
-    const skipped = (await engine().ofWorkspace(principal, request.id))
-      .filter((p) => p.state === 'skipped')
-      .map((p) => p.workflow.alias)
+    // Story 971: by the workflows that approved it, whatever they say since.
+    const { approvedBy, skipped } = await approvedWith(request, principal)
     const merged = await options.merge(workspace, sender, {
       accepted: request.accepted,
       told: null,
       approvals: through,
       skipped,
+      approvedBy,
       closing: recordingIt(principal, request, workspace, approvals, said.about),
     })
     // Story 705: merged by another meanwhile (an administrator's, of one that never merged).
@@ -3219,16 +3248,37 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
 
     /**
      * Story 790: the same on the transaction that settles it with another in its release. Its
-     * request's row is locked already; false where it was not approved.
+     * request's row is locked already. One waiting starts its approval again (story 971), `tell`
+     * saying so once that is kept. Undefined where it asks nobody.
      */
-    async settledWith(tx: Db, principal: Principal, workspace: Workspace): Promise<boolean> {
+    async settledWith(
+      tx: Db,
+      principal: Principal,
+      workspace: Workspace,
+    ): Promise<{ restarted: boolean; tell?: () => Promise<void> } | undefined> {
       const request = await records(tx).openFor(workspace.id)
-      if (request?.state !== 'approved') return false
+      if (request?.state === 'waiting') {
+        const before = await new ApprovalRepository(tx).ofWorkspaceRequest(request.id)
+        // Its last approval is given, and its publish under way.
+        if (before.length > 0 && before.every((p) => PART_DONE.has(p.state)))
+          throw new ApprovalRefused(SAID.decided, 409)
+        const about = await aboutOf(principal, request, workspace)
+        const { reached, tell } = await engine().restartWorkspace(principal, request.id, tx)
+        for (const { workflow, stage } of reached)
+          await announce(
+            'Crombolo.ApprovalStageReached',
+            about,
+            { workflow, stage, by: principal },
+            tx,
+          )
+        return { restarted: true, tell }
+      }
+      if (request?.state !== 'approved') return undefined
       const about = await aboutOf(principal, request, workspace)
       await records(tx).finish(request.id, 'withdrawn', `Opened to change by ${principal.name}.`)
       await new ApprovalNoticeRepository(tx).noLongerReady(workspace.key)
       await announce('Crombolo.ApprovalWithdrawn', about, { by: principal }, tx)
-      return true
+      return { restarted: false }
     },
 
     /** Story 790: the stages a waiting workspace is at, and whether its last request came back. */
@@ -3515,7 +3565,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
             : null,
         )
       await settledOf(principal, workspace, item, asked.mark, (standing) =>
-        standing.some((m) => m.mark === 'rejected' && m.version === item.version),
+        standing.some((m) => m.mark === 'rejected' && isMarked(m, item)),
       )
       await audit(
         principal,
@@ -3546,7 +3596,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         (await readWorkflows(db)).map(({ workflow }) => [workflow.alias, workflow] as const),
       )
       const workflowOf = (alias: string) => ({ alias, name: flows.get(alias)?.name ?? alias })
-      const items = new Map<string, ItemReview & { version: string }>()
+      const items = new Map<string, ItemReview & Pick<CoveredItem, 'version' | 'versionBefore'>>()
       const held = (item: CoveredItem) => {
         const id = `${item.kind}:${item.key}`
         const found = items.get(id) ?? {
@@ -3554,6 +3604,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           key: item.key,
           name: item.name,
           version: item.version,
+          versionBefore: item.versionBefore,
           workflows: [],
           mark: null,
         }
@@ -3584,10 +3635,14 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
             alias: standing.stage,
             name: workflow?.stages.find((s) => s.alias === standing.stage)?.name ?? standing.stage,
           },
-          changedSince: standing.version !== item.version,
+          changedSince: !isMarked(standing, item),
         }
       }
-      return { items: [...items.values()].map(({ version: _version, ...item }) => item) }
+      return {
+        items: [...items.values()].map(
+          ({ version: _version, versionBefore: _before, ...item }) => item,
+        ),
+      }
     },
 
     /** Story 666: a request by its key as its approvers decide it, if this person may read it. */

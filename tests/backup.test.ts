@@ -6,6 +6,7 @@ import { Database } from 'bun:sqlite'
 import { afterAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { connect, cromboloPlan, migrate, putBackSqlite } from '@crombolo/data'
 import {
   backupBefore,
   type CromboloConfig,
@@ -305,4 +306,69 @@ describe('backups', () => {
     expect(refused.code).toBe(ERROR_KINDS.refused.exitCode)
     expect(`${refused.out}${refused.err}`).toContain('The site is running on port 9999')
   }, 30_000)
+
+  test('a SQLite database put back in place is as it was, full-text tables too (story 1001)', async () => {
+    const dir = tempDir('put-back')
+    const [file, saved] = [join(dir, 'site.sqlite'), join(dir, 'saved.sqlite')]
+    const db = await connect({ dialect: 'sqlite', file })
+    await migrate(db, cromboloPlan)
+    const word = (key: string, text: string) =>
+      db.exec('INSERT INTO key_value (key, value, update_date) VALUES (?, ?, ?)', [key, text, key])
+    await word('kept', 'before')
+    const fts = 'search_document_fts'
+    await db.exec('PRAGMA foreign_keys = OFF')
+    await db.exec(
+      "INSERT INTO search_document (id, node_id, culture, name, body, fields, field_count, indexed_at) VALUES (7, 1, '', 'tulips', '', '[]', 0, '2026-01-01')",
+    )
+    await db.exec(`VACUUM INTO '${saved}'`)
+    const all = async () => {
+      const made = await db.query<{ name: string; type: string; sql: string }>(
+        'SELECT name, type, sql FROM sqlite_master ORDER BY type, name',
+      )
+      const rows = []
+      for (const { name, type } of made)
+        if (type === 'table' && !name.includes('_fts_'))
+          rows.push([name, await db.query(`SELECT * FROM "${name}"`)])
+      const found = await db.query(`SELECT rowid AS id FROM ${fts} WHERE ${fts} MATCH 'tulips'`)
+      return { made, rows, found }
+    }
+    const before = await all()
+    expect(before.found).toEqual([{ id: 7 }])
+    await db.exec("UPDATE key_value SET value = 'after'")
+    await word('added', 'since')
+    await db.exec('DELETE FROM search_document')
+    await db.exec('CREATE TABLE added_since (id INTEGER PRIMARY KEY)')
+    await db.exec('CREATE INDEX added_index ON key_value (value)')
+    putBackSqlite(saved, file)
+    expect(await all()).toEqual(before)
+    expect(await db.query('PRAGMA integrity_check')).toEqual([{ integrity_check: 'ok' }])
+    await db.close()
+  }, 60_000)
+
+  test('restore names the servers still running, and what each reads is put back under it (story 1001)', async () => {
+    const s = await site('sqlite')
+    ok(s, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
+    ok(s, 'backup')
+    const beside = Bun.spawn(['bun', join(ROOT, 'tests/support/server-left-running.ts')], {
+      env: { ...process.env, SITE_DATABASE: join(s.dir, 'crombolo.sqlite') },
+      stdout: 'pipe',
+    })
+    try {
+      const lines = beside.stdout.getReader()
+      const said = async () => new TextDecoder().decode((await lines.read()).value).trim()
+      expect(await said()).toBe('left: 1')
+      const asked = s.run('restore', '--last')
+      expect(asked.code).toBe(ERROR_KINDS.confirmation_required.exitCode)
+      expect(asked.err).toContain('web-1 (web)')
+      const restored = s.json<{ servers: string[] }>('restore', '--last', '--yes')
+      expect(restored.servers).toEqual(['web-1'])
+      expect(await said()).toBe('left: 0')
+      expect(
+        new Database(join(s.dir, 'crombolo.sqlite')).query('PRAGMA integrity_check').get(),
+      ).toEqual({ integrity_check: 'ok' })
+    } finally {
+      beside.kill()
+      await beside.exited
+    }
+  }, 90_000)
 })

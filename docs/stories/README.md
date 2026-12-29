@@ -92,9 +92,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `619` | What is left from before 1.0 is removed | must | M | ready | 650, 663, 669, 675, 692 |
 | `620` | Later releases read what 1.0 wrote | must | M | backlog | 277, 618, 619 |
 | `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
-| `941` | A release is tried by others before it is out (0.117.0) | must | M | ready | — |
+| `941` | A release is tried by others before it is out | must | M | backlog | — |
 | `954` | A lived-in site is upgraded (0.117.0) | must | M | ready | 940 |
-| `966` | An upgrade that stops leaves the servers right (0.117.0) | must | M | in progress | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -120,7 +119,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `631` | Matomo | should | S | ready | 602 |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
-| `886` | Webhooks hear what they miss today | should | L | ready | — |
+| `886` | Webhooks hear what they miss today (0.118.0) | should | L | ready | — |
 
 ### Epic F — Headless
 
@@ -142,7 +141,7 @@ requests, only server-side and build-time front ends can call it.
 | `188` | File storage for server bundles | should | M | ready | 063, 246 |
 | `586` | An assistant for editors, as an extension | could | L | ready | 178, 179 |
 | `828` | A host says a line about each extension | could | M | abandoned | dropped: the host shows it in a list of its own |
-| `916` | An extension reaches the Library | could | M | ready | 906 |
+| `916` | An extension reaches the Library (0.118.0) | could | M | ready | 906 |
 
 ### Epic H — Importing a site
 
@@ -221,7 +220,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `875` | The guides' smaller gaps | could | L | ready | 870 |
+| `875` | The guides' smaller gaps (0.118.0) | could | L | ready | 870 |
 
 ### Epic P — The command line
 
@@ -235,7 +234,7 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
-| `889` | A block is changed and published to Main in one command | could | M | ready | 862 |
+| `889` | A block is changed and published to Main in one command (0.118.0) | could | M | ready | 862 |
 | `944` | Emptying the recycle bin reaches the Library (0.117.0) | should | S | ready | — |
 
 ### Epic Q — A site from the command line
@@ -285,13 +284,14 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | in progress | — |
 | `951` | A benchmark that gets worse is noticed (0.117.0) | must | S | backlog | 945 |
 | `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | ready | 940 |
-| `1001` | A server that is behind says so and catches up (0.117.0) | must | M | in progress | — |
 | `1029` | The pairs and sequences try big branches, more set-ups and slow work | should | M | backlog | 938, 939 |
 | `1030` | What the screens send is tried in the sequences | should | M | backlog | 938 |
 | `1032` | A test notices code broken on purpose | should | M | ready | — |
 | `1033` | Random sequences are run each night | should | S | backlog | 938 |
 | `1035` | What changed is read through before each release | should | S | ready | — |
 | `1037` | The database refuses what the damage check looks for | should | L | ready | 940 |
+| `1042` | Two at once: a first visit, and an edit during a move (0.117.0) | should | S | ready | — |
+| `1046` | A server is never behind its own types (0.117.0) | should | S | ready | — |
 
 ### Epic S — Workspaces and changes
 
@@ -344,9 +344,7 @@ it.
 | `958` | A change reopened as a workspace holds all of it (0.117.0) | should | M | in progress | — |
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | ready | 955 |
 | `970` | A change copied to another workspace keeps its move (0.117.0) | should | S | in progress | — |
-| `971` | What was agreed to is what is published (0.117.0) | should | S | in progress | 967 |
 | `996` | A type moved in Main is still the same type to a workspace (0.117.0) | must | L | in progress | — |
-| `999` | A file is never written over a change nobody saw (0.117.0) | must | M | in progress | 971 |
 | `1002` | Updating from Main finds no conflict in languages nobody changed (0.117.0) | should | S | in progress | — |
 | `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
 | `1014` | A Library item in a folder is brought back in a workspace (0.117.0) | should | S | in progress | — |
@@ -355,8 +353,22 @@ it.
 | `1018` | An undo leaves nothing out unsaid (0.117.0) | should | M | in progress | 956, 957 |
 | `1023` | An undo puts each thing back where it was (0.117.0) | should | M | in progress | 1017, 1018 |
 | `1025` | Every change finished in Main is announced (0.117.0) | should | S | in progress | — |
-| `1036` | What is deleted for good can be brought back for 30 days | should | L | backlog | 943 |
+| `1036` | Something can be deleted permanently | should | L | backlog | 943 |
 | `1039` | One package imported in a workspace and in Main stays one (0.117.0) | must | M | in progress | 1016, 1021 |
+| `1040` | What is edited and then deleted in one workspace goes on the other site too (0.117.0) | must | S | in progress | — |
+| `1041` | What is only in the recycle bin doesn’t stop a change from another site (0.117.0) | must | M | in progress | 430, 604 |
+| `1043` | A page moved and taken down is taken down on the other site too (0.117.0) | must | S | in progress | — |
+| `1044` | A draft in a language that isn’t published doesn’t stop a deletion on the other site (0.117.0) | must | S | in progress | — |
+| `1045` | An edit to something in the bin leaves it in the bin on the other site (0.117.0) | must | S | in progress | — |
+| `1048` | What is named in several languages is compared by those names (0.117.0) | must | S | in progress | — |
+| `1049` | The random runs carry each change to a second site (0.117.0) | must | M | backlog | 938, 1043 |
+| `1050` | Nothing is left out of every list (0.117.0) | must | M | ready | 1015, 1039 |
+| `1051` | What a workspace has of an item is what it shows and publishes (0.117.0) | must | M | ready | 1015, 1039 |
+| `1052` | An import that changes nothing doesn’t say that it is done (0.117.0) | should | S | ready | 1015, 1039 |
+| `1053` | Undoing a restore of a Library folder leaves what was moved out of it (0.117.0) | should | S | ready | 1015, 1018 |
+| `1054` | An undo in a workspace puts an item back where it was (0.117.0) | must | M | ready | 1017, 1018, 1039 |
+| `1055` | Publishing a page beneath one that is down in Main says so (0.117.0) | should | S | ready | 1017, 1039 |
+| `1056` | A copy made in a workspace holds what the workspace has (0.117.0) | should | S | ready | 1017, 1039 |
 
 ### Epic T — Types and templates
 
@@ -386,13 +398,13 @@ locked where the code is locked. The stories record decisions to settle before e
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
-| `932` | A type file is imported from the back office | should | M | ready | 923 |
+| `932` | A type file is imported from the back office (0.118.0) | should | M | ready | 923 |
 | `975` | A field given another editor keeps and holds its text (0.117.0) | must | L | in progress | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | ready | — |
 | `997` | Folders of copies and of the bin are told rightly (0.117.0) | should | S | in progress | — |
 | `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | in progress | — |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | ready | — |
-| `1028` | What is restored or paused as it is deleted stays (0.117.0) | must | S | in progress | — |
+| `1047` | A site converts a field’s values its own way (0.118.0) | should | M | backlog | 975 |
 
 ### Epic U — The Components tab
 

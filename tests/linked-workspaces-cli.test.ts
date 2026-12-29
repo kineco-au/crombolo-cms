@@ -307,13 +307,22 @@ describe('a linked workspace from the command line (story 730)', () => {
     const listed = cli('b', ['workspace', 'conflicts', 'Spring there', '-o', 'json'])
     expect(listed.code).toBe(22)
     const item = `linked:${HOME}#title||`
-    expect((JSON.parse(listed.out) as { items: unknown[] }).items).toMatchObject([
-      { item, site: 'a.example', mine: 'Theirs', theirs: 'Ours' },
-    ])
+    const { items } = JSON.parse(listed.out) as { items: Array<{ against: string }> }
+    expect(items).toMatchObject([{ item, site: 'a.example', mine: 'Theirs', theirs: 'Ours' }])
     expect(cli('b', ['workspace', 'status', 'Spring there']).code).toBe(22)
     const pull = ok('a', 'workspace', 'pull', 'Spring', '--yes')
     expect(pull.out).toContain('1 there still to settle')
-    ok('b', 'workspace', 'resolve', 'Spring there', item, '--mine')
+    // Named as it was shown (story 999): over another conflict it is refused.
+    const over = cli('b', [
+      'workspace',
+      'resolve',
+      'Spring there',
+      `${item}@000000000000`,
+      '--mine',
+    ])
+    expect(over.code).not.toBe(0)
+    expect(over.all).toContain('changed again')
+    ok('b', 'workspace', 'resolve', 'Spring there', `${item}@${items[0]?.against}`, '--mine')
     ok('a', 'workspace', 'pull', 'Spring', '--yes')
     expect(valueIn('a', 'Spring', 'title')).toBe('Theirs')
   }, 180_000)
