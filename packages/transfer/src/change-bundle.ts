@@ -101,6 +101,11 @@ export interface ChangeBundlePage {
   publishes?: { cultures: string[] | null }
   /** Story 793: it has a newer draft at the source, left there: `after` is what is live. */
   newerDraft?: true
+  /**
+   * Story 1077: who may see it, of one it deletes and also says so of. Absent where it doesn't,
+   * and before 0.117.0.
+   */
+  access?: BundleAccess | null
 }
 
 /** A folder of the Library or of blueprints (story 616): a name and a place. */

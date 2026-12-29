@@ -236,47 +236,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // A page for members copied is for anyone on the other site.
-    story: 1077,
-    fault: /^carried: [^:]*: for is nothing, not “/,
-    after: [/^(pages|mixed) in .*: copy/],
-    kept: [
-      {
-        name: 'carried: a page for members copied',
-        trees: ['pages'],
-        steps: ['Main: copy Members'],
-      },
-    ],
-  },
-  {
-    // A page made for members, and the page they sign in on deleted, can’t be staged there.
-    story: 1077,
-    fault: /^carried: it has a conflict: .* could not be staged here/,
-    follows: ITS,
-    after: [/^mixed in a workspace: close/, /: (bin|delete)/],
-    kept: [
-      {
-        name: 'carried: made for members, and their sign-in page deleted, taken while open',
-        trees: ['mixed'],
-        ahead: true,
-        steps: ['one workspace: close Old', 'one workspace: delete Home'],
-      },
-    ],
-  },
-  {
-    // Who may see a page is lost where the change that says so bins it too.
-    story: 1077,
-    fault: /^carried: [^:]*: for is nothing, not “/,
-    after: [/^mixed in a workspace: close/, /: (bin|delete)/],
-    kept: [
-      {
-        name: 'carried: made for members and binned by one change',
-        trees: ['mixed'],
-        steps: ['one workspace: close Section', 'one workspace: bin Section'],
-      },
-    ],
-  },
-  {
     // A page live with a newer draft, brought back by an undo, isn’t live on the other site.
     story: 1075,
     fault: /^carried: [^:]*: live \S+( in \S+)? is nothing, not “/,

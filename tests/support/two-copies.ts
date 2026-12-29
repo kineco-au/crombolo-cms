@@ -1,0 +1,210 @@
+/**
+ * Two copies of one site, each change of the first taken by the second as a person's site takes
+ * it. The bundle may be rewritten on its way, as an older release would have made it.
+ */
+import { REMOTE_API_PATH } from '@crombolo/server'
+import type { ChangeBundle } from '@crombolo/transfer'
+import { packChange } from '../../packages/server/src/remote-changes.ts'
+import { ORIGIN } from './harness.ts'
+import { DA, EN, startOn } from './operation-mixed.ts'
+import { CHANGES, CONFIG, changesOf, closeChanges, startOf } from './operation-site.ts'
+import { untar } from './tar.ts'
+import {
+  ACCEPT,
+  type ContentKind,
+  type OperationsSite,
+  operationsSite,
+  WORKSPACES,
+} from './workspace-operations.ts'
+
+export { DA, EN }
+
+type Rewrite = (change: ChangeBundle) => void
+
+export interface Taken {
+  status: number
+  conflicts: string[]
+  notes: string[]
+  change: ChangeBundle
+}
+
+interface Read {
+  isTrashed: boolean
+  values: Array<{ alias: string; culture: string | null; segment: string | null; value: unknown }>
+  variants: Array<{ culture: string | null; name: string; state: string }>
+}
+
+const remote = (s: OperationsSite, path: string, init: RequestInit = {}) =>
+  s.h.server.fetch(
+    new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
+      ...init,
+      headers: { cookie: s.h.cookie(), ...(init.headers as Record<string, string>) },
+    }),
+  )
+
+export const live = (...cultures: Array<string | null>) => ({
+  publishSchedules: cultures.map((culture) => ({ culture })),
+})
+
+/** Edits an item as a person does: read, changed and saved. */
+export async function edited(
+  s: OperationsSite,
+  kind: ContentKind,
+  key: string,
+  values: Record<string, unknown>,
+  { culture = null, workspace }: { culture?: string | null; workspace?: string } = {},
+) {
+  const now = await s.read<Read>(`/${kind}/${key}`, workspace)
+  for (const [alias, value] of Object.entries(values)) {
+    const own = now.values.find((v) => v.alias === alias && v.culture === culture)
+    if (own) own.value = value
+    else now.values.push({ alias, culture, segment: null, value })
+  }
+  return s.ok('PUT', `/${kind}/${key}`, now, workspace)
+}
+
+export async function publishedThere(s: OperationsSite, workspace: string) {
+  const at = `${WORKSPACES}/${workspace}/publish`
+  const plan = (await (await s.send('GET', at)).json()) as { findings: Array<{ id: string }> }
+  return s.send('POST', at, { accept: [...ACCEPT, ...plan.findings.map(({ id }) => id)] })
+}
+
+export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
+  const begun = async () => {
+    if (site === 'mixed') {
+      const { saved, more } = await startOn()
+      return { saved, keys: more.keys }
+    }
+    const { saved, more } = await startOf(site)
+    return { saved, keys: new Map([...more.labels].map(([key, name]) => [name, key])) }
+  }
+  const { saved, keys } = await begun()
+  const first = await operationsSite({ from: saved, config: CONFIG })
+  const second = await operationsSite({ from: saved, config: CONFIG })
+
+  const given = async (from: string) => {
+    const response = await remote(first, from)
+    if (!response.ok) throw new Error(`${from} was not given: ${await response.text()}`)
+    const bytes = new Uint8Array(await response.arrayBuffer())
+    const change = new TextDecoder().decode(untar(bytes).get('change.json'))
+    return { bytes, change: JSON.parse(change) as ChangeBundle }
+  }
+
+  const take = async (from: string, rewrite?: Rewrite): Promise<Taken> => {
+    const { change, bytes: whole } = await given(from)
+    let bytes = whole
+    if (rewrite) {
+      rewrite(change)
+      bytes = packChange(change, new Map()) as Uint8Array<ArrayBuffer>
+    }
+    const staged = await remote(second, 'changes?stage=true', {
+      method: 'PUT',
+      body: bytes,
+      headers: {
+        'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
+        'content-type': 'application/gzip',
+      },
+    })
+    const answer = JSON.parse(await staged.text()) as {
+      workspace?: string
+      conflicts?: Array<{ says: string }>
+      notes?: Array<{ says: string }>
+    }
+    const says = (list: Array<{ says: string }> = []) => list.map((each) => each.says)
+    const conflicts = says(answer.conflicts)
+    if (staged.ok && conflicts.length === 0 && answer.workspace) {
+      const published = await publishedThere(second, answer.workspace)
+      if (!published.ok) conflicts.push(await published.text())
+      await closeChanges(second)
+    }
+    return { status: staged.status, conflicts, notes: says(answer.notes), change }
+  }
+
+  return {
+    first,
+    second,
+    key(name: string): string {
+      const key = keys.get(name)
+      if (!key) throw new Error(`The site has no ${name}`)
+      return key
+    },
+    /** Does something in the first site's Main, or publishes there, and takes what it recorded. */
+    async carried(act: () => Promise<unknown>, rewrite?: Rewrite): Promise<Taken[]> {
+      const held = new Set(await changesOf(first))
+      const did = await act()
+      if (did instanceof Response && !did.ok) throw new Error(await did.text())
+      await closeChanges(first)
+      const made = (await changesOf(first)).filter((id) => !held.has(id)).reverse()
+      const taken: Taken[] = []
+      for (const id of made) taken.push(await take(`changes/${id}/bundle`, rewrite))
+      return taken
+    },
+    /** Works in a workspace of the first, which the second takes while it is open. */
+    async carriedOpen(work: (workspace: string) => Promise<unknown>, rewrite?: Rewrite) {
+      const workspace = await first.opened(first.fresh('Open'))
+      const did = await work(workspace)
+      if (did instanceof Response && !did.ok) throw new Error(await did.text())
+      const taken = await take(`workspaces/${workspace}/change`, rewrite)
+      const published = await publishedThere(first, workspace)
+      if (!published.ok) throw new Error(await published.text())
+      await closeChanges(first)
+      return taken
+    },
+    /** Works in a workspace of the first and publishes it there. */
+    async published(work: (workspace: string) => Promise<unknown>) {
+      const workspace = await first.opened(first.fresh('Work'))
+      await work(workspace)
+      const did = await publishedThere(first, workspace)
+      if (!did.ok) throw new Error(await did.text())
+    },
+    /** Every change the first site has, as it gives them now. */
+    async again(): Promise<ChangeBundle[]> {
+      const out: ChangeBundle[] = []
+      for (const id of await changesOf(first))
+        out.push((await given(`changes/${id}/bundle`)).change)
+      return out
+    },
+    async undone(n = 0) {
+      const id = (await changesOf(first))[n]
+      return first.send('POST', `${CHANGES}/${id}/revert`, {})
+    },
+    async close() {
+      await first.close()
+      await second.close()
+    },
+  }
+}
+
+export type TwoCopies = Awaited<ReturnType<typeof twoCopies>>
+
+/** An item's names and texts, and in which languages it is live, as an editor reads it. */
+export async function stands(s: OperationsSite, kind: ContentKind, key: string) {
+  const response = await s.send('GET', `/${kind}/${key}`)
+  if (!response.ok) return undefined
+  const { isTrashed, variants, values } = (await response.json()) as Read
+  const text = (alias: string, culture: string | null = null) =>
+    values.find((v) => v.alias === alias && v.culture === culture)?.value
+  const by = <T>(list: readonly T[], as: (each: T) => string) => list.map(as).sort()
+  return {
+    binned: isTrashed,
+    states: by(variants, (v) => `${v.culture ?? 'all'} ${v.name}: ${v.state}`),
+    values: by(values, (v) => `${v.alias} ${v.culture ?? 'all'}: ${JSON.stringify(v.value)}`),
+    text,
+  }
+}
+
+/** Who may see a page by a rule of its own; undefined where it has none. */
+export async function ruleOf(s: OperationsSite, key: string) {
+  const response = await s.send('GET', `/document/${key}/public-access`)
+  if (!response.ok) return undefined
+  const { groups, loginDocument, errorDocument } = (await response.json()) as {
+    groups: Array<{ name: string }>
+    loginDocument: { id: string }
+    errorDocument: { id: string }
+  }
+  return {
+    groups: groups.map(({ name }) => name),
+    login: loginDocument.id,
+    error: errorDocument.id,
+  }
+}
