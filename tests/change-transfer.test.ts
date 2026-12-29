@@ -4443,7 +4443,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
   }, 60_000)
 })
 
-describe(`a page moved and taken down in one workspace (${dialectUnderTest}, story 1043)`, () => {
+describe(`what was done to one item, on the other site (${dialectUnderTest}, stories 1043 and 1045)`, () => {
   const [ITEM, INTO] = [
     '6b2f1f0e-3c1d-4a8e-9f00-000000001043',
     '6b2f1f0e-3c1d-4a8e-9f00-000000001044',
@@ -4458,7 +4458,7 @@ export const note = blockType({
 })
 `,
   }
-  type Kind = 'document' | 'element'
+  type Kind = 'document' | 'element' | 'media'
   /** A site with an item live at the top, and somewhere for it to go. */
   async function begun(kind: Kind, make: typeof site) {
     const s = await make({ files: NOTE })
@@ -4470,7 +4470,19 @@ export const note = blockType({
     if (kind === 'document') {
       await s.page('Item', { title: 'Item' }, { key: ITEM })
       await s.page('Into', { title: 'Into' }, { key: INTO })
-    } else {
+    } else if (kind === 'media')
+      for (const [id, name] of [
+        [ITEM, 'Item'],
+        [INTO, 'Into'],
+      ])
+        await ok('POST', '', {
+          id,
+          mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },
+          parent: null,
+          values: [],
+          variants: [{ culture: null, segment: null, name }],
+        })
+    else {
       const type = await new ContentTypeRepository(s.h.server.db).byAlias('note')
       await ok('POST', 'folder', { id: INTO, name: 'Into', parent: null })
       await ok('POST', '', {
@@ -4497,12 +4509,16 @@ export const note = blockType({
       const [variant] = (await read()).variants
       return { name: variant?.name, state: variant?.state, inside: node?.id === INTO }
     }
+    const isBinned = async () =>
+      (await new NodeRepository(s.h.server.db).byKey(ITEM))?.trashed === true
     return {
       ...s,
       stands,
+      isBinned,
+      bin: (w?: string) => ok('PUT', `${ITEM}/move-to-recycle-bin`, undefined, w),
       move: (w: string) => ok('PUT', `${ITEM}/move`, { target: { id: INTO } }, w),
       unpublish: (w: string) => ok('PUT', `${ITEM}/unpublish`, { cultures: null }, w),
-      rename: async (w: string) => {
+      rename: async (w?: string) => {
         const item = await read(w)
         const variants = item.variants.map((v) => ({ ...v, name: 'Renamed' }))
         await ok('PUT', ITEM, { ...item, variants }, w)
@@ -4551,4 +4567,49 @@ export const note = blockType({
     expect(undone.status, await undone.clone().text()).toBe(200)
     expect(await s.stands()).toEqual({ name: 'Item', state: 'Published', inside: false })
   }, 60_000)
+
+  /** The newest change of one, staged and published on the other: what the staging said. */
+  async function taken(
+    [source, target]: readonly Awaited<ReturnType<typeof begun>>[],
+    accept: string[] = [],
+  ) {
+    const staged = await target?.put((await newest(source as Site)).bundle, '?stage=true')
+    const said = (await staged?.json()) as {
+      workspace: string
+      conflicts: unknown[]
+      notes?: Array<{ says: string }>
+    }
+    expect([staged?.status, said.conflicts], JSON.stringify(said)).toEqual([200, []])
+    await target?.merge(said.workspace, accept)
+    return (said.notes ?? []).map((n) => n.says).join()
+  }
+
+  for (const kind of ['document', 'element', 'media'] as const) {
+    test(`${kind}: edited in the bin, it stays in the bin on the other site, edited`, async () => {
+      const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
+      const [source, target] = sites
+      const [first, second] = [await source.opened('Bin'), await source.opened('Rename')]
+      await source.rename(second.key)
+      await source.bin(first.key)
+      await source.merge(first.key, ['page-deleted'])
+      await taken(sites, ['page-deleted'])
+      expect(await target.isBinned()).toBe(true)
+      await source.merge(second.key, ['in-recycle-bin'])
+      await taken(sites, ['in-recycle-bin'])
+      for (const s of sites)
+        expect([await s.isBinned(), (await s.stands()).name]).toEqual([true, 'Renamed'])
+    }, 60_000)
+
+    test(`${kind}: put in the bin on the other site, an edit leaves it there and says so`, async () => {
+      const sites = [await begun(kind, site), await begun(kind, siteBeside)] as const
+      const [source, target] = sites
+      await target.bin()
+      const { key } = await source.opened('Rename')
+      await source.rename(key)
+      await source.merge(key)
+      const said = await taken(sites, ['in-recycle-bin'])
+      expect(await target.isBinned()).toBe(true)
+      expect(said).toContain('is in the recycle bin here')
+    }, 60_000)
+  }
 })
