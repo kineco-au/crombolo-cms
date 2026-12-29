@@ -505,8 +505,18 @@ export function putBack(before: State, after: State, now: State): State {
   for (const key of new Set([...before.keys(), ...now.keys()])) {
     const [was, left, is] = [before.get(key), after.get(key), now.get(key)]
     if (!was && left && is) {
+      // An imported folder stays with what else is put in it, and what the change made goes without.
+      const stays = (folder: string | null) =>
+        folder !== null &&
+        !before.has(folder) &&
+        after.get(folder)?.kind === 'folder' &&
+        below(now, folder).some((each) => !after.has(each))
+      if (stays(key)) {
+        out.set(key, is)
+        continue
+      }
       // What a change made goes to the bin, with what it made below it.
-      const top = !left.parent || before.has(left.parent)
+      const top = !left.parent || before.has(left.parent) || stays(left.parent)
       const into = is.parent === null ? undefined : is.parent
       const goesBack = into && after.get(into)?.binned && before.get(into)?.binned === false
       if (is.binned && !goesBack) out.set(key, is)

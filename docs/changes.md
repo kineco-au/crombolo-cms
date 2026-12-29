@@ -435,7 +435,9 @@ the recycle bin, and has to come out first, or has been deleted, and that deleti
 - what a publish moved within the bin, or changed there, goes back to where it was in it, as it was. A workspace doesn't move what is in the bin, so an undo in one names it in `left`;
 - what a publish took out of something in the bin goes back to the bin by itself (story `935`), and `left` names it.
 
-A publish that left an item's text and what is served as they were has neither to undo, so one that Main has taken down since stays down.
+A publish that left an item's text and what is served as they were has neither to undo, so one that Main has taken down since stays down, and one changed since is in the way of nothing.
+
+A Library folder the change made stays where something else has been put in it since. What the change put in it goes to the bin by itself, and `left` names both.
 
 A language the change deleted comes back with nothing in it (story `888`): its values, words, hostnames and schedules are gone for
 good. The preview and the answer list it in `emptied`, and the preview's `items` say it becomes `empty`: a command line older

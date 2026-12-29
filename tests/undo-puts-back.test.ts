@@ -140,4 +140,46 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
     expect(await where(page)).toBe(first)
     expect(WORKSPACES).toBeDefined()
   })
+
+  for (const inWorkspace of [false, true])
+    test(`a branch a publish deleted from the bin goes back there whole, undone ${inWorkspace ? 'in a workspace says it is left' : 'in Main'}`, async () => {
+      s = await operationsSite()
+      const page = await live('document', 'Page')
+      const below = await live('document', 'Below', page)
+      await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
+      const workspace = await s.opened()
+      await s.ok('DELETE', `/document/${page}`, undefined, workspace)
+      await s.publishing(workspace)
+      const left = await undoneBy(await newest(), inWorkspace)
+      if (inWorkspace) {
+        expect(left.join(' ')).toContain('Page')
+        expect([await where(page), await where(below)]).toEqual([undefined, undefined])
+      } else expect([await where(page), await where(below)]).toEqual(['bin', page])
+    })
+
+  test('a publish that put pages in order is undone after one of them is changed', async () => {
+    s = await operationsSite()
+    const top = await live('document', 'Top')
+    const [one, two] = [await live('document', 'One', top), await live('document', 'Two', top)]
+    const order = async () =>
+      (
+        await s.read<{ items: Array<{ id: string }> }>(
+          `/tree/document/children?parentId=${top}&skip=0&take=9`,
+        )
+      ).items.map(({ id }) => id)
+    const workspace = await s.opened()
+    await s.ok(
+      'PUT',
+      '/document/sort',
+      { parent: { id: top }, sorting: [two, one].map((id, sortOrder) => ({ id, sortOrder })) },
+      workspace,
+    )
+    await s.publishing(workspace)
+    const sorted = await newest()
+    expect(await order()).toEqual([two, one])
+    await s.change('document', one, 'One changed')
+    await undone(sorted)
+    expect(await order()).toEqual([one, two])
+    expect(await nameOf('document', one)).toBe('One changed')
+  })
 })

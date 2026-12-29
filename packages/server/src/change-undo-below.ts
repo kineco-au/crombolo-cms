@@ -40,6 +40,8 @@ export type Why =
   | 'hostLanguage'
   | 'hostHeld'
   | 'folder'
+  | 'folderStays'
+  | 'outOfFolder'
   | 'binAlone'
   | 'binWith'
   | 'fromBin'
@@ -215,6 +217,8 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
     'binAlone',
     (names) => `Back in the recycle bin by itself, not in what it was in there: ${names}.`,
   ],
+  ['folderStays', (names) => `Left as it is, as something else is in it now: ${names}.`],
+  ['outOfFolder', (names) => `To the recycle bin by itself, without what it is in: ${names}.`],
   ['ruleChanged', (names) => `Left as it is, as it has been changed since: who may see ${names}.`],
   ['rule', (names) => `Back as a draft, as who could see it can’t be put back: ${names}.`],
   [

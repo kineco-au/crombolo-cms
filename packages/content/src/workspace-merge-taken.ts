@@ -211,8 +211,11 @@ export class TakenFromMain {
       if (!node) {
         settled.add(key)
         const inBin = this.#deleted.get(key)
-        if (each.row.trashed) top(each)
-        else if (inBin) top(each, keptAbove({ inBin }))
+        const above = each.was.parentKey ? normaliseUuid(each.was.parentKey) : null
+        const wentWith = above !== null && this.#stood.has(above) && !now.has(above)
+        // It goes back to the bin, with what was below it there.
+        if (each.row.trashed && !wentWith) top(each, keptAbove({ inBin: [] }))
+        else if (inBin && !each.row.trashed) top(each, keptAbove({ inBin }))
         else if (each.whole) kept.push(...belowItems({ items: [{ key, was: each.whole }] }))
       } else if (node.trashed) {
         settled.add(key)

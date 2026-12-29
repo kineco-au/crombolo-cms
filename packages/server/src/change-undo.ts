@@ -70,7 +70,13 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { describeFileChange, type SchemaLanguage, saidOfText } from '@crombolo/schema'
-import { checkRevert, leftAsTheyWere, type RevertOptions, servedAgain } from '@crombolo/transfer'
+import {
+  checkRevert,
+  leftAsTheyWere,
+  type RevertOptions,
+  servedAgain,
+  untouchedIn,
+} from '@crombolo/transfer'
 import { languagesIn, WORKSPACE_LANGUAGES } from './adapters/workspace-languages-read.ts'
 import { areaOfFile } from './change-areas.ts'
 import {
@@ -174,6 +180,8 @@ export interface ChangeUndo {
   pages: UndoPage[]
   /** The Library folders it deleted, or an undo brought back, outermost first (story 930). */
   folders: UndoFolder[]
+  /** Those it named and did nothing to, by key: a later change of one is in no way (story 1023). */
+  untouched: ReadonlySet<string>
   /** The folders of blueprints it deleted, by key, which a run's revert makes again. */
   remadeFolders: ReadonlySet<string>
   places: ChangeItem[]
@@ -624,16 +632,27 @@ export async function readUndo(
     return at
   }
   await markForGood(db, { pages, files })
+  // What was below one deleted from the bin was in there with it, and goes back there so.
+  for (const page of pages) {
+    const top = byKey.get(page.wentWith?.top ?? '')
+    if (top?.wasInBin && top.remake) page.wasInBin = true
+  }
   await markDrafts(db, { pages }, principal)
   // A folder it made stays with a draft in it.
   const drafts = pages.flatMap(({ staysDraft, node }) => (staysDraft && node ? [node.path] : []))
+  const staying = new Map(taken.flatMap((f) => (f.stays && f.node ? [[f.node.id, f]] : [])))
+  for (const { key, name } of staying.values()) left.push({ key, name, why: 'folderStays' })
+  for (const { key, name, node, row } of pages)
+    if (row.action === 'create' && node && !node.trashed && staying.has(node.parentId))
+      left.push({ key, name, why: 'outOfFolder' })
   const folders = taken.filter(
-    ({ made, node }) => !made || !drafts.some((path) => path.split(',').includes(String(node?.id))),
+    ({ made, stays, node }) =>
+      !stays && (!made || !drafts.some((path) => path.split(',').includes(String(node?.id)))),
   )
   for (const { key, name, made } of folders) if (made) left.push({ key, name, why: 'folder' })
   await sayLimits(db, change.id, pages, left)
-  for (const { key, name, wasInBin, remake } of pages)
-    if (wasInBin && remake) left.push({ key, name, why: 'fromBin' })
+  for (const { key, name, wasInBin, remake, wentWith } of pages)
+    if (wasInBin && remake && !wentWith) left.push({ key, name, why: 'fromBin' })
   for (const { key, name, accessLeft } of pages)
     if (accessLeft) left.push({ key, name, why: 'ruleChanged' })
   const orders: ChangeUndo['orders'] = []
@@ -657,6 +676,7 @@ export async function readUndo(
       .map((i) => i.path.slice(LANGUAGE_ADDED_PREFIX.length)),
     pages: pages.sort((a, b) => level(a) - level(b)),
     folders,
+    untouched: untouchedIn(change.kind, rows, all),
     remadeFolders: new Set(
       rows.flatMap((row) =>
         row.kind === 'blueprint-folder' && row.action === 'recycle'
@@ -1067,6 +1087,7 @@ export async function undoInTheWay(
   const touching = await laterRuns(db, id, (kind) =>
     KINDS.has(kind) ? documents.ofKind(kind as ContentKind) : undefined,
   )
+  for (const key of undo.untouched) touching.delete(key)
   const later = new Set([...touching.values()].flatMap((runs) => [...runs]))
   for (const page of [...undo.folders, ...undo.pages])
     for (const changeId of touching.get(page.key) ?? [])
@@ -1300,10 +1321,6 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
           if (live.length > 0)
             await repo.publish(page.key, culturesOf(live), { beneathUnpublished: true })
           if (newer) await repo.update(saveOf(page.remake), { answer: false })
-          if (page.wasInBin) {
-            await repo.moveToRecycleBin(page.key, { accessChecked: true })
-            if (page.binnedIn) await repo.backInBin(page.key, page.binnedIn)
-          }
           again.push(page)
           continue
         }
@@ -1317,6 +1334,13 @@ export function placesBack(tx: Db, undo: ChangeUndo) {
         record(item)
       }
       await documents.finishPages()
+      // Once all that was below each is there, to go with it.
+      const settled = await pagesNow()
+      for (const { key, kind, binnedIn, wentWith } of again.filter((page) => page.wasInBin)) {
+        if (wentWith) continue
+        await settled.ofKind(kind).moveToRecycleBin(key, { accessChecked: true })
+        if (binnedIn) await settled.ofKind(kind).backInBin(key, binnedIn)
+      }
       const out = undo.pages.filter((page) => page.wentWith && !page.remake)
       const kinds = Map.groupBy(out, ({ kind }) => kind)
       for (const [kind, pages] of kinds)

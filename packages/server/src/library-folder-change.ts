@@ -23,6 +23,8 @@ export interface UndoFolder {
   /** The change made it or took it out of the recycle bin: undoing it puts it in there. */
   goes: boolean
   made?: true
+  /** The change made it, and something else has been put in it since: it stays (story 1023). */
+  stays?: true
 }
 
 /** Whether a change's row is a folder it deleted, or made or brought back. */
@@ -37,8 +39,8 @@ const foldersOf = (db: Db) =>
   new FolderRepository(db, ObjectTypes.ElementContainer, ObjectTypes.Element)
 
 /**
- * The Library folders a change took, outermost first, and those it made that hold nothing of
- * anybody else's now (story 1017). `kept` answers what it kept of one.
+ * The Library folders a change took, outermost first, and those it made (story 1017). `kept`
+ * answers what it kept of one.
  */
 export async function foldersTaken(
   db: Db,
@@ -57,13 +59,14 @@ export async function foldersTaken(
     const was = kept(key)
     if (!node && !was) continue
     const made = row.action === 'create'
+    let stays = false
     if (made) {
       if (!node || node.trashed) continue
       const inside = await nodes.descendants(node, [
         ObjectTypes.ElementContainer,
         ObjectTypes.Element,
       ])
-      if (inside.some((each) => !own.has(normaliseUuid(each.key)))) continue
+      stays = inside.some((each) => !own.has(normaliseUuid(each.key)))
     }
     const parent = node && !node.trashed ? await foldersOf(db).byKey(key) : was
     out.push({
@@ -73,6 +76,7 @@ export async function foldersTaken(
       parentKey: parent?.parentKey ?? null,
       goes: row.action !== 'recycle',
       ...(made ? { made } : {}),
+      ...(stays ? { stays } : {}),
     })
   }
   return out

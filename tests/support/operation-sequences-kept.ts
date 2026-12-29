@@ -192,6 +192,31 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'binned with what is below it, deleted by a workspace, then undone',
+    trees: ['media', 'pages'],
+    steps: [
+      'Main: bin Below',
+      'one workspace: delete Below',
+      'one workspace: go live',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'put in an imported folder, whose import is undone',
+    trees: ['library'],
+    steps: ['Main: import Before', 'Main: make what step 1 made', 'Main: undo step 1'],
+  },
+  {
+    name: 'changed after what is in it was put in order, which is undone',
+    trees: ['media', 'pages'],
+    steps: [
+      'one workspace: sort Deep',
+      'one workspace: go live',
+      'Main: change Deep',
+      'Main: undo step 2',
+    ],
+  },
+  {
     name: 'taken down in the bin, then undone',
     trees: ['pages'],
     steps: [

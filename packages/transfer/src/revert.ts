@@ -68,6 +68,7 @@ import {
   type RemovedTop,
   SCHEDULE_PREFIX,
   type ServedLanguage,
+  SIBLINGS_PREFIX,
   settleStanding,
   type TransferChange,
   type TransferRun,
@@ -326,11 +327,13 @@ export async function checkRevert(
   }
 
   const changes = await runs.changes(runId)
+  const untouched = untouchedIn(run.changeKind, changes, items)
   // Reverting while a later run stands would quietly undo its work too.
   if (!options.force) {
     const inTheWay = new Set<string>()
     const taken = new Map(changes.map((c) => [normaliseUuid(c.nodeKey), c]))
     for (const [key, laters] of await laterRuns(db, runId, pagesOf)) {
+      if (untouched.has(key)) continue
       const change = taken.get(key)
       for (const later of laters)
         if (
@@ -669,7 +672,11 @@ export async function checkRevert(
 
     // Somebody saved after the import: reverting discards their work, so it is
     // a decision rather than something to do quietly.
-    if (resolution === undefined && (await movedOn(change)))
+    if (
+      resolution === undefined &&
+      !untouched.has(normaliseUuid(change.nodeKey)) &&
+      (await movedOn(change))
+    )
       findings.push({
         kind: 'person',
         code: 'edited-since',
@@ -1217,16 +1224,36 @@ export function leftAsTheyWere(
   return new Set(
     rows.flatMap((row) => {
       const key = normaliseUuid(row.nodeKey)
+      const served = row.servedBefore ?? []
       const same =
         row.action === 'update' &&
         row.eventId !== null &&
         row.eventId === row.beforeEventId &&
         !down.has(key) &&
-        (row.servedBefore ?? []).some((each) => each.eventId !== null) &&
-        (row.servedBefore ?? []).every((each) => each.eventId === row.eventId)
+        // A page that served nothing may have been set live by it, which no version says.
+        (row.kind === 'media' ||
+          (served.some((each) => each.eventId !== null) &&
+            served.every((each) => each.eventId === row.eventId)))
       return same ? [key] : []
     }),
   )
+}
+
+/** Of those, the ones whose place and who may see them it left too: only what is in them changed. Pure. */
+export function untouchedIn(
+  changeKind: string | null | undefined,
+  rows: readonly TransferChange[],
+  items: ReadonlyArray<Pick<ChangeItem, 'path' | 'after'>>,
+): Set<string> {
+  const said = new Set(
+    items.flatMap(({ path }) =>
+      path.startsWith(ORDER_PREFIX) || path.startsWith(SIBLINGS_PREFIX)
+        ? []
+        : [path.slice(path.indexOf('/') + 1)],
+    ),
+  )
+  const alike = leftAsTheyWere(changeKind, rows, items)
+  return new Set([...alike].filter((key) => !said.has(key)))
 }
 
 /** Whether a change says what each language of the page served before it (story 594). */
