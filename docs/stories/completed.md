@@ -897,6 +897,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1054` | An undo in a workspace puts an item back where it was (0.117.0) | must | M | done | 1017, 1018, 1039 |
 | `1055` | Publishing a page beneath one that is down in Main says so (0.117.0) | should | S | done | 1017, 1039 |
 | `1056` | A copy made in a workspace holds what the workspace has (0.117.0) | should | S | done | 1017, 1039 |
+| `1059` | An undo puts an item back in its order after a later sort (0.117.0) | should | S | done | 1017 |
+| `1060` | An undo in Main after a later step leaves things as they were, or is refused (0.117.0) | must | M | done | 1017, 1053 |
+| `1061` | What a workspace sets live again has the workspace's text, not Main's newer (0.117.0) | must | S | done | 1051 |
 
 
 ### Epic T — Types and templates

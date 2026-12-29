@@ -349,9 +349,6 @@ it.
 | `1036` | Something can be deleted permanently | should | L | backlog | 943 |
 | `1049` | The random runs carry each change to a second site (0.117.0) | must | M | backlog | 938, 1043 |
 | `1057` | The back office says what a restored item comes back without | could | S | ready | 1041 |
-| `1059` | An undo puts an item back in its order after a later sort (0.117.0) | should | S | in progress | 1017 |
-| `1060` | An undo in Main after a later step leaves things as they were, or is refused (0.117.0) | must | M | in progress | 1017, 1053 |
-| `1061` | What a workspace sets live again has the workspace's text, not Main's newer (0.117.0) | must | S | in progress | 1051 |
 | `1065` | What is below an item in the bin stays with it (0.117.0) | should | S | in progress | 1060 |
 
 ### Epic T — Types and templates
