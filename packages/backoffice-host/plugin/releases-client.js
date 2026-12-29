@@ -26,6 +26,8 @@ export const releasesApi = {
   takeOut: (key, workspace) => call(`/${key}/workspaces/${workspace}`, { method: 'DELETE' }),
   settle: (key, settle) => post(`/${key}/settle`, { settle }),
   publish: (key, accept = []) => post(`/${key}/publish`, { accept }),
+  /** Publishing it tried out: `{ warnings }`, or `{ toAccept }` for what its workspaces do to each other. */
+  tryOut: (key) => post(`/${key}/publish`, { rehearse: true }).catch((error) => error.body ?? {}),
   schedule: (key, at, accept = []) => post(`/${key}/publish`, { at, accept }),
   unschedule: (key) => post(`/${key}/unschedule`),
 }

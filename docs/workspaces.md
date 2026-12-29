@@ -1585,6 +1585,12 @@ tree's lock:
   other in that order would, naming both: *In "B": once "A" is published, "Hours" was changed in Main since.* With `rehearse`, and in
   `crombolo workspace publish "A,B"` without `--yes`, it is said and nothing is written. A release says the same of
   what was not settled between its workspaces.
+- **Blocks changed in different languages** of one field are merged as they are when one is published after the other (story `1027`).
+  The same language changed in both is still settled first. Two workspaces scheduled apart are asked to settle either.
+- **An order replaced is said, not asked** (story `1027`): where a workspace puts items in an order and Main's order of them was
+  changed since, the workspace's replaces it. The publish page says so under *To know* and the publish dialog above its choices, a dry run and the
+  publish itself in `warnings`, and the plan in `notes`. In a release or several together it names both: *In "B": once "A" is published, the order
+  of what is at the top level was changed in Main since; the workspace's replaces it.*
 - **One after another** (story 564): a workspace published after another meets the first's
   publish as it meets a change made in Main directly, its pages having begun from a Main
   older than that publish. Fields each changed apart both go in; one both changed differently
@@ -1778,6 +1784,12 @@ not at all. `packages/server/src/releases.ts` holds the rules, `release-routes.t
 - **What it waits for:** `empty`, `waiting`, `conflict`, `ready`, `scheduled`, `cannot-publish`,
   `not-published` or `published`, with each workspace `approved`, `waiting`, `sent-back`, `needs-approval` or
   `no-approval`. A workspace in it is approved and waits; it is not published at its last approval.
+- **What its workspaces do to each other is in its list to accept** (story `1027`): two times for one page, a deletion that takes
+  what another adds. *Publish* and *Schedule* try the release out as they open, and what comes of the others is listed with what each
+  workspace asks by itself, naming both. A dry run no longer stops at the first thing to accept: it goes on, and says all of it (`inTurn`
+  in `workspace-merge-run.ts`). `POST /{key}/publish` answers it as `toAccept` beside `blockers`, for someone who may open every workspace in
+  the release; `crombolo release publish` prints it and takes `--accept-lossy`. Agreed to as the release is scheduled, it is kept with
+  the workspace it is asked of and holds at the time, as story `969` has it.
 - **Not published alone.** `runWorkspaceMerge` refuses a workspace in a release, *In release <name>*, unless it is
   that release being published, so every way of publishing one is refused in one place: by hand, several
   together, without approval, the last approval, a change applied, site code, and the timer. A time of its

@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A release asks about what its workspaces do to each other (1027).**
+  Two workspaces with different times for one page, or one deleting a page the other adds to, were refused in a release with nothing on the screen to agree to. What comes of the others is now in the release’s list to accept, naming both workspaces, and holds if you agree to it as you schedule the release.
+  A dry run of a release, or of several workspaces together, says everything there is to accept at once; it used to stop at the first.
+  Blocks changed in different languages of one field are published together, as they were one after the other. They are no longer a conflict in a release.
+  Where a workspace’s order of pages or media replaces one Main was given since, that is said before it is published: on the screen, in a dry run and in the answer’s `warnings`. No migration and no new command. `docs/workspaces.md`, “Releases”.
+
+  *Upgrading:* nothing to do. A release that waits because of blocks changed in different languages is ready once it is looked at again.
+
 - **The docs say who may publish a change to a protected field (992).**
   A field with a permission of its own, or one every language shares, is asked about as it is saved, and not again when the workspace is published. That is how it was; the docs said otherwise. Where a second person must agree to a value, use a workflow. `docs/permissions.md`.
 

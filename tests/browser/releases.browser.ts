@@ -3,6 +3,7 @@
  * workspace out, and is published; a workspace is added to one from its own page. Story 791: what
  * is scheduled is listed there, changed from the list, and then under Published. Story 920: a
  * release that deletes a page is published once that is ticked, and asked again where more goes.
+ * Story 1027: so is what one of its workspaces does to another.
  */
 import type { Page } from '@playwright/test'
 import { expect, publishDialog, settle, signIn, test } from './fixtures.ts'
@@ -217,6 +218,63 @@ test('what a release takes away is ticked, and again where more goes', async ({
   await ask.click()
   await expect(dialog).toContainText('2 pages go with it')
   await dialog.getByRole('checkbox').check()
+  await publish.click()
+  await expect(list.getByText(NAME)).toHaveCount(0, { timeout: 30_000 })
+})
+
+test('what one workspace of a release does to another is ticked too', async ({
+  page,
+  diagnostics,
+}) => {
+  diagnostics.allowed.push(
+    'Tree context is not set',
+    'repository is missing',
+    '409 POST /crombolo/crombolo/api/releases/',
+    'status of 409 (Conflict)',
+  )
+  const word = Math.random().toString(36).slice(2, 7)
+  const [NAME, spring, clear] = [`Both ${word}`, `Spring ${word}`, `Clear ${word}`]
+  await signIn(page)
+  const above = await homePage(page, `Old ${word}`)
+  const opened = async (name: string) =>
+    ((await (await page.request.post(WORKSPACES, { data: { name } })).json()) as { key: string })
+      .key
+  const [adds, bins] = [await opened(spring), await opened(clear)]
+  const types = (await (
+    await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=10`)
+  ).json()) as { items: Array<{ id: string; name: string }> }
+  const added = await page.request.post(`${API}/document`, {
+    headers: { 'crombolo-workspace': adds },
+    data: {
+      documentType: { id: types.items.find((t) => t.name === 'Home Page')?.id },
+      template: null,
+      parent: { id: above },
+      values: [{ alias: 'title', culture: null, segment: null, value: 'New' }],
+      variants: [{ culture: null, segment: null, name: `New ${word}` }],
+    },
+  })
+  expect(added.status(), await added.text()).toBe(201)
+  const binned = await page.request.delete(`${API}/document/${above}`, {
+    headers: { 'crombolo-workspace': bins },
+  })
+  expect(binned.ok(), await binned.text()).toBe(true)
+  const made = await page.request.post('/crombolo/crombolo/api/releases', {
+    data: { name: NAME, workspaces: [adds, bins] },
+  })
+  expect(made.status(), await made.text()).toBe(201)
+
+  await page.goto('/crombolo/section/releases')
+  await settle(page)
+  const list = page.locator('crombolo-releases-section')
+  const dialog = publishDialog(page)
+  const publish = dialog.getByRole('button', { name: 'Publish', exact: true })
+  await list.getByRole('button', { name: `Publish ${NAME}` }).click()
+  await expect(dialog).toContainText(`In "${clear}", once "${spring}" is published`)
+  const ticks = dialog.getByRole('checkbox')
+  await expect(ticks).toHaveCount(2)
+  await ticks.first().check()
+  await expect(publish).toBeDisabled()
+  await ticks.last().check()
   await publish.click()
   await expect(list.getByText(NAME)).toHaveCount(0, { timeout: 30_000 })
 })

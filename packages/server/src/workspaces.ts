@@ -673,7 +673,11 @@ const goneFor = (route: string) =>
   )
 
 /** What publishing did, as it is answered: `published` for its pages. */
-const publishedAs = ({ merged, ...outcome }: Extract<WorkspaceMergeOutcome, { ok: true }>) => ({
+const publishedAs = ({
+  merged,
+  inTurn: _inTurn,
+  ...outcome
+}: Extract<WorkspaceMergeOutcome, { ok: true }>) => ({
   ...outcome,
   published: merged,
 })
@@ -2478,7 +2482,7 @@ export function createWorkspacesApi(
         const outcome = await (goesAhead ? goingAhead(publish) : publish())
         return outcome.ok
           ? { refusals: [], blockers: [], outcome }
-          : { refusals: [], blockers: outcome.blockers }
+          : { refusals: [], blockers: outcome.blockers, inTurn: outcome.inTurn }
       } catch (error) {
         if (!(error instanceof FileMergeRefused)) throw error
         return { refusals: [], blockers: [error.message] }
@@ -5266,7 +5270,8 @@ export function createWorkspacesApi(
           const view = planView(plan)
           const agreedTo =
             (await requests.approvalOf(found))?.accepted ?? found.goLive?.accepted ?? []
-          const notes: Array<{ key: string; name: string; group?: string; says: string }> = [
+          const notes: Array<{ key: string | null; name: string; group?: string; says: string }> = [
+            ...(plan.notes ?? []),
             ...(await groupNotes(plan, options.memberGroups, options.membersHeldAt?.())),
             ...(found.stagedChanges ?? []).flatMap((change) =>
               (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),

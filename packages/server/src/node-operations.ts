@@ -27,6 +27,8 @@ import {
   type MergePlan,
   MISPLACED_PAGES,
   mayOpenPage,
+  mayOpenParent,
+  notesTold,
   type ProtectedAction,
   previewWorkspaceMerge,
   runWorkspaceMerge,
@@ -745,6 +747,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       plan.findings,
       principal ? mayOpenPage(db, userActor(principal)) : async () => false,
     ),
+    ...(plan.notes
+      ? {
+          notes: await notesTold(
+            plan.notes,
+            principal ? mayOpenParent(db, userActor(principal)) : async () => false,
+          ),
+        }
+      : {}),
   })
   /** Story 945: the addresses publishing these workspaces could change, as they are now. */
   const addressesBefore = async (workspaces: readonly Workspace[]) => {

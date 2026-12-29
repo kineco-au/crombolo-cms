@@ -105,6 +105,26 @@ describe(`what the workspaces of a release do to each other (${dialectUnderTest}
     expect(await timesOf(s, memo)).toBe(1)
   })
 
+  test('so it does for workspaces approved before', async () => {
+    const s = await site()
+    const terms = await s.page('policy', 'Terms')
+    const spring = await s.workspace('Spring', [[terms, 'Terms new']])
+    const sale = await s.workspace('Sale', [])
+    await timeHeldInWorkspace(s.db, spring, terms, inHours(50), null, 'unpublish')
+    await timeHeldInWorkspace(s.db, sale, terms, inHours(60), null, 'unpublish')
+    // In the release first, so that neither is published by its approval.
+    const { key } = await make(s, s.people.editor, 'Launch', [spring, sale])
+    for (const each of [spring, sale]) {
+      await s.send(each)
+      await s.approve(s.people.legal, each)
+    }
+    const at = inHours(3)
+    const set = await publish(s, key, { at: at.toISOString(), accept: ['schedule-changed'] })
+    expect(set.status, JSON.stringify(set.body)).toBe(200)
+    const ran = await s.admin.server.runScheduledWorkspaces(new Date(at.getTime() + 1000))
+    expect(ran.published).toEqual([key])
+  })
+
   test('all of it is asked at once, what each asks by itself and what comes of the others', async () => {
     const s = await site({ files: { 'components/content-types/note.type.ts': NESTING } })
     const { memo, spring, sale, key } = await twoTimes(s)
@@ -208,7 +228,7 @@ describe(`what the workspaces of a release do to each other (${dialectUnderTest}
     for (const word of ['Sale', 'Spring', 'order']) expect(body.warnings?.[0]).toContain(word)
 
     // One after the other.
-    await s.ok(await releaseCall(s, s.people.editor, 'DELETE', release.key))
+    await s.ok(await releaseCall(s, s.people.editor, 'DELETE', release.key), 204)
     const notes = async (workspace: string) =>
       (
         await s.people.editor.json<{ notes?: Array<{ says: string }> }>(
