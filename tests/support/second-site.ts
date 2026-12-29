@@ -15,12 +15,14 @@ import { ACCEPT, type OperationsSite, operationsSite, WORKSPACES } from './works
 const JSON_TYPE = { 'content-type': 'application/json' }
 
 const remote = (s: OperationsSite, path: string, init: RequestInit = {}) =>
-  s.h.server.fetch(
-    new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
-      ...init,
-      headers: { cookie: s.h.cookie(), ...(init.headers as Record<string, string>) },
-    }),
-  )
+  s.h.server
+    .fetch(
+      new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
+        ...init,
+        headers: { cookie: s.h.cookie(), ...(init.headers as Record<string, string>) },
+      }),
+    )
+    .catch((error: unknown) => new Response(String(error), { status: 500 }))
 
 /** Asks a site for what another was asked, what it makes under the same key. */
 async function ask(s: OperationsSite, { method, path, body, made }: Written): Promise<string[]> {
