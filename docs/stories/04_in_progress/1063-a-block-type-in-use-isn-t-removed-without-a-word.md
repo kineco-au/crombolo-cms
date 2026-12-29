@@ -28,3 +28,11 @@ Removing only the type's file is an error already where a block editor still off
 - [ ] A page in the recycle bin that holds such a block is treated as `1026` treats an item of a deleted type, or the docs say why not.
 - [ ] The removal of a block type in use joins the pairs and sequences of 938.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## What the failing tests showed
+
+`tests/block-types-in-use.test.ts`, 2026-12-29, SQLite, on a site whose block editor no longer offers the type:
+
+- **A sync** without the type's file was applied, with a live page holding a block of it, and with one whose draft had none while what is live had.
+- **A workspace's publish** that deletes the type was answered 200, though a page had been given a block of it in Main since.
+- **The page itself** is read, saved and published again with the type gone, and moved to the recycle bin and restored: its value is the same each time.
