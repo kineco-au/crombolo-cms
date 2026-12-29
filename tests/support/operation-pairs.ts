@@ -238,7 +238,8 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
     if (is) next.set(key, { ...is, name, title, rule, live: after.get(key)?.live ?? null })
     return under()
   }
-  const binned = was.binned || into?.binned === true
+  // Out of Main's bin with what it is in, where the workspace took that out.
+  const binned = into ? into.binned : was.binned
   // What was binned in the workspace and moved out again is a draft, and so is what is below it.
   const above = into && s.movedThere.has(into.key) && !into.live && main.get(into.key)?.live
   next.set(key, { ...was, binned, live: binned || above ? null : was.live })
@@ -256,10 +257,17 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
       const item = main.get(each) as Item
       const goes = binned || item.binned
       const down = own && !own.live && !after.get(each)?.live
-      const written = own && (own.name !== item.name || own.title !== item.title)
-      const asWritten = item.live && written && { name: own.name, title: own.title }
+      // What went with it is back as the workspace had written it.
+      const back = own ? undefined : after.get(each)
+      const text = own ?? back ?? item
+      const written = text.name !== item.name || text.title !== item.title
+      const asWritten = item.live && written && { name: text.name, title: text.title }
       const live = s.liveThere.has(each) ? (after.get(each)?.live ?? null) : asWritten || item.live
-      next.set(each, { ...(own ?? item), binned: goes, live: goes || down ? null : live })
+      next.set(each, {
+        ...(own ?? { ...item, ...(back ? { name: back.name, title: back.title } : {}) }),
+        binned: goes,
+        live: goes || down ? null : live,
+      })
     }
   return under()
 }

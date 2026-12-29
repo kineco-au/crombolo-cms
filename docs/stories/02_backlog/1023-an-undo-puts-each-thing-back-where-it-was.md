@@ -17,6 +17,13 @@ Found by the random sequences of `938`, 2026-12-29. Each fault is reproduced, in
 - **An undo leaves a page where it is** when what it was in is in the bin, unsaid.
 - **What is changed in the bin can’t have that undone:** *Something it changed was changed again since*, though nothing was.
 
+**More of its kind, found by the sequences run for `1021`,** 2026-12-29, each kept by name in `tests/support/operation-sequences-kept.ts` and on the waiting list:
+
+- **Binned or deleted in a workspace and in Main, each at another level, then undone:** the item is at the top of the bin or the tree, not in what it was in.
+- **Binned in both and changed in the workspace,** media keeps the changed text when the publish is undone, as Library items do.
+- **A publish that changed nothing of an item’s,** undone, sets it live again once Main has taken it down.
+- **What an undo binned and is then taken down** can’t have that undone: *Something it changed was changed again since*. Pages in Main, and Library items by a workspace’s publish.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.

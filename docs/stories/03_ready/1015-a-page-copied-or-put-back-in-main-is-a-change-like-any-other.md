@@ -14,6 +14,8 @@ Found by the pairs of operations of `938`, 2026-12-29, on SQLite and Postgres. I
 - **Copied** in Main, a page is in no change (`SAVES` in `packages/server/src/content-events.ts` lacks `copied`; by reading, `rolledBack` too).
 - **Binned by hand in Main and undone,** a page goes last among its siblings, though `docs/changes.md` says it goes back to its place (`content-events.ts`, about 253). One of the sequences of `934` fails on it.
 
+**Deleted too,** found by the sequences run for `1021`, 2026-12-29: a page deleted by hand in Main while a workspace moves one in beside it goes last when that is undone. Kept as *deleted beside what a workspace moves, then undone*, on the waiting list.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.

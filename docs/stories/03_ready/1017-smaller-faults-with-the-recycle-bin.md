@@ -16,6 +16,8 @@ Found by the pairs of operations of `938`, 2026-12-29, on SQLite and Postgres. I
 - **Undoing the undo of a binned Library folder** puts each item at the top of the bin by itself. Not traced.
 - **`crombolo site revert` of a Library import** bins the items apart from their folder (`packages/transfer/src/revert.ts`, about 1058).
 
+**A page too,** found by the sequences run for `1021`, 2026-12-29: changed while what it is in is in the bin, it loses that text when the binning is undone. Kept as *changed below what was binned, then undone*, on the waiting list.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.

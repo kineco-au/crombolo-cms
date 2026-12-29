@@ -28,12 +28,14 @@ export const WAITING: readonly Waits[] = [
   {
     story: 'one package imported in a workspace and in Main: two items under one key',
     fault:
-      /^(unasked: Imported|(published|meant|undone): (Imported|what (was made|step \d+ made)|in ))/,
+      /^(unasked: Imported|(published|meant|undone): (Imported|what (was made|step \d+ made)|in )|refused: sort was refused: The parent, or one of the items)/,
     pairs: [
       ...everywhere('imported in a workspace, and elsewhere in Main', ['pages', 'media']),
       ...everywhere('imported in both, then deleted in the workspace', ['pages', 'media']),
+      ...everywhere('imported in both, then put in order', ['pages']),
+      ...everywhere('imported in both, then binned in Main', ['library']),
     ],
-    after: [/^(pages|media) in a workspace: import$/, /^(pages|media) in Main: import$/],
+    after: [/ in a workspace: import$/, / in Main: import$/],
   },
   {
     story: 1022,
@@ -84,6 +86,41 @@ export const WAITING: readonly Waits[] = [
     after: /in Main: bin$/,
   },
   {
+    story: 1023,
+    fault: /^undone: .* is in the top, not /,
+    pairs: [
+      ...everywhere('binned in both, apart, then undone', ['media']),
+      ...everywhere('binned, and what it was in deleted, then undone', ['pages']),
+    ],
+    after: /^(pages|media) in a workspace: (bin|delete)$/,
+  },
+  {
+    story: 1023,
+    fault: /^undone: .* has “/,
+    pairs: everywhere('binned in both, changed, then undone', ['media']),
+    after: [/^media in Main: bin$/, /^media in a workspace: change$/],
+  },
+  {
+    story: 1023,
+    fault: /^refused: undoing it was refused: Something it changed was changed again since/,
+    pairs: everywhere('taken down in the bin, then undone', ['pages']),
+    after: /^pages in Main: undo$/,
+  },
+  {
+    story: 1023,
+    fault: /^refused: undoing it was refused: Something it changed was changed again since/,
+    pairs: everywhere('taken down in a workspace, and binned by an undo, then undone', ['library']),
+    after: [/^library in a workspace: unpublish$/, /^library in Main: undo$/],
+  },
+  {
+    story: 1023,
+    fault: /^undone: .* serves “/,
+    pairs: everywhere('taken down after a publish that changed nothing, which is undone', [
+      'library',
+    ]),
+    after: [/^library in a workspace: publish$/, /^library in Main: unpublish$/],
+  },
+  {
     story: 1017,
     fault: /^undone: .* is in the top, not /,
     pairs: ['library in Main: undo, then undo'],
@@ -99,8 +136,9 @@ export const WAITING: readonly Waits[] = [
   {
     story: 1017,
     fault: /^undone: .* has “/,
-    after: /^(library|media) in Main: change$/,
+    after: / in Main: change$/,
     pairs: [
+      ...everywhere('changed below what was binned, then undone', ['pages']),
       'library in Main: leaf: change, then undo what it is in',
       'library in Main: leaf: undo, then publish',
     ],
@@ -124,8 +162,12 @@ export const WAITING: readonly Waits[] = [
   {
     story: 1015,
     fault: /^undone: in .* the order is /,
-    after: /^pages in Main: bin$/,
-    pairs: ['pages in Main: bin, then undo', 'sequence 934'],
+    after: /^pages in Main: (bin|delete)$/,
+    pairs: [
+      'pages in Main: bin, then undo',
+      'sequence 934',
+      ...everywhere('deleted beside what a workspace moves, then undone', ['pages']),
+    ],
   },
   {
     story: 1014,

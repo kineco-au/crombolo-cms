@@ -233,6 +233,9 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
       state.set(item.key, { ...as(item), parent, at })
     }
   }
+  // What is in the bin serves nothing, whatever it is to be once it is out.
+  for (const [key, item] of state)
+    if (item.binned && item.live) state.set(key, { ...item, live: null })
   return state
 }
 
