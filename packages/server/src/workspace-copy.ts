@@ -478,7 +478,7 @@ export function createWorkspaceCopy(
     if (there && there.workspaceId !== to.id) {
       const theirs = new WorkspaceRepository(tx)
       await theirs.dropPage(to.id, there.id)
-      await theirs.dropPending(to.id, there.id)
+      await theirs.takeOut(to.id, there.id)
       await theirs.dropSchedule(to.id, there.id)
     }
     if (saved) {

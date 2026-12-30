@@ -59,7 +59,7 @@ export async function giveValue(
   }
   if (field === '@deleted') {
     const going = pending.find((p) => p.kind === 'trash' || p.kind === 'delete')
-    await workspaces.dropPending(to.id, node.id)
+    await workspaces.takeOut(to.id, node.id)
     if (!going) return true
     await workspaces.dropPage(to.id, node.id)
     await workspaces.dropSchedule(to.id, node.id)
