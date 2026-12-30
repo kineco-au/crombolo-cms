@@ -96,7 +96,7 @@ describe('Main read only on Umbraco’s screens (story 1114)', () => {
     }
     const may = (name: string) =>
       manifests.find((m) => m.alias.includes(`.${name}.`))?.conditions.at(-1)
-    expect(may('Document')).toEqual({
+    expect(may('Document') as object).toEqual({
       alias: 'Umb.Condition.UserPermission.Document',
       allOf: ['Umb.Document.Update'],
     })

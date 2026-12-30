@@ -18,6 +18,7 @@ import {
   withReason,
 } from './covered-prompt-model.js'
 import './callout.js'
+import { CANCELLED_HEADER } from './api.js'
 import { actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { moveToSaved, quietly } from './saved-in.js'
@@ -132,16 +133,20 @@ const thePrompt = () => {
   return shared
 }
 
-/** Story 703: the one prompt, whose `inWorkspace` *Publish to Main* saves and publishes through. */
-export const sharedCoveredPrompt = () => thePrompt()
-
 /**
- * Story 684: `fetch` for the back office's own routes that write types and code or settings,
- * asking as the Management API's client does when Main refuses the write as covered.
+ * `fetch` for the back office's own routes that write what a workspace can hold: asked where
+ * before it is sent (story 1114), and, story 684, as the Management API's client is when Main
+ * refuses it as covered.
  */
 export async function coveredFetch(input, init) {
   const prompt = thePrompt()
-  const request = prompt.onRequest(new Request(input, init))
+  let request
+  try {
+    request = prompt.onRequest(new Request(input, init))
+  } catch (error) {
+    if (error?.name !== 'AbortError') throw error
+    return new Response(null, { status: 409, headers: { [CANCELLED_HEADER]: 'true' } })
+  }
   return prompt.onResponse(await fetch(request), request)
 }
 

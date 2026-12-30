@@ -1,7 +1,7 @@
 /**
  * Story 793: the bottom bar of a page or Library item open in a workspace
  * (`workspace-bar-model.js`): *Save* as the main button, last, and a menu holding *Unpublish* or
- * *Bring back*. Umbraco's own ways to publish one page show in Main alone. Registered by
+ * *Bring back*. Registered by
  * `workspaces.js`.
  */
 import { UMB_DOCUMENT_PUBLISHING_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/document'
@@ -15,14 +15,8 @@ import {
   UmbWorkspaceActionBase,
   UmbWorkspaceActionMenuItemBase,
 } from '@umbraco-cms/backoffice/workspace'
-import { CromboloCoveredActionElement } from './covered-save.js'
-import {
-  barShows,
-  MAIN_ALONE,
-  PUBLISHES_ONE,
-  standingOf,
-  workspaceBarManifests,
-} from './workspace-bar-model.js'
+import { CromboloBarMenuElement } from './bar-menu.js'
+import { barShows, MAIN_ALONE, standingOf, workspaceBarManifests } from './workspace-bar-model.js'
 import { tellWorkspacesChanged, workspacesApi } from './workspace-client.js'
 import { LIVE_KINDS, liveOf, watchLive } from './workspace-live.js'
 
@@ -144,7 +138,7 @@ export class CromboloWorkspaceBarItemAction extends UmbWorkspaceActionMenuItemBa
   }
 }
 
-/** Registers the bar, and keeps to Main Umbraco's own publishing of one page and what no workspace takes. */
+/** Registers the bar, and keeps to Main what no workspace takes. */
 export function registerWorkspaceBar(extensionRegistry, inWorkspace) {
   extensionRegistry.registerMany(
     workspaceBarManifests({
@@ -152,9 +146,9 @@ export function registerWorkspaceBar(extensionRegistry, inWorkspace) {
       save: CromboloSaveInWorkspaceAction,
       more: CromboloMoreInWorkspaceAction,
       item: CromboloWorkspaceBarItemAction,
-      element: CromboloCoveredActionElement,
+      element: CromboloBarMenuElement,
     }),
   )
-  for (const alias of [...PUBLISHES_ONE, ...MAIN_ALONE])
+  for (const alias of MAIN_ALONE)
     extensionRegistry.appendCondition(alias, { alias: inWorkspace, match: false })
 }

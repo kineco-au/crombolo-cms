@@ -58,15 +58,9 @@ export const CART_SITE_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BRO
 
 /**
  * Story 703: a site `serve.ts` boots whose Main takes changes only from a workspace, holding the
- * pages named below, published in Main.
+ * page named below, published in Main.
  */
 export const MERGE_ONLY_URL = `http://127.0.0.1:${Number(process.env.CROMBOLO_BROWSER_PORT ?? 3210) + 8}`
-export const MERGE_ONLY_PAGE = 'Summer opening hours'
-/** A page a test changes in Main while it is being published, so its merge fails. */
-export const MERGE_ONLY_FAILING_PAGE = 'Winter opening hours'
-/** A published page with a draft below it, for the rest of the button's menu (story 778). */
-export const MERGE_ONLY_MENU_PAGE = 'Autumn opening hours'
-export const MERGE_ONLY_MENU_CHILD = 'Autumn closures'
 /** Story 785: a page there a site's own panel publishes; publishing.browser.ts. */
 export const MERGE_ONLY_SCREEN_PAGE = 'Spring opening hours'
 
@@ -374,6 +368,20 @@ export async function saveAndPublish(page: Page, culture: string): Promise<void>
 /** Story 793: a page's main button in a workspace. */
 export const saveInWorkspace = (page: Page) =>
   page.getByTestId('workspace-action:Crombolo.WorkspaceAction.Document.SaveInWorkspace')
+
+/** Story 1114: the button that takes what is open in Main to a workspace. */
+export const editInWorkspace = (page: Page) =>
+  page.locator('crombolo-edit-in-workspace').getByRole('button', { name: 'Edit in workspace' })
+
+/** Story 1114: from Main to a new workspace, named after what is open. */
+export async function editInNewWorkspace(page: Page) {
+  await editInWorkspace(page).click({ timeout: 30_000 })
+  await page
+    .locator('crombolo-edit-in-workspace')
+    .getByRole('menuitem', { name: 'New workspace', exact: true })
+    .click()
+  await expect(editInWorkspace(page)).toHaveCount(0, { timeout: 30_000 })
+}
 
 /** Stories 793, 788: what publishing a workspace asks, and the time it takes. */
 export const publishDialog = (page: Page) => page.locator('dialog.crombolo-go-live-dialog')

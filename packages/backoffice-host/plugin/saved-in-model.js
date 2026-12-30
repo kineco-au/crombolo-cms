@@ -3,7 +3,7 @@
  * itself: its words, which publishing answers left the change in a workspace, where *Open*
  * leads, and holding back the toasts it takes the place of.
  */
-import { openThereAddress, pageAddress } from './covered-save-model.js'
+import { openThereAddress, pageAddress } from './open-in.js'
 
 export const SAVED_IN_WORDS = {
   savedIn: (workspace) => `Saved in ${workspace}`,

@@ -7,7 +7,6 @@ const {
   barShows,
   LIVE_CONDITION,
   LIVE_WORDS,
-  PUBLISHES_ONE,
   publishLine,
   shortNames,
   standingOf,
@@ -98,8 +97,6 @@ describe("a page's bar in a workspace (story 793)", () => {
     const items = manifests.filter((m) => m.type === 'workspaceActionMenuItem')
     expect(new Set(items.map((i) => i.meta?.label))).toEqual(new Set(['Unpublish', 'Bring back']))
     expect(items.every((i) => i.conditions?.[0]?.alias === LIVE_CONDITION)).toBe(true)
-    expect(PUBLISHES_ONE).toContain('Umb.WorkspaceAction.Document.SaveAndPublish')
-    expect(PUBLISHES_ONE).toContain('Umb.EntityBulkAction.Element.Publish')
   })
 })
 

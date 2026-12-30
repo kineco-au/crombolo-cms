@@ -6,10 +6,11 @@
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbModalBaseElement } from '@umbraco-cms/backoffice/modal'
 import { choiceButtonStyles, choiceButtons } from './choice-buttons.js'
-import './covered-save-button.js'
-import { SETTINGS_FILES } from './covered-save-model.js'
 import { actionButtons } from './dialog-actions.js'
 import '@umbraco-cms/backoffice/member'
+import { reopenSection } from './live-site.js'
+import { editButton, SETTINGS_FILES } from './main-own-screens.js'
+import { howMainStands } from './main-read-only.js'
 import { readMediaAccess, saveMediaAccess } from './media-access.js'
 import {
   bytesOf,
@@ -28,6 +29,7 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
   static properties = {
     _state: { state: true },
     _form: { state: true },
+    _main: { state: true },
     _changed: { state: true },
     _busy: { state: true },
     _message: { state: true },
@@ -49,10 +51,29 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
 
   async #load() {
     try {
-      this.#show(await readMediaAccess(this.data?.unique))
+      const [state, main] = await Promise.all([readMediaAccess(this.data?.unique), howMainStands()])
+      this._main = main
+      this.#show(state)
     } catch (error) {
       this._message = error.message
     }
+  }
+
+  #moved = false
+
+  /** Put in a workspace from here: its own settings, and the section behind once this closes. */
+  #inWorkspace() {
+    this.#moved = true
+    this.#load()
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback()
+    if (this.#moved) reopenSection()
+  }
+
+  get #held() {
+    return this._main?.readOnly === true
   }
 
   #show(state) {
@@ -114,7 +135,7 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
   }
 
   #toggle(label, modes, value, onPick) {
-    const locked = this._form.inherit
+    const locked = this._form.inherit || this.#held
     return html`<p class="label" id=${`${label}-label`}>${label}</p>
       ${choiceButtons({
         name: label,
@@ -144,13 +165,13 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
           form.groups.length
             ? form.groups.map(
                 (g) =>
-                  html`<label><input type="checkbox" .checked=${g[action]} ?disabled=${form.inherit}
+                  html`<label><input type="checkbox" .checked=${g[action]} ?disabled=${form.inherit || this.#held}
                     @change=${(e) => this.#tick(g.name, action, e.target.checked)} />${g.name}</label>`,
               )
             : html`<p>No member groups are available.</p>`
         }
         <h4>Members</h4>
-        <umb-input-member .selection=${members} ?readonly=${form.inherit}
+        <umb-input-member .selection=${members} ?readonly=${form.inherit || this.#held}
           @change=${(e) => this.#setMembers(action, e.target.selection ?? [])}></umb-input-member>
       </div>`
           : nothing
@@ -163,7 +184,7 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
     return html`<uui-box headline="Public Access">
         ${
           this._state.hasParent
-            ? html`<label class="inherit"><input type="checkbox" .checked=${form.inherit}
+            ? html`<label class="inherit"><input type="checkbox" .checked=${form.inherit} ?disabled=${this.#held}
                 @change=${(e) => this.#setInherit(e.target.checked)} />Inherit parent permissions</label>`
             : nothing
         }
@@ -181,11 +202,11 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
         <h4>File types members may upload here</h4>
         ${(this._state.memberFileTypes ?? []).map(
           (type) => html`<label class="public"><input type="checkbox"
-          .checked=${form.memberTypes.includes(type.id)}
+          .checked=${form.memberTypes.includes(type.id)} ?disabled=${this.#held}
           @change=${(e) => this.#tickType(type.id, e.target.checked)} />${type.label}</label>`,
         )}
         <label>Largest file, in MB<input type="number" min="0" step="0.5"
-          .value=${megabytesOf(form.memberMaxBytes)}
+          .value=${megabytesOf(form.memberMaxBytes)} ?readonly=${this.#held}
           @change=${(e) => this.#change({ memberMaxBytes: bytesOf(e.target.value) })} /></label>
       </uui-box>`
           : nothing
@@ -211,15 +232,29 @@ export default class CromboloMediaAccessModalElement extends UmbModalBaseElement
       }
       ${this._message ? html`<p class="problem" role="alert">${this._message}</p>` : nothing}
       ${actionButtons(
-        { kind: 'secondary', label: 'Cancel', onClick: () => this._rejectModal() },
         {
+          kind: 'secondary',
+          label: this.#held ? 'Close' : 'Cancel',
+          onClick: () => this._rejectModal(),
+        },
+        !this.#held && {
           kind: 'primary',
           label: 'Save',
-          covered: { kind: 'settings', item: SETTINGS_FILES.mediaAccess },
           disabled: this._busy || !this._form,
           onClick: () => this.#save(),
         },
       )}
+      ${
+        this.#held && this._form
+          ? editButton(this._main, {
+              kind: 'settings',
+              item: SETTINGS_FILES.mediaAccess,
+              named: this._state.name,
+              stay: true,
+              onThere: this.#inWorkspace,
+            })
+          : nothing
+      }
     </umb-body-layout>`
   }
 

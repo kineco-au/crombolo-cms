@@ -88,6 +88,3 @@ export function draftsOf(item) {
   asked.set(item, { at: Date.now(), answer })
   return answer
 }
-
-/** The last answer read for an item, without asking again; undefined where none was. */
-export const draftsKnown = (item) => answered.get(item)

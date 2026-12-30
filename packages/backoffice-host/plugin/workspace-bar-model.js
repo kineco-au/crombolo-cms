@@ -5,13 +5,13 @@
  * *Unpublish* or *Bring back*, one the workspace made having neither. Nor has it a time of its
  * own (story 788): the workspace is scheduled.
  */
-import { COVERED_SAVE_WORDS } from './covered-save-model.js'
-import { PUBLISH_ALONE_ACTIONS } from './publish-alone.js'
+import { IN_WORKSPACE } from './main-read-only-model.js'
 
 export const LIVE_CONDITION = 'Crombolo.Condition.LiveInWorkspace'
 
 export const LIVE_WORDS = {
   more: 'More',
+  save: 'Save',
   unpublish: 'Unpublish',
   bringBack: 'Bring back',
   notLive: 'Not live',
@@ -52,16 +52,6 @@ export const MAIN_ALONE = [
   ]),
   ...['DuplicateTo', 'Import', 'Delete'].map((does) => `Umb.EntityAction.MemberType.${does}`),
   'Umb.EntityCreateOptionAction.MemberType.Default',
-]
-
-/** The ways to publish one page or item, which are Main's alone. */
-export const PUBLISHES_ONE = [
-  ...['Document', 'Element'].flatMap((name) => [
-    `Umb.WorkspaceAction.${name}.SaveAndPublish`,
-    `Umb.EntityAction.${name}.Publish`,
-    `Umb.EntityBulkAction.${name}.Publish`,
-  ]),
-  ...PUBLISH_ALONE_ACTIONS,
 ]
 
 /**
@@ -183,8 +173,6 @@ export function shortNames(names) {
   return `${names.slice(0, 2).join(', ')} and ${names.length - 2} more`
 }
 
-const IN_WORKSPACE = 'Crombolo.Condition.InWorkspace'
-
 /** The aliases of one bar's menu and *Save*, by the kind Umbraco names it by. Pure. */
 const barActions = (name) => {
   const at = `Crombolo.WorkspaceAction.${name}`
@@ -257,7 +245,7 @@ export function workspaceBarManifests(apis) {
         api: apis.save,
         element: apis.element,
         meta: {
-          label: COVERED_SAVE_WORDS.save,
+          label: LIVE_WORDS.save,
           look: 'primary',
           color: 'positive',
           inner: save,

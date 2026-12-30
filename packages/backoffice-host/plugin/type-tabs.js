@@ -11,9 +11,20 @@ const ON_TYPES = { alias: 'Umb.Condition.WorkspaceAlias', match: 'Umb.Workspace.
 /** Whether a type, as `/types/<key>/files` answers, opens read-only. */
 export const opensReadOnly = (files) => Boolean(files) && files.editable?.type === false
 
-/** Whether Save has anything it may write: the type, its template or its file. */
-export const maySave = (files) =>
-  !files || Boolean(files.editable?.type || files.editable?.template || files.editable?.source)
+/**
+ * Story 1114: a type's files as Main shows them, read only, `may` keeping what a workspace would
+ * let the person change. A member type is in no workspace, so it is changed in Main.
+ */
+export const filesInMain = (files, of, inWorkspace) =>
+  !files || inWorkspace || of === 'member'
+    ? files
+    : { ...files, may: files.editable, editable: { type: false, template: false, source: false } }
+
+/** Whether there is anything the person may write: the type, its template or its file. */
+export const maySave = (files) => {
+  const may = files?.may ?? files?.editable
+  return !files || Boolean(may?.type || may?.template || may?.source)
+}
 
 /** Whether the type has a Template tab: a page or block type, not a composition. */
 export const hasTemplateTab = (files) => Boolean(files) && 'template' in files

@@ -17,8 +17,10 @@ import {
   UMB_VARIANT_WORKSPACE_CONTEXT,
   UmbWorkspaceSplitViewContext,
 } from '@umbraco-cms/backoffice/workspace'
+import { editIsOffered } from './main-read-only.js'
 import { opening } from './page-editor-opening.js'
 import { panelOf } from './page-editor-told.js'
+import { inAWorkspace } from './workspace-client.js'
 import { WORKSPACE_CHOSEN } from './workspace-contract.js'
 
 /** Opens a block among the page's own fields, and everything else as the back office does. */
@@ -41,7 +43,7 @@ class BlocksInPlace extends UmbModalManagerContext {
 }
 
 class CromboloPageEditorFormElement extends UmbLitElement {
-  static properties = { _blocks: { state: true }, _readOnly: { state: true } }
+  static properties = { _blocks: { state: true }, _bare: { state: true } }
 
   #modals
   #shown = []
@@ -78,7 +80,7 @@ class CromboloPageEditorFormElement extends UmbLitElement {
         ({ layer }) => layer,
         ({ layer }) => layer,
       )}
-      <footer ?hidden=${this._readOnly}>
+      <footer ?hidden=${this._bare}>
         <umb-extension-with-api-slot
           type="workspaceAction"
           .apiArgs=${(manifest) => [{ meta: manifest.meta }]}
@@ -87,7 +89,8 @@ class CromboloPageEditorFormElement extends UmbLitElement {
   }
 
   #told = () => {
-    this._readOnly = opening.state.readOnly === true
+    // Read only in Main, the bar holds Edit in workspace (story 1114).
+    this._bare = opening.state.readOnly === true && (inAWorkspace() || !editIsOffered())
   }
 
   connectedCallback() {

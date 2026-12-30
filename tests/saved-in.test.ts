@@ -5,7 +5,11 @@
  */
 import { describe, expect, test } from 'bun:test'
 import { coveredPrompt } from '../packages/backoffice-host/plugin/covered-prompt-model.js'
-import { openedIn } from '../packages/backoffice-host/plugin/covered-save-model.js'
+import {
+  openedIn,
+  openThereAddress,
+  pageAddress,
+} from '../packages/backoffice-host/plugin/open-in.js'
 import {
   keptBy,
   moveAndSay,
@@ -48,6 +52,18 @@ describe('where a call left its change', () => {
       ['publish', undefined],
     ] as const)
       expect(keptBy(action, answer)).toBeUndefined()
+  })
+
+  test('an item opens in that workspace, in a tab of its own', () => {
+    const page = 'https://site.test/crombolo/section/content/workspace/document/edit/page-key'
+    const media = 'https://site.test/crombolo/section/media/workspace/media/edit/m/view/info'
+    expect(pageAddress('https://site.test/crombolo/', 'page-key')).toBe(page)
+    for (const href of [page, media]) {
+      const address = openThereAddress(href, SPRING)
+      expect(address).toStartWith(`${href}?`)
+      expect(openedIn(address)).toEqual({ workspace: SPRING, href })
+    }
+    expect(openedIn('https://site.test/crombolo/section/content')).toBeUndefined()
   })
 
   test('Open leads to the page in that workspace', () => {

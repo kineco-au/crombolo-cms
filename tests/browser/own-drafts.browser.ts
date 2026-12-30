@@ -1,14 +1,12 @@
 /**
  * Story 784: a page open in Main leads back to the person's own draft of it in a workspace: a
- * line at the top of its screen, opened there in one click, and the same line in *Save as new
- * workspace*.
+ * line at the top of its screen, opened there in one click.
  */
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
-const SAVE = 'Umb.WorkspaceAction.Document.Save'
 
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`
 
@@ -42,12 +40,6 @@ async function savedIn(page: Page, key: string, workspace: string, title: string
 }
 
 const line = (page: Page) => page.locator('crombolo-drafts-line')
-const arrow = (page: Page) =>
-  page
-    .locator('uui-button-group')
-    .filter({ has: page.getByTestId(`workspace-action:${SAVE}`) })
-    .locator('umb-workspace-action-menu #popover-trigger')
-
 async function openPage(page: Page, key: string) {
   await page.evaluate(() => sessionStorage.removeItem('crombolo.workspace'))
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
@@ -73,15 +65,6 @@ test('a page in Main says the person’s own draft of it, and opens it there in 
   await expect(line(page)).toContainText(`You changed this in ${name}, just now`, {
     timeout: 30_000,
   })
-
-  // Save as new workspace says so too, and still lets them go on.
-  await arrow(page).click()
-  await page.getByRole('menuitem', { name: 'Save as new workspace', exact: true }).click()
-  const dialog = page.getByRole('dialog', { name: 'New workspace' })
-  await expect(dialog).toContainText(`You changed this in ${name}`)
-  await expect(dialog.getByRole('link', { name: 'Open it there' })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
-  await dialog.getByRole('button', { name: 'Cancel' }).click()
 
   await line(page).getByRole('button', { name: 'Open it there' }).click()
   await expect(workspaceSwitch(page)).toContainText(name, { timeout: 30_000 })

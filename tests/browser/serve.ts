@@ -64,10 +64,6 @@ import {
   MEMBER_DIRECTORY,
   MEMBERS_CONTENT_SITE,
   MEMBERS_SOURCE_SWITCH,
-  MERGE_ONLY_FAILING_PAGE,
-  MERGE_ONLY_MENU_CHILD,
-  MERGE_ONLY_MENU_PAGE,
-  MERGE_ONLY_PAGE,
   MERGE_ONLY_SCREEN_PAGE,
   PLAUSIBLE_URL,
   SITE_ATTENTION,
@@ -1173,8 +1169,8 @@ const cartSite = await createServer(
 Bun.serve(cartSite.serveOptions)
 console.log(`its cart site on http://127.0.0.1:${port + 6} (site ${cartRoot})`)
 
-// Story 703: a site whose Main takes changes only from a workspace, holding published pages;
-// publish-to-main.browser.ts.
+// Story 703: a site whose Main takes changes only from a workspace, holding a published page;
+// publishing.browser.ts.
 const mergeOnlyRoot = mkdtempSync(join(repo, 'output', 'browser-site-'))
 cpSync(join(repo, 'apps/site/schema'), join(mergeOnlyRoot, 'schema'), { recursive: true })
 cpSync(join(repo, 'apps/site/components'), join(mergeOnlyRoot, 'components'), { recursive: true })
@@ -1208,29 +1204,14 @@ const mergeOnlySite = await createServer(
   })
   const home = (await new ContentTypeRepository(mergeOnlySite.db).byAlias('homePage'))
     ?.key as string
-  for (const name of [
-    MERGE_ONLY_PAGE,
-    MERGE_ONLY_FAILING_PAGE,
-    MERGE_ONLY_MENU_PAGE,
-    MERGE_ONLY_SCREEN_PAGE,
-  ]) {
-    const made = await docs.create({
-      key: crypto.randomUUID(),
-      contentTypeKey: home,
-      parentKey: null,
-      variants: [{ culture: null, segment: null, name }],
-      values: [{ alias: 'title', culture: null, segment: null, value: name }],
-    })
-    await docs.publish(made.key, null)
-    if (name === MERGE_ONLY_MENU_PAGE)
-      await docs.create({
-        key: crypto.randomUUID(),
-        contentTypeKey: home,
-        parentKey: made.key,
-        variants: [{ culture: null, segment: null, name: MERGE_ONLY_MENU_CHILD }],
-        values: [{ alias: 'title', culture: null, segment: null, value: MERGE_ONLY_MENU_CHILD }],
-      })
-  }
+  const made = await docs.create({
+    key: crypto.randomUUID(),
+    contentTypeKey: home,
+    parentKey: null,
+    variants: [{ culture: null, segment: null, name: MERGE_ONLY_SCREEN_PAGE }],
+    values: [{ alias: 'title', culture: null, segment: null, value: MERGE_ONLY_SCREEN_PAGE }],
+  })
+  await docs.publish(made.key, null)
   const groups = new UserGroupRepository(mergeOnlySite.db)
   const admin = await groups.byAlias('admin')
   if (admin)

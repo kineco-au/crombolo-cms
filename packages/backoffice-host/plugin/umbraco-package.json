@@ -128,12 +128,6 @@
     },
     {
       "type": "backofficeEntryPoint",
-      "alias": "Crombolo.EntryPoint.PublishAlone",
-      "name": "Crombolo Publish Alone",
-      "js": "/crombolo-plugin/publish-alone.js"
-    },
-    {
-      "type": "backofficeEntryPoint",
       "alias": "Crombolo.EntryPoint.PageSharing",
       "name": "Crombolo Page Sharing",
       "js": "/crombolo-plugin/page-sharing.js"

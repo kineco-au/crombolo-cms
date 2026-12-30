@@ -3,6 +3,8 @@ import { umbExtensionsRegistry } from '@umbraco-cms/backoffice/extension-registr
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UmbModalToken, umbOpenModal } from '@umbraco-cms/backoffice/modal'
+import { editButton, SETTINGS_FILES } from './main-own-screens.js'
+import { howMainStands } from './main-read-only.js'
 import { readSynonyms } from './synonyms-client.js'
 import { cultureSays, groupFor, noSynonyms, shown, synonymsNotice } from './synonyms-model.js'
 
@@ -30,6 +32,7 @@ const navigated = () =>
 export default class CromboloSynonymsElement extends UmbLitElement {
   static properties = {
     _found: { state: true },
+    _main: { state: true },
     _text: { state: true },
     _message: { state: true },
   }
@@ -54,7 +57,9 @@ export default class CromboloSynonymsElement extends UmbLitElement {
 
   async #load() {
     try {
-      this._found = await readSynonyms()
+      const [found, main] = await Promise.all([readSynonyms(), howMainStands()])
+      this._main = main
+      this._found = found
       this._message = undefined
     } catch (error) {
       this._message = error.message
@@ -65,7 +70,8 @@ export default class CromboloSynonymsElement extends UmbLitElement {
   async #openAsked() {
     const asked = new URLSearchParams(window.location.search)
     const phrase = asked.get('phrase')
-    if (!phrase || !this._found?.takes) return
+    // Kept in the address in Main, so the workspace chosen there opens at it.
+    if (!phrase || !this._found?.takes || this._main.readOnly) return
     window.history.replaceState(window.history.state, '', window.location.pathname)
     if (this._found.locked) return
     await navigated()
@@ -83,12 +89,16 @@ export default class CromboloSynonymsElement extends UmbLitElement {
     if (saved) await this.#load()
   }
 
+  get #fixed() {
+    return this._found.locked || this._main.readOnly
+  }
+
   #rows(groups) {
     return html`<uui-table aria-label="Synonyms">
       <uui-table-head>
         <uui-table-head-cell>Words</uui-table-head-cell>
         <uui-table-head-cell>Language</uui-table-head-cell>
-        ${this._found.locked ? nothing : html`<uui-table-head-cell></uui-table-head-cell>`}
+        ${this.#fixed ? nothing : html`<uui-table-head-cell></uui-table-head-cell>`}
       </uui-table-head>
       ${groups.map(
         (group) => html`<uui-table-row>
@@ -99,7 +109,7 @@ export default class CromboloSynonymsElement extends UmbLitElement {
           >
           <uui-table-cell>${cultureSays(group.culture)}</uui-table-cell>
           ${
-            this._found.locked
+            this.#fixed
               ? nothing
               : html`<uui-table-cell class="edit"
                   ><uui-button
@@ -149,7 +159,14 @@ export default class CromboloSynonymsElement extends UmbLitElement {
           ${
             locked
               ? nothing
-              : html`<uui-button
+              : this._main.readOnly
+                ? editButton(this._main, {
+                    kind: 'settings',
+                    item: SETTINGS_FILES.synonyms,
+                    named: 'Synonyms',
+                    placement: 'bottom-end',
+                  })
+                : html`<uui-button
                   look="primary"
                   label="Add synonyms"
                   @click=${() => this.#open({ words: [], culture: null })}

@@ -20,6 +20,9 @@ import { goLiveAbout, goLiveTag } from './workspace-go-live-model.js'
 
 export { callerOf, headerFor, WORKSPACE_HEADER, workspaceHeaders }
 
+/** Whether the tab's requests go to a workspace. Pure but for the tab's own choice. */
+export const inAWorkspace = (headers = workspaceHeaders()) => Object.keys(headers).length > 0
+
 /** A fixed palette with enough contrast on white, so a colour is never chosen or stored. */
 export const PALETTE = [
   '#1f6f8b',
@@ -915,8 +918,6 @@ export const workspacesApi = {
     call(`/${key}/publish`, { method: 'POST', body: { at, accept } }),
   unschedule: (key) => call(`/${key}/unschedule`, { method: 'POST' }),
   view: (key) => call(`/${key}`),
-  /** Story 703: whether Save and publish of a page in Main goes there in one step, `{ direct, page }`. */
-  publishToMain: (page) => call(`/publish-to-main/${page}`),
   /**
    * Story 785: one publishing action from Main, its answer; a body it cannot read, refused.
    * Throws as `fetch` does where no answer came, a gateway's for a server it can't reach included.
@@ -950,12 +951,7 @@ export const workspacesApi = {
   /** Story 793: the pages that go live with it since the upgrade, until someone has seen them. */
   nowLive: (key) => call(`/${key}/now-live`),
   saidNowLive: (key) => call(`/${key}/now-live`, { method: 'POST' }),
-  /**
-   * Story 716: a page's bottom bar in Main, `{ covered, saveInMain, publish, offered, into }`, by
-   * `{ page }` for a page Main holds or `{ parent, type, name }` for one being made.
-   */
-  saveChoices: (asked) => call(`/save-choices?${new URLSearchParams(asked)}`),
-  /** Story 777: the same with `workspaces`, those *Save into workspace* offers and what each holds. */
+  /** Stories 777, 1114: `{ workspaces }` an item can be edited in, and what each holds. */
   saveInto: (asked) =>
     call(`/save-choices?${new URLSearchParams({ ...asked, workspaces: 'true' })}`),
   /** Story 457: a staged workspace opened to work in, for good. */

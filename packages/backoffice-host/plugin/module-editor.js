@@ -9,6 +9,8 @@ import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import './code-layout.js'
 import { actionButtons } from './dialog-actions.js'
+import { editButton } from './main-own-screens.js'
+import { howMainStands } from './main-read-only.js'
 import { editorAfter, movedPath, newModulePath } from './module-model.js'
 import './screen-banner.js'
 import './type-file-editor.js'
@@ -37,6 +39,7 @@ export class CromboloModuleEditorElement extends UmbLitElement {
     _code: { state: true },
     _edited: { state: true },
     _because: { state: true },
+    _main: { state: true },
     _missing: { state: true },
     _problem: { state: true },
     _saving: { state: true },
@@ -102,11 +105,13 @@ export class CromboloModuleEditorElement extends UmbLitElement {
     const { files } = this.row
     const path = this._path
     this._problem = undefined
-    const [text, list] = await Promise.all([
+    const [text, list, main] = await Promise.all([
       path === undefined ? files.readNew() : files.read(path),
       files.list(),
+      howMainStands(),
     ])
     if (path !== this._path) return
+    this._main = main
     this._missing = !text.ok
     this._code = text.ok ? text.content : undefined
     if (path !== undefined) this._edited = undefined
@@ -165,7 +170,7 @@ export class CromboloModuleEditorElement extends UmbLitElement {
     if (this._code === undefined)
       return html`<umb-body-layout headline=${name}><uui-loader></uui-loader></umb-body-layout>`
     const words = row.readOnlyWords(this._because)
-    const editable = !this._because
+    const editable = !this._because && !this._main?.readOnly
     const items = row.items(this._module, this._code, this._edited)
     // While the update view asks something the banner takes the screen's place, as on any file's.
     return html`<umb-body-layout headline=${name} main-no-padding>
@@ -195,12 +200,22 @@ export class CromboloModuleEditorElement extends UmbLitElement {
             ${items.map((one) => html`<li>${row.item(one, this._path)}</li>`)}
           </ul>
           <umb-footer-layout slot="foot">
-            ${actionButtons({
-              kind: 'primary',
-              label: 'Save',
-              disabled: !editable || this._saving || (making && !this._name.trim()),
-              onClick: () => this.#save(),
-            })}
+            ${
+              this._main?.readOnly
+                ? this._because
+                  ? nothing
+                  : editButton(this._main, {
+                      kind: 'types',
+                      item: making ? '' : `/${row.folder}/${this._path}`,
+                      named: name,
+                    })
+                : actionButtons({
+                    kind: 'primary',
+                    label: 'Save',
+                    disabled: !editable || this._saving || (making && !this._name.trim()),
+                    onClick: () => this.#save(),
+                  })
+            }
           </umb-footer-layout>
           <crombolo-type-file-editor
             label="Code"
