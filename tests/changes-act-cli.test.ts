@@ -128,6 +128,19 @@ describe('a change with no workspace at the command line (story 1148)', () => {
     expect(names('open')).not.toContain('Timed')
   }, 180_000)
 
+  test('staged from another site, is still published by name as a workspace', async () => {
+    const key = await change('Staged', '/Staged')
+    await withSiteDb(here, async (db) => {
+      const workspaces = new WorkspaceRepository(db)
+      const one = await workspaces.byKey(key)
+      if (one) await workspaces.setStaged(one.id, [{ key: crypto.randomUUID(), name: 'Staged' }])
+    })
+    expect(names('open')).toContain('Staged')
+    ok('workspace', 'publish', 'Staged', '--yes')
+    expect(names('open')).not.toContain('Staged')
+    ok('content', 'show', '/Staged')
+  }, 120_000)
+
   test('is made a workspace, and then has the workspace commands', async () => {
     await change('Autumn', '/Autumn')
     expect(json<{ workspace: { name: string } }>('changes', 'edit', 'Autumn').workspace.name).toBe(

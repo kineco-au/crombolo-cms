@@ -72,6 +72,19 @@ describe(`a change staged from another site (${dialectUnderTest})`, () => {
     await s.ok(await s.merge(s.admin, key))
     expect((await s.inMain(note)).body).toBe('Note again')
   })
+
+  test('is still published by its name as the command line of 0.117.0 asks', async () => {
+    const s = await site()
+    const note = await s.page('note', 'Note')
+    await staged(s, 'Spring', [[note, 'Note again']])
+    const read = await s.ok(await s.remote(s.admin, 'GET', 'workspaces'))
+    const { items } = (await read.json()) as { items: Array<Row & { state: string }> }
+    const named = items.filter((w) => w.state === 'open' && w.name.toLowerCase() === 'spring')
+    expect(named).toHaveLength(1)
+    await s.ok(await s.remote(s.admin, 'GET', `workspaces/${named[0]?.key}/publish`))
+    await s.ok(await s.remote(s.admin, 'POST', `workspaces/${named[0]?.key}/publish`, {}))
+    expect((await s.inMain(note)).body).toBe('Note again')
+  })
 })
 
 describe(`a change made here in one step (${dialectUnderTest})`, () => {
