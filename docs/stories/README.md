@@ -186,7 +186,6 @@ requests, only server-side and build-time front ends can call it.
 | `1090` | An import and a change from another site place items by the same rules (0.118.0) | should | L | backlog | 1088 |
 | `1094` | What each way of importing decides for itself is listed (0.118.0) | should | S | backlog | 1090 |
 | `1095` | An import is planned once (0.118.0) | should | L | backlog | 1094 |
-| `1108` | A site’s own content files are applied to it after a picture was uploaded (0.117.0) | must | M | in progress | — |
 | `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | S | ready | — |
 
 ### Epic L — Routing
@@ -285,7 +284,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `776` | The command line's tests share a start | should | M | in progress | — |
 | `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | in progress | — |
 | `951` | A benchmark that gets worse is noticed (0.118.0) | must | S | backlog | 945 |
-| `1101` | Saving or publishing a type takes no longer as a site gains types (0.117.0) | must | M | in progress | — |
 | `1029` | The pairs and sequences try big branches, more set-ups and slow work | should | M | backlog | 938, 939 |
 | `1030` | What the screens send is tried in the sequences | should | M | backlog | 938 |
 | `1032` | A test notices code broken on purpose | should | M | ready | — |

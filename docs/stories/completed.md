@@ -437,6 +437,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | done | 836, 957 |
 | `1134` | Words kept by an undo stay where their nesting was changed (0.117.0) | must | S | done | 985 |
 | `1137` | An import keeps and undoes a blueprint’s rule (0.117.0) | must | S | done | 1010, 1019 |
+| `1108` | A site’s own content files are applied to it after a picture was uploaded (0.117.0) | must | M | done | — |
 
 ### Epic L — Routing
 
@@ -665,6 +666,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1066` | A field published on one server is shown by all of them (0.117.0) | must | M | done | 1001, 1028 |
 | `1136` | A stopped restore loses nothing, and no server starts on it (0.117.0) | must | S | done | 952 |
 | `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | done | 952 |
+| `1101` | Saving or publishing a type takes no longer as a site gains types (0.117.0) | must | M | done | — |
 
 ### Epic S — Workspaces and changes
 
