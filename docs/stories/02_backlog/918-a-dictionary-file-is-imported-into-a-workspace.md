@@ -33,7 +33,7 @@ Languages aren't covered: `946` makes them settings of the whole site, changed i
 4. **Workflows:** the dictionary is covered by one, in `areaOfFile`, `workflowKindOfFile`, `kinds-in-main.ts`, the designer and `crombolo workflows`.
 5. **The back office:** *Import* and *Export* are shown in a workspace; Main's words are read only. `1114` asks for that and its plan doesn't name the screen, so it is done here.
 
-**To be decided:** whether the dictionary is a kind of its own in a workflow, or part of *Settings*.
+**Decided by the maintainer, 2026-12-30:** the dictionary is a kind of its own in a workflow, `dictionary`, *Dictionary*, beside *Media*, *Library*, *Types and code* and *Settings*. No workflow covers it at the upgrade, one on *Settings* among them, until somebody ticks it.
 
 **Tests, failing first:** `tests/workspace-dictionary.test.ts` (import, a name already used, undo, export, publish), `dictionary-changes-cli.test.ts`, `every-change-has-a-place.test.ts`, `writers-to-main.test.ts`, the workflow's. SQLite and Postgres.
 
