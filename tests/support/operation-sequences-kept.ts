@@ -17,6 +17,8 @@ export interface Kept {
   between?: Between
   /** Whether it takes the workspaces while they are open. */
   ahead?: true
+  /** Its publish goes through, though Main has changed since (story 1086). */
+  publishes?: true
 }
 
 const ALL: readonly Tree[] = ['pages', 'media', 'library']
@@ -724,6 +726,23 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'out of the bin, made in, and deleted there (1086)',
+    trees: ['pages', 'media'],
+    publishes: true,
+    steps: [
+      'Main: bin Below',
+      'one workspace: move Below',
+      'one workspace: make Below',
+      'one workspace: delete Below',
+    ],
+  },
+  {
+    name: 'made in what is deleted there, which Main bins (1086)',
+    trees: ['pages', 'media'],
+    publishes: true,
+    steps: ['one workspace: make Below', 'one workspace: delete Below', 'Main: bin Below'],
+  },
+  {
     name: 'taken down and brought back beneath what Main has taken down',
     trees: ['pages'],
     steps: [
@@ -887,9 +906,56 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'imported and undone there, imported in Main, then binned there',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: import Item',
+      'one workspace: undo what step 1 made',
+      'Main: import Item',
+      'one workspace: bin what step 3 made',
+    ],
+  },
+  {
+    name: 'put in order there, moved in Main, published, another moved there, then the publish undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: sort Item',
+      'Main: move Item',
+      'one workspace: go live',
+      'Main: move Above',
+      'Main: undo step 3',
+    ],
+  },
+  {
     name: 'taken out of the bin, another moved into it, then the first undone',
     trees: ['pages', 'media'],
     steps: ['Main: bin Target', 'Main: restore Target', 'Main: move Item', 'Main: undo step 2'],
+  },
+  {
+    name: 'taken down, its parent binned, then the first undone',
+    trees: ['pages'],
+    steps: ['Main: unpublish Deep', 'Main: bin Below', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned in Main, and one below it deleted by a workspace',
+    trees: ['mixed'],
+    steps: ['Main: bin Home', 'another: delete Old'],
+  },
+  {
+    name: 'binned in Main, and one below it deleted there',
+    trees: ['mixed'],
+    steps: ['Main: bin Home', 'Main: delete Old'],
+  },
+  {
+    name: 'moved into what another workspace binned, that moved there too, then undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Deep',
+      'another: bin Target',
+      'another: go live',
+      'one workspace: move Target',
+      'one workspace: undo Target',
+    ],
   },
   // Each fails with the fix of the story in its name taken out (story 1049).
   {
@@ -940,6 +1006,179 @@ export const KEPT: readonly Kept[] = [
     trees: ['mixed'],
     carried: true,
     steps: ['one workspace: bin Album'],
+  },
+  {
+    name: 'carried: a page for members copied (1077)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: copy Members'],
+  },
+  {
+    name: 'carried: made for members, and their sign-in page deleted, taken while open (1077)',
+    trees: ['mixed'],
+    carried: true,
+    ahead: true,
+    steps: ['one workspace: close Old', 'one workspace: delete Home'],
+  },
+  {
+    name: 'carried: made for members and binned by one change (1077)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['one workspace: close Section', 'one workspace: bin Section'],
+  },
+  {
+    name: 'carried: a page for members copied by a workspace (1077)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['one workspace: copy Members'],
+  },
+  {
+    name: 'carried: made for members and binned, taken while open (1077)',
+    trees: ['mixed'],
+    carried: true,
+    ahead: true,
+    steps: ['one workspace: close Section', 'one workspace: bin Section'],
+  },
+  {
+    name: 'carried: taken down in one language, then for members (1076)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['Main: unpublishDanish Section', 'Main: close Section'],
+  },
+  {
+    name: 'carried: taken down in one language, then sorted by a workspace (1076)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['one workspace: sort Home', 'Main: unpublishDanish Home'],
+  },
+  {
+    name: 'carried: published for the first time by a workspace, then undone (1076)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['one workspace: publish Never', 'one workspace: go live', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: a draft published, then undone (1076)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: publish Newer', 'Main: undo step 1'],
+  },
+  {
+    name: 'carried: taken down, undone, and that undone (1076)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: unpublish Below', 'Main: undo step 1', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: saved in Main, then published (1075)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['Main: write Section', 'Main: publish Section'],
+  },
+  {
+    name: 'carried: saved in Main, then changed by a workspace (1075)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['Main: note Home', 'one workspace: writeDanish Home'],
+  },
+  {
+    name: 'carried: a page with a newer draft changed in a workspace (1075)',
+    trees: ['pages', 'library'],
+    carried: true,
+    steps: ['one workspace: change Newer', 'one workspace: go live'],
+  },
+  {
+    name: 'carried: a page with an edit not yet published binned (1075)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: change Within', 'Main: bin Within'],
+  },
+  {
+    name: 'carried: changed and binned by a workspace, then changed by another (1075)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['one workspace: rename About', 'one workspace: bin About', 'another: rename About'],
+  },
+  {
+    name: 'carried: a deletion of one with a newer draft undone (1075)',
+    trees: ['library'],
+    carried: true,
+    steps: ['Main: delete Newer', 'Main: undo step 1'],
+  },
+  {
+    name: 'carried: saved, taken down, then undone (1075)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['Main: note About', 'Main: unpublish About', 'Main: undo step 2'],
+  },
+  {
+    name: 'carried: a draft written over one both sites have, then a workspace published (1075)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['another: change Newer', 'Main: change Newer'],
+  },
+  {
+    name: 'carried: a draft written over one both sites have, then deleted by a workspace (1075)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: change Newer', 'one workspace: delete Newer'],
+  },
+  {
+    name: 'carried: moved, then published by one workspace (1075)',
+    trees: ['library'],
+    carried: true,
+    steps: ['one workspace: move Down', 'one workspace: publish Down'],
+  },
+  {
+    name: 'carried: a page down in Main, moved and published by a workspace (1075)',
+    trees: ['pages'],
+    carried: true,
+    steps: [
+      'Main: unpublish Target',
+      'one workspace: move Target',
+      'one workspace: publish Target',
+    ],
+  },
+  {
+    name: 'carried: published, then moved by one workspace (1075)',
+    trees: ['library'],
+    carried: true,
+    steps: ['one workspace: publish Never', 'one workspace: move Never'],
+  },
+  {
+    name: 'carried: an edit left behind, then deleted in a workspace taken while open (1075)',
+    trees: ['pages'],
+    carried: true,
+    ahead: true,
+    steps: ['Main: change Spare', 'one workspace: delete Spare'],
+  },
+  {
+    name: 'carried: an edit left behind, deleted in a workspace taken while open, and taken down (1075)',
+    trees: ['pages'],
+    carried: true,
+    ahead: true,
+    steps: ['Main: change Below', 'another: delete Below', 'Main: unpublish Below'],
+  },
+  {
+    name: 'carried: made in a workspace taken while open (1083)',
+    trees: ['pages'],
+    carried: true,
+    ahead: true,
+    steps: ['one workspace: make Within'],
+  },
+  {
+    name: 'carried: a page for members copied in a workspace taken while open (1077) (1083)',
+    trees: ['pages'],
+    carried: true,
+    ahead: true,
+    steps: ['one workspace: copy Members'],
+  },
+  {
+    name: 'carried: a Library folder imported in a workspace taken while open (1083)',
+    trees: ['library'],
+    carried: true,
+    ahead: true,
+    steps: ['another: import Spare'],
   },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

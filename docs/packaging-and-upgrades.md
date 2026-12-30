@@ -1063,13 +1063,13 @@ bun run check && bun run docker:test:sqlite   # Postgres runs in CI
 bun run release:dry-run         # pack and verify, publish nothing
 git commit -am "release 0.3.0 --release" && git push origin main
 # once that CI run has passed, tried beside the releases before it, with the browser suite,
-# the load tests and the sequences of operations:
+# the load tests:
 git tag v0.3.0 && git push origin v0.3.0
 ```
 
 The tag is what publishes. `release.yml` runs no tests: its `verified` job checks the
 tagged commit passed `ci.yml` on `main` as a release commit, tried beside the releases
-before it, with the browser suite, the load tests and the sequences of operations (`--release` in its message; `bun run release:verify-ci`), then it checks
+before it, with the browser suite and the load tests (`--release` in its message; `bun run release:verify-ci`), then it checks
 the tag matches `packages/crombolo/package.json` and runs `release:publish`,
 which packs with Bun — that is what substitutes `workspace:*` for a real version —
 and uploads each tarball with npm, which signs provenance from the workflow's

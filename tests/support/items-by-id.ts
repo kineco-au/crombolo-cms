@@ -149,11 +149,17 @@ export async function itemsCalled(site: HostedContent, name: string): Promise<It
 }
 
 /** What a route says to someone, a failure to answer included. */
-export const ask = async (who: Harness, method: string, path: string, body?: unknown) => {
+export const ask = async (
+  who: Harness,
+  method: string,
+  path: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+) => {
   const answer = await who
     .call(path, {
       method,
-      headers: { 'x-test-no-if-match': '1', 'content-type': 'application/json' },
+      headers: { 'x-test-no-if-match': '1', 'content-type': 'application/json', ...headers },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
     .catch((error) => new Response(String(error), { status: 500 }))

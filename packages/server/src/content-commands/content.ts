@@ -179,7 +179,6 @@ export async function newContent(asked: ContentAsked, input: NewContent): Promis
       }
     }
     const answer = answerWith(variants)
-    if (input.dryRun) return answer
     const done = { changed: true, published: input.publish === true }
     const before = async () => {
       if (input.key === undefined) return undefined
@@ -191,7 +190,7 @@ export async function newContent(asked: ContentAsked, input: NewContent): Promis
       }
       if (!(await madeBefore(site.db, asked.person, key, making))) return undefined
       const made = await (await site.place.documents()).repository.byKey(key)
-      return { ...answerWith(made?.variants ?? variants), ...done }
+      return { ...answerWith(made?.variants ?? variants), ...(input.dryRun ? {} : done) }
     }
     const page = {
       key,
@@ -204,11 +203,12 @@ export async function newContent(asked: ContentAsked, input: NewContent): Promis
     const actor = asked.actor()
     return makeOnce(before, async () => {
       // Made and published in one step: a page that cannot be published is not left behind.
+      const operations = input.dryRun ? (await site.place.tried()).documents : site.operations
       const created = input.publish
-        ? await site.operations.createAndPublish(actor, page, null)
-        : await site.operations.create(actor, page)
+        ? await operations.createAndPublish(actor, page, null)
+        : await operations.create(actor, page)
       if (!created.ok) throw refusedPage(created)
-      return { ...answer, ...done }
+      return input.dryRun ? answer : { ...answer, ...done }
     })
   })
 }
@@ -325,8 +325,6 @@ export async function updateContent(
       was: path,
       workspace: site.place.name,
     }
-    if (input.dryRun)
-      return { ...answer, changed: false, published: false, cultures: [], named: [] }
     const { key, contentTypeKey, parentKey } = doc
     const next = { key, contentTypeKey, parentKey, values, variants }
     const publish = input.publish === true
@@ -337,7 +335,10 @@ export async function updateContent(
       next,
       publish,
       input.culture === undefined ? [] : publishes,
+      input.dryRun,
     )
+    if (input.dryRun)
+      return { ...answer, changed: false, published: false, cultures: [], named: [] }
     return {
       ...answer,
       ...(input.name === undefined

@@ -49,6 +49,7 @@ export type Why =
   | 'fromBin'
   | 'versions'
   | 'madeHere'
+  | 'down'
 
 export interface Left {
   key: string
@@ -212,6 +213,10 @@ const LEFT_SAID: ReadonlyArray<[Why, (names: string) => string]> = [
   [
     'movedOut',
     (names) => `Left where it is, as it has been moved out of the recycle bin since: ${names}.`,
+  ],
+  [
+    'down',
+    (names) => `Not live again, as it is in the recycle bin: ${names}. Publish it once it is out.`,
   ],
   ['madeHere', (names) => `Not back, as this change made it too: ${names}.`],
   ['file', (names) => `Not back, as its file was deleted for good: ${names}.`],

@@ -7,6 +7,11 @@ same thing (story `650`). The rule for a publish is simple to say:
 > A person may publish a workspace when they may work in it and could make every change
 > in it directly.
 
+A field with a permission of its own, and one every language shares, are the exception (story
+`992`): each is asked about as it is saved, and not again at the publish. Somebody who may not
+change such a field may publish a workspace in which somebody who may has changed it. Where a
+second person must agree to a value, use a workflow ([`workflows.md`](workflows.md)).
+
 ## Areas
 
 A group's areas are the places of the back office its people open. Each has one name
@@ -355,6 +360,7 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
   copy of the site* as well, to apply it, send it back or open it to work in.
 - **Each change it holds still needs its own permission,** as the table below says; a
   publish with any change the person could not make is refused whole, naming each one.
+  Protected fields and those every language shares were asked about as they were saved (story `992`).
 - **Applying a change in one step** (`PUT changes`, on the remote or the Management API)
   asks the same of whoever applies it, CI included (story `655`): Apply changes lets the
   change in, and each change in it needs what publishing it would.
@@ -409,6 +415,7 @@ Story 989. Every route that takes an item's id, or a version's, asks what openin
 *Read* where the item stands. This holds for the Management API, the back office's own routes and the remote protocol, so for
 the command line with `--profile` and MCP. No command was added for it.
 
+- **The publishing request asks it first** (story `1019`): of the page, of each in a list, and of the page a new one is to go under, in the place that is asked in. Only then does it say what a permission, a workflow or another workspace refuses.
 - **One that may not be read is answered as one that isn't there,** with the same status and the same words. Under the Management
   API's contract that is 403 for someone with only part of the tree, as in "How an id is read". A list leaves it out.
 - **An id is read as the kind asked for:** a page's id given where a Library item's is expected is not found.
@@ -444,7 +451,11 @@ Story 1010. A copy is for the people its original is for, whoever makes it, and 
 - **A blueprint** keeps the rule of the page it was made from, and gives it to each page made from it. It is not shown on the blueprint and can't be changed there: make the blueprint again from an open page.
   A page it names as sign-in or no-access page can't be deleted before the blueprint is. It goes with the blueprint to another site. Whatever makes a page from a blueprint through the
   Management API sends the blueprint's key in `Crombolo-Blueprint` with `POST /document`, as the back office does; without it the page is open.
+  A publishing request ([workspaces](workspaces.md), "One request for each publishing action") names it in its values instead, `blueprint: { id }`, which *Save as new workspace* and an extension's own button send by themselves
+  (story `1135`). Either way, a page whose blueprint has been deleted meanwhile is refused.
 - **Media** aren't copied by any screen or command. Code that does so through the repository keeps the item's rule, its own settings and who made it.
+
+A copy goes to another site with its rule, and so does a page made for members and put in the bin by the same change (story 1077, [`changes.md`](changes.md)).
 
 Opening a copy to more people is done on the copy, by somebody with *Public access*. No command was added.
 
@@ -524,6 +535,9 @@ Story 893:
   - *One that was in the bin,* then or before the change, is judged by what it had been in when it was binned, so taking it out of the
     bin into somebody's folder doesn't give it to them. The change that takes it out keeps that (`binnedFrom` in its place).
   - Where nothing says what it had been in, as in a change of before 0.117.0, only someone who may open the recycle bin is given it.
+  - *Media, Library items and Library folders moved by hand* make no change, so the audit log says what each was moved from (story 1067). What is in a moved
+    folder is judged by where the folder was. Where nothing says, as for a move made before 0.117.0 or a time the log no longer goes back to, only someone
+    who may open all media, or the whole Library, is given it.
 
 ## What a person is told of
 
@@ -559,6 +573,7 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | What a workspace holds | Changed directly | At a publish |
 | --- | --- | --- |
 | Pages | Pages, the page permission at its place, start place, languages | The same |
+| A field with a permission of its own, and one every language shares | Its own permission, or *Allow access to edit shared fields*, as it is saved, in Main or in the workspace | Not asked again (story `992`, `tests/publishes-what-was-saved.test.ts`) |
 | Who may see a page | `pages:public-access` | The same |
 | Media | Media, `media:update`, media start place, languages | The same |
 | Library items | Library, `library:*`, Library start folder, languages | The same |

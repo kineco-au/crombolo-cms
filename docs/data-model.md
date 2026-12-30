@@ -249,6 +249,8 @@ Story 961. Media over 5,000 items is emptied by a background job, up to 5,000 in
 was restored meanwhile stays, with its files and what is below it. So do the emptying of a smaller bin, `crombolo recycle-bin empty` and deleting one item. A folder of more than 5,000 restored between
 two of its parts comes back with what was not deleted yet.
 
+What a workspace made in a folder it took out of the bin is not Main's to delete (story `1132`). It goes to the workspace's top level, having lost its place, as [workspaces](workspaces.md) says of pages.
+
 The files are dealt with once their items' deletion has committed: kept for a time where an undo may bring them back ([changes](changes.md#the-files-of-deleted-media-story-943), story 943), or deleted (`Crombolo.MediaFilesToDeleteNow:<id>`). They are noted in that transaction (`Crombolo.MediaFilesToDelete:<id>` in `key_value`, `files-to-delete.ts`), so those a stopped server left are dealt with when
 its job goes on, at the next deletion from the bin, or within the hour.
 

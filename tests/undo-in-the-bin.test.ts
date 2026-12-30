@@ -1,0 +1,57 @@
+/** Story 1084: an undo of what is in the recycle bin since, or goes back there. */
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { dialectUnderTest } from './support/db.ts'
+import { type Run, step } from './support/operation-pairs.ts'
+import { closedText, stateOf } from './support/operation-rules.ts'
+import { type SequenceSite, sequenceSite } from './support/operation-site.ts'
+import { API } from './support/waiting-workspaces.ts'
+
+setDefaultTimeout(20_000)
+
+let s: SequenceSite
+afterEach(() => s?.close().catch(() => {}))
+const begun = async (): Promise<Run> => {
+  s = await sequenceSite('pages')
+  const start = await stateOf(s)
+  return { s, faults: [], steps: [], closed: closedText(start), began: start }
+}
+const main = { kind: 'document', inWorkspace: false } as const
+const there = { kind: 'document', inWorkspace: true } as const
+
+/** Deep changed, what it is in binned, and the first undone: what the undo says it leaves. */
+async function undone(operation: 'unpublish' | 'change') {
+  const run = await begun()
+  const { change } = await step(run, { ...main, operation, key: s.keys.deep })
+  await step(run, { ...main, operation: 'bin', key: s.keys.below })
+  const revert = `${API}/changes/${change}/revert`
+  const asked = await s.h.json<{ left: string[] }>(revert)
+  const answer = await s.h.post(revert, {})
+  expect(answer.status, await answer.clone().text()).toBe(200)
+  return { asked: asked.left, left: ((await answer.json()) as { left: string[] }).left }
+}
+
+describe(`an undo beside the recycle bin (${dialectUnderTest}, story 1084)`, () => {
+  test('says that a page taken down isn’t live again, before and after', async () => {
+    const says = ['Not live again, as it is in the recycle bin: "Deep". Publish it once it is out.']
+    expect(await undone('unpublish')).toEqual({ asked: says, left: says })
+  })
+
+  test('says nothing of one it didn’t take down', async () => {
+    expect(await undone('change')).toEqual({ asked: [], left: [] })
+  })
+
+  test('puts what was moved into it back where it was before, in the bin with it', async () => {
+    const run = await begun()
+    const { deep, target } = s.keys
+    run.workspace = await s.opened('Here')
+    await step(run, { ...there, operation: 'move', key: deep })
+    await step(run, { ...main, operation: 'bin', key: target })
+    const before = (await stateOf(s, run.workspace)).get(deep)
+    expect(before).toMatchObject({ parent: target, binned: true })
+    await step(run, { ...there, operation: 'move', key: target })
+    expect((await stateOf(s, run.workspace)).get(deep)?.binned).toBe(false)
+    await step(run, { ...there, operation: 'undo', key: target })
+    expect((await stateOf(s, run.workspace)).get(deep)).toEqual(before)
+    expect(run.faults).toEqual([])
+  })
+})

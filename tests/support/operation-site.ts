@@ -139,7 +139,12 @@ const folder = async (s: OperationsSite, name: string, parent: string | null) =>
   return key
 }
 const PNG = encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(9) })
-export const picture = async (s: OperationsSite, name: string, parent: string | null) => {
+export const picture = async (
+  s: OperationsSite,
+  name: string,
+  parent: string | null,
+  workspace?: string,
+) => {
   const temporaryFileId = crypto.randomUUID()
   const form = new FormData()
   form.set('Id', temporaryFileId)
@@ -148,12 +153,17 @@ export const picture = async (s: OperationsSite, name: string, parent: string | 
   if (sent.status !== 201) throw new Error(`The file was answered ${sent.status}.`)
   const value = { src: '', temporaryFileId, crops: [], focalPoint: null }
   return s.keyOf(
-    await s.ok('POST', '/media', {
-      mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
-      parent: parent ? { id: parent } : null,
-      values: [{ alias: 'umbracoFile', culture: null, segment: null, value }],
-      variants: [{ culture: null, segment: null, name }],
-    }),
+    await s.ok(
+      'POST',
+      '/media',
+      {
+        mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
+        parent: parent ? { id: parent } : null,
+        values: [{ alias: 'umbracoFile', culture: null, segment: null, value }],
+        variants: [{ culture: null, segment: null, name }],
+      },
+      workspace,
+    ),
   )
 }
 

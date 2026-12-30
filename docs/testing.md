@@ -20,9 +20,9 @@
 | `bun run smoke:next --next 15\|16 [--template next\|demo/harbourstone-next]` | the Next.js front end (story 208): the packages packed as they publish, a site scaffolded under `output/`, its CMS and its built app answering real requests; CI runs both majors and both templates. On the Harbourstone it opens the shop, search and contact pages and what they ask for in the browser (story 712). `--analytics` adds, in Chromium, story 626's checks (visits counted by a stand-in Plausible), a click and a save in the preview window with the app in it (story 827, `tests/browser/app-preview.ts`), the shop's sort, the search and the contact form, and fails on any 500 the browser is answered; which then needs Playwright's Chromium. Any `DYNAMIC_SERVER_USAGE` the app logs fails the run. Needs Node.js |
 | `bun run smoke:spa [--keep]` | the single-page Harbourstone (story 347): the delivery client packed as it publishes, `demo/harbourstone-spa` scaffolded under `output/`, its static build served beside its CMS, and Chromium following links, going back and forward, opening an address directly, sending the contact form, signing a member in and out and opening a draft by preview token; CI runs it. `--analytics` adds story 626's checks of the visits counted. Needs Node.js and Playwright's Chromium |
 | `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; CI on a release commit only (`--release` in the last commit's message), and the tag publishes only a commit whose run had it; `--skip-load-tests` beside `--release` skips it |
-| `bun run test:sequences` / `docker:test:sequences` | operations one after another, chosen by a seed (story 938, below), for ten minutes or `--minutes <n>`; `--seed <n>` runs one seed again. CI on a release commit only, on both databases, and the tag publishes only a commit whose run passed with them; `--skip-sequences` beside `--release` skips them |
+| `bun run test:sequences` / `docker:test:sequences` | operations one after another, chosen by a seed (story 938, below), for ten minutes or `--minutes <n>`; `--seed <n>` runs one seed again. Each night on both databases, not in CI (story 1033, “Each night”) |
+| `bun run test:stops` / `docker:test:stops` | a server killed at moments chosen by a seed (story 952, “A server stopped at a point”), for ten minutes or `--minutes <n>`; `--seed <n>` does one again. Each night, after the sequences |
 | `bun run release:lived-in` / `docker:release:lived-in` | a site worked in with an earlier release's command line, upgraded to this commit's release and then finished (story 954): `--from newest` or `one-before`, or `--version <release>`; `--sqlite` for SQLite, else Postgres. CI on a release commit only. [`packaging-and-upgrades.md`](packaging-and-upgrades.md#a-lived-in-site-upgraded) |
-| `bun run test:stops` / `docker:test:stops` | a server killed at moments chosen by a seed (story 952, “A server stopped at a point”), for ten minutes or `--minutes <n>`; `--seed <n>` does one again. CI on a release commit only, on both databases, in the job of the sequences |
 | `bun run docker:test:load:memory` | a site on the image a release publishes, held inside a 512 MB container (story 698): part of `docker:test:load`, and of `test:load` wherever docker answers |
 | `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
 | `bun run test:live` / `docker:test:live` | against real outside services, on demand only: a page sent through DeepL and back (story 600). Needs `DEEPL_API_KEY` in `.env`, and spends characters from its allowance; Plausible's Stats API asked for a page's figures and the top pages, and a wrong key refused (story 602), with `PLAUSIBLE_API_KEY` in `.env` and `PLAUSIBLE_SITE` there or given with `-e` (`docker compose run --rm -e PLAUSIBLE_SITE=… cms-test-sqlite bun run test:live`), skipped without them; Google's Analytics Data API asked the same, with a wrong key and a property the account can't read refused, saying what each cost in tokens (story 625), with `GOOGLE_ANALYTICS_KEY`, `GOOGLE_ANALYTICS_PROPERTY_ID` and `GOOGLE_ANALYTICS_MEASUREMENT_ID` in `.env`, skipped without them; no CI run |
@@ -1496,10 +1496,16 @@ FOUND seed 604, 3 of 5 steps:
   conflict answered at a publish that was then refused isn't expected again while Main has the item as it was.
 - **What is below an item in the bin** (story `1065`): one that a workspace moves again after Main has binned it takes what is below it out with it, and a copy
   made from the bin is for those its page was for where it was.
-- **A fault that waits** ends a sequence and isn't reported, so nothing stops a release that is already known. `after` in the list says after which steps it is
+- **A fault that waits** ends a sequence and isn't reported, so a night isn't spent on what is already known. `after` in the list says after which steps it is
   taken for that one, or all of several. Keep it narrow, and take the whole entry off with the fix.
-- **On a release commit** CI runs them for 20 minutes on each database, from a seed that follows from the run's number: a new push tries new ones, and a job
-  run again tries the same. A failure stops the release. `--skip-sequences` beside `--release` is for the maintainer to ask for.
+- **Each night** (story `1033`) `.github/workflows/sequences.yml` runs them for an hour on each database, then the stops for ten minutes, where `main` has changed
+  since a night passed. *Run workflow* starts one at any time. They are not in CI and stop no release: a new seed may find an old fault.
+  - The seed to begin from is the run's number, so each night tries new ones and a job run again tries the same.
+  - A failure opens an issue, “The nightly random operations found a fault”, with the commit and the command for each seed. Later nights run its seeds again first
+    and add what else they find. It is closed by the night that finds nothing, those seeds included (`scripts/sequences-issue.ts`).
+  - The issue and the log say seeds and never steps (`CROMBOLO_SEQUENCES=seeds`), as the fault may lose content and isn't fixed yet. Don't write them in the issue.
+  - **To run a night's seed again,** check out the commit the issue names and run its command: it prints the steps, cut down to the fewest. On a later commit the same
+    seed may do other steps, where an operation was added. A stop depends on the machine too, so run it a few times.
 
 **On an ordinary push** CI runs the pairs on SQLite alone: `CROMBOLO_TEST_PAIRS` is false for its Postgres jobs, but for a release.
 
@@ -1531,8 +1537,8 @@ those files. What the site is afterwards is the work done, or not begun.
 
 **Stops nobody named.** `bun run docker:test:stops` kills a server or a `crombolo restore` at moments chosen by a seed, one after another for ten minutes or
 `--minutes <n>`, and asks the same of the site. What fails is printed with its seed, the work and the milliseconds into it. `--seed <n>` does the same work and the same
-wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. On a release commit CI runs it for
-five minutes on each database, in the job of the sequences, and `--skip-sequences` skips both.
+wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. It runs each
+night for ten minutes on each database, after the sequences.
 
 ## When a test may read source
 

@@ -405,7 +405,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // Every node opens every owner's tables: a `web` node answers extensions' public routes
   // and their writes to their own tables too (story 459). Only an owner migrates them.
   let opened = chains
-  // Story 952: started on half of one site and half of another, it would write to both.
+  // Stories 952 and 1136: started on half of one site and half of another, it would write to both.
   const restoring = restoreCutShort(config)
   if (restoring) throw new Error(restoreCutShortSaid(restoring))
   let booted: Awaited<ReturnType<typeof bootstrapDatabase>>

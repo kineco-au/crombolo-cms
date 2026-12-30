@@ -13,7 +13,7 @@ import type {
 import type { Db, Workspace } from '@crombolo/data'
 import { needWorkspaceName, workspaceAsked } from '../command-place.ts'
 import type { CromboloConfig } from '../config.ts'
-import type { UnopenedOperations } from '../node-operations.ts'
+import type { TriedOperations, UnopenedOperations } from '../node-operations.ts'
 
 export interface CommandSite {
   db: Db
@@ -26,6 +26,8 @@ export interface CommandSite {
   mayOpenWorkspace?(): void
   /** What a workspace of this name is checked by before it is opened. */
   unopened(name: string): Promise<UnopenedOperations>
+  /** What a dry run asks: each write is made and undone, refused as the write is. */
+  tried(workspace?: Workspace): Promise<TriedOperations>
   documents(workspace?: Workspace): Promise<DocumentOperations>
   media(workspace?: Workspace): Promise<MediaOperations>
   library(workspace?: Workspace): Promise<ElementOperations>
@@ -56,6 +58,8 @@ export interface Place {
   documents(): Promise<DocumentOperations>
   media(): Promise<MediaOperations>
   library(): Promise<ElementOperations>
+  /** What a dry run asks in its place; it opens no workspace. */
+  tried(): Promise<TriedOperations>
 }
 
 type Operation = (...args: unknown[]) => Promise<{ ok: boolean } | undefined>
@@ -115,6 +119,7 @@ export async function placeOf(
       documents: () => site.documents(workspace),
       media: () => site.media(workspace),
       library: () => site.library(workspace),
+      tried: () => site.tried(workspace),
     }
   const name = toOpen
   workspace = undefined
@@ -134,6 +139,7 @@ export async function placeOf(
       openedByWriting(checks.documents, async () => site.documents(await open())),
     media: async () => openedByWriting(checks.media, async () => site.media(await open())),
     library: async () => openedByWriting(checks.library, async () => site.library(await open())),
+    tried: async () => checks,
   }
 }
 

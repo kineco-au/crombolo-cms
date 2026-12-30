@@ -257,6 +257,9 @@ export function createElementPort(
     treeRoot: (paging) => treePage(null, paging),
     treeChildren: (parentKey, paging) => treePage(parentKey, paging),
     async ancestors(descendantKey) {
+      const node = await nodes.byKey(descendantKey)
+      // One a workspace made is only there.
+      if (!node || !(repo.sees(node) || node.objectType === ObjectTypes.ElementContainer)) return []
       const rows = (await nodes.ancestors(descendantKey)).filter(
         (row) => repo.sees(row) || row.objectType === ObjectTypes.ElementContainer,
       )
@@ -452,11 +455,12 @@ export function createElementPort(
 
     async move(key, targetKey) {
       const fromBin = (await nodes.byKey(key))?.trashed === true
+      const parentKey = await nodes.parentKeyOf(key)
       const result = await orTypeGone(() => repo.move(key, targetKey))
       if (typeof result === 'object') return result
       if (result === 'moved') {
         await changed()
-        return { ok: true as const, fromBin }
+        return { ok: true as const, fromBin, parentKey }
       }
       if (result === 'notFound') return notFound('The element or target could not be found.')
       const target = targetKey ? await nodes.byKey(targetKey) : undefined
@@ -560,6 +564,7 @@ export function createElementPort(
     // folder moves through its own.
     async moveFolder(key, targetKey) {
       const fromBin = (await nodes.byKey(key))?.trashed === true
+      const parentKey = await nodes.parentKeyOf(key)
       const result = await folders.move(key, targetKey)
       if (result === 'not-found') return notFound('The folder could not be found.')
       if (result === 'target-not-found') return notFound('The target folder could not be found.')
@@ -571,7 +576,7 @@ export function createElementPort(
           status: 400,
         }
       await changed()
-      return { ok: true as const, fromBin }
+      return { ok: true as const, fromBin, parentKey }
     },
 
     markers: (key) => repo.eventMarkers(key),

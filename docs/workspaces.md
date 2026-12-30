@@ -166,6 +166,8 @@ wrote it.
   were done in doesn't count, so what was moved or binned out of a branch is never lost with the branch, however often it is moved.
   One moved after it was binned is moved, and is as live as it was. The publish does them in the same sense (`WorkspaceRepository.pending`):
   orders, then moves, outermost first, then what is binned, then what is deleted.
+- **An order is of what was below one parent when it was given** (story `1071`). An item Main has since moved elsewhere stays where Main put it, in its place there, and the rest are put in the order given. Moved back since, it is in the order again.
+- **What was made there and undone, and is in Main since, is Main's** (story `1071`): a package imported in a workspace, undone, and then imported in Main has the same items. Binned in the workspace after that, they are shown until the publish and go to the recycle bin with it, as any of Main's do.
 - **An item goes only where it can be** (story `1024`). What it is made in, moved into or copied into has to be in the place it is done in,
   out of the bin there, able to hold others and not below the item itself: `DocumentRepository.whyNotInto` says which of these stops it, in Main
   and in a workspace alike, by where that place has both. So Main makes nothing in what only a workspace has, a Library item or a blueprint
@@ -782,6 +784,8 @@ below are tried by hand in `tests/workspace-main-drafts*.test.ts`.
 `tests/pages-in-a-workspace.test.ts` asks the back office's own routes that take a page's id for a page only the workspace
 has (story `1009`). A route that answers as if there were none ignores the workspace: it fails, unless it is listed there with
 why it is Main's. An operation on pages in neither `WORKSPACE_OPERATIONS` nor `WORKSPACE_REFUSALS` is listed there the same way.
+A media or Library item is checked before a save against the workspace's own type too, and what is above it is as the workspace has it
+(story `1019`, `tests/media-and-library-in-a-workspace.test.ts`).
 
 A publish goes ahead whole or not at all: a move, order, removal or schedule Main refuses stops it, with the reason,
 and the workspace is kept.
@@ -1073,6 +1077,7 @@ from it.
 - **It goes where Main has it now** (story `1054`), in what the workspace has that in: out of the recycle bin where the workspace has moved what it is in
   out of there. Undoing a deletion brings back what the workspace had made in the item too. Where Main has binned the item meanwhile, what was made in it is
   at the top level, its place lost, as it would be had it never been deleted.
+  Undoing a move out of Main's bin puts the item back in it, with what the workspace had moved into it (story `1084`), as when Main binned it. Moving that elsewhere takes it out.
 - **A file** is brought to Main's text now (`WorkspaceSchema.putBack`): one the workspace
   copies (types, templates, stylesheets, scripts) takes Main's text, or goes where Main has
   none; the dictionary, the settings and a site file carried to the publish lose the
@@ -1585,6 +1590,14 @@ tree's lock:
   other in that order would, naming both: *In "B": once "A" is published, "Hours" was changed in Main since.* With `rehearse`, and in
   `crombolo workspace publish "A,B"` without `--yes`, it is said and nothing is written. A release says the same of
   what was not settled between its workspaces.
+- **Blocks changed in different languages** of one field are merged as they are when one is published after the other (story `1027`).
+  The same language changed in both is still settled first. Two workspaces scheduled apart are asked to settle either.
+- **An order replaced is said, not asked** (story `1027`): where a workspace puts items in an order and Main's order of them was
+  changed since, the workspace's replaces it. The publish page says so under *To know* and the publish dialog above its choices, a dry run and the
+  publish itself in `warnings`, and the plan in `notes`. In a release or several together it names both: *In "B": once "A" is published, the order
+  of what is at the top level was changed in Main since; the workspace's replaces it.*
+- **What came there in Main since keeps to its place** (story `1133`) unless the workspace gives that place to something: it then comes straight after it,
+  so no two items have one place after a publish. It is the same for an order given by an undo in a workspace.
 - **One after another** (story 564): a workspace published after another meets the first's
   publish as it meets a change made in Main directly, its pages having begun from a Main
   older than that publish. Fields each changed apart both go in; one both changed differently
@@ -1778,6 +1791,12 @@ not at all. `packages/server/src/releases.ts` holds the rules, `release-routes.t
 - **What it waits for:** `empty`, `waiting`, `conflict`, `ready`, `scheduled`, `cannot-publish`,
   `not-published` or `published`, with each workspace `approved`, `waiting`, `sent-back`, `needs-approval` or
   `no-approval`. A workspace in it is approved and waits; it is not published at its last approval.
+- **What its workspaces do to each other is in its list to accept** (story `1027`): two times for one page, a deletion that takes
+  what another adds. *Publish* and *Schedule* try the release out as they open, and what comes of the others is listed with what each
+  workspace asks by itself, naming both. A dry run no longer stops at the first thing to accept: it goes on, and says all of it (`inTurn`
+  in `workspace-merge-run.ts`). `POST /{key}/publish` answers it as `toAccept` beside `blockers`, for someone who may open every workspace in
+  the release; `crombolo release publish` prints it and takes `--accept-lossy`. Agreed to as the release is scheduled, it is kept with
+  the workspace it is asked of and holds at the time, as story `969` has it.
 - **Not published alone.** `runWorkspaceMerge` refuses a workspace in a release, *In release <name>*, unless it is
   that release being published, so every way of publishing one is refused in one place: by hand, several
   together, without approval, the last approval, a change applied, site code, and the timer. A time of its
@@ -2247,7 +2266,7 @@ protocol CI is refused each but `workspace` (story `831`).
   the page is opened, the work done there and published at once, accepting Main's drafts only of the
   pages below (`publishes-shared-draft`). Otherwise it is done in Main.
 - **The body:** `page` (none for a new one, whose `values.id` is its key), `values` (the
-  Management API's model of a page, languages and uploads included), `cultures`, `below`,
+  Management API's model of a page, languages and uploads included, and for a new page started from one, `blueprint: { id }`, whose rule on who may see it the page keeps), `cultures`, `below`,
   `publishAt` and `unpublishAt` for `schedule`, `into`, `workspace` for `publish`, `send`, `note`,
   `withoutApproval`, `dryRun`, and `ifCovered: 'refuse'`, which the command line sends so a page
   a workflow covers is refused rather than sent. Two more are the back

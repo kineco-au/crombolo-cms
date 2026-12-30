@@ -44,6 +44,17 @@ const nested = (items: readonly Flat[], parent: string | null = null): UdtItem[]
       children: nested(items, key),
     }))
 
+/** The items that are each in the next, from one of them or below them; none where the top is reached. */
+function loopAbove(items: ReadonlyMap<string, Flat>, key: string): Set<string> | undefined {
+  const seen: string[] = []
+  for (let at: string | null | undefined = key; at; at = items.get(at)?.parent) {
+    const from = seen.indexOf(at)
+    if (from >= 0) return new Set(seen.slice(from))
+    seen.push(at)
+  }
+  return undefined
+}
+
 export interface DictionaryUndo {
   /** The items an undo would lose words of, by name. */
   changed: string[]
@@ -93,6 +104,28 @@ export function dictionaryUndo(
       parent = above.parent
     }
   }
+  // Story 1134: one kept is in what would go back into it. That stays where it is now.
+  const nowIn = (key: string, loop: ReadonlySet<string>): string | null => {
+    let above = hereBy.get(key)?.parent ?? null
+    while (above && (loop.has(above) || !keeps.has(above)))
+      above = hereBy.get(above)?.parent ?? null
+    return above
+  }
+  const settled = new Set<string>()
+  for (const key of keeps.keys())
+    for (let loop = loopAbove(keeps, key); loop; loop = loopAbove(keeps, key)) {
+      const left = [...loop].filter((each) => !settled.has(each))
+      const goesBack = (each: string) => {
+        const is = hereBy.get(each)
+        return is !== undefined && !changed.has(each) && is.parent !== keeps.get(each)?.parent
+      }
+      const stays = left.find(goesBack) ?? left[0]
+      const [first] = loop
+      const at = (stays ?? first) as string
+      const parent = stays ? nowIn(stays, loop) : null
+      keeps.set(at, { ...(keeps.get(at) as Flat), parent })
+      settled.add(at)
+    }
   return {
     changed: [...changed].map(
       (key) => (hereBy.get(key) ?? stoodBy?.get(key) ?? foundBy.get(key))?.name ?? key,

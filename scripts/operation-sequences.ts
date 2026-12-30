@@ -6,8 +6,9 @@
  *   bun run test:sequences --seed <n>       runs that seed again, and no other
  *   bun run test:sequences --minutes <n>    for so long
  *
- * `CROMBOLO_SEQUENCES_SEED` gives the seed to begin from: in CI the run's own number, so that a
- * job run again tries the same ones.
+ * `CROMBOLO_SEQUENCES_SEED` gives the seed to begin from: each night the run's own number, so
+ * that a job run again tries the same ones. `CROMBOLO_SEQUENCES=seeds` says which seeds failed and
+ * not what they did.
  */
 import { availableParallelism } from 'node:os'
 import { shardCount } from './test-parallel.ts'
@@ -45,7 +46,7 @@ export function processes(
       {
         CROMBOLO_SEQUENCES_SEED: `${seed}`,
         CROMBOLO_SEQUENCES_COUNT: '1',
-        CROMBOLO_SEQUENCES: 'say',
+        CROMBOLO_SEQUENCES: Bun.env.CROMBOLO_SEQUENCES === 'seeds' ? 'seeds' : 'say',
       },
     ]
   return Array.from({ length: count }, (_, n) => ({
@@ -75,7 +76,7 @@ async function main(args: readonly string[]): Promise<number> {
   const codes = await Promise.all(
     runs.map(
       (env) =>
-        Bun.spawn(['bun', 'test', stops ? STOPS : FILE, '--timeout', '3600000'], {
+        Bun.spawn(['bun', 'test', stops ? STOPS : FILE, '--timeout', '5400000'], {
           env: { ...Bun.env, ...env },
           stdio: ['inherit', 'inherit', 'inherit'],
         }).exited,

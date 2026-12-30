@@ -127,14 +127,14 @@ export const planOf = async (key) => {
  * "Publish <workspace>?": what it does, and whether it goes live now or at a time. Answers
  * `{ at, accept }`, `accept` being the addresses that go and what was ticked; undefined where they
  * did not go on. `holds` is said before what it does, for a release (story 790); `asks`, from
- * `toTick`, is what must be ticked first.
+ * `toTick`, is what must be ticked first, and `says` what is only to be known.
  */
 export async function askPublish(
   name,
   plan,
   files = [],
   routes = [],
-  { holds = '', asks = toTick([]) } = {},
+  { holds = '', asks = toTick([]), says = [] } = {},
 ) {
   const lost = lostRoutes(routes)
   const line = [holds, publishLine(plan, files)].filter(Boolean).join(' · ')
@@ -144,7 +144,7 @@ export async function askPublish(
     (
       picked,
       change,
-    ) => html`${line ? html`<p>${line}</p>` : nothing}${lostContent(lost)}${asks.content(change)}
+    ) => html`${line ? html`<p>${line}</p>` : nothing}${says.map((each) => html`<p>${each}</p>`)}${lostContent(lost)}${asks.content(change)}
       <fieldset>
         <legend>${WORDS.legend}</legend>
         <label>
@@ -164,6 +164,9 @@ export async function askPublish(
   )
   return chosen && { ...chosen, accept: [...lost.map((route) => route.accept), ...asks.accept()] }
 }
+
+/** What a plan says it does that nobody is asked to accept. */
+export const notesOf = (plan) => (plan.notes ?? []).map((note) => note.says)
 
 /** What to tick to publish one; nothing for an approved one, whose approval is what accepts it. */
 const asksOf = async (workspace, routes, plan) => {
@@ -206,7 +209,10 @@ export async function publishReady(workspace) {
     planOf(workspace.key),
   ])
   const asks = await asksOf(workspace, diff.routes, plan)
-  const chosen = await askPublish(workspace.name, plan, diff.files, diff.routes, { asks })
+  const chosen = await askPublish(workspace.name, plan, diff.files, diff.routes, {
+    asks,
+    says: notesOf(plan),
+  })
   if (!chosen) return false
   try {
     if (chosen.at) await workspacesApi.schedule(workspace.key, chosen.at, chosen.accept)

@@ -104,7 +104,8 @@ function goingWords(counts: LossCounts): { loses?: string } {
   }
 }
 
-const withoutAccept = (says: string) => says.replace(/ Accept "[^"]*"(?: or "[^"]*")? to .*$/s, '')
+export const withoutAccept = (says: string) =>
+  says.replace(/ Accept "[^"]*"(?: or "[^"]*")? to .*$/s, '')
 
 /** Everything a workspace's publish asks to be accepted; what refuses it outright is not among it. */
 export function lossesOf(

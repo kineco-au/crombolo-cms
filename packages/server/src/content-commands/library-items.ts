@@ -300,7 +300,6 @@ export async function newElement(asked: ContentAsked, input: NewContent): Promis
       values: values.map((v) => ({ alias: v.alias, culture: v.culture })),
       named: [],
     }
-    if (input.dryRun) return answer
     const element = {
       key,
       contentTypeKey: type.key,
@@ -309,7 +308,9 @@ export async function newElement(asked: ContentAsked, input: NewContent): Promis
       values,
       variants: [{ culture, segment: null, name }],
     }
-    const done = { ...answer, changed: true, published: input.publish === true }
+    const done = input.dryRun
+      ? answer
+      : { ...answer, changed: true, published: input.publish === true }
     const making = () => ({
       ...ELEMENT,
       contentTypeKey: type.key,
@@ -322,9 +323,10 @@ export async function newElement(asked: ContentAsked, input: NewContent): Promis
           ? done
           : undefined,
       async () => {
+        const items = input.dryRun ? (await site.place.tried()).library : site.items
         const created = input.publish
-          ? await site.items.createAndPublish(asked.libraryActor(), element, null)
-          : await site.items.create(asked.libraryActor(), element)
+          ? await items.createAndPublish(asked.libraryActor(), element, null)
+          : await items.create(asked.libraryActor(), element)
         if (!created.ok) throw refusedInLibrary(created)
         return done
       },
@@ -340,6 +342,7 @@ export async function updateElement(
   needSection(asked.person, true)
   return withLibrary(asked, async (site) => {
     const found = await findLibraryItem(site, input.ref)
+    const items = input.dryRun ? (await site.place.tried()).library : site.items
     const answer = {
       library: true,
       key: found.node.key,
@@ -358,14 +361,8 @@ export async function updateElement(
           'refused',
           `${found.path} is a folder: it has only a name, --name.`,
         )
-      if (!input.dryRun) {
-        const renamed = await site.items.renameFolder(
-          asked.libraryActor(),
-          found.node.key,
-          input.name,
-        )
-        if (!renamed.ok) throw refusedInLibrary(renamed)
-      }
+      const renamed = await items.renameFolder(asked.libraryActor(), found.node.key, input.name)
+      if (!renamed.ok) throw refusedInLibrary(renamed)
       return { ...answer, folder: true }
     }
     const { doc, type } = found
@@ -384,7 +381,6 @@ export async function updateElement(
       asCulture ?? null,
     )
     const culture = type.variesByCulture ? (asCulture ?? site.languages[0] ?? null) : null
-    if (input.dryRun) return { ...answer, folder: false }
     const variants = variantsNamed(doc, culture, input.name)
     const element = {
       key: doc.key,
@@ -395,14 +391,15 @@ export async function updateElement(
       variants,
     }
     const saved = input.publish
-      ? await site.items.saveAndPublish(
+      ? await items.saveAndPublish(
           asked.libraryActor(),
           doc.key,
           element,
           asCulture === undefined ? null : [asCulture],
         )
-      : await site.items.save(asked.libraryActor(), doc.key, element)
+      : await items.save(asked.libraryActor(), doc.key, element)
     if (!saved.ok) throw refusedInLibrary(saved)
+    if (input.dryRun) return { ...answer, folder: false }
     return {
       ...answer,
       folder: false,

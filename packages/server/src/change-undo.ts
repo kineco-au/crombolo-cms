@@ -33,6 +33,7 @@ import {
   type Db,
   DocumentRepository,
   DomainRepository,
+  givingWay,
   hasNewerDraft,
   InvalidParentError,
   inChunks,
@@ -76,7 +77,7 @@ import {
 import { describeFileChange, type SchemaLanguage, saidOfText } from '@crombolo/schema'
 import {
   checkRevert,
-  givingWay,
+  inTheirPlaces,
   leftAsTheyWere,
   movedSince,
   type RevertOptions,
@@ -709,6 +710,13 @@ export async function readUndo(
     if (wasInBin && remake && !wentWith) left.push({ key, name, why: 'fromBin' })
   for (const { key, name, remake } of pages)
     if ((remake?.versions?.length ?? 0) > 1) left.push({ key, name, why: 'versions' })
+  for (const page of pages) {
+    const { key, kind, name, node, row, backTo, wasInBin } = page
+    if (!node?.trashed || row.action !== 'update' || backTo || wasInBin || page.asItWas) continue
+    const stood = await documents.ofKind(kind).servedBeforeBin(key)
+    if (servedApart(page.before, stood, (a, b) => a.eventId !== b?.eventId))
+      left.push({ key, name, why: 'down' })
+  }
   for (const { key, name, accessLeft } of pages)
     if (accessLeft) left.push({ key, name, why: 'ruleChanged' })
   const orders: ChangeUndo['orders'] = []
@@ -1395,21 +1403,30 @@ async function backInPlace(own: DocumentRepository, pages: readonly UndoPage[]):
   }
 }
 
-/** Puts a parent's children in the order they had, those still beneath it. */
+/**
+ * Puts a parent's children in the order they had, those still beneath it, in the places they hold:
+ * what was put among them since stays where it is (story 1133).
+ */
 async function sortBack(
   repo: DocumentRepository,
   parentKey: string | null,
   before: readonly string[],
 ): Promise<void> {
-  const here = new Set(
-    (await repo.children(parentKey, 0, 10_000)).items.map((n) => normaliseUuid(n.key)),
+  const here = new Map(
+    (await repo.placedChildren(parentKey)).map((row) => [normaliseUuid(row.key), row]),
   )
-  const back = before.filter((key) => here.has(key))
-  if (back.length > 0)
-    await repo.sort(
-      parentKey,
-      back.map((key, sortOrder) => ({ key, sortOrder })),
-    )
+  const back = before.flatMap((key) => here.get(key) ?? [])
+  if (back.length === 0) return
+  const moving = await repo.waitingToMove(back.map(({ id }) => id))
+  const moved = new Set(back.flatMap(({ id, key }) => (moving.has(id) ? [key] : [])))
+  const places = inTheirPlaces(back, back)
+  for (const { key, sortOrder } of places)
+    if (moved.has(key))
+      await repo.move(key, parentKey, { keepNames: true, accessChecked: true, sortOrder })
+  await repo.sort(
+    parentKey,
+    places.filter(({ key }) => !moved.has(key)),
+  )
 }
 
 /**

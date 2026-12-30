@@ -19065,6 +19065,12 @@
           "description": "the backup of the site as it was"
         },
         {
+          "name": "partly",
+          "type": "string",
+          "nullable": true,
+          "description": "where an earlier restore was stopped, the backup of what it left"
+        },
+        {
           "name": "files",
           "type": "integer"
         },
@@ -19127,6 +19133,14 @@
           "type": "string",
           "nullable": true,
           "description": "the workspace its work was reopened in"
+        },
+        {
+          "name": "shared",
+          "type": "array",
+          "description": "whom that workspace belongs to and is shared with",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "undoWorkspace",

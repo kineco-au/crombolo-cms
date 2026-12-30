@@ -5,7 +5,7 @@
 import { type DocumentAggregate, normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
-import { MOVED_OUT_OF_BIN } from './binned-from.ts'
+import { fromIn } from './binned-from.ts'
 import {
   ChangeRepository,
   ORDER_PREFIX,
@@ -26,9 +26,17 @@ export interface StoodThen {
   published?: boolean
   /** In the bin then and out since, what it had been in before; undefined where nothing kept it. */
   binnedFrom?: string | null | undefined
+  /**
+   * What the log says it was in, where the first done to it since was a move (story 1067):
+   * undefined where the entry doesn't say, as for media and the Library before 0.117.
+   */
+  movedFrom?: { parentKey: string | null | undefined }
 }
 
 export interface ChangedSince {
+  /** Whether the log still goes back to then: an entry too old to keep is deleted. */
+  logReaches: boolean
+  at: Date
   stood: Map<string, StoodThen>
   /** Each deleted item as it was kept. */
   deleted: Map<string, DocumentAggregate & { kind?: string }>
@@ -67,7 +75,15 @@ export async function itemsChangedSince(db: Db, at: Date): Promise<ChangedSince>
     )
     .orderBy('r.started_at')
     .execute()
+  const before = await db.q
+    .selectFrom('audit_entry')
+    .select('id')
+    .where('occurred_at', '<=', from)
+    .limit(1)
+    .executeTakeFirst()
   const out: ChangedSince = {
+    logReaches: before !== undefined,
+    at,
     stood: new Map(),
     deleted: new Map(),
     logged: new Map(),
@@ -118,7 +134,7 @@ export async function itemsChangedSince(db: Db, at: Date): Promise<ChangedSince>
   }
   const entries = await db.q
     .selectFrom('audit_entry')
-    .select(['entity_key', 'entity_name', 'action', 'detail'])
+    .select(['entity_key', 'entity_name', 'entity_type', 'action', 'detail'])
     .where('occurred_at', '>', from)
     .where('entity_type', 'in', ['Document', 'Media', 'Element', 'ElementFolder'])
     .where('action', 'in', [...LOGGED, 'Create', 'CreateAndPublish'])
@@ -128,18 +144,26 @@ export async function itemsChangedSince(db: Db, at: Date): Promise<ChangedSince>
     .orderBy('occurred_at')
     .orderBy('id')
     .execute()
-  for (const { entity_key, entity_name, action, detail } of entries) {
+  for (const { entity_key, entity_name, entity_type, action, detail } of entries) {
     if (!entity_key) continue
     const key = normaliseUuid(String(entity_key))
     const known = out.logged.get(key)
-    const outOfBin = action === 'Restore' || (action === 'Move' && detail === MOVED_OUT_OF_BIN)
+    const movedFrom = action === 'Move' ? fromIn(detail) : undefined
+    const outOfBin = action === 'Restore' || movedFrom === 'bin'
     const made = known?.made === true || action.startsWith('Create')
     if (!known && !made) {
       // A change that began before then may say where it stood earlier still: the log tells which.
       const trashed = outOfBin || (action === 'Delete' && !out.stood.has(key))
       const stood = out.stood.get(key)
-      if (action !== 'Move' && action !== 'Delete') out.stood.set(key, { ...stood, trashed })
+      if (outOfBin || (action !== 'Move' && action !== 'Delete'))
+        out.stood.set(key, { ...stood, trashed })
       else if (!stood) out.stood.set(key, { trashed })
+      // A page's move is in a change, which says where it was.
+      if (action === 'Move' && movedFrom !== 'bin' && (movedFrom || entity_type !== 'Document'))
+        out.stood.set(key, {
+          ...(out.stood.get(key) as StoodThen),
+          movedFrom: { parentKey: movedFrom?.parentKey },
+        })
     }
     out.logged.set(key, {
       name: entity_name ?? known?.name ?? key,

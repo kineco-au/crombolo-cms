@@ -4,7 +4,7 @@
  * row; discarding one removes every row that carries it.
  */
 
-import { normaliseUuid, SystemNodes } from '@crombolo/core'
+import { type DocumentValue, normaliseUuid, SystemNodes } from '@crombolo/core'
 import { releasesChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
@@ -15,7 +15,7 @@ import { nowLiveOf } from '../now-live.ts'
 import { inChunks } from '../read-ahead.ts'
 import { ApprovalNoticeRepository } from './approval-notices.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
-import type { ChangeApproval } from './changes.ts'
+import type { Change, ChangeApproval } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { LinkedWorkspaceRepository } from './linked-workspaces.ts'
 import { dropWorkspaceComments } from './page-comments.ts'
@@ -28,6 +28,7 @@ import {
   recordWorkspaceEvent,
   WORKSPACE_CONFLICTED,
   WORKSPACE_DISCARDED,
+  WORKSPACE_MERGED_KIND,
   WORKSPACE_OPENED,
   WORKSPACE_PUBLISHED,
   type WorkspaceFacts,
@@ -43,6 +44,54 @@ import { OPEN_REQUEST_STATES } from './workspace-requests.ts'
 export const MAIN_WORKSPACE_KEY = 'main'
 
 export const TOUCHED_WITHIN_MS = 7 * 24 * 60 * 60 * 1000
+
+export interface StagedDraft {
+  key: string
+  kind: string
+  /** What it goes beside, as `draftOver` says it: one that isn't what went live leaves no draft. */
+  over: string
+  values: DocumentValue[]
+  variants: Array<{ culture: string | null; segment: string | null; name: string }>
+}
+
+/** What an item says, whoever may see it and wherever it is. Pure. */
+export const draftOver = (item: {
+  values: readonly DocumentValue[]
+  variants: ReadonlyArray<{ culture: string | null; name: string }>
+}): string =>
+  JSON.stringify([
+    item.values
+      .map((v) => [v.alias, v.culture, v.segment, v.environment ?? null, v.value ?? null])
+      .sort((a, b) => (JSON.stringify(a) < JSON.stringify(b) ? -1 : 1)),
+    item.variants.map((v) => [v.culture, v.name]).sort(([a], [b]) => (`${a}` < `${b}` ? -1 : 1)),
+  ])
+
+/** The languages in which a staged draft differs from what it goes beside. Pure. */
+export function draftLanguages(draft: StagedDraft): string[] {
+  const parts = (over: string) => {
+    const [values, names] = JSON.parse(over) as [
+      Array<[string, string | null, string | null, string | null, unknown]>,
+      Array<[string | null, string]>,
+    ]
+    return new Map([
+      ...values.map(([alias, culture, segment, environment, value]) => [
+        JSON.stringify([alias, culture, segment, environment]),
+        { culture, says: JSON.stringify(value) },
+      ]),
+      ...names.map(([culture, name]) => [JSON.stringify([culture]), { culture, says: name }]),
+    ] as Array<[string, { culture: string | null; says: string }]>)
+  }
+  const [live, own] = [parts(draft.over), parts(draftOver(draft))]
+  const found = [...new Set([...live.keys(), ...own.keys()])].flatMap((id) => {
+    const [was, now] = [live.get(id), own.get(id)]
+    return was?.says === now?.says ? [] : ((was ?? now)?.culture ?? [])
+  })
+  return [...new Set(found)]
+}
+
+/** Told of a page whose draft is saved beside what goes live. */
+export const NEWER_DRAFT_BESIDE =
+  'has a newer draft where it came from, which is saved here beside what goes live.'
 
 export interface StagedChange {
   key: string
@@ -87,6 +136,8 @@ export interface StagedChange {
     /** `here` is one Main had then: it is never made again (story 1021). */
     folders: Array<{ key: string; name: string; here?: true }>
   }>
+  /** Story 1076: the drafts it leaves beside what it makes live, written once it is published. */
+  drafts?: StagedDraft[]
   schedules?: Array<{
     key: string
     kind: string
@@ -1470,4 +1521,54 @@ export function stagedOf(
   if (!text) return { stagedChanges: null, stagedReadOnly: false }
   const parsed = JSON.parse(String(text)) as { readOnly: boolean; changes: StagedChange[] }
   return { stagedChanges: parsed.changes, stagedReadOnly: parsed.readOnly }
+}
+
+/**
+ * Story 1072: the workspaces a change published, together or alone; undefined for a change that
+ * published none, `unknown` where nothing says any more which they were.
+ */
+export async function publishedWith(
+  db: Db,
+  change: Pick<Change, 'key' | 'name' | 'workspaceKey' | 'startedAt'>,
+): Promise<Workspace[] | 'unknown' | undefined> {
+  if (!change.workspaceKey) return undefined
+  const workspaces = new WorkspaceRepository(db)
+  const release = await db.q
+    .selectFrom('workspace_release')
+    .select('id')
+    .where('change_key', '=', change.key)
+    .executeTakeFirst()
+  if (release) {
+    const rows = await db.q
+      .selectFrom('workspace')
+      .select('id')
+      .where('release_id', '=', Number(release.id))
+      .execute()
+    return workspaces.byIds(rows.map((row) => Number(row.id)))
+  }
+  const first = await workspaces.byKey(change.workspaceKey)
+  if (!first) return 'unknown'
+  if (change.name === first.name || normaliseUuid(change.key) === first.key) return [first]
+  const near = (hours: number) =>
+    DbDate.toDb(new Date(change.startedAt.getTime() + hours * 3_600_000))
+  const events = await db.q
+    .selectFrom('content_event')
+    .select(['entity_key', 'facts'])
+    .where('entity_type', '=', 'Workspace')
+    .where('kind', '=', WORKSPACE_MERGED_KIND)
+    .where('occurred_at', '>=', near(-1))
+    .where('occurred_at', '<=', near(1))
+    .execute()
+  const keys = events.flatMap((event) => {
+    const facts = typeof event.facts === 'string' ? JSON.parse(event.facts) : event.facts
+    const made = (facts as { webhook?: { change?: { key?: string } } }).webhook?.change?.key
+    return made && event.entity_key && normaliseUuid(made) === normaliseUuid(change.key)
+      ? [String(event.entity_key)]
+      : []
+  })
+  const found: Workspace[] = []
+  for (const key of new Set(keys)) found.push(...[(await workspaces.byKey(key)) ?? []].flat())
+  // Some of its events may have been cleared away: its name has each of theirs.
+  const whole = found.map((w) => w.name).join(', ').length === change.name?.length
+  return whole && found.some((w) => w.key === first.key) ? found : 'unknown'
 }

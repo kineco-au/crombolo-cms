@@ -30,6 +30,7 @@ import {
   InTheWayError,
   NodeRepository,
   type NodeRow,
+  nodePlaces,
   type Workspace,
 } from '@crombolo/data'
 import { ACCEPT_SCHEDULED, askBeforeServing } from './scheduled-in-main.ts'
@@ -229,11 +230,13 @@ export function inputOf(key: string, values: Record<string, unknown>): DocumentI
   const variants = Array.isArray(values.variants)
     ? (values.variants as Record<string, unknown>[])
     : []
+  const blueprint = ref(values.blueprint)
   return {
     key,
     contentTypeKey: ref(values.documentType) ?? '',
     componentKey: ref(values.template),
     parentKey: ref(values.parent),
+    ...(blueprint ? { copyOf: blueprint } : {}),
     values: list.map(
       (v): DocumentValue => ({
         alias: String(v.alias ?? ''),
@@ -378,6 +381,8 @@ const doesOf = (action: PublishingAction): 'change' | 'publish' | 'unpublish' =>
 /** Story 793: a page is brought back in a workspace alone. */
 const BRING_BACK_IN_MAIN = 'A page is brought back in a workspace. In Main, publish it.'
 
+const NO_PAGE = 'There is no such page.'
+const NOT_YOURS = 'You may not do that to this page.'
 const GONE_TO_BRING_BACK = 'It is not here any more. It was deleted, or what it was in was.'
 
 export function createPublishing(deps: PublishingDeps) {
@@ -401,6 +406,73 @@ export function createPublishing(deps: PublishingDeps) {
       : `"${name}" is in the recycle bin. Take it out first.`
   }
 
+  /** Whether they may open a page or Library item, where the place asked in has it. */
+  const opens = async (principal: Principal, node: NodeRow, workspace?: number) => {
+    const place = (await nodePlaces(db, [node], workspace)).get(node.id)
+    const kind =
+      node.objectType === ObjectTypes.Element || node.objectType === ObjectTypes.WorkspaceElement
+        ? 'element'
+        : 'document'
+    return place !== undefined && mayChangeAt(principal, kind, place.chain, ['read'], place.trashed)
+  }
+
+  /** Whether they may open what a new page is to go under; the top is refused where it is made. */
+  const opensParent = async (principal: Principal, asked: PublishingAsked, workspace?: number) => {
+    const parent = asked.page === null ? ref(asked.values?.parent) : null
+    if (parent === null) return true
+    const [under] = (await targetsOf(normaliseUuid(parent), false, workspace)) ?? []
+    return under !== undefined && (await opens(principal, under.node, workspace))
+  }
+
+  /** Why an action tried out is refused for want of a permission, as the action itself is. */
+  const mayNotAt = async (
+    ops: DocumentOperations | undefined,
+    principal: Principal,
+    action: Exclude<PublishingAction, 'workspace'>,
+    asked: PublishingAsked,
+    pages: ReadonlyArray<{ key: string }>,
+  ): Promise<boolean> => {
+    if (!ops || !asked.dryRun) return false
+    const actor = userActor(principal, deps.origin ?? {}, {})
+    if (asked.page === null) {
+      const parent = ref(asked.values?.parent) ?? 'root'
+      return (
+        !(await ops.permits(actor, 'create', parent)) ||
+        (action === 'publish' && !(await ops.permits(actor, 'publish', parent)))
+      )
+    }
+    for (const { key } of pages) {
+      const saves = key === asked.page && asked.values !== null
+      for (const verb of verbsOf(action, saves))
+        if (!(await ops.permits(actor, verb === 'update' ? 'save' : verb, key))) return true
+    }
+    return false
+  }
+
+  /** Why saving and publishing a page, tried out, would be refused for what is in its fields. */
+  const lacking = async (
+    action: PublishingAction,
+    asked: PublishingAsked,
+    key: string,
+  ): Promise<Refusal | undefined> => {
+    if (!asked.dryRun || !asked.values || action !== 'publish' || asked.below) return undefined
+    const docs = deps.documents()?.repository
+    if (!docs) return undefined
+    const input = inputOf(key, asked.values)
+    const errors = await docs.validate(
+      { ...input, contentTypeKey: (await docs.byKey(key))?.contentTypeKey ?? input.contentTypeKey },
+      asked.cultures && asked.cultures.length > 0 ? asked.cultures : null,
+    )
+    if (errors.length === 0) return undefined
+    return {
+      ok: false,
+      kind: 'validation',
+      status: 400,
+      reason: 'One or more properties did not pass validation',
+      errors,
+    }
+  }
+
   /** The page and, with `below`, the pages under it, as the place they are in has them. */
   const targetsOf = async (key: string, below: boolean, workspaceId?: number) => {
     const node = await new NodeRepository(db, { workspace: workspaceId }).byKey(key)
@@ -408,6 +480,8 @@ export function createPublishing(deps: PublishingDeps) {
       node?.objectType === ObjectTypes.Document ||
       node?.objectType === ObjectTypes.WorkspaceDocument
     if (!node || !page || node.gone || (await takenAway(node, workspaceId))) return undefined
+    // One a workspace made is only there.
+    if (node.workspaceId && node.workspaceId !== workspaceId) return undefined
     const under = below ? await nodes.descendants(node, [ObjectTypes.Document], workspaceId) : []
     const named = below ? await nodes.namedIn(under, workspaceId) : []
     return [node, ...named].map((n) => ({
@@ -586,8 +660,11 @@ export function createPublishing(deps: PublishingDeps) {
       if (refusal) return refusedAnswer([refusal], 'check', dry)
       const found = await deps.usable(held, principal)
       if (typeof found === 'string') return refusedAnswer([found], 'check', dry)
+      const [page] = (intoKey && asked.page && (await targetsOf(asked.page, false, found.id))) || []
       const already =
-        intoKey && asked.page ? await deps.alreadyChanges(found, asked.page) : undefined
+        page && (await opens(principal, page.node, found.id))
+          ? await deps.alreadyChanges(found, page.key)
+          : undefined
       if (already) return refusedAnswer([already], 'check', { ...dry, kind: 'conflict' })
       return inWorkspace(principal, action, asked, found, false)
     }
@@ -596,8 +673,12 @@ export function createPublishing(deps: PublishingDeps) {
     const key = asked.page ?? normaliseUuid(String(asked.values?.id ?? crypto.randomUUID()))
     const exists = asked.page !== null
     const targets = exists ? await targetsOf(key, asked.below && action !== 'save-draft') : []
-    if (exists && !targets)
-      return refusedAnswer(['There is no such page.'], 'check', { ...dry, kind: 'notFound' })
+    const [first] = targets ?? []
+    if (
+      (exists && !(first && (await opens(principal, first.node)))) ||
+      !(await opensParent(principal, asked))
+    )
+      return refusedAnswer([NO_PAGE], 'check', { ...dry, kind: 'notFound' })
     const pages = targets ?? []
     const name =
       pages[0]?.name ??
@@ -606,11 +687,10 @@ export function createPublishing(deps: PublishingDeps) {
     for (const page of pages) {
       const verbs = verbsOf(action, page.key === key && asked.values !== null)
       if (!mayChangeAt(principal, 'document', await chainOf(page.key), verbs))
-        return refusedAnswer(['You may not do that to this page.'], 'check', {
-          ...dry,
-          kind: 'forbidden',
-        })
+        return refusedAnswer([NOT_YOURS], 'check', { ...dry, kind: 'forbidden' })
     }
+    if (!exists && (await mayNotAt(deps.documents(), principal, action, asked, [])))
+      return refusedAnswer([NOT_YOURS], 'check', { ...dry, kind: 'forbidden' })
     const barred = await languagesRefused(
       deps.documents(),
       principal,
@@ -782,6 +862,15 @@ export function createPublishing(deps: PublishingDeps) {
         { workflow: covered.workflow },
       )
     }
+    const lacks = await lacking(action, asked, key)
+    if (lacks) {
+      const { reasons, errors } = reasonsOf(lacks)
+      return refusedAnswer(reasons, 'work', {
+        ...dry,
+        kind: lacks.kind,
+        ...(errors ? { errors } : {}),
+      })
+    }
     if (!workspaceOnly) {
       if (asked.dryRun)
         return {
@@ -902,6 +991,8 @@ export function createPublishing(deps: PublishingDeps) {
     node: NodeRow,
   ): Promise<PublishingAnswer> {
     const dry = asked.dryRun ? { dryRun: true as const } : {}
+    if (!(await opens(principal, node, workspace.id)))
+      return refusedAnswer([GONE_TO_BRING_BACK], 'check', { ...dry, kind: 'notFound' })
     if (!mayChangeAt(principal, 'element', await chainOf(item.key), ['publish']))
       return refusedAnswer(['You may not do that to this item.'], 'check', {
         ...dry,
@@ -952,18 +1043,24 @@ export function createPublishing(deps: PublishingDeps) {
           node.objectType === ObjectTypes.WorkspaceElement)
       )
         return itemBroughtBack(principal, asked, workspace, { key, name: node.text ?? key }, node)
-      if (!node || node.gone)
+      if (!node || node.gone || !(await opens(principal, node, workspace.id)))
         return refusedAnswer([GONE_TO_BRING_BACK], 'check', { ...dry, kind: 'notFound' })
     }
     const pages = exists
       ? await targetsOf(key, asked.below && action !== 'save-draft', workspace.id)
       : []
-    if (exists && !pages)
-      return refusedAnswer(['There is no such page.'], 'check', { ...dry, kind: 'notFound' })
+    const [first] = pages ?? []
+    if (
+      (exists && !(first && (await opens(principal, first.node, workspace.id)))) ||
+      !(await opensParent(principal, asked, workspace.id))
+    )
+      return refusedAnswer([NO_PAGE], 'check', { ...dry, kind: 'notFound' })
     const refusal = await inWhole(action, workspace, pages?.map((p) => p.key) ?? [])
     if (refusal) return refusedAnswer([refusal], 'check', { ...dry, kind: 'conflict' })
     if (action === 'schedule' && (asked.publishAt || asked.unpublishAt))
       return refusedAnswer([SCHEDULE_THE_WORKSPACE], 'check', { ...dry, kind: 'conflict' })
+    if (await mayNotAt(deps.documents(workspace), principal, action, asked, pages ?? []))
+      return refusedAnswer([NOT_YOURS], 'check', { ...dry, kind: 'forbidden' })
     const barred = await languagesRefused(
       deps.documents(workspace),
       principal,

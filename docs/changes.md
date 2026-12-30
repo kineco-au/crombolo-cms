@@ -414,10 +414,24 @@ is refused where a later change, still applied, touched the same file or page, n
 them; a later change since reverted no longer stands in the way, and neither does a change's own undo that was undone. It is refused too where a file is not as the change left
 it and no later change says why (story 895): one a deploy or a hand edited, or one an earlier release recorded in two changes that
 were open together, which names the other. A definition only laid out differently is the same. With `toWorkspace`, the
-work is reopened as a workspace, to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. It holds what undoing the
+work is reopened as a workspace, to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. Whoever had the workspace that was published has this one too (see [Who has reopened work](#who-has-reopened-work)). It holds what undoing the
 undo would put back (`reopenedInWorkspace`, stories `958` and `1018`): each file, word, page, media item and Library item as the change left it, what it moved, deleted, put
 in order or set who may see. The undo and the workspace are one transaction: where the workspace can't be made, nothing is undone. What a workspace can't hold (a workflow, a member type, a Library folder) is named in `left`, by the preview too
 (`?toWorkspace=true`). An applied bundle is reverted with `crombolo site revert`.
+
+### Who has reopened work
+
+Work reopened with `toWorkspace` is shared with whoever had the workspace the change published (story `1072`, `reopened-for.ts`): its owner, its members and its groups. Every
+editor may look at it where they might look at that one. Whoever reverted it owns it. A person deleted or disabled since is left out, and so is a deleted group.
+
+- **Reverted by an API client,** which nobody signs in as, it belongs to the owner of the one published, or else to somebody else who had it, who can share it. The client is a member, so a
+  pipeline can go on with it.
+- **Several workspaces published together** are reopened as one, so it is shared only with the people and groups who were in every one of them: nobody is given work they couldn't open
+  before. Where nobody was, it stays with whoever reverted it, who is told.
+- **Which workspaces a change held** is read from its release, from its name, or from the events kept of each publish. Those are cleared away in time. Where they can't be told any more, it is shared with nobody, and the answer says so.
+- **A change with no workspace behind it** is reopened for whoever reverted it alone.
+
+The answer says whom it is shared with in `shared`, as `crombolo revert --to-workspace` does. The audit log has an entry for each, a person by key, as for sharing by hand.
 
 A revert is whole or not at all (story 608): its pages, its files and its record are one
 transaction, under the locks a publish takes, and files already written are put back if it fails.
@@ -436,9 +450,10 @@ It also puts back where a page was, the order of the pages beside it, and a page
 to the recycle bin that has since been deleted for good, made again under its own key (story 833).
 A page it moved or deleted goes back to its own place among those beside it; one changed
 before 0.113.0 goes last, as its place was not kept.
-Its place is its number among them. Where they were sorted since, it goes back at that number, and what has taken the number comes after it (`givingWay` in `@crombolo/transfer`, story `1059`): the third is
+Its place is its number among them. Where they were sorted since, it goes back at that number, and what has taken the number comes after it (`givingWay` in `@crombolo/data`, story `1059`): the third is
 the third again, whatever is beside it now. It is the same for pages and media, in Main, in a workspace and by `crombolo site revert`; in a workspace the others are given a place only where they have to give way. The Library is listed by name.
 An undo keeps the number an item had where it takes it from, so undoing the undo puts it back before what was put there since (story `1070`). One made before 0.117.0 kept none, and the item goes last.
+Items the change put in order take back the order they had in the places they hold now (`inTheirPlaces`, story `1133`), so what was put first or among them since stays there: C, A, B with D put first is D, A, B, C again.
 It is refused, 409, where one of its pages was moved, deleted or restored since, what one goes back under is inside it now,
 or the pages beside it were sorted since. A move the undo needs and can't make stops it, naming the page, in Main and in a workspace (story `1039`).
 
@@ -573,6 +588,11 @@ was in the bin comes back into it, live as it was, with any text it was given th
 puts it at the top of the bin again, not in the folder: the undo keeps in `places/` that it was there by itself (`aloneInBin` in `@crombolo/transfer`).
 
 Restored by hand, a branch is all drafts (story `919`).
+
+**Something undone while a page is in the bin can't make it live** (story `1084`). Where the change took it down, in a language or whole, or published it anew, the undo puts its text back, and `left` says *Not live again, as it is in the
+recycle bin: "…". Publish it once it is out.* The preview says so too. One the change left live as it was isn't named.
+
+One item deleted for good out of a branch in the bin leaves the rest of the branch as it was (story `1084`).
 
 A change recorded before 0.116.0 names none of those below. They come out as drafts, and `left` says so.
 
@@ -852,6 +872,13 @@ Management API's (above, "Moving a change without the remote").
   before anything is staged (409), naming the page by key. A group the target lacks is no
   refusal: the rule names it, nobody is in it there until someone is, and the stage and
   `check` answers say so in `notes`, as the publish view does.
+- **A page a change makes or takes out of the bin says who may see it,** though nobody set the rule in that change, as a copy is
+  given the rule of its original (story `1077`). It is the rule as the change left it: one changed since is read from the change that changed it.
+  Every other page it leaves standing says it too, as `rule`, for a site that deleted the page and has to make it again; where the page is there, its own rule stays. **A page isn’t made from a change that doesn’t say,** as one sent by a release before 0.117.0 may not: it is a conflict that names the page. Upgrade the site it comes from, then take the change again.
+- **A page a change also takes away** (story `1077`). Its rule goes as `rules: [{ page, before, after }]`, for a page binned by the change or with what it is in, and for one a workspace
+  taken while open deletes. The other site puts it on the page in its bin, so the page is for the same people once it is taken out. Where it can't be, the change is refused as above. A page deleted for good by a
+  change already published has no rule left to send: in the other site's bin it is for whoever could see it there.
+  A rule is taken only with the deletion: where the page isn't deleted on the other site, as one changed there since, who may see it stays as it is there. The preview and the stage name each such page, in `rules` and in `notes`.
 - **An import's change carries it too** (story `604`). An import keeps who may see each page it
   wrote, changed or not, as `access/<page key>`; its schedules; and where a page it moved stood.
   A whole site staged (`changes/from-site`) carries each page's rule and schedule, and edits since
@@ -869,8 +896,20 @@ Management API's (above, "Moving a change without the remote").
   0.117.0, is treated as before, and an older site ignores the mark, so upgrade both. A change that edits an item and then bins it carries the deletion: the other site's bin keeps the item as it was there.
 - **Moved and taken down by one change,** an item is moved and down on the other site too, for all its languages or for one (story `1043`). A change published by an earlier release kept the item's place twice; it is read right
   when it is taken from a site on 0.117.0.
+- **What is live is told as the change left it** (story `1076`), not as it is when the change is taken: from what each language served when the next change to the page found it. So a change says that it publishes only the languages it
+  published, one taken down stays down through what is done to the page next, and a change taken after a later one still says what it did itself. Something nobody recorded since, on a page the change published, is left out of it.
+- **An open workspace goes as its publish will leave it** (story `1083`): a page or Library item it made is sent as live, in each language its publish makes live, and is live on the other site once published there. The folders that its publish will make, for what a package
+  imported into it put in them, go with it, each item in its own. A workspace makes no other Library folder, and renames, moves and bins none: those are Main's.
+- **What a publish makes live goes whole** (story `1075`), though an earlier change saved it. `before` and `after` are the page as it was live before and after, each language as it was served, and what languages share as last published. A draft that isn't live
+  is left where it was written, as before (story `793`).
+- **What the other site may have instead** goes as `foundAs`: the draft that stood beside `before`, or what was live where `before` is the draft, as in a deletion; for one that is down, how it was last published; each draft that a change found or left here since the last publish, the newest 10; and for an item in the bin, how it was when it was put there. A field there that is as any of them has it was left so by an earlier change, so it
+  is no conflict. One that somebody wrote there still is.
+- **An undo that puts an earlier version live again** sends what is live, and the draft it leaves beside it as `draftAfter` (story `1076`). The other site publishes the one and then saves the other over it, as part of the same publish, so its change undoes both. The draft
+  is dropped where what went live there isn't what was staged, as when somebody edits the staged workspace. An older site ignores it, and has what is live alone. Its files go with it. The stage, the preview and the publish view name the page.
+  Whoever publishes it needs what saving that draft in Main would: *Update* at the page, and each language the draft changes.
 - **A draft in a language that isn't published** arrives as a draft, with what else the change did (story `1044`). What is live on the other site and wasn't where the change was made is left as it is, and named in `notes`.
-  A page whose draft an earlier release left out is deleted with nothing asked: the site knows that the change before the deletion was applied there and that nothing has been written to the page since. Where several changes were
+  A page whose draft an earlier release left out is deleted with nothing asked: the site knows that the change before the deletion was applied there, and that nothing written to the page since it was made there was written on that site.
+  One edited there, before the last change taken or since, is a conflict (story `1129`), and so is one whose first versions were cleaned up, where that can't be told. Where several changes were
   applied at once it can't tell, and the deletion is a conflict, as it is for a draft somebody wrote there.
 - **An item in several languages** is compared by its name in each (story `1048`). A change also gives it one `name`, for what is said of it, and each site has its own idea of which language that is in, so that name is compared only for an item with no languages.
   Where the change is taken, what is said names the item in that site's default language, if it has a name in it.
@@ -936,7 +975,7 @@ Management API's (above, "Moving a change without the remote").
   among its items.
 - **Page edits since a point** export as one change, each page as it stood then and now. Pages, media and Library items moved, moved
   to the recycle bin, deleted, restored, unpublished, given a time or put in order since come too (story `986`). One made and binned since doesn't, nor does one that was in the bin already. What it can't carry is named in `leftOut`, and
-  in `notes` where it arrives: a media item or Library item moved elsewhere, as nothing keeps where it stood, a folder of the Library moved or deleted, and media deleted for good before 0.117.0. It holds no files: templates, definitions and stylesheets
+  in `notes` where it arrives: a media item or Library item moved elsewhere by hand, as that makes no change (the log keeps what it was moved from only to judge who may take it, story `1067`), a folder of the Library moved or deleted, and media deleted for good before 0.117.0. It holds no files: templates, definitions and stylesheets
   move as changes. One taken from a release before 0.117.0 holds no moves and no deletions, and `notes` says so.
 - **A whole site** applied into a site with no pages is its first change (`bundle`); over
   one holding pages, it is recorded as `replace`.
