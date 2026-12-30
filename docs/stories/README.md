@@ -244,7 +244,6 @@ cannot, what is left out and why, and how the rest splits into stories.
 |---|---|---|---|---|---|
 | `154` | Redirects as data | could | S | ready | — |
 | `155` | Members out and in | could | M | abandoned | superseded by 477, 478 |
-| `889` | A block is changed and published to Main in one command (0.118.0) | could | M | ready | 862 |
 
 ### Epic Q — A site from the command line
 
@@ -397,6 +396,7 @@ it.
 | `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | ready | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
+| `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | backlog | 1133 |
 
 ### Epic T — Types and templates
 
