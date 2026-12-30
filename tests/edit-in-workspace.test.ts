@@ -64,7 +64,7 @@ async function site() {
 }
 
 describe(`the workspaces offered (${dialectUnderTest}, story 1114)`, () => {
-  test('those that already change the item come first, then the rest as they were opened', async () => {
+  test('those that already change the item come first, then the rest, each newest first', async () => {
     const s = await site()
     await s.opened(s.admin, { name: 'Autumn' })
     const spring = await s.opened(s.admin, { name: 'Spring' })
@@ -73,10 +73,10 @@ describe(`the workspaces offered (${dialectUnderTest}, story 1114)`, () => {
     await s.change(s.admin, spring.key)
     await s.change(s.admin, summer.key)
     expect(await s.listed(s.admin)).toEqual([
-      ['Spring', true],
       ['Summer', true],
-      ['Autumn', false],
+      ['Spring', true],
       ['Harbour', false],
+      ['Autumn', false],
     ])
   })
 

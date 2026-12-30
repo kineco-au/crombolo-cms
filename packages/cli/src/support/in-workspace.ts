@@ -40,7 +40,7 @@ export async function workspaceHere(
   options: { reading?: boolean } = {},
 ): Promise<Workspace | undefined> {
   try {
-    return await workspaceAsked(db, config, named, askerHere(db, config), options)
+    return await workspaceAsked(db, named, askerHere(db, config), options)
   } catch (error) {
     throw asCliError(error)
   }
@@ -49,7 +49,6 @@ export async function workspaceHere(
 /** The open workspace a name or key names, opening none: undefined for `main` and for one still to open. */
 export async function workspaceUnopened(
   db: Db,
-  config: CromboloConfig,
   named: string,
 ): Promise<{ workspace: Workspace | undefined }> {
   let toOpen = false
@@ -61,7 +60,7 @@ export async function workspaceUnopened(
     },
   }
   try {
-    const found = await workspaceAsked(db, config, named, asker)
+    const found = await workspaceAsked(db, named, asker)
     return { workspace: toOpen ? undefined : found }
   } catch (error) {
     throw asCliError(error)

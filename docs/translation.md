@@ -285,8 +285,7 @@ type TranslationCollected =
 - **A page in a job** can be previewed by whom it is shared with; see "Previewing a page you were sent".
 - **A CI job** can't do any of it.
 
-Translation needs workspaces: with `CROMBOLO_WORKSPACES=false` sending is refused. A site whose
-content is locked takes no jobs; they are sent from the site where its content is made.
+A site whose content is locked takes no jobs; they are sent from the site where its content is made.
 
 In the back office it is there once the site has a second language: on a page's Info tab, in
 the menu of a page or dictionary item, on pages chosen in a list, on the Translations

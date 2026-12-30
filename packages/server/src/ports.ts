@@ -131,7 +131,6 @@ import {
   contentLocked,
   type UserLinkSender,
   VERSION,
-  workspacesOn,
 } from './config.ts'
 import { announceFinished } from './content-events.ts'
 import type { ContentNotifier } from './content-notifications.ts'
@@ -425,7 +424,6 @@ function createCurrentUserPort(
             ? (await readSiteSearchesSettings(db, config)).effective.countSearches ||
                 (await analyticsInUse(db, config.analytics))
             : true,
-          workspacesOn(config),
           (await involved?.(principal)) ?? false,
         ),
         userGroupIds: principal.groupKeys.map((id) => ({ id })),
@@ -1247,18 +1245,11 @@ export const seesInbox = (principal: Principal, involved: boolean): boolean =>
  * Components menu for whoever has Code (story 854) and everyone's own profile (story 870), none
  * a grant of its own. Insights is
  * left out where it has nothing to list: no searches counted (story 603) and no analytics tool
- * set up (story 602), and Releases where there are no workspaces (story 790).
+ * set up (story 602).
  */
-export function shownSections(
-  principal: Principal,
-  insights = true,
-  releases = true,
-  involved = false,
-): string[] {
+export function shownSections(principal: Principal, insights = true, involved = false): string[] {
   const sections = principal.allowedSections.filter(
-    (section) =>
-      (insights || sectionKey(section) !== 'insights') &&
-      (releases || sectionKey(section) !== 'releases'),
+    (section) => insights || sectionKey(section) !== 'insights',
   )
   if (hasSection(principal, 'code')) sections.push(COMPONENTS_SECTION)
   if (seesInbox(principal, involved)) sections.push(INBOX_SECTION)

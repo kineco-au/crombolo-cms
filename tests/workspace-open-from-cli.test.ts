@@ -13,7 +13,7 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 let root: string
 const at = (name: string) => join(root, name)
 
-const env = (workspaces = true) => ({
+const env = () => ({
   ...process.env,
   CROMBOLO_DB: 'sqlite',
   CROMBOLO_SQLITE_FILE: 'site.sqlite',
@@ -24,11 +24,10 @@ const env = (workspaces = true) => ({
   CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
   CROMBOLO_LOG_TO_CONSOLE: 'false',
   CROMBOLO_PROFILES_FILE: join(root, 'profiles'),
-  CROMBOLO_WORKSPACES: workspaces ? 'true' : 'false',
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 })
-function cli(site: string, args: string[], workspaces = true) {
-  const proc = command(args, { cwd: at(site), env: env(workspaces) })
+function cli(site: string, args: string[]) {
+  const proc = command(args, { cwd: at(site), env: env() })
   const [out, err] = [proc.out, proc.err]
   return { code: proc.code, out, err, all: out + err }
 }
@@ -113,11 +112,16 @@ export const contentPage = pageType({
   })
   const synced = cli('shared', ['types', 'sync'])
   expect(synced.code, synced.all).toBe(0)
-  const made = cli(
-    'shared',
-    ['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome', '--publish'],
-    false,
-  )
+  const made = cli('shared', [
+    'content',
+    'new',
+    '/Home',
+    '--type',
+    'contentPage',
+    '--set',
+    'title=Welcome',
+    '--publish',
+  ])
   expect(made.code, made.all).toBe(0)
   for (const other of ['local', 'second']) {
     cpSync(at('shared'), at(other), { recursive: true })

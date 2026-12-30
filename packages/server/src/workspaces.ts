@@ -279,7 +279,6 @@ const APPLY_REFUSED = 'This needs "Apply changes from another copy of the site".
 
 /** The settings a scope reads, each request. */
 export interface WorkspaceScopeOptions {
-  enabled: () => boolean
   /** Story 388: the site takes its content only by a change. */
   locked?: () => boolean
   /** Where a locked site's content is edited, to name in its refusals (story 412). */
@@ -294,8 +293,7 @@ export interface WorkspaceScopeOptions {
 
 /**
  * The router's scope for a request: undefined without the header, or for an
- * operation the workspace does not change; a refusal where workspaces are off,
- * the workspace is not the caller's, or it cannot hold what the operation does.
+ * operation the workspace does not change; a refusal where the workspace is not the caller's, or it cannot hold what the operation does.
  */
 /**
  * Story 529: a workspace still holding files from before 0.94, which merging would write
@@ -307,9 +305,7 @@ export const LEFT_BEHIND = {
     'It holds definitions this release no longer reads. Run `crombolo upgrade definitions` on the site to bring it up to date, or discard it.',
 } as const
 
-export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (() => boolean)) {
-  const options: WorkspaceScopeOptions =
-    typeof settings === 'function' ? { enabled: settings } : settings
+export function createWorkspaceScope(db: Db, options: WorkspaceScopeOptions = {}) {
   const workspaces = new WorkspaceRepository(db)
   const files = new WorkspaceFileRepository(db)
   /** The workspace a request names, where this person may make the request in it. */
@@ -336,9 +332,7 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
     principal: Principal,
     operation: { operationId: string },
   ): Promise<Workspace | undefined> =>
-    options.enabled() && WORKSPACE_OPERATIONS.has(operation.operationId)
-      ? admitted(request, principal)
-      : undefined
+    WORKSPACE_OPERATIONS.has(operation.operationId) ? admitted(request, principal) : undefined
   const scope = async (
     request: Request,
     principal: Principal | undefined,
@@ -361,8 +355,6 @@ export function createWorkspaceScope(db: Db, settings: WorkspaceScopeOptions | (
         )
     }
     if (!key) return undefined
-    if (!options.enabled())
-      return problem(400, 'Workspaces are not turned on for this site.', 'Leave out the workspace.')
     const refusal = WORKSPACE_REFUSALS.get(operation.operationId)
     if (!pages && !refusal) return undefined
     const found = await admitted(request, principal)
@@ -1871,12 +1863,11 @@ class ChangedMeanwhile extends Error {
  * a page's conflicts in the workspace; `DELETE /{key}/pending/{id}` drops a move,
  * reorder or delete, or a marker, so it does not go; `GET /{key}/beneath/{page}` says how
  * many pages a delete takes with one made there; `POST /merge { workspaces }`
- * merges several as one; `GET /mine` says whether workspaces are on for the caller.
+ * merges several as one; `GET /mine` says whether the caller may work in workspaces.
  */
 export function createWorkspacesApi(
   db: Db,
   options: {
-    enabled: () => boolean
     /** Story 841: the workspace the browser's preview shows, once it is no longer theirs to see. */
     previewGone?: (request: Request) => Promise<string | undefined>
     merge?: () => WorkspaceMerging
@@ -4046,7 +4037,8 @@ export function createWorkspacesApi(
             : page !== null && changes.some((c) => normaliseUuid(c.key) === page),
       })
     }
-    return out
+    // Story 1114: those already changing the item first, each part newest first.
+    return out.sort((a, b) => Number(b.changesThis) - Number(a.changesThis))
   }
 
   /**
@@ -4195,11 +4187,9 @@ export function createWorkspacesApi(
       workspaceOnly: () => options.workspaceOnly?.() === true,
       withoutApprovalOn: () => options.withoutApproval?.() === true,
       workspacesRefusal: (principal) =>
-        !options.enabled()
-          ? 'Workspaces are not turned on for this site.'
-          : !hasSection(principal, 'site')
-            ? 'Workspaces are for people who look after content.'
-            : undefined,
+        hasSection(principal, 'site')
+          ? undefined
+          : 'Workspaces are for people who look after content.',
       usable: async (key, principal, whole) => {
         const found = UUID.test(key) ? await workspaces.byKey(normaliseUuid(key)) : undefined
         if (!found || !(mayUse(found, principal) || principal.isAdmin))
@@ -4293,14 +4283,13 @@ export function createWorkspacesApi(
     })
 
   const routes = routeTable<Call>([
-    // What the back office asks at sign-in (story 380). Answered for everyone, so a site
-    // without workspaces says no rather than refusing.
+    // What the back office asks at sign-in (story 380). Answered for everyone: whoever may not
+    // work in one is told so rather than refused.
     read('mine', async ({ principal }) => {
-      const on = options.enabled() && hasSection(principal, 'site')
       const locked = options.locked?.() === true
       return json({
         // Story 384: whether the switch shows at all; story 650: Merge is each workspace's.
-        enabled: on,
+        enabled: hasSection(principal, 'site'),
         // Story 388: what the back office shows each item as, and where it links.
         contentLocked: locked,
         editedAt: locked ? (options.editedAt?.() ?? null) : null,
@@ -4466,8 +4455,10 @@ export function createWorkspacesApi(
               )
         }
         const asked = await body()
-        const name = nameOf(asked)
-        if (!name) return refused('A workspace needs a name of up to 255 characters.', 400)
+        const given = nameOf(asked)
+        if (!given) return refused('A workspace needs a name of up to 255 characters.', 400)
+        // Story 1114: a number is added where the name is taken, for one nobody typed.
+        const name = asked.free === true ? await workspaces.freeName(given) : given
         if (isMainName(name)) return refused(MAIN_NAME_TAKEN, 400)
         const opened = await workspaces.open({
           name,
@@ -5809,11 +5800,9 @@ export function createWorkspacesApi(
   ])
 
   const refusalFor = (principal: Principal): Response | undefined =>
-    !options.enabled()
-      ? refused('Workspaces are not turned on for this site.', 404)
-      : !hasSection(principal, 'site')
-        ? refused('Workspaces are for people who look after content.', 403)
-        : undefined
+    hasSection(principal, 'site')
+      ? undefined
+      : refused('Workspaces are for people who look after content.', 403)
 
   const releaseRoutes = createReleaseRoutes({
     releases,

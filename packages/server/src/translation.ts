@@ -259,7 +259,6 @@ export interface Sent {
 export interface TranslationOptions {
   db: Db
   repository: DocumentRepositoryOptions
-  enabled: () => boolean
   locked: () => boolean
   documentsIn: (workspace: Workspace) => DocumentOperations
   /** Copies the schema files a workspace starts from. */
@@ -366,12 +365,10 @@ export function createTranslations(options: TranslationOptions) {
     return { languages, source }
   }
 
-  /** A site whose content is changed elsewhere, or has no workspaces, takes no jobs. */
+  /** A site whose content is changed elsewhere takes no jobs. */
   function takesJobs() {
     if (options.locked())
       throw refuse(409, 'This site’s content is changed on another site: send it from there.')
-    if (!options.enabled())
-      throw refuse(409, 'Translation needs workspaces, which are switched off on this site.')
   }
 
   async function status(principal: Principal, ref: string): Promise<PageTranslations> {
@@ -397,7 +394,7 @@ export function createTranslations(options: TranslationOptions) {
     return {
       page: { key: page.key, name: nameIn(page, source.isoCode) },
       source: source.isoCode,
-      maySend: options.enabled() && !options.locked(),
+      maySend: !options.locked(),
       mayMark: !options.locked(),
       languages: (varies ? languages : [])
         .filter((l) => l.isoCode !== source.isoCode)
@@ -698,7 +695,7 @@ export function createTranslations(options: TranslationOptions) {
       if (await mayOpen(principal, job, items.get(job.id) ?? [])) mine.push(job)
     return {
       source: source.isoCode,
-      maySend: options.enabled() && !options.locked(),
+      maySend: !options.locked(),
       languages: languages
         .filter((l) => l !== source)
         .map((l) => ({
@@ -1312,8 +1309,7 @@ export function createTranslations(options: TranslationOptions) {
     const connector = service.connector
     if (connector.name !== name)
       return stop(`${name} is no longer this site’s translation service.`)
-    if (options.locked() || !options.enabled())
-      return stop('This site takes no translation back now.')
+    if (options.locked()) return stop('This site takes no translation back now.')
     const principal = await service.principal(job.sentBy.key)
     if (!principal)
       return stop(`${job.sentBy.name} can no longer sign in, so nothing can be taken back.`)

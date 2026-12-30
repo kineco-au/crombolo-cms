@@ -12,7 +12,7 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let site: string
 
-const env = (workspaces: boolean) => ({
+const env = () => ({
   ...process.env,
   CROMBOLO_DB: 'sqlite',
   CROMBOLO_SQLITE_FILE: 'site.sqlite',
@@ -22,15 +22,14 @@ const env = (workspaces: boolean) => ({
   CROMBOLO_ADMIN_LOGIN: 'admin@crombolo.local',
   CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
   CROMBOLO_LOG_TO_CONSOLE: 'false',
-  CROMBOLO_WORKSPACES: workspaces ? 'true' : 'false',
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 })
 
-function cli(args: string[], workspaces = true) {
-  return command(args, { cwd: site, env: env(workspaces) })
+function cli(args: string[]) {
+  return command(args, { cwd: site, env: env() })
 }
-const ok = (args: string[], workspaces = true) => {
-  const run = cli(args, workspaces)
+const ok = (args: string[]) => {
+  const run = cli(args)
   expect(run.code, `${args.join(' ')}\n${run.out}${run.err}`).toBe(0)
   return run
 }
@@ -47,7 +46,7 @@ type Status = { changedInMain: Array<{ kind: string; item: string; name: string 
 const inWorkspace = (...set: string[]) =>
   ok(['content', 'update', '/Home', ...set.flatMap((s) => ['--set', s]), '--workspace', 'Mine'])
 const inMain = (...set: string[]) =>
-  ok(['content', 'update', '/Home', ...set.flatMap((s) => ['--set', s])], false)
+  ok(['content', 'update', '/Home', ...set.flatMap((s) => ['--set', s])])
 const titleInWorkspace = (key: string) =>
   json<{ values: Array<{ property: string; value: unknown }> }>(
     'content',
@@ -78,20 +77,17 @@ export const contentPage = pageType({
   })
   writeFileSync(join(site, 'crombolo.config.ts'), 'export default {}\n')
   expect(cli(['types', 'sync']).code).toBe(0)
-  const made = cli(
-    [
-      'content',
-      'new',
-      '/Home',
-      '--type',
-      'contentPage',
-      '--set',
-      'title=Welcome',
-      '--set',
-      'intro=Hello',
-    ],
-    false,
-  )
+  const made = cli([
+    'content',
+    'new',
+    '/Home',
+    '--type',
+    'contentPage',
+    '--set',
+    'title=Welcome',
+    '--set',
+    'intro=Hello',
+  ])
   expect(made.code, made.err).toBe(0)
 }, 120_000)
 afterAll(() => rmSync(site, { recursive: true, force: true }))

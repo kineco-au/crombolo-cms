@@ -161,7 +161,7 @@ export async function withFilesWhere<T>(
   if (named === undefined) return use(config)
   const { db } = await bootstrapDatabase(config)
   try {
-    const { workspace } = await workspaceUnopened(db, config, named)
+    const { workspace } = await workspaceUnopened(db, named)
     if (!workspace) return await use(config)
     return await readingWorkspaceFiles(db, config, workspace, (own) => use(own, workspace.id))
   } finally {

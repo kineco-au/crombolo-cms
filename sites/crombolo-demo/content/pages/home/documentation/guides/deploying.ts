@@ -145,7 +145,7 @@ CMD [&quot;bun&quot;, &quot;run&quot;, &quot;start&quot;]
 <p>A change to <code>schema/</code> deploys with your code. Each node applies it when it starts, under a lock, once the schema version or <code>CROMBOLO_SCHEMA_REVISION</code> has gone up. During a rolling deploy, nodes still on the old files keep serving pages and never write the old schema over the new one.</p>
 <p>To apply the definitions as a pipeline step instead, set <code>CROMBOLO_SYNC_SCHEMA_AT_BOOT=false</code> and run <code>crombolo types sync</code> before the new nodes start. <a href="/documentation/guides/schema-as-code">Content types</a> has the detail.</p>
 <h2 id="moving-a-change-not-a-whole-site">Moving a change, not a whole site</h2>
-<p>With workspaces, which are on unless <code>CROMBOLO_WORKSPACES=false</code>, a change is the thing you move. Open a
+<p>With workspaces, a change is the thing you move. Open a
 workspace, change it, check it and push it; it waits on the site you pushed to, unpublished,
 where it can be looked at, and is published there:</p>
 <pre><code class="language-sh">crombolo workspace open &quot;Spring sale&quot;
@@ -313,7 +313,7 @@ CMD [&quot;bun&quot;, &quot;run&quot;, &quot;start&quot;]
 <p>A change to <code>schema/</code> deploys with your code. Each node applies it when it starts, under a lock, once the schema version or <code>CROMBOLO_SCHEMA_REVISION</code> has gone up. During a rolling deploy, nodes still on the old files keep serving pages and never write the old schema over the new one.</p>
 <p>To apply the definitions as a pipeline step instead, set <code>CROMBOLO_SYNC_SCHEMA_AT_BOOT=false</code> and run <code>crombolo types sync</code> before the new nodes start. <a href="/es/documentacion/guias/schema-as-code">Content types</a> has the detail.</p>
 <h2 id="moving-a-change-not-a-whole-site">Moving a change, not a whole site</h2>
-<p>With workspaces, which are on unless <code>CROMBOLO_WORKSPACES=false</code>, a change is the thing you move. Open a
+<p>With workspaces, a change is the thing you move. Open a
 workspace, change it, check it and push it; it waits on the site you pushed to, unpublished,
 where it can be looked at, and is published there:</p>
 <pre><code class="language-sh">crombolo workspace open &quot;Spring sale&quot;

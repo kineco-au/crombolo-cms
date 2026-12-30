@@ -20,7 +20,7 @@ let root: string
 const at = (name: string) => join(root, name)
 
 // Relative, so a command that moves into another site's folder opens that site's.
-const env = (workspaces: boolean) => ({
+const env = () => ({
   ...process.env,
   CROMBOLO_DB: 'sqlite',
   CROMBOLO_SQLITE_FILE: 'site.sqlite',
@@ -32,13 +32,12 @@ const env = (workspaces: boolean) => ({
   CROMBOLO_LOG_TO_CONSOLE: 'false',
   CROMBOLO_PROFILES_FILE: join(root, 'profiles'),
   CROMBOLO_CLI_ACCESS: 'open',
-  CROMBOLO_WORKSPACES: workspaces ? 'true' : 'false',
   CROMBOLO_SCHEMA_WRITABLE: 'true',
   CROMBOLO_BUNDLE_PASSPHRASE: 'a passphrase for the sealed file',
 })
 
-function cli(site: string, args: string[], workspaces = true) {
-  return command(args, { cwd: site, env: env(workspaces) })
+function cli(site: string, args: string[]) {
+  return command(args, { cwd: site, env: env() })
 }
 const ok = (site: string, ...args: string[]) => {
   const run = cli(site, args)
@@ -122,11 +121,16 @@ export const contentPage = pageType({
   )
   const synced = cli(at('a'), ['types', 'sync'])
   expect(synced.code, synced.err).toBe(0)
-  const made = cli(
-    at('a'),
-    ['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome', '--publish'],
-    false,
-  )
+  const made = cli(at('a'), [
+    'content',
+    'new',
+    '/Home',
+    '--type',
+    'contentPage',
+    '--set',
+    'title=Welcome',
+    '--publish',
+  ])
   expect(made.code, made.err).toBe(0)
   // The site as it began: each copy starts as a site of its own, which the pull replaces.
   cpSync(at('a'), at('start'), { recursive: true })
@@ -196,11 +200,14 @@ describe('a copy of a site and the changes its source holds', () => {
     siteFolder('copy')
     ok(at('a'), 'pull', '--from', 'a', '--to', 'copy', '--yes')
     // The source moves on in a field the copy's workspace leaves alone.
-    const edited = cli(
-      at('a'),
-      ['content', 'update', '/Home', '--set', 'intro=From the source', '--publish'],
-      false,
-    )
+    const edited = cli(at('a'), [
+      'content',
+      'update',
+      '/Home',
+      '--set',
+      'intro=From the source',
+      '--publish',
+    ])
     expect(edited.code, edited.out + edited.err).toBe(0)
     ok(
       at('copy'),
@@ -238,7 +245,7 @@ describe('a copy of a site and the changes its source holds', () => {
     mkdirSync(at('empty'))
     const proc = Bun.spawn(['bun', BIN, 'start', '--from', out, '--no-install'], {
       cwd: at('empty'),
-      env: { ...env(true), PORT: '0' },
+      env: { ...env(), PORT: '0' },
       stdin: 'ignore',
       stdout: 'pipe',
       stderr: 'inherit',

@@ -739,7 +739,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
   const translations = createTranslations({
     db,
     repository,
-    enabled: () => options.config.workspaces,
     locked: () => contentLocked(options.config),
     documentsIn,
     snapshot: async (id) => workspaceSchema?.snapshot(id),

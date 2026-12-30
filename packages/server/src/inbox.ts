@@ -212,7 +212,6 @@ export interface InboxOptions {
   comments?: Pick<PageComments, 'unread'>
   translations?: Pick<Translations, 'inbox'>
   /** Story 682: workspaces handed to someone, where workspaces are on. */
-  handovers?: () => boolean
   forms(): Promise<EntryForms>
   /** What a decision runs for an entry, for what has failed (story 745). */
   decisions?: EntryDecisions
@@ -248,7 +247,6 @@ export function createInbox({
   workspaceRequests,
   comments,
   translations,
-  handovers,
   forms,
   decisions,
 }: InboxOptions): Inbox {
@@ -520,7 +518,7 @@ export function createInbox({
         entry: entryAccess(principal).read,
         comment: comments !== undefined && hasSection(principal, 'site'),
         translation: translations !== undefined,
-        handover: handovers?.() === true && hasSection(principal, 'site'),
+        handover: hasSection(principal, 'site'),
         // Story 672: only for someone who was ever told, so nobody else meets an empty pill.
         'not-approved': (await notApprovedShown(principal, 'everything')).length > 0,
         ready: (await readyShown(principal, 'everything')).length > 0,
@@ -576,10 +574,7 @@ export function createInbox({
       const entries = await entriesFor(principal, take === 0 ? 0 : skip + take)
       const unread = (await comments?.unread(principal)) ?? []
       const back = (await translations?.inbox(principal, 'you')) ?? []
-      const handed =
-        handovers?.() === true && hasSection(principal, 'site')
-          ? await handoversShown(principal, 'you')
-          : []
+      const handed = hasSection(principal, 'site') ? await handoversShown(principal, 'you') : []
       const passedOver = await notApprovedShown(principal, 'you')
       const ready = await readyShown(principal, 'you')
       const goLive = await goLiveShown(principal, 'you')

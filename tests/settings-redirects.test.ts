@@ -54,7 +54,7 @@ async function site() {
       statusCode: 301,
     },
   ])
-  const workspaceScope = createWorkspaceScope(db, { enabled: () => true })
+  const workspaceScope = createWorkspaceScope(db)
   const scope: SettingsScope = (request, person) =>
     workspaceScope(request, person as unknown as Principal, { operationId: SETTINGS_OPERATION })
   /** The capability as an extension is given it, for the owner, in `workspace` if named. */

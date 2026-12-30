@@ -23,7 +23,7 @@ const siteA = () => join(root, 'a')
 const siteB = () => join(root, 'b')
 
 // Relative, so a command that moves into another site's folder opens that site's.
-const env = (_site: string, workspaces = true) => ({
+const env = () => ({
   ...process.env,
   CROMBOLO_DB: 'sqlite',
   CROMBOLO_SQLITE_FILE: 'site.sqlite',
@@ -34,12 +34,11 @@ const env = (_site: string, workspaces = true) => ({
   CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
   CROMBOLO_LOG_TO_CONSOLE: 'false',
   CROMBOLO_PROFILES_FILE: join(root, 'profiles'),
-  CROMBOLO_WORKSPACES: workspaces ? 'true' : 'false',
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 })
 
-function cli(site: string, args: string[], workspaces = true) {
-  return command(args, { cwd: site, env: env(site, workspaces) })
+function cli(site: string, args: string[]) {
+  return command(args, { cwd: site, env: env() })
 }
 const ok = (site: string, ...args: string[]) => {
   const run = cli(site, args)
@@ -126,12 +125,17 @@ export const contentPage = pageType({
   )
   const synced = cli(siteA(), ['types', 'sync'])
   expect(synced.code, synced.err).toBe(0)
-  // Main's first page, before workspaces: made with them off, so it is in Main.
-  const made = cli(
-    siteA(),
-    ['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome', '--publish'],
-    false,
-  )
+  // Main's first page, made in Main.
+  const made = cli(siteA(), [
+    'content',
+    'new',
+    '/Home',
+    '--type',
+    'contentPage',
+    '--set',
+    'title=Welcome',
+    '--publish',
+  ])
   expect(made.code, made.err).toBe(0)
   cpSync(siteA(), siteB(), { recursive: true })
   writeFileSync(join(root, 'profiles'), `[b]\npath = "${siteB()}"\n\n[a]\npath = "${siteA()}"\n`)
@@ -491,7 +495,7 @@ describe('workspaces from the command line', () => {
     for (const copy of [siteE, siteF]) cpSync(siteB(), copy, { recursive: true })
     writeFileSync(join(root, 'profiles'), `[f]\npath = "${siteF}"\n`)
     const inMain = (site: string, ...args: string[]) => {
-      const run = cli(site, args, false)
+      const run = cli(site, args)
       expect(run.code, run.out + run.err).toBe(0)
     }
     const packed = (name: string) => {
@@ -675,7 +679,7 @@ describe('workspaces from the command line', () => {
         commandBeside(args, {
           cwd: siteB(),
           env: {
-            ...env(siteB()),
+            ...env(),
             CROMBOLO_PROFILES_FILE: join(root, 'profiles-860'),
             CROMBOLO_TOKEN: 'crombolo_pat_unused',
           },
@@ -739,10 +743,4 @@ describe('workspaces from the command line', () => {
     const after = json<Listed>(siteA(), 'changes').items
     expect(after.find((c) => c.id === expected.change)).toMatchObject({ kind: 'outside' })
   }, 120_000)
-
-  test('a site with workspaces off refuses the workspace commands by name', () => {
-    const run = cli(siteA(), ['workspace', 'list'], false)
-    expect(run.code).not.toBe(0)
-    expect(run.out + run.err).toContain('not turned on')
-  }, 60_000)
 })

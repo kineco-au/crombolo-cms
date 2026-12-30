@@ -309,6 +309,9 @@ const factsOf = (workspace: Workspace): WorkspaceFacts => ({
   state: workspace.state === 'merged' ? 'published' : workspace.state,
 })
 
+/** The longest name the column holds. */
+const NAME_LENGTH = 255
+
 export class WorkspaceRepository {
   #db: Db
 
@@ -532,6 +535,25 @@ export class WorkspaceRepository {
       .execute()
     const found = rows.find((r) => String(r.name).trim().toLowerCase() === wanted)
     return found ? this.byId(Number(found.id)) : undefined
+  }
+
+  /**
+   * Story 1114: `name`, or with the first number from 2 that no open workspace has it with,
+   * whoever's and whatever its case. Main's own name is taken.
+   */
+  async freeName(name: string): Promise<string> {
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      .select('name')
+      .where('state', '=', 'open')
+      .execute()
+    const taken = new Set(['main', ...rows.map((r) => String(r.name).trim().toLowerCase())])
+    const wanted = name.trim()
+    for (let n = 1; ; n += 1) {
+      const number = n === 1 ? '' : ` ${n}`
+      const free = `${wanted.slice(0, NAME_LENGTH - number.length).trimEnd()}${number}`
+      if (!taken.has(free.toLowerCase())) return free
+    }
   }
 
   async rename(id: number, name: string): Promise<void> {

@@ -99,7 +99,6 @@ export async function placeOf(
       ? undefined
       : await workspaceAsked(
           site.db,
-          site.config,
           asked.workspace,
           {
             person: asked.person,

@@ -14,19 +14,15 @@ types, and `377` its components, stylesheets and scripts. The stories after them
 (`378`–`390`) add a process of its own, a workspace's own address, media and the back
 office's switch.
 
-Workspaces are on unless `CROMBOLO_WORKSPACES=false` (`workspaces: false` in
-`crombolo.config.ts`) turns them off (story 420): a site has them from the start, the demo
-sites and templates too, with nothing set. Any other value stops the site starting.
-Turning them on asks nothing more of editors: they edit Main directly as before, and a
-workspace is there for whoever opens one. The command line follows the same rule: a local
+Every site has workspaces, and they cannot be turned off (story 1114): a site with
+`CROMBOLO_WORKSPACES=false`, or `workspaces: false` in `crombolo.config.ts`, does not start,
+and migrates nothing, until that is removed; `crombolo upgrade check` says so first. `true`
+does nothing. In the back office, what a workspace can hold opens read only in Main: see
+"Main in the back office". The command line still changes either: a local
 `crombolo content` change goes into Main, or into the workspace its `--workspace` names.
 There is no workspace of one's own (story 670): every workspace is opened by name, and
 `CROMBOLO_WORKSPACES_REQUIRED` is no longer read ([Upgrading from an own
-workspace](#upgrading-from-an-own-workspace-story-670)). Off,
-every workspace route answers 404 and a request naming a workspace is refused with 400, so
-nothing is silently written to Main; a locked site (`CROMBOLO_CONTENT=locked`) has them
-whatever the setting says. `crombolo status` and the overview's System information say
-which.
+workspace](#upgrading-from-an-own-workspace-story-670)).
 
 ## What a workspace holds
 
@@ -2530,7 +2526,7 @@ published is checked together by `changes check --since <change>` (story `406`,
   its address, and All workspaces, open and published. The choice is kept per tab in
   `sessionStorage` and sent as `Crombolo-Workspace` with every Management API call
   (`workspaces.js`). Outside Content nothing
-  is in a workspace; with workspaces off, none of this shows.
+  is in a workspace; someone who may not work in one sees none of this.
 - **Who sees a workspace, its owner's choice** (migration 090): its members and
   administrators, or everyone who may edit as well (listed, read, checked and opened, changed
   only by its members). The back office words the two "Admins" and "Admins and Editors". It

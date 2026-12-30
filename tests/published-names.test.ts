@@ -339,7 +339,7 @@ describe('a setting by its name before', () => {
     const root = site("export default { siteName: 'Riverside', mainMergeOnly: true }\n")
     expect(loadSiteConfig(root)).rejects.toThrow('`mainMergeOnly` is now `mainWorkspaceOnly`.')
     const told: unknown[] = []
-    const config = await loadSiteConfig(root, { renamed: (found) => told.push(...found) })
+    const config = await loadSiteConfig(root, { stops: ({ renamed }) => told.push(...renamed) })
     expect(told).toEqual([{ was: 'mainMergeOnly', now: 'mainWorkspaceOnly' }])
     expect(config).toMatchObject({ siteName: 'Riverside', mainWorkspaceOnly: false })
   })

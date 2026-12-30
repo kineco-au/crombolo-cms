@@ -11,7 +11,7 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 let site: string
 
-const env = (workspaces: boolean) => ({
+const env = () => ({
   ...process.env,
   CROMBOLO_DB: 'sqlite',
   CROMBOLO_SQLITE_FILE: 'site.sqlite',
@@ -21,12 +21,11 @@ const env = (workspaces: boolean) => ({
   CROMBOLO_ADMIN_LOGIN: 'admin@crombolo.local',
   CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
   CROMBOLO_LOG_TO_CONSOLE: 'false',
-  CROMBOLO_WORKSPACES: workspaces ? 'true' : 'false',
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 })
 
-function cli(args: string[], workspaces = true) {
-  return command(args, { cwd: site, env: env(workspaces) })
+function cli(args: string[]) {
+  return command(args, { cwd: site, env: env() })
 }
 const ok = (...args: string[]) => {
   const run = cli(args)
@@ -62,10 +61,16 @@ export const contentPage = pageType({
   })
   writeFileSync(join(site, 'crombolo.config.ts'), 'export default {}\n')
   expect(cli(['types', 'sync']).code).toBe(0)
-  const made = cli(
-    ['content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Welcome', '--publish'],
-    false,
-  )
+  const made = cli([
+    'content',
+    'new',
+    '/Home',
+    '--type',
+    'contentPage',
+    '--set',
+    'title=Welcome',
+    '--publish',
+  ])
   expect(made.code, made.err).toBe(0)
   ok('content', 'update', '/Home', '--set', 'title=Spring sale', '--workspace', 'Mine')
   ok('workspace', 'open', 'Summer events')

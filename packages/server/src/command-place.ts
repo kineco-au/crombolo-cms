@@ -53,11 +53,10 @@ async function called(db: Db, named: string, person: Principal | undefined) {
 /** The open workspace a name or key names, if there is one; undefined for `main` too. */
 export async function workspaceIfOpen(
   db: Db,
-  config: Pick<CromboloConfig, 'workspaces'>,
   named: string | undefined,
   person: Principal | undefined,
 ): Promise<Workspace | undefined> {
-  if (named === undefined || !config.workspaces) return undefined
+  if (named === undefined) return undefined
   return (await called(db, named, person)).found
 }
 
@@ -67,13 +66,10 @@ export async function workspaceIfOpen(
  */
 export async function workspaceAsked(
   db: Db,
-  config: Pick<CromboloConfig, 'workspaces'>,
   named: string,
   asker: WorkspaceAsker,
   options: { reading?: boolean } = {},
 ): Promise<Workspace | undefined> {
-  if (!config.workspaces)
-    throw new CommandRefusal('refused', 'This site has workspaces turned off.')
   const wanted = named.trim().toLowerCase()
   if (wanted === MAIN) return undefined
   const { found, open, taken } = await called(db, named, asker.person)
@@ -129,7 +125,7 @@ export async function saveSettingAsked<T>(
   const workspace =
     asked.workspace === undefined
       ? undefined
-      : await workspaceAsked(db, config, asked.workspace, asked.asker)
+      : await workspaceAsked(db, asked.workspace, asked.asker)
   if (workspace) {
     if ((await new WorkspaceFileRepository(db).leftBehind(workspace.id)).length > 0)
       throw new CommandRefusal('refused', `${LEFT_BEHIND.title}. ${LEFT_BEHIND.detail}`)

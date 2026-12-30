@@ -40,7 +40,6 @@ import {
   retiredSettingAdvice,
   retiredSettings,
   VERSION,
-  workspacesOn,
 } from './config.ts'
 import { BundleConfigurationError, pendingTablesSteps, tablesChainsFor } from './custom-tables.ts'
 import { frameworkStanding } from './database.ts'
@@ -62,7 +61,7 @@ export interface SiteStatus {
     schema: string
     /** Where views are snapshotted so an edit needs no restart. */
     componentsCache: string
-    /** Story 420: whether people may open workspaces. */
+    /** Always on since story 1114; kept for what reads it. */
     workspaces: { on: boolean }
   }
   database: {
@@ -192,9 +191,7 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
       components: config.componentsDir,
       schema: config.schemaDir,
       componentsCache: config.componentsCacheDir,
-      workspaces: {
-        on: workspacesOn(config),
-      },
+      workspaces: { on: true },
     },
     database: {
       dialect: config.dialect,

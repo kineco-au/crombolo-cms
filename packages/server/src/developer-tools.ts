@@ -405,9 +405,7 @@ export function createDeveloperTools(options: DeveloperToolsOptions) {
         const workspace = named ? await new WorkspaceRepository(db).byKey(named) : undefined
         if (
           named &&
-          (!config.workspaces ||
-            workspace?.state !== 'open' ||
-            !(await options.mayPreviewIn(workspace, principal)))
+          (workspace?.state !== 'open' || !(await options.mayPreviewIn(workspace, principal)))
         )
           return problem(404, { code: 'no-such-workspace', title: 'There is no such workspace' })
         const resolved = await resolveWithin(

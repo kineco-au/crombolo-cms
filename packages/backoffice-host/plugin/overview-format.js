@@ -61,13 +61,3 @@ export function codeSettingOf(runtimeMode) {
   if (!runtimeMode) return '…'
   return runtimeMode === 'Production' ? 'Locked' : 'Editable'
 }
-
-/**
- * Story 420: whether people may work in workspaces, as the overview says it. Pure.
- *
- * @param {{ enabled?: boolean } | undefined} mine
- */
-export function workspacesSettingOf(mine) {
-  if (!mine) return '…'
-  return mine.enabled ? 'On' : 'Off'
-}
