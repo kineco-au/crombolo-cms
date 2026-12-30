@@ -46,11 +46,17 @@ Decided by the maintainer, 2026-12-30.
 4. **A time is set on a workspace and nowhere else.** A page has no time of its own (the
    maintainer, 2026-12-30). It is set on the workspace's own screen, where any workspace is
    published or scheduled: there is no dialog for it, and none for publishing a workspace
-   either. On a page in a workspace, *Schedule publish…* and *Schedule unpublish…* lead there,
-   the second taking the page down in that workspace first. In Main the same two items are
-   wrappers of those: they make a workspace named after the page, put the edit in it or take
-   the page down in it, and then do the same. A page in Main names the workspaces that change
-   it, with their times, and leads to them.
+   either.
+   - **In a workspace the bottom bar is the page's:** *Save*, and *More* with *Unpublish* or
+     *Bring back*, as now. What is the workspace's is at the top, beside its name, on every
+     screen: *Publish*, with *Schedule…* beneath it, both leading to that screen.
+   - **In Main** *Publish* stays in the bottom bar, where people who know Umbraco look for it.
+     *Schedule publish…* and *Schedule unpublish…* in its menu are wrappers: they make a
+     workspace named after the page, put the edit in it or take the page down in it, and open
+     its screen.
+   - A page in Main names the workspaces that change it, with their times, and leads to them.
+   - For someone who looks for *Publish* where Umbraco has it, the message after a save in a
+     workspace says where it was saved and leads to publishing it.
 5. **From the command line an edit never publishes.** `--publish` and `--to-main` both go.
 
    | To do this | Command |
