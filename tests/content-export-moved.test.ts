@@ -51,8 +51,8 @@ async function site() {
   const image = (await new ContentTypeRepository(db, { kind: 'media' }).byAlias('Image'))
     ?.key as string
   const keys = await inMain(h, async (main) => {
-    const made = async (path: string, body: unknown) => {
-      const answer = await main.post(`${V1}/${path}`, body)
+    const made = async (path: string, body: unknown, at = main) => {
+      const answer = await at.post(`${V1}/${path}`, body)
       expect(answer.status, await answer.clone().text()).toBe(201)
       return answer.headers.get('umb-generated-resource') as string
     }
@@ -78,7 +78,7 @@ async function site() {
     const tree = async (kind: Kind) => {
       const holder = (name: string, parent: string | null) =>
         kind === 'element'
-          ? made('element/folder', { name, parent: parent ? { id: parent } : null })
+          ? made('element/folder', { name, parent: parent ? { id: parent } : null }, h)
           : made(kind, {
               ...s.body(kind, name, parent),
               ...(kind === 'document' ? text(name) : {}),
