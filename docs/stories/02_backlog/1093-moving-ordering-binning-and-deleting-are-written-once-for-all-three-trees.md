@@ -1,6 +1,6 @@
 # 1093 — Moving, ordering, binning and deleting are written once for all three trees
 
-**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** L · **Release:** 0.119.0
 **Depends on:** 1092
 
 ## Story
@@ -26,6 +26,8 @@ How sure: the shape is, the size isn't, until `1092`'s table exists.
 - After `1119` most of these are reached in a workspace only, and what differs in Main (redirects, *Changes*, webhooks) is written by the publish, which is one code.
 
 **What is changed, in order**
+
+Since `1150` and `1151`, moving out of the bin isn’t one of these operations, and restoring makes a change for all three trees already.
 
 1. `packages/content/src/tree-operations.ts`: `createTreeOperations(kind, own)`. `own` is what a kind does for itself, as few functions as `1092`'s table asks for: what is asked of the person, what is refused, what is done after (redirects, files), and the words.
 2. The Library first, as the smallest, then media, then pages, each a commit that passes alone. The three files keep their exported operations and hand these on, so no handler or command changes.

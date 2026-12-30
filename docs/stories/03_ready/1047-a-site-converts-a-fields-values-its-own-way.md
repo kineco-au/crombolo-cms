@@ -1,6 +1,6 @@
 # 1047 — A site converts a field’s values its own way
 
-**Epic:** T — Types and templates · **Priority:** should · **Size:** M · **Release:** 0.118.0
+**Epic:** T — Types and templates · **Priority:** should · **Size:** M · **Release:** 0.119.0
 **Depends on:** 975
 
 ## Story

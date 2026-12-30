@@ -1,6 +1,6 @@
 # 932 — A type file is imported from the back office
 
-**Epic:** T — Types and templates · **Priority:** should · **Size:** M · **Release:** 0.118.0
+**Epic:** T — Types and templates · **Priority:** should · **Size:** M · **Release:** 0.119.0
 **Depends on:** 923, 1119, 1120
 
 ## Story

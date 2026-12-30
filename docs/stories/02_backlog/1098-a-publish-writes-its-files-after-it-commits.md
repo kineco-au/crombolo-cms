@@ -15,7 +15,7 @@ Part 5 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 
 1. A publish writes its files after it commits (`1098`), not a note committed before it.
 2. The journal is a table of its own, not rows of `key_value`.
-3. All of it is in 0.118.0, the six notes that work today included (`1099`).
+3. All of it is in 0.118.0, the six notes that work today included (`1099`). Changed by the maintainer the same day: `1099` is in 0.119.0, and the six notes work on as they do until then.
 
 **The order from now on.** The new files are written under other names before the commit, where failing harms nothing. The commit writes the note in the journal of `1097`. The files are renamed into place after it. A server stopped after the commit leaves a publish that stands, and the next server finishes the renames. The media files of a published change are put live this way already (`960`).
 

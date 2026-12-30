@@ -1,6 +1,6 @@
 # 916 — An extension reaches the Library
 
-**Epic:** G — Trusting and extending bundles · **Priority:** could · **Size:** M · **Release:** 0.118.0
+**Epic:** G — Trusting and extending bundles · **Priority:** could · **Size:** M · **Release:** 0.119.0
 **Depends on:** 906, 1119
 
 ## Story

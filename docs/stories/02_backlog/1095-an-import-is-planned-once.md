@@ -1,6 +1,6 @@
 # 1095 — An import is planned once
 
-**Epic:** K — Moving content · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Epic:** K — Moving content · **Priority:** should · **Size:** L · **Release:** 0.119.0
 **Depends on:** 1094
 
 ## Story

@@ -1,6 +1,6 @@
 # 1092 — What pages, media and the Library do differently is listed
 
-**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** S · **Release:** 0.119.0
 **Depends on:** 1119
 
 ## Story
@@ -25,6 +25,8 @@ Not to be started before 0.117.0 is out.
 - `1119` changes what is listed. Moving, ordering and binning by hand are refused in Main then, and what a publish writes is one code for all kinds already (`workspace-merge-run.ts`). Restoring, deleting from the bin and emptying it stay Main's, unless `1119`'s own list says otherwise. So list the three **after `1119`**: before it, half the table is about code that is going.
 
 **What is done**
+
+Since `1150` to `1152`, restoring is a change and the three trees share what refuses, restores and empties, so those rows are read after them.
 
 1. `docs/tree-operations.md`: a table for each operation, a row for each step (asked of the person, written, event, log, *Changes*, in a workspace), a column for each of the four kinds. Read them in `operations.ts`, `media-operations.ts`, `element-operations.ts` and `adapters/elements.ts`, `content-events.ts` for the events and the log, and `NOT_RECORDED` in `tests/support/operations.ts`.
 2. Mark each difference, and size `1093`.

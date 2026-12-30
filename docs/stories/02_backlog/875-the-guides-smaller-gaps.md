@@ -1,6 +1,6 @@
 # 875 — The guides' smaller gaps
 
-**Epic:** O — Building a site · **Priority:** could · **Size:** L · **Release:** 0.118.0
+**Epic:** O — Building a site · **Priority:** could · **Size:** L · **Release:** 0.119.0
 **Depends on:** 870, 918, 946, 1125
 
 ## Story

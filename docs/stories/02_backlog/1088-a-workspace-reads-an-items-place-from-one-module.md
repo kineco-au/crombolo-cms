@@ -28,6 +28,8 @@ How sure: the design is firm, the list of answers is `1087`'s. The one that coul
 
 **What is changed, in order**
 
+**Since `1150` to `1155`** (decided by the maintainer, 2026-12-30: the recycle bin is a list, not a place), the module has no place within the bin to work out: an item is in it, by itself or with what it was deleted with, and leaves only by a restore. A row that moved something within the bin, or out of it, in a workspace opened on 0.117.0 is still read.
+
 1. `packages/data/src/places/`: `rows.ts`, the only reader of a row's kind, giving what a workspace did as named facts; `place.ts`, the place after an operation; `merge.ts`, `merge(before, mine, theirs)`. The last two are pure and read no database.
 2. `placesIn`, `nodePlaces` and `child-order.ts` move there and become one reading. Their callers keep the functions they call.
 3. `planPending`, `settlePlan` and the `binned` of `planFor` (`workspace-merge-run.ts`) ask `merge`. The words stay in `workspace-merge.ts`.

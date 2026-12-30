@@ -1,7 +1,7 @@
 # 1119 — Main takes changes only from a workspace that is published
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1114, 1120, 1121, 1122, 1126
+**Depends on:** 1114, 1120, 1121, 1122, 1126, 1151
 
 ## Story
 
@@ -30,7 +30,9 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 | Member types, by any act; *Settings → Schema*, *Import* | Stays, with a workflow's reason as now |
 | Hostnames, notifications, webhooks, workflows, page addresses, users and groups | Stays |
 | Languages | Stays (`946`) |
-| The recycle bin | Stays, unless `1114`'s question is answered otherwise |
+| Restoring from the recycle bin | Goes, since `1151`: a change with no workspace, published |
+| *Delete permanently* and *Empty* | **To be decided** (`1152`): at once, as now, or as a change |
+| What goes from the recycle bin by itself (`1152`) | Stays, as `systemActor` |
 | A new site's first content; the site's own files, synced from disk or pushed as code | Stays |
 | `site import`, `site apply`, `site deploy`, `start --bundle` on a site that has content | Into a workspace, as the setting has it |
 | A change applied on a site whose content is locked | Stays: applying it is the publish |
@@ -60,7 +62,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 **To be decided:** whether an undo makes a change with no workspace (`1148`), since it is one step, in place of the workspace *Undo <name>* recorded above.
 
-**Order and size.** L. After the five it depends on, and released only with them. In two commits: the refusal, then the setting's removal.
+**Order and size.** L. After the six it depends on, and released only with them. In two commits: the refusal, then the setting's removal.
 
 ## Acceptance criteria
 

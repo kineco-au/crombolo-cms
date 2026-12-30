@@ -1,0 +1,59 @@
+# 1152 — What is in the recycle bin goes by itself after a time
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Depends on:** 1150, 1151
+
+## Story
+
+As someone who runs a site, I want what was deleted long ago to go without anyone emptying the bin, and to know when, so that the bin holds what someone may still want.
+
+## Context
+
+**Decided by the maintainer, 2026-12-30:** the recycle bin is a list, not a place. The rows stay as they are, under the bin’s root, with their ids, versions and comments. Nothing in the bin can be edited, moved, nested, sorted or published, in Main or from a workspace. *Restore* is a change with no workspace (`1148`), to where the item was or to another place. *Delete permanently* and *Empty* stay. What is in the bin goes by itself after a number of days. Every command, protocol capability, Management API route and webhook that names the bin keeps answering.
+
+`943` keeps the files of deleted media for 30 days (`CROMBOLO_DELETED_MEDIA_DAYS`). Pages, and anything still in the bin, wait for ever today.
+
+## Plan
+
+**What is so today,** read in the code and not run
+
+- When something went to the bin is `trashed_date`, on `document` and, for a Library folder, on `node`. What was binned before 0.16.0 has none.
+- Deleting from the bin gives what the item held to the change that deleted it (`keepBelowInBin`), so *Changes* can still undo it, without its versions or comments. Media in no change is given a change of whoever deleted it. **Where nobody did, nothing is recorded and the files go at once** (`content-events.ts`): a job that called the operation as it is would lose old media for good.
+- `1036` (ready, in no release) is about erasing: a deletion after which no change holds the content either, and an undo that brings back versions. Neither is built.
+
+**What is changed, in order**
+
+1. **The setting** `recycleBinDays`, `CROMBOLO_RECYCLE_BIN_DAYS`, in `config.ts` and `settings.ts`.
+2. **When the days start:** the later of `trashed_date` and the day expiry began on this site, a `key_value` row `Crombolo.RecycleBin.ExpiresFrom`. The first run writes it. It is taken away where expiry is off, so turning it on doesn’t empty an old bin that night. No migration.
+3. **The job,** hourly beside the one for deleted files (`jobs.ts`), by one server at a time under its lock. It takes what is due in parts, oldest first, through `deleteFromBin` of the three trees, each asked again under the lock. It does nothing while writes are paused.
+4. **Recorded:** by nobody, as *Removed from the recycle bin after 30 days* in the audit log. What is in no change is kept in one change of that run, media with its files, so that nothing is lost sooner than today.
+5. **Passed over,** and tried again the next hour: what an open or scheduled change restores (`1151`), and what an extension or an access rule protects. Each is logged once.
+6. **An open workspace that had changed the item** is asked at its publish, as when someone empties the bin (`gone`).
+7. **`goesAt`** in the bin’s list: null where nothing goes by itself.
+8. ***Delete permanently* and *Empty*** keep their operations, rights and commands, and go through the same function.
+
+**To be decided:** how many days, whether a site can turn it off, and when they start for what is in the bin at the upgrade. Written above as from the upgrade.
+
+**To be decided:** whether *Delete permanently* and *Empty* are done in Main at once, or as a change.
+
+**To be decided:** what *Delete permanently* promises. In `1036` those words mean that nothing is kept anywhere. Until that is built, the change that deleted a page keeps what it held, with no limit of time.
+
+**Settled here.** The files of media that goes by itself are kept their `CROMBOLO_DELETED_MEDIA_DAYS` from that day, as when the bin is emptied. Webhooks hear what they hear when one item is deleted from the bin, and not *recycle bin emptied*.
+
+**Tests,** the first failing first, on both databases: `tests/bin-expires.test.ts` with a clock (a day before and after, no date, off and on again, the day of the upgrade, a branch, one restored at that moment, one an open change restores, media in no change with its file, a server stopped partway, two servers at once, paused); `recycle-bin empty` and `list` both ways round.
+
+**What may break.** People who used the bin as a store lose that: the release notes and `crombolo upgrade check` say how many items are there and from when they go. A 0.117.0 server beside this one runs no such job, and sees items gone as if someone had emptied the bin.
+
+**Order and size.** M. After `1151`, before `1154`. `1036` builds on it: it adds erasing to the one function of step 8. Nothing to draw but the day in `1154`’s list.
+
+## Acceptance criteria
+
+- [ ] What has been in the bin for the number of days goes by itself, with what went there with it, for pages, media, Library items and folders, once, however many servers run.
+- [ ] Nothing goes on the day of an upgrade, or on the day a site turns this on. The days start as the maintainer decided.
+- [ ] Undoing the change that deleted it, in *Changes*, brings it back afterwards as it does after the bin is emptied today, and media with its file while that is kept.
+- [ ] What an open change restores doesn’t go while it is open.
+- [ ] The audit log says what went and why, and the bin’s list says when each will.
+- [ ] *Delete permanently* and *Empty* do what the maintainer decided, with the rights they ask today.
+- [ ] `crombolo recycle-bin list` says when each goes, and `crombolo recycle-bin empty` answers as before. No new command: nobody starts it.
+- [ ] The passing of the days joins the sequences of `938` as a step of the clock, on one site and with the second site of `1049`.
+- [ ] Tested on SQLite and Postgres. `docs/configuration.md`, `docs/changes.md` and `docs/operations.md` say it. Release notes, heading *Upgrading*, and `bun run generate`.

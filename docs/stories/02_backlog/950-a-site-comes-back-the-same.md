@@ -35,7 +35,7 @@ another order, found by people who host Crombolo comparing two sites. `938`’s 
 
 **Tests, failing first:** `tests/round-trips.test.ts`: `947`'s fault with its fix taken out, then each trip on a site with a history. SQLite and Postgres; a backup on Postgres needs `pg_dump`, which the test image has since `952`.
 
-**What may break:** nothing a site does. An undo that redirects (`1006`) and one of a bin (`1113`) change what comes back, so those go first, or are on the waiting list with their number.
+**What may break:** nothing a site does. An undo that redirects (`1006`) and a restore (`1151`) change what comes back, so those go first, or are on the waiting list with their number.
 
 **Order:** after `949`. **Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Built after `1124`, so that it is written once, for a site whose Main is read only. Size S; M if the share on every push has to be made quick.
 

@@ -1,7 +1,7 @@
 # 1089 — An undo puts an item back by the same rules
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
-**Depends on:** 1088, 1113, 1119
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.119.0
+**Depends on:** 1088, 1119
 
 ## Story
 
@@ -23,6 +23,8 @@ How sure: fairly. It rests on what the module of `1088` looks like and on what `
 
 **What is changed, in order**
 
+Since `1150`, `aloneInBin`, `binnedAgain` and `backInBin` are needed only for changes and imports recorded by 0.117.0.
+
 1. Take out what `1119` left without a caller.
 2. The module of `1088` gets one more question: where an item goes back to, from where it was, where the change left it and where it is now. It is `merge` with the change as one side and what was done since as the other.
 3. `backInPlace` and `sortBack` ask it, then `revert.ts`'s functions above. The reasons in `Why` and their words stay.
@@ -32,7 +34,7 @@ How sure: fairly. It rests on what the module of `1088` looks like and on what `
 
 **What may break.** An undo of a change made before the upgrade: a change keeps places in the shape it has now, and the module is given that. Nothing is written differently, so several servers are not affected.
 
-**Goes after** `1088`, `1113` and `1119`. `1102` and `1103` (0.119.0) go on to change the same functions.
+**Goes after** `1088` and `1119`. `1102` and `1103` (0.119.0) go on to change the same functions.
 
 **Size:** M.
 

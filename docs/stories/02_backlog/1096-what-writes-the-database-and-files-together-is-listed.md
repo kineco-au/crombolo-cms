@@ -15,7 +15,7 @@ Part 5 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 
 1. A publish writes its files after it commits (`1098`), not a note committed before it.
 2. The journal is a table of its own, not rows of `key_value`.
-3. All of it is in 0.118.0, the six notes that work today included (`1099`).
+3. All of it is in 0.118.0, the six notes that work today included (`1099`). Changed by the maintainer the same day: `1099` is in 0.119.0, and the six notes work on as they do until then.
 
 Not to be started before 0.117.0 is out.
 

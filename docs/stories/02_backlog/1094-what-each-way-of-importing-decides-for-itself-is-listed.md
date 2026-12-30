@@ -1,6 +1,6 @@
 # 1094 — What each way of importing decides for itself is listed
 
-**Epic:** K — Moving content · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** K — Moving content · **Priority:** should · **Size:** S · **Release:** 0.119.0
 **Depends on:** 1090, 1119, 1120, 1123
 
 ## Story

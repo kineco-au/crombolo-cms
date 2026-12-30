@@ -1,6 +1,6 @@
 # 1113 — An undo of a bin puts back the order inside what was binned
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S
 **Depends on:** 1119, 1124
 
 ## Story
@@ -16,6 +16,8 @@ Found on 2026-12-30 by the random sequences (`938`), on one site alone, while `1
 **Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
 
 ## Plan
+
+**Not needed since `1150`** (decided by the maintainer, 2026-12-30: the recycle bin is a list, not a place). Nothing can be put in order in the bin, so what is in a deleted item comes back in the order it had. `1150` and `1151` have that as a criterion, and `1155` keeps the sequence as a refusal. The plan below is left as it was.
 
 **In the code today** (`packages/server/src/change-undo.ts`, read and not run)
 

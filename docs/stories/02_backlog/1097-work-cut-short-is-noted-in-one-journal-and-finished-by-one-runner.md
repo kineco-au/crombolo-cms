@@ -18,7 +18,7 @@ Part 5 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 
 1. A publish writes its files after it commits (`1098`), not a note committed before it.
 2. The journal is a table of its own, not rows of `key_value`.
-3. All of it is in 0.118.0, the six notes that work today included (`1099`).
+3. All of it is in 0.118.0, the six notes that work today included (`1099`). Changed by the maintainer the same day: `1099` is in 0.119.0, and the six notes work on as they do until then.
 
 **The journal.** A table: the kind of work, its steps and which are done, the server that has its files, and when it was last touched. A note is written in the transaction of its work, so it is there exactly when the work is. Each kind of work registers its steps, and each step bears being done twice.
 

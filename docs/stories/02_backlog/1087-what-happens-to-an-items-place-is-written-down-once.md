@@ -35,6 +35,7 @@ Not to be started before 0.117.0 is out.
 
 **What is done**
 
+0. **Since `1150` to `1155`** (decided by the maintainer, 2026-12-30: the recycle bin is a list, not a place), an item in the bin has one row for all but two operations, *refused*: only restoring it and deleting it for good do anything (`1150`, `1151`). That it goes by itself is a row (`1152`), and so is a workspace’s change to what goes. No row says where something is within the bin but “with what it was deleted with”.
 1. After `1123` **and `1124`**, which rewrites the pairs and sequences the rows name. The second table is then of two workspaces published in turn.
 2. `docs/places.md`, first table: a row for each of the twelve operations, a column for each fact, and a note where a tree differs.
 3. Second table: a row for each pair of place changes that can meet on one item, or on an item and what it is in. Take the answers from the two docs, then the model, then the code. Where they disagree, that is the list of the fourth criterion.

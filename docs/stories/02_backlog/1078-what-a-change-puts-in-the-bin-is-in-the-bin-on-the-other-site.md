@@ -33,6 +33,8 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 ## Plan
 
+**Since `1150` to `1155`** (decided by the maintainer, 2026-12-30: the recycle bin is a list, not a place), nothing changes in a bin, and a restore is a published change. What is left here is the deletion as it is carried: moved into what goes, put in order and deleted, the Library folder, an undo that puts something back in the bin, and changed and deleted by one change. Media binned by hand, deleted out of a branch in the bin, and binned by itself out of one can’t be done any more: step 4 is for changes 0.117.0 recorded, and those sequences are kept as refusals. A restore as it is carried is `1153`, which comes after this. A Library folder kept with a change is made here or in `1151`, whichever is first.
+
 **In the code today** (`packages/server/src/change-transfer.ts`, read and not run)
 
 - **Moved into what the change takes away.** The publish drops the item's row and keeps it only among what went with its parent (`binnedIn`, `belowIn`). `exportChange` never reads those.

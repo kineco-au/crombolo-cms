@@ -1,6 +1,6 @@
 # 1099 — Every note of work cut short is in the journal
 
-**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Epic:** R — Architecture and reliability · **Priority:** should · **Size:** L · **Release:** 0.119.0
 **Depends on:** 1097
 
 ## Story
@@ -24,7 +24,7 @@ Part 5 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 
 1. A publish writes its files after it commits (`1098`), not a note committed before it.
 2. The journal is a table of its own, not rows of `key_value`.
-3. All of it is in 0.118.0, the six notes that work today included (`1099`).
+3. All of it is in 0.118.0, the six notes that work today included (`1099`). Changed by the maintainer the same day: this story is in 0.119.0.
 
 Each moves onto the journal of `1097`. What a step needs that is too large for a row, or is on one server's disk, stays where it is and is named by the note: a held copy of a media file, an import's folder.
 

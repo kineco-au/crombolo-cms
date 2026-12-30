@@ -1,6 +1,6 @@
 # 1090 — An import and a change from another site place items by the same rules
 
-**Epic:** K — Moving content · **Priority:** should · **Size:** M · **Release:** 0.118.0
+**Epic:** K — Moving content · **Priority:** should · **Size:** M · **Release:** 0.119.0
 **Depends on:** 1078, 1079, 1080, 1081, 1082, 1088, 1119, 1120
 
 ## Story
@@ -14,6 +14,8 @@ Part 1 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 This story changes who decides the place, not how many paths an import has: planning an import once is `1094` and `1095`.
 
 ## Plan
+
+Since `1150` and `1153`, nothing is placed within a bin, and an item comes out of one only by a restore or by a change or file that has it out.
 
 How sure: fairly. Read against the code of today, before `1078` to `1082` and `1120` change the same functions.
 
