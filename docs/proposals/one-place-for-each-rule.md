@@ -1,6 +1,6 @@
 # Stability: one place for each rule about where content is
 
-**Status:** proposed · **Date:** 2026-12-30
+**Status:** accepted in part, 2026-12-30: part 1 is stories `1087` to `1090` and part 4 is story `1091`, all for 0.118.0. Parts 2, 3 and 5 are proposed · **Date:** 2026-12-30
 
 0.117.0 was a release for finding and fixing faults. This counts what it found, says what the
 count shows about the design, and proposes five consolidations for 0.118.0. Each is independent:

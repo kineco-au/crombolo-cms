@@ -169,6 +169,7 @@ requests, only server-side and build-time front ends can call it.
 | `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | in progress | 993, 994, 995 |
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
 | `1034` | Every route is tried as every kind of person | must | L | ready | — |
+| `1091` | Every route says what it asks of the person (0.118.0) | must | M | ready | — |
 
 ### Epic J — Forms
 
@@ -185,6 +186,7 @@ requests, only server-side and build-time front ends can call it.
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
 | `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | in progress | 984, 1016 |
+| `1090` | An import and a change from another site place items by the same rules (0.118.0) | should | L | backlog | 1088 |
 
 ### Epic L — Routing
 
@@ -357,6 +359,9 @@ it.
 | `1082` | An import, and the undo of one, can be taken to the other site (0.117.0) | should | M | ready | 1049 |
 | `1083` | An open workspace is taken whole (0.117.0) | should | S | in progress | 1049 |
 | `1084` | An undo brings a page back live, and a deletion out of the bin leaves the rest whole (0.117.0) | should | S | in progress | 1049 |
+| `1087` | What happens to an item’s place is written down once (0.118.0) | must | S | ready | — |
+| `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087 |
+| `1089` | An undo puts an item back by the same rules (0.118.0) | should | M | backlog | 1088 |
 
 ### Epic T — Types and templates
 
