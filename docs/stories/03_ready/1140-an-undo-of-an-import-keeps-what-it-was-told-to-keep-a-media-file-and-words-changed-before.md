@@ -27,7 +27,7 @@ Found on 2026-12-30 by a review of what 0.117.0 changed. Not tried: read from th
 2. **Bytes changed since** are asked about with the item: `"Harbour" has another file since the import; reverting puts the earlier one back` (`media-file-changed-since`), answered by `--resolve <media key>=skip` or `=discard`, as its fields are. A run from before the upgrade can't tell, and puts its file back as now.
 3. **Words.** `revertImport` keeps the dictionary as it was when it asked, in the import's folder. When the undo goes on, what differs from that was changed since nobody was asked, whatever was answered. The same goes for the files of `1139`, by their hashes.
 
-**To be decided:** what becomes of words, or a file, changed between the question and the finish. Recommended: they stay, and the undo names them. A server that starts has nobody to ask.
+**Decided by the maintainer, 2026-12-30:** words, or a file (`1139`), changed between the question and the finish stay as they are, and the undo names them in its result. A server that starts has nobody to ask.
 
 **Tests,** failing first: `tests/undo-keeps-media.test.ts`, on a local store and through the store's own interface; `tests/undo-keeps-words-cli.test.ts` and the stop points of `1064` for the second. Both databases.
 
@@ -39,6 +39,7 @@ Found on 2026-12-30 by a review of what 0.117.0 changed. Not tried: read from th
 
 ## Acceptance criteria
 
+- [ ] An undo stopped partway and gone on with keeps a word or a file changed since its questions were answered, whatever the answer was, and its result names each.
 - [ ] A test shows each first, on SQLite and Postgres.
 - [ ] A media item answered `skip` keeps its file as well as its fields, and bytes changed since are asked about.
 - [ ] An undo taken up again asks about the dictionary as it is then, not as it was when the undo began.
