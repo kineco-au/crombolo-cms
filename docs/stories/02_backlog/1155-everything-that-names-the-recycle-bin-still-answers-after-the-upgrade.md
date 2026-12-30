@@ -32,7 +32,7 @@ The commands and the remote protocol, and the upgrade with the pairs and sequenc
 | In the bin on 0.117.0 | After |
 |---|---|
 | Deleted by a change | Restored as `1151` says |
-| Changed there since | Its newest text comes back as a draft over what was live |
+| Changed there since | It comes back unpublished with its newest text, and what was live is among its versions |
 | Moved or sorted there | Listed by what it is in now, and restored with it |
 | Media deleted by hand, so in no change | Restored to where the row says it was |
 | No date, or its place gone | Listed so. It asks for a place |

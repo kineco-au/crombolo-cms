@@ -44,7 +44,7 @@ As an editor, I want the recycle bin to show what was deleted, by whom, when, an
 - [ ] The maintainer has approved a design board with each screen and state listed above, and its link is here.
 - [ ] The bin in Content, Media and the Library is a list, newest first, that says of each item what it is, where it was, who deleted it and when, how many went with it, and when it goes.
 - [ ] An item opened from it is read only, with what went with it. Nothing in the list or in the item offers an edit, a move, a sort or a publish.
-- [ ] *Restore* puts it back where it was or where the person chooses, and says what will be live and who has to approve it before it is confirmed.
+- [ ] *Restore* puts it back where it was or where the person chooses, and says before it is confirmed that it comes back unpublished.
 - [ ] Someone who may not restore, delete or empty isn’t offered it. What a person may not open isn’t named, and how many such there are is said.
 - [ ] Each control is reached by keyboard and named to a screen reader.
 - [ ] No new `crombolo` command: `recycle-bin list`, `restore` and `empty` do all of it (`1151`, `1152`). No operation added: the screen calls theirs.

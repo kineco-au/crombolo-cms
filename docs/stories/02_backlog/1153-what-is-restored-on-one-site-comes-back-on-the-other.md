@@ -23,7 +23,7 @@ As an editor with two copies of a site, I want something I restore on the first 
 **What is changed, in order**
 
 1. **A restore says all it brings back:** `exportChange` and `exportWorkspace` name each item below, whole, with its place, what it is live in and who may see it, by the reader of `1151`.
-2. **Taken:** an item in the second’s bin comes out, each language as the first has it (`1143`). One the second no longer has is made again under its key. One that was moved or restored there since is a conflict, as a moved page is.
+2. **Taken:** an item in the second’s bin comes out, unpublished as a restore leaves it (`1151`). Where the same change also puts it live, each language is as the first has it (`1143`). One the second no longer has is made again under its key. One that was moved or restored there since is a conflict, as a moved page is.
 3. **Restored to another place** is carried as a restore and a move in one, and is refused in words where the second lacks that place.
 4. **A deletion taken** starts its days as decided below.
 5. **`1045`’s mark** is read still, for changes recorded by 0.117.0 and sites that run it. Nothing new writes it.
