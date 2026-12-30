@@ -364,7 +364,7 @@ it.
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 | `1113` | An undo of a bin puts back the order inside what was binned | should | S | abandoned | superseded by 1150 |
 | `1114` | What a workspace can hold opens read only in Main, with Edit in workspace (0.118.0) | must | L | in progress | — |
-| `1117` | A workspace that puts a page up can be given a time to take it down (0.118.0) | must | L | backlog | 1116, 1148 |
+| `1117` | A workspace that puts a page up can be given a time to take it down (0.118.0) | must | L | in progress | 1116, 1148 |
 | `1118` | Publish… and Unpublish… on a page in Main make a change with no workspace (0.118.0) | must | M | backlog | 1114, 1116, 1117, 1149 |
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126, 1149, 1151 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | ready | 1148 (its step 5 only) |
@@ -378,11 +378,11 @@ it.
 | `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | ready | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1163` | Taking back a move or a deletion in a workspace leaves everything in its place (0.118.0) | should | S | in progress | 1159 |
+| `1164` | What is undone in a workspace leaves the other media as they are (0.118.0) | should | S | backlog | 1163 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
-| `1148` | What is done in one step makes a change with no workspace (0.118.0) | must | L | in progress | 1114, 1147 |
-| `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | backlog | 1116, 1147, 1148 |
-| `1151` | Restoring something is a change (0.118.0) | must | L | backlog | 1148, 1150 |
+| `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | ready | 1116, 1147, 1148 |
+| `1151` | Restoring something is a change (0.118.0) | must | L | ready | 1148, 1150 |
 | `1152` | What is in the recycle bin goes by itself after a time (0.118.0) | must | M | backlog | 1150, 1151 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
 | `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | backlog | 1114, 1149, 1151, 1152 |

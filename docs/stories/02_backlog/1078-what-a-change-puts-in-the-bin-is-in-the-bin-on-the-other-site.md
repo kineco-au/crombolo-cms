@@ -73,6 +73,11 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - **Seed 652160248,** media: `another: change Picture`, `another: bin Picture`, `one workspace: bin Item`, `one workspace: go live`. The other site has the old name.
 - **Seed 652161461,** pages: `one workspace: delete Deep`, `Main: bin Above`, `one workspace: go live`, `Main: restore Above`. *Deep* is there on the other site. `1150` mended what looks like the same for media.
 
+**Two more, found 2026-12-31** while building `1148`, on SQLite with the second site, and there before it. Each is to pass here, or be given a story. The site has a conflict at the end of both:
+
+- **Seed 416647280,** pages, taken while open: `one workspace: change Item`, `Main: change Item`, `Main: bin Above`.
+- **Seed 416648028,** pages: `one workspace: unpublish Deep`, `Main: change Deep`, `one workspace: change Deep`.
+
 ## Acceptance criteria
 
 - [ ] An item changed and deleted by one change is in both bins as it was last changed, name, file and values, and a restore sent after it meets no conflict. What the second site had is among the item's versions there.

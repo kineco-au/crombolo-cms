@@ -14,6 +14,7 @@ const ROOT = join(import.meta.dir, '..')
 
 /** Names the code mentions that are not settings anyone sets. */
 const NOT_SETTINGS: Record<string, string> = {
+  CROMBOLO_WORKSPACES: 'taken away by story 1114: starting on `false` is refused, saying so',
   CROMBOLO_MAIN_MERGE_ONLY: 'renamed by story 794: starting on it is refused, saying the new name',
   CROMBOLO_MERGE_WITHOUT_APPROVAL:
     'renamed by story 794: starting on it is refused, saying the new name',
