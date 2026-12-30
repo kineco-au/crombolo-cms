@@ -1,7 +1,7 @@
 # 1119 — Main takes changes only from a workspace that is published
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1114, 1120, 1121, 1122
+**Depends on:** 1114, 1120, 1121, 1122, 1126
 
 ## Story
 

@@ -1,7 +1,7 @@
 # 1124 — The pairs and sequences of operations do their work in workspaces
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
-**Depends on:** 1119, 1120
+**Depends on:** 1119, 1120, 1126
 
 ## Story
 

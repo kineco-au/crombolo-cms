@@ -192,6 +192,7 @@ requests, only server-side and build-time front ends can call it.
 | `1095` | An import is planned once (0.118.0) | should | L | backlog | 1094 |
 | `1108` | A site’s own content files are applied to it after a picture was uploaded (0.117.0) | must | M | in progress | — |
 | `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | S | ready | — |
+| `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | backlog | 1074 |
 
 ### Epic L — Routing
 
@@ -381,13 +382,14 @@ it.
 | `1116` | A workspace is published or given a time in Scheduling, on its own screen (0.118.0) | must | M | ready | — |
 | `1117` | A workspace that puts a page up can be given a time to take it down (0.118.0) | must | M | backlog | 1116 |
 | `1118` | Publish… and Unpublish… on a page in Main open a workspace made for it (0.118.0) | must | S | backlog | 1114, 1116, 1117 |
-| `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122 |
+| `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | ready | — |
 | `1121` | At the upgrade each person’s drafts in Main move into a workspace of their own (0.118.0) | must | M | backlog | 1114 |
 | `1122` | A page has no times of its own, and each one waiting becomes a scheduled workspace (0.118.0) | must | M | backlog | 1116, 1117, 1121 |
 | `1123` | The rules for a draft in Main are taken out (0.118.0) | must | M | backlog | 1119, 1121, 1122 |
-| `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | M | backlog | 1119, 1120 |
+| `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | M | backlog | 1119, 1120, 1126 |
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | S | backlog | 1118, 1119, 1123 |
+| `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | ready | — |
 
 ### Epic T — Types and templates
 
@@ -423,6 +425,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1047` | A site converts a field’s values its own way (0.118.0) | should | M | ready | 975 |
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | ready | — |
+| `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | backlog | 977 |
 
 ### Epic U — The Components tab
 
