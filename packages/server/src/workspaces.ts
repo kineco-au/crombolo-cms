@@ -69,6 +69,7 @@ import {
   type Db,
   DocumentRepository,
   describeRefFailure,
+  draftLanguages,
   goingAhead,
   inChunks,
   isPlainKey,
@@ -80,6 +81,7 @@ import {
   lastWorkedIn,
   MAIN_WORKSPACE_KEY,
   mainWriter,
+  NEWER_DRAFT_BESIDE,
   type NodePlace,
   type NodeRefResolution,
   NodeRepository,
@@ -91,6 +93,7 @@ import {
   placesIn,
   readWorkflows,
   SCHEDULE_PREFIX,
+  type StagedDraft,
   type StoredWorkflow,
   scratchRecordsOf,
   shownAs,
@@ -937,11 +940,17 @@ async function pendingWorkspaces(db: Db): Promise<PendingWorkspace[]> {
         createdAt: w.createdAt.toISOString(),
         lastActivity: at.toISOString(),
         ageDays: Math.floor((now - w.createdAt.getTime()) / 86_400_000),
-        staged: w.stagedChanges?.map(({ drafts: _, ...change }) => change) ?? null,
+        staged:
+          w.stagedChanges?.map(({ drafts, ...change }) => ({
+            ...change,
+            ...(drafts ? { drafts: drafts.map(draftNamed) } : {}),
+          })) ?? null,
       }
     })
     .sort((a, b) => a.lastActivity.localeCompare(b.lastActivity))
 }
+
+const draftNamed = ({ key, variants }: StagedDraft) => ({ key, name: variants[0]?.name ?? key })
 
 /** The media files a workspace's own values name (story 390). */
 async function filesNamedBy(db: Db, workspaceId: number): Promise<string[]> {
@@ -1426,6 +1435,7 @@ export async function mergeRefusals(
     : []
   const staged = (workspace?.stagedChanges ?? []).flatMap((c) => c.schedules ?? [])
   const filed = (workspace?.stagedChanges ?? []).flatMap((c) => c.filed ?? [])
+  const drafts = (workspace?.stagedChanges ?? []).flatMap((c) => c.drafts ?? [])
   const byKey = new Map<
     string,
     { id: number; objectType: string | null; name: string; trashed: boolean }
@@ -1433,6 +1443,7 @@ export async function mergeRefusals(
   for (const key of new Set([
     ...staged.map((s) => normaliseUuid(s.key)),
     ...filed.flatMap((f) => [f.key, ...f.folders.map((d) => d.key)].map(normaliseUuid)),
+    ...drafts.map((d) => normaliseUuid(d.key)),
   ])) {
     const node = await nodes.byKey(key)
     if (node)
@@ -1535,6 +1546,21 @@ export async function mergeRefusals(
       : undefined
     if (node && kind)
       await scheduleRefusal(kind, { nodeId: node.id, key: page.key }, node.name, page.entries)
+  }
+
+  // Story 1076: a draft saved beside what goes live, as saving it in Main asks.
+  for (const draft of drafts) {
+    const node = byKey.get(normaliseUuid(draft.key))
+    const kind = asKind(draft.kind)
+    if (!node || !kind) continue
+    if (!may(kind, node.id, ['update']))
+      out.push(
+        `You may not save the draft of the ${KIND_WORDS[kind]} "${node.name}", which comes beside what goes live.`,
+      )
+    else if (!hasCultureAccess(principal, draftLanguages(draft)))
+      out.push(
+        `The draft of "${node.name}", which comes beside what goes live, changes a language you do not work in.`,
+      )
   }
 
   // Story 616: the folders a staged change files its items in, made where Main lacks them.
@@ -5272,6 +5298,17 @@ export function createWorkspacesApi(
               (change.openPages ?? []).map((page) => ({ ...page, says: openPageSaid(page.name) })),
             ),
             ...(found.stagedChanges ?? []).flatMap((change) => change.replaced ?? []),
+            // Story 1076: only of what the person may see goes live.
+            ...(found.stagedChanges ?? []).flatMap((change) =>
+              (change.drafts ?? []).flatMap((draft) => {
+                const page = plan.pages.find(
+                  (p) => normaliseUuid(p.page.key) === normaliseUuid(draft.key),
+                )
+                return page
+                  ? [{ ...draftNamed(draft), says: `"${page.name}" ${NEWER_DRAFT_BESIDE}` }]
+                  : []
+              }),
+            ),
           ]
           // Story 462: a staged change waiting for this site to run the extension version it names.
           const waiting = found.stagedChanges ? ((await merging.waiting?.(found)) ?? []) : []

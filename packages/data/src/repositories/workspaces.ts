@@ -65,6 +65,33 @@ export const draftOver = (item: {
     item.variants.map((v) => [v.culture, v.name]).sort(([a], [b]) => (`${a}` < `${b}` ? -1 : 1)),
   ])
 
+/** The languages in which a staged draft differs from what it goes beside. Pure. */
+export function draftLanguages(draft: StagedDraft): string[] {
+  const parts = (over: string) => {
+    const [values, names] = JSON.parse(over) as [
+      Array<[string, string | null, string | null, string | null, unknown]>,
+      Array<[string | null, string]>,
+    ]
+    return new Map([
+      ...values.map(([alias, culture, segment, environment, value]) => [
+        JSON.stringify([alias, culture, segment, environment]),
+        { culture, says: JSON.stringify(value) },
+      ]),
+      ...names.map(([culture, name]) => [JSON.stringify([culture]), { culture, says: name }]),
+    ] as Array<[string, { culture: string | null; says: string }]>)
+  }
+  const [live, own] = [parts(draft.over), parts(draftOver(draft))]
+  const found = [...new Set([...live.keys(), ...own.keys()])].flatMap((id) => {
+    const [was, now] = [live.get(id), own.get(id)]
+    return was?.says === now?.says ? [] : ((was ?? now)?.culture ?? [])
+  })
+  return [...new Set(found)]
+}
+
+/** Told of a page whose draft is saved beside what goes live. */
+export const NEWER_DRAFT_BESIDE =
+  'has a newer draft where it came from, which is saved here beside what goes live.'
+
 export interface StagedChange {
   key: string
   name: string | null

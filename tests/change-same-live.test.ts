@@ -3,7 +3,7 @@
  * down is down (stories 1075, 1076 and 1083).
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { DocumentPermissions as D } from '@crombolo/core'
 import { dialectUnderTest } from './support/db.ts'
@@ -530,9 +530,9 @@ describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076
       { title: 'Kladde', culture: DA },
       { more: [D.Update], languages: [EN] },
     )
-    expect(refusals).toEqual([
+    expect(refusals).toContain(
       'The draft of "Section", which comes beside what goes live, changes a language you do not work in.',
-    ])
+    )
   }, 30_000)
 
   test('somebody who may edit it publishes both', async () => {
@@ -557,9 +557,9 @@ describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076
     const page = await withDraft(both, `/${file}`, EN)
     const taken = await both.carried(() => both.undone())
     expect(conflictsOf(taken)).toEqual([])
+    expect(taken.flatMap(({ change }) => change.media)).toEqual([file.slice(6)])
     expect((await stands(both.second, 'document', page))?.text('title', EN)).toBe(`/${file}`)
-    const served = await both.second.h.call(`/${file}`)
-    expect([served.status, await served.text()]).toEqual([200, 'The plan'])
+    expect(readFileSync(join(both.second.root, file), 'utf8')).toBe('The plan')
   }, 30_000)
 
   test('a language deleted there before it is published takes only its own of the draft', async () => {

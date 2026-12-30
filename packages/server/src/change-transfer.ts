@@ -70,6 +70,7 @@ import {
   mediaTypesHere,
   type Named,
   NamesThere,
+  NEWER_DRAFT_BESIDE,
   NodeRepository,
   type NodeRow,
   nameIn,
@@ -186,7 +187,14 @@ import { atMainsVersion, versionNotTaken } from './mains-version.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { groupLackingAt, groupsNotLookedUp, openPageSaid } from './members-remote.ts'
 import type { WorkspaceMerging } from './node-operations.ts'
-import { namesJoined, openable, problemsTold, waitsTold } from './openable.ts'
+import {
+  HIDDEN_PAGE,
+  namesJoined,
+  openable,
+  problemsTold,
+  readableNodes,
+  waitsTold,
+} from './openable.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
   IMPORT_SOURCE,
@@ -680,6 +688,8 @@ const isPublished = (kind: PageKind): boolean => kind === 'document' || kind ===
 const isPublishedNode = (node: BundleNode) => node.kind === 'document' || node.kind === 'element'
 
 const NEWER_DRAFT_LEFT = 'has a newer draft where it came from, which is left there.'
+/** Story 1077: the pages a change's `rules` names, as they are told of, and which are here. */
+type RulesTold = ReadonlyMap<string, { name: string; here: boolean }>
 const NEWER_DRAFT_KEPT =
   "was not live as it is here where it came from, so this site's is left as it is."
 const STAYS_BINNED = 'is in the recycle bin here, and stays there.'
@@ -809,6 +819,8 @@ export interface StageOutcome {
   refused?: boolean
   /** Story 460: what is staged as it comes but should be known, such as a group this site lacks. */
   notes?: ChangeConflict[]
+  /** Story 1077: the pages a change deletes and also changes the rule of, and which are for everyone since. */
+  rules?: Array<{ key: string; name: string; open: boolean }>
   /** Story 462: staged, it waits for this site to run the extension version a change names. */
   waiting?: ChangeConflict[]
   /** Story 593: the merge's findings the changes answer themselves, by id. */
@@ -1191,7 +1203,12 @@ export const carriedFilesIn = (state: Pick<ChangePageState, 'values'> | null) =>
 }
 /** Story 659: the files a change's own items name, the only ones of its media it brings. Pure. */
 export const namedByChange = (change: Pick<ChangeBundle, 'pages'>) => {
-  const named = new Set(change.pages.flatMap((page) => [...carriedFilesIn(page.after)]))
+  const named = new Set(
+    change.pages.flatMap((page) => [
+      ...carriedFilesIn(page.after),
+      ...carriedFilesIn(page.draftAfter ?? null),
+    ]),
+  )
   // A File's upload travels under media/ beside the media files, as its own key.
   return { has: (url: string) => named.has(url) || named.has(url.replace(/^\/media\//, '')) }
 }
@@ -1712,8 +1729,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     for (const page of input.pages) {
       // Story 1015: one out of the bin is made again where it was deleted, so its files go with it.
       const before = page.restored ? new Set<string>() : carriedFilesIn(page.before)
-      for (const state of [page.after, page.draftAfter ?? null])
-        for (const url of carriedFilesIn(state)) if (!before.has(url)) added.add(url)
+      for (const url of carriedFilesIn(page.after)) if (!before.has(url)) added.add(url)
+      // Story 1076: a draft here may never have been sent, whatever `before` names.
+      for (const url of carriedFilesIn(page.draftAfter ?? null)) added.add(url)
     }
     return {
       key: normaliseUuid(input.key),
@@ -1751,19 +1769,20 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   }
 
   /**
-   * Story 1077: who may see each page a change made or restored, which it need not have recorded:
-   * a copy is given its rule as it is made. As it is now, or as the first change since found it.
+   * Story 1077: who may see each page a change doesn't say it of, for a site that has to make it: as
+   * it is now, or as `recorded` has it. One it made or restored has it as its own, as a copy is given
+   * its rule unrecorded; not in a linked workspace, which compares what each end changed.
    */
   async function rulesFrom(
     pages: readonly ChangeBundlePage[],
     recorded: () => Promise<ReadonlyMap<string, string | null>>,
+    linked = false,
   ): Promise<void> {
     const unsaid = pages.filter(
       (page) =>
         (page.kind === 'document' || page.kind === 'blueprint') &&
-        (page.action === 'create' || page.restored) &&
-        page.after &&
-        page.after.access === undefined,
+        page.after?.access === undefined &&
+        page.after,
     )
     if (unsaid.length === 0) return
     const now = await new PublicAccessRepository(db).rulesOf(unsaid.map((page) => page.key))
@@ -1772,7 +1791,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const found = since.get(page.key)
       const rule =
         found === undefined ? now.get(page.key) : (JSON.parse(found ?? 'null') as PageAccess | null)
-      if (rule && page.after) page.after.access = rule
+      page.rule = rule ?? null
+      if (rule && page.after && !linked && (page.action === 'create' || page.restored))
+        page.after.access = rule
     }
   }
 
@@ -2260,6 +2281,19 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       pages.push(page)
     }
+    await rulesFrom(
+      pages,
+      async () =>
+        new Map(
+          made
+            .filter((page) => page.made)
+            .map(({ key, fields }) => [
+              normaliseUuid(key),
+              JSON.stringify(fields.find((f) => f.field === ACCESS_FIELD)?.mine ?? null),
+            ]),
+        ),
+      linked,
+    )
     const folders = await foldersFiled(workspace, pages)
     const bundle = bundleOf({
       key: workspace.key,
@@ -2399,7 +2433,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         pages.push(pageOf(key, was.kind, 'delete', was, was, null, null))
       else if (gone) leftOut.push(`the deletion of ${name}`)
     }
-    await rulesFrom(pages, async () => recorded)
+    await rulesFrom(pages, async () => new Map())
     const gone = pages.filter((page) => page.action === 'delete' && recorded.has(page.key))
     const bundle = bundleOf({
       key: crypto.randomUUID(),
@@ -2617,8 +2651,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             says: `"${b.change.name ?? b.change.key}" was sent back, so it is staged into a workspace of its own to be worked in, never into another.`,
           })),
       }
+    const toldOf = await rulesTold(todo, principal)
     // Story 403: what a page needs that neither this site, the workspace nor the change has.
-    const lacking = await lackingIn(todo, into)
+    const lacking = await lackingIn(todo, into, toldOf)
     // Story 462: an extension it names newer here or missing, or an item only this site's owns.
     const waiting: ChangeConflict[] = []
     for (const { change } of todo) {
@@ -2909,11 +2944,25 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           if (whole) throw new StagingStopped(conflicts)
         }
         const draft = failed ? undefined : await draftBeside(workspace, page)
-        if (draft) drafts.push(draft)
+        if (draft) {
+          drafts.push(draft)
+          job.leave(page, NEWER_DRAFT_BESIDE)
+        }
         await job.staged(page, failed)
       }
-      for (const rule of change.rules ?? [])
-        await stageRule(workspace, rule, conflict, (id) => accept.push(id))
+      for (const rule of change.rules ?? []) {
+        const { name } = toldOf.get(rule.page) ?? { name: rule.page }
+        const says = await stageRule(
+          workspace,
+          change,
+          rule,
+          JSON.stringify(name),
+          conflict,
+          (id) => accept.push(id),
+        )
+        if (says)
+          liveNotes.push({ change: change.key, item: rule.page, says: `"${named}": ${says}` })
+      }
       for (const order of change.orders ?? []) await stageOrder(workspace, order, conflict)
       if (job.notLive.size > 0)
         liveNotes.push({
@@ -3036,7 +3085,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const notes = [
       ...versionNotes,
       ...liveNotes,
-      ...(await groupsLacking(todo)),
+      ...(await groupsLacking(todo, toldOf, madeHere)),
       ...todo.flatMap(({ change }) =>
         (change.openPages ?? []).map((page) => ({
           change: change.key,
@@ -3083,6 +3132,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       workspace: (await workspaces.byKey(workspace.key)) ?? workspace,
       skipped,
       conflicts,
+      ...(toldOf.size > 0
+        ? {
+            rules: todo.flatMap(({ change }) =>
+              (change.rules ?? []).map(({ page, after }) => ({
+                key: page,
+                name: toldOf.get(page)?.name ?? page,
+                open: after === null,
+              })),
+            ),
+          }
+        : {}),
       ...(notes.length > 0 ? { notes } : {}),
       ...(waiting.length > 0 ? { waiting } : {}),
       ...(accept.length > 0 ? { accept } : {}),
@@ -3108,6 +3168,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   async function lackingIn(
     todo: ReadonlyArray<{ change: ChangeBundle }>,
     into: Workspace | undefined,
+    toldOf: RulesTold,
   ): Promise<ChangeConflict[]> {
     const out: ChangeConflict[] = []
     const typeRows = await db.q
@@ -3157,12 +3218,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       // Story 460: the sign-in and error pages a rule names, here, in the workspace or coming.
       for (const page of change.pages) {
-        const rule = page.action === 'delete' ? undefined : page.after?.access
+        if (page.action === 'delete') continue
+        const has = (at?: number) => repo('document', at, reads).nodes.byKey(page.key)
+        const rule =
+          page.after?.access === undefined
+            ? page.rule && !((await has()) ?? (into && (await has(into.id)))) && page.rule
+            : page.after.access
         if (rule) await namesPages(rule, page.key, page.after?.name)
       }
       for (const { page, after } of change.rules ?? []) {
-        const here = after ? await repo('document', undefined, reads).nodes.byKey(page) : undefined
-        if (after && here) await namesPages(after, page, here.text ?? undefined)
+        const told = toldOf.get(page)
+        if (after && told?.here) await namesPages(after, page, told.name)
       }
       for (const page of change.pages) {
         if (page.action === 'delete' || !page.after) continue
@@ -3214,21 +3280,20 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   /** Story 460: each group a carried rule names that this site has not got: staged, and said. */
   async function groupsLacking(
     todo: ReadonlyArray<{ change: ChangeBundle }>,
+    toldOf: RulesTold,
+    madeHere: ReadonlySet<string>,
   ): Promise<ChangeConflict[]> {
-    const nodes = await repo('document').nodes.byKeys(
-      todo.flatMap(({ change }) => (change.rules ?? []).map((rule) => rule.page)),
-    )
-    const namedHere = new Map(nodes.map((node) => [normaliseUuid(node.key), node.text ?? node.key]))
     const named = todo.flatMap(({ change }) => [
-      ...change.pages.flatMap(({ key, action, after }) =>
-        action !== 'delete' && after?.access
-          ? [{ change, page: { key, name: after.name }, groups: after.access.memberGroups }]
-          : [],
-      ),
+      ...change.pages.flatMap(({ key, action, after, rule: whenMade }) => {
+        const rule = after?.access ?? (madeHere.has(normaliseUuid(key)) ? whenMade : undefined)
+        return action !== 'delete' && after && rule
+          ? [{ change, page: { key, name: after.name }, groups: rule.memberGroups }]
+          : []
+      }),
       ...(change.rules ?? []).flatMap(({ page, after }) => {
-        const name = namedHere.get(page)
-        return after && name
-          ? [{ change, page: { key: page, name }, groups: after.memberGroups }]
+        const told = toldOf.get(page)
+        return after && told?.here
+          ? [{ change, page: { key: page, name: told.name }, groups: after.memberGroups }]
           : []
       }),
     ])
@@ -3338,6 +3403,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     /** The pages it made whose children it has all placed, so none needs reading. */
     const childless = new Set<string>()
     /** Whether the workspace waits to bin a page, or Main has. */
+    const isHere = async (page: ChangeBundlePage) => {
+      const has = (here?: number) => repo(page.kind, here, reads).nodes.byKey(page.key)
+      return Boolean((await has()) ?? (await has(workspace.id)))
+    }
     const inBin = async (page: ChangeBundlePage) => {
       for (const here of [false, true]) {
         const node = await repo(page.kind, here ? workspace.id : undefined, reads).nodes.byKey(
@@ -3390,6 +3459,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             page.beforeParentKey !== undefined ||
             page.before?.access !== undefined ||
             page.after?.access !== undefined ||
+            (page.rule && !(await isHere(page))) ||
             (page.action === 'update' && !sameLiveness(page)) ||
             (await filing.lacks(page)) ||
             (await inBin(page))
@@ -3694,6 +3764,14 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Changed by the change, and never made here: the change that made it is missing.
       // Story 411: one restored from the bin, deleted here for good, is made again.
       if (page.action === 'update' && page.before && !page.restored && moved(label)) return
+      const rule = after.access === undefined ? page.rule : after.access
+      if (page.kind === 'document' && rule === undefined) {
+        conflict(
+          label,
+          `${label} isn’t here, and the change doesn’t say who may see it, so it isn’t made. Upgrade the site it comes from, then take the change again.`,
+        )
+        return
+      }
       const waits = await filing?.lacks(page)
       // Story 739: a page's is seen once all of them are staged (`namesMet`).
       const clash =
@@ -3737,11 +3815,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       job.made(page)
       if (waits) await filing?.file(page, null)
       await doing('place', () => placeAmong(here, page, job, together?.sorted))
-      // Story 460: who may see it, as the change made it.
-      if (after.access)
-        await doing('change', () =>
-          here.setWorkspaceAccess(page.key, pageAccess(after.access as PageAccess)),
-        )
+      // Story 460: who may see it, as the change left it.
+      if (rule) await doing('change', () => here.setWorkspaceAccess(page.key, pageAccess(rule)))
       return
     }
 
@@ -3982,26 +4057,78 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /**
    * Story 1077: who may see a page its change also takes away, so that it is for the same people
-   * once it is out of this site's recycle bin.
+   * once it is out of this site's recycle bin; not of one that isn't deleted here. Answers what
+   * whoever takes it is to know.
    */
   async function stageRule(
     workspace: Workspace,
+    change: ChangeBundle,
     { page: key, before, after }: ChangeRule,
+    label: string,
     conflict: (item: string, says: string) => void,
     accept: (finding: string) => void,
-  ) {
+  ): Promise<string | undefined> {
     const node = await repo('document').nodes.byKey(key)
     if (!node) return
     const here = repo('document', workspace.id)
     const now = await accessHere(here, key)
     if (same(now, after)) return
+    const deletes = new Set(
+      change.pages.flatMap((p) => (p.action === 'delete' ? [normaliseUuid(p.key)] : [])),
+    )
+    if (deletes.size === 0 || !(await goesHere(workspace, node))) {
+      const above = await repo('document').nodes.byIds(node.path.split(',').map(Number))
+      // Its deletion, or that of what it is in, is a conflict that was said.
+      if (![node, ...above].some((each) => deletes.has(normaliseUuid(each.key))))
+        conflict(label, `${label} isn’t deleted here, so who may see it stays as it is.`)
+      return
+    }
     if (!same(now, before)) {
-      const label = `"${node.text ?? key}"`
       conflict(label, `${label}: who may see it was changed here since, so it is not deleted.`)
       return
     }
     await here.setWorkspaceAccess(key, after && pageAccess(after))
     if (node.trashed) accept(`in-recycle-bin:${key}`)
+    return after
+      ? `Who may see ${label} was changed before it was deleted, and holds once it is out of the recycle bin.`
+      : `${label} is for everyone once it is out of the recycle bin.`
+  }
+
+  /** Whether a page of Main is in the recycle bin and stays there, or a workspace puts it there. */
+  async function goesHere(workspace: Workspace, node: NodeRow): Promise<boolean> {
+    if (node.trashed) return !(await comingOut(workspace, node))
+    const branch = new Set(node.path.split(',').map(Number)).add(node.id)
+    return (await new WorkspaceRepository(db).pending(workspace.id)).some(
+      (p) => (p.kind === 'trash' || p.kind === 'delete') && branch.has(p.nodeId),
+    )
+  }
+
+  /** Story 1077: the pages `rules` names, as the change names them or as this person may be told. */
+  async function rulesTold(
+    todo: ReadonlyArray<{ change: ChangeBundle }>,
+    person: Principal,
+  ): Promise<RulesTold> {
+    const keys = todo.flatMap(({ change }) => (change.rules ?? []).map((rule) => rule.page))
+    if (keys.length === 0) return new Map()
+    const nodes = await repo('document').nodes.byKeys(keys)
+    const theirs = await readableNodes(db, person, nodes)
+    const here = new Map(
+      nodes.map((n) => [normaliseUuid(n.key), theirs.has(n.id) ? (n.text ?? n.key) : HIDDEN_PAGE]),
+    )
+    const carried = new Map(
+      todo.flatMap(({ change }) =>
+        change.pages.map((p) => [normaliseUuid(p.key), p.after?.name ?? p.before?.name] as const),
+      ),
+    )
+    return new Map(
+      keys.map((key) => [
+        key,
+        {
+          name: carried.get(normaliseUuid(key)) ?? here.get(normaliseUuid(key)) ?? key,
+          here: here.has(normaliseUuid(key)),
+        },
+      ]),
+    )
   }
 
   /**

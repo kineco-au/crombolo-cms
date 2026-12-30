@@ -111,6 +111,11 @@ export interface ChangeBundlePage {
    * draft that stood beside `before`, or without it. Absent where there is no other, and before 0.117.0.
    */
   foundAs?: ChangePageState[]
+  /**
+   * Story 1077: who may see it, for a site that has to make it, null for everyone; it changes
+   * nothing of one that is there. Absent where `after.access` says it, and before 0.117.0.
+   */
+  rule?: BundleAccess | null
 }
 
 /** Story 1077: who may see a page its change also takes away, before it and after. */
