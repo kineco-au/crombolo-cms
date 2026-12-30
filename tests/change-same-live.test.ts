@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
+import { BACKOFFICE } from './support/harness.ts'
 import {
   DA,
   EN,
@@ -24,6 +25,7 @@ const sites = async (...args: Parameters<typeof twoCopies>) => {
   open.push(both)
   return both
 }
+const BRING_BACK = `${BACKOFFICE}/crombolo/api/publishing/bring-back`
 const conflictsOf = (taken: ReadonlyArray<{ conflicts: string[] }>) =>
   taken.flatMap(({ conflicts }) => conflicts)
 const title = (text: string) => ({ values: [{ alias: 'title', culture: null, value: text }] })
@@ -256,6 +258,59 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
         values: was?.values,
       })
     }, 30_000)
+
+  for (const ahead of [false, true])
+    test(`moved and published by one workspace${ahead ? ' taken while open' : ''}, a page that was down is live there`, async () => {
+      const both = await sites('pages')
+      const { first } = both
+      const page = both.key('Target')
+      await both.carried(() => first.ok('PUT', `/document/${page}/unpublish`, { cultures: null }))
+      const work = async (w: string) => {
+        await first.ok('PUT', `/document/${page}/move`, { target: { id: both.key('Spare') } }, w)
+        const back = await first.send('POST', BRING_BACK, { page }, w)
+        expect(await back.json()).toMatchObject({ outcome: 'done' })
+      }
+      const taken = ahead
+        ? [await both.carriedOpen(work)]
+        : await both.carried(() => both.published(work))
+      expect(conflictsOf(taken)).toEqual([])
+      expect(await same(both, page)).toEqual(['title all: Target'])
+    }, 30_000)
+
+  for (const down of [false, true])
+    test(`a page with an edit left where it was written${down ? ', then taken down,' : ''} is deleted there by a workspace taken while open`, async () => {
+      const both = await sites('pages')
+      const { first, second } = both
+      const page = both.key('Spare')
+      await both.carried(() => first.change('document', page, 'Not published'))
+      if (down)
+        await both.carried(() => first.ok('PUT', `/document/${page}/unpublish`, { cultures: null }))
+      const taken = await both.carriedOpen((w) =>
+        first.ok('PUT', `/document/${page}/move-to-recycle-bin`, undefined, w),
+      )
+      expect(taken.conflicts).toEqual([])
+      expect((await stands(second, 'document', page))?.binned).toBe(true)
+    }, 30_000)
+
+  test('with an edit left where it was written, then taken down, it is binned and published there too', async () => {
+    for (const next of ['bin', 'delete', 'publish'] as const) {
+      const both = await sites('pages')
+      const { first, second } = both
+      const page = both.key('Spare')
+      await both.carried(() => first.change('document', page, 'Not published'))
+      await both.carried(() => first.ok('PUT', `/document/${page}/unpublish`, { cultures: null }))
+      const taken = await both.carried(() =>
+        next === 'bin'
+          ? first.ok('PUT', `/document/${page}/move-to-recycle-bin`)
+          : next === 'delete'
+            ? first.ok('DELETE', `/document/${page}`)
+            : first.ok('PUT', `/document/${page}/publish`, live(null)),
+      )
+      expect(`${next}: ${conflictsOf(taken)}`).toBe(`${next}: `)
+      if (next !== 'publish') expect((await stands(second, 'document', page))?.binned).toBe(true)
+      else expect(await same(both, page)).toEqual(['title all: Not published'])
+    }
+  }, 60_000)
 
   test('edits since a time carry a draft written before it and published after', async () => {
     const both = await sites('pages')

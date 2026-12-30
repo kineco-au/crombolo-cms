@@ -259,10 +259,15 @@ export const CARRIED: readonly Carried[] = [
     // An undo that puts back in the bin what was taken out of it isn’t taken.
     story: 1078,
     fault:
-      /^carried: (it has a conflict: .* could not be moved here|[^:]*: bin is “out of the bin”, not “in the bin”)/,
+      /^carried: (it has a conflict: .* (could not be moved here|is in the recycle bin here, and so is the page it belongs under)|[^:]*: bin is “out of the bin”, not “in the bin”)/,
     follows: ITS,
     after: [/ in Main: (bin|delete)/, / in Main: undo/],
     kept: [
+      {
+        name: 'carried: deleted out of a binned branch, and that undone',
+        trees: ['media'],
+        steps: ['Main: bin Item', 'Main: delete Deep', 'Main: undo step 2'],
+      },
       {
         name: 'carried: a restore undone',
         trees: ['pages'],

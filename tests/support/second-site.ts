@@ -308,6 +308,8 @@ export async function secondSite(
       )
   const steps: string[] = []
 
+  /** Whether a conflict is over what an item says, and not its address or its place. */
+  const ofText = (says: string) => /changed here since|not as the change found it/.test(says)
   /** What the second had of an item a conflict names, where that says why. */
   const draftOf = (pages: readonly string[]): string => {
     if ([...allowed.keys()].some((id) => pages.some((key) => id.startsWith(`item ${key}|`))))
@@ -352,7 +354,8 @@ export async function secondSite(
         )
         .map(({ key }) => key)
     const conflicts = (answer.conflicts ?? []).map(
-      ({ says, page }) => `it has a conflict${draftOf(page ? [page] : pagesOf(says))}: ${says}`,
+      ({ says, page }) =>
+        `it has a conflict${ofText(says) ? draftOf(page ? [page] : pagesOf(says)) : ''}: ${says}`,
     )
     if (conflicts.length > 0) return { left: [], faults: conflicts }
     if (!staged.ok) return refused(`it was not staged: ${staged.status} ${text}`)

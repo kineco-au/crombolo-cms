@@ -1046,6 +1046,42 @@ export const KEPT: readonly Kept[] = [
     steps: ['Main: note About', 'Main: unpublish About', 'Main: undo step 2'],
   },
   {
+    name: 'carried: moved, then published by one workspace (1075)',
+    trees: ['library'],
+    carried: true,
+    steps: ['one workspace: move Down', 'one workspace: publish Down'],
+  },
+  {
+    name: 'carried: a page down in Main, moved and published by a workspace (1075)',
+    trees: ['pages'],
+    carried: true,
+    steps: [
+      'Main: unpublish Target',
+      'one workspace: move Target',
+      'one workspace: publish Target',
+    ],
+  },
+  {
+    name: 'carried: published, then moved by one workspace (1075)',
+    trees: ['library'],
+    carried: true,
+    steps: ['one workspace: publish Never', 'one workspace: move Never'],
+  },
+  {
+    name: 'carried: an edit left behind, then deleted in a workspace taken while open (1075)',
+    trees: ['pages'],
+    carried: true,
+    ahead: true,
+    steps: ['Main: change Spare', 'one workspace: delete Spare'],
+  },
+  {
+    name: 'carried: an edit left behind, deleted in a workspace taken while open, and taken down (1075)',
+    trees: ['pages'],
+    carried: true,
+    ahead: true,
+    steps: ['Main: change Below', 'another: delete Below', 'Main: unpublish Below'],
+  },
+  {
     name: 'carried: made in a workspace taken while open (1083)',
     trees: ['pages'],
     carried: true,
