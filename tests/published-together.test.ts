@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
+import { inMain } from './support/in-main.ts'
 import { timeHeldInWorkspace } from './support/page-times.ts'
 import {
   type ContentKind,
@@ -113,13 +114,15 @@ async function itemOf(kind: ContentKind): Promise<Item> {
     await s.ok('POST', '/element/folder', { id, name, parent: null })
     return id
   }
-  const home = kind === 'element' ? null : await folder(s.fresh('Home'))
-  return {
-    home,
-    key: await s.item(kind, 'untouched', '', home),
-    beside: await s.item(kind, 'untouched', '', home),
-    places: [await folder(s.fresh('Place')), await folder(s.fresh('Place'))],
-  }
+  return inMain(s.h, async () => {
+    const home = kind === 'element' ? null : await folder(s.fresh('Home'))
+    return {
+      home,
+      key: await s.item(kind, 'untouched', '', home),
+      beside: await s.item(kind, 'untouched', '', home),
+      places: [await folder(s.fresh('Place')), await folder(s.fresh('Place'))],
+    }
+  })
 }
 
 const ANY = [

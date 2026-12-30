@@ -313,6 +313,10 @@ function clientOf(server: ServerHandle, jar: Jar): Harness {
       return publishedAlone(client, path, init, () =>
         watchChange(method, path, () => changing(path, init, method)),
       )
+    if (change)
+      throw new Error(
+        `${method} ${path} (${change}) writes to Main. Put what a test needs there with tests/support/in-main.ts (docs/testing.md, "What a test needs in Main").`,
+      )
     return method === 'GET' || method === 'HEAD'
       ? send(path, init)
       : watchChange(method, path, () => changing(path, init, method))

@@ -248,6 +248,7 @@ beforeAll(async () => {
   writeFileSync(join(root, 'components', 'content-types', 'textPage.type.ts'), PAGE_TYPE)
   writeFileSync(join(root, 'components', 'content-types', 'textPage.tsx'), VIEW)
   h = await signedInServer({
+    writesMain: '1119',
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

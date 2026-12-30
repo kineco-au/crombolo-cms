@@ -379,6 +379,8 @@ it.
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1163` | Taking back a move or a deletion in a workspace leaves everything in its place (0.118.0) | should | S | in progress | 1159 |
 | `1164` | What is undone in a workspace leaves the other media as they are (0.118.0) | should | S | backlog | 1163 |
+| `1165` | Media published from a workspace is served at once, and logged as media (0.118.0) | should | S | ready | — |
+| `1166` | Types and files in a workspace are changed as they were in Main (0.118.0) | should | M | ready | — |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
 | `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | ready | 1116, 1147, 1148 |

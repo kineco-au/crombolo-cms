@@ -123,6 +123,9 @@ point at `docs/stories/`.
 
   *Upgrading:* to bring back a language that an undo left down, publish it. A change made before this release that moved a page and took one language of it down, without changing its text, doesn't say so: its undo still leaves the language down.
 
+- **Crombolo's own tests set a site up the way a site is changed (1126).** What a test needs in Main is made in a workspace and published, where it was written there directly. Nothing changes for a site.
+  No migration and no new command. For people who work on Crombolo: `docs/testing.md`, "What a test needs in Main".
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
