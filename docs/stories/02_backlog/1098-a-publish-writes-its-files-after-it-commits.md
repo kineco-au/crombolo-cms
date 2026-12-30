@@ -33,7 +33,7 @@ An undo of a publish, and several workspaces published together, go the same way
 4. **A rename that fails** no longer fails the publish, which stands. The note stays, the answer is the one there is for a publish not finished (`PUBLISHED_NOT_FINISHED`), and the minute's runner tries again. A file changed by hand meanwhile is left alone, as `leftAt` does now.
 5. **The undo of a publish,** and workspaces published together, by the same function.
 6. **Taken out:** `openJournal`, and the putting back in `MergeUndo`. `madeAfterAll` stays: an unknown commit is asked about before the prepared files are renamed or removed. `recoverPublishes` stays for 0.117.0's files alone, until the release that no longer upgrades from it.
-7. **At a start,** prepared files that no note names are removed, under the Schema lock.
+7. **At a start,** under the Schema lock, a prepared file that no note names is put in place where its text is what the site lists for that path and the file there is as it was before, since another server finished the note in its own folder (`1097`, decided 2026-12-30). Any other is removed.
 
 **To check first:** that the publish's transaction commits by itself inside the lock on Postgres, where the lock is a transaction too.
 
@@ -47,6 +47,7 @@ After `1097`. It touches the publish that `1087` to `1090` read, so it isn't bui
 
 - [ ] A file that can't be written, on a full disk or one the server may not write, fails the publish with nothing changed, in the words it has now. The tests of `1000` pass, changed only where they name the order.
 - [ ] A server stopped at each stop point before the commit leaves no trace: no note, no file under another name once a server has started.
+- [ ] A server that comes back after another finished its publish in a folder of its own has the publish's files too, from the ones it prepared.
 - [ ] A server stopped at each stop point after the commit leaves the publish made. Its files are in place within a minute of a server of 0.118.0 that has that folder running.
 - [ ] The same holds for the undo of a publish, and for workspaces published together, which are all published or none.
 - [ ] A journal file left on disk by 0.117.0 is finished after the upgrade. Nothing writes one any more.

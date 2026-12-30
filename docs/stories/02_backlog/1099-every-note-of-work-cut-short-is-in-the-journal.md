@@ -40,6 +40,8 @@ Each moves onto the journal of `1097`. What a step needs that is too large for a
 4. **An import, and its undo.** The row names the folder in `.crombolo/transfer/`, with the plan and progress left there. It keeps the work mark, as the code is installed for minutes outside any lock. A folder with a plan and no row is taken back, as now.
 5. **An upload not yet saved.** It has no transaction: the file is placed before anything is saved. So its note is a short transaction of its own before the file is placed, and is removed in the one that saves the item. Finishing it removes the file if nothing names it, under today's locks and only once the work mark is gone.
 
+**To be decided:** what becomes of an import, or the undo of one, whose folder never comes back, such as a container with no volume. It is the one note that needs files on one disk (`1097`, decided 2026-12-30), so no other server can finish it.
+
 **Notes of 0.117.0** are finished by the code that finishes them now, kept in one file, `packages/server/src/older-notes.ts`, and called by the same runner. They aren't turned into journal rows: a 0.117.0 server beside may be at work on one. Both releases take the same locks and heed the same marks, so a note is finished once whoever takes it.
 
 **What may break.** The media store may be shared by servers whose folders aren't. So notes 1, 2, 3 and 5 name no place, and only 4 does. An upload's note was in the store and is now in the database: two sites on one store no longer see each other's.

@@ -22,7 +22,7 @@ Part 5 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 
 **The journal.** A table: the kind of work, its steps and which are done, the server that has its files, and when it was last touched. A note is written in the transaction of its work, so it is there exactly when the work is. Each kind of work registers its steps, and each step bears being done twice.
 
-**The runner.** As a server starts and each minute, it takes the notes whose owner is gone (`work-mark.ts`) and finishes each, or takes it back. A server that hasn't the files says so and leaves the note for the one that has.
+**The runner.** As a server starts and each minute, it takes the notes whose owner is gone (`work-mark.ts`) and finishes each, or takes it back. A server finishes a note in its own folder; one whose kind needs files it hasn't, of which 0.118.0 has none, says so and leaves the note for the one that has.
 
 **The restore's marker stays a file** (`.restoring.json`, `952`): a restore replaces the database, so nothing in it can say that one is under way.
 
@@ -44,10 +44,13 @@ Part 5 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 
 **Tests, failing first:** `tests/journal.test.ts` (two servers, the lock, a note outside a transaction, another place) and `tests/server-stopped-halfway.test.ts` with a stop point for each new gap, on both databases.
 
-**To be decided:** what becomes of a note whose server's folder never comes back, such as a container with no volume.
+**Decided by the maintainer, 2026-12-30:** no note of 0.118.0 is tied to a folder. Each carries the full text of its files, so the first server of the site to see it, under the kind's lock, finishes it in its own folder, at once and with no wait. A file that is neither as the note has it before nor after was changed by hand, and is left alone and named, as now. So a folder that never comes back leaves nothing waiting, and nothing is dismissed. `place` and `needsPlace` stay in the table and in `register` for work that needs files on one disk, of which 0.118.0 has none: the first is an import, in `1099`, where what becomes of one whose folder is gone is decided.
+
+It does not make the folders of servers with disks of their own alike: a template published on one is on the others with a deploy, as `docs/operations.md` says today. Nor does it fill a folder that starts empty.
 
 ## Acceptance criteria
 
+- [ ] A note left by a server whose folder is gone is finished within a minute by another server of the site, in its own folder, with no wait and nobody asked. Nothing can dismiss a note.
 - [ ] A migration adds the journal's table, with `release: '0.118.0'`, and is undone wherever the tests rewind one.
 - [ ] A note is written in the transaction of its work and is gone once its last step is done. A test fails for a note written outside one.
 - [ ] The runner finishes or takes back each note whose owner is gone, as a server starts and each minute, on SQLite and Postgres. Two servers that start together finish a note once.
