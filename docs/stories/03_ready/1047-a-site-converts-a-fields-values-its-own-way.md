@@ -46,3 +46,4 @@ export default defineConversion({
 - [ ] A type file and a conversion that don’t fit each other, or a field that isn’t there, are said by `crombolo types check` with the file and line.
 - [ ] It is typed from the editors’ own values, and in the supported API and the guide on types.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [ ] A workspace that keeps a field by another editor than Main's shows Main's values through the site's own conversion too, as its publish does: today `readInWorkspace` (`packages/data/src/repositories/recast-fields.ts`) is called without it and uses the built-in ones (seen while `1131` was built; not tried).
