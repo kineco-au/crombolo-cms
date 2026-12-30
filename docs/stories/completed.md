@@ -951,6 +951,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | done | — |
 | `1062` | A start refused for a removed type and a lost value can be forced (0.117.0) | should | S | done | 975 |
 | `1063` | A block type in use isn't removed without a word (0.117.0) | must | M | done | 1026 |
+| `1129` | An item edited where its deletion is taken isn’t deleted without a word (0.117.0) | must | S | done | 1044 |
 
 
 ### Epic U — The Components tab

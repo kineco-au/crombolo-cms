@@ -42,3 +42,11 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - **An undo's draft** goes as `draftAfter`. A workspace holds no draft beside what it makes live, so it is kept with the staged change (`StagedChange.drafts`) and written by the publish, in the same transaction and change. No migration. A language deleted meanwhile is taken out of it, as of the rest.
 - **A change with an older version's bundle** has neither, and is taken as before: a test takes an undo without them, and gets what is live alone.
 - **Changes made before the upgrade** are sent right too, as nothing new is recorded.
+
+## After a review
+
+Tests in `tests/change-same-live.test.ts`, committed failing, showed three faults of the draft beside what goes live, on SQLite; each is fixed.
+
+- **It is written as an edit of the page,** so `mergeRefusals` asks what saving it in Main would: *Update* at the page, and each language in which it differs from what goes live. The stage, the preview, the publish view and the list of staged changes name it.
+- **Its files go with it,** whatever the change found on the page: the other site may never have been sent the draft.
+- **A language deleted between the stage and the publish** left the draft out whole, unsaid, as what it goes beside still had that language. It is taken out of both.

@@ -3740,7 +3740,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (
         !asFound(page, nowFields) &&
         !(await excused()) &&
-        !(await leftBehind(page, await shared.eventMarkers(page.key)))
+        !(await leftBehind(page, nowFields, await shared.eventMarkers(page.key)))
       ) {
         moved(label)
         conflict(label, `${label} was changed here since, so it is not deleted.`)
@@ -3765,7 +3765,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 411: one restored from the bin, deleted here for good, is made again.
       if (page.action === 'update' && page.before && !page.restored && moved(label)) return
       const rule = after.access === undefined ? page.rule : after.access
-      if (page.kind === 'document' && rule === undefined) {
+      if ((page.kind === 'document' || page.kind === 'blueprint') && rule === undefined) {
         conflict(
           label,
           `${label} isn’t here, and the change doesn’t say who may see it, so it isn’t made. Upgrade the site it comes from, then take the change again.`,
@@ -4016,13 +4016,16 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   }
 
   /** Whether an item is as a change found it, or each field as another site may have it (story 1075). */
-  const asFound = (page: ChangeBundlePage, now: ReadonlyMap<string, unknown>): boolean => {
+  const asFound = (page: ChangeBundlePage, now: ReadonlyMap<string, unknown>): boolean =>
+    notAsFound(page, now).length === 0
+
+  const notAsFound = (page: ChangeBundlePage, now: ReadonlyMap<string, unknown>): string[] => {
     const found = fieldsOf(page.before)
     const others = (page.foundAs ?? []).map(fieldsOf)
-    return [...new Set([...now.keys(), ...found.keys()])].every(
+    return [...new Set([...now.keys(), ...found.keys()])].filter(
       (field) =>
-        same(now.get(field), found.get(field)) ||
-        (field !== ACCESS_FIELD && others.some((state) => same(now.get(field), state.get(field)))),
+        !same(now.get(field), found.get(field)) &&
+        (field === ACCESS_FIELD || !others.some((state) => same(now.get(field), state.get(field)))),
     )
   }
 
@@ -4215,21 +4218,21 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /**
    * Story 1044: whether a page differs from what a change found only by what an earlier release
-   * left out: this site holds the change before it, and what it has of the page was written by
-   * one it took whole from another site.
+   * left out: this site holds the change before it, and nothing that wrote the page since it was made
+   * was written here, under what was taken since (story 1129).
    */
   async function leftBehind(
     page: ChangeBundlePage,
+    now: ReadonlyMap<string, unknown>,
     stands: { head?: number | null } | undefined,
   ): Promise<boolean> {
     if (!page.lastChange || !stands?.head) return false
-    const last = await db.q
+    const rows = await db.q
       .selectFrom('content_transfer_change as c')
       .innerJoin('content_transfer_run as r', 'r.id', 'c.run_id')
-      .select('r.change_key')
+      .select(['r.change_key', 'c.action', 'c.event_id', 'c.before_event_id'])
       .where('c.node_key', '=', normaliseUuid(page.key))
       .where('r.status', '=', 'applied')
-      .where('c.event_id', '=', stands.head)
       // One that only took it down, or moved it, found the text there.
       .where((eb) =>
         eb.or([
@@ -4238,17 +4241,57 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         ]),
       )
       .orderBy('c.id', 'desc')
-      .limit(1)
-      .executeTakeFirst()
-    if (!last?.change_key) return false
+      .execute()
+    const wrote = new Map(rows.toReversed().map((row) => [Number(row.event_id), row] as const))
+    const since: string[] = []
+    let at = wrote.get(stands.head)
+    while (at && at.action !== 'create') {
+      if (!at.change_key || !at.before_event_id) return false
+      since.push(normaliseUuid(String(at.change_key)))
+      const before = Number(at.before_event_id)
+      if (before >= Number(at.event_id)) return false
+      at = wrote.get(before)
+      // No change holds it, as an edit of media in Main: it may be how the item was made.
+      if (!at && !(await stillAsMade(page, notAsFound(page, now), before))) return false
+    }
+    if (since.length === 0) return false
     const changes = new ChangeRepository(db)
-    const [held, taken] = [
-      await changes.held([page.lastChange]),
-      await changes.takenFromElsewhere([String(last.change_key)]),
-    ]
+    const taken = await changes.takenFromElsewhere(since)
     return (
-      held.has(normaliseUuid(page.lastChange)) && taken.has(normaliseUuid(String(last.change_key)))
+      since.every((key) => taken.has(key)) &&
+      (await changes.held([page.lastChange])).has(normaliseUuid(page.lastChange))
     )
+  }
+
+  /** Whether these fields of an item were, at a version, as they were in its first. */
+  async function stillAsMade(
+    page: ChangeBundlePage,
+    fields: readonly string[],
+    version: number,
+  ): Promise<boolean> {
+    const node = await repo(page.kind).nodes.byKey(page.key)
+    if (!node || fields.includes(ACCESS_FIELD)) return false
+    const first = await db.q
+      .selectFrom('content_version')
+      .select((eb) => eb.fn.min('id').as('id'))
+      .where('node_id', '=', node.id)
+      .where('workspace_id', 'is', null)
+      .executeTakeFirst()
+    // What a cleanup deleted is still listed here, so the first version left need not be the first.
+    const cleaned = await db.q
+      .selectFrom('content_version_record')
+      .select((eb) => eb.fn.min('version_id').as('id'))
+      .where('node_id', '=', node.id)
+      .where('workspace_id', 'is', null)
+      .executeTakeFirst()
+    if (!first?.id || (cleaned?.id && Number(cleaned.id) < Number(first.id))) return false
+    const [made, then] = [
+      await stateAt(page.kind, Number(first.id)),
+      await stateAt(page.kind, version),
+    ]
+    if (!made || !then) return false
+    const [was, stood] = [fieldsOf(stateOf(made)), fieldsOf(stateOf(then))]
+    return fields.every((field) => same(was.get(field), stood.get(field)))
   }
 
   /**
@@ -5518,6 +5561,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           lastChange: null,
           ...(now?.state.published && drafts.has(key) ? { draft: true as const } : {}),
           ...(now?.state.published && newer.has(key) ? { newerDraft: true as const } : {}),
+          // Story 1077: a site file leaves the rule out of a page for everyone.
+          ...(now &&
+          (now.kind === 'document' || now.kind === 'blueprint') &&
+          now.state.access === undefined
+            ? { rule: null }
+            : {}),
         })
       }
       return { files, pages }
