@@ -6,6 +6,7 @@ import { problemDetails, problemResponse } from '@crombolo/core'
 import {
   assertNodeMayWrite,
   BASELINE_NODE_STATE,
+  behindSays,
   type Db,
   type NodeSchemaState,
   WriteRejectedError,
@@ -19,34 +20,39 @@ export class StagingUnavailable extends Error {
     readonly code: 'server-behind' | 'editing-paused',
     readonly title: string,
     readonly detail?: string,
+    /** This server takes nothing until it is restarted (story 1109). */
+    readonly restart = false,
   ) {
     super(detail ? `${title}: ${detail}` : title)
   }
 }
 
-/** Said where this server's files are behind the database's, as another newer than it runs beside it. */
-export const SERVER_BEHIND =
-  'This site is being updated, so nothing was changed. Try again shortly.'
+/** Beside a refusal, for a client to tell the one from the other. */
+export const restartField = (restart: boolean): { restart?: true } =>
+  restart ? { restart: true } : {}
 
 /** Story 1028: a write refused as this server may not write now, answered as it says itself. */
-export const mayNotWriteResponse = (error: unknown): Response | undefined =>
-  error instanceof WriteRejectedError
-    ? problemResponse(
-        problemDetails({
-          title: error.message,
-          status: 409,
-          detail: error.message,
-          operationStatus: 'Conflict',
-          message: error.message,
-        }),
-      )
-    : undefined
+export function mayNotWriteResponse(error: unknown): Response | undefined {
+  if (!(error instanceof WriteRejectedError)) return undefined
+  const { message } = error
+  return problemResponse(
+    problemDetails({
+      title: message,
+      status: 409,
+      detail: message,
+      operationStatus: 'Conflict',
+      message,
+      ...restartField(error.why === 'restart'),
+    }),
+  )
+}
 
 /** What the remote protocol says of it. */
-export const problemBody = ({ code, title, detail }: StagingUnavailable) => ({
+export const problemBody = ({ code, title, detail, restart }: StagingUnavailable) => ({
   code,
   title,
   ...(detail ? { detail } : {}),
+  ...restartField(restart),
 })
 
 export const stagingProblem = (
@@ -63,7 +69,12 @@ export function asStagingUnavailable(error: unknown): unknown {
       error.paused.reason || undefined,
     )
   if (error instanceof WriteRejectedError)
-    return new StagingUnavailable('server-behind', SERVER_BEHIND)
+    return new StagingUnavailable(
+      'server-behind',
+      behindSays(error.why),
+      undefined,
+      error.why === 'restart',
+    )
   return error
 }
 

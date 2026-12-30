@@ -48,7 +48,7 @@ import {
 import { heldIn } from './in-workspace.ts'
 import { type KindFlags, kindFlags, placeForFiles } from './kinds.ts'
 import type { Io } from './site.ts'
-import { applySchema, loadTypes, needSchemaDir, refuseProblems } from './types.ts'
+import { applySchema, loadTypes, needSchemaDir, refuseProblems, serversField } from './types.ts'
 import type { TypesConfig } from './workspace-types.ts'
 
 export const TYPE_KINDS = ['content', 'element', 'form', 'media', 'member'] as const
@@ -96,6 +96,7 @@ function commitEdits(
       applied: false,
       findings: [],
       schema: null,
+      servers: [],
       hosted: null,
     })
   }
@@ -190,6 +191,8 @@ export interface EditOutcome {
   /** What the check said the change does to the site's content. */
   findings: string[]
   schema: string | null
+  /** The servers it leaves waiting for a restart. */
+  servers: string[]
   /** What the --to site did with it; null without --to. */
   hosted: HostedOutcome | null
 }
@@ -225,6 +228,7 @@ export async function commitDefinitionEdit(
       applied: false,
       findings: [],
       schema: null,
+      servers: [],
       hosted: null,
     }
   }
@@ -298,6 +302,7 @@ export async function commitFileEdits(
       applied: false,
       findings,
       schema: null,
+      servers: [],
       hosted: hosted?.planned() ?? null,
     }
   }
@@ -311,6 +316,7 @@ export async function commitFileEdits(
       applied: false,
       findings,
       schema: null,
+      servers: [],
       hosted: null,
     }
   }
@@ -333,12 +339,13 @@ export async function commitFileEdits(
     throw error
   }
   let schema: string | null = null
+  let servers: string[] = []
   if (flags['no-apply']) io.say('\nNot applied here yet: `crombolo types sync` applies it.')
   else
     try {
-      schema = describeSync(
-        await applySchema(io, config, { forceRetireTypes: flags.retire === true }),
-      )
+      const applied = await applySchema(io, config, { forceRetireTypes: flags.retire === true })
+      schema = describeSync(applied)
+      servers = applied.servers
     } catch (error) {
       // Put back what was there: a definition the site cannot apply is no change.
       await putBack()
@@ -347,13 +354,18 @@ export async function commitFileEdits(
   await place.after?.()
   const there = hosted ? await hosted.apply(io, config) : undefined
   // The site's later version came into schema.ts: this database takes it too.
-  if (there?.raised && !flags['no-apply']) schema = describeSync(await applySchema(io, config))
+  if (there?.raised && !flags['no-apply']) {
+    const raised = await applySchema(io, config)
+    schema = describeSync(raised)
+    servers = [...new Set([...servers, ...raised.servers])]
+  }
   return {
     type: alias,
     changed: true,
     applied: !flags['no-apply'],
     findings,
     schema,
+    servers,
     hosted: there ? withoutRaised(there) : null,
   }
 }
@@ -558,6 +570,7 @@ export const editSpec = {
     { name: 'applied', type: 'boolean' },
     { name: 'findings', type: 'array', items: { type: 'string' } },
     { name: 'schema', type: 'string', nullable: true },
+    serversField,
     {
       name: 'hosted',
       type: 'object',

@@ -302,7 +302,7 @@ describe(`upgrade: check, fix, cut over (${dialectUnderTest})`, () => {
       ).toBe('nothing')
 
       // and the old node is now behind
-      await expect(oldNode.publish(first, null)).rejects.toThrow(/writes are refused/)
+      await expect(oldNode.publish(first, null)).rejects.toThrow(/has to be restarted/)
     }
   })
 

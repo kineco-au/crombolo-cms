@@ -7,6 +7,7 @@
  * deploy time. See docs/packaging-and-upgrades.md.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
+import manifest from '../package.json' with { type: 'json' }
 import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
 import { putKeyValue } from './key-value.ts'
@@ -26,6 +27,8 @@ export interface NodeSchemaState {
   revision: string
   /** Moved on to where the database is as each write begins: `followingState`. */
   readonly follows?: true
+  /** A command's, whose files are older where it is behind: there is no server to restart. */
+  readonly ofCommand?: true
 }
 
 /** The state a node runs at until schema-as-code supplies one: the install baseline. */
@@ -55,14 +58,34 @@ export function compareStates(a: NodeSchemaState, b: NodeSchemaState): number {
   return compareVersions(a.version, b.version) || compareVersions(a.revision, b.revision)
 }
 
+/** Whether a server behind its database takes the newer types up by itself, or only once restarted. */
+export type WhyBehind = 'catching-up' | 'restart'
+
+/** Said where this server's files are behind the database's, and will be up with it shortly. */
+export const SERVER_BEHIND =
+  'This site is being updated, so nothing was changed. Try again shortly.'
+
+/** How a server that only a restart brings up to its database is spoken of (story 1109). */
+export const RESTART_TO_TAKE = 'has to be restarted to take the types that were published'
+
+/** Said where this server has to be restarted, as trying again wouldn't help. */
+export const SERVER_RESTART = `This server ${RESTART_TO_TAKE}, so nothing was changed.`
+
+export const behindSays = (why: WhyBehind | undefined): string =>
+  why === 'restart' ? SERVER_RESTART : SERVER_BEHIND
+
 export class WriteRejectedError extends Error {
   constructor(
     readonly node: NodeSchemaState,
     readonly database: NodeSchemaState,
+    /** Unsaid of a command, and where nothing asked (story 1109). */
+    readonly why?: WhyBehind,
   ) {
     super(
-      `This server is at schema ${node.version}+${node.revision} but the database is at ` +
-        `${database.version}+${database.revision}; writes are refused until it is upgraded.`,
+      why
+        ? behindSays(why)
+        : `This server is at schema ${node.version}+${node.revision} but the database is at ` +
+            `${database.version}+${database.revision}; writes are refused until it is upgraded.`,
     )
   }
 }
@@ -159,7 +182,7 @@ export async function assertNodeMayWrite(
 ): Promise<SchemaStateRow> {
   const current = await currentSchemaState(db, lock)
   follow(node, current)
-  if (compareStates(node, current) < 0) throw refused(new WriteRejectedError(node, current))
+  if (compareStates(node, current) < 0) throw refused(await behindError(db, node, current))
   const pausedRow = await db.q
     .selectFrom('key_value')
     .select('value')
@@ -169,6 +192,18 @@ export async function assertNodeMayWrite(
   if (paused) throw refused(new WritesPausedError(node, current, paused))
   return current
 }
+
+/** The refusal of a write by a server that is behind, saying why it is. */
+export const behindError = async (
+  db: Db,
+  node: NodeSchemaState,
+  current: NodeSchemaState,
+): Promise<WriteRejectedError> =>
+  new WriteRejectedError(
+    node,
+    current,
+    node.ofCommand ? undefined : await whyBehind(db, node, manifest.version),
+  )
 
 export interface AdvanceOptions {
   version: string
@@ -242,6 +277,22 @@ export async function followRaised(
   node.version = to.version
   node.revision = to.revision
   return true
+}
+
+/**
+ * Why a server at `node` on `release` is behind its database, or undefined where it isn't (story
+ * 1109): what running servers raised it follows within seconds, and the rest waits for a restart.
+ */
+export async function whyBehind(
+  db: Db,
+  node: NodeSchemaState,
+  release: string,
+): Promise<WhyBehind | undefined> {
+  const current = await currentSchemaState(db)
+  if (compareStates(node, current) >= 0) return undefined
+  const at = { version: node.version, revision: node.revision }
+  await followRaised(db, at, release)
+  return compareStates(at, current) < 0 ? 'restart' : 'catching-up'
 }
 
 /** Key write-back changes the files after they were hashed; the state records the files as they now are. */

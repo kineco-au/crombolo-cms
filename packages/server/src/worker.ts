@@ -17,12 +17,15 @@ import type { JobRunner } from './owner-jobs.ts'
 import type { SchemaBoot } from './schema.ts'
 import { createSeoHost } from './seo.ts'
 import type { MemoryHooks, SiteMemory } from './site-memory.ts'
+import { restartField } from './staging-unavailable.ts'
 import { stopTelemetry } from './telemetry.ts'
 
 export interface WorkerHealth {
   /** False once the database is ahead of this node, as on any node that writes. */
   ok: boolean
   readOnly: boolean
+  /** It has to be restarted to take the types that were published (story 1109). */
+  restart?: true
   /** Story 636: standing aside for an upgrade its release cannot follow. */
   holding: boolean
   paused: WritesPaused | null
@@ -97,6 +100,7 @@ export async function createWorker(
       ok: !schema.compatibilityMode && !poller.behind && !poller.holding,
       holding: poller.holding,
       readOnly: schema.compatibilityMode || poller.behind || paused !== undefined,
+      ...restartField(schema.compatibilityMode || poller.restart),
       paused: paused ?? null,
       version: schema.nodeState.version,
       revision: schema.nodeState.revision,

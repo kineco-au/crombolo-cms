@@ -51,6 +51,7 @@ export default class Status extends BaseCommand {
             { name: 'role', type: 'string', nullable: true },
             { name: 'release', type: 'string', nullable: true },
             { name: 'older', type: 'boolean' },
+            { name: 'restart', type: 'boolean' },
           ],
         },
       },

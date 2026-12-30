@@ -350,7 +350,7 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
     expect(save.status).toBe(409)
     const RESTART =
       'This server has to be restarted to take the types that were published, so nothing was changed.'
-    expect(await save.json()).toMatchObject({ message: RESTART, restart: true })
+    expect(await save.json()).toMatchObject({ detail: RESTART })
     expect(await healthOf(other.server)).toMatchObject({ restart: true })
     // The first server's database is past it for good; what closes it looks for damage alone.
     expect(existsSync(join(s.root, TYPE_FILE))).toBe(true)

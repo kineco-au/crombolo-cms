@@ -40,6 +40,7 @@ import {
   touchServer,
   updateSchemaStateHash,
   type WritesPaused,
+  whyBehind,
   writeReport,
 } from '@crombolo/data'
 import {
@@ -258,6 +259,7 @@ export async function bootSchema(
   { listed = true }: { listed?: boolean } = {},
 ): Promise<SchemaBoot> {
   const nodeId = config.nodeId
+  const own = listed ? {} : { ofCommand: true as const }
   const record = async (state: NodeSchemaState) => {
     if (listed)
       await touchServer(db, { nodeId, ...state, role: config.role, cromboloVersion: VERSION })
@@ -266,8 +268,11 @@ export async function bootSchema(
   if (!existsSync(config.schemaDir)) {
     // With no files of its own the definitions are the database's, at the version it has them.
     const { version, revision } = await currentSchemaState(db)
-    const own = { version: '0', revision: config.schemaRevision }
-    const nodeState = compareStates(own, { version, revision }) < 0 ? { version, revision } : own
+    const none = { version: '0', revision: config.schemaRevision }
+    const nodeState = {
+      ...(compareStates(none, { version, revision }) < 0 ? { version, revision } : none),
+      ...own,
+    }
     await record(nodeState)
     await ensureSystemMemberTypes(db)
     await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
@@ -276,7 +281,7 @@ export async function bootSchema(
   const loaded = loadSchemaDirectory(config.schemaDir, {
     componentsDir: config.componentsDir,
   })
-  const nodeState = { version: loaded.set.version, revision: config.schemaRevision }
+  const nodeState = { version: loaded.set.version, revision: config.schemaRevision, ...own }
   await record(nodeState)
   if (!config.syncSchemaAtBoot) {
     const followed = await followRaised(db, nodeState, VERSION)
@@ -477,6 +482,7 @@ export class CacheInstructionPoller {
   #running: Promise<number> | undefined
   #queued: Promise<number> | undefined
   #behind = false
+  #restart = false
   #bootLedgerId = 0
   #readsUnsafe = false
   #holding = false
@@ -506,6 +512,11 @@ export class CacheInstructionPoller {
   /** True once an upgrade has moved the database past this node: reads only. */
   get behind(): boolean {
     return this.#behind
+  }
+
+  /** True while it is behind on what only a restart brings (story 1109). */
+  get restart(): boolean {
+    return this.#restart
   }
 
   /**
@@ -675,7 +686,7 @@ export class CacheInstructionPoller {
     )
     const current = await currentSchemaState(db)
     const behind = compareStates(nodeState, current) < 0
-    this.#behind = behind
+    await this.#setBehind(behind)
     // Sticky: once a contract has passed this node, no later poll makes its
     // reads trustworthy again — only a replacement node does.
     if (behind && !this.#readsUnsafe)
@@ -729,9 +740,15 @@ export class CacheInstructionPoller {
         ...(forMe.id ? { to: forMe.id } : {}),
       })
     }
-    this.#behind = behind
+    await this.#setBehind(behind)
     await this.#touch()
     return true
+  }
+
+  async #setBehind(behind: boolean): Promise<void> {
+    const { db, nodeState } = this.#options
+    this.#restart = behind && (await whyBehind(db, nodeState, VERSION)) === 'restart'
+    this.#behind = behind
   }
 
   async #touch(served?: { checkpoint: number; at: Date }): Promise<void> {

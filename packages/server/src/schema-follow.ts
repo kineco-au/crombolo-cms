@@ -15,6 +15,7 @@ import {
   isListedSiteFile,
   Locks,
   type NodeSchemaState,
+  SERVER_BEHIND,
   SiteFileRepository,
   WriteRejectedError,
 } from '@crombolo/data'
@@ -30,7 +31,6 @@ import {
 import { logger } from './logging.ts'
 import { settingsAt } from './mains-version.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
-import { SERVER_BEHIND } from './staging-unavailable.ts'
 
 const log = logger('schema')
 const withinSchema = (path: string) => path.slice(SCHEMA_PREFIX.length)

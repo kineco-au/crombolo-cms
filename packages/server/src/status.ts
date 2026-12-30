@@ -25,6 +25,7 @@ import {
   liveNodes,
   type MemoryStanding,
   memoryStandings,
+  RESTART_TO_TAKE,
   readLedger,
   readReport,
   readState,
@@ -48,6 +49,7 @@ import { type EmailAvailability, emailAvailability, resolveEmailPort } from './e
 import { siteEmail } from './email-settings.ts'
 import { bundlesWithMergeChoices, mergeChoicesIgnored } from './extension-shape.ts'
 import { liveInterceptions } from './live-interceptions.ts'
+import { needsRestart } from './servers-to-restart.ts'
 import { type SettingsAttention, settingsAttention } from './settings-attention.ts'
 import { MEMORY_WORDS } from './site-memory.ts'
 import { upgradeStanding } from './upgrade-holding.ts'
@@ -103,7 +105,14 @@ export interface SiteStatus {
   findings: { blocking: number; person: number; auto: number; resolved: number }
   versions: { crombolo: string; backoffice?: string; bun: string }
   /** Story 636: each server seen running lately, and its release; null from before releases were recorded. */
-  servers: Array<{ nodeId: string; role: string | null; release: string | null; older: boolean }>
+  servers: Array<{
+    nodeId: string
+    role: string | null
+    release: string | null
+    older: boolean
+    /** Of this release, and taking no writes until it is restarted (story 1109). */
+    restart: boolean
+  }>
   /**
    * Story 699: the memory limit known here and whether a supervisor restarts the site, as this
    * environment says, and how each running server stands against its own limit.
@@ -293,16 +302,19 @@ export async function siteStatus(config: CromboloConfig): Promise<SiteStatus> {
     if (status.database.installed) {
       for (const node of await liveNodes(db, { seenWithinMs: 60_000 }).catch(() => [])) {
         const older = !node.cromboloVersion || compareVersions(node.cromboloVersion, VERSION) < 0
+        const restart = !older && (await needsRestart(db, node).catch(() => false))
         status.servers.push({
           nodeId: node.nodeId,
           role: node.role,
           release: node.cromboloVersion,
           older,
+          restart,
         })
         if (older)
           status.problems.push(
             `the server ${node.nodeId} runs ${node.cromboloVersion ?? 'an earlier release'}: replace it with one on ${VERSION}`,
           )
+        if (restart) status.problems.push(`the server ${node.nodeId} ${RESTART_TO_TAKE}`)
       }
       const upgrade = await upgradeStanding(db).catch(() => undefined)
       if (upgrade) (upgrade.stopped ? status.problems : status.warnings).push(upgrade.says)
