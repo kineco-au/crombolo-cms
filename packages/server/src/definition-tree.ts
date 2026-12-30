@@ -137,7 +137,8 @@ export function folderNameFindings(layout: Pick<DefinitionLayout, 'schemaDir' | 
   const walk = (at: string, shown: string, plain: boolean, loads: boolean) => {
     if (!existsSync(at)) return
     const folders: string[] = []
-    for (const entry of readdirSync(at, { withFileTypes: true })) {
+    const entries = readdirSync(at, { withFileTypes: true })
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
       if (entry.name.startsWith('.') || entry.name === 'node_modules') continue
       const named = plain && isPathPart(entry.name)
       const path = `${shown}/${entry.name}`
