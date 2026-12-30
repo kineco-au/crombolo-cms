@@ -21,11 +21,33 @@ Part 5 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 
 An undo of a publish, and several workspaces published together, go the same way.
 
+## Plan
+
+**What is so today.** `applyOf` in `workspace-schema.ts` writes the files inside the transaction, with `openJournal` first. `undoing` in `workspace-merge-run.ts` runs the publish inside the Schema and MediaTree locks and, where it fails, asks `madeAfterAll` before it puts the files back. The undo of a change does the same in `changes-api.ts`.
+
+**In order**
+
+1. **Before the commit,** `applyOf` writes each new text beside its file as `.<name>.<publish id>.new`, in the same folder so that the rename can't cross disks, and tries that a file to be deleted may be. A failure refuses in today's words and removes them. The site's file list, the watcher and the type loader leave such names out.
+2. **In the transaction,** the note: each path with its text before and after. The text is there so that a restored backup, or a lost prepared file, can still be finished.
+3. **After the commit, still under the locks,** `undoing` renames, then does what followed the files before: the schema store, then the `components` instruction. Under the locks, no reconcile and no second publish sees the gap.
+4. **A rename that fails** no longer fails the publish, which stands. The note stays, the answer is the one there is for a publish not finished (`PUBLISHED_NOT_FINISHED`), and the minute's runner tries again. A file changed by hand meanwhile is left alone, as `leftAt` does now.
+5. **The undo of a publish,** and workspaces published together, by the same function.
+6. **Taken out:** `openJournal`, and the putting back in `MergeUndo`. `madeAfterAll` stays: an unknown commit is asked about before the prepared files are renamed or removed. `recoverPublishes` stays for 0.117.0's files alone, until the release that no longer upgrades from it.
+7. **At a start,** prepared files that no note names are removed, under the Schema lock.
+
+**To check first:** that the publish's transaction commits by itself inside the lock on Postgres, where the lock is a transaction too.
+
+**What may break.** Between the commit and the rename the types are new and a template may be old, for milliseconds, or until the next server after a stop. Such a page is drawn again once the instruction arrives. A 0.117.0 server that shares the folder can't finish the renames, and at its start may record the old text as a change made outside the back office. The upgrade notes say to finish the upgrade before publishing templates.
+
+**Tests, failing first:** `server-stopped-halfway`, `publish-whole-or-nothing`, `workspace-published-whole` and `writers-to-main`, on both databases, with a new stop point `publish:file-renamed`.
+
+After `1097`. It touches the publish that `1087` to `1090` read, so it isn't built beside them.
+
 ## Acceptance criteria
 
 - [ ] A file that can't be written, on a full disk or one the server may not write, fails the publish with nothing changed, in the words it has now. The tests of `1000` pass, changed only where they name the order.
 - [ ] A server stopped at each stop point before the commit leaves no trace: no note, no file under another name once a server has started.
-- [ ] A server stopped at each stop point after the commit leaves the publish made. Its files are in place within a minute of another server that has them running.
+- [ ] A server stopped at each stop point after the commit leaves the publish made. Its files are in place within a minute of a server of 0.118.0 that has that folder running.
 - [ ] The same holds for the undo of a publish, and for workspaces published together, which are all published or none.
 - [ ] A journal file left on disk by 0.117.0 is finished after the upgrade. Nothing writes one any more.
 - [ ] A commit whose answer was lost is still told rightly (`madeAfterAll`), and comparing the files with the site's list during a publish records no change made outside the back office.

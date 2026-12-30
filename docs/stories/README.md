@@ -169,8 +169,8 @@ requests, only server-side and build-time front ends can call it.
 | `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | in progress | 991 |
 | `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | in progress | 993, 994, 995 |
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
-| `1034` | Every route is tried as every kind of person | must | L | ready | — |
-| `1091` | Every route says what it asks of the person (0.118.0) | must | M | ready | — |
+| `1034` | Every route is tried as every kind of person | must | L | backlog | 1091 |
+| `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
 
 ### Epic J — Forms
 
@@ -301,7 +301,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | in progress | 952 |
 | `1092` | What pages, media and the Library do differently is listed (0.118.0) | should | S | backlog | 1119 |
 | `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.118.0) | should | L | backlog | 1092 |
-| `1096` | What writes the database and files together is listed (0.118.0) | must | S | ready | 952, 1064 |
+| `1096` | What writes the database and files together is listed (0.118.0) | must | S | backlog | 946, 1119 |
 | `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | backlog | 1096 |
 | `1098` | A publish writes its files after it commits (0.118.0) | must | M | backlog | 1097 |
 | `1099` | Every note of work cut short is in the journal (0.118.0) | should | L | backlog | 1097 |
@@ -431,7 +431,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | in progress | — |
 | `1047` | A site converts a field’s values its own way (0.118.0) | should | M | ready | 975 |
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
-| `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | ready | — |
+| `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | backlog | 1111 |
 | `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | backlog | 977 |
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | backlog | 1130, 1131 |
 
