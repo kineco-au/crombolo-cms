@@ -236,7 +236,7 @@ one language publishes that one alone.
 - Migration 178 (`RestoredAsDrafts`) clears the languages of each page and Library item that is not live itself, and those a workspace took from
   one. It changes nothing that is live. A page restored earlier and published since is live, and is left alone.
 - Media is published in no language, and comes back as it was.
-- **A Library folder** goes in and comes out with all below it, restored or moved (story 930). What was put in the bin by itself before the folder
+- **A Library folder** goes in and comes out with all below it (story 930). What was put in the bin by itself before the folder
   stays there. It has no `document` row, so `node.original_parent_id` and `node.trashed_date` say where it was and since when. One binned before
   0.116.0 has neither, and goes to the top level unless a place is given.
 - `node.trashed` is set on every node of a binned branch. Earlier releases moved a folder out and left the marks, so it was in no list: migration 179
