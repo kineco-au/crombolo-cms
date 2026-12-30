@@ -871,6 +871,13 @@ Management API's (above, "Moving a change without the remote").
   before anything is staged (409), naming the page by key. A group the target lacks is no
   refusal: the rule names it, nobody is in it there until someone is, and the stage and
   `check` answers say so in `notes`, as the publish view does.
+- **A page a change makes or takes out of the bin says who may see it,** though nobody set the rule in that change, as a copy is
+  given the rule of its original (story `1077`). It is the rule as the change left it: one changed since is read from the change that changed it.
+  Every other page it leaves standing says it too, as `rule`, for a site that deleted the page and has to make it again; where the page is there, its own rule stays. **A page isn’t made from a change that doesn’t say,** as one sent by a release before 0.117.0 may not: it is a conflict that names the page. Upgrade the site it comes from, then take the change again.
+- **A page a change also takes away** (story `1077`). Its rule goes as `rules: [{ page, before, after }]`, for a page binned by the change or with what it is in, and for one a workspace
+  taken while open deletes. The other site puts it on the page in its bin, so the page is for the same people once it is taken out. Where it can't be, the change is refused as above. A page deleted for good by a
+  change already published has no rule left to send: in the other site's bin it is for whoever could see it there.
+  A rule is taken only with the deletion: where the page isn't deleted on the other site, as one changed there since, who may see it stays as it is there. The preview and the stage name each such page, in `rules` and in `notes`.
 - **An import's change carries it too** (story `604`). An import keeps who may see each page it
   wrote, changed or not, as `access/<page key>`; its schedules; and where a page it moved stood.
   A whole site staged (`changes/from-site`) carries each page's rule and schedule, and edits since
@@ -888,8 +895,20 @@ Management API's (above, "Moving a change without the remote").
   0.117.0, is treated as before, and an older site ignores the mark, so upgrade both. A change that edits an item and then bins it carries the deletion: the other site's bin keeps the item as it was there.
 - **Moved and taken down by one change,** an item is moved and down on the other site too, for all its languages or for one (story `1043`). A change published by an earlier release kept the item's place twice; it is read right
   when it is taken from a site on 0.117.0.
+- **What is live is told as the change left it** (story `1076`), not as it is when the change is taken: from what each language served when the next change to the page found it. So a change says that it publishes only the languages it
+  published, one taken down stays down through what is done to the page next, and a change taken after a later one still says what it did itself. Something nobody recorded since, on a page the change published, is left out of it.
+- **An open workspace goes as its publish will leave it** (story `1083`): a page or Library item it made is sent as live, in each language its publish makes live, and is live on the other site once published there. The folders that its publish will make, for what a package
+  imported into it put in them, go with it, each item in its own. A workspace makes no other Library folder, and renames, moves and bins none: those are Main's.
+- **What a publish makes live goes whole** (story `1075`), though an earlier change saved it. `before` and `after` are the page as it was live before and after, each language as it was served, and what languages share as last published. A draft that isn't live
+  is left where it was written, as before (story `793`).
+- **What the other site may have instead** goes as `foundAs`: the draft that stood beside `before`, or what was live where `before` is the draft, as in a deletion; for one that is down, how it was last published; each draft that a change found or left here since the last publish, the newest 10; and for an item in the bin, how it was when it was put there. A field there that is as any of them has it was left so by an earlier change, so it
+  is no conflict. One that somebody wrote there still is.
+- **An undo that puts an earlier version live again** sends what is live, and the draft it leaves beside it as `draftAfter` (story `1076`). The other site publishes the one and then saves the other over it, as part of the same publish, so its change undoes both. The draft
+  is dropped where what went live there isn't what was staged, as when somebody edits the staged workspace. An older site ignores it, and has what is live alone. Its files go with it. The stage, the preview and the publish view name the page.
+  Whoever publishes it needs what saving that draft in Main would: *Update* at the page, and each language the draft changes.
 - **A draft in a language that isn't published** arrives as a draft, with what else the change did (story `1044`). What is live on the other site and wasn't where the change was made is left as it is, and named in `notes`.
-  A page whose draft an earlier release left out is deleted with nothing asked: the site knows that the change before the deletion was applied there and that nothing has been written to the page since. Where several changes were
+  A page whose draft an earlier release left out is deleted with nothing asked: the site knows that the change before the deletion was applied there, and that nothing written to the page since it was made there was written on that site.
+  One edited there, before the last change taken or since, is a conflict (story `1129`), and so is one whose first versions were cleaned up, where that can't be told. Where several changes were
   applied at once it can't tell, and the deletion is a conflict, as it is for a draft somebody wrote there.
 - **An item in several languages** is compared by its name in each (story `1048`). A change also gives it one `name`, for what is said of it, and each site has its own idea of which language that is in, so that name is compared only for an item with no languages.
   Where the change is taken, what is said names the item in that site's default language, if it has a name in it.

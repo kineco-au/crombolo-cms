@@ -455,6 +455,8 @@ Story 1010. A copy is for the people its original is for, whoever makes it, and 
   (story `1135`). Either way, a page whose blueprint has been deleted meanwhile is refused.
 - **Media** aren't copied by any screen or command. Code that does so through the repository keeps the item's rule, its own settings and who made it.
 
+A copy goes to another site with its rule, and so does a page made for members and put in the bin by the same change (story 1077, [`changes.md`](changes.md)).
+
 Opening a copy to more people is done on the copy, by somebody with *Public access*. No command was added.
 
 ### Going back to a version, and copying a change

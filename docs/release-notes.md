@@ -126,6 +126,28 @@ point at `docs/stories/`.
 
   *Upgrading:* **a site with such a type doesn’t start until the type is changed.** `crombolo types check` from this release names each. Add `variesByCulture: true` to the type’s file, or take the composition off it with `crombolo types update <alias> --decompose <composition>`. Where it names several, add `--no-apply` to all but the last.
 
+- **An open workspace is taken whole (1083).** A page or Library item made or copied in a workspace that is sent to another site before it is published here stayed a draft when it was published there. It now goes live there, as it does here. A Library folder that a package brings into the
+  workspace goes with its items; they landed at the top level. The same workspace ends the same whether it is sent open or once published, and so does one linked to another site's. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade the site that the workspace is sent **from**. **A page made in a workspace now goes live on the other site when that publishes it,** where it was left for somebody to publish. In a workspace sent before the upgrade it still arrives as a draft, and the answer says so: send it again, or publish the page there.
+
+- **An edit published in Main arrives on the other site (1075).** On a page in languages, what was saved as a draft and then published never reached a site that takes changes from this one, and nothing said so. It now goes live there, in each language published
+  and for what they share. The same edit no longer gets in the way of what is done to the page next:
+  - A page with a draft that both sites have can be changed in a workspace without a conflict.
+  - A page with a draft that the other site was never sent can be moved to the recycle bin, deleted, and changed again.
+  - A page brought back by an undo, live with a newer draft, is live there with its draft; it was a draft alone.
+
+  A draft that somebody wrote on the other site is still a conflict, and is never replaced unasked. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade the site that changes are taken **from** for edits to arrive, and the one that **takes** them for there to be no conflict. **An edit missed before the upgrade isn't sent by itself:** take the change that published it again if it wasn't applied,
+  or publish the page once more on the first site. To find them, compare pages in more than one language on both sites.
+
+- **What is taken down on one site stays down on the other (1076).** Three things went live again, or stayed live, on a site that takes changes from another copy of the site:
+  a language taken down, with the next change to the page; a page whose publish was undone; and a page taken down, put back by an undo, and taken down again by undoing that. Each is now as it is where the change was made.
+  An undo that puts an earlier version live also brings the draft it leaves beside it. Whoever publishes that needs the right to edit the page, in each language the draft changes. What is down on the other site alone still stays down. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade the site that changes are taken **from**; the draft beside what is live needs the other one upgraded too. A page that went live by mistake before the upgrade is not taken down for you: look for pages and languages that are down on the first site and live on the second.
+
 - **Undoing an undo puts an item back in its place in the order (1070).** Where a page or media item had been copied or moved there since, the one put back went after it. It now goes before it, as it stood. No migration and no new command. `docs/changes.md`, “Reverting”.
 
   *Upgrading:* nothing to do. Undoing an undo made before the upgrade still puts the item last.
@@ -161,6 +183,9 @@ point at `docs/stories/`.
 
   *Upgrading:* upgrade both sites, the one that receives first. **Then look for a page left public, or something that came back out of the bin,** on each site that takes changes from another: export the site the changes come from with `crombolo site export`, and on the other run
   `crombolo changes stage <file> --into check --source <name> --base now --prune --dry-run`. It names every item that differs, and those the first site no longer has, and writes nothing. Take down, move or delete what it names, or run it without `--dry-run` to do so in a workspace.
+
+- **An item edited on the site that takes a deletion isn’t deleted there without a word (1129).** Where a page, media item or Library item had been edited on that site, and a change taken from the other site had written it since, a deletion taken next put it in the recycle bin and said nothing of the edit.
+  It is a conflict again, *was changed here since*, as in 0.116.0. No release had this fault. No migration and no new command. `docs/changes.md`, “Between sites”.
 
 - **What is named in several languages is compared by those names (1048).** A change that deleted or edited a page, media item or Library item in several languages could be refused on another site, *“…” was changed here since*, though nobody had touched it there, and every retry said the same.
   The two sites had taken its name from different languages. Its name in each language is compared now, and what is said of an item names it in the site’s default language. No migration and no new command. `docs/changes.md`, “Between sites”.
@@ -614,6 +639,20 @@ point at `docs/stories/`.
   of it doesn't say which environment it was for.
 
 ### Security
+
+- **Who may see a page goes with it to the other site (1077).** Four changes left a members-only page open to everybody, or could not be taken, on a site that took them from another copy of the site:
+  - A members-only page copied, on its own or with those above it, was open there. A copy is now for the same members.
+  - A page made members-only and moved to the recycle bin by the same change was open there once it was taken out of the bin. Its rule is now on it.
+  - A members-only page that had been deleted for good there was open when a later change made it again. It is members-only.
+  - A workspace that made a page members-only and deleted what the page was in could not be taken while it was open, and nothing said why. It is taken.
+
+  Where the rule can't be put on the page, because its sign-in or no-access page isn't there, the change is refused, naming the page and why. **Affected:** sites that take changes from another copy of the site,
+  and have members-only pages. No migration and no new command. `docs/changes.md`.
+
+  *Upgrading:* **upgrade both sites, and send no new pages between them until both are.** A page that isn't on the site yet is not made from a change that doesn't say who may see it, which an earlier release leaves out: the change is refused, naming the page. Take it again once the site it comes from is upgraded.
+  The site a change is taken from has to say who may see the page, and the site that takes it has to keep the rule of what goes to the bin. A change published before
+  the upgrade says it too once it is taken again, but one already taken isn't put right. To find a page already open: for each copy of a members-only page, and each page in or out of the recycle bin that
+  was made members-only, run `crombolo content access show <page>` on both sites and compare. Close one with `crombolo content access set <page>`.
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
   permissions of single pages, could get past the limit through the Management API. They could read what is outside it: drafts and published pages, their history,

@@ -787,6 +787,18 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     expect(await counts(here, mine)).toEqual(EVEN)
   }, 120_000)
 
+  test('a page made at one end is live at the other once that publishes it (story 1083)', async () => {
+    const { here, there, mine, theirs } = await linkedPair()
+    const news = crypto.randomUUID()
+    await here.make(news, 'News', { title: 'News' }, mine)
+    expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
+    expect(await counts(here, mine)).toEqual(EVEN)
+    expect(await counts(there, theirs)).toEqual(EVEN)
+    await there.merge(theirs)
+    const served = await there.send('GET', `${V1}/document/${news}/published`)
+    expect(served.status, await served.clone().text()).toBe(200)
+  }, 60_000)
+
   test('a page of one name made at each end is met where it arrived, and one rename settles both', async () => {
     const { here, there, mine, theirs } = await linkedPair()
     const [ours, own] = [crypto.randomUUID(), crypto.randomUUID()]
