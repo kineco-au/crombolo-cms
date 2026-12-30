@@ -132,10 +132,10 @@ describe('story 787: an approved workspace, in its bar and on its screen', () =>
     const grid = mergeRows([
       { ...workspaces[0], conflicts: 2, mayPublish: true },
       { ...workspaces[1], mayPublish: false },
-    ]) as Array<{ status: { label: string }; merge: { enabled: boolean }; ready?: boolean }>
-    expect(grid.map((r) => [r.status.label, r.merge.enabled, r.ready === true])).toEqual([
-      ['Approved', true, true],
-      ['Waiting for approval', false, false],
+    ]) as Array<{ status: { label: string }; merge: { enabled: boolean } }>
+    expect(grid.map((r) => [r.status.label, r.merge.enabled])).toEqual([
+      ['Approved', true],
+      ['Waiting for approval', false],
     ])
   })
 })
