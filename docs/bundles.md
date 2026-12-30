@@ -1515,6 +1515,20 @@ pulls and pushes match them. Renaming a file makes a new page. `site apply`
 says so, and stops, when a page of that name is already there under another
 key, and a `key` keeps the old one.
 
+### Exported again
+
+`content export` leaves one file for each item in the folder it writes to (story `1110`, `packages/server/src/seed/held-files.ts`), so what it wrote can be applied
+after a page, a Library item or a media item was moved, renamed or deleted.
+
+- **Before it writes,** it reads which item each file names: by its `key`, else by the one its path gives. A media item's files in each language and its sidecar are one item's, and so is
+  a folder with its `.folder.ts`.
+- **After, a file it didn't write goes** where its item is somewhere else now, is in the recycle bin, or was deleted for good, as a change says. So does a folder that is left empty.
+  They are in `removed` in its answer.
+- **A file that names nothing on the site stays,** and so does one that can't be read as a content file. Each is named in `left`, with why.
+- **With `--root`** only the files below the pages named are looked at. A page it wrote that has a file elsewhere too keeps that one, which is named, as `site apply` stops on two files for one page.
+- **What it couldn't export keeps the file it has:** a page whoever asks may not open, and a media item whose file can't be read from the store, which isn't written somewhere else without it.
+- **A name that changes in the case of its letters alone** is one file on a Mac or on Windows. It is given its new name.
+
 ### Values
 
 Values are given by property alias, in a shorthand for each editor:

@@ -259,7 +259,7 @@ export interface ReleasesOptions {
   repository(): DocumentRepositoryOptions
   schema(): WorkspaceSchema | undefined
   /** Whether this person may publish it at all: works in it, or is an administrator. */
-  mayPublish(workspace: Workspace, principal: Principal): boolean
+  mayPublish(workspace: Workspace, principal: Principal): Promise<boolean>
   refusals(
     workspace: Workspace,
     principal: Principal,
@@ -366,7 +366,7 @@ export function createReleases(options: ReleasesOptions) {
   /** Whoever may publish a workspace puts it in a release and takes it out; an administrator always. */
   const mayPut = async (workspace: Workspace, principal: Principal): Promise<boolean> =>
     principal.isAdmin ||
-    (options.mayPublish(workspace, principal) &&
+    ((await options.mayPublish(workspace, principal)) &&
       (await options.rightsRefusals(workspace, principal)).length === 0)
 
   const stands = async (
@@ -575,7 +575,7 @@ export function createReleases(options: ReleasesOptions) {
     for (const one of members) {
       const sees = await mayOpen(db, one, reader)
       const may = open && (await mayPut(one, reader))
-      if (!may || !options.mayPublish(one, reader)) mayAll = false
+      if (!may || !(await options.mayPublish(one, reader))) mayAll = false
       const at = states.get(one.id) ?? { state: 'no-approval', waitsFor: [] }
       list.push({
         ...(sees ? { key: one.key, name: one.name } : {}),
@@ -857,7 +857,7 @@ export function createReleases(options: ReleasesOptions) {
           ? reasons.map((reason) => `${workspace.name}: ${reason}`)
           : [await cannotWords(workspace)]
       for (const person of people) {
-        if (!options.mayPublish(workspace, person))
+        if (!(await options.mayPublish(workspace, person)))
           throw new ApprovalRefused(RELEASE_SAID.mayNot(await nameTo(workspace, people[0])), 403)
         const refused = await options.refusals(workspace, person, approval)
         if (refused.length > 0)
@@ -1683,7 +1683,7 @@ export function createReleases(options: ReleasesOptions) {
           ])
         for (const one of chosen)
           if (
-            !options.mayPublish(one, setter) ||
+            !(await options.mayPublish(one, setter)) ||
             (await options.refusals(one, setter, await requests.approvalOf(one))).length > 0
           )
             throw new RequestRefused(RELEASE_SAID.cannot, 409, [

@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
+  changesOnlyMigration,
   compositionOrderMigration,
   connect,
   cromboloPlan,
@@ -38,7 +39,7 @@ import {
   workspaceActionsMigration,
   workspaceHoldsMigration,
 } from '@crombolo/data'
-import { type CromboloConfig, STAGED_WHOLE } from '@crombolo/server'
+import type { CromboloConfig } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { actAs } from '../packages/cli/src/support/acting.ts'
 import { workspaceHere } from '../packages/cli/src/support/in-workspace.ts'
@@ -257,7 +258,9 @@ describe('content commands in a named workspace', () => {
       expect(await workspaceHere(db, config, 'main')).toBeUndefined()
 
       await workspaces.setStaged(spring.id, [], true)
-      await expect(workspaceHere(db, config, 'Spring')).rejects.toThrow(STAGED_WHOLE)
+      await expect(workspaceHere(db, config, 'Spring')).rejects.toThrow(
+        'is a change with no workspace',
+      )
       expect(await workspaceHere(db, config, 'Spring', { reading: true })).toBeDefined()
       await workspaces.setStaged(spring.id, null, false)
     })
@@ -366,7 +369,7 @@ describe('content commands in a named workspace', () => {
       await undoRolledBackTo(db)
       await db.exec("DELETE FROM migration_history WHERE name = 'NameOwnWorkspaces'")
       await db.exec(
-        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           approvalNoticesMigration.to,
           rolledBackToMigration.to,
@@ -391,6 +394,7 @@ describe('content commands in a named workspace', () => {
           userHandlesMigration.to,
           compositionOrderMigration.to,
           valuesAsTheyAreMigration.to,
+          changesOnlyMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })

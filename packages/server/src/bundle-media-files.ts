@@ -3,10 +3,16 @@
  * other bytes is replaced only when the same item names it here already; what is
  * replaced is kept in the run's folder first, so a refused import or a revert puts it back.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
-import { fileAddress, sameValue } from '@crombolo/core'
-import { type ContentKind, currentSchemaState, type Db, DocumentRepository } from '@crombolo/data'
+import { fileAddress, normaliseUuid, sameValue } from '@crombolo/core'
+import {
+  type ContentKind,
+  currentSchemaState,
+  type Db,
+  DocumentRepository,
+  TransferRunRepository,
+} from '@crombolo/data'
 import {
   type BundleKind,
   type BundleNode,
@@ -16,8 +22,10 @@ import {
   isFromContentFiles,
   type LoadedBundle,
 } from '@crombolo/transfer'
+import { writeFileAtomic } from './atomic-write.ts'
 import { contentTypeFor, type MediaStore } from './media-store.ts'
 import { hashOfStored } from './media-transfer.ts'
+import type { AskedOfRevert } from './revert-asked.ts'
 import type { RevertProgress } from './revert-progress.ts'
 
 const KEPT_MEDIA_DIR = 'media'
@@ -30,6 +38,14 @@ export interface MediaPlan {
   replaced: string[]
   /** Files here with other bytes that belong to another item, or to none. */
   refused: string[]
+  /** Of each replaced, the item it is of and the hash of what is put there. */
+  put: Record<string, PutFile>
+}
+
+/** A media file as a run left it: whose it is, and its hash. */
+export interface PutFile {
+  item: string | null
+  hash: string
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) =>
@@ -38,6 +54,23 @@ const sameBytes = (a: Uint8Array, b: Uint8Array) =>
 /** What a media item says of its file, which the file itself gives. */
 const OF_THE_FILE = new Set(['umbracoWidth', 'umbracoHeight', 'umbracoBytes', 'umbracoExtension'])
 const FILE = 'umbracoFile'
+
+const hashOf = (bytes: Uint8Array) => new Bun.CryptoHasher('sha256').update(bytes).digest('hex')
+
+const PUT_FILE = 'media.json'
+
+/** Notes in the run's folder what it put, or what its undo did, beside what is noted already. */
+export function notePut(dir: string, put: Readonly<Record<string, PutFile>>): void {
+  if (Object.keys(put).length === 0) return
+  mkdirSync(dir, { recursive: true })
+  writeFileAtomic(join(dir, PUT_FILE), JSON.stringify({ ...putOf(dir), ...put }))
+}
+
+/** None for a run of a release before 0.118.0. */
+export function putOf(dir: string): Record<string, PutFile> {
+  const file = join(dir, PUT_FILE)
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}
+}
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -124,7 +157,7 @@ export async function planMedia(
     openBlob: (key: string, bytes: Uint8Array) => Uint8Array
   },
 ): Promise<MediaPlan> {
-  const plan: MediaPlan = { fresh: [], replaced: [], refused: [] }
+  const plan: MediaPlan = { fresh: [], replaced: [], refused: [], put: {} }
   const owners = new Map(bundle.set.manifest.blobs.map((blob) => [blob.key, blob.node]))
   const kinds = new Map(bundle.set.nodes.map((node) => [node.key.toLowerCase(), node.kind]))
   // Read at the schema the database is at, or a property newer than the files is not seen.
@@ -145,7 +178,12 @@ export async function planMedia(
     const named = item
       ? blobKeysNamed(item.values.map((v) => ({ editor: v.editorAlias, value: v.value })))
       : []
-    ;(named.includes(key) ? plan.replaced : plan.refused).push(key)
+    if (!named.includes(key)) {
+      plan.refused.push(key)
+      continue
+    }
+    plan.replaced.push(key)
+    plan.put[key] = { item: owner ? normaliseUuid(owner) : null, hash: hashOf(carried) }
   }
   return plan
 }
@@ -166,42 +204,122 @@ export async function keepMedia(
   }
 }
 
-/**
- * Puts back every file a run kept, returning their keys; `again` those that took out (story 957),
- * which `revertMedia` keeps.
- */
-export async function restoreMedia(
-  store: MediaStore,
-  dir: string,
-  again = false,
-): Promise<string[]> {
-  const root = join(dir, again ? REVERTED_MEDIA_DIR : KEPT_MEDIA_DIR)
-  if (!existsSync(root)) return []
-  const restored: string[] = []
-  for (const key of keysUnder(root)) {
-    const bytes = new Uint8Array(readFileSync(join(root, ...key.split('/'))))
-    await store.put(key, bytes, { contentType: contentTypeFor(key) })
-    restored.push(key)
-  }
-  return restored.sort()
+/** Puts back every file a run kept, returning their keys. */
+export async function restoreMedia(store: MediaStore, dir: string): Promise<string[]> {
+  const root = join(dir, KEPT_MEDIA_DIR)
+  const keys = keysUnder(root).sort()
+  for (const key of keys) await putFrom(store, root, key)
+  return keys
 }
 
-/** Puts back what a run replaced or, `again`, what that took out, keeping what is there now. */
+async function putFrom(store: MediaStore, root: string, key: string): Promise<string> {
+  const bytes = keptIn(root, key)
+  await store.put(key, bytes, { contentType: contentTypeFor(key) })
+  return hashOf(bytes)
+}
+
+const keptIn = (root: string, key: string) =>
+  new Uint8Array(readFileSync(join(root, ...key.split('/'))))
+
+/** A media file an undo puts back, as things are now. */
+export interface MediaBack {
+  key: string
+  /** The item it is of; undefined where neither the run nor an item here says. */
+  item: string | undefined
+  /** The hash of what is there now; undefined where nothing is. */
+  hash: string | undefined
+  /** Whether what is there now came since. A run of a release before 0.118.0 doesn't say. */
+  changed: boolean
+}
+
+const rootOf = (dir: string, again: boolean) =>
+  join(dir, again ? REVERTED_MEDIA_DIR : KEPT_MEDIA_DIR)
+
+/** The files undoing a run puts back or, `again`, undoing that. Reads only. */
+export async function mediaBack(
+  db: Db,
+  store: MediaStore,
+  runId: string,
+  dir: string,
+  again: boolean,
+): Promise<MediaBack[]> {
+  const root = rootOf(dir, again)
+  const keys = keysUnder(root).sort()
+  const put = putOf(dir)
+  const items = keys.some((key) => !put[key]?.item) ? await itemsNaming(db, runId) : new Map()
+  const out: MediaBack[] = []
+  for (const key of keys) {
+    const stored = await store.get(key)
+    const hash = stored && (await hashOfStored(stored))
+    const left = put[key]?.hash
+    out.push({
+      key,
+      item: put[key]?.item ?? items.get(key),
+      hash,
+      changed:
+        hash !== undefined &&
+        left !== undefined &&
+        hash !== left &&
+        hash !== hashOf(keptIn(root, key)),
+    })
+  }
+  return out
+}
+
+/** The files the media items a run touched name now, with the item of each. */
+async function itemsNaming(db: Db, runId: string): Promise<Map<string, string>> {
+  const { version, revision } = await currentSchemaState(db)
+  const media = new DocumentRepository(db, { kind: 'media', nodeState: { version, revision } })
+  const out = new Map<string, string>()
+  for (const { nodeKey, kind } of await new TransferRunRepository(db).changes(runId)) {
+    const item = kind === 'media' ? await media.byKey(nodeKey) : undefined
+    const values = (item?.values ?? []).map((v) => ({ editor: v.editorAlias, value: v.value }))
+    for (const key of blobKeysNamed(values)) out.set(key, normaliseUuid(nodeKey))
+  }
+  return out
+}
+
+/**
+ * Puts back what a run replaced or, `again`, what that took out, keeping what is there now. One
+ * told to stay does, and so does one that isn't as it was when the undo asked (story 1140).
+ */
 export async function revertMedia(
   store: MediaStore,
   dir: string,
   again: boolean,
   progress: RevertProgress,
-): Promise<string[]> {
+  asked: AskedOfRevert | undefined,
+): Promise<{ put: string[]; kept: string[] }> {
+  const root = rootOf(dir, again)
+  const stays = async (key: string) => {
+    const was = asked?.media[key]
+    if (!was) return false
+    if (was.stays) return true
+    const stored = await store.get(key)
+    const hash = stored && (await hashOfStored(stored))
+    return hash !== undefined && hash !== was.hash && hash !== hashOf(keptIn(root, key))
+  }
+  // Told once: a file already put back differs from what was there too.
+  const files = (await progress.once('media', async () => {
+    const found = { put: [] as string[], kept: [] as string[] }
+    for (const key of keysUnder(root).sort()) found[(await stays(key)) ? 'kept' : 'put'].push(key)
+    return found
+  })) as { put: string[]; kept: string[] }
   if (!again)
-    await progress.step('taken media', () =>
-      keepMedia(store, dir, keysUnder(join(dir, KEPT_MEDIA_DIR)), REVERTED_MEDIA_DIR),
-    )
-  let restored: string[] = []
+    await progress.step('taken media', async () => {
+      // Undoing this has nothing to do to what it leaves.
+      for (const key of files.kept)
+        rmSync(join(dir, REVERTED_MEDIA_DIR, ...key.split('/')), { force: true })
+      await keepMedia(store, dir, files.put, REVERTED_MEDIA_DIR)
+    })
   await progress.step('put media', async () => {
-    restored = await restoreMedia(store, dir, again)
+    const before = putOf(dir)
+    const put: Record<string, PutFile> = {}
+    for (const key of files.put)
+      put[key] = { item: before[key]?.item ?? null, hash: await putFrom(store, root, key) }
+    notePut(dir, put)
   })
-  return restored
+  return files
 }
 
 const keysUnder = (root: string): string[] =>

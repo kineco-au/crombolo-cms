@@ -268,12 +268,19 @@ describe('a linked workspace from the command line (story 730)', () => {
     expect(linkOf('c', 'Spring')).toBeUndefined()
     expect(linkRow('a')).toEqual(before)
 
-    // Again to the same site, its name is taken there.
-    const again = cli('a', push('--to', 'c', '--yes'))
-    expect(again.code, again.all).toBe(8)
-    expect(again.all).toContain('A workspace called "Spring" is open there already')
+    // Again to the same site, it is another change there: a change takes no name (story 1148).
+    ok('a', ...push('--to', 'c', '--yes'))
     expect(linkRow('a')).toEqual(before)
-    ok('c', 'workspace', 'discard', 'Spring', '--yes')
+    const twice = cli('c', ['changes', 'discard', 'Spring', '--yes'])
+    expect(twice.all).toContain('2 changes are called "Spring"')
+    const { items: there } = json<{ items: Array<{ id: string }> }>(
+      'c',
+      'changes',
+      '--state',
+      'open',
+    )
+    expect(there).toHaveLength(2)
+    for (const { id } of there) ok('c', 'changes', 'discard', id, '--yes')
     expect(
       json<{ linked: boolean; toSend: number | null; workspace: string }>(
         'a',

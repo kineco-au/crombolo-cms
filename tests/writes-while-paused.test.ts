@@ -1,6 +1,7 @@
 /** Story 1028: while editing is paused nothing an editor does writes, wherever it is done. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { type Db, pauseWrites, resumeWrites } from '@crombolo/data'
+import { currentSchemaState, type Db, pauseWrites, resumeWrites } from '@crombolo/data'
+import { loadSchemaDirectory } from '@crombolo/schema'
 import { dialectUnderTest } from './support/db.ts'
 import { kindOf } from './support/operation-pairs.ts'
 import { type ItemKind, reasonOf, stateOf } from './support/operation-rules.ts'
@@ -21,6 +22,7 @@ import {
 } from './support/operation-type-pairs.ts'
 import { OPERATIONS, type Place } from './support/operations.ts'
 import { type OperationsSite, WORKSPACES } from './support/workspace-operations.ts'
+import { until } from './support/workspace-routes.ts'
 
 /** What a server writes of itself, whether or not anybody edits. */
 const OWN = /^(server|audit_log|.*_fts.*|.*search.*|.*session.*|.*token.*)$/
@@ -45,6 +47,15 @@ async function rowsOf(db: Db): Promise<Map<string, string>> {
       )
     }
   return out
+}
+
+/**
+ * Waits until the site is at the version of its files: a save raises it in the file, and the server
+ * records it a moment later, as it watches them. That is the end of the save and not a write of its own.
+ */
+async function fileTakenIn(s: OperationsSite): Promise<void> {
+  const { set } = loadSchemaDirectory(s.h.server.config.schemaDir)
+  await until(async () => (await currentSchemaState(s.db)).version === set.version)
 }
 
 /** Does it while editing is paused: what was wrong with that, if anything. */
@@ -187,6 +198,7 @@ for (const place of PLACES)
               ).changes
             : []
           const now = await linesOf(t, workspace)
+          await fileTakenIn(s)
           await pauseWrites(s.db, { reason: 'a restore' })
           const wrong = await whilePaused(s, () =>
             name !== 'undo'

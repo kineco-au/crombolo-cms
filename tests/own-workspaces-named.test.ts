@@ -9,6 +9,7 @@ import { ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
+  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -125,7 +126,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
 
     await undoOwnWorkspacesNamed(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         approvalNoticesMigration.to,
         ownWorkspacesNamedMigration.to,
@@ -151,6 +152,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         userHandlesMigration.to,
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
+        changesOnlyMigration.to,
       ],
     )
     await db.q

@@ -72,6 +72,7 @@ async function site() {
     'components/content-types/quote.type.ts': QUOTE,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

@@ -449,8 +449,15 @@ export const REJECTION_THREADS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddRejectionThreads'",
 ]
 
-/** The statement that undoes 181 on SQLite and Postgres (story 975): what it converted stays so. */
+/** The statements that undo 182 on SQLite and Postgres (story 1148): no workspace is only a change. */
+export const CHANGES_ONLY_REWIND: readonly string[] = [
+  'ALTER TABLE workspace DROP COLUMN change_only',
+  "DELETE FROM migration_history WHERE name = 'AddChangesOnly'",
+]
+
+/** The statements that undo 181, and 182 after it, on SQLite and Postgres (story 975): what it converted stays so. */
 export const VALUES_AS_THEY_ARE_REWIND: readonly string[] = [
+  ...CHANGES_ONLY_REWIND,
   "DELETE FROM migration_history WHERE name = 'KeepValuesAsTheyAre'",
 ]
 

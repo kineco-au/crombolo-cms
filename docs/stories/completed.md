@@ -440,6 +440,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1137` | An import keeps and undoes a blueprint’s rule (0.117.0) | must | S | done | 1010, 1019 |
 | `1108` | A site’s own content files are applied to it after a picture was uploaded (0.117.0) | must | M | done | — |
 | `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | done | 984, 1016 |
+| `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | M | done | — |
+| `1140` | An undo of an import keeps what it was told to keep: a media file, and words changed before it finished (0.118.0) | should | S | done | — |
 
 ### Epic L — Routing
 
@@ -944,6 +946,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1115` | In a workspace the bottom bar is the page’s, and Publish is beside the workspace’s name (0.118.0) | must | M | done | 1114, 1116 |
 | `1161` | Undoing an edit leaves down a page deleted and restored since (0.118.0) | must | S | done | 1150 |
 | `1159` | Undoing a sort in a workspace puts every item back where it was (0.118.0) | should | S | done | — |
+| `1162` | Undoing a change that took down one language brings it back (0.118.0) | must | S | done | 1161 |
+| `1148` | What is done in one step makes a change with no workspace (0.118.0) | must | L | done | 1114, 1147 |
 
 
 ### Epic T — Types and templates

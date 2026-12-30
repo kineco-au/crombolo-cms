@@ -38,7 +38,7 @@ export default class ReleaseRemove extends BaseCommand {
     const { args, flags } = await this.parse(ReleaseRemove)
     return onSite(this, flags, undefined, async (site) => {
       const release = await releaseNamed(site, args.release)
-      const workspace = await workspaceNamed(site, args.workspace)
+      const workspace = await workspaceNamed(site, args.workspace, { changes: true })
       if (!release.workspaces.some((w) => w.key === workspace.key))
         this.fail('not_found', `"${workspace.name}" is not in "${release.name}".`)
       if (flags['dry-run']) {

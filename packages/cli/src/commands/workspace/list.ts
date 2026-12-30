@@ -1,9 +1,21 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { type ChangeSaid, stateWords } from '../../support/change-states.ts'
 import { type LinkedStanding, linkReader, standingWords } from '../../support/linked-workspaces.ts'
 import { comingUp, othersScheduled } from '../../support/releases.ts'
 import { onSite, siteFlags, whereField } from '../../support/workspace-commands.ts'
 import { byTime, goLiveWords, type ShownGoLive } from '../../support/workspace-requests.ts'
+
+/** Story 1148: a change with no workspace that changes a page, its name only for who may act on it. */
+interface ChangeTouching {
+  owner: string
+  mine: boolean
+  does: string[]
+  state: ChangeSaid['state']
+  goLive?: { at: string }
+  change?: { key: string; name: string }
+  at: string
+}
 
 export default class WorkspaceList extends BaseCommand {
   static override summary = 'the workspaces you may use there, newest first'
@@ -53,6 +65,13 @@ export default class WorkspaceList extends BaseCommand {
         description:
           'with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one',
       },
+      {
+        name: 'changes',
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'with --page: the changes with no workspace that change it, each `owner`, `mine`, `does`, `state` and `goLive.at` when it has a time, with `change` only where you may publish it',
+      },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused'],
   } as const
@@ -61,9 +80,10 @@ export default class WorkspaceList extends BaseCommand {
     const { flags } = await this.parse(WorkspaceList)
     if (flags.page !== undefined) return this.#changing(flags, flags.page)
     return onSite(this, flags, undefined, async (site) => {
-      const { items: all } = await site.json<{
+      const { items: found } = await site.json<{
         items: Array<{
           key: string
+          changeOnly?: boolean
           name: string
           state: string
           updatedAt: string | null
@@ -75,6 +95,8 @@ export default class WorkspaceList extends BaseCommand {
           release?: { key: string; name: string }
         }>
       }>('GET', `workspaces${flags.all ? '?all=true' : ''}`)
+      // Story 1148: a change with no workspace is among the changes.
+      const all = found.filter((w) => !w.changeOnly).map(({ changeOnly: _, ...w }) => w)
       const items = flags.scheduled
         ? all
             .filter((w) => w.goLive)
@@ -132,12 +154,18 @@ export default class WorkspaceList extends BaseCommand {
       .map((part) => encodeURIComponent(part))
       .join('/')
     return onSite(this, flags, undefined, async (site) => {
-      const { items, mine } = await site.json<{
+      const {
+        items,
+        mine,
+        changes = [],
+      } = await site.json<{
         items: Array<{ owner: string; workspace?: { key: string; name: string }; at: string }>
         mine: Array<{ workspace: { key: string; name: string }; owned: boolean; at: string }>
+        changes?: ChangeTouching[]
       }>('GET', `workspaces/touched/${route}`)
       const when = (at: string) => at.slice(0, 16).replace('T', ' ')
-      if (mine.length === 0 && items.length === 0) this.say('  No workspace changes this page.')
+      if (mine.length + items.length + changes.length === 0)
+        this.say('  No workspace changes this page.')
       for (const d of mine)
         this.say(
           `  ${d.workspace.name.padEnd(32)} ${(d.owned ? 'yours' : 'shared with you').padEnd(24)} ${when(d.at)}`,
@@ -146,7 +174,11 @@ export default class WorkspaceList extends BaseCommand {
         this.say(
           `  ${(d.workspace?.name ?? 'a workspace').padEnd(32)} ${d.owner.padEnd(24)} ${when(d.at)}`,
         )
-      return { mine, others: items }
+      for (const c of changes)
+        this.say(
+          `  ${(c.change?.name ?? 'a change').padEnd(32)} ${(c.mine ? 'yours' : c.owner).padEnd(24)} ${c.does.join(', ')}${c.goLive ? `, ${stateWords(c)}` : ''}`,
+        )
+      return { mine, others: items, changes }
     })
   }
 }

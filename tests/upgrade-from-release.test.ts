@@ -6,6 +6,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { hashPassword, passwordConfigJson } from '@crombolo/auth'
 import {
+  changesOnlyMigration,
   cromboloPlan,
   type Db,
   type LedgerRow,
@@ -13,13 +14,15 @@ import {
   migrate,
   readLedger,
   readState,
+  STATE_CHANGES_ONLY,
   STATE_CONTENT_APPLIED,
-  STATE_VALUES_AS_THEY_ARE,
   seedIdentity,
 } from '@crombolo/data'
 import { summariseUpgrades, VERSION } from '@crombolo/server'
-import { migratedDb, undoMediaAccess } from './support/db.ts'
+import { staged } from './support/change-only.ts'
+import { CHANGES_ONLY_REWIND, migratedDb, undoMediaAccess } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer } from './support/harness.ts'
+import { closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 const row = (id: number, appliedAt: string, extra: Partial<LedgerRow> = {}): LedgerRow => ({
   id,
@@ -101,6 +104,7 @@ const harnesses: Harness[] = []
 afterEach(async () => {
   while (dbs.length > 0) await dbs.pop()?.close()
   while (harnesses.length > 0) await harnesses.pop()?.db.close()
+  await closeSites()
 })
 
 describe('upgrading from the previous release', () => {
@@ -249,11 +253,30 @@ describe('upgrading from the previous release', () => {
       'AddFoldersInBin',
       'AddCompositionOrder',
       'KeepValuesAsTheyAre',
+      'AddChangesOnly',
     ])
-    expect(await readState(db)).toBe(STATE_VALUES_AS_THEY_ARE)
+    expect(await readState(db)).toBe(STATE_CHANGES_ONLY)
     const summary = summariseUpgrades(await readLedger(db), VERSION)
-    expect(summary.lastUpgrade).toMatchObject({ release: '0.117.0', steps: 132 })
+    expect(summary.lastUpgrade).toMatchObject({ release: '0.118.0', steps: 133 })
   })
+
+  test('a change staged from another site before the upgrade is one with no workspace after it', async () => {
+    const s = await site()
+    const page = await s.page('note', 'Note')
+    const key = await staged(s, 'Spring', [[page, 'Note again']])
+    for (const statement of CHANGES_ONLY_REWIND) await s.db.exec(statement)
+    await s.db.exec('UPDATE key_value SET value = ? WHERE key = ?', [
+      changesOnlyMigration.from,
+      MIGRATION_STATE_KEY,
+    ])
+    expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual(['AddChangesOnly'])
+    const { items } = await s.admin.json<{ items: Array<{ key: string; changeOnly?: boolean }> }>(
+      WORKSPACES,
+    )
+    expect(items.find((w) => w.key === key)?.changeOnly).toBe(true)
+    await s.ok(await s.merge(s.admin, key))
+    expect((await s.inMain(page)).body).toBe('Note again')
+  }, 60_000)
 
   test('the Changes dashboard reports the version, the install and the last upgrade', async () => {
     const h = await signedInServer()

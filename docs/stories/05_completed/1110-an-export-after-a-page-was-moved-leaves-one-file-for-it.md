@@ -37,12 +37,30 @@ Files are compared by what they are on disk, not by name, so that a change from 
 
 **Size:** M, not S.
 
+## Implementation
+
+`packages/server/src/seed/held-files.ts` does it, called by `exportSeed`:
+
+- **`heldFiles`** reads which item each file names, before anything is written. It reads the folder as `site apply` does (`readSeed`), and what is below a page that has no file too. Which language's file is whose is told as an import tells it: the reading of a media item's type moved out of `compile.ts` to `media-item-types.ts` for both.
+- **`WrittenFiles`** writes, and knows what it wrote by what it is on disk. On a disk that takes `A.jpg` and `a.jpg` for one it renames the old one, as the name on disk is what the next apply reads.
+- **`tidyHeld`** decides about each file that wasn't written, as the plan says, and removes the folders that leaves empty. The Finder's `.DS_Store` doesn't keep one.
+- **`keysDeleted`** (`packages/data/src/repositories/keys-deleted.ts`) asks the changes which keys were deleted for good: those a change keeps as they stood, and those it moved to the recycle bin.
+
+**Chosen on the way**
+
+- **`left` says why** beside each file, as `unsaid` says what: it names nothing here, it can't be read, what it is of is in another file too, or the site's own file for it couldn't be read.
+- **A page whoever asks may not open** keeps its file, and isn't named. `withheld` counts it as before.
+- **A media item whose file can't be read from the store,** and that has moved, isn't written in its new place: that would be a sidecar with no file beside it, which stops the next apply.
+- **A file written by hand** at the path of a page that was deleted goes too, where it has no `key`: it names that page, and nothing tells the two apart.
+
+**The red run** showed 14 failures of 14. After each move, renaming and deletion the old file, folder and `.folder.ts` were still there, for pages, media and the Library, by `content export --all` too.
+
 ## Acceptance criteria
 
-- [ ] A test shows each fault first.
-- [ ] `content export --all` after a page, a media item or a Library item was moved, renamed or deleted leaves one file for each that exists and none for one that doesn't, with those beneath it.
-- [ ] A file in the folder that the export didn't write, and that names no item of the site, is left alone and named in what the command says.
-- [ ] An export of part of the site removes no file outside that part.
-- [ ] The site's own export applies to it with `site apply` after each of those, changing nothing.
-- [ ] No new `crombolo` command: it mends ones there are. No operation added, so nothing joins the pairs and sequences of `938`.
-- [ ] Release notes.
+- [x] A test shows each fault first. — `tests/content-export-moved.test.ts`, committed failing.
+- [x] `content export --all` after a page, a media item or a Library item was moved, renamed or deleted leaves one file for each that exists and none for one that doesn't, with those beneath it. — The first six tests there, against what a new folder is given; `media-language-content-files` for a media item's files in each language.
+- [x] A file in the folder that the export didn't write, and that names no item of the site, is left alone and named in what the command says. — *a file that names nothing here, or that can’t be read, stays and is named*, and the last test for the command.
+- [x] An export of part of the site removes no file outside that part. — *an export of one page looks in its own folder alone*.
+- [x] The site's own export applies to it with `site apply` after each of those, changing nothing. — `oneEach`, after each.
+- [x] No new `crombolo` command: it mends ones there are. No operation added, so nothing joins the pairs and sequences of `938`. — None of either.
+- [x] Release notes. — *Content files and imports*.

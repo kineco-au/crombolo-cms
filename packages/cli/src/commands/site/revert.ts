@@ -119,6 +119,7 @@ export default class SiteRevert extends BaseCommand {
       }>(`environments/${env}/runs/${runId}/revert`, { force: flags.force })
       for (const key of result.restored) this.say(`  restored ${key}`)
       for (const key of result.recycled) this.say(`  recycled ${key}  (created by that run)`)
+      this.#kept(result.files)
       this.#left(result)
       this.say(
         result.finished
@@ -156,8 +157,10 @@ export default class SiteRevert extends BaseCommand {
       } finally {
         await db.close()
       }
-      for (const { run, of } of finished)
+      for (const { run, of, files } of finished) {
         this.say(`Finished the revert of ${of}, which was cut short. It is run ${run}.`)
+        this.#kept(files)
+      }
       // The newest one still standing is then another import, which nobody asked to undo.
       const same = flags.last ? finished.at(-1) : finished.find(({ of }) => of === runId)
       if (same) {
@@ -238,7 +241,7 @@ export default class SiteRevert extends BaseCommand {
       for (const file of files.removed) this.say(`  removed  ${here(file)}  (created by that run)`)
       if (files.schema) this.say(`  schema   ${files.schema}`)
       if (files.dictionary) this.say('  restored the dictionary')
-      for (const name of files.wordsKept ?? []) this.say(`  left     "${name}" in the dictionary`)
+      this.#kept(files)
 
       for (const key of result.restored) this.say(`  restored ${key}`)
       for (const key of result.recycled) this.say(`  recycled ${key}  (created by that run)`)
@@ -279,7 +282,15 @@ export default class SiteRevert extends BaseCommand {
       removed: files.removed.map(here),
       schema: files.schema ?? null,
       dictionary: Boolean(files.dictionary),
+      wordsKept: files.wordsKept ?? [],
+      mediaKept: files.mediaKept ?? [],
     }
+  }
+
+  /** What was changed since, or was told to stay. */
+  #kept({ wordsKept = [], mediaKept = [] }: { wordsKept?: string[]; mediaKept?: string[] }) {
+    for (const name of wordsKept) this.say(`  left     "${name}" in the dictionary`)
+    for (const key of mediaKept) this.say(`  left     media/${key}`)
   }
 
   #left({

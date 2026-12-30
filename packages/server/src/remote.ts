@@ -211,7 +211,7 @@ import {
 import { LIBRARY_RECYCLE_BIN } from './undo.ts'
 import type { UserPorts } from './user-admin.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
-import { lockedRefusal, mayUse, STAGED_WHOLE, sentReadOnly } from './workspaces.ts'
+import { lockedRefusal, mayUse, sentReadOnly, takenWhole } from './workspaces.ts'
 
 export const REMOTE_PROTOCOL_VERSION = '1'
 export { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH }
@@ -716,7 +716,7 @@ export function createRemote(options: RemoteOptions): Remote {
     if (request.method !== 'GET' && found.sent)
       return problem(409, { code: 'conflict', title: sentReadOnly(found) })
     if (request.method !== 'GET' && found.stagedReadOnly)
-      return problem(409, { code: 'conflict', title: STAGED_WHOLE })
+      return problem(409, { code: 'conflict', title: takenWhole(found) })
     return found
   }
 
@@ -1918,8 +1918,11 @@ export function createRemote(options: RemoteOptions): Remote {
         title: "Reverting that run changes this site's structure",
         detail: 'It needs CROMBOLO_REMOTE_ACCESS=all and Crombolo.Remote.ApplyTypes.',
       })
-    // The words changed since are lost where it is told to go over what was changed.
-    const words = body.force === true ? { resolutions: { dictionary: 'discard' as const } } : {}
+    // The words and files changed since are lost where it is told to go over what was changed.
+    const words =
+      body.force === true
+        ? { resolutions: { dictionary: 'discard' as const }, changedFiles: 'discard' as const }
+        : {}
     const cutShort = (await finishReverts(db, config)).find(({ of }) => of === runId)
     if (cutShort) {
       await audit(principal, request, 'RemoteBundleReverted', `${runId} as run ${cutShort.run}`)

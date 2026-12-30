@@ -21,6 +21,7 @@ import {
   type Db,
   DocumentRepository,
   heldSchemaState,
+  LanguageRepository,
   LEFT_OUT_PREFIX,
   Locks,
   NodeRepository,
@@ -525,11 +526,12 @@ export function createChangesApi(
     if (inMain) says.push(...(plan?.refusals ?? []))
     if (nothingBack(undo)) says.push(...leftSaid(undo.left, mustHold || inWorkspace))
     const emptied = await emptiedBy(undo)
+    const languages = await new LanguageRepository(db).all()
     return json({
       id,
       name: undo.change.name,
       items: [
-        ...undoItems(undo),
+        ...undoItems(undo, new Map(languages.map((l) => [l.isoCode, l.cultureName]))),
         ...languageItems(plan?.languages ?? [], 'removed'),
         ...languageItems(emptied, 'empty'),
       ],

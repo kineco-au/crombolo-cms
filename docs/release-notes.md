@@ -51,6 +51,20 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. `--state` needs the site on this release too, and is refused for one on an earlier release.
 
+- **What is done in one step makes a change with no workspace (1148).** Such a change is whole from the start, so it isn't among the workspaces: it is listed with the changes, open or scheduled. A change staged from another site is the first of these. Later stories add the rest.
+  - It is published, scheduled, sent for approval and discarded as a workspace is, and can't be edited. *Edit in workspace* makes it a workspace, with a number after its name where a workspace has that name.
+  - Besides whoever made it and administrators, anyone who may do everything it does may act on it. For one from another site that is *Apply changes* too, as now.
+  - `crombolo changes publish`, `unschedule`, `send`, `withdraw`, `discard` and `edit` act on one, by its id or by a name only one has. Each is an MCP tool. `crombolo workspace publish <name>` still applies a staged change.
+  - `GET workspaces` answers them after the workspaces, marked `changeOnly`.
+
+  Migration 182, `AddChangesOnly`, adds a column to `workspace` and rewrites nothing. `docs/changes.md`, `docs/workspaces.md` and `docs/permissions.md`.
+
+  *Upgrading:*
+  - A staged change is no longer in the list of workspaces, the switcher or `crombolo workspace list`. `crombolo changes --state open` lists it, one that waited through the upgrade too, and `crombolo changes edit <id>` makes it a workspace.
+  - A staged change can't be shared or given a colour until it is made a workspace. The same work staged twice is two changes, where the second was refused because the first had its name.
+  - `--workspace` naming one is refused for a write, saying the command to use.
+  - A server of 0.117.0 beside this one still shows them as workspaces, and lets their owner edit one that isn't scheduled. What it then holds is what is published.
+
 - **What is in the recycle bin stays as it was deleted (1150).** An item in the bin could still be edited, renamed, moved, put in order, given an earlier version, a hostname or a members-only rule, or taken down: through the Management API, with the commands,
   or from a workspace. So what came back was not always what went. Each is now refused, in Main and in a workspace, for pages, media, Library items and Library folders: *"About" is in the recycle bin. Restore it first.* `crombolo content`, `media` and `library` say the same, here and with `--profile`.
   One item can no longer be restored, or deleted for good, out of a branch that was deleted whole: *"Team" was deleted with "About".* Restore the branch, then move the item. What a workspace put in the bin itself is taken back by undoing that in the workspace.
@@ -79,6 +93,24 @@ point at `docs/stories/`.
 
   *Upgrading:* a workspace where this was already undone is published in the order it has. Look at the order first.
 
+### Content files and imports
+
+- **An export of content files leaves one file for each item (1110).** `crombolo content export --all` after a page was moved wrote its file in the new folder and left the one in the old, and the next `crombolo site apply` stopped on the same page in two files. The same went for media, for the Library, and for what was renamed or deleted.
+  - A file whose item is somewhere else now, or is gone, is removed, with a folder that is left empty. The command names each, and lists them as `removed` with `-o json`.
+  - A file that names nothing on the site is left and named, as `left`. So is one that can't be read as a content file.
+  - `--root` looks only at the files below the pages it names.
+
+  *Upgrading:* an export into a folder that already has content files can now remove some of them. Commit that folder first if you want to compare. `docs/bundles.md`.
+
+- **An undo of an import keeps what it is told to keep (1140).** `crombolo site revert <run> --resolve <media key>=skip` kept a media item's name and fields, and put the old file back under it. It now keeps the file too.
+  - A file that was replaced since the import is asked about, as an edit is: *"Harbour" has another file since the import; reverting puts the earlier one back*. `--resolve <media key>=skip` or `=discard` answers it.
+  - Words of the dictionary, or a media file, changed after the undo asked stay as they are. That is the case for one stopped partway and finished later. It names each, and lists them in `files` as `wordsKept` and `mediaKept` with `-o json`.
+  - Uninstalling an extension with its content leaves a media file that was replaced since.
+
+  No migration. `docs/content-transfer.md`, "Reverting".
+
+  *Upgrading:* a script that undoes an import may be asked about a file where it wasn't before. An import made before 0.118.0 doesn't say what file it put there, so its undo asks nothing of one replaced since.
+
 ### Hosting and upgrades
 
 - **A command isn't counted as a server still running (1111).** A `crombolo` command that opened the site was listed as a server until a minute after it ended. So `crombolo status`, `crombolo upgrade`, `crombolo restore`, `crombolo cache rebuild` and the *Servers* health check could name one that had already ended.
@@ -94,6 +126,14 @@ point at `docs/stories/`.
   A server that takes the types up by itself is not named, and still says to try again shortly. No migration and no new command. `docs/operations.md`.
 
   *Upgrading:* a command that applies definitions beside a running server may take up to seven seconds longer. `crombolo status` exits with 20 while a server waits for a restart.
+
+- **Undoing a change brings back a language it took down (1162).** A page was live in two languages, and a workspace that only took one of them down was published. Undoing that left the language down, with nothing said. It is live again now, for pages and Library items, in Main, in a workspace and with `crombolo revert`. A language that came down since for another reason stays down.
+  What an undo sets live again is said before it is made, in the dialog and by `crombolo revert`, which names the languages. No migration and no new command. `docs/changes.md`, "Reverting".
+
+  *Upgrading:* to bring back a language that an undo left down, publish it. A change made before this release that moved a page and took one language of it down, without changing its text, doesn't say so: its undo still leaves the language down.
+
+- **Crombolo's own tests set a site up the way a site is changed (1126).** What a test needs in Main is made in a workspace and published, where it was written there directly. Nothing changes for a site.
+  No migration and no new command. For people who work on Crombolo: `docs/testing.md`, "What a test needs in Main".
 
 ## v0.117.0 — 2026-12-31
 
@@ -792,6 +832,7 @@ Each is meant for 0.118.0, under its story's number. Those marked “read” wer
   it, or undo the order in the workspace.
 - **A field given another editor can keep a value in the old form (1142, read).** It can happen where one package was imported into both Main and a workspace, to blocks in a field that only a workspace has, and to a value that `crombolo upgrade --force` left as it was. Look at such a field in the workspace before publishing it. After a forced change, empty the fields it named or fill them in again.
 - **Undoing an edit can make a page live that should be down (1161).** This happens where the page, or one it is in, was deleted and restored after the edit: undoing the edit then brings it back live. Look at the page after such an undo, and unpublish it.
+- **Undoing a change that took down one language doesn't bring that language back (1162).** Where the page stayed live in another language, the undo leaves the first one down. Publish it again by hand.
 - **Undoing one item put in another order in a workspace can publish the wrong order (1159).** Another item keeps the place the one undone goes back to, so it can come second there instead of first. Look at the order once the workspace is published, and put the items in order again.
 - **Two items in one place in the order (1146).** Earlier releases could leave this, and `crombolo content check` doesn't say so. If items show in a different order from one time to the next, put them in order again.
 - **An order given inside something in the recycle bin stays after its deletion is undone (1150).** Put what is in it in order again.

@@ -27,6 +27,8 @@ export interface RevertToFinish {
   by?: WorkMark
   /** Where the definitions were, on a site that keeps them in a store. */
   schemaDir?: string
+  /** What names `keepAsked`'s file in the import's folder (story 1140). */
+  asked?: string
 }
 
 export const noteRevert = (tx: Db, revert: RevertToFinish): Promise<void> =>
@@ -53,6 +55,8 @@ interface Progress {
   stand?: boolean
   /** The dictionary to put back, and the words changed since that it keeps. */
   words?: { put: string; kept: string[] }
+  /** The media files to put back, and those that stay. */
+  media?: { put: string[]; kept: string[] }
 }
 
 export class RevertProgress {
@@ -86,7 +90,7 @@ export class RevertProgress {
   }
 
   /** What `ask` said the first time: it is asked of what the steps after it change. */
-  async once<K extends 'stand' | 'words'>(
+  async once<K extends 'stand' | 'words' | 'media'>(
     name: K,
     ask: () => Promise<Progress[K]>,
   ): Promise<Progress[K]> {

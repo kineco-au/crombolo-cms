@@ -35,6 +35,9 @@ function notBackRows({ notBack = [], emptied = [], mayChoose }, inWorkspace) {
 const joined = (names) =>
   names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
 
+const liveAgain = ({ live }) =>
+  live ? `, live again${live.length > 0 ? ` in ${joined(live)}` : ''}` : ''
+
 /**
  * The dialog: its title, its lines, its rows and its actions, each with what it asks the server.
  * What is in the way leaves nothing to do but close it. `inWorkspace` is the answer for the
@@ -65,7 +68,7 @@ export function undoDialog(name, preview, inWorkspace) {
       .filter((item) => item.becomes !== 'empty')
       .map((item) => ({
         name: item.name,
-        says: `${BECOMES[item.becomes]}${item.below ? `, with ${item.below} below it` : ''}`,
+        says: `${BECOMES[item.becomes]}${item.below ? `, with ${item.below} below it` : ''}${liveAgain(item)}`,
       })),
     close: UNDO_WORDS.cancel,
     notBack: notBackRows(preview, inWorkspace),

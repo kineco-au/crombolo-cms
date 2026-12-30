@@ -1337,6 +1337,7 @@ export interface CoreTables {
     url: string
   }
   workspace: {
+    change_only: Default<Bool>
     colour: string | null
     created_at: Timestamp
     description: string | null

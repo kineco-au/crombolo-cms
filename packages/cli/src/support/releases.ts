@@ -56,7 +56,15 @@ export interface ComingUp {
   owner?: string
   state: string
   changes: number
-  workspaces?: Array<{ key?: string; name?: string; owner: string; changes: number }>
+  /** Story 1148: a change with no workspace. */
+  changeOnly?: true
+  workspaces?: Array<{
+    key?: string
+    name?: string
+    owner: string
+    changes: number
+    changeOnly?: true
+  }>
   goLive?: { at: string; by: { key: string; name: string }; reason: string | null }
 }
 
@@ -91,10 +99,12 @@ export function othersScheduled(rows: readonly ComingUp[]): OthersScheduled[] {
     if (!row.goLive || (row.kind === 'release' && row.state === 'not-published')) return []
     const goLive = { ...row.goLive, state: row.state as ShownGoLive['state'] }
     if (row.kind === 'workspace')
-      return row.key ? [] : [{ owner: row.owner ?? '', changes: row.changes, goLive }]
+      return row.key || row.changeOnly
+        ? []
+        : [{ owner: row.owner ?? '', changes: row.changes, goLive }]
     const release = { key: row.key ?? '', name: row.name ?? '' }
-    return (row.workspaces ?? []).flatMap(({ key, owner, changes }) =>
-      key ? [] : [{ owner, changes, goLive, release }],
+    return (row.workspaces ?? []).flatMap(({ key, owner, changes, changeOnly }) =>
+      key || changeOnly ? [] : [{ owner, changes, goLive, release }],
     )
   })
 }
@@ -183,11 +193,11 @@ export async function workspacesNamed(
     .filter(Boolean)
   if (names.length === 0) throw new CliError('usage', 'Name the workspaces.')
   if (names.length > 1) {
-    const whole = await workspaceNamed(site, given.trim()).catch(() => undefined)
+    const whole = await workspaceNamed(site, given.trim(), { changes: true }).catch(() => undefined)
     if (whole) return [whole]
   }
   const out: Array<{ key: string; name: string }> = []
-  for (const name of names) out.push(await workspaceNamed(site, name))
+  for (const name of names) out.push(await workspaceNamed(site, name, { changes: true }))
   return out
 }
 

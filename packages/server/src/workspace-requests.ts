@@ -976,7 +976,7 @@ export interface WorkspaceRequestsOptions {
   /** Story 789: refuses giving it this time before a scheduled one it clashes with. */
   clashesAt?(workspace: Workspace, at: Date, reader: Principal): Promise<void>
   /** Story 787: whether this person may merge the workspace, approved: as they may any other. */
-  mayMerge?(principal: Principal, workspace: Workspace): boolean
+  mayMerge?(principal: Principal, workspace: Workspace): Promise<boolean>
   /** Story 787: what of the workspace this person may not change, as a merge says it. */
   refusals?(
     workspace: Workspace,
@@ -1443,7 +1443,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           principal.isAdmin &&
           (await withoutApprovalRefused(db, principal, options.withoutApproval?.() === true)) ===
             undefined,
-        publish: approved && !found?.release && options.mayMerge?.(principal, found) === true,
+        publish:
+          approved && !found?.release && (await options.mayMerge?.(principal, found)) === true,
         reopen: approved && !principal.ci && worksIn(found, principal),
       },
       marks: ofItems(marks).map((m) => {
@@ -2327,11 +2328,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     if (workspace.goLive) throw new ApprovalRefused(SAID.scheduled, 409)
     if (open)
       throw new ApprovalRefused(open.state === 'approved' ? SAID.approved : SAID.waiting, 409)
-    if (workspace.stagedReadOnly) {
-      const refused =
-        workspace.stagedChanges && options.mayStage
-          ? await options.mayStage(principal, workspace)
-          : SAID.staged
+    if (workspace.stagedAsCame) {
+      const refused = options.mayStage ? await options.mayStage(principal, workspace) : SAID.staged
       if (refused) throw new ApprovalRefused(refused, refused === SAID.staged ? 409 : 403)
     }
     const at = asked.at ?? null
@@ -3079,7 +3077,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     ): Promise<WorkspaceMergeOutcome | undefined> {
       const request = await records().openFor(workspace.id)
       if (request?.state !== 'approved') throw new ApprovalRefused(SAID.notApproved, 409)
-      if (options.mayMerge?.(principal, workspace) !== true)
+      if ((await options.mayMerge?.(principal, workspace)) !== true)
         throw new ApprovalRefused(SAID.mayNotMerge, 403)
       const release = await releaseOf(workspace.id)
       if (release) throw new ApprovalRefused(inReleaseWords(release), 409)

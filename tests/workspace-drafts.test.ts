@@ -29,6 +29,7 @@ const DAY = 24 * 60 * 60 * 1000
 interface Drafts {
   items: Array<{ owner: string; workspace?: { key: string; name: string }; at: string }>
   mine: Array<{ workspace: { key: string; name: string }; owned: boolean; at: string }>
+  changes: unknown[]
 }
 
 async function site() {
@@ -196,7 +197,7 @@ describe(`an item's own drafts and who else has one (${dialectUnderTest}, story 
       conflicts: [{ key: home, words: 'title', mine: 'Prices', theirs: 'Sale on' }],
     })
     expect((await s.send(s.h, 'DELETE', `${WORKSPACES}/${second.key}`)).status).toBeLessThan(300)
-    expect(await s.drafts(s.h, home)).toEqual({ items: [], mine: [] })
+    expect(await s.drafts(s.h, home)).toEqual({ items: [], mine: [], changes: [] })
   })
 
   test('media and Library items alike', async () => {

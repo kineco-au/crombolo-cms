@@ -183,6 +183,8 @@ interface Holding {
   /** Makes `schema` where a process has none yet. */
   makeSchema?: () => Promise<WorkspaceSchema>
   repository?: DocumentRepositoryOptions
+  /** Story 1148: whether someone may do all a change with no workspace does. */
+  mayAct?: (principal: Principal, workspace: Workspace) => Promise<boolean>
 }
 
 /** What each open database's checkpoint was given, by its lock manager. */
@@ -229,7 +231,8 @@ export async function mayOpen(
     reader.isAdmin ||
     isWorkspaceMember(workspace, reader.id, reader.groupKeys ?? []) ||
     (workspace.visibility === 'editors' && hasSection(reader, 'site')) ||
-    (await approverIn(db, workspace, reader))
+    (await approverIn(db, workspace, reader)) ||
+    (await given.get(db.locks)?.mayAct?.(reader, workspace)) === true
   )
 }
 

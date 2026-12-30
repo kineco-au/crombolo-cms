@@ -44,6 +44,8 @@ export async function liveAmong(db: Db, keys: readonly string[]): Promise<Set<st
 export interface WaitingChangesOptions {
   /** Whether someone looks round a workspace they are not in, as who decides its request does. */
   looksRound(principal: Principal, workspace: Workspace): Promise<boolean>
+  /** Story 1148: whether someone not in a change with no workspace may do all it does. */
+  mayAct(principal: Principal, workspace: Workspace): Promise<boolean>
 }
 
 export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
@@ -56,7 +58,9 @@ export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
 
   const mayOpen = async (principal: Principal, workspace: Workspace) =>
     opens(principal, workspace) ||
-    (hasSection(principal, 'site') && (await options.looksRound(principal, workspace)))
+    (hasSection(principal, 'site') &&
+      ((await options.looksRound(principal, workspace)) ||
+        (await options.mayAct(principal, workspace))))
 
   const open = async () => (await workspaces.all()).filter((one) => one.state === 'open')
 
@@ -89,7 +93,10 @@ export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
       items: files.length,
       pages: new Set(items.map(({ key }) => key)).size,
       state,
-      workspace: { key: workspace.key, name: workspace.name },
+      // Story 1148: one with no workspace names none.
+      ...(workspace.changeOnly
+        ? { changeOnly: true as const }
+        : { workspace: { key: workspace.key, name: workspace.name } }),
       ...(time ? { goLive: { at: time.at } } : {}),
     }
   }
@@ -182,7 +189,8 @@ export function createWaitingChanges(db: Db, options: WaitingChangesOptions) {
         const one = change.workspaceKey && byKey.get(normaliseUuid(change.workspaceKey))
         // One that holds several is none of theirs.
         if (!one || (change.key !== one.key && change.key !== changeKeyOf(one))) continue
-        if (opens(principal, one)) out.set(change.id, { key: one.key, name: one.name })
+        if (!one.changeOnly && opens(principal, one))
+          out.set(change.id, { key: one.key, name: one.name })
       }
       return out
     },

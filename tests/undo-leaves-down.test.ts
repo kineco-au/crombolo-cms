@@ -129,6 +129,7 @@ describe(`an undo leaves down what came down since (${dialectUnderTest}, story 1
       })
 
       test('a draft of it saved in Main', async () => {
+        aboutMain('1119')
         await site()
         const { item, below } = await branch()
         await s.change('document', below, 'Newer')
@@ -149,14 +150,14 @@ describe(`an undo leaves down what came down since (${dialectUnderTest}, story 1
       })
 
       test('one language of two, taken down by its time', async () => {
-        aboutMain('1117')
+        aboutMain('1122')
         await site(FILES)
         const { below } = await branchInBoth()
         const at = new Date(Date.now() + 60 * 60_000)
-        const schedule = { publishTime: null, unpublishTime: at.toISOString() }
-        await s.ok('PUT', `/document/${below}/publish`, {
-          publishSchedules: [{ culture: DA, schedule }],
-        })
+        await new DocumentRepository(s.db, { nodeState: s.h.server.schema.nodeState }).setSchedule(
+          below,
+          [{ culture: DA, publishTime: null, unpublishTime: at }],
+        )
         const change = await written(below, 'Newer')
         await s.h.server.jobs.runScheduledPublishing(new Date(at.getTime() + 1000))
         expect((await stands(below)).live).toEqual({ [EN]: 'Newer' })

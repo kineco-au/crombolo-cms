@@ -5,6 +5,7 @@
 import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { MIXED_OPERATIONS, mixedSteps, playedMixed } from './operation-mixed.ts'
+import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
 import { goLive, plain, type Run, type Step, step, visited } from './operation-pairs.ts'
 import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
 import {
@@ -51,6 +52,8 @@ export interface Sequence {
   between?: Between
   /** Its workspaces are taken by the second site while they are open, where Main is as they found it. */
   ahead?: boolean
+  /** Each workspace is published as a change with no workspace (story 1148). */
+  once?: boolean
 }
 
 /** On Postgres, two of three seeds go from one database to the other; on SQLite there is no other. */
@@ -61,6 +64,9 @@ export const betweenOf = (seed: number, dialect: DialectName): Between | undefin
 
 /** One seed in five sends its workspaces before they are published. */
 export const aheadOf = (seed: number) => seed % 5 === 0
+
+/** One seed in four publishes what its workspaces did as changes with no workspace (story 1148). */
+export const onceOf = (seed: number) => seed % 4 === 1
 
 const PLACE = new RegExp(`^(${SEQUENCE_PLACES.join('|')}): (.+)$`)
 const MADE = /^(what is below )?what step (\d+) made$/
@@ -312,10 +318,10 @@ interface Done {
  * site takes each change of Main's as it is made, unless it is to go without.
  */
 export async function played(
-  { tree, steps, between, ahead = false }: Sequence,
+  { tree, steps, between, ahead = false, once = false }: Sequence,
   { alone = false }: { alone?: boolean } = {},
 ): Promise<Played> {
-  if (tree === 'mixed') return playedMixed(steps, { between, alone, ahead })
+  if (tree === 'mixed') return playedMixed(steps, { between, alone, ahead, once })
   const s = await sequenceSite(tree, {}, between?.[0])
   const start = await stateOf(s)
   const shared = { faults: [] as Fault[], steps: [] as string[], closed: closedText(start) }
@@ -392,11 +398,13 @@ export async function played(
     run.began = began
     run.mixed = !run.alone
     const before = shared.steps.length
+    if (once) await asOnlyAChange(s.h, run.workspace)
     if (ahead && run.alone) await second?.takeOpen(run.workspace)
     const published = await goLive(run, run.alone)
     for (let n = before; n < shared.steps.length; n++)
       shared.steps[n] = `${place}, ${shared.steps[n]}`
     if (!published) {
+      if (once) await editedInWorkspace(s.h, run.workspace)
       if (second && ahead) second.parted = true
       return undefined
     }

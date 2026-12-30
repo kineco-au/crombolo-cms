@@ -10,8 +10,7 @@
  * none. A node keeps its key in its file wherever it is not the one its path
  * would derive, so a round trip names the same nodes.
  */
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { extname, join, resolve, sep } from 'node:path'
+import { extname, resolve, sep } from 'node:path'
 import {
   blocksCompared,
   type DocumentAggregate,
@@ -44,6 +43,7 @@ import {
 import { mediaAccessOf } from '@crombolo/transfer'
 import { createMediaPort } from '../adapters/media.ts'
 import type { MediaFileStore } from '../media-files.ts'
+import { heldFiles, type LeftFile, tidyHeld, WrittenFiles } from './held-files.ts'
 import { seedKey } from './keys.ts'
 import { FILE_PROPERTIES, languageFileName, languageInName } from './media-files.ts'
 import {
@@ -128,6 +128,8 @@ export interface SeedExportOptions {
   pages: readonly NodeRow[]
   /** Whether whoever asks may open a page; one they may not is left out with those below it. */
   opens?: (page: NodeRow) => Promise<boolean>
+  /** The pages are all the site has, so that a file of any other is one too many (story 1110). */
+  everyPage?: boolean
   /** Every Library element too. */
   library?: boolean
   /** Every media item too, with its file. */
@@ -149,6 +151,10 @@ export interface SeedExportResult {
   unsaid: Array<{ file: string; what: string[] }>
   /** How many pages were left out as ones they may not open, not counting those below them. */
   withheld: number
+  /** Content files taken away, as what they are of is elsewhere now or gone (story 1110). */
+  removed: string[]
+  /** Those it found and left, and why. */
+  left: LeftFile[]
 }
 
 export async function exportSeed(
@@ -223,10 +229,10 @@ export async function exportSeed(
     entries.push({ kind, node, path, order })
     return path
   }
-  let withheld = 0
+  const withheld: NodeRow[] = []
   const walkPages = async (node: NodeRow, parent: string | null, order: number) => {
     if (options.opens && !(await options.opens(node))) {
-      withheld++
+      withheld.push(node)
       return
     }
     const path = place('content', node, parent, order, segmentOf(node.text ?? node.key))
@@ -321,6 +327,9 @@ export async function exportSeed(
 
   // --------------------------------------------------------- the files
   const written: string[] = []
+  const held = await heldFiles(db, siteDir)
+  /** Items whose file couldn't be read, which keep those they have. */
+  const unread = new Set<string>()
   const leftOut: string[] = []
   const unsaid: SeedExportResult['unsaid'] = []
   const cannotSay = (relative: string, what: readonly string[]) => {
@@ -328,6 +337,7 @@ export async function exportSeed(
       unsaid.push({ file: `${CONTENT_FILES_DIR}/${placed(relative)}`, what: [...new Set(what)] })
   }
   const seedRoot = resolve(siteDir, CONTENT_FILES_DIR)
+  const onDisk = new WrittenFiles(seedRoot)
   // `<kind>/<path>` to its file: pages under `content/pages`, and so on.
   const placed = (relative: string) => {
     const [kind, ...rest] = relative.split('/')
@@ -340,9 +350,7 @@ export async function exportSeed(
     return file
   }
   const write = (relative: string, text: string) => {
-    const file = under(relative)
-    mkdirSync(join(file, '..'), { recursive: true })
-    writeFileSync(file, text)
+    onDisk.file(under(relative), text)
     written.push(`${CONTENT_FILES_DIR}/${placed(relative)}`)
   }
   const places = options.typescript ?? { fileOf: () => undefined, builtIns: builtInDefinitions() }
@@ -448,7 +456,7 @@ export async function exportSeed(
     const derived = seedKey(`${kind}/${path}`)
     if (kind === 'library' && libraryFolders.has(node.key)) {
       // A folder is its directory; `.folder.ts` only for what the directory can't say.
-      mkdirSync(under(`library/${path}`), { recursive: true })
+      onDisk.folder(under(`library/${path}`))
       const segment = path.split('/').at(-1) as string
       const own = {
         ...(normaliseUuid(node.key) !== derived ? { key: node.key } : {}),
@@ -467,7 +475,7 @@ export async function exportSeed(
       const files = mediaFile.get(node.key)
       if (!files) {
         // A folder: its directory says it, unless it has a name, key or order of its own.
-        mkdirSync(under(`media/${path}`), { recursive: true })
+        onDisk.folder(under(`media/${path}`))
         const relative = `media/${path}/${FOLDER_FILE}`
         const plain =
           !doc || normaliseUuid(doc.contentTypeKey) === normaliseUuid(SYSTEM_MEDIA_TYPE_KEYS.Folder)
@@ -495,15 +503,19 @@ export async function exportSeed(
         continue
       }
       const folder = path.slice(0, path.length - nameFrom(path).length)
+      const stored = []
       for (const { name, src } of [
         ...(files.plain ? [{ name: nameFrom(path), src: files.plain.src }] : []),
         ...files.tagged.map((f) => ({ name: taggedName(nameFrom(path), f), src: f.src })),
       ]) {
-        const stored = options.files ? await options.files.open(src) : undefined
-        if (!stored) continue
-        const file = under(`media/${folder}${name}`)
-        mkdirSync(join(file, '..'), { recursive: true })
-        writeFileSync(file, await stored.bytes())
+        const file = await options.files?.open(src)
+        if (file) stored.push({ name, file })
+        else unread.add(node.key)
+      }
+      const at = held.places.get(node.key)
+      if (unread.has(node.key) && at && at !== `media/${path}`) continue
+      for (const { name, file } of stored) {
+        onDisk.file(under(`media/${folder}${name}`), await file.bytes())
         written.push(`${kindDir('media')}/${folder}${name}`)
       }
       // A sidecar only for what the file cannot say.
@@ -568,5 +580,18 @@ export async function exportSeed(
     })
     cannotSay(`${kind}/${path}.ts`, [...(await besides(kind, node)), ...missed])
   }
-  return { written, leftOut, unsaid, withheld }
+  const tidied = await tidyHeld(db, siteDir, held, {
+    written: onDisk,
+    paths: pathOf,
+    unread,
+    withheld,
+    opens: options.opens,
+    whole: new Set<SeedKind>([
+      ...(options.everyPage ? (['content'] as const) : []),
+      ...(options.library ? (['library'] as const) : []),
+      ...(options.media ? (['media'] as const) : []),
+    ]),
+    roots: options.pages,
+  })
+  return { written, leftOut, unsaid, withheld: withheld.length, ...tidied }
 }

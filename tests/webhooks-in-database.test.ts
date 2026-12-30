@@ -7,6 +7,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import {
+  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -51,7 +52,7 @@ import { migratedDb, undoWebhooksInDatabase } from './support/db.ts'
 async function before151(db: Db): Promise<void> {
   await undoWebhooksInDatabase(db)
   await db.exec(
-    'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       mergeChoicesMigration.to,
       webhooksInDatabaseMigration.to,
@@ -73,6 +74,7 @@ async function before151(db: Db): Promise<void> {
       userHandlesMigration.to,
       compositionOrderMigration.to,
       valuesAsTheyAreMigration.to,
+      changesOnlyMigration.to,
     ],
   )
 }

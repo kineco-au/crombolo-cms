@@ -4,6 +4,8 @@
   published or undone.
 - **A workspace** is where people work on a change: its name, colour, members, comments, preview and link to another site. Each has one change.
 
+What is done in one step makes [a change with no workspace](changes.md#a-change-with-no-workspace-story-1148), which isn't among the workspaces here.
+
 [Changes](changes.md) says how a change goes from open to undone, and which id it has.
 
 A workspace is a place to change pages apart from what everyone else sees. Main is
@@ -1303,7 +1305,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 
 | | |
 | --- | --- |
-| `GET /` | Main first (story 447), then yours: those you own or are a member of, yourself or through a group; `?all=true` every one, for an administrator. Each has its `change`: `id`, as `changes/{id}` takes it, `key` and `state` ([changes](changes.md#from-begun-to-undone-story-1147)) |
+| `GET /` | Main first (story 447), then yours: those you own or are a member of, yourself or through a group; `?all=true` every one, for an administrator. After them, marked `changeOnly`, each change with no workspace the person may act on (story 1148). Each has its `change`: `id`, as `changes/{id}` takes it, `key` and `state` ([changes](changes.md#from-begun-to-undone-story-1147)) |
 | `POST /` `{ name }` | opens one |
 | `GET /{key}` · `PATCH /{key}` `{ name }` · `DELETE /{key}` | reads, renames (its owner; Main's name and one another open workspace has, whatever its case, refused with 400, story 729), discards (its owner, or an administrator) |
 | `POST /{key}/members` `{ userKey }` · `DELETE /{key}/members/{userKey}` | shares it with a person, and stops (its owner) |
@@ -1324,7 +1326,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `PUT /{key}/link` `{ workspace, name, site, revision, agreed, toBring }` · `DELETE /{key}/link` | keeps what the other end answered, 409 for a workspace linked to another; and ends the link |
 | `GET /linked/ended` | `{ items: [{ key, name }] }`: the workspaces the person was in whose link ended here untold |
 | `POST /{key}/conflicts` `{ page, answers, against?, linked? }` | answers a page's conflicts in the workspace, `mine` or `theirs` per field; `against` carries, per field, the `against` each was listed with, and is refused (409) where either side has changed since (story 971); with `linked: true` those with its copy on another site (story 730); 403 to someone who may not change what is settled (story 902); refused (409) in a staged workspace not opened to work in (story 457) |
-| `POST /{key}/editable` | opens a staged workspace to work in, for good, for someone who may publish: it is then settled and edited like any other, and nothing more is staged into it (story 457) |
+| `POST /{key}/editable` | *Edit in workspace*: makes a change with no workspace, or one staged, a workspace to work in, for good, for someone who may act on it, who is then in it. It answers the workspace, with the name it was given. 409 where it is scheduled, sent, in a release or a workspace already. Nothing more is staged into it (stories 457, 1148) |
 | `POST /{key}/send-back` | rejects a staged workspace not opened to work in and answers this site's changes behind its conflicts as one change bundle (`application/gzip`, `Crombolo-Sha256`), naming them in `includes`, for its owner or an administrator, holding *Apply changes* (story 650); 409 when there is nothing to send back, the workspace kept (story 458, [changes](changes.md#a-conflict-sent-back-story-458)) |
 | `DELETE /{key}/pending/{id}` | drops a pending move, reorder or delete, or a `gone` marker, so it does not go; asks the right to change the page, as undoing it on the page does (403), and is refused in a staged workspace not opened to work in (409) (story 971) |
 | `GET /{key}/beneath/{page}` | `{ pages }`: how many pages go with one made in the workspace when it is deleted, null for any other page (story 606) |
@@ -2545,7 +2547,8 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   owner without the Users section can still choose.
 - **Someone opening an item another workspace changed is told** "Also changed in a
   workspace by …", never what changed (`GET /touched/{page}`), where that change was made
-  in the last seven days (`TOUCHED_WITHIN_MS`). Nobody chooses it: `tellOthers` is no longer
+  in the last seven days (`TOUCHED_WITHIN_MS`). A change with no workspace is under `changes` instead, however old: `{ owner, mine, does, state, goLive?, change?, at }`, where `does` is what it does to that item and
+  `change`, with its name, is only for who may act on it (story 1148). No screen shows it yet (`1118`). Nobody chooses it: `tellOthers` is no longer
   taken or answered, and the column that held it is kept, unused.
 - **An item leads back to the person's own drafts of it (story 784).** A page, media item or
   Library item open in Main or a workspace has a line at the top of its screen

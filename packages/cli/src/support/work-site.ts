@@ -275,6 +275,22 @@ export async function workSite(
   }
 }
 
+/** An open workspace, or a change with none, as `GET workspaces` lists it. */
+export interface OpenPlace {
+  key: string
+  name: string
+  state: string
+  staged?: boolean
+  changeOnly?: boolean
+  change?: { id: string; key: string }
+}
+
+/** The open ones this person may use there: a site on an earlier release says none is only a change. */
+export async function openPlaces(site: WorkSite): Promise<OpenPlace[]> {
+  const { items } = await site.json<{ items: OpenPlace[] }>('GET', 'workspaces')
+  return items.filter((w) => w.state === 'open' && w.key !== MAIN)
+}
+
 /**
  * A workspace by its name or key, among those this person may use there; `shared`, Main
  * itself, whose routes answer under that key (story 447).
@@ -282,16 +298,25 @@ export async function workSite(
 export async function workspaceNamed(
   site: WorkSite,
   name: string,
+  /** Story 1148: any change with no workspace too, as a release holds one, not only one staged. */
+  { changes = false }: { changes?: boolean } = {},
 ): Promise<{ key: string; name: string }> {
   if (name.toLowerCase() === MAIN) return { key: MAIN, name: 'Main' }
-  const { items } = await site.json<{ items: Array<{ key: string; name: string; state: string }> }>(
-    'GET',
-    'workspaces',
+  const places = await openPlaces(site)
+  const wanted = name.toLowerCase()
+  const open = places.filter((w) => !w.changeOnly)
+  // Story 1148: a change staged from another site is still found by its name, where no workspace has it.
+  const [staged, ...more] = places.filter(
+    (w) => w.changeOnly && (changes || w.staged) && w.name.toLowerCase() === wanted,
   )
-  const open = items.filter((w) => w.state === 'open' && w.key !== MAIN)
   const found =
-    open.find((w) => w.key === name.toLowerCase()) ??
-    open.find((w) => w.name.toLowerCase() === name.toLowerCase())
+    places.find((w) => w.key === wanted) ??
+    open.find((w) => w.name.toLowerCase() === wanted) ??
+    staged
+  if (found === staged && staged && more.length > 0 && staged.key !== wanted)
+    throw new CliError('usage', `${more.length + 1} changes are called "${staged.name}".`, {
+      hint: `Name one by its key: ${[staged, ...more].map((w) => w.key).join(', ')}.`,
+    })
   if (!found)
     throw new CliError('not_found', `There is no open workspace "${name}" on ${site.where()}.`, {
       hint:

@@ -501,6 +501,7 @@ describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076
     await both
       .carried(() => both.undone(), {
         async staged(workspace) {
+          await second.ok('POST', `${WORKSPACES}/${workspace}/editable`, {})
           await second.ok('POST', `${WORKSPACES}/${workspace}/members`, { userKey: id })
           told = await person.json(`${WORKSPACES}/${workspace}/publish`)
           const accept = ((told as { toAccept?: Array<{ id: string }> }).toAccept ?? []).map(

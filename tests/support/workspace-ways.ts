@@ -14,9 +14,9 @@ export interface Way {
   close(): Promise<void>
 }
 
-export async function folder(): Promise<Way> {
+export async function folder(files?: Record<string, string>): Promise<Way> {
   const here = localSite('workspace-operations-cli')
-  const s = await operationsSite({ folder: here })
+  const s = await operationsSite({ folder: here, ...(files ? { files } : {}) })
   await keepSignIn(here, await sessionFor(here, ADMIN.username))
   const env: Record<string, string> = { CROMBOLO_WORKSPACES: 'true' }
   return {
@@ -29,8 +29,9 @@ export async function folder(): Promise<Way> {
   }
 }
 
-export async function hosted(): Promise<Way> {
+export async function hosted(files?: Record<string, string>): Promise<Way> {
   const s = await operationsSite({
+    ...(files ? { files } : {}),
     config: {
       cliTokens: true,
       remote: {
