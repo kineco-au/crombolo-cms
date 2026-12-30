@@ -34,6 +34,7 @@ import {
   DRAFTS_IN_IT_HEADER,
   type FileSystemPort,
   hasSection,
+  MEMBERS_LEFT_OUT_HEADER,
   type Principal,
   type ServerEvent,
 } from '@crombolo/api-management'
@@ -127,6 +128,7 @@ import {
   externalLoginProvider,
   FormEntryRepository,
   fixWorkflowsSwitch,
+  followRaised,
   type HoldingAnnouncement,
   inRequest,
   isOfType,
@@ -355,7 +357,7 @@ import { refuseActionsBefore } from './actions-before.ts'
 import { cartToCheckOut, deliveryCommerce } from './commerce-site.ts'
 import { COMMERCE_WEBHOOK_PATH, handleCommerceWebhook } from './commerce-webhooks.ts'
 import { createWithFolders } from './component-folders.ts'
-import { checkComponents, checkTypes, siteLayouts } from './components.ts'
+import { checkComponents, siteLayouts } from './components.ts'
 import {
   type CromboloConfig,
   contentFilesLocked,
@@ -616,6 +618,7 @@ import {
 } from './holding-page.ts'
 import { IdentityProviderOverrides } from './identity-provider-overrides.ts'
 import { exchangingProviders, type IdentityProvider } from './identity-providers.ts'
+import { finishImports } from './import-finish.ts'
 import {
   createImportStaging,
   type ImportAsked,
@@ -698,6 +701,7 @@ import { recoverPublishes } from './publish-journal.ts'
 import { callerAddress, RateLimiter } from './rate-limit.ts'
 import { syncConfiguredRedirects } from './redirects.ts'
 import { TYPES_OFF } from './report-problems.ts'
+import { finishReverts } from './revert-import.ts'
 import {
   any,
   type Gate,
@@ -719,6 +723,7 @@ import {
 } from './routes-api.ts'
 import { refuseRoutesBefore } from './routes-before.ts'
 import { importSchema, type SchemaBoot, schemaRefusal, watchSchema } from './schema.ts'
+import { mayWriteDefinitions } from './schema-follow.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { carriesVisit, readVisit, SCRATCH_COOKIE } from './scratch.ts'
 import {
@@ -790,6 +795,7 @@ import {
   SearchCounter,
   SITE_SEARCHES,
 } from './site-searches.ts'
+import { createSiteTypes } from './site-types.ts'
 import {
   genericStatusPage,
   previewRedirectNotice,
@@ -1805,9 +1811,13 @@ export async function createServer(
         })
       : undefined
   const typesLog = logger('types')
+  const siteTypes = createSiteTypes({
+    siteDir: config.siteDir,
+    room: async () => core.memory?.room(),
+  })
   const typeWatch = live
     ? createTypeWatch({
-        check: (signal) => checkTypes(config.siteDir, { signal }),
+        check: (signal) => siteTypes.check(signal),
         onFindings: ({ problems, types }) => {
           if (types.count === 0) typesLog.info('The components type-check cleanly')
           else for (const problem of problems) typesLog.warning('{problem}', { problem })
@@ -1829,7 +1839,7 @@ export async function createServer(
     : config.development
       ? {
           latest: () => notChecked('live reload is off'),
-          settled: async () => typeFindings(await checkTypes(config.siteDir)),
+          settled: async () => typeFindings(await siteTypes.check()),
         }
       : TYPES_OFF
   // The site's own redirects are code, so the database follows the file: rules it
@@ -2423,13 +2433,13 @@ export async function createServer(
   const middlewareStamp = new AsyncLocalStorage<string>()
   /** What every answer's ETag shares, taken before it is made; nothing before the first snapshot. */
   const validatorBasis = (views: boolean): string | undefined => {
-    const checkpoint = cache.served()?.checkpoint
+    const { checkpoint, definitions = '' } = cache.served() ?? {}
     const generation = views ? snapshots.status().hash : ''
     if (checkpoint === undefined || generation === undefined) return undefined
     // Story 452: a page links the stylesheet by its hash, so a new one is a new answer.
     const styles = views ? (tailwind?.current()?.hash ?? '') : ''
     const middleware = (views && middlewareStamp.getStore()) || ''
-    return `${checkpoint}|${generation}|${styles}|${installed}|${VERSION}${middleware && `|${middleware}`}`
+    return `${checkpoint}|${definitions}|${generation}|${styles}|${installed}|${VERSION}${middleware && `|${middleware}`}`
   }
   const publishedValidator =
     caching.validator === 'published' || [...caching.validators.values()].includes('published')
@@ -3275,14 +3285,22 @@ export async function createServer(
    * numbers and times only. `latest` is as of the last poll; `behind` is null
    * until both are known.
    */
-  const contentFreshness = () => {
+  /** Asked as `/health` is, as a poll may be seconds away. */
+  const publishedElsewhere = async (): Promise<boolean> => {
+    if (poller.holding || schema.compatibilityMode) return false
+    return followRaised(db, { ...schema.nodeState }, VERSION).catch(() => false)
+  }
+
+  const contentFreshness = (catchingUp: boolean) => {
     const served = cache.served()
     const latest = poller.latestCheckpoint
     const checkpoint = served?.checkpoint
     return {
       checkpoint: checkpoint ?? null,
       latest: latest ?? null,
-      behind: checkpoint === undefined || latest === undefined ? null : checkpoint < latest,
+      behind:
+        catchingUp ||
+        (checkpoint === undefined || latest === undefined ? null : checkpoint < latest),
       builtAt: served?.builtAt.toISOString() ?? null,
     }
   }
@@ -3362,7 +3380,12 @@ export async function createServer(
     })
   }
 
-  const health = () => {
+  /** Story 1066: `published` says another server published definitions this one hasn't taken up. */
+  const health = (published = false) => {
+    const { definitions } = cache.served() ?? {}
+    const { version, revision } = schema.nodeState
+    const catchingUp =
+      published || (definitions !== undefined && definitions !== `${version}+${revision}`)
     const paused = poller.paused
     const readOnly = schema.compatibilityMode || poller.behind || paused !== undefined
     // A `web` node behind the database still answers its readers correctly,
@@ -3388,7 +3411,8 @@ export async function createServer(
       revision: schema.nodeState.revision,
       nodeId: schema.nodeId,
       role: config.role,
-      content: contentFreshness(),
+      catchingUp,
+      content: contentFreshness(catchingUp),
       components: snapshots.status(),
       // Where jobs run, and on a node that leaves them to a worker whether one
       // is running them; reported, never drained on (story 223).
@@ -3495,7 +3519,7 @@ export async function createServer(
   // Story 493: the list of the site's files, brought to the disk as it is. A server on
   // older files than the database, or one that leaves the sync to a deploy step, records nothing.
   // Story 685: either way, an import's run waits no longer for the code it brought.
-  if (!core.schema.compatibilityMode) {
+  if (!core.schema.compatibilityMode && !core.schema.followed) {
     if (config.syncSchemaAtBoot || !existsSync(config.schemaDir))
       await reconcileSiteFiles(db, workspaceSchema, { by: core.schema.nodeId, start: true })
     else await clearPendingRun(db)
@@ -3663,12 +3687,25 @@ export async function createServer(
     if (poller.behind || poller.holding || poller.paused) return
     await goLive()
   })
+  /** Story 952: imports and reverts another server, or a command, was stopped in. */
+  const finishCutShort = async () => {
+    if (schema.compatibilityMode || poller.behind || poller.holding || poller.paused) return
+    try {
+      const done = [...(await finishImports(db, config)), ...(await finishReverts(db, config))]
+      if (done.length > 0) core.cache.invalidate()
+    } catch (error) {
+      logger('transfer').error('What was cut short could not be finished: {error}', {
+        error: String(error),
+      })
+    }
+  }
   const goLiveTimer =
     (config.role === 'all' || config.role === 'api') && !serverOptions.besideSite
       ? setInterval(() => {
           goingLive = publishScheduled().catch((error: unknown) =>
             logger('go-live').error('The scheduled workspaces could not be looked at', { error }),
           )
+          void finishCutShort()
         }, 60_000)
       : undefined
   // Story 727: what a rule for where to intercept is told of a workspace, read only when one asks.
@@ -3941,6 +3978,7 @@ export async function createServer(
       const report = await checkComponents({
         componentsDir: config.componentsDir,
         siteDir: config.siteDir,
+        types: false,
       })
       return report.problems.map((p) => `${p.file}: ${p.message}`)
     },
@@ -4138,7 +4176,7 @@ export async function createServer(
     // Non-contract, unauthenticated: a load balancer drains a node that has fallen behind.
     if (pathname === '/health') {
       if (!poller.holding) await refreshFailing()
-      const status = health()
+      const status = health(await publishedElsewhere())
       return Response.json(status, { status: status.ok ? 200 : 503 })
     }
 
@@ -7012,6 +7050,7 @@ export async function createServer(
             'content-type': built.contentType,
             'content-disposition': `attachment; filename="${built.fileName}"`,
             [DRAFTS_IN_IT_HEADER]: String(built.drafts),
+            [MEMBERS_LEFT_OUT_HEADER]: String(built.membersLeftOut),
           },
         })
       }
@@ -8422,7 +8461,7 @@ export async function createServer(
     const rest = pathname.slice(`${pluginApiPrefix}site-forms/`.length)
     const shared = {
       schemaDir: config.schemaDir,
-      writable: config.schemaWritable && !contentFilesLocked(config),
+      writable: mayWriteDefinitions(config) && !contentFilesLocked(config),
     }
     const operation = request.method === 'GET' ? 'GetPartialViewByPath' : 'PostPartialView'
     return inDesignerPlace(request, principal, operation, shared, async (place) => {
@@ -8475,7 +8514,7 @@ export async function createServer(
     // Story 392: a site that takes its content by change shows its forms read-only.
     const shared = {
       schemaDir: config.schemaDir,
-      writable: config.schemaWritable && !contentFilesLocked(config),
+      writable: mayWriteDefinitions(config) && !contentFilesLocked(config),
     }
     return inDesignerPlace(request, principal, 'CromboloFormDesigner', shared, async (place) => {
       if (action === '' && request.method === 'GET') {
@@ -8839,7 +8878,7 @@ export async function createServer(
       const response = await approvalsIn({
         schemaDir: config.schemaDir,
         componentsDir: config.componentsDir,
-        writable: config.schemaWritable,
+        writable: mayWriteDefinitions(config),
         inWorkspace: false,
       })
       if (response.status !== 404) {

@@ -311,40 +311,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // One site alone shows it.
-    // Taken down, binned with its parent, and the take-down undone: it isn’t live again.
-    story: 1084,
-    fault: /^undone: .* serves nothing, not “/,
-    after: [/ in Main: unpublish/, / in Main: (bin|delete)/, / in Main: undo/],
-    kept: [
-      {
-        name: 'taken down, its parent binned, then the first undone',
-        trees: ['pages'],
-        steps: ['Main: unpublish Deep', 'Main: bin Below', 'Main: undo step 1'],
-      },
-    ],
-  },
-  {
-    // One site alone shows it.
-    // An item deleted out of what is in the bin leaves another there said to be damaged.
-    story: 1084,
-    fault:
-      /^damage: (version-gone: page ".*" \(.*\) in \S+: It is marked as published in this language, and isn’t published\.[;\s]*)+$/,
-    after: [/^mixed in .*: (bin|delete)/, /: delete/],
-    kept: [
-      {
-        name: 'binned in Main, and one below it deleted by a workspace',
-        trees: ['mixed'],
-        steps: ['Main: bin Home', 'another: delete Old'],
-      },
-      {
-        name: 'binned in Main, and one below it deleted there',
-        trees: ['mixed'],
-        steps: ['Main: bin Home', 'Main: delete Old'],
-      },
-    ],
-  },
-  {
     // A Library folder put in the bin stays out of it on the other site, unsaid.
     story: 1078,
     fault: /^carried: [^:]*: (bin|in) is /,

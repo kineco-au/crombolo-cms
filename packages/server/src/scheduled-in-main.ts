@@ -410,13 +410,14 @@ export interface BetweenScheduled {
   addresses: string[]
 }
 
-/** What `later` changes differently from `first`, which goes before it. */
+/** What `later` changes differently from `first`, which goes before it, or `together` with it in one publish. */
 export async function betweenScheduled(
   db: Db,
   first: { workspace: Workspace; touches: Touches },
   later: { workspace: Workspace; touches: Touches },
+  together = false,
 ): Promise<BetweenScheduled> {
-  const conflicts = clashesBetween(first.touches, later.touches)
+  const conflicts = clashesBetween(first.touches, later.touches, together)
   const files = new WorkspaceFileRepository(db)
   const [theirs, mine] = [
     await files.changes(first.workspace.id),

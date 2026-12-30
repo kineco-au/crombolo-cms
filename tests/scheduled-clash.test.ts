@@ -70,6 +70,35 @@ describe('a change to Main against a scheduled workspace', () => {
 })
 
 describe('two scheduled workspaces', () => {
+  test('blocks changed in different languages clash, but not in one publish (story 1027)', () => {
+    const blocks = (words: Record<string, string>) => ({
+      layout: { 'Umbraco.BlockList': [{ contentKey: 'a' }] },
+      contentData: [
+        {
+          key: 'a',
+          contentTypeKey: 'quote',
+          values: Object.entries(words).map(([culture, value]) => ({
+            ...{ alias: 'words', culture, segment: null },
+            value,
+          })),
+        },
+      ],
+      settingsData: [],
+    })
+    const own = (words: Record<string, string>) =>
+      touches(
+        touch({
+          fields: new Map([
+            ['all||', { base: blocks({ en: 'One', de: 'Eins' }), value: blocks(words) }],
+          ]),
+        }),
+      )
+    const [english, german] = [own({ en: 'Two', de: 'Eins' }), own({ en: 'One', de: 'Zwei' })]
+    const again = own({ en: 'Three', de: 'Eins' })
+    expect(clashesBetween(english, german)).toHaveLength(1)
+    expect(clashesBetween(english, german, true)).toEqual([])
+    expect(clashesBetween(english, again, true)).toHaveLength(1)
+  })
   const between = (first: Touch, later: Touch) =>
     clashesBetween(touches(first), touches(later)).map(({ field, mine, theirs }) => ({
       field,

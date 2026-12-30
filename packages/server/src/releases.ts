@@ -6,6 +6,7 @@
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
 import {
+  type AskedInTurn,
   acceptedAgain,
   inReleaseWords,
   type ScheduledConflict,
@@ -58,6 +59,14 @@ import {
   touchesIn,
   waysWords,
 } from './scheduled-in-main.ts'
+import {
+  acceptedWith,
+  agreedNow,
+  type Loss,
+  lossesOf,
+  shownLoss,
+  withoutAccept,
+} from './workspace-acceptance.ts'
 import { giveValue } from './workspace-give.ts'
 import {
   type AskedConflict,
@@ -106,6 +115,31 @@ export const RELEASE_SAID = {
   timed: (name: string, at: Date) => `${name} is scheduled for ${describeTime(at)}.`,
   notSettled: (what: string) => `${what} can’t be settled here.`,
 } as const
+
+/** What a workspace is asked only because of those published before it. */
+const lossesInTurn = ({ plan, files, schedules }: AskedInTurn) =>
+  lossesOf(
+    plan,
+    files.map((file) => ({
+      ...file.counts,
+      ...file,
+      says: withoutAccept(file.says),
+      accept: true,
+    })),
+    schedules,
+  )
+
+/** A release refused until what its workspaces do to each other is accepted (story 1027). */
+class AsksInTurn extends RequestRefused {
+  constructor(
+    message: string,
+    status: number,
+    items: string[],
+    readonly toAccept: Array<Loss & { workspace: string; accepted?: boolean }>,
+  ) {
+    super(message, status, items)
+  }
+}
 
 /** Where a workspace in a release stands. */
 export type MemberState = 'approved' | 'waiting' | 'sent-back' | 'needs-approval' | 'no-approval'
@@ -215,6 +249,7 @@ interface Outcome {
   refusals: string[]
   blockers: string[]
   outcome?: WorkspaceMergeOutcome
+  inTurn?: AskedInTurn[]
 }
 
 export interface ReleasesOptions {
@@ -367,7 +402,7 @@ export function createReleases(options: ReleasesOptions) {
     for (const workspace of members) {
       const later = { workspace, touches: await touchesIn(handle, workspace) }
       for (const first of held) {
-        const found = await betweenScheduled(handle, first, later)
+        const found = await betweenScheduled(handle, first, later, true)
         for (const conflict of found.conflicts)
           conflicts.push({
             id: ids.between(conflict, first.workspace, workspace),
@@ -850,9 +885,39 @@ export function createReleases(options: ReleasesOptions) {
   // Story 817: a draft agreed to again is agreed to as it is now.
   const acceptedOf = (ready: readonly Ready[], more: readonly string[]) =>
     acceptedAgain(
-      ready.flatMap((r) => r.approval?.accepted ?? r.workspace.goLive?.accepted ?? []),
+      ready.flatMap((r) => [
+        ...(r.approval?.accepted ?? []),
+        ...(r.workspace.goLive?.accepted ?? []),
+      ]),
       more,
     )
+
+  /** Story 1027: refused, with what comes of the others to accept; for who may open them all. */
+  const cannotGo = async (
+    met: Outcome,
+    members: readonly Workspace[],
+    accepted: readonly string[],
+    reader: Principal,
+  ) => {
+    const blockers = await blockerWords(met.blockers, members, reader)
+    const seen = await Promise.all(members.map((one) => mayOpen(db, one, reader)))
+    const toAccept = seen.every(Boolean)
+      ? (met.inTurn ?? []).flatMap((turn) =>
+          lossesInTurn(turn).map((loss) => {
+            const shown = shownLoss(loss)
+            return {
+              ...shown,
+              title: `In "${turn.workspace.name}", once ${turn.once}: ${shown.title.replace(/^The /, 'the ')}`,
+              workspace: turn.workspace.key,
+              ...(acceptedWith(loss, accepted) ? { accepted: true } : {}),
+            }
+          }),
+        )
+      : []
+    return toAccept.length > 0
+      ? new AsksInTurn(RELEASE_SAID.cannot, 409, blockers, toAccept)
+      : new RequestRefused(RELEASE_SAID.cannot, 409, blockers)
+  }
 
   const answersOf = async (members: readonly Workspace[]) =>
     new Map(
@@ -1413,12 +1478,7 @@ export function createReleases(options: ReleasesOptions) {
         403,
         await blockerWords(met.refusals, members, reader),
       )
-    if (met.blockers.length > 0)
-      throw new RequestRefused(
-        RELEASE_SAID.cannot,
-        409,
-        await blockerWords(met.blockers, members, reader),
-      )
+    if (met.blockers.length > 0) throw await cannotGo(met, members, accepted, reader)
     const together = await parts().triedAfter(
       members.map((workspace) => ({ workspace, answers: answers.get(workspace.id) ?? [] })),
       before,
@@ -1786,10 +1846,11 @@ export function createReleases(options: ReleasesOptions) {
       if (held) throw held
       const ready = await readied(members, [principal])
       const closing = await closingOf(release, ready, principal, false)
+      const accepted = acceptedOf(ready, asks.accept ?? [])
       const met = await options.publish(members, principal, {
         told: principal,
         release,
-        accepted: acceptedOf(ready, asks.accept ?? []),
+        accepted,
         rehearse: asks.rehearse === true,
         answers: await answersOf(members),
         ...(asks.accept?.includes(ACCEPT_SCHEDULED) ? { goesAhead: true } : {}),
@@ -1805,12 +1866,7 @@ export function createReleases(options: ReleasesOptions) {
           403,
           await blockerWords(met.refusals, members, principal),
         )
-      if (met.blockers.length > 0)
-        throw new RequestRefused(
-          RELEASE_SAID.cannot,
-          409,
-          await blockerWords(met.blockers, members, principal),
-        )
+      if (met.blockers.length > 0) throw await cannotGo(met, members, accepted, principal)
       if (asks.rehearse) return met.outcome
       for (const one of members) options.closed(one)
       options.nudge()
@@ -1872,6 +1928,14 @@ export function createReleases(options: ReleasesOptions) {
       const agreed = new Map<number, string[]>()
       for (const { workspace } of ready)
         agreed.set(workspace.id, await options.agreed(workspace, accepted))
+      // Story 1027: what comes of the others is agreed to as it is with them, not as it is alone.
+      for (const turn of (outcome?.ok && outcome.inTurn) || [])
+        agreed.set(turn.workspace.id, [
+          ...new Set([
+            ...(agreed.get(turn.workspace.id) ?? []),
+            ...agreedNow(lossesInTurn(turn), accepted),
+          ]),
+        ])
       // Settled, an approved one is not what was approved.
       const again = ready.filter((r) => r.approval && clashes.settled.has(r.workspace.id))
       if (again.length > 0) {

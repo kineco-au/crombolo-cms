@@ -82,6 +82,7 @@ const valuesOf = (context, saveData) =>
     isNew: context.getIsNew?.() === true,
     changed: true,
     parent: context._internal_getCreateUnderParent?.(),
+    at: location.pathname,
   })?.values
 
 /** The languages a publish may offer, and those it starts with, as Umbraco's publishing picks them. */

@@ -153,6 +153,19 @@ export default class ContentUpdate extends BaseCommand {
             values: { values, variants },
             ...(flags.publish && flags.culture !== undefined ? { cultures } : {}),
           },
+          would: (io: Io) => {
+            say(io, 'would save', path)
+            io.say('\nNothing was changed (--dry-run).')
+            return {
+              key,
+              path,
+              ...(flags.name === undefined ? {} : { name: flags.name }),
+              changed: false,
+              published: false,
+              cultures: [],
+              workspace: null,
+            }
+          },
           done: async (io: Io, answer: PublishingDone) => {
             say(io, 'saved', path)
             for (const warning of answer.warnings) io.say(`  ${warning}`)

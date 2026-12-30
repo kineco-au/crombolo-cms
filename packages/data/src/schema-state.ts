@@ -9,6 +9,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
+import { putKeyValue } from './key-value.ts'
 import { parseWritesPaused, WRITES_PAUSED_KEY, type WritesPaused } from './maintenance.ts'
 import { rowLock } from './query.ts'
 
@@ -23,6 +24,8 @@ export interface SchemaStateRow {
 export interface NodeSchemaState {
   version: string
   revision: string
+  /** Moved on to where the database is as each write begins: `followingState`. */
+  readonly follows?: true
 }
 
 /** The state a node runs at until schema-as-code supplies one: the install baseline. */
@@ -99,6 +102,21 @@ export async function currentSchemaState(db: Db, lock = false): Promise<SchemaSt
 }
 
 /**
+ * The state of what has no definitions of its own, such as a command: the database's, wherever a
+ * type saved meanwhile takes it (story 1074). A server's own is where its files are.
+ */
+export async function followingState(db: Db): Promise<NodeSchemaState> {
+  const { version, revision } = await currentSchemaState(db)
+  return { version, revision, follows: true }
+}
+
+function follow(node: NodeSchemaState, current: NodeSchemaState | undefined): void {
+  if (!node.follows || !current) return
+  node.version = current.version
+  node.revision = current.revision
+}
+
+/**
  * The current state, held as it is until the transaction ends (story 1046). Read again once it is
  * locked, as the lock may have waited for a later one.
  */
@@ -140,6 +158,7 @@ export async function assertNodeMayWrite(
   { lock = true }: { lock?: boolean } = {},
 ): Promise<SchemaStateRow> {
   const current = await currentSchemaState(db, lock)
+  follow(node, current)
   if (compareStates(node, current) < 0) throw refused(new WriteRejectedError(node, current))
   const pausedRow = await db.q
     .selectFrom('key_value')
@@ -157,7 +176,12 @@ export interface AdvanceOptions {
   hash?: string
   status: 'prepared' | 'current'
   by?: string
+  /** The release of the server that raised it as it ran; none where a deployment did (story 1066). */
+  raisedIn?: string
 }
+
+/** Beside a state, by its id: the release of the server that raised it as it ran. */
+const RAISED = 'Crombolo.SchemaRaised:'
 
 /** Appends a schema state row. Under `FOR UPDATE` on the previous current row, so it serialises against writers. */
 export async function appendSchemaState(db: Db, options: AdvanceOptions): Promise<SchemaStateRow> {
@@ -179,6 +203,7 @@ export async function appendSchemaState(db: Db, options: AdvanceOptions): Promis
     .orderBy('id', 'desc')
     .limit(1)
     .executeTakeFirstOrThrow()
+  if (options.raisedIn) await putKeyValue(db, `${RAISED}${row.id}`, options.raisedIn)
   return {
     id: Number(row.id),
     version: String(row.version),
@@ -186,6 +211,37 @@ export async function appendSchemaState(db: Db, options: AdvanceOptions): Promis
     hash: (row.hash as string | null) ?? null,
     status: String(row.status) as 'prepared' | 'current',
   }
+}
+
+/**
+ * Moves `node` on, in place, over the states that servers of its release or an earlier one raised
+ * as they ran, as far as the first that a deployment brought. Those bring no files that it hasn't
+ * got (story 1066). Answers whether it moved. docs/schema-as-code.md, "Raised by a server".
+ */
+export async function followRaised(
+  db: Db,
+  node: NodeSchemaState,
+  release: string,
+): Promise<boolean> {
+  if (compareStates(node, await currentSchemaState(db)) >= 0) return false
+  const states = (await allSchemaStates(db)).filter((state) => state.status === 'current')
+  const own = states.findLastIndex((state) => compareStates(state, node) <= 0)
+  const rows = await db.q
+    .selectFrom('key_value')
+    .select(['key', 'value'])
+    .where('key', 'like', `${RAISED}%`)
+    .execute()
+  const raised = new Map(rows.map((row) => [String(row.key), String(row.value)]))
+  let to: SchemaStateRow | undefined
+  for (const state of states.slice(own + 1)) {
+    const by = raised.get(`${RAISED}${state.id}`)
+    if (!by || compareVersions(by, release) > 0) break
+    to = state
+  }
+  if (!to) return false
+  node.version = to.version
+  node.revision = to.revision
+  return true
 }
 
 /** Key write-back changes the files after they were hashed; the state records the files as they now are. */
@@ -224,6 +280,10 @@ export async function visibleStateIdFor(
   node: NodeSchemaState,
 ): Promise<number | undefined> {
   const states = await allSchemaStates(db)
+  follow(
+    node,
+    states.findLast((s) => s.status === 'current'),
+  )
   if (states.every((s) => compareStates(s, node) <= 0)) return undefined
   const visible = states.filter((s) => compareStates(s, node) <= 0)
   return visible.at(-1)?.id ?? 0

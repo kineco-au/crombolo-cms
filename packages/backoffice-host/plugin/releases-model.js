@@ -330,11 +330,14 @@ export function plansTogether(plans) {
 }
 
 /** What publishing these workspaces together still asks to be accepted, each once. Pure. */
-export const leftToAccept = (plans) => [
-  ...new Map(
-    plans
-      .flatMap((plan) => plan?.toAccept ?? [])
-      .filter((loss) => !loss.accepted)
-      .map((loss) => [loss.accept ?? loss.id, loss]),
-  ).values(),
-]
+export function leftToAccept(plans) {
+  const asked = new Map()
+  for (const loss of plans.flatMap((plan) => plan?.toAccept ?? [])) {
+    if (loss.accepted) continue
+    const id = loss.accept ?? loss.id
+    const held = asked.get(id)
+    const titles = new Set([held, loss].flatMap((each) => each?.title ?? []))
+    asked.set(id, titles.size > 1 ? { ...loss, title: [...titles].join(' · ') } : loss)
+  }
+  return [...asked.values()]
+}

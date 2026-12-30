@@ -18,6 +18,7 @@ import {
   isOfType,
   NodeRepository,
   type PageHistory,
+  withoutFrom,
 } from '@crombolo/data'
 import { inMerge, mergesOf, type PageMerge } from './page-merges.ts'
 import { schemaLookup } from './seed/values.ts'
@@ -185,7 +186,7 @@ async function eventsOf(
       {
         date: at.toISOString(),
         text: EVENT_TEXT[row.action] ?? row.action,
-        detail: row.detail,
+        detail: withoutFrom(row.detail),
         by: row.user_key ? { key: row.user_key, name: row.user_name ?? row.user_key } : null,
       },
     ]

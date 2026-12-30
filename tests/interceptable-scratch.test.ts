@@ -11,6 +11,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ACTION_PLACE_FIELD } from '@crombolo/common'
+import { DocumentPermissions } from '@crombolo/core'
 import {
   ContentTypeRepository,
   DocumentRepository,
@@ -18,6 +19,8 @@ import {
   MemberRepository,
   PublicAccessRepository,
   scratchRecords,
+  UserGroupRepository,
+  UserRepository,
 } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -101,6 +104,18 @@ export const make = interceptable(async (form, { site }) => {
 export const read = interceptable(async (form, { site }) => ok(said(await site().content.get(String(form.get('key'))))))
 
 export const takeDown = interceptable(async (form, { site }) => ok(said(await site().content.unpublish(String(form.get('key'))))))
+
+export const twice = interceptable(async (form, { site }) => {
+  const content = site().content
+  const key = String(form.get('key'))
+  const first = await content.publish(key)
+  if (!first.isOk()) return ok({ first: said(first) })
+  if (form.get('price')) {
+    const changed = await content.update(key, { values: { price: String(form.get('price')) } })
+    if (!changed.isOk()) return ok({ changed: said(changed) })
+  }
+  return ok(said(await content.publish(key)))
+})
 
 export const remove = interceptable(async (form, { site }) => ok(said(await site().content.delete(String(form.get('key'))))))
 
@@ -397,6 +412,48 @@ describe(`an action wrapped whole, off the live site (story 726, ${dialectUnderT
     )
     expect(theirs.value.values).toMatchObject({ price: '100' })
   })
+
+  test('one who may publish and not change publishes a page twice, and none that was changed (story 1019)', async () => {
+    const s = await site()
+    const groups = new UserGroupRepository(s.db)
+    const users = new UserRepository(s.db)
+    const { id: _, ...admins } = (await groups.byAlias('admin')) as NonNullable<
+      Awaited<ReturnType<typeof groups.byAlias>>
+    >
+    const publishers = crypto.randomUUID()
+    const saved = await groups.save({
+      ...admins,
+      ...{ key: publishers, alias: 'publishers', name: 'Publishers' },
+      startNodes: Object.fromEntries(
+        ['document', 'media', 'element', 'blueprint'].map((tree) => [
+          tree,
+          { root: true, key: null },
+        ]),
+      ) as never,
+      permissions: admins.permissions.filter((p) => p !== DocumentPermissions.Update),
+    })
+    expect(saved).toBe('saved')
+    const acting = (await users.byUserName(CLIENT.id))?.key as string
+    const key = await s.opened('Spring sale')
+    const host = s.hostOf(key)
+    const [tester, other] = [await onSite(s, key), await onSite(s, key)]
+    const run = async (who: typeof tester, id: string, fields: Record<string, string> = {}) =>
+      (await answered(await act(who.fetch, host, `${host}/`, id, { key: s.cottage, ...fields })))
+        .value
+    // Changed in this visit while its site code may still change pages.
+    expect(await run(other, 'shop.change', { price: '90' })).toMatchObject({ key: s.cottage })
+    await users.setGroups([acting], [publishers])
+
+    expect(await run(tester, 'shop.twice')).toEqual({ key: s.cottage })
+    expect(await run(tester, 'shop.takeDown')).toEqual({ key: s.cottage })
+    expect(await run(tester, 'shop.twice')).toEqual({ key: s.cottage })
+    // What it may not write is still refused, and so is publishing what was changed.
+    expect(await run(tester, 'shop.twice', { price: '70' })).toMatchObject({
+      changed: { refused: 403 },
+    })
+    expect(await run(other, 'shop.twice')).toMatchObject({ first: { refused: 403 } })
+    expect(await s.livePrice(s.cottage)).toBe('100')
+  }, 30_000)
 
   test('a form post returns to the changed page with the card, for that visit alone', async () => {
     const s = await site()

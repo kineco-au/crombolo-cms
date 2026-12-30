@@ -1,7 +1,7 @@
 # 953 — Operations are tried two at once
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.117.0
-**Depends on:** 938, 940
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Depends on:** 938, 940, 1124
 
 ## Story
 
@@ -19,6 +19,8 @@ was a fault of two servers publishing.
 2. **Judged by `938`’s rules** and the damage check of `940`: each step works whole or is refused with a reason a person can act on, such as *somebody else
    changed this*, and the site is as if one had gone first.
 3. **The slow ones against the rest:** a workspace’s publish, an import, an undo and emptying the bin, each while pages are saved and published.
+
+**Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Built after `1124`, so that it is written once, for a site whose Main is read only.
 
 ## Acceptance criteria
 

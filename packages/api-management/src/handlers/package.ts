@@ -17,6 +17,7 @@ import {
 } from '@crombolo/core'
 import {
   DRAFTS_IN_IT_HEADER,
+  MEMBERS_LEFT_OUT_HEADER,
   type PackageDefinition,
   type PackageDefinitionInput,
   type PackagePort,
@@ -177,6 +178,7 @@ export function registerPackageHandlers(router: ManagementApiRouter, port: Packa
         'content-type': built.contentType,
         'content-disposition': `attachment; filename="${built.fileName}"`,
         [DRAFTS_IN_IT_HEADER]: String(built.drafts),
+        [MEMBERS_LEFT_OUT_HEADER]: String(built.membersLeftOut),
       },
     })
   })

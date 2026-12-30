@@ -96,6 +96,12 @@ export default class Revert extends BaseCommand {
         description: 'the workspace its work was reopened in',
       },
       {
+        name: 'shared',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'whom that workspace belongs to and is shared with',
+      },
+      {
         name: 'undoWorkspace',
         type: 'string',
         nullable: true,
@@ -147,6 +153,7 @@ export default class Revert extends BaseCommand {
         return {
           reverted: false,
           workspace: null,
+          shared: [],
           undoWorkspace: null,
           items: preview?.items ?? [],
           notBack: preview ? lost(preview) : [],
@@ -156,6 +163,7 @@ export default class Revert extends BaseCommand {
       }
       const done = await site.json<{
         workspace?: string
+        shared?: string[]
         undoWorkspace?: { key: string; name: string }
         notBack?: NotBack[]
         emptied?: Array<{ name: string }>
@@ -170,12 +178,14 @@ export default class Revert extends BaseCommand {
       if (done.undoWorkspace)
         this.say(`  put in the workspace "${done.undoWorkspace.name}": Main is as it was`)
       else this.say(done.workspace ? `  reopened as "${flags['to-workspace']}"` : '  reverted')
+      for (const line of done.shared ?? []) this.say(`  ${line}`)
       for (const page of done.drafts ?? []) this.say(`  "${page.name}": ${BECOMES.unpublished}`)
       this.#left(lost(done), done.left)
       for (const warning of done.warnings ?? []) this.say(`  ${warning}`)
       return {
         reverted: !done.undoWorkspace,
         workspace: done.workspace ?? null,
+        shared: done.shared ?? [],
         undoWorkspace: done.undoWorkspace?.key ?? null,
         items: [],
         notBack: lost(done),

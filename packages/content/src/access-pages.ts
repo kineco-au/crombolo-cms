@@ -2,7 +2,7 @@
  * Story 816: who is told which pages use a sign-in or no-access page, and what a workspace's
  * merge would leave without one. docs/workspaces.md.
  */
-import { DocumentPermissions as D, normaliseUuid } from '@crombolo/core'
+import { DocumentPermissions as D, normaliseUuid, ObjectTypes } from '@crombolo/core'
 import {
   type AccessPlace,
   type AccessUse,
@@ -19,7 +19,7 @@ import {
   usingOf,
 } from '@crombolo/data'
 import type { Actor } from './actor.ts'
-import { mayAt } from './policy.ts'
+import { mayAt, mayChangeMedia } from './policy.ts'
 import type { MergeFinding, MergePlan } from './workspace-merge.ts'
 
 /** Whether an actor may open a page, by its key: only a user is held to their pages. */
@@ -35,6 +35,18 @@ export function mayOpenPage(
     if (!node) return false
     const place = (await nodePlaces(db, [node], workspace)).get(node.id)
     return place !== undefined && mayAt(actor.principal, [D.Read], place.chain, place.trashed)
+  }
+}
+
+/** The same of a page or a media folder, whose children have an order. */
+export function mayOpenParent(db: Db, actor: Actor): (key: string) => Promise<boolean> {
+  const openPage = mayOpenPage(db, actor)
+  return async (key) => {
+    if (actor.kind !== 'user') return true
+    const node = await new NodeRepository(db).byKey(key)
+    if (node?.objectType !== ObjectTypes.Media) return openPage(key)
+    const place = (await nodePlaces(db, [node])).get(node.id)
+    return place !== undefined && mayChangeMedia(actor.principal, place.chain, place.trashed)
   }
 }
 

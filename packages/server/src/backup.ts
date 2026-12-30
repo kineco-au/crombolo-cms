@@ -14,17 +14,28 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
-import { connect, copySqliteFile, liveNodes, ownerFile, putBackSqlite } from '@crombolo/data'
+import { reached } from '@crombolo/core'
+import {
+  assertNotLocked,
+  connect,
+  copySqliteFile,
+  liveNodes,
+  ownerFile,
+  putBackSqlite,
+} from '@crombolo/data'
 import type { BunFile } from 'bun'
+import { writeFileAtomic } from './atomic-write.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { type PgTools, PgToolsMissingError, pgTools, postgresUrl } from './pg-tools.ts'
 import { setting } from './settings.ts'
 import { extractTarball, TarballWriter } from './tar.ts'
+import { stillAtWork, type WorkMark, workMark } from './work-mark.ts'
 
 /** How many backups the folder keeps when nothing says otherwise. */
 export const BACKUPS_KEPT = 10
@@ -323,12 +334,11 @@ export async function writeBackup(
   mkdirSync(dir, { recursive: true, mode: 0o700 })
   const now = new Date()
   const note = options.note?.trim() || 'backup'
-  const name = nameFor(dir, options.label ?? note, now)
-  const path = join(dir, name)
-  const work = mkdtempSync(join(dir, '.writing-'))
+  const work = workFolder(dir, '.writing-')
   // Only its owner reads it: it holds password hashes and sealed settings.
-  writeFileSync(path, '', { mode: 0o600 })
-  const tar = TarballWriter.create(path)
+  const writing = join(work, 'backup.tgz')
+  writeFileSync(writing, '', { mode: 0o600 })
+  const tar = TarballWriter.create(writing)
   try {
     const tables = config.dialect === 'postgres' ? await postgresTables() : []
     const database: BackupManifest['database'] = { files: [], tables }
@@ -385,11 +395,15 @@ export async function writeBackup(
         media++
       }
     await tar.close()
+    await reached('backup:written')
+    // A backup is there whole or not at all.
+    const name = nameFor(dir, options.label ?? note, now)
+    const path = join(dir, name)
+    renameSync(writing, path)
     const pruned = await prune(dir, keep, [name, ...(options.spare ?? [])])
     return { name, path, manifest, pruned, files, media, ignored: ignoreInGit(config) }
   } catch (error) {
     await tar.abort()
-    rmSync(path, { force: true })
     throw error
   } finally {
     rmSync(work, { recursive: true, force: true })
@@ -472,6 +486,11 @@ export interface RestoreResult {
   restored: string
   /** The backup taken of the site as it was, so the restore can itself be undone. */
   before: WrittenBackup
+  /**
+   * Where a restore before this one was stopped, the backup of what it left and of what was saved
+   * since; `damaged` where its database could not be read.
+   */
+  partly?: WrittenBackup | 'damaged'
   files: number
   /** `copied`; `elsewhere` when the media is kept in S3 or Azure, which a backup leaves alone. */
   media: 'copied' | 'elsewhere'
@@ -540,31 +559,58 @@ export async function restoreBackup(
   if (problem) throw new BackupRefusedError(problem)
   const tools = config.dialect === 'postgres' ? (options.tools ?? (await pgTools())) : undefined
   mkdirSync(config.backupsDir, { recursive: true, mode: 0o700 })
-  const work = mkdtempSync(join(config.backupsDir, '.restoring-'))
+  const work = workFolder(config.backupsDir, '.restoring-')
+  const note = join(config.backupsDir, RESTORING)
+  const cutShort = restoreCutShort(config)
+  let wrote = cutShort !== undefined
   try {
     await extractTarball(backup.path, work)
-    const before = await writeBackup(config, {
-      note: `before restore of ${backup.name.replace(/\.tgz$/, '')}`,
-      label: 'before restore',
+    // Run again, what is there now is a mix; the site as it was is in the first's (story 952).
+    const first = cutShort && (await writtenBefore(config, cutShort.before))
+    const said = `before restore of ${backup.name.replace(/\.tgz$/, '')}`
+    const now = await writeBackup(config, {
+      note: cutShort ? `partly restored, ${said}` : said,
+      label: cutShort ? 'partly restored' : 'before restore',
       keep: options.keep,
-      spare: [backup.name],
+      spare: [backup.name, ...(first ? [first.name] : [])],
       tools,
+    }).catch((error: unknown) => {
+      if (first && isDamaged(error)) return 'damaged' as const
+      throw error
     })
+    const before = first ?? (now as WrittenBackup)
+    const noted: RestoreUnderWay = { backup: backup.name, before: before.name, by: workMark() }
+    writeFileAtomic(note, JSON.stringify(noted), 0o600)
+    await reached('restore:step')
 
     if (config.dialect === 'sqlite') {
       const [main, ...owners] = manifest.database.files
       const beside = dirname(config.sqliteFile)
-      for (const file of ownerFilesBeside(config.sqliteFile))
-        if (!owners.includes(basename(file))) rmSync(file, { force: true })
+      const here = ownerFilesBeside(config.sqliteFile)
       const targets = [
         [main as string, config.sqliteFile],
         ...owners.map((name) => [name, join(beside, name)]),
       ] as const
+      // Asked of each before any is written, and of a server too busy to have been seen running.
+      for (const file of new Set([...here, ...targets.map(([, target]) => target)]))
+        if (existsSync(file))
+          try {
+            assertNotLocked(file)
+          } catch {
+            throw new BackupRefusedError(LOCKED)
+          }
+      for (const file of here)
+        if (!owners.includes(basename(file))) {
+          wrote = true
+          rmSync(file, { force: true })
+        }
       for (const [name, target] of targets) {
         if (options.inUse && existsSync(target)) {
           putBackSqlite(join(work, 'database', name), target)
+          wrote = true
           continue
         }
+        wrote = true
         for (const suffix of ['-wal', '-shm', '-journal'])
           rmSync(`${target}${suffix}`, { force: true })
         copyFileSync(join(work, 'database', name), target)
@@ -575,13 +621,15 @@ export async function restoreBackup(
       try {
         const rows = await db.query<{ schema: string; name: string }>(db.dialect.allTables)
         for (const row of rows)
-          if (!kept.has(`${row.schema}.${row.name}`))
+          if (!kept.has(`${row.schema}.${row.name}`)) {
+            wrote = true
             await db.q
               .withSchema(row.schema)
               .schema.dropTable(row.name)
               .ifExists()
               .cascade()
               .execute()
+          }
       } finally {
         await db.close()
       }
@@ -597,6 +645,8 @@ export async function restoreBackup(
       })
     }
 
+    wrote = true
+    await reached('restore:step')
     const filesDir = join(work, 'files')
     let files = 0
     for (const file of TOP_FILES) {
@@ -612,6 +662,7 @@ export async function restoreBackup(
       mirror(join(filesDir, folder), join(config.siteDir, folder), held, skip)
       files += held.length
     }
+    await reached('restore:step')
     const media = manifest.media === 'copied' && mediaIsLocal(config) ? 'copied' : 'elsewhere'
     let mediaFiles = 0
     if (media === 'copied') {
@@ -620,18 +671,95 @@ export async function restoreBackup(
       mirror(from, config.mediaDir, held)
       mediaFiles = held.length
     }
+    await reached('restore:step')
+    rmSync(note, { force: true })
     return {
       restored: backup.name,
       before,
+      ...(first ? { partly: now } : {}),
       files,
       media,
       mediaFiles,
       secretKeyChanged:
         manifest.secretKey !== null && manifest.secretKey !== fingerprint(config.secretKey),
     }
+  } catch (error) {
+    // Failed and not stopped: it is as far from whole once it has written, and nobody is at it.
+    if (!wrote) rmSync(note, { force: true })
+    else if (existsSync(note)) {
+      const { by: _, ...left } = JSON.parse(readFileSync(note, 'utf8')) as RestoreUnderWay
+      writeFileAtomic(note, JSON.stringify(left), 0o600)
+    }
+    throw error
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
+}
+
+const LOCKED =
+  'The database is locked: a server is still writing to it. Nothing was restored. Stop it, or wait until it is done, then restore again.'
+
+/** Beside the backups while one is put back. */
+const RESTORING = '.restoring.json'
+const WORK_MARK = 'by.json'
+
+interface RestoreUnderWay {
+  backup: string
+  /** The backup taken of the site as it was. */
+  before: string
+  by?: WorkMark
+}
+
+/** A copy stopped halfway leaves a SQLite file that nothing can be read from. */
+const isDamaged = (error: unknown): boolean =>
+  ['SQLITE_CORRUPT', 'SQLITE_NOTADB'].some((code) =>
+    String((error as { code?: unknown } | null)?.code).startsWith(code),
+  )
+
+/** A restore that began and hasn't ended: the site may be part one and part the other. */
+export function restoreCutShort(config: CromboloConfig): RestoreUnderWay | undefined {
+  try {
+    return JSON.parse(readFileSync(join(config.backupsDir, RESTORING), 'utf8'))
+  } catch {
+    return undefined
+  }
+}
+
+/** What to do about one, for whoever starts the site or asks after its health. */
+export function restoreCutShortSaid({ backup, before, by }: RestoreUnderWay): string {
+  const again = `\`crombolo restore ${backup}\` again, or \`crombolo restore ${before}\` to have the site as it was.`
+  return by && stillAtWork(by)
+    ? `Restoring ${backup} began at ${new Date(by.at).toISOString()} and may still be running. The site can start once it is done. If it was stopped, run ${again}`
+    : `Restoring ${backup} was cut short, so this site is only partly restored. Run ${again}`
+}
+
+async function writtenBefore(
+  config: CromboloConfig,
+  name: string,
+): Promise<WrittenBackup | undefined> {
+  const path = join(config.backupsDir, name)
+  if (!existsSync(path)) return undefined
+  const manifest = await readBackupManifest(path)
+  return { name, path, manifest, pruned: [], files: 0, media: 0, ignored: false }
+}
+
+/** A folder to work in beside the backups, once those a stopped command left are gone. */
+function workFolder(dir: string, prefix: '.writing-' | '.restoring-'): string {
+  for (const name of readdirSync(dir)) {
+    if (!/^\.(writing|restoring)-/.test(name)) continue
+    const at = join(dir, name)
+    try {
+      const mark = JSON.parse(readFileSync(join(at, WORK_MARK), 'utf8')) as WorkMark
+      if (!stillAtWork(mark)) rmSync(at, { recursive: true, force: true })
+    } catch {
+      // One of an earlier release, or being made now.
+      if (Date.now() - statSync(at).mtimeMs > 24 * 60 * 60_000)
+        rmSync(at, { recursive: true, force: true })
+    }
+  }
+  const work = mkdtempSync(join(dir, prefix))
+  writeFileSync(join(work, WORK_MARK), JSON.stringify(workMark()))
+  return work
 }
 
 /**

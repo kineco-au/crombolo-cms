@@ -12,7 +12,7 @@ import {
   ObjectTypes,
   type TreeItem,
 } from '@crombolo/core'
-import { currentSchemaState, looksLikeKey, NodeRepository } from '@crombolo/data'
+import { followingState, looksLikeKey, NodeRepository } from '@crombolo/data'
 import { createBlueprintPort } from '../adapters/blueprints.ts'
 import { CommandRefusal } from '../command-refusal.ts'
 import type { ContentAsked } from './asked.ts'
@@ -40,9 +40,8 @@ export function withBlueprints<T>(
   work: (blueprints: BlueprintSite) => Promise<T>,
 ): Promise<T> {
   return withPages(asked, async (site) => {
-    const state = await currentSchemaState(site.db)
     const port = createBlueprintPort(site.db, {
-      nodeState: { version: state.version, revision: state.revision },
+      nodeState: await followingState(site.db),
       workspace: site.workspace?.id,
     })
     return work({ site, port })

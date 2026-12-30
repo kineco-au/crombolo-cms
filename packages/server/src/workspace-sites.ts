@@ -201,7 +201,8 @@ export function createWorkspaceSites(options: {
       workspace: WorkspaceScope
       views: 'workspace' | 'shared'
     }> {
-      const revision = await workspaceRevision(options.db, workspace.id)
+      const { version, revision: deployed } = options.nodeState ?? { version: '', revision: '' }
+      const revision = `${await workspaceRevision(options.db, workspace.id)}|${version}+${deployed}`
       let site = sites.get(workspace.key)
       if (!site) {
         const cache = new PublishedCache(

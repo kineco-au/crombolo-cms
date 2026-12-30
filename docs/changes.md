@@ -285,6 +285,8 @@ change's id, as Main serves it.
   `{ ok, since, upTo, changes, pages, failures, notChecked }`. A failure is a page that
   did not render (`kind: "page"`) or a view that does not compile (`kind: "file"`),
   looked for when a change touched `components/`. `upTo` is the newest change covered.
+  Types are not checked, and no compiler starts (story `1058`): `crombolo types check`
+  is for that.
 - **No more than 500 pages** are rendered in one check; the rest are counted in
   `notChecked`, with any file under `site/` that takes effect only when the site next
   starts.
@@ -412,10 +414,24 @@ is refused where a later change, still applied, touched the same file or page, n
 them; a later change since reverted no longer stands in the way, and neither does a change's own undo that was undone. It is refused too where a file is not as the change left
 it and no later change says why (story 895): one a deploy or a hand edited, or one an earlier release recorded in two changes that
 were open together, which names the other. A definition only laid out differently is the same. With `toWorkspace`, the
-work is reopened as a workspace, to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. It holds what undoing the
+work is reopened as a workspace, to carry on with and publish again; it belongs to whoever reverted it, and `name` names it. Whoever had the workspace that was published has this one too (see [Who has reopened work](#who-has-reopened-work)). It holds what undoing the
 undo would put back (`reopenedInWorkspace`, stories `958` and `1018`): each file, word, page, media item and Library item as the change left it, what it moved, deleted, put
 in order or set who may see. The undo and the workspace are one transaction: where the workspace can't be made, nothing is undone. What a workspace can't hold (a workflow, a member type, a Library folder) is named in `left`, by the preview too
 (`?toWorkspace=true`). An applied bundle is reverted with `crombolo site revert`.
+
+### Who has reopened work
+
+Work reopened with `toWorkspace` is shared with whoever had the workspace the change published (story `1072`, `reopened-for.ts`): its owner, its members and its groups. Every
+editor may look at it where they might look at that one. Whoever reverted it owns it. A person deleted or disabled since is left out, and so is a deleted group.
+
+- **Reverted by an API client,** which nobody signs in as, it belongs to the owner of the one published, or else to somebody else who had it, who can share it. The client is a member, so a
+  pipeline can go on with it.
+- **Several workspaces published together** are reopened as one, so it is shared only with the people and groups who were in every one of them: nobody is given work they couldn't open
+  before. Where nobody was, it stays with whoever reverted it, who is told.
+- **Which workspaces a change held** is read from its release, from its name, or from the events kept of each publish. Those are cleared away in time. Where they can't be told any more, it is shared with nobody, and the answer says so.
+- **A change with no workspace behind it** is reopened for whoever reverted it alone.
+
+The answer says whom it is shared with in `shared`, as `crombolo revert --to-workspace` does. The audit log has an entry for each, a person by key, as for sharing by hand.
 
 A revert is whole or not at all (story 608): its pages, its files and its record are one
 transaction, under the locks a publish takes, and files already written are put back if it fails.
@@ -571,6 +587,11 @@ was in the bin comes back into it, live as it was, with any text it was given th
 puts it at the top of the bin again, not in the folder: the undo keeps in `places/` that it was there by itself (`aloneInBin` in `@crombolo/transfer`).
 
 Restored by hand, a branch is all drafts (story `919`).
+
+**Something undone while a page is in the bin can't make it live** (story `1084`). Where the change took it down, in a language or whole, or published it anew, the undo puts its text back, and `left` says *Not live again, as it is in the
+recycle bin: "…". Publish it once it is out.* The preview says so too. One the change left live as it was isn't named.
+
+One item deleted for good out of a branch in the bin leaves the rest of the branch as it was (story `1084`).
 
 A change recorded before 0.116.0 names none of those below. They come out as drafts, and `left` says so.
 
@@ -953,7 +974,7 @@ Management API's (above, "Moving a change without the remote").
   among its items.
 - **Page edits since a point** export as one change, each page as it stood then and now. Pages, media and Library items moved, moved
   to the recycle bin, deleted, restored, unpublished, given a time or put in order since come too (story `986`). One made and binned since doesn't, nor does one that was in the bin already. What it can't carry is named in `leftOut`, and
-  in `notes` where it arrives: a media item or Library item moved elsewhere, as nothing keeps where it stood, a folder of the Library moved or deleted, and media deleted for good before 0.117.0. It holds no files: templates, definitions and stylesheets
+  in `notes` where it arrives: a media item or Library item moved elsewhere by hand, as that makes no change (the log keeps what it was moved from only to judge who may take it, story `1067`), a folder of the Library moved or deleted, and media deleted for good before 0.117.0. It holds no files: templates, definitions and stylesheets
   move as changes. One taken from a release before 0.117.0 holds no moves and no deletions, and `notes` says so.
 - **A whole site** applied into a site with no pages is its first change (`bundle`); over
   one holding pages, it is recorded as `replace`.

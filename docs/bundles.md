@@ -498,8 +498,10 @@ in the response is a derived filename rather than a real path.
 - Templates, partial views, stylesheets, scripts and workflows in it need *Code*, as do the forms in a site bundle. User groups, those a workflow brings included, need *Users*.
 - Something it refers to and does not hold is listed as *An item you may not open* where that is so.
 - A page or Library item never published goes as it stands in draft, with `published: false` in its file. How many there are is in the download's `crombolo-drafts` header, and the Created view says it.
+- Who may see a page goes with it. The members it names by user name go only for somebody with *Members* (story `1019`). For anyone else they are left out; how many pages that is so for is in the `crombolo-members-left-out` header, and the Created view says it.
+  An import that finds no names keeps those the page has on the site it comes to; a page new there is open to none until some are chosen.
 
-An administrator may download any. `crombolo extension build` runs on the site's own server and builds any, saying how many drafts are in it.
+An administrator may download any. `crombolo extension build` runs on the site's own server and builds any, names included, saying how many drafts are in it.
 
 ## The nine operations
 
@@ -1399,7 +1401,8 @@ either. The swap keeps what each staged folder replaced under
 `.crombolo/transfer/<runId>/previous/<section>`, with `swap.json` naming the
 sections, and the dictionary as it was in `dictionary-before.udt`. `bundle
 revert` swaps the folders back, re-syncs the schema and restores the dictionary
-(`revertSections`), asking first where words were changed since (`docs/content-transfer.md`, "Its own dry run").
+(`revertImport`), asking first where words were changed since (`docs/content-transfer.md`, "Its own dry run").
+One stopped halfway is finished at the next start ("Cut short", there).
 
 The run id does not exist until the content has imported, so the staging
 directory is `pending-…` until the transaction commits and is renamed to the run
@@ -1586,7 +1589,7 @@ A file under `content/media/` becomes a media item:
 | `crombolo site build --check` | builds the site's bundle and writes nothing; exits 20 with each finding as `file:line  message` |
 | `crombolo site build [<dir>] [--template <id>] --out <dir>` | a bundle of a site directory: its schema, views, styles and content files, built with no database of its own (story 164) |
 | `crombolo site apply [--publish] [--resolve …] [--dry-run]` | with no argument, or `.`, builds this site's content files and imports them; `--dry-run` is the import's check |
-| `crombolo content export --root <page>… \| --source --all` | writes content files from a site: the pages named, or with `--all` every page, Library element and media item with its file, in shorthand where `site apply` reads it back (stories 164, 504). A live one is written as it is live, in the languages it is live in; its unpublished edits stay on the site, and the file they were left out of is named (story 795). What a file can't say of its item is named beside it, `not in content/pages/home.ts: who may see it` (`unsaid` with `-o json`): who may see it, its hostnames, the addresses that lead to it, when it goes live or comes down, and a value its editor can't take back (story 983). Signed in, it writes only what you may open, and `--all` needs you to be able to open it all (story 863) |
+| `crombolo content export --root <page>… \| --source --all` | writes content files from a site: the pages named, or with `--all` every page, Library element and media item with its file, in shorthand where `site apply` reads it back (stories 164, 504). A live one is written as it is live, in the languages it is live in; its unpublished edits stay on the site, and the file they were left out of is named (story 795). What a file can't say of its item is named beside it, `not in content/pages/home.ts: who may see it` (`unsaid` with `-o json`): who may see it, its hostnames, the addresses that lead to it, when it goes live or comes down, and a value its editor can't take back (story 983). A branch written with `--root` doesn't hold what it was under: applied again it stays under the page it is under here, unless that page is one of the files too (story 1085). Signed in, it writes only what you may open, and `--all` needs you to be able to open it all (story 863) |
 | `crombolo start --bundle .` | applies this site's content files before the site serves, once for each change to them |
 | `crombolo start` | on a new site (content files, no pages, nothing imported), applies and publishes them on its first start, as `--bundle . --publish` would; after that only `--bundle .` applies them (story 537) |
 

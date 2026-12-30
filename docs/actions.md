@@ -405,7 +405,8 @@ Posted on a workspace's site, `register` makes no member and sends nothing: the 
   `operations.ts`), so it is refused, or not, in the real write's words: a type there is none
   of, a value that does not fit, a publish missing a required value, an e-mail another member
   has, a password the policy refuses. A scratch member's e-mail is taken for the rest of the
-  visit, as a real one's is. A workspace waiting for approval does not refuse it: it changes
+  visit, as a real one's is. A page the visit only published is published again by somebody
+  who has *Publish* alone (story `1019`). A workspace waiting for approval does not refuse it: it changes
   nothing there.
 - **The visit.** A signed session cookie, `crombolo-scratch`, set by the post that first keeps
   something, is the visit. The store is keyed by it and by where it was: one workspace's site

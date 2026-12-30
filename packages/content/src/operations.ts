@@ -22,6 +22,7 @@ import {
   maySharedFields,
   normaliseUuid,
   ObjectTypes,
+  reached,
   SystemNodes,
 } from '@crombolo/core'
 import {
@@ -236,6 +237,8 @@ export interface RedirectTracking {
   /** The addresses of these pages and of those below them, as they are now. */
   capture(keys: readonly string[]): Promise<unknown>
   captureChildren(parentKey: string | null): Promise<unknown>
+  /** Notes them in the transaction that moves them, until `commit` has recorded them. */
+  keep(tx: Db, before: unknown): Promise<void>
   commit(before: unknown): Promise<void>
 }
 
@@ -311,8 +314,9 @@ export interface DocumentOperationsOptions {
   /**
    * Story 726: every check a write makes, and nothing written: a write a wrapped action makes
    * off the live site is checked as the real one is, then kept in the scratch store instead.
+   * `undone` (story 1019): the write is made and undone, so that it is refused as the write is.
    */
-  checkOnly?: boolean
+  checkOnly?: boolean | 'undone'
   /**
    * Story 793: these write a page as published in the workspace: the publishing request's own,
    * merged at once. Any other workspace's publish is refused, its pages going live with it.
@@ -506,7 +510,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   const publishing = async <T>(
     pages: (tx: DocumentRepository) => Promise<PublishingPage[]> | PublishingPage[],
     cultures: readonly string[] | null,
-    run: (ask: (tx: DocumentRepository) => Promise<void>) => Promise<T>,
+    run: (ask: (tx: DocumentRepository, txDb: Db) => Promise<void>) => Promise<T>,
   ): Promise<{ done: T; settle(): Promise<void> }> => {
     const { redirects } = options
     let addressesKept = false
@@ -528,7 +532,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     } catch (error) {
       if (!(error instanceof AddressesMove)) throw error
       const before = await redirects?.capture(error.keys)
-      return answer(await run(async () => {}), before)
+      return answer(await run(async (_, txDb) => redirects?.keep(txDb, before)), before)
     }
   }
 
@@ -544,7 +548,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     /** The pages it writes, read first: what they served cannot be read after (story 594). */
     writes: readonly string[] = [],
   ): Promise<T> => {
-    if (options.checkOnly) throw new CheckedOnly()
+    if (options.checkOnly === true) throw new CheckedOnly()
     const recorded: DocumentEvent[] = []
     const result = await repo.atomically(async (tx, txDb) => {
       await assertNodeMayWrite(txDb, options.repository?.nodeState ?? BASELINE_NODE_STATE)
@@ -555,12 +559,14 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           if (markers) stood.set(normaliseUuid(key), markers)
         }
       const written = await write(tx, txDb)
+      if (options.checkOnly) throw new CheckedOnly()
       for (const said of announce(written)) {
         const before = 'key' in said ? stood.get(normaliseUuid(said.key)) : undefined
         const event = before ? { ...said, stood: before } : said
         await events.record(txDb, event, actor)
         recorded.push(event)
       }
+      await reached('content:written')
       return written
     })
     for (const event of recorded) events.afterCommit?.(event, actor)
@@ -1060,8 +1066,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           publishes.add(node.key)
       const done = await commit(
         actor,
-        names.by(async (tx) => {
+        names.by(async (tx, txDb) => {
           const out: string[] = []
+          await options.redirects?.keep(txDb, before)
           await tx.assertAccess('restore', back)
           for (const { key } of writes) {
             const placed = { userId, publishName: publishes.has(key), accessChecked: true }
@@ -1211,9 +1218,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     return {
       named,
       by:
-        <T>(write: (tx: DocumentRepository) => Promise<T>) =>
-        async (tx: DocumentRepository): Promise<T> => {
-          const done = await write(tx)
+        <T>(write: (tx: DocumentRepository, txDb: Db) => Promise<T>) =>
+        async (tx: DocumentRepository, txDb: Db): Promise<T> => {
+          const done = await write(tx, txDb)
           named.push(...tx.namesNotFree())
           return done
         },
@@ -1244,6 +1251,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   }
 
   return {
+    /** Whether the actor may do this at a page, or make one under it. */
+    permits,
     /** Story 887: `languagesRefused`, asked before anything else is done for an act. */
     languagesRefused,
 
@@ -1391,11 +1400,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (refusal) return needsApproval(refusal)
       }
       // Story 726: checked only, it stands for a page made and then published, refused as that is.
-      if (options.checkOnly) {
+      if (options.checkOnly === true) {
         const blocked = await repo.publishBlocked(input, cultures)
         if (blocked) return refusalFrom(blocked)
       }
-      const errors = options.checkOnly ? [] : await repo.validate(input, cultures)
+      const errors = options.checkOnly === true ? [] : await repo.validate(input, cultures)
       if (errors.length > 0) return validationRefusal(errors)
       try {
         const userId = await userIdOf(actor)
@@ -1456,12 +1465,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const refusal = await options.approvals?.publishRefusal(gate.who, key, 'publish')
         if (refusal) return needsApproval(refusal)
       }
-      if (options.checkOnly) {
+      if (options.checkOnly === true) {
         const blocked = await repo.publishBlocked(
           { contentTypeKey: existing.contentTypeKey, values: input.values },
           cultures,
         )
         if (blocked) return refusalFrom(blocked)
+      } else if (options.checkOnly) {
+        const errors = await repo.validate({ ...write, key }, cultures)
+        if (errors.length > 0) return validationRefusal(errors)
       }
       try {
         const userId = await userIdOf(actor)
@@ -1472,8 +1484,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           (ask) =>
             commit(
               actor,
-              names.by(async (tx) => {
-                await ask(tx)
+              names.by(async (tx, txDb) => {
+                await ask(tx, txDb)
                 return tx.updateAndPublish(
                   { ...write, key, userId, expectedRevision: precondition.expectedRevision },
                   cultures,
@@ -1557,7 +1569,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
               actor,
               async (tx, txDb) => {
                 await request.first?.(txDb)
-                if (!scheduledOnly) await ask(tx)
+                if (!scheduledOnly) await ask(tx, txDb)
                 if (schedules.length > 0)
                   await tx.setSchedule(
                     key,
@@ -1732,8 +1744,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           (ask) =>
             commit(
               actor,
-              async (tx) => {
-                if (action === 'publish') await ask(tx)
+              async (tx, txDb) => {
+                if (action === 'publish') await ask(tx, txDb)
                 const out: string[] = []
                 for (const node of targets) {
                   const result =
@@ -1849,8 +1861,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           (ask) =>
             commit(
               actor,
-              async (tx) => {
-                await ask(tx)
+              async (tx, txDb) => {
+                await ask(tx, txDb)
                 return tx.publishBranch(key, cultures, includeUnpublished)
               },
               (done) => (done ? [{ type: 'branchPublished', key, published: done.published }] : []),
@@ -2124,7 +2136,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const order = await childOrder(parentKey)
         const result = await commit(
           actor,
-          (tx) => tx.sort(parentKey, sorting),
+          async (tx, txDb) => {
+            await options.redirects?.keep(txDb, before)
+            return tx.sort(parentKey, sorting)
+          },
           (done) => (done === 'notFound' ? [] : [{ type: 'sorted', parentKey, before: order }]),
         )
         if (result === 'notFound')
@@ -2161,7 +2176,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const order = await childOrder(parentKey)
         const result = await commit(
           actor,
-          (tx) => tx.sortChildrenBy(parentKey, field, direction, culture),
+          async (tx, txDb) => {
+            await options.redirects?.keep(txDb, before)
+            return tx.sortChildrenBy(parentKey, field, direction, culture)
+          },
           (done) => (done === 'notFound' ? [] : [{ type: 'sorted', parentKey, before: order }]),
         )
         if (result === 'notFound') return refuse('notFound', 404, NOT_FOUND)
@@ -2431,7 +2449,7 @@ export function createWorkspaceOperations(
     checkItem: options.checkItem,
     protectedPage: options.protectedPage,
     ...(options.approvedHere ? { approvedHere: options.approvedHere } : {}),
-    ...(options.checkOnly ? { checkOnly: true } : {}),
+    ...(options.checkOnly ? { checkOnly: options.checkOnly } : {}),
     ...(options.publishesHere ? { publishesHere: true } : {}),
   })
 }

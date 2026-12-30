@@ -16,7 +16,13 @@ export async function closedSince(
   db: Db,
   principal: Principal,
   touched: Iterable<string>,
-  { stood, deleted, logged }: Pick<ChangedSince, 'stood' | 'deleted' | 'logged'>,
+  {
+    stood,
+    deleted,
+    logged,
+    logReaches,
+    at,
+  }: Pick<ChangedSince, 'stood' | 'deleted' | 'logged' | 'logReaches' | 'at'>,
 ): Promise<string[]> {
   if (principal.isAdmin) return []
   const keys = [...new Set([...touched].map(normaliseUuid))]
@@ -41,11 +47,19 @@ export async function closedSince(
     return byKey.get(key)
   }
 
+  const kindThen = (key: string, row: NodeRow | undefined): ChangeKind =>
+    (row?.objectType
+      ? KIND_OF[row.objectType]
+      : (deleted.get(key)?.kind as ChangeKind | undefined)) ?? 'document'
   /** What an item was in then: null at the top level, undefined where nothing says. */
   const parentThen = async (key: string): Promise<string | null | undefined> => {
     const then = stood.get(key)
-    if (then && !then.trashed && then.parentKey !== undefined) return then.parentKey
+    if (then?.movedFrom) return then.movedFrom.parentKey
     const row = await rowOf(key)
+    // The log alone says that media or a Library item was moved by hand (story 1067).
+    const made = row?.createDate !== undefined && row.createDate > at
+    if (!logReaches && !made && kindThen(key, row) !== 'document') return undefined
+    if (then && !then.trashed && then.parentKey !== undefined) return then.parentKey
     if (!row) return deleted.get(key)?.parentKey
     const log = logged.get(key)
     // Out of the bin by itself since, not with what it was in.
@@ -77,9 +91,7 @@ export async function closedSince(
     const then = stood.get(key)
     // Deleted since, nothing is given of one that nothing was kept of, or that was in the bin.
     if (!row && (then?.trashed || (!kept && then?.parentKey === undefined))) continue
-    const kind =
-      (row?.objectType ? KIND_OF[row.objectType] : (kept?.kind as ChangeKind | undefined)) ??
-      'document'
+    const kind = kindThen(key, row)
     const known = await chainThen(key)
     const chain = known && [...known]
     if (chain) placed.set(key, chain)

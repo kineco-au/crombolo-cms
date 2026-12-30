@@ -22,7 +22,7 @@ import {
   ExtensionSettingRepository,
   TransferRunRepository,
 } from '@crombolo/data'
-import { checkRevert, revertRun } from '@crombolo/transfer'
+import { checkRevert } from '@crombolo/transfer'
 import type { BundleActor, InstallRequest, SwitchOutcome } from './bundle-admin.ts'
 import {
   type BundleGrants,
@@ -30,7 +30,7 @@ import {
   declaredOrigins,
   declaredPermissions,
 } from './bundle-grants.ts'
-import { askOfRevert, KEEPING_WORDS, revertSections } from './bundle-install.ts'
+import { askOfRevert, KEEPING_WORDS } from './bundle-install.ts'
 import type { CromboloConfig } from './config.ts'
 import { extensionEventNameProblems } from './extension-event-names.ts'
 import type { ExtensionHost } from './extension-handler.ts'
@@ -59,6 +59,7 @@ import {
 import { extensionPackageProblems } from './extension-shape.ts'
 import type { ContentOutcome, InstallOutcome, Marketplace } from './marketplace.ts'
 import { describeProvenance, provenanceProblem, verifyProvenance } from './provenance.ts'
+import { revertImport } from './revert-import.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 
 /** What the server gives for installing through its host. */
@@ -310,16 +311,15 @@ export function createHostInstalls(shared: Shared, options: HostOptions): HostIn
     try {
       const run = await new TransferRunRepository(db).appliedForPackage(packageName)
       if (!run) return undefined
-      const asked = await askOfRevert(db, config, run.id, KEEPING_WORDS)
-      const reverted = await revertRun(db, run.id, {
-        ...asked,
-        nodeId: config.nodeId,
-        backOfficePath: config.backOfficePath,
-        alongside,
-      })
+      const reverted = await revertImport(
+        db,
+        config,
+        run.id,
+        { nodeId: config.nodeId, backOfficePath: config.backOfficePath, alongside },
+        KEEPING_WORDS,
+      )
       if (!reverted.runId)
         return `Its content could not be put back: ${reverted.check.findings.map((finding) => finding.message).join('; ')}.`
-      await revertSections(db, config, run.id, reverted.runId, KEEPING_WORDS)
       return undefined
     } catch (error) {
       return `Its content could not be put back: ${error instanceof Error ? error.message : String(error)}`

@@ -16,6 +16,31 @@ export interface Way {
 
 export const API = 'api'
 const REMOTE = 'remote/environments/production'
+/** Each publishing action, asked of one page and of a list; `:key` is the workspace it is asked in. */
+const PUBLISHING: ReadonlyArray<readonly [string, (page: string) => Record<string, unknown>]> = [
+  ['publish', (page) => ({ page })],
+  ['publish', (page) => ({ page, below: true })],
+  ['publish', (page) => ({ pages: [page] })],
+  ['schedule', (page) => ({ page, publishAt: '2999-01-01T00:00:00.000Z' })],
+  ['unpublish', (page) => ({ page })],
+  ['save-draft', (page) => ({ page, values: { values: [], variants: [] } })],
+  ['save-draft', (page) => ({ page, values: { values: [], variants: [] }, into: { key: ':key' } })],
+  ['bring-back', (page) => ({ page })],
+  ...['publish', 'save-draft'].map(
+    (action) =>
+      [
+        action,
+        (page: string) => ({
+          values: {
+            documentType: { id: '7b0f6c1e-55c1-4f0e-9d62-0e6d5a1c9a10' },
+            parent: { id: page },
+            values: [],
+            variants: [{ culture: null, segment: null, name: 'Beneath' }],
+          },
+        }),
+      ] as const,
+  ),
+]
 /** The history routes, which the back office and the command line both have. */
 const history = (at: string): Way[] => [
   ...['history', 'compare', 'changes'].map(
@@ -207,13 +232,19 @@ export const WAYS: Way[] = [
       path: () => `${at}/translation/jobs`,
       body: (page) => ({ pages: [page], to: ['en-US'] }),
     },
-    {
-      route: `${at}/publishing/:action`,
-      kinds: ['page'],
-      method: 'POST',
-      path: () => `${at}/publishing/publish`,
-      body: (page) => ({ pages: [page] }),
-    },
+    ...PUBLISHING.flatMap(([action, given]) =>
+      [{}, { workspace: ':key' }].flatMap((place) =>
+        [{}, { dryRun: true }].map(
+          (dry): Way => ({
+            route: `${at}/publishing/:action`,
+            kinds: action === 'bring-back' ? ['page', 'element'] : ['page'],
+            method: 'POST',
+            path: () => `${at}/publishing/${action}`,
+            body: (page) => ({ ...given(page), ...place, ...dry }),
+          }),
+        ),
+      ),
+    ),
   ]),
   ...[
     'publish-to-main/*page',

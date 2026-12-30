@@ -1647,7 +1647,7 @@ Story 845. What `media import` and `media export` ask, a folder or a file at a t
 | `POST <api>/environments/{id}/media-import` | `{ name, under?, culture? }`: where an import of `name` goes; answers `{ parent, culture, languages }`, `parent` null for the top. Refused here where the person may make nothing there, or Main takes none |
 | `POST <api>/environments/{id}/media-import/folder` | `{ parent, name, shown?, dryRun?, below? }`: the folder of that name in `parent`, made where there is none; `{ key, made }`, `key` null on a dry run |
 | `POST <api>/environments/{id}/media-import/owner` | `{ parent, name, beside, below? }`: `{ of: { owner, culture } }` where `name` is a language's file of the item `owner`, one of the names `beside` it or already there; else `{ of: null }` |
-| `POST <api>/environments/{id}/media-import/file` | `{ parent, name, fileName, size, sha256, culture?, alt?, focal?: "x,y", shown?, dryRun?, below? }`; answers `{ action, type?, send? }` |
+| `POST <api>/environments/{id}/media-import/file` | `{ parent, name, fileName, size, sha256, culture?, alt?, focal?: "x,y", shown?, dryRun?, below? }`; answers `{ action, type?, typeKey?, send? }`, the last two for a file that is to be made |
 | `PUT <api>/environments/{id}/media-import/file` | the bytes of a file the site has asked for, with the same JSON in `Crombolo-Media-Item` (URI-encoded); answers as `POST` does |
 | `GET <api>/environments/{id}/media-files[?item\|under&culture&skip&take]` | `{ total, culture, items: [{ key, name, main, files: [{ culture, extension }] }] }`: one item, what is directly in a folder, or the top as the person sees it. A folder has no `files`; `main` is the language its plain name is for |
 | `GET <api>/environments/{id}/media-files/{key}[?culture&size&sha256]` | the file, its size in `Crombolo-File-Size`; 204 where `size` and `sha256` are those of the same bytes |
@@ -1666,6 +1666,9 @@ Story 845. What `media import` and `media export` ask, a folder or a file at a t
   media or Main takes changes only from a workspace, `media-import` answers 409 `covered`.
 - **An item goes where the back office would let it:** its type allowed in that folder, and the person's permissions and start
   folder. `below`, on a dry run only, is a folder not made yet.
+- **Types saved while it runs** (story 1074): each file is made as the types are by then. The command refuses, by name, a new file
+  that would be made as another media type than one like it (the same ending, in the same folder) was earlier in the import, or as none: `typeKey` tells
+  it. What went in before stays, and the import run again goes on.
 - **An export** gives a file from the site itself, never a redirect to where it is stored. A client does not follow one, as
   its sign-in goes with every request. 404 `file-missing` is a file the store has lost.
 - **What a site calls its files is not a path.** `media export` makes each name plain, keeps two that differ only in case

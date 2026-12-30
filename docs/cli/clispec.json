@@ -19065,6 +19065,12 @@
           "description": "the backup of the site as it was"
         },
         {
+          "name": "partly",
+          "type": "string",
+          "nullable": true,
+          "description": "where an earlier restore was stopped, the backup of what it left"
+        },
+        {
           "name": "files",
           "type": "integer"
         },
@@ -19127,6 +19133,14 @@
           "type": "string",
           "nullable": true,
           "description": "the workspace its work was reopened in"
+        },
+        {
+          "name": "shared",
+          "type": "array",
+          "description": "whom that workspace belongs to and is shared with",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "undoWorkspace",
@@ -21509,6 +21523,11 @@
           "name": "backup",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "finished",
+          "type": "boolean",
+          "description": "whether this finished a revert that had been cut short"
         }
       ],
       "args": [
@@ -32857,7 +32876,15 @@
         {
           "name": "kept",
           "type": "array",
-          "description": "with --move, what stays in the first workspace, still used there",
+          "description": "with --move, what stays in the first workspace, still used or changed there",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "changedSince",
+          "type": "array",
+          "description": "of what stays, what was saved in the first workspace as it was moved",
           "items": {
             "type": "string"
           }

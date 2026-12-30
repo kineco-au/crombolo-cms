@@ -228,13 +228,19 @@ describe(`an item's id asks what opening it asks (${dialectUnderTest})`, () => {
   ): Promise<{ status: number; said: string }> => {
     const path = way.path(id).replace(':key', space)
     const method = way.method ?? 'GET'
+    const body = way.body && JSON.parse(JSON.stringify(way.body(id)).replaceAll(':key', space))
+    const headers = body?.workspace ? { 'crombolo-workspace': space } : undefined
     if (path.startsWith(API))
-      return ask(who, method, `${BACKOFFICE}/crombolo/${path}`, way.body?.(id))
+      return ask(who, method, `${BACKOFFICE}/crombolo/${path}`, body, headers)
     const answer = await site.h.server.fetch(
       new Request(`${ORIGIN}${REMOTE_API_PATH}/${path.slice('remote/'.length)}`, {
         method,
-        headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-        ...(way.body ? { body: JSON.stringify(way.body(id)) } : {}),
+        headers: {
+          authorization: `Bearer ${token}`,
+          'content-type': 'application/json',
+          ...headers,
+        },
+        ...(body ? { body: JSON.stringify(body) } : {}),
       }),
     )
     return { status: answer.status, said: await answer.text() }
@@ -281,7 +287,9 @@ describe(`an item's id asks what opening it asks (${dialectUnderTest})`, () => {
           const none = await send(person, way, nowhere)
           const said = tells(await send(person, way, id), id, none, nowhere)
           if (said)
-            told.add(`${person.name}: ${way.method ?? 'GET'} ${way.route} (${kind}): ${said}`)
+            told.add(
+              `${person.name}: ${way.method ?? 'GET'} ${way.route} (${kind}${way.body ? `, ${JSON.stringify(way.body('it'))}` : ''}): ${said}`,
+            )
         }
       }
     expect([...told]).toEqual([])

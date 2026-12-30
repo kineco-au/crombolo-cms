@@ -6,6 +6,7 @@ import {
   comingGroups,
   comingTag,
   conflictModel,
+  leftToAccept,
   memberAbout,
   memberName,
   memberOwner,
@@ -355,4 +356,19 @@ describe('what is coming up (story 791)', () => {
       'Monday 4 January 2027, 08:00 · Workspace · 5 changes',
     )
   })
+})
+
+test('what is asked of two is ticked once, saying both, and nothing agreed to already (story 1027)', () => {
+  const [one, two] = [
+    { id: 'schedule-changed', title: 'One' },
+    { id: 'schedule-changed', title: 'Two' },
+  ]
+  expect(
+    leftToAccept([
+      { toAccept: [one, { id: 'gone:1', title: 'Gone', accepted: true }] },
+      {},
+      { toAccept: [two] },
+    ]),
+  ).toEqual([{ id: 'schedule-changed', title: 'One · Two' }])
+  expect(leftToAccept([{ toAccept: [one] }, { toAccept: [one] }])).toEqual([one])
 })

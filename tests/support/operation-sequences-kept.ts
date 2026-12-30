@@ -17,6 +17,8 @@ export interface Kept {
   between?: Between
   /** Whether it takes the workspaces while they are open. */
   ahead?: true
+  /** Its publish goes through, though Main has changed since (story 1086). */
+  publishes?: true
 }
 
 const ALL: readonly Tree[] = ['pages', 'media', 'library']
@@ -724,6 +726,23 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'out of the bin, made in, and deleted there (1086)',
+    trees: ['pages', 'media'],
+    publishes: true,
+    steps: [
+      'Main: bin Below',
+      'one workspace: move Below',
+      'one workspace: make Below',
+      'one workspace: delete Below',
+    ],
+  },
+  {
+    name: 'made in what is deleted there, which Main bins (1086)',
+    trees: ['pages', 'media'],
+    publishes: true,
+    steps: ['one workspace: make Below', 'one workspace: delete Below', 'Main: bin Below'],
+  },
+  {
     name: 'taken down and brought back beneath what Main has taken down',
     trees: ['pages'],
     steps: [
@@ -887,9 +906,56 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'imported and undone there, imported in Main, then binned there',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: import Item',
+      'one workspace: undo what step 1 made',
+      'Main: import Item',
+      'one workspace: bin what step 3 made',
+    ],
+  },
+  {
+    name: 'put in order there, moved in Main, published, another moved there, then the publish undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: sort Item',
+      'Main: move Item',
+      'one workspace: go live',
+      'Main: move Above',
+      'Main: undo step 3',
+    ],
+  },
+  {
     name: 'taken out of the bin, another moved into it, then the first undone',
     trees: ['pages', 'media'],
     steps: ['Main: bin Target', 'Main: restore Target', 'Main: move Item', 'Main: undo step 2'],
+  },
+  {
+    name: 'taken down, its parent binned, then the first undone',
+    trees: ['pages'],
+    steps: ['Main: unpublish Deep', 'Main: bin Below', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned in Main, and one below it deleted by a workspace',
+    trees: ['mixed'],
+    steps: ['Main: bin Home', 'another: delete Old'],
+  },
+  {
+    name: 'binned in Main, and one below it deleted there',
+    trees: ['mixed'],
+    steps: ['Main: bin Home', 'Main: delete Old'],
+  },
+  {
+    name: 'moved into what another workspace binned, that moved there too, then undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Deep',
+      'another: bin Target',
+      'another: go live',
+      'one workspace: move Target',
+      'one workspace: undo Target',
+    ],
   },
   // Each fails with the fix of the story in its name taken out (story 1049).
   {

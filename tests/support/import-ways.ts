@@ -19,7 +19,7 @@ import {
   PublicAccessRepository,
 } from '@crombolo/data'
 import { type CromboloConfig, exportSite, VERSION } from '@crombolo/server'
-import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
+import { type BundleNode, exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
 import { type Harness, signedInServer } from './harness.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
@@ -271,6 +271,23 @@ export async function importingSite(way: Way) {
     return key
   }
 
+  /** A blueprint of a page, for those who may see the page. */
+  const blueprintOf = async (page: string) => {
+    const from = await of(page).byKey(page)
+    if (!from) throw new Error(`Nothing has the key ${page}`)
+    const { key } = await writing(() =>
+      repo('blueprint').create({
+        key: crypto.randomUUID(),
+        contentTypeKey: from.contentTypeKey,
+        parentKey: null,
+        values: from.values,
+        variants: [{ culture: null, segment: null, name: 'Blueprint' }],
+        copyOf: page,
+      }),
+    )
+    return key
+  }
+
   const file = async (options: { drafts?: boolean } = {}) => {
     const out = join(temp('import-file'), 'site.tgz')
     await exportSite(db, h.server.config, { out, ...options })
@@ -324,7 +341,7 @@ export async function importingSite(way: Way) {
   }
 
   /** A package of some items by key, without what is above or below them unless it is named too. */
-  const packageOf = async (keys: string[]) => {
+  const packageOf = async (keys: string[], left: (node: BundleNode) => BundleNode = (n) => n) => {
     const nodes = await new NodeRepository(db).byKeys(keys)
     const { set } = await exportBundle(db, {
       roots: keys.map((key) => nodes.find((node) => node.key === key) as NodeRow),
@@ -337,7 +354,8 @@ export async function importingSite(way: Way) {
       nodeId: 'source',
     })
     const dir = temp('import-package')
-    for (const file of writeBundlePackage(writeBundle(set, undefined, []), {
+    const packed = writeBundle({ ...set, nodes: set.nodes.map(left) }, undefined, [])
+    for (const file of writeBundlePackage(packed, {
       name: '@acme/part',
       version: '1.0.0',
       id: 'acme-part',
@@ -357,6 +375,8 @@ export async function importingSite(way: Way) {
     h,
     db,
     make,
+    blueprintOf,
+    removeBlueprint: (key: string) => writing(() => repo('blueprint').delete(key)),
     packageOf,
     /** Moves an item with nothing kept of it, as an import before 0.117.0 misplaced one. */
     misplace: (key: string, parent: string | null) =>

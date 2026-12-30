@@ -4,7 +4,8 @@
  * the published cache. docs/rendering.md, "URLs".
  */
 import type { Db } from './database.ts'
-import { now } from './query.ts'
+import { putKeyValue } from './key-value.ts'
+import { deleteKeyValue, readKeyValue } from './migrations.ts'
 
 export const URL_OPTIONS_KEY = 'crombolo:urls'
 
@@ -44,22 +45,26 @@ export async function readUrlOptions(db: Db): Promise<UrlOptions> {
   return parseUrlOptions(rows[0]?.value ?? undefined)
 }
 
+const TO_REDIRECT_KEY = 'Crombolo.AddressesToRedirect'
+
+/** How addresses were built before a change of it whose redirects aren't there yet (story 952). */
+export async function addressesToRedirect(db: Db): Promise<UrlOptions | undefined> {
+  const value = await readKeyValue(db, TO_REDIRECT_KEY)
+  return value === undefined ? undefined : parseUrlOptions(value)
+}
+
+/** Notes it in the transaction of the change; with nothing, the redirects are there. */
+export const noteAddressesToRedirect = (tx: Db, before?: UrlOptions): Promise<void> =>
+  before
+    ? putKeyValue(tx, TO_REDIRECT_KEY, JSON.stringify(before))
+    : deleteKeyValue(tx, TO_REDIRECT_KEY)
+
 /** Stores the setting; answers what it was before. */
 export async function writeUrlOptions(db: Db, options: UrlOptions): Promise<UrlOptions> {
   return db.transaction(async (tx) => {
     const before = await readUrlOptions(tx)
     const value = JSON.stringify({ hideTopLevel: options.hideTopLevel })
-    const updated = await tx.q
-      .updateTable('key_value')
-      .set({ value, update_date: now(tx) })
-      .where('key', '=', URL_OPTIONS_KEY)
-      .returning('key')
-      .execute()
-    if (updated.length === 0)
-      await tx.q
-        .insertInto('key_value')
-        .values({ key: URL_OPTIONS_KEY, value, update_date: now(tx) })
-        .execute()
+    await putKeyValue(tx, URL_OPTIONS_KEY, value)
     return before
   })
 }

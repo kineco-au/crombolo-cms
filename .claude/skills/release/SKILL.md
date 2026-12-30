@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a crombolo release, push main with --release, tag once main's CI passes (SQLite, Postgres, the browser suite, the load tests and the sequences of operations), and watch the Release pipeline until it publishes, bumping the patch version and re-releasing each time a fix is needed. Use when asked to cut, ship or publish a release, or to get a failing release pipeline green.
+description: Cut a crombolo release, push main with --release, tag once main's CI passes (SQLite, Postgres, the browser suite and the load tests), and watch the Release pipeline until it publishes, bumping the patch version and re-releasing each time a fix is needed. Use when asked to cut, ship or publish a release, or to get a failing release pipeline green.
 ---
 
 # Releasing crombolo
@@ -57,22 +57,23 @@ pushed. A failed release is fixed by a **new** patch version.
 4. Commit everything the bump touched with the fix, release notes included,
    with the release switch in the message:
    `git commit -am "<what changed>; bump version->v<version> --release"`.
-   CI on `main` runs the browser suite, the load tests and ten minutes of sequences of operations (about 50 minutes, beside
+   CI on `main` runs the browser suite and the load tests (about 50 minutes, beside
    the rest of CI) only when the **last** commit's message says `--release`.
    The two `beside` jobs run then too: the release upgrades a database under an older
    release still running (story 601), and no switch skips them. A failure there names the
    step: the migration is wrong, so fix it, never the check.
+   So do the four `lived in` jobs: a site worked in on each of the last two releases is upgraded to this one (story 954). Each lists its faults at the end.
    Postgres runs in CI on every push to `main`. **Only when the maintainer asks** to
    skip the load tests, the message says `--skip-load-tests` beside `--release`; to skip
-   the browser suite, `--skip-browser-tests`; to skip the sequences, `--skip-sequences`, which
-   being asked to skip the others does not cover.
+   the browser suite, `--skip-browser-tests`. The random sequences of operations run each
+   night, not here: look at the issue they keep before a release (`docs/testing.md`, “Each night”).
 5. **Push `main` alone first:** `git push --no-verify origin main` (the code
    was tested in step 1). Watch its CI, as below, and fix anything it finds with
    a new commit.
 6. **Only once it has passed,** `git tag v<version>` on that commit and
    `git push --no-verify origin v<version>`. The Release pipeline runs no tests: its
    `verified` job checks the tagged commit's CI run passed with the browser suite,
-   the load tests, the sequences and the `beside` jobs (`release:verify-ci`), then it publishes, in about ten minutes. A
+   the load tests and the `beside` jobs (`release:verify-ci`), then it publishes, in about ten minutes. A
    tag on a commit whose run is still going, failed, or lacked `--release` is refused
    there, and that refusal costs the version number, which this step is there to save.
 
@@ -120,6 +121,9 @@ A browser failure leaves `browser-report` as an artifact. Each failure's
 - `gh run list --limit 4` shows CI `success` for the tagged commit and Release
   `success` for the tag, and `npm view @crombolo/<pkg> version` shows the
   version for server, cli, core, crombolo, transfer, data and backoffice-dist.
+- **Ask the people who host Crombolo to run the damage check,** in the message that announces the release: `crombolo content check` on each
+  site, once it is upgraded, and to send back what it lists. It changes nothing. Upgrades are tried on sites made for it; what earlier
+  releases left on real ones shows only there (story 954). Give the maintainer the words to send; send nothing yourself.
 - `git stash pop` if anything was stashed. Then check
   `git diff --stat`, and resolve any version-line conflicts in favour of the
   released version.

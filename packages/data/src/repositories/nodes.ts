@@ -202,6 +202,13 @@ export class NodeRepository {
     return rows
   }
 
+  /** The key of what an item is in, null at the top level; undefined where either isn't here. */
+  async parentKeyOf(key: string): Promise<string | null | undefined> {
+    const node = await this.byKey(key)
+    if (!node || node.parentId <= 0) return node && null
+    return (await this.byId(node.parentId))?.key
+  }
+
   async byKey(key: string): Promise<NodeRow | undefined> {
     if (this.#pages)
       return this.#pages.one(

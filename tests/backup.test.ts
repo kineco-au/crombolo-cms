@@ -4,109 +4,41 @@
  */
 import { Database } from 'bun:sqlite'
 import { afterAll, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
-import { connect, cromboloPlan, migrate, putBackSqlite } from '@crombolo/data'
+import { atStopPoints } from '@crombolo/core'
+import { connect, cromboloPlan, migrate, ownerFile, putBackSqlite } from '@crombolo/data'
 import {
   backupBefore,
   type CromboloConfig,
   listBackups,
   loadConfig,
-  pgTools,
   readBackupManifest,
   restoreBackup,
+  restoreCutShort,
   restoreProblem,
   writeBackup,
 } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { workMark } from '../packages/server/src/work-mark.ts'
 import { ROOT } from '../scripts/packages.ts'
+import { ok, postgresTools, removeSites, site, tempDir } from './support/backup-site.ts'
 import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { SCHEMA_TS } from './support/schema-files.ts'
+import { createServer } from './support/harness.ts'
 
 const GIF = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64')
 
-const dirs: string[] = []
-const databases: string[] = []
-
-afterAll(async () => {
-  for (const dir of dirs) rmSync(dir, { recursive: true, force: true })
-  if (databases.length === 0) return
-  const { SQL } = await import('bun')
-  const admin = new SQL({ url: Bun.env.CROMBOLO_POSTGRES_URL as string, max: 1 })
-  for (const name of databases)
-    await admin.unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`).catch(() => {})
-  await admin.close()
-})
-
-const tempDir = (name: string) => {
-  const dir = mkdtempSync(join(process.cwd(), 'output', `${name}-`))
-  dirs.push(dir)
-  return dir
-}
-
-/** Whether this run can take a Postgres backup: pg_dump here, or Docker to run it in. */
-const postgresTools =
-  dialectUnderTest === 'postgres' &&
-  (await pgTools().then(
-    () => true,
-    () => false,
-  ))
-
-/** A database of the site's own on Postgres, which a restore may replace whole. */
-async function siteDatabase(): Promise<string> {
-  const base = new URL(Bun.env.CROMBOLO_POSTGRES_URL as string)
-  const name = `${base.pathname.slice(1)}_backup_${crypto.randomUUID().slice(0, 8)}`
-  const { SQL } = await import('bun')
-  const admin = new SQL({ url: base.toString(), max: 1 })
-  await admin.unsafe(`CREATE DATABASE "${name}"`)
-  await admin.close()
-  databases.push(name)
-  base.pathname = `/${name}`
-  return base.toString()
-}
-
-interface Site {
-  dir: string
-  run(...args: string[]): { code: number; out: string; err: string }
-  json<T>(...args: string[]): T
-}
-
-/** A site folder on the database under test, driven through the CLI. */
-async function site(dialect = dialectUnderTest): Promise<Site> {
-  const dir = tempDir('backup-site')
-  writeFileSync(join(dir, 'crombolo.config.ts'), 'export default {}\n')
-  mkdirSync(join(dir, 'schema'), { recursive: true })
-  writeFileSync(join(dir, 'schema', 'schema.ts'), SCHEMA_TS)
-  const env: Record<string, string> = {
-    ...(process.env as Record<string, string>),
-    CROMBOLO_DB: dialect,
-    CROMBOLO_SQLITE_FILE: join(dir, 'crombolo.sqlite'),
-    CROMBOLO_SCHEMA_DIR: join(dir, 'schema'),
-    CROMBOLO_COMPONENTS_DIR: join(dir, 'components'),
-    CROMBOLO_MEDIA_DIR: join(dir, 'media'),
-    CROMBOLO_LOGS_DIR: join(dir, 'logs'),
-    CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
-    CROMBOLO_CREDENTIALS: 'file',
-    CROMBOLO_CREDENTIALS_FILE: join(dir, 'credentials'),
-    ...(dialect === 'postgres' ? { CROMBOLO_POSTGRES_URL: await siteDatabase() } : {}),
-  }
-  const run = (...args: string[]) => {
-    return command(args, { cwd: dir, env })
-  }
-  const json = <T>(...args: string[]): T => {
-    const result = run(...args, '-o', 'json')
-    expect(result.code, `${args.join(' ')}\n${result.out}${result.err}`).toBe(0)
-    return JSON.parse(result.out) as T
-  }
-  return { dir, run, json }
-}
-
-const ok = (site: Site, ...args: string[]) => {
-  const result = site.run(...args)
-  expect(result.code, `${args.join(' ')}\n${result.out}${result.err}`).toBe(0)
-  return result.out
-}
+afterAll(removeSites)
 
 /** A SQLite site in a folder of its own, for what does not depend on the database. */
 function sqliteSite(): CromboloConfig {
@@ -279,6 +211,158 @@ describe('backups', () => {
     expect((await writeBackup(config)).ignored).toBe(false)
     expect(statSync(taken.path).mode & 0o777).toBe(0o600)
     expect((await readBackupManifest(taken.path)).secretKey).toBeNull()
+  })
+
+  /** A site its backup was taken of, changed since, with a table of its own beside. */
+  const changedSince = async () => {
+    const config = sqliteSite()
+    const own = ownerFile(config.sqliteFile, 'site')
+    copyFileSync(config.sqliteFile, own)
+    await writeBackup(config)
+    for (const file of [config.sqliteFile, own]) {
+      const db = new Database(file)
+      db.run("UPDATE kept SET value = 'later'")
+      db.close()
+    }
+    const [entry] = await listBackups(config.backupsDir)
+    return { config, own, entry: entry as NonNullable<typeof entry> }
+  }
+  /** Holds a file's write lock while `work` runs, as a server in the middle of a save does. */
+  const whileLocked = async (file: string, work: () => Promise<void>) => {
+    const writer = new Database(file)
+    const seconds = Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS
+    Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS = '1'
+    writer.exec('BEGIN IMMEDIATE')
+    try {
+      await work()
+    } finally {
+      writer.exec('ROLLBACK')
+      writer.close()
+      if (seconds === undefined) delete Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS
+      else Bun.env.CROMBOLO_LOCK_TIMEOUT_SECONDS = seconds
+    }
+  }
+
+  test.each([
+    ['a server is seen', true],
+    ['none is seen', false],
+  ])(
+    'a restore that fails before it writes anything leaves the site to start (story 952): %s',
+    async (_, inUse) => {
+      const { config, entry } = await changedSince()
+      await whileLocked(config.sqliteFile, async () => {
+        await expect(restoreBackup(config, entry, { inUse })).rejects.toThrow('locked')
+      })
+      expect(valueIn(config)).toBe('later')
+      expect(restoreCutShort(config)).toBeUndefined()
+      await restoreBackup(config, entry, { inUse })
+      expect(valueIn(config)).toBe('first')
+    },
+  )
+
+  test('one refused as a file beside the database is locked has written nothing (story 952)', async () => {
+    const { config, own, entry } = await changedSince()
+    await whileLocked(own, async () => {
+      await expect(restoreBackup(config, entry, { inUse: true })).rejects.toThrow('locked')
+    })
+    expect(valueIn(config)).toBe('later')
+    expect(restoreCutShort(config)).toBeUndefined()
+  })
+
+  test('one that fails after it wrote something still has to be run again (story 952)', async () => {
+    const { config, entry } = await changedSince()
+    let steps = 0
+    const goOn = atStopPoints((at) => {
+      if (at === 'restore:step' && ++steps === 2) throw new Error('No room is left.')
+    })
+    try {
+      await expect(restoreBackup(config, entry, { inUse: true })).rejects.toThrow('No room')
+    } finally {
+      goOn()
+    }
+    expect(valueIn(config)).toBe('first')
+    expect(restoreCutShort(config)?.backup).toBe(entry.name)
+    // Failing again, before it writes, it is still what the first left.
+    await whileLocked(config.sqliteFile, async () => {
+      await expect(restoreBackup(config, entry, { inUse: true })).rejects.toThrow('locked')
+    })
+    expect(restoreCutShort(config)?.backup).toBe(entry.name)
+    await restoreBackup(config, entry, { inUse: true })
+    expect(restoreCutShort(config)).toBeUndefined()
+  })
+
+  /** A restore that failed once the database was in, and what was saved to the site since. */
+  const partlyRestored = async () => {
+    const { config, entry } = await changedSince()
+    let steps = 0
+    const goOn = atStopPoints((at) => {
+      if (at === 'restore:step' && ++steps === 2) throw new Error('No room is left.')
+    })
+    try {
+      await expect(restoreBackup(config, entry)).rejects.toThrow('No room')
+    } finally {
+      goOn()
+    }
+    const [first] = await listBackups(config.backupsDir)
+    const db = new Database(config.sqliteFile)
+    db.run("UPDATE kept SET value = 'since'")
+    db.close()
+    return { config, entry, first: first as NonNullable<typeof first> }
+  }
+  const note = (config: CromboloConfig) => join(config.backupsDir, '.restoring.json')
+  /** The note as a restore on another machine leaves it, or this process at one now. */
+  const leftBy = (config: CromboloConfig, by: object) =>
+    writeFileSync(
+      note(config),
+      JSON.stringify({ ...JSON.parse(readFileSync(note(config), 'utf8')), by }),
+    )
+  const elsewhere = () => ({ host: 'another-container', pid: 7, since: 0, at: Date.now() })
+
+  test.each([
+    ['stopped', undefined],
+    ['stopped in another container a moment ago', elsewhere()],
+  ])(
+    'a restore run again backs up what was saved since the first, and still names the site as it was: %s (story 1136)',
+    async (_, by) => {
+      const { config, entry, first } = await partlyRestored()
+      if (by) leftBy(config, by)
+      const again = await restoreBackup(config, entry, { keep: 1 })
+      expect(valueIn(config)).toBe('first')
+      expect(again.before.name).toBe(first.name)
+      const listed = await listBackups(config.backupsDir)
+      expect(listed.map((b) => b.name)).toContain(first.name)
+      const partly = listed.find((b) => b.note.startsWith('partly restored'))
+      expect(partly?.note).toContain(entry.name.replace(/\.tgz$/, ''))
+      await restoreBackup(config, partly as NonNullable<typeof partly>)
+      expect(valueIn(config)).toBe('since')
+      await restoreBackup(config, first)
+      expect(valueIn(config)).toBe('later')
+    },
+  )
+
+  test('a database the stopped restore left damaged is no reason not to run it again (story 1136)', async () => {
+    const { config, entry, first } = await partlyRestored()
+    writeFileSync(config.sqliteFile, 'half a database, and no more of it'.repeat(100))
+    const again = await restoreBackup(config, entry)
+    expect(valueIn(config)).toBe('first')
+    expect(again.before.name).toBe(first.name)
+  })
+
+  test.each([
+    ['cut short in another container', elsewhere()],
+    ['still running here', workMark()],
+  ])('no server starts while a restore’s note is there: %s (story 1136)', async (_, by) => {
+    const { config, entry, first } = await partlyRestored()
+    leftBy(config, by)
+    const said = await createServer(
+      loadConfig({ backupsDir: config.backupsDir }, config.siteDir),
+    ).then(
+      () => 'It started.',
+      (error: unknown) => String(error),
+    )
+    expect(said).toContain('may still be running')
+    expect(said).toContain(`crombolo restore ${entry.name}`)
+    expect(said).toContain(`crombolo restore ${first.name}`)
   })
 
   test('a backup of one database is refused on the other', async () => {

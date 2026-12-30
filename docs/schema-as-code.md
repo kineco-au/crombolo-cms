@@ -918,7 +918,9 @@ of its own. A save over the API, a file or `crombolo types … --compose` may na
 refuse (story 923, `refusedCompositions` in `packages/server/src/adapters/schema-files.ts`): such a composition for a type
 that doesn't vary, and page and block types for a form's type. The back office sends `variesByCulture` and `isForm` with its
 request, as the type is being edited (`type-compositions.js`); a request without them goes by the type as it was saved, and for a
-new type leaves nothing out. What a type is already composed of stays listed. A refused save names the field.
+new type leaves nothing out. What a type is already composed of stays listed. A refused save names the field. A composition's
+own compositions count too, however far down (story 977): the check then says the way to the field, *"intro" has a field that
+varies by language, "Opening words" (hero -> intro)*.
 
 **A type imported from a `.udt` file** (story 923) is refused where a composition it names isn't on the site, saying which: import
 that first. Umbraco makes the type without it and says nothing. A type allowed beneath it that isn't on the site is left out, as
@@ -1296,6 +1298,11 @@ change is refused before anything is written, naming the first items and why:
 - **A field removed and made again, stored another way,** is refused by none of this: what the old one held is kept as it was
   stored, and a publish asks about it (story `922`). So for one a workspace took away and made again while Main's was live:
   the publish asks once, by `property-editor-changed`, then converts what fits and keeps the rest as it was.
+- **What a workspace typed by an editor of its own stays** once Main's field is given that editor too, in Main or by another
+  workspace's publish, and is published (story `1130`).
+- **A workspace that still has the old editor** (story `1131`) reads Main's values as that one's, and as empty where they can't be. Its
+  publish leaves the field as Main has it, unless something was typed in it there. That is converted, or the publish is refused
+  with the item, the field and why. A newer value in Main is asked about even where the workspace reads it as empty.
 - **History that can't be converted** stays as it was written, and doesn't stop the change.
 - **`crombolo upgrade check` finds each** before a sync does, for every kind of item, and `--fix` converts them ahead of the
   upgrade ([packaging and upgrades](packaging-and-upgrades.md#as-built)). A workspace's own values can't be converted
@@ -1340,6 +1347,9 @@ Removing a property from a file does **not** delete anything:
   values, in every version of every document, stay exactly where they are.
 - A retired property is invisible: not in the editor, not validated, not
   rendered, not in the Delivery API — the pending treatment, plus not editable.
+- **A field given another alias with its `key` kept is renamed, not removed** (story 977). The sync names it
+  once, as `renamed article.summary to intro`, and keeps its values. Prepared ahead of a cut-over, it is
+  `article.summary (rename to intro)` among what waits.
 - **Reintroducing the property revives it.** By `key` when the file still has
   one. When a hand-edited file re-adds the alias *without* a key, the sync
   matches a retired property of that alias on the same type and revives it,
@@ -1570,11 +1580,36 @@ definition raises Main's version as the change needs, so any copy taken before i
 - **A `schema.ts` at another version alone is no change:** it isn't listed, asked about, sent for approval or kept as a change, in a workspace or in Main's history.
   Its URLs and environments merge as any setting does, and a different version beside them is neither a change nor a conflict.
 - **A later version set on purpose** in a checkout pushed to a workspace isn't taken, and the push says so. Raise it in the site's own files, with a deploy.
-- **A server older than the database** publishes nothing, as its files would undo what a newer one wrote: it says that the site is being updated. A workspace scheduled for
+- **A server on files a deployment has replaced** publishes nothing, as its files would undo what a newer one wrote: it says that the site is being updated. A workspace scheduled for
   then is published once the server is up to date.
 
 `atVersionOf` (`packages/core/src/settings-version.ts`) puts a `schema.ts` at another's version, leaving every other line. `WorkspaceFileRepository` keeps
 a workspace's copy at the version it began from; `packages/server/src/mains-version.ts` reads one that comes from elsewhere at Main's, and writes each raise.
+
+### Raised by a server
+
+On several servers one takes a publish and the rest hear of it (story 1066). They take the new version up as they run: a field published on one is
+shown by all of them within seconds. A deployment is the opposite case, as its version waits for the files that come with it. The two are told apart by who raised the version:
+
+- **A server that raises it as it runs** says so beside the `schema_state` row, in the same transaction, with its own release (`Crombolo.SchemaRaised:<id>` in `key_value`).
+  It does for a publish, a save in Main, an import, its undo, and files uploaded or taken in from Settings.
+- **A deployment says nothing:** a start whose files are newer, `crombolo types sync` and `crombolo upgrade`. A start whose files differ from the database in their version alone is the exception, as they
+  bring nothing new: a type saved in Main raises its file's version, and the database's follows at the next start.
+- **A server goes on over each version raised so,** in turn, and stops at the first that wasn't (`followRaised`, `packages/data/src/schema-state.ts`). From there `since` holds, the field is pending and the server is
+  behind, until it is deployed again. It stops as well at one raised by a release later than its own, which may hold what it can't read.
+
+**What it does then** (`packages/server/src/schema-follow.ts`):
+
+- **It reads by the new version.** Each build of the pages asks first, in the snapshot it reads them from, so no page made after the publish is built without the field. What was built before is dropped,
+  and a page's ETag names the version it was read by, so a copy in front of the site is never confirmed as current.
+- **Its own files are brought to Main's,** where its disk isn't the one the publish wrote. The texts come from the database's list of the site's files; nothing is read from the disk into the database.
+  Only definitions are brought. A template published with them reaches another disk as templates always do, with a deploy.
+- **A file changed by hand is left alone.** One that was never Main's stops the lot: the server shows the new fields and takes content, but no type can be changed from it, and the refusal and
+  the log name the file. In a workspace they can be, as nothing of it is written there. So too where it may not write its files. Asked again at each poll.
+- **A server started on files from before the publish** follows in the same way as it starts. Its older files are never put over the newer definitions.
+- **A server with no `schema/`** has the database's definitions, so it starts at the database's version, and follows from there.
+
+Versions raised before 0.117.0 say nothing of who raised them, so they count as deployed.
 
 ## Exported and imported from Settings
 
@@ -1642,6 +1677,12 @@ together, through the remote protocol's `schema-files` and `schema-edit`
      version is written to `schema.ts` when it is later than the files', so the
      files are never older than the site and the next deploy is not skipped as an
      older schema.
+- **Several types with a problem each are changed one after the other** (story `954`): a change is
+  refused while the definitions have any problem, also one it didn't make, unless it is given
+  `--no-apply`. Then only a problem it adds refuses it, and the last change, without the flag, applies them all.
+- **With `--workspace`** a type is changed in the workspace's copy, in production too: publishing raises
+  the version, so none is asked for. Where types change only with a deploy (`schemaWritable` false) it is
+  refused, as in the back office: published, they would be ahead of the files every server reads.
 - **When the site refuses at the last step,** the files stay changed and the
   command says so, with `types export --from` as the way back. Files and a site
   can't change together atomically; the order keeps the files, which are the

@@ -15,7 +15,7 @@ import { nowLiveOf } from '../now-live.ts'
 import { inChunks } from '../read-ahead.ts'
 import { ApprovalNoticeRepository } from './approval-notices.ts'
 import { ChangeSourceRepository } from './change-sources.ts'
-import type { ChangeApproval } from './changes.ts'
+import type { Change, ChangeApproval } from './changes.ts'
 import { type ContentKind, deleteNodeRows } from './documents.ts'
 import { LinkedWorkspaceRepository } from './linked-workspaces.ts'
 import { dropWorkspaceComments } from './page-comments.ts'
@@ -28,6 +28,7 @@ import {
   recordWorkspaceEvent,
   WORKSPACE_CONFLICTED,
   WORKSPACE_DISCARDED,
+  WORKSPACE_MERGED_KIND,
   WORKSPACE_OPENED,
   WORKSPACE_PUBLISHED,
   type WorkspaceFacts,
@@ -1520,4 +1521,54 @@ export function stagedOf(
   if (!text) return { stagedChanges: null, stagedReadOnly: false }
   const parsed = JSON.parse(String(text)) as { readOnly: boolean; changes: StagedChange[] }
   return { stagedChanges: parsed.changes, stagedReadOnly: parsed.readOnly }
+}
+
+/**
+ * Story 1072: the workspaces a change published, together or alone; undefined for a change that
+ * published none, `unknown` where nothing says any more which they were.
+ */
+export async function publishedWith(
+  db: Db,
+  change: Pick<Change, 'key' | 'name' | 'workspaceKey' | 'startedAt'>,
+): Promise<Workspace[] | 'unknown' | undefined> {
+  if (!change.workspaceKey) return undefined
+  const workspaces = new WorkspaceRepository(db)
+  const release = await db.q
+    .selectFrom('workspace_release')
+    .select('id')
+    .where('change_key', '=', change.key)
+    .executeTakeFirst()
+  if (release) {
+    const rows = await db.q
+      .selectFrom('workspace')
+      .select('id')
+      .where('release_id', '=', Number(release.id))
+      .execute()
+    return workspaces.byIds(rows.map((row) => Number(row.id)))
+  }
+  const first = await workspaces.byKey(change.workspaceKey)
+  if (!first) return 'unknown'
+  if (change.name === first.name || normaliseUuid(change.key) === first.key) return [first]
+  const near = (hours: number) =>
+    DbDate.toDb(new Date(change.startedAt.getTime() + hours * 3_600_000))
+  const events = await db.q
+    .selectFrom('content_event')
+    .select(['entity_key', 'facts'])
+    .where('entity_type', '=', 'Workspace')
+    .where('kind', '=', WORKSPACE_MERGED_KIND)
+    .where('occurred_at', '>=', near(-1))
+    .where('occurred_at', '<=', near(1))
+    .execute()
+  const keys = events.flatMap((event) => {
+    const facts = typeof event.facts === 'string' ? JSON.parse(event.facts) : event.facts
+    const made = (facts as { webhook?: { change?: { key?: string } } }).webhook?.change?.key
+    return made && event.entity_key && normaliseUuid(made) === normaliseUuid(change.key)
+      ? [String(event.entity_key)]
+      : []
+  })
+  const found: Workspace[] = []
+  for (const key of new Set(keys)) found.push(...[(await workspaces.byKey(key)) ?? []].flat())
+  // Some of its events may have been cleared away: its name has each of theirs.
+  const whole = found.map((w) => w.name).join(', ').length === change.name?.length
+  return whole && found.some((w) => w.key === first.key) ? found : 'unknown'
 }

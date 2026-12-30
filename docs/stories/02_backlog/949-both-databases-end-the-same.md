@@ -1,7 +1,7 @@
 # 949 — Both databases end the same
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.117.0
-**Depends on:** 938
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.118.0
+**Depends on:** 938, 1124
 
 ## Story
 
@@ -18,6 +18,8 @@ one database, so nothing holds the two against each other, and `938`’s pairs r
    recycle bin, workspaces, changes that can be undone, and who may see what.
 2. **In the Postgres job,** each of `938`’s sequences and a share of its pairs run on a SQLite site too, which needs no service, and the two are compared.
 3. **A difference** prints its seed or pair and what differs. One that is meant, such as the order of things made in the same moment, is on a list with why.
+
+**Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Built after `1124`, so that it is written once, for a site whose Main is read only.
 
 ## Acceptance criteria
 

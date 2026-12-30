@@ -10,6 +10,7 @@ import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
 import { sql } from './query.ts'
 import { inChunks, type ReadAhead } from './read-ahead.ts'
+import { type MovedFrom, withFrom, withoutFrom } from './repositories/binned-from.ts'
 import { NodeRepository } from './repositories/nodes.ts'
 import { escapeLike } from './search-text.ts'
 import type { CoreTables } from './tables.gen.ts'
@@ -56,6 +57,8 @@ export interface AuditEntryInput {
   ipAddress?: string | null
   forwardedFor?: string | null
   detail?: string | null
+  /** What an item was moved from (story 1067), which no reader of the log is shown. */
+  movedFrom?: MovedFrom | undefined
   /** Who acted for the user: the host's tool an exchanged token names (story 366). */
   actor?: AuditActor | null
   occurredAt?: Date
@@ -191,7 +194,7 @@ function toEntry(row: Record<string, unknown>): AuditEntry {
     entityName: text(row.entity_name),
     ipAddress: text(row.ip_address),
     forwardedFor: text(row.forwarded_for),
-    detail: text(row.detail),
+    detail: withoutFrom(text(row.detail)),
     actor: row.actor_id ? { id: String(row.actor_id), name: text(row.actor_name) } : null,
   }
 }
@@ -284,6 +287,7 @@ function rowOf(entry: AuditEntryInput) {
   const userKey = entry.userKey && UUID.test(entry.userKey) ? normaliseUuid(entry.userKey) : null
   const entityKey =
     entry.entityKey && UUID.test(entry.entityKey) ? normaliseUuid(entry.entityKey) : entry.entityKey
+  const detail = clip(detailInContext(entry), LIMITS.detail - 64)
   return {
     occurred_at: DbDate.toDb(entry.occurredAt ?? new Date()),
     category: entry.category,
@@ -296,7 +300,7 @@ function rowOf(entry: AuditEntryInput) {
     source: entry.source,
     ip_address: clip(entry.ipAddress, LIMITS.ipAddress),
     forwarded_for: clip(entry.forwardedFor, LIMITS.forwardedFor),
-    detail: clip(detailInContext(entry), LIMITS.detail),
+    detail: entry.movedFrom === undefined ? detail : withFrom(detail, entry.movedFrom),
     ...actorColumns(actorInContext(entry)),
   }
 }

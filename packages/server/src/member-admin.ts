@@ -26,10 +26,10 @@ import {
 } from '@crombolo/core'
 import {
   ContentTypeRepository,
-  currentSchemaState,
   type Db,
   ExternalLoginRepository,
   externalLoginProvider,
+  followingState,
   looksLikeKey,
   MemberRepository,
   NodeRepository,
@@ -151,9 +151,8 @@ export async function siteMemberPorts(
   options: SiteMemberPortOptions = {},
 ): Promise<MemberPorts> {
   const lookup = schemaLookup(db)
-  const nodeState = options.nodeState ?? (await currentSchemaState(db))
   const own = createMemberPort(db, {
-    nodeState: { version: nodeState.version, revision: nodeState.revision },
+    nodeState: options.nodeState ?? (await followingState(db)),
     nodeId: config.nodeId,
     apiMemberUserNames: resolveDeliveryApiSettings(
       config.deliveryApi,

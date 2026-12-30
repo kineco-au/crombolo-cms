@@ -34,12 +34,14 @@ import { appendCacheInstruction, type Db, isListedSiteFile } from '@crombolo/dat
 import { effectiveProperties, loadSchemaDirectory, WORKFLOWS_DIR } from '@crombolo/schema'
 import type { BundleSection, CheckOptions, LoadedBundle } from '@crombolo/transfer'
 import { BUNDLE_SECTIONS } from '@crombolo/transfer'
+import { writeFileAtomic } from './atomic-write.ts'
 import { moduleFilesOf, namesModule, stylesheetModules, stylesheetsIn } from './change-code.ts'
 import type { CromboloConfig } from './config.ts'
 import { isDefinitionKey } from './definition-tree.ts'
 import { importDictionaryUdt } from './dictionary-transfer.ts'
 import { isGroupFile } from './group-files.ts'
 import { logger } from './logging.ts'
+import { RevertProgress } from './revert-progress.ts'
 import type { FileWrite } from './scheduled-in-main.ts'
 import { checkSchemaDirectory, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
@@ -527,10 +529,12 @@ export async function applySections(
 
   let schema: { action: string } | undefined
   if (schemaPaths.length + placedDefinitions.length > 0) {
-    const report = await syncSchemaDirectory(db, config, {
-      nodeId: config.nodeId,
-      revision: config.schemaRevision,
-    })
+    const report = await syncSchemaDirectory(
+      db,
+      config,
+      { nodeId: config.nodeId, revision: config.schemaRevision },
+      { running: true },
+    )
     schema = { action: report.action }
     // The store is the truth where there is one, as for a backoffice edit: the
     // next boot materialises it over this directory (story 106).
@@ -627,11 +631,12 @@ export interface RestoredFiles {
  *
  * `again` puts back what reverting the run took out (story 957).
  */
-export function restoreSectionFiles(
+export async function restoreSectionFiles(
   config: CromboloConfig,
   runId: string,
   again = false,
-): RestoredFiles {
+  progress = new RevertProgress('', undefined),
+): Promise<RestoredFiles> {
   const dir = join(config.siteDir, RUN_BACKUP_DIR, runId)
   // A staged install swapped whole sections in; reverting swaps them back, and
   // keeps what it takes out beside them so the revert can itself be reverted.
@@ -641,12 +646,11 @@ export function restoreSectionFiles(
     for (const section of swapped) {
       const destination = destinationOf(config, section)
       if (!destination) continue
-      const back = swapBack(dir, section, again)
-      if (!back) continue
-      const { from, to } = back
-      rmSync(to, { recursive: true, force: true })
-      moveContents(destination, to)
-      moveContents(from, destination)
+      const { from, to } = swapFolders(dir, section, again)
+      if (!progress.has(`taking ${section}`) && !swapBack(dir, section, again)) continue
+      await progress.step(`taking ${section}`, () => rmSync(to, { recursive: true, force: true }))
+      await progress.step(`taken ${section}`, () => moveContents(destination, to))
+      await progress.step(`put ${section}`, () => moveContents(from, destination))
       restored.push(destination)
     }
     return { restored, removed: [] }
@@ -661,43 +665,44 @@ export function restoreSectionFiles(
     return { restored: [], removed: [] }
   }
 
+  const files = records.flatMap((entry) => {
+    const section = sectionFor(entry.path)
+    const destination = section && destinationOf(config, section)
+    if (!section || !destination || entry.action === 'unchanged') return []
+    const target = join(destination, withinSection(entry.path, section))
+    return [{ ...entry, target, taken: join(dir, REVERTED_FILES_DIR, entry.path) }]
+  })
+  // Every file is kept before the first is changed: gone on with, this sees only what was there.
+  if (!again)
+    await progress.step('taken files', () => {
+      for (const { target, taken } of files) if (existsSync(target)) copyInto(target, taken)
+    })
   const restored: string[] = []
   const removed: string[] = []
-  for (const entry of records) {
-    const section = sectionFor(entry.path)
-    if (!section) continue
-    const destination = destinationOf(config, section)
-    if (!destination) continue
-    const target = join(destination, withinSection(entry.path, section))
-    const taken = join(dir, REVERTED_FILES_DIR, entry.path)
-    if (again) {
-      if (entry.action === 'unchanged' || !existsSync(taken)) continue
-      mkdirSync(dirname(target), { recursive: true })
-      copyFileSync(taken, target)
-      restored.push(target)
-      continue
+  await progress.step('put files', () => {
+    for (const { path, action, target, taken } of files) {
+      const kept = again
+        ? taken
+        : action === 'overwrite'
+          ? join(dir, REPLACED_DIR, path)
+          : undefined
+      if (kept) {
+        if (!existsSync(kept)) continue
+        copyInto(kept, target)
+        restored.push(target)
+      } else if (existsSync(target)) {
+        // A file the install created: reverting takes it away again.
+        rmSync(target, { force: true })
+        removed.push(target)
+      }
     }
-    if (entry.action !== 'unchanged' && existsSync(target)) {
-      mkdirSync(dirname(taken), { recursive: true })
-      copyFileSync(target, taken)
-    }
-
-    if (entry.action === 'overwrite') {
-      const kept = join(dir, REPLACED_DIR, entry.path)
-      if (!existsSync(kept)) continue
-      mkdirSync(dirname(target), { recursive: true })
-      copyFileSync(kept, target)
-      restored.push(target)
-      continue
-    }
-    // A file the install created: reverting takes it away again. `unchanged`
-    // is left alone — the install did not put it there.
-    if (entry.action === 'create' && existsSync(target)) {
-      rmSync(target, { force: true })
-      removed.push(target)
-    }
-  }
+  })
   return { restored, removed }
+}
+
+function copyInto(source: string, target: string): void {
+  mkdirSync(dirname(target), { recursive: true })
+  copyFileSync(source, target)
 }
 
 /**
@@ -785,7 +790,7 @@ function sectionFor(path: string): BundleSection | undefined {
 
 /** Which sections an install staged, and where each one's current files went. */
 interface SwapRecord {
-  sections: BundleSection[]
+  sections: readonly BundleSection[]
 }
 
 const SWAP_FILE = 'swap.json'
@@ -812,11 +817,16 @@ export interface StagedSections {
   besideSchema?: string
 }
 
-/** Where reverting a run takes a section's files from, and what it keeps those here in; undefined where it leaves them. */
-function swapBack(dir: string, section: BundleSection, again: boolean) {
+/** Where reverting a run takes a section's files from, and what it keeps those here in. */
+function swapFolders(dir: string, section: BundleSection, again: boolean) {
   const previous = join(dir, PREVIOUS_DIR, section)
   const reverted = join(dir, REVERTED_DIR, section)
-  const [from, to] = again ? [reverted, previous] : [previous, reverted]
+  return again ? { from: reverted, to: previous } : { from: previous, to: reverted }
+}
+
+/** The same, or undefined where it leaves the section's files as they are. */
+function swapBack(dir: string, section: BundleSection, again: boolean) {
+  const { from, to } = swapFolders(dir, section, again)
   // Swapped already, as before 0.117.0 a revert of a revert left the files: not emptied.
   return !holdsAny(from) && holdsAny(to) ? undefined : { from, to }
 }
@@ -854,23 +864,36 @@ export function definitionsReverted(
 
 const holdsAny = (dir: string) => existsSync(dir) && readdirSync(dir).length > 0
 
+/** What is copied to another file system and not all there yet, and what is there and not all gone. */
+const COPYING = '.crombolo-copying'
+const COPIED = '.crombolo-copied'
+
 /**
  * Moves what a directory holds, not the directory: a site's folders can be
  * mount points, which cannot be renamed. A move across file systems copies.
+ * Stopped anywhere and done again, it moves the rest (story 1064).
  */
 function moveContents(from: string, to: string): void {
   if (!existsSync(from)) return
   mkdirSync(to, { recursive: true })
   for (const entry of readdirSync(from)) {
     const source = join(from, entry)
+    if (entry.endsWith(COPIED)) {
+      rmSync(source, { recursive: true, force: true })
+      continue
+    }
     const target = join(to, entry)
     rmSync(target, { recursive: true, force: true })
     try {
       renameSync(source, target)
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EXDEV') throw error
-      cpSync(source, target, { recursive: true })
-      rmSync(source, { recursive: true, force: true })
+      const copy = `${target}${COPYING}`
+      rmSync(copy, { recursive: true, force: true })
+      cpSync(source, copy, { recursive: true })
+      renameSync(copy, target)
+      renameSync(source, `${source}${COPIED}`)
+      rmSync(`${source}${COPIED}`, { recursive: true, force: true })
     }
   }
 }
@@ -964,16 +987,27 @@ export function stagedConfig(config: CromboloConfig, staged: StagedSections): Cr
  * section moves into place and what it replaces is kept under the run, for its
  * revert.
  */
-export function swapSections(config: CromboloConfig, staged: StagedSections): void {
-  const sections = Object.keys(staged.next) as BundleSection[]
+export async function swapStaged(
+  config: CromboloConfig,
+  dir: string,
+  sections: readonly BundleSection[],
+  progress: RevertProgress,
+): Promise<void> {
+  if (sections.length === 0) return
   for (const section of sections) {
     const destination = destinationOf(config, section) as string
-    moveContents(destination, join(staged.dir, PREVIOUS_DIR, section))
-    moveContents(staged.next[section] as string, destination)
+    await progress.step(`took ${section}`, () =>
+      moveContents(destination, join(dir, PREVIOUS_DIR, section)),
+    )
+    await progress.step(`put ${section}`, () =>
+      moveContents(join(dir, NEXT_DIR, section), destination),
+    )
   }
-  rmSync(join(staged.dir, NEXT_DIR), { recursive: true, force: true })
-  const record: SwapRecord = { sections }
-  writeFileSync(join(staged.dir, SWAP_FILE), `${JSON.stringify(record, null, 2)}\n`)
+  rmSync(join(dir, NEXT_DIR), { recursive: true, force: true })
+  writeFileAtomic(
+    join(dir, SWAP_FILE),
+    `${JSON.stringify({ sections } satisfies SwapRecord, null, 2)}\n`,
+  )
 }
 
 /** Story 789: the site's files as folders taking their place would leave them, those that differ. */
@@ -1038,7 +1072,7 @@ export function swappedSections(config: CromboloConfig, runId: string): BundleSe
   const file = join(config.siteDir, RUN_BACKUP_DIR, runId, SWAP_FILE)
   if (!existsSync(file)) return []
   try {
-    return (JSON.parse(readFileSync(file, 'utf8')) as SwapRecord).sections
+    return [...(JSON.parse(readFileSync(file, 'utf8')) as SwapRecord).sections]
   } catch {
     return []
   }
@@ -1145,15 +1179,21 @@ const LISTED_AS: Partial<Record<BundleSection, string>> = {
 /**
  * Story 492: the files an install changed that the site's list does not hold, so its
  * change does not carry them: public files, and a file of a kind or size the list leaves out.
+ * Asked while they are staged, before they are swapped in.
  */
-export function leftOutOfChange(plan: SectionPlan | undefined): SectionFile[] {
+export function leftOutOfChange(
+  plan: SectionPlan | undefined,
+  staged: StagedSections,
+): SectionFile[] {
   return (plan?.files ?? []).filter((file) => {
     if (file.action === 'unchanged') return false
     const section = sectionFor(file.path)
     if (!section || section === 'dictionary') return false
     const prefix = LISTED_AS[section]
     if (!prefix) return true
-    const text = existsSync(file.target) ? readFileSync(file.target, 'utf8') : null
+    const next = staged.next[section]
+    const from = next ? join(next, withinSection(file.path, section)) : file.target
+    const text = existsSync(from) ? readFileSync(from, 'utf8') : null
     return !isListedSiteFile(`${prefix}${withinSection(file.path, section)}`, text)
   })
 }

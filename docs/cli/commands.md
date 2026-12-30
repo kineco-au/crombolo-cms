@@ -8092,6 +8092,7 @@ crombolo site revert [<run>] [--accept <accept>] [--last] [--resolve <resolve>] 
 - `placesLeft` (array of string)
 - `files` (object)
 - `backup` (string)
+- `finished` (boolean)
 
 **Fails with:** `usage`, `internal`, `refused`, `not_found`.
 
@@ -9726,6 +9727,7 @@ crombolo workspace copy "Spring sale" "Summer events" stylesheets/site.css --mov
 - `comesUnnamed` (integer)
 - `replaced` (boolean)
 - `kept` (array of string)
+- `changedSince` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
 
@@ -11211,6 +11213,7 @@ crombolo revert 6f1c… --to-workspace "Spring sale, again" --yes
 - `where` (string)
 - `reverted` (boolean)
 - `workspace` (string)
+- `shared` (array of string)
 - `undoWorkspace` (string)
 - `items` (array of object)
 - `notBack` (array of object)
@@ -13341,6 +13344,7 @@ crombolo backup list
 - `restored` (string)
 - `servers` (array of string)
 - `before` (string)
+- `partly` (string)
 - `files` (integer)
 - `media` (string)
 - `mediaFiles` (integer)

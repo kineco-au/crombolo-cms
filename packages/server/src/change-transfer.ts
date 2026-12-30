@@ -4897,7 +4897,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           parentKey: doc.parentKey,
           contentTypeKey: doc.contentTypeKey,
           contentTypeAlias: doc.contentTypeAlias,
-          state: isPublished(kind) ? await withRules(doc, kind) : stateOf(doc),
+          state: kind === 'media' ? stateOf(doc) : await withRules(doc, kind),
           ...(doc.isTrashed ? { binned: true as const } : {}),
         }
     }
@@ -4907,8 +4907,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   /** Story 604: a page's state in Shared with who may see it and when it goes live or down. */
   async function withRules(doc: DocumentAggregate, kind: PageKind): Promise<ChangePageState> {
     const access =
-      kind === 'document' ? await new PublicAccessRepository(db).ruleOf(doc.key) : undefined
-    const schedule = await repo(kind).scheduleEntries(doc.key)
+      kind === 'document' || kind === 'blueprint'
+        ? await new PublicAccessRepository(db).ruleOf(doc.key)
+        : undefined
+    const schedule = isPublished(kind) ? await repo(kind).scheduleEntries(doc.key) : []
     return {
       ...stateOf(doc),
       ...(access ? { access } : {}),
@@ -5143,6 +5145,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
     const stateHere = async (node: BundleNode): Promise<ChangePageState> => {
       const state = siteStateOf(node)
+      // Story 1019: the members a file leaves out stay as they are here.
+      if (state.access && !node.access?.memberUserNames)
+        state.access = {
+          ...state.access,
+          memberUserNames:
+            (await new PublicAccessRepository(db).ruleOf(node.key))?.memberUserNames ?? [],
+        }
       if (node.kind !== 'media' || bringsType.has(node.contentType.alias)) return state
       const type = await mediaTypes(node.contentType)
       const fitted = type && fitState(type, state)

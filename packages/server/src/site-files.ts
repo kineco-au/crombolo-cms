@@ -28,6 +28,8 @@ import { knowsTableOwners, tableRowsPaths } from './table-rows-files.ts'
 
 /** What reads Main's files as they are: the workspace schema does. */
 export interface SiteFileSource {
+  /** Whether its files are older than Main's, and say nothing of a change (story 1066). */
+  heldBack?(): boolean
   copiedNow(handle?: Db): Promise<Map<string, string>>
   textNow(key: string): Promise<string | null>
 }
@@ -188,6 +190,7 @@ async function reconcileLocked(
   source: SiteFileSource,
   how: { run?: string; by: string; start?: boolean },
 ): Promise<Reconciled> {
+  if (source.heldBack?.()) return { taken: false, differences: [] }
   // Read before the transaction: the files and the dictionary are read on the site's own connection.
   const now = await siteFilesNow(source, db)
   return db.transaction(async (tx) => {
