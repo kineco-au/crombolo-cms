@@ -5,7 +5,7 @@
 
 ## Story
 
-As an editor, I want undoing a sort in a workspace to leave the pages in the order they had before it, so that what I publish is in the order I see.
+As an editor, I want undoing a sort in a workspace to leave the pages in the order they had before it, so that what I publish is in the order I expect.
 
 ## Context
 
@@ -26,13 +26,9 @@ The publish has Newer first where Below was expected. No content is lost: the or
 - *Move* to another workspace undoes the item in the first by the same `undoPage`, and a copy drops the row the other workspace had (`workspace-copy.ts`). Both can leave a tie.
 - Letting the item put back go first in a tie isn't enough. Dragged from last to first and undone, it has the last number, as another has, and would end last but one.
 
-**To be decided by the maintainer:** what undoing one item does to an order given in a workspace.
+**Decided by the maintainer, 2026-12-30:** undoing one item puts that item back in its place in Main, and the rest keep the workspace's order around it. Main has Home, About, News, Contact; a workspace drags Home to the end, then News to the front; undoing Home gives Home, News, About, Contact. Not chosen: undoing the whole order below the parent, which loses the other drags, and the order as one entry of its own in the list of changes.
 
-- **A.** That item goes back to its place in Main, and the rest keep the workspace's order around it.
-- **B.** The whole order below that parent is undone.
-- **C.** The order is one entry in the list of changes, undone by itself. Undoing an item leaves the order alone.
-
-**What is changed, with A** (proposed)
+**What is changed**
 
 1. One function in `child-order.ts`, called in the transaction of `undoPage`, `dropPart` and the copy, once the item's row is dropped. It takes the items as the workspace places them (`asPlaced`), without this one, and puts it where as many of Main's items come before it as do in Main.
 2. Where Main's items are then in Main's order, all the `sort` rows below that parent go, so undoing the one item dragged leaves nothing listed. Else the others' rows are numbered around the number the item has in Main. Where what the workspace made leaves no room before it, the item keeps a row of its own.
@@ -43,13 +39,13 @@ The publish has Newer first where Below was expected. No content is lost: the or
 
 **Goes before** `1088`, which moves these rules into one module. It shares `child-order.ts` with `1146`: not beside it. `1141` changes how an order is published, not this; either may go first. No migration.
 
-**Size:** S with A or B, M with C, which changes what the list of changes holds.
+**Size:** S.
 
 ## Acceptance criteria
 
 - [ ] The seed's fewest steps are a kept sequence that fails first, on SQLite and Postgres.
 - [ ] After one item was dragged in a workspace and that is undone, every item below that parent has the place it had before, once it is published, for pages and media. The Library is listed by name.
-- [ ] Where more were put in order, undoing one does as decided above, and the docs say so.
+- [ ] Where more were put in order, undoing one puts it where Main has it among them and leaves the rest in the workspace's order, and `docs/workspaces.md` says so.
 - [ ] No two items below one parent share a place afterwards.
 - [ ] The sequence is in the kept sequences of `938`, on one site and with the second site of `1049`. No new `crombolo` command: undoing in a workspace has one.
 - [ ] Release notes.

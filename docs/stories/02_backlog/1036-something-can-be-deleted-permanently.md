@@ -21,8 +21,6 @@ Backups made before still hold what was deleted, which the guide says.
 
 **Into 0.118.0 by the maintainer, 2026-12-30,** with the recycle bin as a list (`1150` to `1155`), so that *Delete permanently* means it from the start, beside an ordinary delete.
 
-**To look at when it is planned:** what else holds the content, such as earlier changes of the same item, open workspaces, the search index, and sites the changes were carried to; and what somebody does who left the box unticked.
-
 ## Plan
 
 **What is so today,** read in the code and not run
