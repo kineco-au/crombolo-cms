@@ -751,9 +751,12 @@ describe('a site built from the command line, and shipped as a bundle', () => {
       },
       flags: { '--accept': ['approvals', 'mark', 'Spring update', 'Home'] },
     })
-    if (!server) throw new Error('the site was not started')
-    expect(await page(server, '/')).toContain('<h1>Spring at the bakery</h1>')
-    await server.stop()
+    const serving = server
+    if (!serving) throw new Error('the site was not started')
+    await until('the approved change is live', async () =>
+      (await page(serving, '/')).includes('<h1>Spring at the bakery</h1>'),
+    )
+    await serving.stop()
     expect(await waiting(site)).toEqual(['Shorter pages'])
   }, 300_000)
 
