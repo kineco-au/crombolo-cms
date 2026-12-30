@@ -377,11 +377,11 @@ it.
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | backlog | 1118, 1119, 1123, 1149 |
 | `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | backlog | 1116, 1117, 1148, 1149 |
-| `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | ready | — |
+| `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | ready | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1159` | Undoing a sort in a workspace puts every item back where it was (0.118.0) | should | S | ready | — |
-| `1160` | A test run leaves no database behind (0.118.0) | should | S | ready | — |
+| `1160` | A test run leaves no database behind (0.118.0) | should | S | in progress | — |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | backlog | 1133 |
 | `1147` | A change is there from when it is begun, and says how it stands (0.118.0) | must | M | ready | — |
