@@ -5,7 +5,7 @@
 
 ## Story
 
-As an editor, I want to bring back one thing I deleted, with what was in it, so that the site has it again as it was, and so that it is a change like any other.
+As an editor, I want to bring back one thing I deleted, with what was in it, so that I can look it over and publish it, and so that it is a change like any other.
 
 ## Context
 
@@ -24,20 +24,20 @@ An undo takes back a whole change. Someone who deleted ten pages and wants one h
 
 **What is done, in order**
 
-1. **A small trial first,** on a branch, once `1148` has landed. One workspace deletes four pages. One of them has two pages below it, a members-only rule, a place between two others, English live and Danish down. Restore that one through a change with no workspace, publish it, and compare the site before and after with `wholeSite` (`tests/support/whole-site.ts`), on both databases. Then undo it. **Stop and go back to the maintainer if** a language can’t be put back as it was without writing new content; the page or one below it is open to anyone it was closed to; anything else that change deleted is touched; or it needs a table of its own. The way back is then a restore as a draft, as today, still as a change.
+1. **A small trial first,** on a branch, once `1148` has landed. One workspace deletes four pages. One of them has two pages below it, a members-only rule, a place between two others, English live and Danish down. Restore that one through a change with no workspace, publish it, and compare the site before and after with `wholeSite` (`tests/support/whole-site.ts`), on both databases: the same but for what is live. Then undo it. **Stop and go back to the maintainer if** a language’s text can’t come back as it was; the page or one below it is open to anyone it was closed to; anything else that change deleted is touched; or it needs a table of its own.
 2. **`restoreOf(db, key, target)`** in `packages/server/src/restore-one.ts`: the item, all below it, and what the deleting change says of each, by the readers `change-undo.ts` has (`changeThatBinned`, `binnedIn`, `comesOut`). Where no change says, it says so.
-3. **The change,** made by `1148`’s helper and named *Restore <name>*: `move` to the place it had, with its number in the order and `givingWay`, or last in the place that was named; then live or not, as decided below; then `limitsBack` for who may see it. All of it is refused, and nothing left, where one part can’t be done.
+3. **The change,** made by `1148`’s helper and named *Restore <name>*: `move` to the place it had, with its number in the order and `givingWay`, or last in the place that was named; unpublished in every language; then `limitsBack` for who may see it. All of it is refused, and nothing left, where one part can’t be done.
 4. **Refused, as now:** its type is gone (`1026`), its sign-in page is in the bin (`816`), or its place is gone or in the bin (*Name another place*).
 5. **A Library folder** is named in the change, and the publish takes it out before the items in it are placed. `1078` keeps folders with a change the same way; whichever is built first makes it.
 6. **The routes there are** make the change and publish it at once where the person may: `PUT recycle-bin/…/restore` for the three trees and folders, and the protocol’s `recycle-bin/{key}/restore`. The body and a good answer are as they are, with `change` added. Where it has to wait, the answer is 409 `needs-approval` with the change’s id, as a rollback that needs approval answers today. A large media branch still answers `queued`, and the job makes and publishes the change.
 7. **`crombolo recycle-bin restore <item> [--to <place>]`** names the change it made, and says when it waits and for whom.
 8. **The bin as others see it.** An item an open change restores stays in the bin until that is published. A second restore of it is refused, naming the first where the person may open it.
 
-**To be decided:** whether a restored page comes back live as it was once the change is published, or as a draft as today.
+**Decided by the maintainer, 2026-12-30:** what is restored comes back unpublished in every language, as today, pages and Library items alike, since what it uses may have changed since it was deleted. *Publish…* (`1118`) is the step after. Undoing the change that deleted it still brings everything back as it was, live.
 
 **To be decided:** who may restore: the *Restore* right, the right to publish what comes back, and approval where a workflow covers it.
 
-**To be decided:** whether *Restore* in the back office publishes at once, or opens the change’s page at *Scheduling* as *Publish…* does (`1118`).
+**Settled from that:** *Restore* in the back office publishes its change at once, as it restores at once today. Nothing goes live by it, so there is no time to choose.
 
 **Settled here.** *Edit in workspace* on the change is how something is restored and edited before it goes live. Undoing a restore deletes the item again, to the bin, with its days from then. Restored to another place, an item is under that place’s rules.
 
@@ -52,7 +52,7 @@ An undo takes back a whole change. Someone who deleted ten pages and wants one h
 - [ ] The trial was made first, and what it found is written here.
 - [ ] One item is restored out of a change that deleted several, with all that was below it, and nothing else that change did is touched.
 - [ ] It comes back where it was among its siblings, or in the place that was named, with its id, its versions, its comments and who may see it.
-- [ ] Whether it is live, in each language, is as the maintainer decided, and the person is told before they confirm.
+- [ ] It is unpublished in every language, with the text it had, and *Publish…* puts it live.
 - [ ] What is restored is open to nobody it was closed to.
 - [ ] Nothing in Main changes until the change is published. It is listed with the changes. While it waits it can be scheduled, sent and discarded, and once published it can be undone.
 - [ ] A person without the rights decided above is refused, or the change waits, as decided, from the back office, the API and the command line alike.
