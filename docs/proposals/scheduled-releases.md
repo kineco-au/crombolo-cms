@@ -137,6 +137,7 @@ be held. With `--profile` and `-o json`.
   less code. It breaks every site's habits and its drafts, needs the Management API and the command line
   to make workspaces unseen, and comes near the workspace of one's own that story `670` took away. Not
   declined: put off. What is proposed here is needed for it, so it can be decided with this in hand.
+  Taken up on 2026-12-30, without workspaces always on: [no drafts in Main](no-drafts-in-main.md).
 - **Combining workspaces into one,** the proposal this replaces: everything moved into one workspace and
   reviewed whole. It cannot be undone, widens who sees what, and needs a screen for clashes between two
   workspaces. Declined: what was wanted was published together, not reviewed as one.

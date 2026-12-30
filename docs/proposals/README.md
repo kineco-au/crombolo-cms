@@ -44,3 +44,4 @@ until a proposal is accepted.
 | [Debugging: breakpoints in a site's own code, on the developer's machine](debugging-a-site-locally.md) | parked, before its trial | 2026-12-24 |
 | [Slack: approve, release and comment without leaving it](slack.md) | accepted, stories `878`–`885`: notifications and approvals; the rest proposed | 2026-12-26 |
 | [Stability: one place for each rule about where content is](one-place-for-each-rule.md) | accepted, stories `1087`–`1099` | 2026-12-30 |
+| [No drafts in Main: the workspace is the draft](no-drafts-in-main.md) | accepted for 0.118.0; stories once the design for scheduling is approved | 2026-12-30 |
