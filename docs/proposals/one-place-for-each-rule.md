@@ -111,13 +111,65 @@ and `1067` are each a route that asked something other than whether the person m
 item. This goes with story `1034` (every route tried as every kind of person) and beside
 [`permissions-tidy-up.md`](permissions-tidy-up.md).
 
-### 5. One journal for what writes the database and files together
+### 5. One journal, in the database, for what writes the database and files together
 
-A publish notes its files before it writes, so that a server stopped halfway is put right at the
-next start (`publish-journal.ts`). Undo, revert, import, restore and saving a type each came to
-the same need in a story of its own (`952`, `960`, `966`, `1000`, `1008`, `1064`). This is the
-least thought through: the first step is to read those six once `952` and `1064` are in, and say
-whether one journal can serve them.
+The database's part of a piece of work is whole or not there. Its files are neither. A server
+stopped between the two leaves one without the other, and the cure is always the same: a note of
+what is still to do outside the database, which whoever comes next finishes or takes back.
+
+That is built eight times, each in a story of its own:
+
+| Work | Where its note is | Who finishes it | Story |
+|---|---|---|---|
+| A workspace's publish, its files | A file on disk (`publish-journal.ts`) | The next server to start, or the next publish | `788`, `1000` |
+| Media files of a published change | `key_value` | Any server as it starts, and each minute | `960` |
+| Files of deleted media | `key_value` | Each start | `961`, `952` |
+| Redirects after a rename or a move | `key_value` | The next start of any server | `952` |
+| An upload not yet saved | Beside the upload | Each start, and each hour | `963`, `952` |
+| An import or a replace | A plan in the import's folder | The next start, or a running server within a minute | `952` |
+| The undo of an import | `key_value`, and a file in the import's folder | A server as it starts, or the same command | `1064` |
+| A restore | A marker; the site won't start | A person, who runs the restore again | `952` |
+
+Two have no note. Saving, deleting or moving a type puts its files back when a write fails, from
+memory alone (`1005`, `1008`). What follows a publish, such as an approval carried over, waits in
+memory (`1000`). Neither outlasts the server.
+
+**The proposal.** One journal in the database:
+
+- A note is written in the transaction of its work, so it is there exactly when the work is.
+- It says what kind of work it is, each step and whether it is done, and which server has the
+  files. Each kind of work registers its steps, and each step bears being done twice.
+- One runner, as a server starts and each minute, takes the notes whose owner is gone and
+  finishes each, or takes it back. A server that hasn't the files says so and leaves it.
+- `crombolo health` reads the one list.
+
+**The publish journal moves into it.** It is a file because a publish writes its files before it
+commits, so that one that can't be written fails the publish; a note in that transaction would be
+gone with it if the server stopped first. Either of two ways lets the note be a row:
+
+| | The note committed first | The files written after |
+|---|---|---|
+| How | A transaction of its own says which files are to be written and what is in them now; the work's transaction marks it done | New files are written under other names before the commit, where failing is harmless, and renamed after it |
+| For | The order of a publish stays as it is | No note is ever there for work that didn't happen; `960` does this for media |
+| Against | A note can be left for a publish that never began, to be taken back | A rename can still fail after the commit, and is then finished from the note |
+
+**The restore's marker stays a file.** A restore replaces the database, so nothing in it can say
+that one is under way.
+
+**To settle.**
+
+- A table of its own needs a migration. `key_value`, where six of the eight are now, needs none,
+  and an older server beside the new one leaves its rows alone.
+- What a type or code file held before is small and can be in the note. A media file can't: the
+  note names a copy held on disk, as now.
+- A note written by 0.117.0 has to be finished by 0.118.0, with an older server running beside it.
+
+**How sure.** Less than of parts 1 to 3. About eight of the nineteen stories of running servers
+are of this kind, and most were a note that was missing, not two copies of a rule that differed.
+Each of the eight was tried this release by stopping a server at set points, and
+`bun run test:stops` now stops one at random. The first step is to read the eight side by side
+once `952` and `1064` are in, list what writes both with no note, and size the rest from that and
+from what the random stops find.
 
 ### Not proposed: types
 
@@ -150,8 +202,8 @@ server or several, and the faults are spread across that. Count again at the end
 
 Accept parts 1, 2 and 4 for 0.118.0. Write the table of part 1 first: it is small, and writing
 it shows whether the rules can be said plainly at all. Then part 2, so that part 1's module is
-written once and not three times. Part 4 with `1034`. Measure part 3 before deciding it. Leave
-part 5 as a reading.
+written once and not three times. Part 4 with `1034`. Measure part 3 before deciding it. For
+part 5, do the reading first and size the journal from it.
 
 Start none of it before 0.117.0 has its three clear runs of the sequences, and hold each step to
 this: the sequences stay clear, and the files named above get shorter.
@@ -181,5 +233,6 @@ this: the sequences stay clear, and the files named above get shorter.
 | A large import measured both ways, and the decision | 3 | S |
 | An import planned once | 3 | L |
 | Each route names its gate, with `1034` | 4 | M |
-| The six stories of files and the database read together | 5 | S |
+| The eight ways a note is kept read side by side, and what has none listed | 5 | S |
+| One journal in the database, with the publish's moved into it | 5 | L |
 | The stories of 0.118.0 counted as these were | — | S |
