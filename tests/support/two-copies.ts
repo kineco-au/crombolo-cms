@@ -5,7 +5,7 @@
 import { REMOTE_API_PATH } from '@crombolo/server'
 import type { ChangeBundle } from '@crombolo/transfer'
 import { packChange } from '../../packages/server/src/remote-changes.ts'
-import { ORIGIN } from './harness.ts'
+import { type Harness, ORIGIN } from './harness.ts'
 import { DA, EN, startOn } from './operation-mixed.ts'
 import { CHANGES, CONFIG, changesOf, closeChanges, startOf } from './operation-site.ts'
 import { untar } from './tar.ts'
@@ -26,6 +26,14 @@ export interface Taken {
   conflicts: string[]
   notes: string[]
   change: ChangeBundle
+  /** The workspace it was staged in, which stays open where something was in the way. */
+  workspace?: string
+}
+
+/** What is done on its way: to the bundle, or in the second site between staging and publish. */
+interface Way {
+  rewrite?: Rewrite
+  staged?: (workspace: string) => Promise<unknown>
 }
 
 interface Read {
@@ -34,11 +42,11 @@ interface Read {
   variants: Array<{ culture: string | null; name: string; state: string }>
 }
 
-const remote = (s: OperationsSite, path: string, init: RequestInit = {}) =>
+const remote = (s: OperationsSite, path: string, init: RequestInit = {}, as: Harness = s.h) =>
   s.h.server.fetch(
     new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
       ...init,
-      headers: { cookie: s.h.cookie(), ...(init.headers as Record<string, string>) },
+      headers: { cookie: as.cookie(), ...(init.headers as Record<string, string>) },
     }),
   )
 
@@ -90,21 +98,27 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
     return { bytes, change: JSON.parse(change) as ChangeBundle }
   }
 
-  const take = async (from: string, rewrite?: Rewrite): Promise<Taken> => {
+  const sent = async (from: string, how: 'stage' | 'check', rewrite?: Rewrite, as?: Harness) => {
     const { change, bytes: whole } = await given(from)
     let bytes = whole
     if (rewrite) {
       rewrite(change)
       bytes = packChange(change, new Map()) as Uint8Array<ArrayBuffer>
     }
-    const staged = await remote(second, 'changes?stage=true', {
+    const init = {
       method: 'PUT',
       body: bytes,
       headers: {
         'crombolo-sha256': new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
         'content-type': 'application/gzip',
       },
-    })
+    }
+    return { change, answer: await remote(second, `changes?${how}=true`, init, as) }
+  }
+
+  const take = async (from: string, way: Rewrite | Way = {}): Promise<Taken> => {
+    const { rewrite, staged: between } = typeof way === 'function' ? { rewrite: way } : way
+    const { change, answer: staged } = await sent(from, 'stage', rewrite)
     const answer = JSON.parse(await staged.text()) as {
       workspace?: string
       conflicts?: Array<{ says: string }>
@@ -113,11 +127,13 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
     const says = (list: Array<{ says: string }> = []) => list.map((each) => each.says)
     const conflicts = says(answer.conflicts)
     if (staged.ok && conflicts.length === 0 && answer.workspace) {
+      await between?.(answer.workspace)
       const published = await publishedThere(second, answer.workspace)
       if (!published.ok) conflicts.push(await published.text())
       await closeChanges(second)
     }
-    return { status: staged.status, conflicts, notes: says(answer.notes), change }
+    const { workspace } = answer
+    return { status: staged.status, conflicts, notes: says(answer.notes), change, workspace }
   }
 
   return {
@@ -129,14 +145,14 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
       return key
     },
     /** Does something in the first site's Main, or publishes there, and takes what it recorded. */
-    async carried(act: () => Promise<unknown>, rewrite?: Rewrite): Promise<Taken[]> {
+    async carried(act: () => Promise<unknown>, way?: Rewrite | Way): Promise<Taken[]> {
       const held = new Set(await changesOf(first))
       const did = await act()
       if (did instanceof Response && !did.ok) throw new Error(await did.text())
       await closeChanges(first)
       const made = (await changesOf(first)).filter((id) => !held.has(id)).reverse()
       const taken: Taken[] = []
-      for (const id of made) taken.push(await take(`changes/${id}/bundle`, rewrite))
+      for (const id of made) taken.push(await take(`changes/${id}/bundle`, way))
       return taken
     },
     /** Works in a workspace of the first, which the second takes while it is open. */
@@ -162,6 +178,11 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
     /** Takes one of the first site's changes, the last of them first. */
     take: async (n = 0, rewrite?: Rewrite) =>
       take(`changes/${(await changesOf(first))[n]}/bundle`, rewrite),
+    /** What the second says one of the first's changes would do, to its administrator or `as`. */
+    async checked(n = 0, rewrite?: Rewrite, as?: Harness) {
+      const from = `changes/${(await changesOf(first))[n]}/bundle`
+      return (await sent(from, 'check', rewrite, as)).answer
+    },
     /** Takes what the first site answers at a path of the remote protocol. */
     takeFrom: take,
     /** Every change the first site has, as it gives them now. */

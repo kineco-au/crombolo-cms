@@ -3,8 +3,11 @@
  * down is down (stories 1075, 1076 and 1083).
  */
 import { afterEach, describe, expect, test } from 'bun:test'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DocumentPermissions as D } from '@crombolo/core'
 import { dialectUnderTest } from './support/db.ts'
-import { BACKOFFICE } from './support/harness.ts'
+import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 import {
   DA,
   EN,
@@ -15,6 +18,7 @@ import {
   type TwoCopies,
   twoCopies,
 } from './support/two-copies.ts'
+import { type OperationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
 const open: TwoCopies[] = []
 afterEach(async () => {
@@ -430,5 +434,147 @@ describe(`an open workspace, taken whole (${dialectUnderTest}, story 1083)`, () 
     )
     expect(taken.notes.join(' ')).toContain('1 arrives not live: Made')
     expect(await servedOf(both.second, 'document', made)).toEqual([])
+  }, 30_000)
+})
+
+describe(`the draft beside what goes live there (${dialectUnderTest}, story 1076)`, () => {
+  /** Section, live, with a newer draft in a language; taken down, and put back by an undo. */
+  const withDraft = async (
+    both: TwoCopies,
+    title: string,
+    culture: string,
+    cultures: string[] | null = null,
+  ) => {
+    const { first } = both
+    const page = both.key('Section')
+    await edited(first, 'document', page, { title }, { culture })
+    await both.closed()
+    await both.carried(() => first.ok('PUT', `/document/${page}/unpublish`, { cultures }))
+    return page
+  }
+
+  /** Somebody who may publish pages and take changes, and `more`, in the languages given. */
+  const publisher = async (s: OperationsSite, more: string[], languages?: string[]) => {
+    const made = await s.h.post(`${V1}/user-group`, {
+      name: 'Publishers',
+      alias: 'publishers',
+      sections: ['Umb.Section.Content', 'Crombolo.Section.Pages'],
+      languages: languages ?? [],
+      hasAccessToAllLanguages: !languages,
+      documentRootAccess: true,
+      documentStartNode: null,
+      mediaRootAccess: true,
+      mediaStartNode: null,
+      elementRootAccess: true,
+      elementStartNode: null,
+      fallbackPermissions: [
+        D.Read,
+        D.Publish,
+        D.Unpublish,
+        'Crombolo.Remote.ApplyChanges',
+        ...more,
+      ],
+      permissions: [],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    return signInAsGroup(s.h, 'publishers')
+  }
+
+  /** What the person is told of the staged workspace, and whether they may publish it. */
+  const asked = async (
+    both: TwoCopies,
+    draft: { title: string; culture: string },
+    who: { more: string[]; languages?: string[] },
+  ) => {
+    const { second } = both
+    await withDraft(both, draft.title, draft.culture, who.languages ?? null)
+    const person = await publisher(second, who.more, who.languages)
+    const { id } = await person.json<{ id: string }>(`${V1}/user/current`)
+    let told: { refusals: string[]; notes?: Array<{ says: string }> } = { refusals: [] }
+    let status = 0
+    await both
+      .carried(() => both.undone(), {
+        async staged(workspace) {
+          await second.ok('POST', `${WORKSPACES}/${workspace}/members`, { userKey: id })
+          told = await person.json(`${WORKSPACES}/${workspace}/publish`)
+          const accept = ((told as { toAccept?: Array<{ id: string }> }).toAccept ?? []).map(
+            (a) => a.id,
+          )
+          const answer = await person.post(`${WORKSPACES}/${workspace}/publish`, { accept })
+          status = answer.status
+        },
+      })
+      .catch((error: unknown) => {
+        // Published by the person, it isn't there to publish again.
+        if (status !== 200) throw error
+      })
+    return { ...told, status }
+  }
+
+  test('somebody who may not edit the page may not publish a draft for it', async () => {
+    const both = await sites()
+    const { refusals, status, notes } = await asked(
+      both,
+      { title: 'Draft', culture: EN },
+      { more: [] },
+    )
+    expect(refusals.join(' ')).toContain('You may not save the draft')
+    expect(status).toBe(403)
+    expect(notes?.map(({ says }) => says).join(' ')).toContain('"Section" has a newer draft')
+  }, 30_000)
+
+  test('nor in a language they don’t work in', async () => {
+    const both = await sites()
+    const { refusals } = await asked(
+      both,
+      { title: 'Kladde', culture: DA },
+      { more: [D.Update], languages: [EN] },
+    )
+    expect(refusals).toEqual([
+      'The draft of "Section", which comes beside what goes live, changes a language you do not work in.',
+    ])
+  }, 30_000)
+
+  test('somebody who may edit it publishes both', async () => {
+    const both = await sites()
+    const { refusals, status } = await asked(
+      both,
+      { title: 'Draft', culture: EN },
+      { more: [D.Update] },
+    )
+    expect(refusals).toEqual([])
+    expect(status).toBe(200)
+    const page = both.key('Section')
+    expect((await stands(both.second, 'document', page))?.text('title', EN)).toBe('Draft')
+    expect(await servedOf(both.second, 'document', page)).toContain(`title ${EN}: Section`)
+  }, 30_000)
+
+  test('a file only the draft has goes with it', async () => {
+    const both = await sites()
+    const file = 'media/7f3a9c1e/plan.txt'
+    mkdirSync(join(both.first.root, 'media/7f3a9c1e'), { recursive: true })
+    writeFileSync(join(both.first.root, file), 'The plan')
+    const page = await withDraft(both, `/${file}`, EN)
+    const taken = await both.carried(() => both.undone())
+    expect(conflictsOf(taken)).toEqual([])
+    expect((await stands(both.second, 'document', page))?.text('title', EN)).toBe(`/${file}`)
+    const served = await both.second.h.call(`/${file}`)
+    expect([served.status, await served.text()]).toEqual([200, 'The plan'])
+  }, 30_000)
+
+  test('a language deleted there before it is published takes only its own of the draft', async () => {
+    const both = await sites()
+    const { second } = both
+    const page = await withDraft(both, 'Draft', EN)
+    const taken = await both.carried(() => both.undone(), {
+      async staged() {
+        const at = `${BACKOFFICE}/crombolo/api/languages/${DA}`
+        const { seen } = await second.read<{ seen: string }>(`${at}/deletion`)
+        await second.ok('DELETE', `${at}?seen=${seen}`)
+      },
+    })
+    expect(conflictsOf(taken)).toEqual([])
+    expect((await stands(second, 'document', page))?.text('title', EN)).toBe('Draft')
+    expect(await servedOf(second, 'document', page)).toContain(`title ${EN}: Section`)
   }, 30_000)
 })
