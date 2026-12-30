@@ -5,7 +5,7 @@ import { DocumentRepository, WorkspaceRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { giveAdminsInstallCode, ORIGIN } from './support/harness.ts'
-import { CONFIG, changesOf, reverted } from './support/operation-site.ts'
+import { CONFIG } from './support/operation-site.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -77,35 +77,38 @@ async function letters(kind: Kind) {
 }
 
 describe(`a deletion taken back by a change staged after it (${dialectUnderTest}, story 1164)`, () => {
-  for (const [kind, by] of KINDS.flatMap((kind) => [
-    [kind, 'restored'] as const,
-    [kind, 'undone'] as const,
+  for (const [kind, between] of KINDS.flatMap((kind) => [
+    [kind, ''] as const,
+    [kind, ', the others put in order between'] as const,
   ]))
-    test(`${kind}, ${by}: it is where it is on the site the changes are from`, async () => {
+    test(`${kind}${between}: it is where it is on the site the changes are from`, async () => {
       const from = await letters(kind)
-      const bin = await from.changed((w) =>
-        from.site.ok('PUT', `/${kind}/${keyOf('B')}/move-to-recycle-bin`, undefined, w),
-      )
-      const sort = await from.changed(async (w) => {
-        const repository = new DocumentRepository(from.site.db, {
-          nodeState: from.site.h.server.schema.nodeState,
-        })
-        const id = (await new WorkspaceRepository(from.site.db).byKey(w))?.id as number
-        const sorting = [...'DCA'].map((name, sortOrder) => ({ key: keyOf(name), sortOrder }))
-        expect(await repository.ofKind(kind).inWorkspace(id).sort(null, sorting)).toBe('sorted')
-      })
-      if (by === 'restored')
-        await from.site.ok('PUT', `/recycle-bin/${kind}/${keyOf('B')}/restore`, { target: null })
-      else
-        expect((await reverted(from.site, (await changesOf(from.site))[1] as string)).ok).toBe(true)
-      const restore = await from.newest()
+      const changes = [
+        await from.changed((w) =>
+          from.site.ok('PUT', `/${kind}/${keyOf('B')}/move-to-recycle-bin`, undefined, w),
+        ),
+      ]
+      if (between)
+        changes.push(
+          await from.changed(async (w) => {
+            const repository = new DocumentRepository(from.site.db, {
+              nodeState: from.site.h.server.schema.nodeState,
+            })
+            const id = (await new WorkspaceRepository(from.site.db).byKey(w))?.id as number
+            const sorting = [...'DCA'].map((name, sortOrder) => ({ key: keyOf(name), sortOrder }))
+            const sorted = await repository.ofKind(kind).inWorkspace(id).sort(null, sorting)
+            expect(sorted).toBe('sorted')
+          }),
+        )
+      await from.site.ok('PUT', `/recycle-bin/${kind}/${keyOf('B')}/restore`, { target: null })
+      changes.push(await from.newest())
       const should = await from.order()
       expect([...should].sort().join('')).toBe('ABCD')
       await closed()
 
       const to = await letters(kind)
       let into = ''
-      for (const change of [bin, sort, restore]) {
+      for (const change of changes) {
         const query = into ? `&into=${into}` : ''
         const answer = await to.remote(`changes?stage=true${query}`, { method: 'PUT', ...change })
         const said = (await answer.json()) as { workspace: string; conflicts: unknown[] }
