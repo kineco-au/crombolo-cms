@@ -146,6 +146,16 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **A site on Postgres goes on without an error once its database is put back (1073).** For some seconds after `crombolo restore`, or a restore with Postgres’s own tools, visitors could get an error page: each connection still had statements made for the tables before. Reads are now asked again, and visitors get their pages.
+  The same holds beside an upgrade that changes a table. A save caught at that moment may still fail; nothing of it is left, and it goes through when tried again. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* nothing to do.
+
+- **A long import of media goes on though a type is saved beside it (1074).** Each file after the save was refused with *This server is at schema 1.0.0+0 but the database is at 2.0.0+0; writes are refused until it is upgraded*, here and with `--profile`. They now go in, as the types are by then.
+  Where the media type that files of one kind were made as is changed or removed meanwhile, the import stops at the next of them and names the file and the type. What went in stays, and running it again goes on. A site’s script that makes many changes, linking members, and the import of products had the same fault. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* nothing to do.
+
 - **The check of types finds a field that varies by language however far down, and a renamed field is said once (977).** A type that doesn’t vary by language could be composed of a composition whose own composition has such a field, and nothing refused it. The check, a save and an import of types now do, with the way to the field: *"intro" has a field that varies by language, "Opening words" (hero -> intro), so this type must vary by language too*.
   A field renamed in its file was said to be both added and *retired*, as if it had been removed. The sync now says *renamed article.summary to intro*, and counts it neither as added nor as retired. No migration and no new command. `docs/schema-as-code.md`.
 
@@ -560,7 +570,7 @@ point at `docs/stories/`.
   failed on any request, unless it says it is about that. Nothing changes on a site. No migration. `docs/testing.md`, "Refusals and server errors".
 
 - **What people do in several steps is tried (938).** Crombolo's own tests now do every operation on pages, media, the Library and types after every other, in Main, in a
-  workspace and across the two, and, before each release, thousands of longer sequences chosen at random. What they found is fixed under the stories' own numbers. Nothing
+  workspace and across the two, and, each night, thousands of longer sequences chosen at random. What they found is fixed under the stories' own numbers. Nothing
   changes on a site. No migration. `docs/testing.md`, "Operations one after another".
 
 - **What people do on one site is carried to a second (1049).** The longer sequences of 938 now take each change to another site, by the requests a site makes, and compare the
@@ -662,6 +672,40 @@ point at `docs/stories/`.
 
   *Upgrading:* content files exported before this release may hold an environment's value as the shared one. Export them again, or check each field that varies by environment before you apply them. The first import after upgrading may ask about such a field, as what was remembered
   of it doesn't say which environment it was for.
+
+### Known faults, not fixed in this release
+
+Each is meant for 0.118.0, under its story's number. Those marked “read” were found by reading the code and haven't been seen on a site.
+
+**A change carried to another site.** Before you carry one of these, know what to look for there. `crombolo changes` on each site lists what it took.
+
+- **What a change deletes can stay on the other site (1078).** A page or media item moved into one that the same change deletes stays live there at its old place. A Library folder deleted in Main isn't sent. An undo that puts something back in the recycle bin is refused or leaves it out of the bin,
+  and an item deleted for good out of something in the bin can be there again once that is restored. After carrying a deletion, or the undo or restore of one, look for each item on the other site and delete by hand what should be gone. A page renamed in one language and deleted by the same change can also bring a conflict over its name later: keep the name you want.
+- **The order can differ (1079).** This happens to items put in order in a workspace fetched while it is open, to several moved into one place by one change, and to what an undo puts back. An order given in the same change that makes an item there is refused. Put them in order on the other site by hand, or publish the new item and carry it before you put it in order.
+- **Taking something out of use and deleting it in one change is refused there (1080),** as still in use. Publish and carry the change that stops using it first, then delete it in another.
+- **A copy, or an item moved, can be refused over its name (1081),** beside one of the same name. Rename it before you carry it.
+- **The undo of an import can't always be carried (1082).** It is refused, or leaves the import's Library folder behind. Undo the import on the other site too, with `crombolo site revert`. Something imported again after it was deleted for good stays in the other site's recycle bin: restore it there.
+- **A page's time to publish or unpublish can differ (1122).** One set on a page in the recycle bin isn't sent. A page that had one, was deleted and was brought back by an undo has none here and still has it on the other site, where it would go live or come down alone. Look at the page's times there, and set them,
+  or clear them with `crombolo content unschedule <page>`.
+- **A page that a change takes out of the other site's recycle bin can go live there in a language it is down in (1143, read).** Look at its languages there, and unpublish what should be down.
+- **A page with a draft in Main that was never published can't always be changed there (1145).** A copy of it, or a later change to it from a workspace, is refused as needing a change that site doesn't have, or is in conflict over the name and fields. Publish or discard the draft before you copy or change the page. In a conflict, choose the change's own values.
+
+**On one site.**
+
+- **Undoing an import puts back whole folders of files (1139, read).** `crombolo site revert`, and removing an extension with its content, can take templates, types, forms, workflows, styles, scripts and public files saved since back to before the import, and take away ones made since. `package.json`, `bun.lock` and code can be written over too. Commit or copy the site's files first.
+  What was taken out is kept in the import's own folder, under `reverted/` (`docs/content-transfer.md`, "The revert").
+- **Undoing an import puts back a media file you said to keep (1140, read).** With `--resolve <media key>=skip` the item keeps its fields and gets the old file. Upload the newer file again afterwards. If the server stops during an undo, look at the dictionary once it is back: words changed meanwhile may be as they were before.
+- **Publishing a workspace can lose a place (1141, read).** An item that the workspace and Main moved to the same place goes last there: put it in order again. A page of Main's moved under a new one stays behind when the new one is moved to another workspace: move it again there. A workspace that put items in order is refused if Main has since put one of them in the recycle bin: restore
+  it, or undo the order in the workspace.
+- **A field given another editor can keep a value in the old form (1142, read).** It can happen where one package was imported into both Main and a workspace, to blocks in a field that only a workspace has, and to a value that `crombolo upgrade --force` left as it was. Look at such a field in the workspace before publishing it. After a forced change, empty the fields it named or fill them in again.
+- **Two items in one place in the order (1146).** Earlier releases could leave this, and `crombolo content check` doesn't say so. If items show in a different order from one time to the next, put them in order again.
+- **An order given inside something in the recycle bin stays after its deletion is undone (1150).** Put what is in it in order again.
+- **After types are published from the command line, a running server says *Try again shortly* until it is restarted (1109).** Restart it.
+- **`crombolo content export --all` leaves the old file of a page that was moved (1110),** and the next `crombolo site apply` stops at the same page in two files. Delete the one in the old folder.
+- **`crombolo upgrade` and `crombolo status` name a command as a server still running (1111),** for a minute after it ends. Wait a minute and look again.
+
+**What was tried, and what wasn't.** Operations chosen at random now run each night `main` has changed, on both databases, and stop no release, so a night may find more after this one is out. The upgrade was tried on sites worked in on the two releases before (954). Not tried on an upgraded site, only by the tests of their own stories: changes carried
+between two sites, a host's own code that listens for events, a deploy with other code or an upgrade that is killed, and who may see and do what. If your site has one of these, try the upgrade on a copy first.
 
 ### Security
 
