@@ -98,6 +98,7 @@ async function site(dependencies: Record<string, string> = {}) {
   mkdirSync(join(root, 'scripts'), { recursive: true })
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -623,6 +624,7 @@ describe('an environment’s export', () => {
       'components/content-types/brochure.type.ts': PAGE_TYPE,
     })
     const source = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         sqliteFile: join(root, 'source.sqlite'),

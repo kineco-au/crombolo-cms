@@ -3,6 +3,7 @@
  * of every page and file, on every route; where a workflow covers something or Main takes
  * changes only from a workspace, the undo is held in one; an administrator chooses.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +15,7 @@ import {
   UserGroupRepository,
 } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -94,6 +96,7 @@ async function site(options: { workspaceOnly?: boolean; workflow?: boolean } = {
     ...(options.workflow ? { 'components/workflows/signOff.ts': WORKFLOW } : {}),
   })
   const admin = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -879,6 +882,7 @@ describe(`story 840: what an undo leaves (${dialectUnderTest})`, () => {
 
   for (const inWorkspace of [false, true])
     test(`a schedule and a draft are named before as they are after ${inWorkspace ? 'in a workspace' : 'at once'}`, async () => {
+      aboutMain('1123')
       const s = await site()
       const who = await s.person('nodelete', without(s, DocumentPermissions.Delete))
       const [home, about, plain] = (await s.live(

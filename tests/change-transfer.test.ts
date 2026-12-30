@@ -8,6 +8,7 @@
  * Two sites cannot share one Postgres schema in a test, so each test runs the
  * source first, takes its change as bytes, and then the target.
  */
+
 import { afterAll, afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -35,6 +36,7 @@ import {
 } from '@crombolo/server'
 import { type ChangeBundle, revertRun } from '@crombolo/transfer'
 import { packChange } from '../packages/server/src/remote-changes.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -144,6 +146,7 @@ async function site(
     writeFileSync(join(root, 'css', 'site.css'), options.styles)
   }
   const h = await signedInServer({
+    eachPublished: true,
     ...(options.asBefore669 ? { server: { asBefore669: true } } : {}),
     config: {
       // Every folder a replace may clear is the test's own: the defaults are this repository's.
@@ -1799,6 +1802,7 @@ async function conflicting(options: { styles?: boolean } = {}) {
 
 describe(`a staged change that conflicts goes back to where it was made (${dialectUnderTest}, story 458)`, () => {
   test('a page and a file changed on both sites go round the trip and apply, keeping both sites’ edits', async () => {
+    aboutMain('1119')
     const { source, target, a, h, workspace } = await conflicting({ styles: true })
     // The merge report names the change here behind each conflict.
     const report = (await (
@@ -2313,6 +2317,7 @@ describe(`who may see a page moves with its changes (${dialectUnderTest}, story 
   test('story 494: where another site holds the members, a staged rule is asked of that site', async () => {
     const client = { id: 'crombolo-back-office-content-site', secret: 'a-content-site-secret-1' }
     const holding = await signedInServer({
+      eachPublished: true,
       config: {
         dialect: 'sqlite',
         sqliteFile: ':memory:',
@@ -2784,6 +2789,7 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
     (await s.h.server.fetch(new Request(`${ORIGIN}/`))).headers.get('cache-control')
 
   test('a page closed by the import is closed where its change is merged, and a type goes with its last pages', async () => {
+    aboutMain('1122')
     const dir = await closedSiteFile()
     const middle = await site(WITH_NOTES)
     await note(middle, FIRST, 'First note')
@@ -2845,6 +2851,7 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
   }, 120_000)
 
   test('a type with a page the change does not delete is refused, naming the page', async () => {
+    aboutMain('1122')
     const dir = await closedSiteFile()
     const middle = await site(WITH_NOTES)
     await note(middle, FIRST, 'First note')
@@ -2863,6 +2870,7 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
   }, 120_000)
 
   test('a page made of the type after staging stops the merge', async () => {
+    aboutMain('1122')
     const dir = await closedSiteFile()
     const middle = await site(WITH_NOTES)
     await note(middle, FIRST, 'First note')
@@ -2890,6 +2898,7 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
   }, 120_000)
 
   test('undoing an import puts back who could see a page', async () => {
+    aboutMain('1122')
     const dir = await closedSiteFile()
     const middle = await site()
     const runId = await replaced(middle, dir)
@@ -2931,6 +2940,7 @@ export const note = pageType({ key: '${NOTE}', name: 'Note', allowAtRoot: true }
   }, 120_000)
 
   test('an import made before rules were recorded is exported with a warning, shown to the merge', async () => {
+    aboutMain('1122')
     const dir = await closedSiteFile()
     const middle = await site()
     const runId = await replaced(middle, dir)
@@ -3994,6 +4004,7 @@ export const varied = pageType({
       // Two edits straight in Main, one after the other, are one change.
       if (page !== 'taken down' && way === 'straight in Main') continue
       test(`a page ${page}, published ${way}, is published where the change is taken`, async () => {
+        aboutMain('1123')
         const source = await site()
         const earlier = await begin(source)
         const change = await golive(source)
@@ -4069,6 +4080,7 @@ export const varied = pageType({
   }, 60_000)
 
   test('one language published is the one language published there', async () => {
+    aboutMain('1123')
     const source = await site({ files: VARIED })
     await danish(source)
     await make(source, undefined, ['en-US', 'da-DK'])
@@ -4408,6 +4420,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
   }, 60_000)
 
   test('since a time: put in order, taken down and given a time', async () => {
+    aboutMain('1122')
     const [source, target] = [await three(), await three(true)]
     const taken = await since()
     await source.ok('PUT', 'document/sort', {
@@ -4439,6 +4452,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
   }, 60_000)
 
   test('since a time: media moved to the bin goes, and media moved elsewhere is named', async () => {
+    aboutMain('1119')
     const [source, target] = [await three(), await three(true)]
     const [gone, moved] = [await source.image('Gone'), await source.image('Moved')]
     const folder = crypto.randomUUID()
@@ -5143,6 +5157,7 @@ export const varied = ${of}({
   }
 
   test('what is live here and has a newer draft there is left, and said', async () => {
+    aboutMain('1123')
     const [source, target] = await both('document')
     await source.write(EN, 'Not yet')
     const answer = await target.put((await newest(source)).bundle, '?stage=true')
@@ -5150,6 +5165,7 @@ export const varied = ${of}({
   }, 60_000)
 
   test('a change that does nothing of what it holds is not recorded as applied, and says so', async () => {
+    aboutMain('1123')
     const [source, target] = await both('document')
     await source.write(EN, 'Not yet')
     const { key, bundle } = await newest(source)

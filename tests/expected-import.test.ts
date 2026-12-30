@@ -4,6 +4,7 @@
  * import then fills, and reporting the import's change served covers its page type. Story
  * 685's order, import then restart, is `served-after-import.test.ts`.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,6 +17,7 @@ import {
   REMOTE_API_PATH,
   readBundle,
 } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -77,7 +79,7 @@ const configOf = (root: string) => ({
 
 /** A server on `root`: a site's first start has a database of its own, a restart keeps it. */
 async function boot(root: string, keepDatabase = true): Promise<Harness> {
-  const h = await signedInServer({ config: configOf(root), keepDatabase })
+  const h = await signedInServer({ eachPublished: true, config: configOf(root), keepDatabase })
   open.push(h)
   return h
 }
@@ -191,6 +193,7 @@ const importInto = async (h: Harness, bundle: string) => {
 
 describe(`an import declared before the restart (story 690, ${dialectUnderTest})`, () => {
   test('files placed, the import expected, a restart, the import: its change covers the type', async () => {
+    aboutMain('1119')
     const bundle = await bundleFrom()
     const editing = await editingCopy()
 
@@ -224,6 +227,7 @@ describe(`an import declared before the restart (story 690, ${dialectUnderTest})
   }, 90_000)
 
   test('expected and never imported, it stays through restarts; cancelled, its files are outside', async () => {
+    aboutMain('1119')
     const bundle = await bundleFrom()
     const editing = await editingCopy()
     writeFileSync(join(editing.root, TYPE_FILE), bundle.code)
@@ -250,6 +254,7 @@ describe(`an import declared before the restart (story 690, ${dialectUnderTest})
   }, 90_000)
 
   test('the next import of another bundle ends the wait; one holding nothing is gone', async () => {
+    aboutMain('1119')
     const bundle = await bundleFrom(TITLE)
     const editing = await editingCopy()
     const first = await expectImport(editing.h, 'a-bundle-never-imported')

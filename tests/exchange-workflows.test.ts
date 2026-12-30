@@ -93,6 +93,7 @@ async function site() {
   }
   writeFiles(root, files)
   const h = await signedInServer({
+    eachPublished: true,
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
     server: { asBefore669: true },
     config: {

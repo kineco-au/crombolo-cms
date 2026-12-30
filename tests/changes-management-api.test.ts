@@ -8,6 +8,7 @@
  * Two sites cannot share one Postgres schema in a test, so each test runs the
  * source first, takes its change as bytes, and then the target.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -33,6 +34,7 @@ import {
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { packChange, unpackChange } from '../packages/server/src/remote-changes.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -123,6 +125,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -623,6 +626,7 @@ describe(`a large change, remote access off (${dialectUnderTest})`, () => {
     )
 
   test('the site listens with the larger limit, and with the usual one when workspaces are off', async () => {
+    aboutMain('1119')
     const on = await site({ maxRequestBodyBytes: SMALL })
     expect(on.h.server.serveOptions.maxRequestBodySize).toBe(16 * 1024 ** 2)
     const off = await site({ maxRequestBodyBytes: SMALL, workspaces: false })
@@ -917,9 +921,9 @@ export const writer = userGroup({
     expect(saved.status, await saved.clone().text()).toBe(200)
     expect(existsSync(join(sourceRoot, 'schema', 'user-groups'))).toBe(false)
     const workspaces = (await (await source.h.call(WORKSPACES)).json()) as {
-      items: Array<{ main?: boolean }>
+      items: Array<{ main?: boolean; state?: string }>
     }
-    expect(workspaces.items.filter((w) => !w.main)).toEqual([])
+    expect(workspaces.items.filter((w) => !w.main && w.state !== 'published')).toEqual([])
     expect(await changes()).toEqual(before)
 
     const change = await source.merged(await source.retitled('Spring sale'))

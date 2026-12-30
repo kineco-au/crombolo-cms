@@ -205,6 +205,7 @@ async function site(options: { development?: boolean; rule?: InterceptRule } = {
   for (const dir of ['css', 'scripts']) mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, { ...FILES, 'components/actions/entries.ts': ACTIONS('main') })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

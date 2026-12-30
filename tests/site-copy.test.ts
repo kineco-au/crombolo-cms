@@ -155,6 +155,7 @@ function world() {
   ): Promise<{ side: HostedSite; h: Harness; home?: string }> {
     const root = temp(environment)
     const h = await signedInServer({
+      eachPublished: true,
       // The second has a database of its own whichever dialect the first is on.
       ...(options.second ? { keepDatabase: true } : {}),
       config: {
