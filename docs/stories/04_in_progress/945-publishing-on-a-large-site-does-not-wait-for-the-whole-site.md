@@ -56,6 +56,8 @@ A page renamed on a very large site still waits for a rebuild, as its old addres
   2 s at most (`packages/server/src/answer-wait.ts`). Everything else waits as before.
 - **The benchmark** checks every answer, holds *publish* and *publish in a burst* to budgets, and measures memory on a cache of its own from before it is built.
 
+**The burst's budget** at Small is 1 s since 2026-12-31. In CI on Postgres its p95 was 995, 896 and 1,275 ms in three runs of the same code, against 500 ms failing past 1,000: seventeen publishes wait for each other, and one alone takes 95 to 165 ms there.
+
 **Measured at Small.** On SQLite a publish while pages are read went from 90 ms to between 31 and 36 ms; on Postgres it takes 79 ms, with no run from before. Bursts of 17 at once
 vary with what else the machine does: 190 to 215 ms in three runs before on SQLite, 133 to 762 ms in four after, and 517 ms in the one on Postgres, against a budget of 500 ms that fails
 past 1,000. The question itself takes 0.5 ms; what varies is the wait for the site to be read again, beside the publishes still running. Medium and Large have not been run.
