@@ -95,6 +95,7 @@ async function started() {
       ])
       expect((await migrate(db, cromboloPlan, { by: 'test' })).applied).toEqual([
         'KeepValuesAsTheyAre',
+        'AddChangesOnly',
       ])
     },
     live: async (page: string) =>

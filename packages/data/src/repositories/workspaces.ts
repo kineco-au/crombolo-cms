@@ -176,6 +176,13 @@ export interface Workspace {
    */
   stagedAsCame: boolean
   /**
+   * Story 1148: only a change: what was done in one step, or a change staged from another site as it
+   * came. It is in no list of workspaces, takes no name and is read only until it is made one.
+   */
+  changeOnly: boolean
+  /** Story 1148: someone not in it who was found to be able to do all it does, for what they asked. */
+  actsFor?: string
+  /**
    * Story 664: sent for approval and not ended, so read only until it is decided. Story 788: set
    * for a scheduled one too, which `goLive` says.
    */
@@ -286,10 +293,10 @@ const conflictId = (item: ConflictedItem) =>
 
 /**
  * Whether someone is in a workspace: its owner, a person it is shared with, or someone in a
- * group it is shared with (story 451).
+ * group it is shared with (story 451), or found to act for it (story 1148).
  */
 export function isWorkspaceMember(
-  workspace: Pick<Workspace, 'ownerKey' | 'memberKeys' | 'groupKeys'>,
+  workspace: Pick<Workspace, 'ownerKey' | 'memberKeys' | 'groupKeys' | 'actsFor'>,
   userKey: string,
   groupKeys: readonly string[] = [],
 ): boolean {
@@ -297,6 +304,7 @@ export function isWorkspaceMember(
   return (
     workspace.ownerKey === me ||
     workspace.memberKeys.includes(me) ||
+    workspace.actsFor === me ||
     groupKeys.some((group) => workspace.groupKeys.includes(normaliseUuid(group)))
   )
 }
@@ -528,26 +536,27 @@ export class WorkspaceRepository {
   /** Story 729: an open workspace with this name, whatever its case. */
   async openNamed(name: string): Promise<Workspace | undefined> {
     const wanted = name.trim().toLowerCase()
-    const rows = await this.#db.q
-      .selectFrom('workspace')
-      .select(['id', 'name'])
-      .where('state', '=', 'open')
-      .execute()
-    const found = rows.find((r) => String(r.name).trim().toLowerCase() === wanted)
+    const found = (await this.#openWithNames()).find((r) => nameOf(r) === wanted)
     return found ? this.byId(Number(found.id)) : undefined
   }
 
+  /** The open workspaces whose names are taken: a change with no workspace takes none (story 1148). */
+  async #openWithNames() {
+    const rows = await this.#db.q
+      .selectFrom('workspace')
+      // Every column: `change_only` is not there before the upgrade.
+      .selectAll()
+      .where('state', '=', 'open')
+      .execute()
+    return rows.filter((row) => !changeOnlyOf(row, stagedOf(row.staged_changes)))
+  }
+
   /**
-   * Story 1114: `name`, or with the first number from 2 that no open workspace has it with,
+   * Story 1114: `name`, or with the first number from 2 that no other open workspace has it with,
    * whoever's and whatever its case. Main's own name is taken.
    */
   async freeName(name: string): Promise<string> {
-    const rows = await this.#db.q
-      .selectFrom('workspace')
-      .select('name')
-      .where('state', '=', 'open')
-      .execute()
-    const taken = new Set(['main', ...rows.map((r) => String(r.name).trim().toLowerCase())])
+    const taken = new Set(['main', ...(await this.#openWithNames()).map(nameOf)])
     const wanted = name.trim()
     for (let n = 1; ; n += 1) {
       const number = n === 1 ? '' : ` ${n}`
@@ -562,6 +571,48 @@ export class WorkspaceRepository {
       .set({ name, updated_at: DbDate.toDb(new Date()) })
       .where('id', '=', id)
       .execute()
+  }
+
+  /**
+   * Story 1148: what was done in it in one step is only a change from here on, called `name`. False
+   * where it is not open any more.
+   */
+  async makeChangeOnly(id: number, name: string): Promise<boolean> {
+    const made = await this.#db.q
+      .updateTable('workspace')
+      .set({
+        change_only: this.#db.dialect.boolValue(true) as boolean,
+        name: name.trim().slice(0, NAME_LENGTH),
+        updated_at: DbDate.toDb(new Date()),
+      })
+      .where('id', '=', id)
+      .where('state', '=', 'open')
+      .executeTakeFirst()
+    return Number(made.numUpdatedRows) > 0
+  }
+
+  /** Story 1148: a change with no workspace made one to work in: `by` is in it, and it has a name of its own. */
+  async makeWorkspace(workspace: Workspace, by: string): Promise<void> {
+    if (!workspace.changeOnly) return this.setStaged(workspace.id, workspace.stagedChanges, false)
+    const name = await this.freeName(workspace.name)
+    await this.#db.q
+      .updateTable('workspace')
+      .set({
+        change_only: this.#db.dialect.boolValue(false) as boolean,
+        name,
+        updated_at: DbDate.toDb(new Date()),
+        ...(workspace.stagedChanges
+          ? {
+              staged_changes: JSON.stringify({
+                readOnly: false,
+                changes: workspace.stagedChanges,
+              }),
+            }
+          : {}),
+      })
+      .where('id', '=', workspace.id)
+      .execute()
+    if (!isWorkspaceMember(workspace, by)) await this.addMember(workspace.id, by)
   }
 
   /** Adds a member; false when they already are one. */
@@ -876,7 +927,8 @@ export class WorkspaceRepository {
         .sort((a, b) => owned(a) - owned(b) || latest(a, b)),
       others: found
         .filter((d) => !isWorkspaceMember(d.workspace, viewer.key, viewer.groupKeys))
-        .filter((d) => d.at >= since)
+        // One with no workspace is not work that was left: it waits for its time, however long.
+        .filter((d) => d.at >= since || d.workspace.changeOnly)
         .sort(latest),
     }
   }
@@ -1374,6 +1426,7 @@ export class WorkspaceRepository {
       now_live?: string | null
       go_live_state?: string | null
       release_id?: number | null
+      change_only?: unknown
     }>,
   ): Promise<Workspace[]> {
     if (rows.length === 0) return []
@@ -1456,7 +1509,7 @@ export class WorkspaceRepository {
       mergedBy: row.merged_by ? normaliseUuid(String(row.merged_by)) : null,
       createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
       updatedAt: DbDate.fromDb(row.updated_at) ?? new Date(0),
-      ...readOnlyOf(stagedOf(row.staged_changes), sent.get(Number(row.id)), goLiveOf(row)),
+      ...readOnlyOf(row, sent.get(Number(row.id)), goLiveOf(row)),
       ...(row.state === 'merged' && wentLiveOf(row) ? { wentLive: wentLiveOf(row) } : {}),
       ...(row.release_id && releases.has(Number(row.release_id))
         ? { release: releases.get(Number(row.release_id)) as NonNullable<Workspace['release']> }
@@ -1554,23 +1607,52 @@ const releaseTime = (row: {
   return at && (state === 'scheduled' || state === 'failed') ? { goLive: { at, state } } : {}
 }
 
-/** A staged change's own read-only flag, held up too while the workspace waits for approval. */
+/** What is read only as it was made, held up too while the workspace waits for approval. */
 const readOnlyOf = (
-  staged: Pick<Workspace, 'stagedChanges' | 'stagedReadOnly'>,
+  row: { staged_changes?: string | null; change_only?: unknown },
   /** When it was approved, null while it waits; undefined where it is not sent. */
   sent: Date | null | undefined,
   goLive: WorkspaceGoLive | undefined,
 ): Pick<
   Workspace,
-  'stagedChanges' | 'stagedReadOnly' | 'stagedAsCame' | 'sent' | 'approvedAt' | 'goLive'
-> => ({
-  ...staged,
-  stagedReadOnly: staged.stagedReadOnly || sent !== undefined || goLive !== undefined,
-  stagedAsCame: !!staged.stagedChanges && staged.stagedReadOnly,
-  ...(sent !== undefined || goLive ? { sent: true } : {}),
-  ...(sent ? { approvedAt: sent } : {}),
-  ...(goLive ? { goLive } : {}),
-})
+  | 'stagedChanges'
+  | 'stagedReadOnly'
+  | 'stagedAsCame'
+  | 'changeOnly'
+  | 'sent'
+  | 'approvedAt'
+  | 'goLive'
+> => {
+  const staged = stagedOf(row.staged_changes)
+  const changeOnly = changeOnlyOf(row, staged)
+  return {
+    ...staged,
+    stagedReadOnly:
+      staged.stagedReadOnly || changeOnly || sent !== undefined || goLive !== undefined,
+    stagedAsCame: !!staged.stagedChanges && staged.stagedReadOnly,
+    changeOnly,
+    ...(sent !== undefined || goLive ? { sent: true } : {}),
+    ...(sent ? { approvedAt: sent } : {}),
+    ...(goLive ? { goLive } : {}),
+  }
+}
+
+const nameOf = (row: { name: string }) => String(row.name).trim().toLowerCase()
+
+/** Story 1148: a link to another site's belongs to a workspace, so one that has it is one. */
+const changeOnlyOf = (
+  row: { change_only?: unknown },
+  { stagedChanges, stagedReadOnly }: Pick<Workspace, 'stagedChanges' | 'stagedReadOnly'>,
+): boolean =>
+  fromDbBool(row.change_only ?? false) ||
+  (!!stagedChanges && stagedReadOnly && !stagedChanges.some((change) => change.linked))
+
+/**
+ * Story 1148: whether what is staged under its name goes into it: a workspace, or a change staged
+ * from another site before. Never what someone did here in one step. Pure.
+ */
+export const isStagedInto = (workspace: Workspace): boolean =>
+  workspace.state === 'open' && (!workspace.changeOnly || workspace.stagedAsCame)
 
 export function stagedOf(
   text: string | null | undefined,
