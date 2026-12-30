@@ -30,7 +30,7 @@ Today a workspace is published through a dialog, “Publish <name>?”, with *Go
 
 **Settled here.** A change from another copy of the site keeps *Apply* and *Reject*, here until `1149` gives it a page. A workspace in a release says so in place of the section, as it is refused a time of its own today. The board gives “The site was down” as the cause of a late one. Nothing records the cause, so only the two times are said.
 
-**To be decided:** whether *Hold once approved* stays, as the board doesn't draw it.
+**Decided by the maintainer, 2026-12-30:** *Hold once approved* stays, as a third choice in *Publish* beside *Now* and a time, only where approval is needed. It is drawn on the board (artboard 5) and approved before it is built.
 
 **To be decided:** whether a release's page has the same section, without *Unpublish*.
 
@@ -42,6 +42,7 @@ Today a workspace is published through a dialog, “Publish <name>?”, with *Go
 
 ## Acceptance criteria
 
+- [ ] Where a workflow covers the workspace, *Hold once approved* can be chosen in *Scheduling*: once approved it waits, and goes live when somebody who may publish it presses *Publish*. Where none does, it isn't offered.
 - [ ] The workspace's screen has a section named *Scheduling*, with a part named *Publish* that says what publishing does, such as “1 page goes live” or “3 pages go live, 1 comes down”, and offers *Now*, as it starts, or *At a time* with a date and a time.
 - [ ] A workspace that only takes pages down has a part named *Unpublish* in its place, starting at *Now*, and says “1 page comes down”.
 - [ ] The button reads *Publish* or *Unpublish* while nothing has a time, *Schedule* once something has, and *Send for approval*, with a note, where a workflow covers it.
