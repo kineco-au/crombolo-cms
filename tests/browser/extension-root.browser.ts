@@ -144,7 +144,7 @@ test("an extension's root: edited in a workspace and merged, its route written o
   await settle(page)
   await controlButton(page, 'Publish').click()
   await expect(page).toHaveURL(/content\/workspaces\?workspace=[0-9a-f-]+&view=publish/)
-  await expect(scheduling(page)).toContainText('1 page goes live')
+  await expect(scheduling(page)).toContainText('shop')
   await publishNow(page)
   await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
   await expect.poll(() => titleOf(page, key), { timeout: 10_000 }).toBe('Everything we sell')

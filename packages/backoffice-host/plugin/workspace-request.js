@@ -315,8 +315,8 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
       await workspacesApi.publishWithoutApproval(this.workspace.key, reason, accept)
       if (tabWorkspace()?.key === this.workspace.key)
         await switchWorkspace(null, { force: true, reopen: false }).catch(() => {})
+      showWorkspace('main')
       changed()
-      showWorkspace(this.workspace.key)
     } catch (error) {
       const refusal = refusalOf(error)
       this._said = [refusal.says, ...refusal.items].join(' ')

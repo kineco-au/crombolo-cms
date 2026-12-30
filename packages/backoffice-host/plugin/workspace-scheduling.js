@@ -471,6 +471,11 @@ export class CromboloSchedulingElement extends UmbLitElement {
     })
   }
 
+  /** What stops whoever reads it from publishing; sent for approval, the check says it instead. */
+  #stops() {
+    return this.#sends ? [] : (this._read.plan.refusals ?? [])
+  }
+
   /** Whether all there is to agree to is ticked. */
   #agreed() {
     return (
@@ -484,7 +489,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
     const { plan } = this._read
     return (
       this.#agreed() &&
-      !(plan.refusals?.length > 0) &&
+      this.#stops().length === 0 &&
       (plan.conflicts ?? []).length + (plan.linked ?? []).length === 0 &&
       !(plan.pending ?? []).some((p) => p.conflict) &&
       !(plan.waiting?.length > 0) &&
@@ -622,7 +627,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
     const arriving = (plan.pages ?? []).filter((p) => p.arrives).map((p) => p.name)
     const actions = changedActionRows(diff.actions)
     const lists = [diff.routes, diff.middleware, actions].some((one) => one?.length > 0)
-    return html`${(plan.refusals ?? []).map((says) => html`<crombolo-callout kind="warning">${says}</crombolo-callout>`)}
+    return html`${this.#stops().map((says) => html`<crombolo-callout kind="warning">${says}</crombolo-callout>`)}
       ${
         refusal && !inConflict
           ? html`<crombolo-callout headline=${refusal.says}>
@@ -979,7 +984,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
         list-style: disc;
       }
       crombolo-callout {
-        padding: 12px 20px 0;
+        padding: 12px 20px;
       }
       .row {
         display: flex;
