@@ -1,7 +1,7 @@
 # 1078 — What a change puts in the bin is in the bin on the other site
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1049
+**Depends on:** 1049, 1119, 1123, 1124
 
 ## Story
 
@@ -30,6 +30,36 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - `mixed`: `another: renameDanish Rare`, `one workspace: bin Rare`, `one workspace: renameDanish Rare`, `one workspace: go live`, `Main: restore Rare`. The name then conflicts (seed 314188027).
 
 **Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
+
+## Plan
+
+**In the code today** (`packages/server/src/change-transfer.ts`, read and not run)
+
+- **Moved into what the change takes away.** The publish drops the item's row and keeps it only among what went with its parent (`binnedIn`, `belowIn`). `exportChange` never reads those.
+- **Put in order and binned.** `stageOrder` sorts beneath a parent the workspace already waits to bin. The error isn't caught.
+- **A Library folder.** `exportChange` skips every row that isn't a page, media or Library item.
+- **Undone, back into the bin** (seed 777384256 and the media case too). `placeOn` reads a move into the bin as a move to the top. A `create` row of an item that ends in the bin doesn't say `binned`.
+- **Deleted out of the bin, or binned by itself in it** (seeds 777384282, 777386565). `delete` rows don't say `binned`, neither from `exportChange` nor `exportWorkspace`, so staging's branch for it isn't reached.
+- **Changed and binned** (seed 314188027). Only the deletion is sent, so the second bin has the old name, and the restore then conflicts.
+
+**What is changed, in order**
+
+1. `stageInto` stages in three steps: all but deletions, parents first; then orders; then deletions. `stageSite` does so already.
+2. `exportChange` adds a page for each item kept with a parent it wasn't in before: moved and `binned` where the parent was binned, deleted where that was deleted for good.
+3. `placeOn` gives a move into the bin as a deletion. `binnedAfter` is asked for `create` and `unrecycle` rows too. An item in the bin there that the other site lacks is named, not made.
+4. A `delete` says `binned` where the item had a parent in the bin.
+5. The bundle names the Library folders the change binned or took out. They are kept with `stagedChanges` and done by the publish beside `fileInFolders`, with a row of their own so an undo has them. One with something else in it there stays, and is named (`1023`).
+6. As decided below.
+
+**To be decided:** whether the second site's bin holds the item as it was last changed. Recommended: yes. The deletion then also carries the state that was binned, laid over the item before it is binned.
+
+**Tests.** The kept sequences, taken off the list, and the four seeds, each failing first (`operation-sequences-kept.ts`), and `tests/change-deletions-carried.test.ts` for the folder and the answer's names. Both databases, and between the two.
+
+**What may break.** A 0.117.0 site ignores the new fields and does as now. A change recorded by 0.117.0 has all that is read here but the state in the bin. A workspace staged before the upgrade is published as it is. No migration.
+
+**Shares** `stageInto` with `1079` and `1080`, which come after it, in that order; all before `1088` and `1090`. After `1119`, `1123` and `1124`: a restore's undo is then a publish, and the sequences have other steps.
+
+**Size:** L. Step 5 stands alone and can be a story of its own (M), which `1082` needs too.
 
 ## Acceptance criteria
 
