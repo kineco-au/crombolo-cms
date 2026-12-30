@@ -191,6 +191,7 @@ async function started(count: number) {
     db,
     root,
     timed,
+    send,
     /** Makes a type, in Main or a workspace. */
     async makes(alias: string, workspace?: string) {
       const id = crypto.randomUUID()

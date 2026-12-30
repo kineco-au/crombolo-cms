@@ -173,6 +173,53 @@ test(`a workspace's first copies made together are those made one by one (${dial
   expect(copies).toEqual(await copiesIn(db, one))
 }, 60_000)
 
+test(`a workspace built again, its types naming what it has only now, is as made one by one (${dialectUnderTest})`, async () => {
+  const { db, scope } = await site()
+  const [one, many] = [await scope('One by one'), await scope('Together')]
+  const [dataTypes, types] = [
+    await new DataTypeRepository(db).all(),
+    await new ContentTypeRepository(db).all(),
+  ]
+  // What ships has no file until a site changes it, so its first copy comes after those naming it.
+  const later = new Set(['textstring', 'shared', 'page2', 'seoFields'])
+  const first = <T extends { alias?: string | null }>(all: readonly T[]) =>
+    all.filter(({ alias }) => !later.has(alias as string))
+  const ordered = types.toSorted((a, b) => a.compositions.length - b.compositions.length)
+  const again = ordered.map((type) =>
+    later.has(type.alias) ? { ...type, description: 'Changed there' } : type,
+  )
+  const dataAgain = dataTypes.map((model) =>
+    later.has(model.alias as string) ? { ...model, name: 'Changed there' } : model,
+  )
+  const alone = [
+    new DataTypeRepository(db, { workspace: one }),
+    new ContentTypeRepository(db, { workspace: one }),
+  ] as const
+  const together = [
+    new DataTypeRepository(db, { workspace: many }),
+    new ContentTypeRepository(db, { workspace: many }),
+  ] as const
+  for (const [models, saved] of [
+    [first(dataTypes), first(ordered)],
+    [dataAgain, again],
+  ] as const) {
+    for (const model of models) await alone[0].save(model)
+    for (const type of saved) await alone[1].save({ ...type, allowedContentTypes: [] })
+    for (const type of saved) await alone[1].save(type)
+    await together[0].saveAll(models, (_, save) => save())
+    await together[1].saveAll(saved, {}, (_, save) => save())
+    expect(await copiesIn(db, many)).toEqual(await copiesIn(db, one))
+  }
+}, 60_000)
+
+test(`a data type given twice is kept as the last says (${dialectUnderTest})`, async () => {
+  const { db, scope } = await site()
+  const repo = new DataTypeRepository(db, { workspace: await scope('Twice') })
+  const model = (await repo.byAlias('list1')) as DataTypeModel
+  await repo.saveAll([model, { ...model, alias: 'renamed' }], (_, save) => save())
+  expect(await repo.byKey(model.key)).toMatchObject({ alias: 'renamed' })
+}, 60_000)
+
 /** Each value within `value` given another, one at a time. */
 function* eachChanged(value: unknown, path: string[] = []): Generator<[string, unknown]> {
   if (Array.isArray(value)) {
