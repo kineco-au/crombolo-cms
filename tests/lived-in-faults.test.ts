@@ -66,6 +66,50 @@ describe('a site that has been worked in', () => {
   }, 90_000)
 })
 
+test('types with a problem each are mended one by one, by the command each is named with', () => {
+  const site = localSite('several-problems')
+  const run = (...args: string[]) => cli(site, args)
+  const page = (alias: string) => `import { pageType } from '@crombolo/crombolo/schema'
+import { hero } from './hero.type.ts'
+
+export const ${alias} = pageType({
+  name: '${alias}',
+  allowAtRoot: true,
+  compositions: [hero],
+  properties: {},
+})
+`
+  try {
+    writeFiles(site.dir, {
+      'components/content-types/hero.type.ts': `import { composition, textstring } from '@crombolo/crombolo/schema'
+
+export const hero = composition({
+  name: 'Hero',
+  variesByCulture: true,
+  properties: { words: { type: textstring, name: 'Words', variesByCulture: true } },
+})
+`,
+      'components/content-types/first.type.ts': page('first'),
+      'components/content-types/second.type.ts': page('second'),
+    })
+    const named = run('types', 'check')
+    expect(named.out).toContain('crombolo types update first')
+    expect(named.out).toContain('crombolo types update second')
+    const alone = run('types', 'update', 'first', '--vary-by-culture')
+    expect(alone.code).toBe(ERROR_KINDS.refused.exitCode)
+    expect(alone.out + alone.err).toContain('--no-apply')
+    const one = run('types', 'update', 'first', '--vary-by-culture', '--no-apply')
+    expect(one.code, one.out + one.err).toBe(0)
+    const added = run('types', 'update', 'first', '--no-vary-by-culture', '--no-apply')
+    expect(added.code).toBe(ERROR_KINDS.refused.exitCode)
+    const both = run('types', 'update', 'second', '--vary-by-culture')
+    expect(both.code, both.out + both.err).toBe(0)
+    expect(run('types', 'check').code).toBe(0)
+  } finally {
+    rmSync(site.dir, { recursive: true, force: true })
+  }
+}, 90_000)
+
 test('an upgrade that changes no types says that they are up to date', () => {
   expect(upgradedSchema(null)).toBe('up to date')
   expect(upgradedSchema({ action: 'applied', version: '2.0.0', revision: '0' })).toBe(
