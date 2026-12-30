@@ -3,7 +3,8 @@
  * time (`scripts/test-shard.ts`), one `bun test` process each. Every process is
  * isolated by `tests/support/isolate.ts`: its own directories and, on Postgres,
  * its own database. Each shard's output is printed as it finishes, then the
- * totals.
+ * totals. Once all have ended, or it is stopped, the databases of the run that are
+ * still there are dropped (`tests/support/run-databases.ts`).
  *
  * Naming files, or parts of their names, runs those files the same way, in no more
  * processes than there are files. One file, any flag but `--timeout`, or
@@ -21,6 +22,7 @@
 import { readFileSync, statSync, writeFileSync } from 'node:fs'
 import { availableParallelism } from 'node:os'
 import { join } from 'node:path'
+import { dropRun, newRun, RUN_GIVEN, testServer } from '../tests/support/run-databases.ts'
 import { ROOT } from './packages.ts'
 import { ciFiles, shards, testFiles } from './test-shard.ts'
 
@@ -220,7 +222,13 @@ export function totalsOf(output: string): Totals {
   return { pass: count('pass'), fail: count('fail'), skip: count('skip') }
 }
 
-async function main(argv: string[]): Promise<number> {
+/** Starts one of the run's processes: `bun test` with these arguments. */
+type Start = <Out extends 'inherit' | 'pipe'>(
+  args: readonly string[],
+  out: Out,
+) => Bun.Subprocess<'inherit' | 'ignore', Out, Out>
+
+async function main(argv: string[], start: Start): Promise<number> {
   const { job, rest: args } = jobShard(argv)
   const total = shardCount(Bun.env, availableParallelism())
   const weights = JSON.parse(
@@ -240,10 +248,7 @@ async function main(argv: string[]): Promise<number> {
   const one = total === 1 || (named && (chosen.files.length === 1 || !splittable(flags)))
   if (!job && one) {
     const paths = chosen.files.map((f) => `./${f}`)
-    const run = Bun.spawn(['bun', 'test', ...flags, ...paths], {
-      stdio: ['inherit', 'inherit', 'inherit'],
-    })
-    return run.exited
+    return start([...flags, ...paths], 'inherit').exited
   }
   const { first, rest } =
     job || named
@@ -253,10 +258,7 @@ async function main(argv: string[]): Promise<number> {
   let before: Totals = { pass: 0, fail: 0, skip: 0 }
   if (first.length > 0) {
     console.log(`bun run test: ${first.length} files first`)
-    const run = Bun.spawn(['bun', 'test', ...args, ...first.map((f) => `./${f}`)], {
-      stdout: 'pipe',
-      stderr: 'pipe',
-    })
+    const run = start([...args, ...first.map((f) => `./${f}`)], 'pipe')
     const [out, err, code] = await Promise.all([
       new Response(run.stdout).text(),
       new Response(run.stderr).text(),
@@ -283,10 +285,7 @@ async function main(argv: string[]): Promise<number> {
   )
   const results = await Promise.all(
     sets.map(async (files, i) => {
-      const run = Bun.spawn(['bun', 'test', ...passed, ...files.map((f) => `./${f}`)], {
-        stdout: 'pipe',
-        stderr: 'pipe',
-      })
+      const run = start([...passed, ...files.map((f) => `./${f}`)], 'pipe')
       const [out, err, code] = await Promise.all([
         new Response(run.stdout).text(),
         new Response(run.stderr).text(),
@@ -324,4 +323,52 @@ async function main(argv: string[]): Promise<number> {
   return failed.length > 0 ? 1 : 0
 }
 
-if (import.meta.main) process.exit(await main(process.argv.slice(2)))
+const STOPS = { SIGINT: 130, SIGTERM: 143, SIGHUP: 129 } as const
+const DROPS_TAKE_MS = 60_000
+
+/** Drops what the run's processes left on the server, and says what it couldn't. */
+async function dropLeft(run: string): Promise<void> {
+  const url = testServer(Bun.env)
+  if (!url) return
+  const left = await Promise.race([
+    dropRun(url, run).catch((error) => String(error)),
+    Bun.sleep(DROPS_TAKE_MS).then(() => 'the server took too long'),
+  ])
+  if (typeof left === 'string')
+    console.error(`bun run test: the databases of the run could not be dropped: ${left}`)
+  else if (left.length > 0)
+    console.error(`bun run test: ${left.length} databases of the run could not be dropped`)
+}
+
+/** The whole run: its processes, and what they leave behind, however it ends. */
+async function whole(argv: string[]): Promise<number> {
+  const run = newRun()
+  const processes: Bun.Subprocess[] = []
+  const stopped = Promise.withResolvers<number>()
+  let stopping = false
+  for (const [signal, code] of Object.entries(STOPS))
+    process.on(signal, () => {
+      stopping = true
+      for (const one of processes) one.kill('SIGKILL')
+      stopped.resolve(code)
+    })
+  const start: Start = (args, out) => {
+    if (stopping) throw new Error('The run was stopped.')
+    const one = Bun.spawn(['bun', 'test', ...args], {
+      stdin: out === 'inherit' ? 'inherit' : 'ignore',
+      stdout: out,
+      stderr: out,
+      env: { ...process.env, [RUN_GIVEN]: `${run}_${processes.length}` },
+    })
+    processes.push(one)
+    return one
+  }
+  try {
+    return await Promise.race([main(argv, start), stopped.promise])
+  } finally {
+    await Promise.all(processes.map((one) => one.exited))
+    await dropLeft(run)
+  }
+}
+
+if (import.meta.main) process.exit(await whole(process.argv.slice(2)))
