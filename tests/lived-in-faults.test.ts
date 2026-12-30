@@ -1,6 +1,9 @@
 /** Story 954: what upgrading a site that had been worked in showed, each by its fewest steps. */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { connect } from '@crombolo/data'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { upgradedSchema } from '../packages/cli/src/support/describe.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
@@ -109,6 +112,34 @@ export const hero = composition({
     rmSync(site.dir, { recursive: true, force: true })
   }
 }, 90_000)
+
+test('a command that opens the database as another lets it go waits for it', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'crombolo-opened-'))
+  const file = join(dir, 'site.sqlite')
+  try {
+    await (await connect({ dialect: 'sqlite', file })).close()
+    // As the last connection does while it closes: the file is locked against being opened.
+    const other = Bun.spawn(
+      [
+        process.execPath,
+        '-e',
+        `const db = new (require('bun:sqlite').Database)(${JSON.stringify(file)})
+db.exec('PRAGMA locking_mode = EXCLUSIVE')
+db.exec('BEGIN EXCLUSIVE')
+db.exec('CREATE TABLE held (id INTEGER)')
+console.log('held')
+setTimeout(() => { db.exec('COMMIT'); db.close() }, 700)`,
+      ],
+      { stdout: 'pipe' },
+    )
+    await other.stdout.getReader().read()
+    const db = await connect({ dialect: 'sqlite', file })
+    await db.close()
+    expect(await other.exited).toBe(0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 test('an upgrade that changes no types says that they are up to date', () => {
   expect(upgradedSchema(null)).toBe('up to date')
