@@ -68,7 +68,6 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A time already set is kept.
 
-<<<<<<< HEAD
 - **Undoing an edit leaves a page down that has come down since (1161).** A page was edited, then deleted with the page it was in and restored, which leaves both unpublished. Undoing the edit published it again, though nobody had asked for that. So did undoing it once the page's time to unpublish had passed.
   The undo now puts the fields back and leaves the page down, in each language by itself, for pages and Library items, in Main, in a workspace and with `crombolo revert`. Undoing a change that itself took a page down still publishes it again. No migration and no new command. `docs/changes.md`, "Reverting".
 
@@ -79,7 +78,7 @@ point at `docs/stories/`.
   A page made in a workspace inside something it had moved, which Main has put in the recycle bin since, is at the workspace's top level once a copy or a release takes that move or deletion back, as it is after an undo. It could be left inside what is in the bin. No migration and no new command. `docs/workspaces.md`, "Putting one change back".
 
   *Upgrading:* a workspace where this was already undone is published in the order it has. Look at the order first.
-=======
+
 ### Content files and imports
 
 - **An export of content files leaves one file for each item (1110).** `crombolo content export --all` after a page was moved wrote its file in the new folder and left the one in the old, and the next `crombolo site apply` stopped on the same page in two files. The same went for media, for the Library, and for what was renamed or deleted.
@@ -88,7 +87,6 @@ point at `docs/stories/`.
   - `--root` looks only at the files below the pages it names.
 
   *Upgrading:* an export into a folder that already has content files can now remove some of them. Commit that folder first if you want to compare. `docs/bundles.md`.
->>>>>>> ebbcc6cb5
 
 ### Hosting and upgrades
 
