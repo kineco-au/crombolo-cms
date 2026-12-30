@@ -40,6 +40,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 | The site acting by itself: jobs, a shop's pages, translations | Stays, as `systemActor` |
 | `crombolo site revert` of an import | Stays |
 | An administrator's undo | Goes: a change with no workspace (`1148`) |
+| An administrator's undo of a change with something no workspace holds | Stays, at once |
 | An administrator's draft of a page a workflow covers (`draftInMain`) | Goes |
 | Publishing without approval, in Main | Goes, but for member types: it is done to a workspace |
 | A page's draft, publish, take-down and time in Main (`publishing.ts`) | Goes |
@@ -52,7 +53,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 5. **The setting** goes from `config.ts`, `settings.ts` and the docs into `retiredSettings`, logged once at the start. `mainMergeOnly` and `CROMBOLO_WORKSPACES_REQUIRED`, which today send people to it, say the same; a site with them starts. `GET workspaces/mine` goes on answering `mainWorkspaceOnly: true`, which older command lines read.
 6. `asBefore669` and the tests' `writesMain` (`1126`) go.
 
-**To be decided:** a change with something no workspace holds, such as a member type: its undo is refused in a workspace, and only an administrator's undo at once can take it back today.
+**Decided by the maintainer, 2026-12-30:** a change with something no workspace holds (`cannotHold`, `change-undo.ts`: a member type, a workflow) keeps the undo at once, for administrators only, as today. It undoes the whole change in Main, its pages too, so the confirmation lists all that changes at once, and `crombolo revert` says it before it asks. Everyone else is refused, with why. No other undo is done at once.
 
 **To be decided:** a site with `CROMBOLO_WORKSPACES=false` (`1114` asks it too).
 
@@ -65,7 +66,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 ## Acceptance criteria
 
 - [ ] A table in `docs/workspaces.md` says what may write to Main: a workspace published, and each thing listed above, with why.
-- [ ] Anyone's undo makes the change *Undo <name>*, with no workspace, and changes nothing in Main until it is published, from the back office and from `crombolo revert`. The undo at once is gone, with `inWorkspace`.
+- [ ] Anyone's undo makes the change *Undo <name>*, with no workspace, and changes nothing in Main until it is published, from the back office and from `crombolo revert`. The undo at once is gone, with `inWorkspace`, but for a change with something no workspace holds: an administrator's is done at once, after listing all that it changes, and anyone else's is refused with why.
 - [ ] Every other write to Main of what a workspace can hold is refused by the server, from the back office's API, the management API and an extension, with a sentence that says to make the change in a workspace. It is not a 500.
 - [ ] `tests/writers-to-main.test.ts` holds the code to that table, and fails for a writer that isn't in it.
 - [ ] `mainWorkspaceOnly` and `CROMBOLO_MAIN_WORKSPACE_ONLY` are gone from the code and the settings reference. A site that still sets it starts, and says once in its log that the setting does nothing now.
