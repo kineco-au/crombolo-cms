@@ -709,7 +709,7 @@ async function stageOn(
   for (const { page, kind } of reconciled.takenBack)
     for (const waiting of pending)
       if (waiting.key && normaliseUuid(waiting.key) === page)
-        await workspaces.dropPending(
+        await workspaces.takeOut(
           workspace.id,
           waiting.nodeId,
           kind === 'move' ? ['move'] : ['trash', 'delete'],

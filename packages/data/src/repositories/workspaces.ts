@@ -1134,19 +1134,23 @@ export class WorkspaceRepository {
   }
 
   /**
-   * All that waits for an item in the workspace goes, and one put in order there is where Main has it
-   * among the rest (story 1159).
+   * All that waits for an item in the workspace goes, or these kinds, and it is where Main has it
+   * among the rest (stories 1159, 1163).
    */
-  async takeOut(id: number, nodeId: number): Promise<void> {
-    const sorted = await this.#db.q
+  async takeOut(
+    id: number,
+    nodeId: number,
+    kinds?: ReadonlyArray<WorkspacePending['kind']>,
+  ): Promise<void> {
+    const placed = await this.#db.q
       .selectFrom('workspace_pending')
       .select('id')
       .where('workspace_id', '=', id)
       .where('node_id', '=', nodeId)
-      .where('kind', '=', 'sort')
+      .where('kind', 'in', [...(kinds ?? (['sort', 'move', 'trash', 'delete'] as const))])
       .executeTakeFirst()
-    await this.dropPending(id, nodeId)
-    if (sorted) await putBackInOrder(this.#db, id, nodeId)
+    await this.dropPending(id, nodeId, kinds)
+    if (placed) await putBackInOrder(this.#db, id, nodeId)
   }
 
   /** A page's rows in the workspace go: its versions, values and state there. */

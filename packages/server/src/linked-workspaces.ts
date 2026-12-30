@@ -12,6 +12,7 @@ import {
   type Db,
   type DocumentRepositoryOptions,
   isWorkspaceMember,
+  keepFromBin,
   type LinkedConflict,
   type LinkedSite,
   type LinkedState,
@@ -348,22 +349,27 @@ export function createLinkedWorkspaces(options: {
     await transfer().assertWritable()
     return transfer().wholly(async (stages, tx) => {
       const workspaces = new WorkspaceRepository(tx)
+      const takenBack = new Set<number>()
       for (const { page, kind } of reconciled.takenBack) {
         const waiting = (await workspaces.pending(found.id)).filter(
           (p) => p.key && normaliseUuid(p.key) === page,
         )
-        for (const p of waiting)
-          await workspaces.dropPending(
+        for (const { nodeId } of waiting) {
+          takenBack.add(nodeId)
+          await workspaces.takeOut(
             found.id,
-            p.nodeId,
+            nodeId,
             kind === 'move' ? ['move'] : ['trash', 'delete'],
           )
+        }
       }
       const fresh = (await workspaces.byId(found.id)) ?? found
       const nothing = change.pages.length === 0 && change.files.length === 0
       const outcome: StageOutcome = nothing
         ? { workspace: fresh, skipped: [], conflicts: [] }
         : await stages.stage([{ change, media }], principal, fresh, false, false, false, true)
+      // Story 1163: what was made in what Main has in the bin does not go there with it.
+      for (const id of takenBack) await keepFromBin(tx, { id })
       // Undone, a field no longer asks against what the change found of Main here.
       const staged = outcome.workspace?.stagedChanges
       if (staged && reconciled.undone.length > 0) {
