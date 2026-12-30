@@ -157,7 +157,7 @@ the server mostly idle. That fits what was reported to `1101` from a hosted site
 - **A publish that writes under `components/` checks every component,** as any of them may use what changed (story `377`).
 
 **Budgets,** each at up to 200 types: 500 ms to save a type or to stage a change, 1.5 s to publish one, and 500 statements for any of them. A run fails past twice a time, as above, and past the
-statements themselves. `tests/type-statements.test.ts` holds the same in the default suite on both databases: it counts what each step sends at 8 types and at 40 and fails where one rises by more than ten.
+statements themselves. `tests/type-statements.test.ts` holds the same in the default suite on both databases: it counts what each step sends at 8 types and at 40 and fails where one rises by more than twenty: published pages may be read again beside it, some 15 statements, and one for each type would be 32.
 
 `CROMBOLO_BENCH_TYPES` (`10,50,200`) and `CROMBOLO_BENCH_ROUNDS` (5) make it other sizes, and `CROMBOLO_BENCH_CALLERS=1` prints what sent the most.
 

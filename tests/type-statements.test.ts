@@ -17,8 +17,8 @@ import {
 afterEach(closeManyTypes, 60_000)
 afterAll(dropBesides, 60_000)
 
-/** What a site's own rows may add, as a list read in two parts. */
-const ROOM = 10
+/** Published pages read again beside it are some 15 statements; one for each type would be 32. */
+const ROOM = 20
 
 const sent = ({ count }: Taken) => count.reads + count.writes
 

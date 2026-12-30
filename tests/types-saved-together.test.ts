@@ -160,9 +160,13 @@ test(`a workspace's first copies made together are those made one by one (${dial
     const ordered = types.toSorted((a, b) => a.compositions.length - b.compositions.length)
     for (const type of ordered) await alone.save({ ...type, allowedContentTypes: [] })
     for (const type of ordered) await alone.save(type)
-    await new ContentTypeRepository(db, { kind, workspace: many }).saveAll(ordered, {}, () => {
-      throw new Error('none of them is saved on its own')
-    })
+    await new ContentTypeRepository(db, { kind, workspace: many }).saveAll(
+      ordered,
+      {},
+      ({ alias }) => {
+        throw new Error(`${alias} is saved on its own`)
+      },
+    )
   }
   const copies = await copiesIn(db, many)
   expect(copies.length).toBeGreaterThan(60)

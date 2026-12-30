@@ -411,6 +411,43 @@ export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
     expect(type?.properties.find((p) => p.alias === 'summary')?.dataTypeKey).toBe(dataType?.key)
   })
 
+  test('two data types that take each other’s alias keep what each is', async () => {
+    const db = await prepared()
+    const [first, second] = [crypto.randomUUID(), crypto.randomUUID()]
+    const file = (alias: string, key: string, maxChars: number, editor = 'Umbraco.TextArea') =>
+      `import { dataType } from '@crombolo/crombolo/schema'
+
+export const ${alias} = dataType({
+  name: 'Text of ${maxChars}',
+  key: '${key}',
+  editor: '${editor}',
+  config: { maxChars: ${maxChars} },
+})
+`
+    const [big, small] = [BIG_TEXT_FILE, 'components/data-types/smallText.type.ts']
+    await sync(
+      db,
+      schemaDir('1.0.0', {
+        [big]: file('bigText', first, 500),
+        [small]: file('smallText', second, 50, 'Umbraco.TextBox'),
+      }),
+    )
+    const swapped = schemaDir('1.1.0', {
+      [big]: file('bigText', second, 50, 'Umbraco.TextBox'),
+      [small]: file('smallText', first, 500),
+    })
+    expect((await sync(db, swapped)).action).toBe('applied')
+    const repo = new DataTypeRepository(db)
+    const now = async (key: string) => {
+      const type = await repo.byKey(key)
+      return [type?.alias, type?.name, type?.editorAlias, type?.values]
+    }
+    const chars = (value: number) => [{ alias: 'maxChars', value }]
+    expect(await now(first)).toEqual(['smallText', 'Text of 500', 'Umbraco.TextArea', chars(500)])
+    expect(await now(second)).toEqual(['bigText', 'Text of 50', 'Umbraco.TextBox', chars(50)])
+    expect(await repo.byAlias('bigText')).toMatchObject({ key: second })
+  })
+
   test('compositions and allowed children resolve across files in any order', async () => {
     const db = await prepared()
     const dir = schemaDir('1.0.0', {

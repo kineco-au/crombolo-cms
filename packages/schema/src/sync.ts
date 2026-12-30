@@ -500,7 +500,10 @@ async function syncOnce(
           )
           const dataTypesToSave: DataTypeModel[] = []
           for (const d of set.dataTypes) {
-            const found = dataTypesThere.get(d.alias)
+            const there = dataTypesThere.get(d.alias)
+            // One saved under another alias by this change is no longer of this one.
+            const renamed = dataTypesToSave.some(({ key }) => key.toLowerCase() === there?.key)
+            const found = renamed ? undefined : there
             // A site's own `email`, by the key it had before one shipped (story 740), is
             // made in place of the built-in one while nothing uses that.
             const gives =
