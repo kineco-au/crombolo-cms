@@ -28,6 +28,7 @@ const typedInEditor = (editor) =>
     isNew: editor.getIsNew?.() === true,
     changed: editor.getHasUnpersistedChanges?.() === true,
     parent: editor._internal_getCreateUnderParent?.(),
+    at: location.pathname,
   })
 
 export const onInit = (_host, extensionRegistry) => {
