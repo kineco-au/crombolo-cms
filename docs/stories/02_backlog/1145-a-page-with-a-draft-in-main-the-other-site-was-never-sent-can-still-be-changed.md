@@ -16,6 +16,23 @@ Found by the random sequences on the second site (`1049`), 2026-12-30, on SQLite
 
 With Main read only (`1119`) there are no drafts in Main to begin from, so both may go with them.
 
+## Plan
+
+**What is so today.** The two seeds were found on the code of 2026-12-30. The steps a seed gives change with `1124`, so the steps written above are what is tried, not the seeds. Both sequences begin from a draft in Main that was never sent, which is no longer possible on a site of 0.118.0.
+
+1. **Try them again,** after `1123` and `1124`, as kept sequences with the second site, *carried* set:
+   - `published: change`, `one workspace: copy`, `published: unpublish`, `one workspace: move`, then its publish.
+   - the same start, `one workspace: bin`, its publish, then `one workspace: change` in a new workspace, taken while open.
+   Write here what each gives. Keep both sequences whatever the answer.
+2. **From 0.117.0:** a change made there over a draft, exported by that release's own command and taken here. Use the two releases of the `beside` jobs (`scripts/release-beside.ts`). A change names those it needs in `depends`, checked in `change-transfer.ts`. Where the one named was only a draft and never sent, the change is to be taken, with its fields compared by value.
+3. **Mend** only what one of these shows, a test first.
+
+**Tests:** the two sequences, on both databases; the trial from 0.117.0 beside the others of the `beside` jobs.
+
+**What may break.** Nothing if nothing is changed. If the dependency is let past, only for a change this site has no part of: one it could have and lacks is still asked for.
+
+**Order and size.** S. Last of the set. If all of it passes it closes with the two sequences and no other change.
+
 ## Acceptance criteria
 
 - [ ] Once `1123` is in, each seed's steps are tried again as they can then be made, in a workspace, and this doc says what they give.

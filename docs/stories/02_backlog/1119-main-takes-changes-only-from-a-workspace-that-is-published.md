@@ -17,6 +17,49 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 **To be listed before anything is changed:** everything the setting lets through to Main today that is not a workspace being published, such as the undo of a published change, a restore, an upgrade's own steps, a bundle installed and a change taken from another site. Each stays as it is there. One that looks wrong is put to the maintainer, not changed here.
 
+## Plan
+
+**What is so today.** The setting is asked in `coveredBy` and `kindGate` (`node-operations.ts`), in `gateFiles` and the Management API's gate (`server.ts`), and in the files the context names, with `publishing.ts`, `type-files.ts`, `changes-api.ts`, `workspace-requests.ts` and the command line's `kinds.ts`. They ask of a person or an operator, never of the site itself (`systemActor`). **It doesn't ask of blueprints,** though `docs/workspaces.md` says so: no operation of theirs is in `kindOfOperation` and `createBlueprintPort` has no gate. Nor of the dictionary (`918`).
+
+**What may write to Main in 0.118.0,** as the setting has it today unless said:
+
+| What | In 0.118.0 |
+|---|---|
+| A workspace published | The one way |
+| Folders of the Library, blueprints, types and files; a type moved in its tree | Stays: no workspace holds them |
+| Member types, by any act; *Settings → Schema*, *Import* | Stays, with a workflow's reason as now |
+| Hostnames, notifications, webhooks, workflows, page addresses, users and groups | Stays |
+| Languages | Stays (`946`) |
+| The recycle bin | Stays, unless `1114`'s question is answered otherwise |
+| A new site's first content; the site's own files, synced from disk or pushed as code | Stays |
+| `site import`, `site apply`, `site deploy`, `start --bundle` on a site that has content | Into a workspace, as the setting has it |
+| A change applied on a site whose content is locked | Stays: applying it is the publish |
+| An extension installed, upgraded or removed | Stays |
+| The site acting by itself: jobs, a shop's pages, translations | Stays, as `systemActor` |
+| `crombolo site revert` of an import | Stays |
+| An administrator's undo | Goes: a workspace |
+| An administrator's draft of a page a workflow covers (`draftInMain`) | Goes |
+| Publishing without approval, in Main | Goes, but for member types: it is done to a workspace |
+| A page's draft, publish, take-down and time in Main (`publishing.ts`) | Goes |
+| Blueprints made, changed or deleted | Refused, as pages are |
+
+1. **The gate.** `workspaceOnly` is no longer an option but the rule. `coveredBy` and `kindCoveredInMain` refuse first and look for a workflow only for a member type. The sentence stays `MAIN_MERGE_ONLY_WORDS`.
+2. **Blueprints** get the gate in the Management API and in `remote-content.ts`.
+3. **`publishing.ts`:** `inMain`, `intoMain`, `draftsTaken` and `save-draft` without a workspace go. Only what is asked in a workspace is left.
+4. **Undo:** `placed` in `changes-api.ts` always holds it in a workspace, with a free name; `inWorkspace` is ignored from an older client.
+5. **The setting** goes from `config.ts`, `settings.ts` and the docs into `retiredSettings`, logged once at the start. `mainMergeOnly` and `CROMBOLO_WORKSPACES_REQUIRED`, which today send people to it, say the same; a site with them starts. `GET workspaces/mine` goes on answering `mainWorkspaceOnly: true`, which older command lines read.
+6. `asBefore669` and the tests' `writesMain` (`1126`) go.
+
+**To be decided:** a change with something no workspace holds, such as a member type: its undo is refused in a workspace, and only an administrator's undo at once can take it back today.
+
+**To be decided:** a site with `CROMBOLO_WORKSPACES=false` (`1114` asks it too).
+
+**Tests,** the first failing first: `writers-to-main.test.ts` gets a column, refused or let through with why, checked against the table in the doc; `main-merge-only.test.ts` without its setting; `change-undo*.test.ts`; `every-change-has-a-place.test.ts`; both databases.
+
+**What may break.** Every API client, extension and script that writes to Main gets a 409 in words. A 0.117.0 server beside this one takes direct changes until it is replaced: they go live as it says, and drafts and times it saves are moved after (`1121`, `1122`). An operator replaces all servers soon, and the notes say so. No step is a contract, so the `beside` jobs run.
+
+**Order and size.** L. After the five it depends on, and released only with them. In two commits: the refusal, then the setting's removal.
+
 ## Acceptance criteria
 
 - [ ] A table in `docs/workspaces.md` says what may write to Main: a workspace published, and each thing listed above, with why.
