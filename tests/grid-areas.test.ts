@@ -19,7 +19,8 @@ const GRID = 'Umbraco.BlockGrid'
 
 let s: OperationsSite
 beforeAll(async () => {
-  s = await operationsSite()
+  // No watcher: it would sync a file changed here in the middle of a test, which `synced` does itself.
+  s = await operationsSite({ config: { development: false } })
 })
 afterAll(() => s.close())
 

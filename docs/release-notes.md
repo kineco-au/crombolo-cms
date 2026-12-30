@@ -6,7 +6,7 @@ point at `docs/stories/`.
 
 ## Unreleased
 
-## v0.117.0 — 2026-12-30
+## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
 
