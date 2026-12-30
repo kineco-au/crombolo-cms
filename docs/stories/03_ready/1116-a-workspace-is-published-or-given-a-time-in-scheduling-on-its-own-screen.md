@@ -40,6 +40,8 @@ Today a workspace is published through a dialog, “Publish <name>?”, with *Go
 
 **Order and size.** L, not M: it takes in two views and the release's dialog. First, beside `1114`. `1115`, `1117`, `1118`, `1138` and `1149` stand on it.
 
+**Design board approved by the maintainer, 2026-12-30** (version `1798644139-da0b`, https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW): “5 revised” in its three states, “8 revised”, and artboards 46 and 47 for a release, with *Hold once approved*. The board's files are its record: build from them.
+
 ## Acceptance criteria
 
 - [ ] Where a workflow covers the workspace, *Hold once approved* can be chosen in *Scheduling*: once approved it waits, and goes live when somebody who may publish it presses *Publish*. Where none does, it isn't offered.

@@ -39,6 +39,8 @@ As an editor, I want the recycle bin to show what was deleted, by whom, when, an
 
 **Order and size.** L: three sections and the fork. The board can be drawn now, beside `1149`’s. Built after `1149` and `1152`. If the release is short, `1150` to `1153` work with the client’s own screens, and this can follow.
 
+**Design board approved by the maintainer, 2026-12-30** (version `1798644139-da0b`, https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW): artboards 36 to 42 and 44, the recycle bin, with their words. The board's files are its record: build from them.
+
 ## Acceptance criteria
 
 - [ ] The maintainer has approved a design board with each screen and state listed above, and its link is here.

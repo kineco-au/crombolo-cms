@@ -51,6 +51,8 @@ On the command line it is a conflict like any other, with no new command: `works
 
 **Size:** M, not S. Twelve operations for three trees, and each row has to be matched to a test.
 
+**Design board approved by the maintainer, 2026-12-30** (version `1798644139-da0b`, https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW): artboard 48, the place clash among a workspace's conflicts. The board's files are its record: build from them.
+
 ## Acceptance criteria
 
 - [ ] `docs/places.md` has a table of what each operation does to an item's place: its parent, its order, whether it is in the recycle bin and what it was in, whether it is deleted, and whether it is live. It covers making, moving, ordering, binning, restoring, deleting, copying, publishing, taking down, undoing, importing and taking a change from another site, for pages, media and the Library, and says where one of the three differs and why.

@@ -65,6 +65,8 @@ an upgrade with an open, an approved and a scheduled workspace, and the commands
 
 **Order:** after `1119` and `1120`. `1114` names languages among what opens read only in Main; with this story they are changed there, so its screen leaves them as they are. Before `886`, which raises the event, and `875`. The pairs and sequences have no language operation: a change to a setting of Main isn't in a workspace, and `languages-not-shown` tries it. Size L.
 
+**Design board approved by the maintainer, 2026-12-30** (version `1798644139-da0b`, https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW): artboards 49 to 58, *Languages*, with *Not shown to visitors*. The board's files are its record: build from them.
+
 ## Acceptance criteria
 
 - [ ] A language added in Main can be written in, compared and shown on its site in every open workspace, with no update from Main.

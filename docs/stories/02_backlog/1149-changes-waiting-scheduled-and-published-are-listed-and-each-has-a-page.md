@@ -48,6 +48,8 @@ As an editor, I want one list of what is about to change on the site and what ha
 
 **Decided by the maintainer, 2026-12-30:** *Published* shows the latest 20, with *Show more* for the next 20. No search. *Waiting* and *Scheduled* are shown whole.
 
+**Design board approved by the maintainer, 2026-12-30** (version `1798644139-da0b`, https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW): artboards 17 to 31 and 33 to 35, *Changes*, a change's page in each state, *Upgrades and imports* and the History link, with their words. The board's files are its record: build from them.
+
 ## Acceptance criteria
 
 - [ ] *Published* lists the latest 20 changes, and *Show more* the next 20, to the first the site has. `crombolo changes list` takes the same with `--take` and `--skip`, or says why it has no need.

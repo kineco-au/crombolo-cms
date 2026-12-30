@@ -51,6 +51,8 @@ Today someone who may save and not publish leaves a draft in Main, and whoever m
 
 **Order and size.** L, not M. After `1116` and `1117`, whose times it carries, after `1149`, whose page it adds to, and after `1115`, whose button it changes.
 
+**Design board approved by the maintainer, 2026-12-30** (version `1798644139-da0b`, https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW): artboards 23 to 25, *Request to publish* on a change's page. The board's files are its record: build from them.
+
 ## Acceptance criteria
 
 - [ ] Where the person may not publish all the workspace holds and no workflow covers it, the workspace's screen has *Notifications* below *Scheduling*, with *Groups* and *Note*, and its button reads *Request to publish*. Where they may publish it there is no such section.
