@@ -486,6 +486,11 @@ export interface RestoreResult {
   restored: string
   /** The backup taken of the site as it was, so the restore can itself be undone. */
   before: WrittenBackup
+  /**
+   * Where a restore before this one was stopped, the backup of what it left and of what was saved
+   * since; `damaged` where its database could not be read.
+   */
+  partly?: WrittenBackup | 'damaged'
   files: number
   /** `copied`; `elsewhere` when the media is kept in S3 or Azure, which a backup leaves alone. */
   media: 'copied' | 'elsewhere'
@@ -560,16 +565,20 @@ export async function restoreBackup(
   let wrote = cutShort !== undefined
   try {
     await extractTarball(backup.path, work)
-    // Story 952: run again, what is there now is a mix; the site as it was is in the first's.
-    const before =
-      (cutShort && (await writtenBefore(config, cutShort.before))) ??
-      (await writeBackup(config, {
-        note: `before restore of ${backup.name.replace(/\.tgz$/, '')}`,
-        label: 'before restore',
-        keep: options.keep,
-        spare: [backup.name],
-        tools,
-      }))
+    // Run again, what is there now is a mix; the site as it was is in the first's (story 952).
+    const first = cutShort && (await writtenBefore(config, cutShort.before))
+    const said = `before restore of ${backup.name.replace(/\.tgz$/, '')}`
+    const now = await writeBackup(config, {
+      note: cutShort ? `partly restored, ${said}` : said,
+      label: cutShort ? 'partly restored' : 'before restore',
+      keep: options.keep,
+      spare: [backup.name, ...(first ? [first.name] : [])],
+      tools,
+    }).catch((error: unknown) => {
+      if (first && isDamaged(error)) return 'damaged' as const
+      throw error
+    })
+    const before = first ?? (now as WrittenBackup)
     const noted: RestoreUnderWay = { backup: backup.name, before: before.name, by: workMark() }
     writeFileAtomic(note, JSON.stringify(noted), 0o600)
     await reached('restore:step')
@@ -667,6 +676,7 @@ export async function restoreBackup(
     return {
       restored: backup.name,
       before,
+      ...(first ? { partly: now } : {}),
       files,
       media,
       mediaFiles,
@@ -700,19 +710,28 @@ interface RestoreUnderWay {
   by?: WorkMark
 }
 
-/** A restore that began to write and never ended: the site is part one and part the other. */
+/** A copy stopped halfway leaves a SQLite file that nothing can be read from. */
+const isDamaged = (error: unknown): boolean =>
+  ['SQLITE_CORRUPT', 'SQLITE_NOTADB'].some((code) =>
+    String((error as { code?: unknown } | null)?.code).startsWith(code),
+  )
+
+/** A restore that began and hasn't ended: the site may be part one and part the other. */
 export function restoreCutShort(config: CromboloConfig): RestoreUnderWay | undefined {
   try {
-    const noted = JSON.parse(readFileSync(join(config.backupsDir, RESTORING), 'utf8'))
-    return noted.by && stillAtWork(noted.by) ? undefined : noted
+    return JSON.parse(readFileSync(join(config.backupsDir, RESTORING), 'utf8'))
   } catch {
     return undefined
   }
 }
 
 /** What to do about one, for whoever starts the site or asks after its health. */
-export const restoreCutShortSaid = ({ backup, before }: RestoreUnderWay): string =>
-  `Restoring ${backup} was cut short, so this site is only partly restored. Run \`crombolo restore ${backup}\` again, or \`crombolo restore ${before}\` to have the site as it was.`
+export function restoreCutShortSaid({ backup, before, by }: RestoreUnderWay): string {
+  const again = `\`crombolo restore ${backup}\` again, or \`crombolo restore ${before}\` to have the site as it was.`
+  return by && stillAtWork(by)
+    ? `Restoring ${backup} began at ${new Date(by.at).toISOString()} and may still be running. The site can start once it is done. If it was stopped, run ${again}`
+    : `Restoring ${backup} was cut short, so this site is only partly restored. Run ${again}`
+}
 
 async function writtenBefore(
   config: CromboloConfig,
