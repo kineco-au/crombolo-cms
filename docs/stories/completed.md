@@ -945,6 +945,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1115` | In a workspace the bottom bar is the page’s, and Publish is beside the workspace’s name (0.118.0) | must | M | done | 1114, 1116 |
 | `1161` | Undoing an edit leaves down a page deleted and restored since (0.118.0) | must | S | done | 1150 |
 | `1159` | Undoing a sort in a workspace puts every item back where it was (0.118.0) | should | S | done | — |
+| `1162` | Undoing a change that took down one language brings it back (0.118.0) | must | S | done | 1161 |
 
 
 ### Epic T — Types and templates
