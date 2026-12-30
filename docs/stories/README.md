@@ -192,6 +192,7 @@ requests, only server-side and build-time front ends can call it.
 | `1095` | An import is planned once (0.118.0) | should | L | backlog | 1094 |
 | `1108` | A site’s own content files are applied to it after a picture was uploaded (0.117.0) | must | M | ready | — |
 | `1110` | An export after a page was moved leaves one file for it (0.117.0) | should | S | ready | — |
+| `1112` | A page’s time is the same on the other site after a bin or an undo (0.117.0) | must | M | ready | — |
 
 ### Epic L — Routing
 
@@ -380,6 +381,7 @@ it.
 | `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | ready | — |
 | `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
+| `1113` | An undo of a bin puts back the order inside what was binned (0.117.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
 

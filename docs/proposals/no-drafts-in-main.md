@@ -51,6 +51,13 @@ Decided by the maintainer, 2026-12-30, in this order. The first answer was that 
 5. **A time is set on a workspace and nowhere else,** on the workspace's own screen, in a
    *Publish* panel: now, or at a time. There is no dialog for it, and none for publishing a
    workspace either.
+   **Until.** A workspace that puts a page up, new or brought back, may be given a second
+   time in the same panel: *until*. When the workspace is published, a second workspace is made
+   that takes down the pages the first put up, and is scheduled for that time by whoever set
+   it. It is a workspace like any other from then on. What the first one edited is left as it
+   is: *until* takes down, it does not undo. An undo at a time was the other meaning, and may
+   be added beside it. On a page a workflow covers, one approval is for both times, as both
+   are shown when it is sent.
 6. **The bottom bar is the page's, and the top is the workspace's.**
    - In Main: *Edit in workspace*, and *Unpublish…*, which makes a workspace named after the
      page with the page taken down in it and opens its *Publish* panel.
