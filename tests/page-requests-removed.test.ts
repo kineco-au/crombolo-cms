@@ -6,7 +6,6 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { ObjectTypes, type SchemaWorkflow, SystemNodes } from '@crombolo/core'
 import {
   ApprovalRepository,
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -35,6 +34,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoPageRequestsRemoved } from './support/db.ts'
 
@@ -162,7 +162,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         userHandlesMigration.to,
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
-        changesOnlyMigration.to,
+        workspaceUntilMigration.to,
       ],
     )
     return { db, requests, page, part, step }

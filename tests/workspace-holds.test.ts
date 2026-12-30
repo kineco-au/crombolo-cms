@@ -7,13 +7,13 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import {
   ApprovalNoticeRepository,
   ChangeRepository,
-  changesOnlyMigration,
   cromboloPlan,
   DbDate,
   migrate,
   WorkspaceRepository,
   WorkspaceRequestRepository,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import { webhookPayload } from '../packages/server/src/webhooks.ts'
 import { dialectUnderTest, undoWorkspaceHolds } from './support/db.ts'
@@ -434,7 +434,7 @@ describe(`migration 163 (${dialectUnderTest}, story 787)`, () => {
     await undoWorkspaceHolds(s.db)
     await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceHoldsMigration.from,
-      changesOnlyMigration.to,
+      workspaceUntilMigration.to,
     ])
     expect((await migrate(s.db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddWorkspaceHolds',

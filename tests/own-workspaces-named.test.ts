@@ -9,7 +9,6 @@ import { ObjectTypes, SystemNodes } from '@crombolo/core'
 import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
-  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -40,6 +39,7 @@ import {
   webhooksInDatabaseMigration,
   workspaceActionsMigration,
   workspaceHoldsMigration,
+  workspaceUntilMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, migratedDb, undoOwnWorkspacesNamed } from './support/db.ts'
 
@@ -152,7 +152,7 @@ describe(`migration 147, before and after (${dialectUnderTest})`, () => {
         userHandlesMigration.to,
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
-        changesOnlyMigration.to,
+        workspaceUntilMigration.to,
       ],
     )
     await db.q
