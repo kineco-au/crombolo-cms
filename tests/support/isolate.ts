@@ -19,6 +19,7 @@
 import { afterAll, afterEach } from 'bun:test'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { settleAboutMain } from './about-main.ts'
 import { settleAnswers } from './answers.ts'
 
 const run = `${Math.floor(Date.now() / 1000)}_${crypto.randomUUID().slice(0, 8)}`
@@ -46,6 +47,7 @@ if (!Bun.env.CROMBOLO_CREDENTIALS_FILE) {
 process.on('exit', () => rmSync(root, { recursive: true, force: true }))
 
 async function settle(): Promise<void> {
+  settleAboutMain()
   const problems = await settleAnswers()
   if (problems.length > 0)
     throw new Error(`\n${problems.join('\n\n')}\n(docs/testing.md, "Refusals and server errors")`)

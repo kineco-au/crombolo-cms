@@ -21,8 +21,11 @@ import {
   type ServerHandle,
   type ServerOptions,
 } from '@crombolo/server'
+import { isAboutMain } from './about-main.ts'
 import { watchChange, watchServer } from './answers.ts'
 import { migratedSqlite, resetPostgresSchema } from './db.ts'
+import { publishedAlone } from './in-main.ts'
+import { writeToMain } from './main-writes.ts'
 
 /**
  * The views cache, per test process *and* per site.
@@ -103,7 +106,20 @@ export interface HarnessOptions {
   keepDatabase?: boolean
   /** What `createServer` is told beyond its config, such as how to restart (story 241). */
   server?: ServerOptions
+  /**
+   * The story that takes this test on, for one about a change made straight to Main. Any other
+   * puts what it needs there with `in-main.ts`, and is stopped where it writes to Main itself.
+   */
+  writesMain?: string
+  /**
+   * Each change asked of Main is made in a workspace of its own and published, whoever asks. For
+   * a test that makes what it needs one request at a time; `inMain` publishes once for them all.
+   */
+  eachPublished?: boolean
 }
+
+/** How a change asked of Main is taken, for the sites that say. */
+const askedOfMain = new WeakMap<ServerHandle, 'written' | 'published'>()
 
 /**
  * A site's own `components/`, beside its `schemaDir`, where a test gives the one and not the
@@ -113,6 +129,15 @@ function siteComponents(config: Partial<CromboloConfig> = {}): Partial<CromboloC
   if (!config.schemaDir || config.componentsDir) return {}
   const componentsDir = join(dirname(config.schemaDir), 'components')
   return existsSync(componentsDir) ? { componentsDir } : {}
+}
+
+/**
+ * A components folder of the site's own, where a test that publishes gives no folder: the one a
+ * run shares has the types of the sites before it, which a publish would clash with.
+ */
+function ownComponents({ eachPublished, config }: HarnessOptions): Partial<CromboloConfig> {
+  if (!eachPublished || config?.schemaDir || config?.siteDir) return {}
+  return { componentsDir: `${Bun.env.CROMBOLO_COMPONENTS_DIR}-${crypto.randomUUID()}` }
 }
 
 /**
@@ -145,6 +170,7 @@ export async function bootServer(options: HarnessOptions = {}): Promise<ServerHa
   if (!options.keepDatabase) await resetPostgresSchema()
   const config = loadConfig({
     componentsCacheDir: VIEWS_CACHE,
+    ...ownComponents(options),
     ...siteFolders(options.config),
     ...siteComponents(options.config),
     ...options.config,
@@ -154,6 +180,8 @@ export async function bootServer(options: HarnessOptions = {}): Promise<ServerHa
     ...(inMemory ? { openDatabase: migratedSqlite } : {}),
     ...options.server,
   })
+  if (options.writesMain) askedOfMain.set(server, 'written')
+  else if (options.eachPublished) askedOfMain.set(server, 'published')
   // Closing a test's database closes its server first, so its jobs stop with it.
   // Left running, they held locks the next file's schema reset deadlocked on (Postgres).
   const closeDb = server.db.close.bind(server.db)
@@ -253,7 +281,7 @@ function clientOf(server: ServerHandle, jar: Jar): Harness {
    * was based on, read just before when the test did not say. A test about
    * revisions sends its own `If-Match`, or `x-test-no-if-match` to send none.
    */
-  const change = async (path: string, init: RequestInit, method: string): Promise<Response> => {
+  const changing = async (path: string, init: RequestInit, method: string): Promise<Response> => {
     const page = DOCUMENT_SAVE.exec(path.split('?')[0] ?? '')
     const headers = new Headers(init.headers)
     if (headers.has('x-test-no-if-match')) {
@@ -278,9 +306,16 @@ function clientOf(server: ServerHandle, jar: Jar): Harness {
   /** A change refused fails the test unless it looks at the answer (story 948). */
   const call = async (path: string, init: RequestInit = {}): Promise<Response> => {
     const method = (init.method ?? 'GET').toUpperCase()
+    const taken = isAboutMain() ? 'written' : askedOfMain.get(server)
+    const change =
+      taken === 'written' ? undefined : writeToMain(method, path, new Headers(init.headers))
+    if (change && taken === 'published')
+      return publishedAlone(client, path, init, () =>
+        watchChange(method, path, () => changing(path, init, method)),
+      )
     return method === 'GET' || method === 'HEAD'
       ? send(path, init)
-      : watchChange(method, path, () => change(path, init, method))
+      : watchChange(method, path, () => changing(path, init, method))
   }
 
   const withBody = (method: string) => async (path: string, body: unknown) =>
@@ -290,7 +325,7 @@ function clientOf(server: ServerHandle, jar: Jar): Harness {
       body: JSON.stringify(body),
     })
 
-  return {
+  const client: Harness = {
     server,
     db: { close: () => server.close() },
     call,
@@ -322,4 +357,5 @@ function clientOf(server: ServerHandle, jar: Jar): Harness {
       return token
     },
   }
+  return client
 }
