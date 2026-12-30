@@ -6,6 +6,16 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **What a workspace typed in a field it gave another editor is published (1130).** Where Main’s field was given the same editor first, in Main or by another workspace, the workspace showed Main’s value again and its publish left out what was typed, with nothing said. Two workspaces published together could lose it the same way.
+  It now stays in the workspace and is published. No migration and no new command. `docs/schema-as-code.md`, “A field given another editor”.
+
+  *Upgrading:* nothing to do.
+
+- **A publish leaves alone a field that Main gave another editor (1131).** A workspace whose copy of the type still had the old editor could empty the field in Main, or save it in the old editor’s form, on any page it changed, without having touched the field.
+  The field now stays as Main has it. What the workspace did type in it is converted as it is published, and the publish is refused, naming the item and why, where Main’s field can’t hold it. No migration and no new command. `docs/schema-as-code.md`, “A field given another editor”.
+
+  *Upgrading:* nothing to do.
+
 - **A branch written as content files stays where it is when it is applied again (1085).** Files written with `crombolo content export --root` for a branch lower down the site don't say what it was under. `crombolo site apply --resolve-all=take-bundle` could move it to the top level, with new addresses, and was refused where its type isn't allowed there.
   It now stays under the page it is under here, unless that page is one of the files too. No migration and no new command. `docs/bundles.md`.
 
