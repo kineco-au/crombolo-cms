@@ -212,7 +212,7 @@ export interface SiteEntriesDeps {
   refreshed(): Promise<SchemaSet>
   /** The pages as they are where the call is made, for the page it was sent from and its choices. */
   cache(): PublishedCache
-  mediaFiles: Pick<MediaFileStore, 'saveTemporary' | 'place' | 'remove'>
+  mediaFiles: Pick<MediaFileStore, 'saveTemporary' | 'place' | 'remove' | 'deleteTemporary'>
   uploads?: UploadSettings
   /** The site's signing secret, which an address is hashed with. */
   secret: string
@@ -379,13 +379,15 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
     files: ReadonlyMap<string, File[]>,
   ): Promise<KeptFormEntry> {
     const placed: string[] = []
+    const uploads: string[] = []
     let stored: KeptFormEntry
     try {
       const kept = await withAddresses(values, files, async (file) => {
         const id = crypto.randomUUID()
         await deps.mediaFiles.saveTemporary(id, file)
-        const at = await deps.mediaFiles.place(id)
+        const at = await deps.mediaFiles.place(id, { keep: true })
         if (!at) throw new Error(`${file.name} could not be stored.`)
+        uploads.push(id)
         placed.push(at.src)
         return at.src
       })
@@ -408,6 +410,8 @@ export function createSiteEntries(deps: SiteEntriesDeps): StoreEntry {
     } catch (error) {
       await unplaced(placed)
       throw error
+    } finally {
+      for (const id of uploads) await deps.mediaFiles.deleteTemporary(id).catch(() => {})
     }
     await heldSends()?.work.kept(db, stored.key)
     return stored

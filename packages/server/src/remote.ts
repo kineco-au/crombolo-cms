@@ -59,7 +59,6 @@ import {
   OLDEST_BUNDLE_FORMAT_VERSION,
   PLAIN_BUNDLE_FORMAT_VERSION,
   type Resolution,
-  revertRun,
   rulesLeftBy,
   type SaidAccess,
   type SaidLive,
@@ -76,12 +75,10 @@ import { type BundleAdmin, settingsIn } from './bundle-admin.ts'
 import { userKeyOf } from './bundle-api.ts'
 import { codeChanges, installedCode, planCode } from './bundle-code-install.ts'
 import {
-  askOfRevert,
   checkBundleContent,
   installBundleContent,
   type ResolvedBundle,
   readBundle,
-  revertSections,
   sectionsOf,
 } from './bundle-install.ts'
 import {
@@ -176,6 +173,7 @@ import { createUndoRoutes } from './remote-undo.ts'
 import { createUserRoutes } from './remote-users.ts'
 import { type RemoteWebhooksHost, WEBHOOKS } from './remote-webhooks.ts'
 import { createWorkspaceRoutes, type WorkspaceRouteOptions } from './remote-workspaces.ts'
+import { finishReverts, revertImport } from './revert-import.ts'
 import {
   any,
   lockGate,
@@ -187,6 +185,7 @@ import {
   writes,
 } from './route-table.ts'
 import { askFor, inTheWayOfJob } from './scheduled-in-main.ts'
+import { mayWriteDefinitions } from './schema-follow.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { openSecret, sealSecret, usableSecretKey } from './secrets.ts'
 import type { SettingsScope } from './settings-edits.ts'
@@ -581,7 +580,7 @@ export function createRemote(options: RemoteOptions): Remote {
             schemaDir: config.schemaDir,
             componentsDir: config.componentsDir,
             codeLocked: contentFilesLocked(config),
-            writable: config.schemaWritable,
+            writable: mayWriteDefinitions(config),
             requests: () => (workspacesOn(config) ? options.workspaces?.()?.requests : undefined),
             onChanged: config.schemaStore
               ? async () => {
@@ -1930,21 +1929,34 @@ export function createRemote(options: RemoteOptions): Remote {
       })
     // The words changed since are lost where it is told to go over what was changed.
     const words = body.force === true ? { resolutions: { dictionary: 'discard' as const } } : {}
-    const asked = await askOfRevert(db, config, runId, words)
-    const result = await revertRun(db, runId, {
-      ...asked,
-      force: body.force === true,
-      nodeId: config.nodeId,
-      backOfficePath: config.backOfficePath,
-      mayOpen: mayOpenPage(db, userActor(principal)),
-    })
+    const cutShort = (await finishReverts(db, config)).find(({ of }) => of === runId)
+    if (cutShort) {
+      await audit(principal, request, 'RemoteBundleReverted', `${runId} as run ${cutShort.run}`)
+      await options.onApplied?.()
+      return Response.json({
+        ...{ runId: cutShort.run, reverted: runId, finished: true },
+        ...{ restored: [], recycled: [], asDrafts: [], rulesLeft: [], placesLeft: [] },
+        files: cutShort.files,
+      })
+    }
+    const result = await revertImport(
+      db,
+      config,
+      runId,
+      {
+        force: body.force === true,
+        nodeId: config.nodeId,
+        backOfficePath: config.backOfficePath,
+        mayOpen: mayOpenPage(db, userActor(principal)),
+      },
+      words,
+    )
     if (!result.runId)
       return problem(409, {
         code: 'revert-refused',
         title: 'The revert was refused; nothing was changed',
         items: result.check.findings.map((f) => f.message),
       })
-    const files = await revertSections(db, config, runId, result.runId, words)
     await audit(principal, request, 'RemoteBundleReverted', `${runId} as run ${result.runId}`)
     await options.onApplied?.()
     return Response.json({
@@ -1955,7 +1967,8 @@ export function createRemote(options: RemoteOptions): Remote {
       asDrafts: result.asDrafts,
       rulesLeft: result.rulesLeft,
       placesLeft: result.placesLeft,
-      files,
+      finished: false,
+      files: result.files,
     })
   }
 

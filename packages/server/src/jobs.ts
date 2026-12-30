@@ -41,6 +41,7 @@ import { removeUnnamedFileObjects } from './file-items.ts'
 import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { removeUnneededMedia } from './media-history.ts'
+import { removeUnsavedMedia } from './placed-media.ts'
 import { DELIVERY_STALE_AFTER_MS, MAX_ATTEMPTS, type RunReport } from './queue-retry.ts'
 import { tracedJob } from './telemetry.ts'
 import type { WebhookService } from './webhooks.ts'
@@ -529,7 +530,10 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       const { deletedMedia } = options
       if (deletedMedia) hourly(() => clearDeletedMedia(deletedMedia))
       const files = options.mediaFiles
-      if (files) hourly(() => files.cleanupExpired())
+      if (files) {
+        hourly(() => files.cleanupExpired())
+        hourly(() => removeUnsavedMedia(options.db, files))
+      }
     },
     async stop() {
       for (const timer of timers.splice(0)) clearInterval(timer)

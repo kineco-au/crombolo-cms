@@ -595,6 +595,36 @@ export function createWorkspaceCopy(
     }
   }
 
+  /**
+   * What a page is in a workspace, to compare: another as soon as anything of it there is saved
+   * (story 1042). Read with `handle` inside a transaction that is to act on the answer.
+   */
+  async function pageStands(
+    workspace: Workspace,
+    { page, kind }: CopiedPage,
+    handle: Db = db,
+    repo = docs(kind, workspace.id),
+  ): Promise<string> {
+    const node = seenIn(await repo.nodes.byKey(page), workspace.id)
+    const waiting = (await new WorkspaceRepository(handle).pending(workspace.id)).filter(
+      (p) => p.nodeId === node?.id,
+    )
+    return JSON.stringify([
+      await repo.byKey(page),
+      waiting,
+      await repo.workspaceLiveness(page),
+      await repo.workspaceAccess(page),
+    ])
+  }
+
+  /** The same of a file. */
+  async function fileStands(workspace: Workspace, path: string, handle: Db = db): Promise<string> {
+    const [change] = (await new WorkspaceFileRepository(handle).changes(workspace.id, path)).filter(
+      (c) => c.path === path,
+    )
+    return JSON.stringify([change?.now ?? null, change?.class ?? null])
+  }
+
   /** Whether anything `workspace` changed still names the key in its values, but `except`. */
   async function stillNamed(workspace: Workspace, key: string, except: string): Promise<boolean> {
     for (const change of await new WorkspaceRepository(db).changes(workspace.id)) {
@@ -662,7 +692,17 @@ export function createWorkspaceCopy(
     return below.length > 0
   }
 
-  return { plan, changing, apply, stillNamed, stillImported, pagesOfType, hasPagesBelow }
+  return {
+    plan,
+    changing,
+    apply,
+    pageStands,
+    fileStands,
+    stillNamed,
+    stillImported,
+    pagesOfType,
+    hasPagesBelow,
+  }
 }
 
 export type WorkspaceCopy = ReturnType<typeof createWorkspaceCopy>

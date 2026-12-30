@@ -230,6 +230,7 @@ wrote it.
   publish still holds the published types. Such a node publishes nothing: whether it is
   behind is asked again once its publish has the schema's lock (story 1001), so one that
   waited for another node's publish is refused rather than putting its older types back.
+  It takes up what the other published within seconds (story 1066), and may then publish.
 - **Rows of its own, built at its first schema save.** Until then a workspace reads
   Main's types as they are now. Its first type or data-type save syncs its copy of the
   files into rows of its own (`syncSchema` with `workspace`: types and data types only,
@@ -1139,6 +1140,9 @@ workspace, or needed in two, is not made again by hand.
   a definition another file there imports, a media item another page there names and a page
   with pages below it stay, listed as `kept`. A page made there with pages below it, or a type
   made there that its pages use, is only copied (409, saying so).
+  What is saved in the first workspace while it is moved stays there (story `1042`): each item is compared with how it stood
+  before the copy, under the lock its undo takes, and one changed since is not undone. It is listed as `kept` and as
+  `changedSince`, and the dialog and the command say so. The other workspace has it as it was before that edit.
 - **Refused, naming why:** into or from Main (400, "A change is copied between workspaces,
   never to or from Main."); by someone not in both (as for any workspace they are not in,
   404 or 403); without the right to change the item or what comes along (403), or a field, language or
@@ -1278,7 +1282,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 | `GET /{key}/members` | its owner and people, `items: [{ key, name, email, owner }]`, and its groups, `groups: [{ key, name }]` |
 | `GET /share-options` | who it may be shared with: `{ users: [{ key, name, email }], groups: [{ key, name }] }`, every enabled back-office user and every user group, by name (story 451) |
 | `GET /{key}/changes` | each page it changed or made, and each pending move, reorder or delete, with `where`: the names of the pages above it, from the top, a media or Library item's beginning with its section (story 677) |
-| `POST /{key}/changes/copy` `{ to, page \| path, move, check, confirm }` | copies one page or file the workspace changed into the workspace `to`, or moves it; `check` only answers `{ item, to, move, comes, replaces }`; without `confirm`, one that brings or replaces anything is refused (409), saying what. Answers `{ copied, to, move, comes, replaced, kept }` (story 678, below) |
+| `POST /{key}/changes/copy` `{ to, page \| path, move, check, confirm }` | copies one page or file the workspace changed into the workspace `to`, or moves it; `check` only answers `{ item, to, move, comes, replaces }`; without `confirm`, one that brings or replaces anything is refused (409), saying what. Answers `{ copied, to, move, comes, replaced, kept, changedSince }` (story 678, below) |
 | `GET /{key}/changes/diff?page=\|path=` | what one change differs from Main's by, a card per field or block of lines (`cards`), and where Main changed it since, what both changed apart (`clashes`), each `{ id, field, theirs, mine }`; `changedInMain` and `code` (story 679, above) |
 | `POST /{key}/changes/update` `{ page \| path, answers?, keep?, against? }` | brings Main's changes into one page or file the workspace changed: `answers` by clash id, `mine` or `theirs` (or `{ text }` for a file's block), or `keep: "mine" \| "main"` for all; `against` as for `conflicts`, refused with the clashes as they are now; a clash left unanswered is refused (409), naming each. Answers `{ updated: { page \| path, name } }` (story 679, above) |
 | `GET /{key}/records` `?kind=` · `DELETE /{key}/records` | the temporary records the person's own visits made on its site: `{ total, kinds: [{ kind, count }], items: [{ kind, key, name, detail, state, madeAt }] }`, `kind` one kind (400 for one it does not know); the delete destroys them, answering `{ cleared }` (story 734, above) |

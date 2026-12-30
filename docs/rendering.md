@@ -1721,7 +1721,7 @@ snapshot may be older than the latest committed change, but never newer than
 its data. A build of an older checkpoint never replaces a newer one, whichever
 finishes last.
 
-**Catching up.** Each poll compares the latest committed checkpoint with the
+**Catching up.** Types another server published are taken up first (`schema-as-code.md`, "Raised by a server"). Each poll compares the latest committed checkpoint with the
 one served. A node behind it rebuilds at once rather than on its next read, so
 an idle node catches up too. Instructions only wake the poll. A lost, pruned or
 late instruction therefore cannot leave a node permanently stale: the

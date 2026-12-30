@@ -285,6 +285,8 @@ change's id, as Main serves it.
   `{ ok, since, upTo, changes, pages, failures, notChecked }`. A failure is a page that
   did not render (`kind: "page"`) or a view that does not compile (`kind: "file"`),
   looked for when a change touched `components/`. `upTo` is the newest change covered.
+  Types are not checked, and no compiler starts (story `1058`): `crombolo types check`
+  is for that.
 - **No more than 500 pages** are rendered in one check; the rest are counted in
   `notChecked`, with any file under `site/` that takes effect only when the site next
   starts.

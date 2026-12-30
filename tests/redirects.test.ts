@@ -134,7 +134,7 @@ describe('the URL tracker', () => {
     }
     const cache = new PublishedCache(slow, { readerGraceMs: 1 })
     const redirects = new RedirectRepository(db)
-    const tracker = createRedirectTracker({ cache, redirects, enabled: true })
+    const tracker = createRedirectTracker({ db: h.server.db, cache, redirects, enabled: true })
     const before = await tracker.capture(about)
     await rename(about, { '': 'Contact' })
     cache.invalidate()

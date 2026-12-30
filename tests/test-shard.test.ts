@@ -166,7 +166,10 @@ describe('the release load matrix, in CI', () => {
     expect(when).toContain("contains(github.event.head_commit.message, '--release')")
     expect(when).toContain("!contains(github.event.head_commit.message, '--skip-sequences')")
     expect(when).not.toContain('--skip-load-tests')
-    expect(steps.at(-1)?.run).toBe('bun run test:sequences --minutes 20')
+    expect(steps.slice(-2).map(({ run }) => run)).toEqual([
+      'bun run test:sequences --minutes 20',
+      'bun run test:stops --minutes 5',
+    ])
     // The run's number is another for each push, and the same for a job run again.
     expect(env.CROMBOLO_SEQUENCES_SEED).toMatch(/^\$\{\{ github\.run_id \}\}$/)
     expect(strategy).toMatchObject({ matrix: { dialect: ['sqlite', 'postgres'] } })

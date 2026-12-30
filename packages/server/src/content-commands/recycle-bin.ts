@@ -196,8 +196,11 @@ export const emptyBin = (
     if (chosen.length > 0) {
       const media = await site.media()
       const gone = await media.deleteFromBin(asked.actor(), chosen, { permanently })
-      if (!gone.ok) throw refused(gone)
-      const went = new Set(gone.deleted)
+      const went = new Set('deleted' in gone ? gone.deleted : [])
+      if (!gone.ok) {
+        deleted.push(...chosen.filter((key) => went.has(normaliseUuid(key))))
+        throw refused(gone)
+      }
       deleted.push(...chosen.filter((key) => went.has(normaliseUuid(key))))
     }
     deleted.push(...(await deleteLibrary(asked, site, items, false, { deleted })))

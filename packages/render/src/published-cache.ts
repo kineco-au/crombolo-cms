@@ -136,7 +136,7 @@ export interface PublishedContentSource {
    * snapshot contains. Without it each load reads whatever is current.
    */
   withSnapshot?<T>(
-    fn: (source: PublishedContentSource, checkpoint: number) => Promise<T>,
+    fn: (source: PublishedContentSource, checkpoint: number, definitions?: string) => Promise<T>,
   ): Promise<T>
 }
 
@@ -258,6 +258,8 @@ export interface CacheSnapshot {
    * cannot say.
    */
   checkpoint?: number
+  /** The version of the definitions it was read by, where the source says. */
+  definitions?: string
   /** When it was built. */
   builtAt?: Date
 }
@@ -1003,12 +1005,13 @@ export class PublishedCache {
   }
 
   /** The checkpoint and build time of the snapshot served now; nothing before the first build. */
-  served(): { checkpoint: number | undefined; builtAt: Date } | undefined {
+  served(): { checkpoint: number | undefined; definitions?: string; builtAt: Date } | undefined {
     if (this.#snapshot === EMPTY || !this.#snapshot.builtAt) return undefined
     const own = this.#snapshot.checkpoint
     const checkpoint =
       own === undefined || this.#coveredTo === undefined ? own : Math.max(own, this.#coveredTo)
-    return { checkpoint, builtAt: this.#snapshot.builtAt }
+    const { definitions, builtAt } = this.#snapshot
+    return { checkpoint, ...(definitions === undefined ? {} : { definitions }), builtAt }
   }
 
   /**
@@ -1025,7 +1028,10 @@ export class PublishedCache {
   async #build(): Promise<CacheSnapshot> {
     const source = this.#source
     if (source.withSnapshot)
-      return source.withSnapshot((scoped, checkpoint) => this.#buildFrom(scoped, checkpoint))
+      return source.withSnapshot(async (scoped, checkpoint, definitions) => ({
+        ...(await this.#buildFrom(scoped, checkpoint)),
+        ...(definitions === undefined ? {} : { definitions }),
+      }))
     return this.#buildFrom(source, undefined)
   }
 

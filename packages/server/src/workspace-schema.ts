@@ -66,6 +66,7 @@ import {
   SiteFileRepository,
   sameIso,
   shownAs,
+  textIfKept,
   type WorkspaceFileChange,
   WorkspaceFileRepository,
   WorkspaceGoLiveRepository,
@@ -166,6 +167,7 @@ import {
   routeChanges,
 } from './route-changes.ts'
 import { syncOptionsFor } from './schema.ts'
+import { filesHeldBack } from './schema-follow.ts'
 import { publishSchema, type SchemaStore } from './schema-store.ts'
 import { schemaFilesIn, schemaPathOf } from './schema-transfer.ts'
 import { mergeSynonyms, settingsLabel, synonymsLeft } from './settings-files.ts'
@@ -751,6 +753,7 @@ export function createWorkspaceSchema(
         siteDir: dir,
         routesBeside: routesBeside(config),
         backOfficePath: config.backOfficePath,
+        types: false,
       })
       // Story 723: a component still importing an action the merge removes, said as that.
       const removed = own.filter(([key, text]) => text === null && isActionPath(key))
@@ -1324,7 +1327,7 @@ export function createWorkspaceSchema(
   ): Promise<FileMergePlan> {
     // Story 674: a workflow is set in Main; a copy a workspace holds from before is never merged.
     const changes = held.filter((c) => !isWorkflowKey(c.path))
-    const thereNow = new Map(changes.map((c) => [c.path, c.now]))
+    const thereNow = new Map(changes.map((c) => [c.path, textIfKept(c, 'now')]))
     const arrived = new Set([...own.values()].map(({ path }) => path))
     const gone: string[] = []
     const answers = new Map(
@@ -1768,6 +1771,8 @@ export function createWorkspaceSchema(
       const current = await currentSchemaState(tx)
       if (compareStates(boot.nodeState, current) < 0)
         throw new WriteRejectedError(boot.nodeState, current)
+      const held = filesHeldBack(config)
+      if (held) throw new FileMergeRefused(held)
       const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
       plan.versioned = [settings, files.get(settings) ?? null]
       folders = await foldersGone(tx, moved, new Set(files.keys()))
@@ -1780,6 +1785,7 @@ export function createWorkspaceSchema(
           {
             ...syncOptionsFor(config),
             leaving,
+            running: true,
             blocksLater: true,
             ...(merging ? { remade: await remadeIn(tx, merging.id) } : {}),
           },
@@ -1927,13 +1933,16 @@ export function createWorkspaceSchema(
     return { writes, befores, languages: gone, refusals, domains }
   }
 
+  /** Story 1066: this server's files aren't Main's as they are, so nothing is told from them. */
+  const heldBack = () => filesHeldBack(config) !== undefined
+
   /** Whether the site keeps its list of files; when it does, it is brought to the disk first. */
   const reconcile = async (): Promise<boolean> => {
     await recoverPublishes(db, config, boot.nodeId)
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
     await reconcileSiteFiles(
       db,
-      { copiedNow: () => sharedCopied(), textNow: sharedTextNow },
+      { heldBack, copiedNow: () => sharedCopied(), textNow: sharedTextNow },
       { by: boot.nodeId },
     )
     return true
@@ -1941,7 +1950,7 @@ export function createWorkspaceSchema(
 
   /** Main's files taken as a workspace's copy. */
   const takeCopy = async (workspaceId: number, handle: Db): Promise<void> => {
-    const behind = compareStates(boot.nodeState, await currentSchemaState(db)) < 0
+    const behind = heldBack() || compareStates(boot.nodeState, await currentSchemaState(db)) < 0
     // In a transaction the files are read as they are: reconciling writes beside it.
     const kept =
       behind || handle !== db
@@ -1958,6 +1967,7 @@ export function createWorkspaceSchema(
   }
 
   return {
+    heldBack,
     sharedFiles,
     shown,
     /** A path as a person names it, back to its key (story 653). */
@@ -2434,9 +2444,13 @@ export function createWorkspaceSchema(
      * (the dictionary, the settings, a site file carried to the merge) is read from Main
      * again once its own is gone. Its rows are built again; where they would not build,
      * nothing changes and `DefinitionsRefused` says why. Answers false for a file it has
-     * not changed.
+     * not changed, and for one `unless` says was changed since it was looked at.
      */
-    async putBack(workspace: WorkspaceScope, path: string): Promise<boolean> {
+    async putBack(
+      workspace: WorkspaceScope,
+      path: string,
+      unless?: (tx: Db, key: string) => Promise<boolean>,
+    ): Promise<boolean> {
       const key = keyFor(path)
       let done = false
       const copied =
@@ -2448,6 +2462,7 @@ export function createWorkspaceSchema(
         const held = new WorkspaceFileRepository(tx)
         const lost = await held.isLost(workspace.id, key)
         done = lost || (await held.changes(workspace.id, key)).some((c) => c.path === key)
+        if (done && (await unless?.(tx, key))) done = false
         if (!done) return false
         const now = copied ? await sharedTextNow(key) : null
         await held.follow(workspace.id, key, now === null ? null : { text: now })

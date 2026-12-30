@@ -52,6 +52,7 @@ import {
   problemDetails,
   problemResponse,
   RemotePermissions,
+  reached,
   sameValue,
   type WorkflowKind,
 } from '@crombolo/core'
@@ -1736,6 +1737,13 @@ const planView = (plan: MergePlan) => ({
   findings: plan.findings,
 })
 
+/** What was moved to another workspace was saved in the first meanwhile, so it stays there (story 1042). */
+class ChangedMeanwhile extends Error {
+  constructor(name: string) {
+    super(`${name} was changed meanwhile, so it stays here.`)
+  }
+}
+
 /**
  * The workspace routes, under `<plugin>/api/workspaces`: `GET /` lists yours,
  * or every one for an administrator with `?all=true`; `POST / { name }` opens
@@ -3080,6 +3088,8 @@ export function createWorkspacesApi(
     found: Workspace,
     principal: Principal,
     ref: string,
+    /** Story 1042: it stays where this is no longer how it stands. */
+    asItStood?: string,
   ): Promise<Response | { page: string; name: string }> => {
     const changes = await workspaces.changes(found.id)
     // A page Main deleted since is named by its node (`gone:<id>`), and only waits there.
@@ -3112,6 +3122,11 @@ export function createWorkspacesApi(
         .inWorkspace(found.id)
         .atomically(async (pages, tx) => {
           await assertNodeMayWrite(tx, options.nodeState ?? BASELINE_NODE_STATE)
+          if (
+            asItStood !== undefined &&
+            (await copier.pageStands(found, { page: key, kind, name }, tx, pages)) !== asItStood
+          )
+            throw new ChangedMeanwhile(name)
           const held = new WorkspaceRepository(tx)
           if (made) await pages.delete(key)
           else {
@@ -3124,7 +3139,8 @@ export function createWorkspacesApi(
           await held.settled(found.id, { key })
         })
     } catch (error) {
-      if (error instanceof WorkspaceRefusedError) return refused(error.message, 409)
+      if (error instanceof WorkspaceRefusedError || error instanceof ChangedMeanwhile)
+        return refused(error.message, 409)
       throw error
     }
     return { page: key, name }
@@ -3172,6 +3188,8 @@ export function createWorkspacesApi(
     found: Workspace,
     principal: Principal,
     path: string,
+    /** Story 1042: as for a page. */
+    asItStood?: string,
   ): Promise<Response | { path: string; name: string }> => {
     const schema = options.schema?.()
     if (!schema) return refused('There is no such file here.', 404)
@@ -3187,7 +3205,18 @@ export function createWorkspacesApi(
     if (schema.codeLocked() && CODE_FILE_AREAS.has(areaOfFile(key)))
       return refused('The site’s code is locked, so this file is not changed here.', 409)
     try {
-      await schema.putBack({ id: found.id, key: found.key }, path)
+      const back = await schema.putBack(
+        { id: found.id, key: found.key },
+        path,
+        asItStood === undefined
+          ? undefined
+          : async (tx) => (await copier.fileStands(found, key, tx)) !== asItStood,
+      )
+      if (!back && asItStood !== undefined)
+        return refused(
+          new ChangedMeanwhile(fileName(change ? keptText(change) : null, key)).message,
+          409,
+        )
     } catch (error) {
       if (!(error instanceof DefinitionsRefused)) throw error
       if (error.inUse)
@@ -3458,6 +3487,16 @@ export function createWorkspacesApi(
         },
         409,
       )
+    // Read before the copy reads them, so an edit saved between the two counts as one made since.
+    const stood = new Map<Copied, string>()
+    if (move)
+      for (const c of [planned.item, ...planned.along])
+        stood.set(
+          c,
+          isCopiedPage(c)
+            ? await copier.pageStands(found, c)
+            : await copier.fileStands(found, c.path),
+        )
     try {
       await copier.apply(found, to, planned)
     } catch (error) {
@@ -3487,12 +3526,25 @@ export function createWorkspacesApi(
     }
 
     const kept: string[] = []
+    const changedSince: string[] = []
+    /** Undone here once it is there, unless it was saved here meanwhile. */
+    const goes = async (c: Copied): Promise<boolean> => {
+      const before = stood.get(c)
+      const undone = isCopiedPage(c)
+        ? await undoPage(found, principal, c.page, before)
+        : await undoFile(found, principal, schema?.shown(c.path) ?? c.path, before)
+      if (!(undone instanceof Response)) return true
+      kept.push(told(c))
+      const now = isCopiedPage(c)
+        ? await copier.pageStands(found, c)
+        : await copier.fileStands(found, c.path)
+      if (now !== before) changedSince.push(told(c))
+      return false
+    }
     const told = (c: Copied) => (closed.has(c) ? HIDDEN_ITEM : c.name)
     if (move) {
-      const undone = isCopiedPage(item)
-        ? await undoPage(found, principal, item.page)
-        : await undoFile(found, principal, schema?.shown(item.path) ?? item.path)
-      if (undone instanceof Response) kept.push(item.name)
+      await reached('move:copied')
+      const gone = await goes(planned.item)
       // What came along goes from here where nothing left here needs it: a type its pages
       // still use is refused by the undo itself, and kept.
       const along = [...planned.along].reverse()
@@ -3503,20 +3555,16 @@ export function createWorkspacesApi(
       const files = new WorkspaceFileRepository(db)
       for (const c of ordered) {
         if (isCopiedPage(c)) {
-          if (await copier.stillNamed(found, c.page, isCopiedPage(item) ? item.page : ''))
+          if (await copier.stillNamed(found, c.page, gone && isCopiedPage(item) ? item.page : ''))
             kept.push(told(c))
-          else if ((await undoPage(found, principal, c.page)) instanceof Response)
-            kept.push(told(c))
+          else await goes(c)
           continue
         }
         const sibling = c.path.endsWith('.tsx') ? c.path.replace(/\.tsx$/, '.type.ts') : undefined
         const typeStays =
           sibling !== undefined && ((await files.held(found.id, sibling))?.text ?? null) !== null
         if (typeStays || (await copier.stillImported(found, c.path))) kept.push(c.name)
-        else if (
-          (await undoFile(found, principal, schema?.shown(c.path) ?? c.path)) instanceof Response
-        )
-          kept.push(c.name)
+        else await goes(c)
       }
       await options.comments?.()?.settle(principal, found)
     }
@@ -3543,6 +3591,7 @@ export function createWorkspacesApi(
       comesUnnamed,
       replaced: planned.replaces,
       kept,
+      changedSince,
     })
   }
 

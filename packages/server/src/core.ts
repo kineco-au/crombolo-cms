@@ -15,7 +15,7 @@ import {
   USER_DELEGATE,
 } from '@crombolo/backoffice-host/registry'
 import { LIVE_PLACE } from '@crombolo/common'
-import { mediaJobHandlers } from '@crombolo/content'
+import { finishDeletingFiles, mediaJobHandlers } from '@crombolo/content'
 import {
   boundedCommerce,
   boundedTranslation,
@@ -25,6 +25,7 @@ import {
   PRODUCT_CATALOGUE_TYPE_ALIAS,
 } from '@crombolo/core'
 import {
+  addressesToRedirect,
   appendCacheInstruction,
   beforeEditBegins,
   ContentTypeRepository,
@@ -69,6 +70,7 @@ import { createMediaSource, createPublishedContentSource } from './adapters/docu
 import { createBackOfficeWatch } from './back-office-nodes.ts'
 import { backOfficeUrl, documentEditUrl } from './back-office-url.ts'
 import { BACKOFFICE_EXTERNAL_PATH } from './backoffice-external.ts'
+import { restoreCutShort, restoreCutShortSaid } from './backup.ts'
 import { createBundleApi, extensionPrincipal } from './bundle-api.ts'
 import { createBundleFiles, extensionDataDir } from './bundle-files.ts'
 import {
@@ -146,6 +148,7 @@ import {
   createBundleIdentityProviders,
   IdentityProviderOverrides,
 } from './identity-provider-overrides.ts'
+import { finishImports } from './import-finish.ts'
 import { siteInterception } from './intercepted.ts'
 import { inBuildTurn } from './island-builds.ts'
 import { buildIslands, viteIslandsAddress } from './islands.ts'
@@ -171,11 +174,14 @@ import {
   siteJobProblems,
 } from './owner-jobs.ts'
 import { createPersonPictures } from './person-pictures.ts'
+import { removeUnsavedMedia } from './placed-media.ts'
 import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
-import { createRedirectTracker } from './redirects.ts'
+import { createRedirectTracker, finishRedirects } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
+import { finishReverts } from './revert-import.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
+import { createSchemaFollower } from './schema-follow.ts'
 import { useSchemaStore } from './schema-store.ts'
 import { createScratch, SCRATCH_JOB_PREFIX, SCRATCH_JOB_WORDS } from './scratch.ts'
 import { scratchPorts } from './scratch-own.ts'
@@ -399,6 +405,9 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // Every node opens every owner's tables: a `web` node answers extensions' public routes
   // and their writes to their own tables too (story 459). Only an owner migrates them.
   let opened = chains
+  // Story 952: started on half of one site and half of another, it would write to both.
+  const restoring = restoreCutShort(config)
+  if (restoring) throw new Error(restoreCutShortSaid(restoring))
   let booted: Awaited<ReturnType<typeof bootstrapDatabase>>
   for (;;) {
     try {
@@ -592,6 +601,18 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         error: String(error),
       }),
     )
+    // Story 952: those of an import, and its media where its content never committed.
+    await finishImports(db, config).catch((error: unknown) =>
+      logger('transfer').error('An import that was cut short could not be finished: {error}', {
+        error: String(error),
+      }),
+    )
+    // Story 1064: and the files and types of an import's revert that was cut short.
+    await finishReverts(db, config).catch((error: unknown) =>
+      logger('revert').error('A revert that was cut short could not be finished: {error}', {
+        error: String(error),
+      }),
+    )
   }
   const copied = await useSchemaStore(config)
   if (config.schemaStore)
@@ -603,6 +624,17 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // A node that does not own the schema still loads it — the renderer needs the
   // property definitions — but writes none of it.
   const schema = await bootSchema(db, owns ? config : { ...config, syncSchemaAtBoot: false })
+  // Story 1066: what another server published is taken up from here on, its files included.
+  const follower = schema.compatibilityMode
+    ? undefined
+    : createSchemaFollower({
+        db,
+        config,
+        nodeState: schema.nodeState,
+        moved: schema.followed === true,
+        owns,
+      })
+  await follower?.settle()
 
   // Definitions are files, so they are re-read rather than cached with the content:
   // nothing about a publish tells this node that one changed.
@@ -613,6 +645,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   setActionFormSigner((form, place) => signActionForm(formSecret, form, place))
   const publishedSource = createPublishedContentSource(db, {
     nodeState: schema.nodeState,
+    ...(follower ? { follow: follower.follow } : {}),
     nodeId: schema.nodeId,
     environment: config.environment,
   })
@@ -641,6 +674,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     cacheOptions,
     cache,
     tracker: createRedirectTracker({
+      db,
       cache,
       redirects: new RedirectRepository(db),
       enabled: config.trackRedirects,
@@ -660,6 +694,17 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     })
   }
   await afterSync(schema.report)
+  // Story 952: the redirects of a change a server stopped in once it had committed.
+  if (owns)
+    try {
+      const before = await addressesToRedirect(db)
+      if (before) await redirectAfterUrlChange(urlChange, before)
+      await finishRedirects(db, urlChange.tracker)
+    } catch (error) {
+      log.error('The redirects of a change that was cut short could not be recorded: {error}', {
+        error: String(error),
+      })
+    }
   // A snapshot of the views, so a template edited anywhere — the backoffice, a
   // deploy, a bucket synced underneath — is picked up without restarting this
   // node. `assertViewRuntime` first, because a cache directory the JSX runtime
@@ -819,6 +864,15 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         error,
       }),
     )
+  if (!db.readOnly && owns)
+    try {
+      await removeUnsavedMedia(db, mediaFiles)
+      await finishDeletingFiles(db, deletedMedia(db, mediaFiles, config.deletedMediaDays))
+    } catch (error) {
+      logger('media').error('Media files a stopped server left could not be cleared: {error}', {
+        error: String(error),
+      })
+    }
   const webhooks = createWebhookService({
     db,
     secretKey: config.secretKey,
@@ -1414,11 +1468,39 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       })
     : null
 
+  /** The pages read anew; a worker builds them only when a job asks. */
+  const built = async (): Promise<void> => {
+    if (config.role === 'worker') return
+    await cache
+      .fresh()
+      .catch((error: unknown) =>
+        renderLog.error('Could not rebuild the published cache: {error}', { error }),
+      )
+  }
+  const rebuilt = (): Promise<void> => {
+    cache.invalidate()
+    return built()
+  }
+
   const poller = new CacheInstructionPoller({
     db,
     nodeId: schema.nodeId,
     nodeState: schema.nodeState,
     role: config.role,
+    ...(follower
+      ? {
+          follow: {
+            settle: follower.settle,
+            followed: async () => {
+              schemaLog.info('Took up version {version}, published on another server', {
+                version: schema.nodeState.version,
+              })
+              mediaCache.clear()
+              await rebuilt()
+            },
+          },
+        }
+      : {}),
     // `schema` and `content` change what renders: schema alters property
     // definitions. `views` changes the code that renders it, which is a new
     // snapshot rather than anything in the published cache.
@@ -1487,25 +1569,14 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
       putBack: async () => {
         log.warning('The database was put back: this server serves what it holds from now')
         cache.putBack()
-        if (config.role === 'worker') return
-        await cache
-          .fresh()
-          .catch((error: unknown) =>
-            renderLog.error('Could not rebuild the published cache: {error}', { error }),
-          )
+        await built()
       },
       behind: () => {
         // Already dropped by a change made here: the next reader rebuilds it and
         // waits, so a read after this node's own write is never answered stale.
         const dropped = cache.stale
         cache.invalidate()
-        if (config.role === 'worker' || dropped) return
-        return cache
-          .fresh()
-          .then(() => {})
-          .catch((error: unknown) =>
-            renderLog.error('Could not rebuild the published cache: {error}', { error }),
-          )
+        return dropped ? undefined : built()
       },
     },
     media: {
