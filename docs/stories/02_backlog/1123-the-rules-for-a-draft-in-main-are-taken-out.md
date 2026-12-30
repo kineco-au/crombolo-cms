@@ -43,6 +43,8 @@ Stories 899, 926, 969, 981, 1044, 1061 and 1075 each mended a meeting of a draft
 
 **Order and size.** L, not M: little to decide, but eight files of rules and some thirty of tests. After `1119`. `1091`, `1094`, `1087` and `1145` wait for it.
 
+**Also dead by then,** to be taken out here if nothing calls them (read 2026-12-31): `askBeforeServing` and `toServe`; `asPublished` and what it switches; `StagedChange.drafts`, `draftOver`, `draftLanguages` and `NEWER_DRAFT_BESIDE`; and in Main `publishRefusal`, `branchRefusal` and `newPageRefusal`, but for a member type.
+
 ## Acceptance criteria
 
 - [ ] The story lists, before anything is removed, each rule, answer and test that exists for a draft in Main, from the code and not from this context.

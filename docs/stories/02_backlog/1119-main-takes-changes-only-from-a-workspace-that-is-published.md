@@ -57,6 +57,11 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 A site with `CROMBOLO_WORKSPACES=false` doesn't start, since `1114`.
 
+**To be decided by the maintainer** (found 2026-12-31, read in the code): what `crombolo push` with content, `pull` over a folder that has some, and the content of an extension do on a site that has content. All three call `installBundleContent` with no way into a workspace, so under this rule they would be refused as they stand. The table says an extension stays and names neither of the others.
+
+- **A.** `push` and an extension's content go into a workspace, as `site import` does. `pull` over a folder still replaces it: it is the person's own copy.
+- **B.** All three write to Main at once, as today, recorded as a change.
+
 **Tests,** the first failing first: `writers-to-main.test.ts` gets a column, refused or let through with why, checked against the table in the doc; `main-merge-only.test.ts` without its setting; `change-undo*.test.ts`; `every-change-has-a-place.test.ts`; both databases.
 
 **What may break.** Every API client, extension and script that writes to Main gets a 409 in words. A 0.117.0 server beside this one takes direct changes until it is replaced: they go live as it says, and drafts and times it saves are moved after (`1121`, `1122`). An operator replaces all servers soon, and the notes say so. No step is a contract, so the `beside` jobs run.

@@ -39,6 +39,8 @@ A workspace still has one time of its own. The page it takes down isn't in Main 
 
 **Order and size.** L, not M: a migration, the timer, the approval and the sequences. After `1116` and `1148`, before `1118`. `1122` makes its workspaces for a page with both times from this.
 
+**Kept small on purpose:** `docs/proposals/less-to-keep-in-step.md` proposes that only a release has a time. Put the second time in one place that a workspace and a release both use, not in a copy for each.
+
 ## Acceptance criteria
 
 - [ ] A workspace sent with *Hold once approved* and a time to come down keeps that time through its approval. Published before it, the pages come down at it. Published after it, the publish is refused until the time is changed or taken off.
