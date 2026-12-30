@@ -27,9 +27,9 @@ Found on 2026-12-30 by a review of what 0.117.0 changed. Not tried: read from th
 
 1. In the apply loop's `move`: where the item isn't in the bin, is below the target already and the row has no `sortOrder`, don't call `moveTo`. Its name (`nameWhere`) and `misplaced` are still done. Nothing moved, so no event and no entry in the change. `move` itself stays: a person's move goes last.
 2. Refuse, the smaller of the two the criterion allows. `hasPagesBelow` gives the items below, those of waiting moves too (`placesIn(…).given`), and the sentence names them through `namesTold`: *“P” has pages below it, so it can only be copied: “Z”.* `stillNamed` asks the same, so a page that is only taken along stays too.
-3. As decided. If it is left out: `planFor` no longer counts an order as `binned`, and `reorder` passes over what is in the bin.
+3. `planFor` no longer counts an order as `binned`, and `reorder` passes over what is in the bin.
 
-**To be decided:** an item the workspace put in order and Main has binned since. Recommended: leave it out of the order and publish the rest, as for one Main moved away (`1071`).
+**Decided by the maintainer, 2026-12-30:** an item the workspace only put in order, and Main has binned since, is left out of the order and stays in the bin, and the rest is published, as for one Main moved away (`1071`). One the workspace changed in any other way is refused or asked about as now.
 
 **Tests, failing first,** on both databases: `tests/workspace-same-move.test.ts` (1 and 3) and `tests/workspace-copy.test.ts` (2), for pages, media and the Library where they have it. Kept sequences for 1 and 3 in `operation-sequences-kept.ts`. A move to another workspace is no operation of `938`: 2 has its own test, and the story says so.
 
@@ -44,6 +44,6 @@ Found on 2026-12-30 by a review of what 0.117.0 changed. Not tried: read from th
 - [ ] A test shows each first.
 - [ ] An item the workspace and Main both moved to one place keeps the place among its siblings that Main gave it.
 - [ ] Moving a made page to another workspace takes with it the moves of other items into it, or refuses and says which items are in the way.
-- [ ] The third is decided by the maintainer before it is built, and built as decided.
+- [ ] A workspace that sorted items of which Main has binned one since is published, the rest in the workspace's order and the binned one still in the bin. Where the workspace changed that item too, it is asked about as before.
 - [ ] Main’s and the workspace’s same move, and the order with a binned item, join the pairs and sequences of `938`; *Move* to another workspace is no operation there, and has a test of its own. No new `crombolo` command.
 - [ ] Release notes.
