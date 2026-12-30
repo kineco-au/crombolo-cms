@@ -32,7 +32,7 @@ Reported by people who host Crombolo, 2026-12-30, from 0.116.0 on Postgres: two 
 - [ ] A benchmark saves, stages and publishes one type on sites of 10, 50 and 200 types, on SQLite and Postgres, in Main and in a workspace, and on the site that receives the change. It is run first on the code as it is, and the figures are in `docs/performance.md`.
 - [ ] What grows with the number of types is found and written down there.
 - [ ] Saving, staging or publishing one type repeats no work for every other type, but where it must, which is said.
-- [ ] Each of the three holds to a budget at 200 types that the benchmark fails on, and `951` watches it.
+- [ ] Each of the three holds to a budget at 200 types that the benchmark fails on, and is there for `951`, in 0.118.0, to watch.
 - [ ] The tests of types, of their files and of the pairs and sequences of `938` pass unchanged on SQLite and Postgres.
 - [ ] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`: it makes what is there quicker.
 - [ ] Release notes, under what changed for people who host.
