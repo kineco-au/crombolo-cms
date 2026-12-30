@@ -76,4 +76,4 @@ What no workspace holds is changed in Main as now: users and groups, hostnames, 
 - `save-choices` answers its old fields, and the old headers are taken, for a tab opened before the upgrade. `1119` takes them out.
 - No control was found that doesn't ask the guard, so the client's fork is unchanged. A page's template is its type's and is only named on the page.
 
-**Left.** Browser specs that change something in Main through the screen, and so meet *Edit in workspace* now, are to be moved to a workspace: `editInNewWorkspace` in `tests/browser/fixtures.ts` does it. An extension's settings (`bundles`) are not read only in Main.
+**Left.** Browser specs that change something in Main through the screen, and so meet *Edit in workspace* now, are to be moved to a workspace: `editInNewWorkspace` in `tests/browser/fixtures.ts` does it. Three of `publishing.browser.ts` were seen to fail so, typing in Main; whether a site's own button still publishes from Main is `1119`'s. An extension's settings (`bundles`) are not read only in Main.
