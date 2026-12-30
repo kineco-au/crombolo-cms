@@ -240,8 +240,16 @@ describe(`a change made here in one step (${dialectUnderTest})`, () => {
       await inOne(s, 'Gone', [[gone, 'Gone again']]),
     ]
     for (const key of [one, two]) await s.ok(await s.merge(editor, key, { at: at.toISOString() }))
-    await s.ok(await s.call(s.admin, 'PUT', `${V1}/document/${gone}/move-to-recycle-bin`, {}))
-    await s.ok(await s.call(s.admin, 'DELETE', `${V1}/recycle-bin/document/${gone}`))
+    for (const [method, path] of [
+      ['PUT', `document/${gone}/move-to-recycle-bin`],
+      ['DELETE', `recycle-bin/document/${gone}`],
+    ] as const)
+      await s.ok(
+        await s.admin.call(`${V1}/${path}`, {
+          method,
+          headers: { 'crombolo-accept': 'scheduled' },
+        }),
+      )
     const done = await s.admin.server.runScheduledWorkspaces(new Date(at.getTime() + 2 * 3_600_000))
     expect(done.published).toEqual([])
     const states = await editor.json<{ items: Array<{ workspaceKey: string; state: string }> }>(
@@ -274,7 +282,10 @@ describe(`a change made here in one step (${dialectUnderTest})`, () => {
     const asked = await disable()
     expect([asked.status, await asked.text()]).toEqual([409, expect.stringContaining(key)])
     await s.ok(await disable({ 'crombolo-new-owner': await s.keyOf(other) }))
-    expect(await s.viewOf(key)).toMatchObject({ ownerKey: await s.keyOf(other), changeOnly: true })
+    expect(await other.json(`${WORKSPACES}/${key}`)).toMatchObject({
+      ownerKey: await s.keyOf(other),
+      changeOnly: true,
+    })
     await s.ok(await s.merge(other, key))
     expect((await s.inMain(note)).body).toBe('Note again')
   })
@@ -327,9 +338,13 @@ describe(`who may act on a change with no workspace (${dialectUnderTest})`, () =
     const each = async (name: string, run: (key: string) => Promise<Response>, first?: string) => {
       const key = await make()
       if (first) await s.ok(await s.merge(s.people.editor, key, { at: TOMORROW() }))
-      out[name] = (await run(key)).status
-      await s.call(s.admin, 'POST', on(key, 'unschedule'), {})
-      await s.call(s.admin, 'DELETE', `${WORKSPACES}/${key}`)
+      const answers = [
+        await run(key),
+        await s.call(s.admin, 'POST', on(key, 'unschedule'), {}),
+        await s.call(s.admin, 'DELETE', `${WORKSPACES}/${key}`),
+      ]
+      for (const answer of answers) await answer.text()
+      out[name] = (answers[0] as Response).status
     }
     await each('publish', (key) => s.merge(who, key))
     await each('schedule', (key) => s.merge(who, key, { at: TOMORROW() }))

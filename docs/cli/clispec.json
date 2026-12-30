@@ -2948,6 +2948,138 @@
       "outcomes": ["problems_found"]
     },
     {
+      "name": "changes discard",
+      "description": "discard a change with no workspace, or reject one from another site",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "change",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "discarded",
+          "type": "boolean"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "change",
+          "type": "string",
+          "required": true,
+          "description": "one change, by its id, or by its name where only one has it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "discard it, rather than only saying what would go"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict",
+        "confirmation_required"
+      ]
+    },
+    {
+      "name": "changes edit",
+      "description": "make a change with no workspace a workspace, to go on with it there",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "change",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "workspace",
+          "type": "object",
+          "fields": [
+            {
+              "name": "key",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "change",
+          "type": "string",
+          "required": true,
+          "description": "one change, by its id, or by its name where only one has it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "refused", "conflict"]
+    },
+    {
       "name": "changes expect",
       "description": "before restarting onto a bundle’s files, record them with the import of it to come",
       "effects": "idempotent",
@@ -2992,6 +3124,574 @@
         }
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused"]
+    },
+    {
+      "name": "changes publish",
+      "description": "publish a change with no workspace: a dry run says what it would do and runs the checks",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "change",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "published",
+          "type": "boolean"
+        },
+        {
+          "name": "blockers",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "changeId",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "goesLiveAt",
+          "type": "string",
+          "nullable": true,
+          "description": "with --at: when it goes live, or would (story 788)"
+        },
+        {
+          "name": "goesLive",
+          "type": "array",
+          "description": "the pages it makes live (story 793)",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "comesDown",
+          "type": "array",
+          "description": "the pages it takes down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "staysDown",
+          "type": "array",
+          "description": "the pages it changes that stay down",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "scheduled",
+          "type": "array",
+          "description": "the pages with a time of their own",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "key",
+                "type": "string"
+              },
+              {
+                "name": "name",
+                "type": "string"
+              },
+              {
+                "name": "cultures",
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "inTheWay",
+          "type": "array",
+          "description": "each scheduled workspace it is in the way of (story 789): at, by, workspace where you may open it, and items; --accept scheduled goes ahead",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "scheduledConflicts",
+          "type": "array",
+          "description": "with --at: each conflict with one scheduled before it (story 789): id, name, what, with, mine and theirs; --settle answers each",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "toAccept",
+          "type": "array",
+          "description": "in a dry run, each thing to accept as it is published (story 832), by its id or kind",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "says",
+                "type": "string"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "description": "what goes, in a few words (story 842)"
+              },
+              {
+                "name": "loses",
+                "type": "string",
+                "description": "how many pages lose it, and what the workspace does to them; how many items go with one deleted"
+              },
+              {
+                "name": "accept",
+                "type": "string",
+                "description": "what accepts it as it is now, asked again once more goes with it"
+              },
+              {
+                "name": "does",
+                "type": "object",
+                "description": "of those items, by kind, how many it makes, edits, deletes, moves or takes down"
+              },
+              {
+                "name": "losing",
+                "type": "object",
+                "description": "the pages: total, hidden (those you may not open), and items, each with key, name, where, does and was"
+              },
+              {
+                "name": "pages",
+                "type": "integer",
+                "description": "the pages it affects; absent, as each number is, where not counted"
+              },
+              {
+                "name": "livePages",
+                "type": "integer",
+                "description": "how many of them are live"
+              },
+              {
+                "name": "media",
+                "type": "integer",
+                "description": "the media items it affects"
+              },
+              {
+                "name": "members",
+                "type": "integer",
+                "description": "the members it affects"
+              },
+              {
+                "name": "libraryItems",
+                "type": "integer",
+                "description": "the Library items it affects"
+              },
+              {
+                "name": "liveLibraryItems",
+                "type": "integer",
+                "description": "how many of them are live"
+              }
+            ]
+          }
+        },
+        {
+          "name": "routes",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "middleware",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "actions",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "warnings",
+          "type": "array",
+          "description": "the names pages could not have, and what they are called (story 739)",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "nothingToDo",
+          "type": "boolean",
+          "description": "there when it changes nothing in Main (story 782)"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "change",
+          "type": "string",
+          "required": true,
+          "description": "one change, by its id, or by its name where only one has it"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "publish, rather than only saying what would"
+        },
+        {
+          "name": "--at",
+          "type": "string",
+          "description": "schedule it for this time instead, as an ISO date and time"
+        },
+        {
+          "name": "--accept-lossy",
+          "type": "string[]",
+          "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        },
+        {
+          "name": "--settle",
+          "type": "string[]",
+          "description": "with --at: settle a conflict with one scheduled before it, by its id, or all=mine|theirs; repeatable"
+        },
+        {
+          "name": "--without-approval",
+          "type": "boolean",
+          "description": "an administrator publishes it without the approval it waits for; needs --reason"
+        },
+        {
+          "name": "--reason",
+          "type": "string",
+          "description": "why it is published without approval; recorded, and told to its approvers"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "refused",
+        "conflict",
+        "confirmation_required"
+      ],
+      "outcomes": ["conflicts_found", "lossy_unaccepted"]
+    },
+    {
+      "name": "changes send",
+      "description": "send a change with no workspace for approval: the last approval publishes it, unless it is held",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "change",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "heldBy",
+          "type": "object",
+          "nullable": true,
+          "description": "who holds it once approved, so its last approval does not publish it"
+        },
+        {
+          "name": "approvedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "since when it is approved, for one that waits, or waited, to be published"
+        },
+        {
+          "name": "passedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the time it was to go live at, where that passed before it was published"
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "toAccept",
+          "type": "array",
+          "description": "what publishing it takes away, for an approver to accept",
+          "items": {
+            "type": "object",
+            "fields": [
+              {
+                "name": "id",
+                "type": "string"
+              },
+              {
+                "name": "kind",
+                "type": "string"
+              },
+              {
+                "name": "says",
+                "type": "string"
+              },
+              {
+                "name": "title",
+                "type": "string",
+                "description": "what goes, in a few words (story 842)"
+              },
+              {
+                "name": "loses",
+                "type": "string",
+                "description": "how many pages lose it, and what the workspace does to them; how many items go with one deleted"
+              },
+              {
+                "name": "accept",
+                "type": "string",
+                "description": "what accepts it as it is now, asked again once more goes with it"
+              },
+              {
+                "name": "does",
+                "type": "object",
+                "description": "of those items, by kind, how many it makes, edits, deletes, moves or takes down"
+              },
+              {
+                "name": "losing",
+                "type": "object",
+                "description": "the pages: total, hidden (those you may not open), and items, each with key, name, where, does and was"
+              },
+              {
+                "name": "pages",
+                "type": "integer",
+                "description": "the pages it affects; absent, as each number is, where not counted"
+              },
+              {
+                "name": "livePages",
+                "type": "integer",
+                "description": "how many of them are live"
+              },
+              {
+                "name": "media",
+                "type": "integer",
+                "description": "the media items it affects"
+              },
+              {
+                "name": "members",
+                "type": "integer",
+                "description": "the members it affects"
+              },
+              {
+                "name": "libraryItems",
+                "type": "integer",
+                "description": "the Library items it affects"
+              },
+              {
+                "name": "liveLibraryItems",
+                "type": "integer",
+                "description": "how many of them are live"
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "change",
+          "type": "string",
+          "required": true,
+          "description": "one change, by its id, or by its name where only one has it"
+        },
+        {
+          "name": "--accept",
+          "type": "string",
+          "enum": ["scheduled"],
+          "description": "scheduled: go ahead with a change in the way of a scheduled workspace"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--note",
+          "type": "string",
+          "description": "what you say to the approvers"
+        },
+        {
+          "name": "--at",
+          "type": "string",
+          "description": "when it goes live once approved, as an ISO date and time"
+        },
+        {
+          "name": "--hold",
+          "type": "boolean",
+          "description": "hold it once approved, rather than publish it"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "make the checks sending makes, sending nothing"
+        },
+        {
+          "name": "--without-approval",
+          "type": "string[]",
+          "description": "a workflow to skip, by its name or alias, where it lets you; repeatable"
+        },
+        {
+          "name": "--accept-lossy",
+          "type": "string[]",
+          "description": "a change that loses data, removes or renames, by its id or kind; repeatable"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "changes send-back",
@@ -3189,6 +3889,195 @@
       ],
       "errors": ["usage", "internal", "auth", "not_found", "refused", "unavailable"],
       "outcomes": ["conflicts_found"]
+    },
+    {
+      "name": "changes unschedule",
+      "description": "take the time off a scheduled change with no workspace, so it does not go live",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "change",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "wasAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the time it had"
+        },
+        {
+          "name": "unscheduled",
+          "type": "boolean"
+        },
+        {
+          "name": "approved",
+          "type": "boolean",
+          "description": "it is approved, and waits"
+        }
+      ],
+      "confirmation_bypass_arg": "--yes",
+      "args": [
+        {
+          "name": "change",
+          "type": "string",
+          "required": true,
+          "description": "one change, by its id, or by its name where only one has it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        },
+        {
+          "name": "--dry-run",
+          "type": "boolean",
+          "description": "say what it would do, changing nothing"
+        },
+        {
+          "name": "--yes",
+          "type": "boolean",
+          "description": "take it off, rather than only saying what would happen"
+        }
+      ],
+      "errors": [
+        "usage",
+        "internal",
+        "auth",
+        "not_found",
+        "conflict",
+        "refused",
+        "confirmation_required"
+      ]
+    },
+    {
+      "name": "changes withdraw",
+      "description": "take back a change with no workspace you sent for approval",
+      "effects": "non_idempotent",
+      "cardinality": "single",
+      "output_fields": [
+        {
+          "name": "where",
+          "type": "string"
+        },
+        {
+          "name": "change",
+          "type": "object",
+          "fields": [
+            {
+              "name": "id",
+              "type": "string"
+            },
+            {
+              "name": "name",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "key",
+          "type": "string"
+        },
+        {
+          "name": "workspace",
+          "type": "object"
+        },
+        {
+          "name": "state",
+          "type": "string"
+        },
+        {
+          "name": "sentBy",
+          "type": "object"
+        },
+        {
+          "name": "sentAt",
+          "type": "string"
+        },
+        {
+          "name": "publishAt",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "outcome",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "heldBy",
+          "type": "object",
+          "nullable": true,
+          "description": "who holds it once approved, so its last approval does not publish it"
+        },
+        {
+          "name": "approvedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "since when it is approved, for one that waits, or waited, to be published"
+        },
+        {
+          "name": "passedAt",
+          "type": "string",
+          "nullable": true,
+          "description": "the time it was to go live at, where that passed before it was published"
+        },
+        {
+          "name": "workflows",
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "change",
+          "type": "string",
+          "required": true,
+          "description": "one change, by its id, or by its name where only one has it"
+        },
+        {
+          "name": "--profile",
+          "type": "string",
+          "description": "a hosted site, by its profile, rather than this folder’s"
+        },
+        {
+          "name": "--env",
+          "type": "string",
+          "description": "the hosted site’s environment, named whenever --profile is"
+        },
+        {
+          "name": "--include-private",
+          "type": "boolean",
+          "description": "an administrator: read a workspace you are not in, a person’s own included"
+        }
+      ],
+      "errors": ["usage", "internal", "auth", "not_found", "conflict", "refused", "unavailable"]
     },
     {
       "name": "commerce add",
@@ -33178,6 +34067,14 @@
           "name": "others",
           "type": "array",
           "description": "with --page: who else changed it in the last seven days, each `owner` and `at`, with `workspace` only where you may open it; with --scheduled: the scheduled ones you may not open, each `owner`, `changes`, `goLive`, and `release` when it is in one",
+          "items": {
+            "type": "object"
+          }
+        },
+        {
+          "name": "changes",
+          "type": "array",
+          "description": "with --page: the changes with no workspace that change it, each `owner`, `mine`, `does`, `state` and `goLive.at` when it has a time, with `change` only where you may publish it",
           "items": {
             "type": "object"
           }

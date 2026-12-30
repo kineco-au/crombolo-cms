@@ -48,3 +48,26 @@ What makes one: *Publish…* and *Unpublish…* on a page in Main (`1118`), an i
 - [ ] Making, publishing, scheduling and discarding one, and *Edit in workspace*, join the pairs and sequences of `938`, on one site and with the second site of `1049`.
 - [ ] Tested on SQLite and Postgres.
 - [ ] `docs/workspaces.md`, `docs/changes.md` and `docs/permissions.md` say it. Release notes, with the migration, and `bun run generate`.
+
+## Implementation
+
+The failing test (`tests/change-only.test.ts`) showed that a change staged from another site stood among the workspaces with nothing to tell it apart, kept a new workspace from taking its name, and answered an administrator's *Edit in workspace* with 404.
+
+- **Kept:** migration 182, `AddChangesOnly` (`packages/data/src/schema/changes-only.ts`), adds `workspace.change_only`. `Workspace.changeOnly` is true for one marked, and for one staged as it came that isn't linked. No row is rewritten, so what waited through the upgrade reads right.
+- **Made** by `inOneStep` (`packages/server/src/change-only.ts`), which a server has as `inOneStep`. It takes `{ name, owner, description, from }` and the work, answers `{ value, change? }`, and can be one of a caller's transaction (`within`). The mark is written last.
+- **Who may act** is `mayAct` (`workspaces.ts`): a member, an administrator, or anyone who may do all it does. The routes, the Management API's header, *Approvals*, *Releases*, waiting changes and previews all ask it. Someone it lets in is `actsFor` and has what its owner has, until it is a workspace.
+- **An item's screen** can say what waits for it: `GET touched/{item}` answers `changes`, with whose, what it does to that item (`does`) and its time, and `change` with its name only for whoever may act on it. The screen itself is `1118`'s.
+- **Commands** share their work with the `workspace` ones (`publish-command.ts`, `send-command.ts`), and find a change with `changeAmong` (`change-commands.ts`).
+- **Readers of open workspaces** are listed in `tests/open-workspaces-read.test.ts`, each with whether it leaves these out.
+- **Pairs and sequences:** `tests/operation-one-step.test.ts` does each operation on pages, media and the Library in one step, publishes it as it is or once made a workspace and changed again, has the second site take it, and undoes it. An import is left out, as it opens a workspace of its own until `1120`, and so is an undo in the same step, which leaves nothing. One seed in four publishes its workspaces as such changes.
+
+**Chosen while building:**
+
+- **`changes publish` has no `--until` yet.** The second time is `1117`'s, and a flag that does nothing would be worse than none. `1117` adds it.
+- **A step stopped partway** stays as an ordinary workspace of whoever began it, with what it had done. It is never marked, so one that is marked is always whole.
+- **It is announced as nothing opened.** No event says a workspace was opened; its publish, schedule and discard are told as before.
+- **`GET workspaces` lists the workspaces first,** then the changes the reader may act on, so a command line of 0.117.0 that takes the first of a name takes a workspace.
+- **`--workspace` with a change's name** is still allowed for a command that only reads, as `changes stage` leads to `workspace check` and `status`. A write is refused, giving `crombolo changes edit`.
+- **A staged change under the name of an open workspace** is still refused, unless it is to have another name, as scripts rely on it.
+- **Where part of what it holds is gone from Main,** nobody can be said to have the right to that part: whoever made it and administrators act on it.
+- **Until `1149` and `1118`,** a staged change is in *Approvals* and *Releases* where it is sent or scheduled, at its own address and on the command line, and in no other list of the back office. The three are of one release.
