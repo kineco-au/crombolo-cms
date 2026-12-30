@@ -155,6 +155,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1085` | A branch written as content files stays in its place (0.117.0) | must | S | done | 984 |
 | `1067` | Media moved by hand is judged by where it was, too (0.117.0) | should | S | done | 908 |
 | `1086` | What a workspace made in something it deleted doesn't stop its publish (0.117.0) | should | S | done | 1054 |
+| `1074` | An import of media goes on though a type is saved beside it (0.117.0) | should | S | done | 1069 |
 
 ### Epic E — Cross-cutting
 
@@ -663,6 +664,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1064` | A revert cut short between its pages and its files is finished (0.117.0) | should | M | done | 1041 |
 | `1066` | A field published on one server is shown by all of them (0.117.0) | must | M | done | 1001, 1028 |
 | `1136` | A stopped restore loses nothing, and no server starts on it (0.117.0) | must | S | done | 952 |
+| `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | done | 952 |
 
 ### Epic S — Workspaces and changes
 
@@ -974,6 +976,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1130` | What is typed in a field given another editor is kept once Main has that editor too (0.117.0) | must | S | done | 975 |
 | `1131` | A publish leaves a field Main gave another editor as Main has it (0.117.0) | must | M | done | 975 |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | done | — |
+| `977` | A sync’s smaller faults (0.117.0) | could | S | done | — |
 
 
 ### Epic U — The Components tab

@@ -110,7 +110,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 |---|---|---|---|---|---|
 | `590` | SAML sign-in and SCIM provisioning | could | L | ready | 031 |
 | `754` | An action signs a member in | should | M | ready | 733 |
-| `1074` | An import of media goes on though a type is saved beside it (0.117.0) | should | S | in progress | 1069 |
 
 ### Epic E — Cross-cutting
 
@@ -293,7 +292,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1033` | Random sequences are run each night (0.117.0) | must | S | in progress | — |
 | `1035` | What changed is read through before each release | should | S | ready | — |
 | `1037` | The database refuses what the damage check looks for | should | L | ready | 940 |
-| `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | in progress | 952 |
 | `1092` | What pages, media and the Library do differently is listed (0.118.0) | should | S | ready | — |
 | `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.118.0) | should | L | backlog | 1092 |
 | `1096` | What writes the database and files together is listed (0.118.0) | must | S | ready | 952, 1064 |
@@ -412,7 +410,6 @@ locked where the code is locked. The stories record decisions to settle before e
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
 | `932` | A type file is imported from the back office (0.118.0) | should | M | ready | 923 |
-| `977` | A sync’s smaller faults (0.117.0) | could | S | in progress | — |
 | `1047` | A site converts a field’s values its own way (0.118.0) | should | M | ready | 975 |
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | ready | — |
