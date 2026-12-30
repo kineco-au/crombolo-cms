@@ -1,15 +1,17 @@
 /**
- * Story 792: the back office's own toast, "Saved in <workspace>", in place of "Document saved"
- * and its like where a change made in Main goes into a workspace. *Open* opens the item there,
- * in a tab of its own, where this tab stays in Main (`saved-in-model.js`). Installed by
- * `workspaces.js`.
+ * Story 792: the back office's own toast, "Saved to <workspace>", in place of "Document saved"
+ * and its like. *Publish…* leads to the workspace's *Scheduling* (story 1115); where the change
+ * was made in Main and this tab stays there, *Open* opens the item in the workspace, in a tab of
+ * its own (`saved-in-model.js`). Installed by `workspaces.js`.
  */
 import { UmbContextConsumerController } from '@umbraco-cms/backoffice/context-api'
 import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
-import { moveAndSay, SAVED_IN_WORDS, savedToasts, sayKept } from './saved-in-model.js'
+import { moveAndSay, SAVED_IN_WORDS, savedToasts, savesSaid, sayKept } from './saved-in-model.js'
+import { currentSide } from './sides.js'
 import { switchWorkspace } from './workspace-choosing.js'
-import { currentWorkspace } from './workspace-client.js'
+import { currentWorkspace, tabWorkspace } from './workspace-client.js'
+import { showScheduling } from './workspaces-state.js'
 
 export class CromboloSavedInElement extends LitElement {
   static properties = { data: { attribute: false } }
@@ -21,7 +23,12 @@ export class CromboloSavedInElement extends LitElement {
       ${
         this.data.href
           ? html`<a href=${this.data.href} target="_blank" rel="noopener">${SAVED_IN_WORDS.open}</a>`
-          : nothing
+          : this.data.key
+            ? html`<uui-button
+                label=${SAVED_IN_WORDS.publish}
+                @click=${() => showScheduling(this.data.key)}
+              ></uui-button>`
+            : nothing
       }
     </uui-toast-notification-layout>`
   }
@@ -30,6 +37,22 @@ export class CromboloSavedInElement extends LitElement {
     a {
       margin-left: var(--uui-size-space-3, 9px);
       color: inherit;
+    }
+    uui-button {
+      margin-left: var(--uui-size-space-3, 9px);
+      font-weight: 700;
+      --uui-button-border-radius: 50px;
+      --uui-button-border-width: 1px;
+      --uui-button-border-color: currentColor;
+      --uui-button-background-color: transparent;
+      --uui-button-background-color-hover: transparent;
+      --uui-button-contrast: currentColor;
+      --uui-button-contrast-hover: currentColor;
+    }
+    uui-button:focus-within {
+      outline: 2px solid currentColor;
+      outline-offset: 2px;
+      border-radius: 50px;
     }
   `
 }
@@ -46,15 +69,23 @@ export const quietly = toasts.quietly
 /** Resolves once no change is being saved in a workspace. */
 export const savesDone = toasts.free
 
-/** Says where a change was saved; with `href`, offers *Open*. */
+/** Says where a change was saved; with `href`, offers *Open*, else *Publish…*. */
 export const saySavedIn = (workspace, href) =>
   toasts.say(() =>
     // The back office reads `message` out.
     notifications?.peek('positive', {
       elementName: 'crombolo-saved-in',
-      data: { message: SAVED_IN_WORDS.savedIn(workspace.name), href },
+      data: { message: SAVED_IN_WORDS.savedTo(workspace.name), href, key: workspace.key },
     }),
   )
+
+/** What says where a save made in this tab's workspace went: the clients' requests go through it. */
+export const saves = savesSaid({
+  current: () => (currentSide() === 'live' ? undefined : tabWorkspace()),
+  quietly,
+  say: (workspace) => saySavedIn(workspace),
+  settle: () => new Promise((resolve) => setTimeout(resolve, 300)),
+})
 
 /** The tab moved to the workspace `{ key, name }` its change was saved in, and told so. */
 export const moveToSaved = ({ key, name }) =>
@@ -68,7 +99,10 @@ export const moveToSaved = ({ key, name }) =>
     },
   )
 
-export function installSavedIn(host) {
+export function installSavedIn(host, client) {
+  client.interceptors.request.use(saves.onRequest)
+  client.interceptors.response.use(saves.onResponse)
+  client.interceptors.error?.use(saves.onError)
   new UmbContextConsumerController(host, UMB_NOTIFICATION_CONTEXT, (context) => {
     if (!context || notifications) return
     notifications = context

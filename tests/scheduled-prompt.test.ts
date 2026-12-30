@@ -13,7 +13,6 @@ import {
   theseWords,
   thisWords,
 } from '../packages/backoffice-host/plugin/scheduled-prompt-model.js'
-import { goLiveButtons } from '../packages/backoffice-host/plugin/workspace-go-live-model.js'
 
 const API = 'http://site.test/admin/management/api/v1/document/abc'
 const OWN = 'http://site.test/admin/crombolo/api'
@@ -106,17 +105,6 @@ describe('what is said (story 789)', () => {
     expect(settleModel([{ ...closed, hidden: true }], own, NOW, 'UTC').conflicts[0]).toMatchObject({
       choices: [{ value: words }, { value: words }],
     })
-  })
-
-  test('Settle is offered first, to whoever may publish it, while there is something to settle', () => {
-    const goLive = { state: 'cannot-publish', settle: true, mayUnschedule: true }
-    const labels = (view: object) => goLiveButtons(view).map((b: { label: string }) => b.label)
-    expect(labels({ goLive, mayPublish: true })).toEqual(['Settle', 'Change times', 'Unschedule'])
-    expect(labels({ goLive: { ...goLive, settle: undefined }, mayPublish: true })).toEqual([
-      'Change times',
-      'Unschedule',
-    ])
-    expect(labels({ goLive, mayPublish: false })).toEqual(['Unschedule'])
   })
 })
 

@@ -3,7 +3,7 @@
  * bar's state and main button, who is asked, and where the request stands. Pure.
  */
 
-import { GO_LIVE_TAGS, GO_LIVE_WORDS } from './workspace-go-live-model.js'
+import { dayMoment, GO_LIVE_TAGS, GO_LIVE_WORDS } from './workspace-go-live-model.js'
 
 export const SEND_LABEL = 'Send for approval'
 export const WAITING_LABEL = 'Waiting for approval'
@@ -46,10 +46,19 @@ export function requestState(view, answer) {
 export const shownRequest = (answer) =>
   answer?.request ?? (answer?.past?.[0]?.state === 'sent-back' ? answer.past[0] : undefined)
 
-/** What the bar says of it: its name, and while sent or sent back, that too. */
-export const barLabel = (name, state) =>
+/**
+ * What the bar says of it: its name, and while it has a time, is sent or was sent back, that too;
+ * scheduled, with the time `at`.
+ *
+ * @param {string} name
+ * @param {string} [state]
+ * @param {string} [at]
+ * @param {string} [timeZone]
+ * @param {number} [now]
+ */
+export const barLabel = (name, state, at, timeZone, now = Date.now()) =>
   GO_LIVE_TAGS[state]
-    ? `${name} · ${GO_LIVE_TAGS[state].says}`
+    ? `${name} · ${GO_LIVE_TAGS[state].says}${state === 'scheduled' && at ? ` ${dayMoment(at, timeZone, now)}` : ''}`
     : state === 'waiting'
       ? `${name} · ${WAITING_LABEL}`
       : state === 'approved'
@@ -58,45 +67,50 @@ export const barLabel = (name, state) =>
           ? `${name} · ${SENT_BACK_LABEL}`
           : name
 
-/**
- * Story 787: what the reader may do with an approved workspace, as its bar's buttons.
- *
- * @param {any} request
- * @returns {Array<{ action: 'publish' | 'change', label: string, icon: string }>}
- */
-export const approvedButtons = (request) => [
-  ...(request?.can?.publish
-    ? [{ action: 'publish', label: PUBLISH_LABEL, icon: 'icon-globe' }]
-    : []),
-  ...(request?.can?.reopen ? [{ action: 'change', label: CHANGE_LABEL, icon: 'icon-edit' }] : []),
+/** Story 1115: what is beneath *Publish*, each leading to *Scheduling*; `when` is chosen there. */
+const PUBLISH_MENU = [
+  { label: `${PUBLISH_LABEL}…` },
+  { label: `${GO_LIVE_WORDS.schedule}…`, when: 'time' },
 ]
 
 /**
- * The bar's main button where it is not Merge: Withdraw while it waits, Send for approval
- * where a workflow covers it; undefined where Merge it is.
+ * Story 1115: what is beside a workspace's name on every screen: how many changes it holds, its
+ * one button, *Publish* or *Send for approval*, none while it waits or is empty; and `others`,
+ * *Withdraw* while it waits for approval and *Change it* once approved.
  *
- * @param {{ view?: any, changes?: number, state?: string, request?: any }} at
+ * @param {{ view?: any, changes?: number, state?: string, request?: any, publish?: { enabled: boolean, why?: string } }} at
+ *   `publish` whether it may be published by the reader, and why not
  */
-export function mainButtonFor({ view, changes = 0, state, request }) {
-  if (!view) return undefined
+export function besideName({
+  view,
+  changes = 0,
+  state = 'open',
+  request,
+  publish = { enabled: true },
+}) {
+  const count = view && changes > 0 ? counted(changes, 'change', 'changes') : ''
+  const others = []
   if (state === 'waiting') {
-    const mine = request?.can?.withdraw === true
-    return {
+    const enabled = request?.can?.withdraw === true
+    others.push({
       action: 'withdraw',
       label: WITHDRAW_LABEL,
       icon: 'icon-undo',
-      enabled: mine,
-      ...(mine ? {} : { why: NOT_THEIRS }),
-    }
+      enabled,
+      ...(enabled ? {} : { why: NOT_THEIRS }),
+    })
+  } else if (view?.approvedAt && request?.can?.reopen)
+    others.push({ action: 'change', label: CHANGE_LABEL, icon: 'icon-edit', enabled: true })
+  const offered = { action: 'publish', label: PUBLISH_LABEL, ...publish, menu: PUBLISH_MENU }
+  const main = () => {
+    if (!count || ['waiting', 'scheduled', 'cannot-publish'].includes(state)) return undefined
+    if (state === 'approved')
+      return request?.can?.publish ? { ...offered, enabled: true, why: undefined } : undefined
+    if (view.covered && state !== 'not-published')
+      return { action: 'send', label: SEND_LABEL, enabled: view.member !== false, menu: [] }
+    return offered
   }
-  if (view.covered)
-    return {
-      action: 'send',
-      label: SEND_LABEL,
-      icon: 'icon-paper-plane',
-      enabled: view.member !== false && changes > 0,
-    }
-  return undefined
+  return { count, main: main(), others }
 }
 
 const counted = (n, one, many) => `${n} ${n === 1 ? one : many}`

@@ -1,10 +1,10 @@
 /**
  * The workspace switch at the end of the strip under Content (story 384): where this
  * tab is, Main or a workspace with its colour beside its name, and a list to switch
- * from, see its changes, go to its merge and open it at its address. Switching opens the
- * screen again in that workspace, in place (`workspace-choosing.js`). The controls before it (story 428) open a new one, and
- * merge, share and delete the one the tab is in. Every workspace is on the Workspaces
- * page.
+ * from, see its changes, publish it and open it at its address. Switching opens the
+ * screen again in that workspace, in place (`workspace-choosing.js`). The controls after it (stories
+ * 428 and 1115) say how much it holds and publish it, open a new one, and share and delete the one
+ * the tab is in. Every workspace is on the Workspaces page.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -26,11 +26,9 @@ import {
   WORKSPACES_CHANGED,
   workspacesApi,
 } from './workspace-client.js'
-import { unschedule } from './workspace-go-live.js'
-import { goLiveButtons } from './workspace-go-live-model.js'
 import { requestOf, withdrawWorkspace } from './workspace-request.js'
-import { approvedButtons, barLabel, mainButtonFor } from './workspace-request-model.js'
-import { showWorkspace } from './workspaces-state.js'
+import { barLabel, besideName } from './workspace-request-model.js'
+import { showScheduling, showWorkspace } from './workspaces-state.js'
 
 export const el = (tag, attrs = {}, ...children) => {
   const node = document.createElement(tag)
@@ -474,7 +472,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     if (item.action === 'main') return enter('main')
     if (item.action === 'enter') return enter(item.workspace.key)
     if (item.action === 'changes') return changesPanel(current, this)
-    if (item.action === 'publish') return showWorkspace(current.key, 'publish')
+    if (item.action === 'publish') return showScheduling(current.key)
     if (item.action === 'send') return showWorkspace(current.key, 'send')
     if (item.action === 'request') return showWorkspace(current.key, 'request')
     if (item.action === 'address') {
@@ -486,7 +484,8 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
   render() {
     if (!this.#mine.enabled) return nothing
     const current = this.#current()
-    const label = current ? barLabel(current.name, this._state) : 'Main'
+    const goLive = current && this.#workspaces.find((w) => w.key === current.key)?.goLive
+    const label = current ? barLabel(current.name, this._state, goLive?.at) : 'Main'
     return html`<div class="switch">
       <button
         type="button"
@@ -495,7 +494,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
         @click=${async (event) => {
           // Fixed below the button, so the strip it sits in, which scrolls, never clips it.
           const { right, bottom } = event.currentTarget.getBoundingClientRect()
-          // At the end of the strip, so the list is held to the button's right edge.
+          // Near the end of the strip, so the list is held to the button's right edge.
           this._at = { right: Math.max(0, window.innerWidth - right), top: bottom + 4 }
           // What it holds now: a page saved since the menu last opened counts.
           if (!this._open) await this.#refresh()
@@ -503,7 +502,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
         }}
       >
         <span class="dot" style=${`background:${current ? colourOf(current.key) : 'transparent'}`}></span>
-        ${label}${current && this._state === 'open' && this._changes > 0 ? html` <span class="count">${this._changes}</span>` : nothing}
+        ${label}
       </button>
       ${
         this._open
@@ -559,6 +558,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
       border-radius: var(--uui-border-radius);
       background: var(--uui-color-surface);
       font-size: var(--uui-type-small-size);
+      white-space: nowrap;
     }
     .dot {
       flex: none;
@@ -566,9 +566,6 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
       height: 10px;
       border-radius: 50%;
       border: 1px solid var(--uui-color-border);
-    }
-    .count {
-      font-weight: 700;
     }
     ul {
       position: fixed;
@@ -638,14 +635,15 @@ export async function deleteWorkspace(host, workspace) {
 }
 
 /**
- * The buttons before the switch, at the end of the strip (story 428), each an icon with its words as
- * a tooltip: a new workspace, and for the one the tab is in, merging it, sharing it and
- * deleting it. In Main those three do nothing, and say why.
+ * What follows the switch in the strip: for the workspace the tab is in, how many changes it holds
+ * and *Publish* or *Send for approval* (story 1115, `besideName`), then icons, each with its words
+ * as a tooltip: a new workspace, sharing and deleting. In Main the last two do nothing, and say why.
  */
 export class CromboloWorkspaceControlsElement extends UmbLitElement {
   static properties = {
     _ready: { state: true },
     _tip: { state: true },
+    _more: { state: true },
   }
 
   #mine = { enabled: false }
@@ -688,18 +686,79 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     this.requestUpdate()
   })
 
-  async #main(main, current) {
-    if (main.action === 'send') return showWorkspace(current.key, 'send')
-    if (['publish', 'settle', 'change-time'].includes(main.action))
-      return showWorkspace(current.key, 'publish')
+  async #act({ action, label }, current) {
     try {
-      const view = this.#workspaces.find((w) => w.key === current.key) ?? current
-      if (main.action === 'unschedule') await unschedule(view)
-      else if (main.action === 'change') await changeApproved(this, current)
+      if (action === 'change') await changeApproved(this, current)
       else await withdrawWorkspace(this, current)
     } catch (error) {
-      dialog(main.label, el('p', {}, error.message))
+      dialog(label, el('p', {}, error.message))
     }
+  }
+
+  #goes(main, current, when) {
+    this.renderRoot.querySelector('#publish-menu')?.hidePopover()
+    if (main.action === 'send') showWorkspace(current.key, 'send')
+    else showScheduling(current.key, when)
+  }
+
+  #main(main, current, tip, untip) {
+    const more = main.enabled && main.menu.length > 0
+    return html`<span
+      class="control"
+      @mouseenter=${main.why ? tip(main.why) : undefined}
+      @mouseleave=${untip}
+      @focusin=${main.why ? tip(main.why) : undefined}
+      @focusout=${untip}
+    >
+      <uui-button-group>
+        <uui-button
+          class="main"
+          compact
+          look="primary"
+          color="positive"
+          label=${main.label}
+          ?disabled=${!main.enabled}
+          @click=${() => this.#goes(main, current)}
+        ></uui-button>
+        ${
+          more
+            ? html`<uui-button
+                compact
+                look="primary"
+                color="positive"
+                popovertarget="publish-menu"
+                label=${`More ways to publish ${current.name}`}
+                aria-haspopup="menu"
+                aria-expanded=${this._more ? 'true' : 'false'}
+                ><uui-symbol-expand open></uui-symbol-expand
+              ></uui-button>`
+            : nothing
+        }
+      </uui-button-group>
+      ${
+        more
+          ? html`<uui-popover-container
+              id="publish-menu"
+              margin="6"
+              placement="bottom-end"
+              @toggle=${(event) => {
+                this._more = event.newState === 'open'
+              }}
+            >
+              <umb-popover-layout>
+                <uui-menu role="menu" aria-label=${main.label}>
+                  ${main.menu.map(
+                    ({ label, when }) => html`<uui-menu-item
+                      label=${label}
+                      @click-label=${() => this.#goes(main, current, when)}
+                    ></uui-menu-item>`,
+                  )}
+                </uui-menu>
+              </umb-popover-layout>
+            </uui-popover-container>`
+          : nothing
+      }
+    </span>`
   }
 
   render() {
@@ -711,12 +770,12 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
       changes: this.#changes,
     })
     const view = current ? this.#workspaces.find((w) => w.key === current.key) : undefined
-    // Story 668: Send for approval where a workflow covers it, Withdraw while it waits.
-    const main = mainButtonFor({ view, changes: this.#changes, ...this.#request })
-    // Story 787: Publish and Change it once it is approved and waits.
-    const approved = this.#request.state === 'approved'
-    // Story 788: Change time and Unschedule once it has a time, Publish once that went by.
-    const timed = goLiveButtons(view)
+    const { count, main, others } = besideName({
+      view,
+      changes: this.#changes,
+      ...this.#request,
+      publish: merge,
+    })
     // Its words beside it while the pointer or the keyboard is on it, a greyed one too.
     const tip = (text) => (event) => {
       const { right, bottom } = event.currentTarget.getBoundingClientRect()
@@ -748,26 +807,10 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
         </uui-button>
       </span>`
     return html`<div class="controls" @mouseenter=${this.#refresh} @focusin=${this.#refresh}>
+      ${count ? html`<span class="count">${count}</span>` : nothing}
+      ${main ? this.#main(main, current, tip, untip) : nothing}
+      ${others.map((one) => button(one.label, one.icon, () => this.#act(one, current), one.enabled, one.why))}
       ${button('New workspace', 'icon-add', () => newWorkspace())}
-      ${
-        view?.goLive || approved
-          ? (view?.goLive
-              ? [
-                  ...timed,
-                  ...approvedButtons(this.#request.request).filter((b) => b.action === 'change'),
-                ]
-              : approvedButtons(this.#request.request)
-            ).map((one) => button(one.label, one.icon, () => this.#main(one, current)))
-          : main
-            ? button(main.label, main.icon, () => this.#main(main, current), main.enabled, main.why)
-            : button(
-                'Publish',
-                'icon-merge',
-                () => showWorkspace(current.key, 'publish'),
-                merge.enabled,
-                merge.why,
-              )
-      }
       ${button('Share this workspace', 'icon-share', () => sharePanel(current, view), share.enabled, share.why)}
       ${button(
         'Delete this workspace',
@@ -803,6 +846,30 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     }
     .control {
       display: inline-flex;
+    }
+    .count {
+      color: var(--uui-color-text-alt);
+      font-size: var(--uui-type-small-size);
+    }
+    /* A narrow screen has no room for it beside the button. */
+    @media (max-width: 900px) {
+      .count {
+        display: none;
+      }
+    }
+    uui-button-group {
+      margin: 0 var(--uui-size-space-2);
+      font-size: var(--uui-type-small-size);
+      --uui-button-height: 28px;
+    }
+    uui-button.main {
+      --uui-button-padding-left-factor: 2;
+      --uui-button-padding-right-factor: 2;
+    }
+    uui-menu {
+      display: block;
+      min-width: 160px;
+      --uui-menu-item-flat-structure: 1;
     }
     .tip {
       position: fixed;

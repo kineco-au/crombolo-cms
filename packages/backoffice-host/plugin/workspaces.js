@@ -207,9 +207,9 @@ export const onInit = async (host, extensionRegistry) => {
       }),
     reopen: reopenSection,
   })
-  // Story 792: a change saved in a workspace from Main says which.
+  // Stories 792 and 1115: a change saved in a workspace says which.
   const { installSavedIn } = await import('./saved-in.js')
-  installSavedIn(host)
+  installSavedIn(host, umbHttpClient)
   // Story 669: what no workspace holds and a workflow covers asks for its reason.
   const { installCoveredPrompt } = await import('./covered-prompt.js')
   installCoveredPrompt(umbHttpClient)

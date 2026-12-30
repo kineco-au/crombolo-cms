@@ -1,5 +1,5 @@
 /**
- * Story 792: "Saved in <workspace>". Which publishing answers leave a change in a workspace,
+ * Story 792: "Saved to <workspace>". Which publishing answers leave a change in a workspace,
  * where *Open* leads, the success toasts it takes the place of, and the tab told once it has
  * moved, a page that reloads on the way included.
  */
@@ -16,6 +16,8 @@ import {
   openPageIn,
   SAVED_IN_WORDS,
   savedToasts,
+  savesAnItem,
+  savesSaid,
   sayKept,
 } from '../packages/backoffice-host/plugin/saved-in-model.js'
 
@@ -33,7 +35,7 @@ const memory = () => {
 
 describe('where a call left its change', () => {
   test('sent, kept unsent, kept by a refusal and a draft saved into one', () => {
-    expect(SAVED_IN_WORDS.savedIn(SPRING.name)).toBe('Saved in Spring campaign')
+    expect(SAVED_IN_WORDS.savedTo(SPRING.name)).toBe('Saved to Spring campaign')
     expect(keptBy('publish', { outcome: 'sent', workspace: SPRING })).toEqual(SPRING)
     expect(keptBy('unpublish', { outcome: 'needs-approval', workspace: SPRING })).toEqual(SPRING)
     expect(keptBy('publish', { outcome: 'refused', keptIn: SPRING })).toEqual(SPRING)
@@ -104,14 +106,14 @@ describe('the toasts it takes the place of', () => {
       shown.peek('warning', 'A name is taken')
       shown.peek('danger', 'Not published')
       await turn()
-      toasts.say(() => shown.peek('positive', 'Saved in Spring campaign'))
+      toasts.say(() => shown.peek('positive', 'Saved to Spring campaign'))
     })
     await turn()
     expect(shown.says()).toEqual([
       'Earlier',
       'A name is taken',
       'Not published',
-      'Saved in Spring campaign',
+      'Saved to Spring campaign',
     ])
   })
 
@@ -219,5 +221,106 @@ describe('a change kept through the prompt', () => {
     expect(await asked('Terms changes')).toEqual(['quiet', 'k: Terms changes'])
     expect(await asked(undefined)).toEqual([])
     expect(await asked('Terms changes', 400)).toEqual([])
+  })
+})
+
+describe('a save made in a workspace (story 1115)', () => {
+  const API = 'http://site.test/crombolo/management/api/v1'
+  const OWN = 'http://site.test/crombolo/crombolo/api'
+  const KEY = '0b6f7a52-6f0a-4d1e-9f5b-1c2d3e4f5a6b'
+
+  test('a page, a media item, a type, a template and a setting are; what is done to one is not', () => {
+    for (const [method, url] of [
+      ['PUT', `${API}/document/${KEY}`],
+      ['POST', `${API}/document`],
+      ['PUT', `${API}/media/${KEY}`],
+      ['PUT', `${API}/element/${KEY}`],
+      ['PUT', `${API}/document-type/${KEY}`],
+      ['PUT', `${API}/template/${KEY}`],
+      ['PUT', `${API}/stylesheet/%2Fsite.css`],
+      ['PUT', `${OWN}/types/${KEY}/template`],
+      ['PUT', `${OWN}/seo/settings`],
+      ['POST', `${OWN}/synonyms`],
+    ] as const)
+      expect([url, savesAnItem(method, url)]).toEqual([url, true])
+    for (const [method, url] of [
+      ['GET', `${API}/document/${KEY}`],
+      ['PUT', `${API}/document/${KEY}/validate`],
+      ['PUT', `${API}/document/${KEY}/move`],
+      ['PUT', `${API}/document/${KEY}/unpublish`],
+      ['PUT', `${API}/media/${KEY}/move-to-recycle-bin`],
+      ['DELETE', `${API}/document-type/${KEY}`],
+      ['POST', `${API}/document-version/${KEY}/rollback`],
+      ['PUT', `${API}/user/${KEY}`],
+      ['POST', `${OWN}/types/${KEY}/template/check`],
+      ['POST', `${OWN}/history/content/versions/${KEY}/rollback`],
+      ['DELETE', `${OWN}/synonyms/1`],
+    ] as const)
+      expect([url, savesAnItem(method, url)]).toEqual([url, false])
+  })
+
+  function office(at: { key: string; name: string } | null = SPRING) {
+    const toasts = savedToasts()
+    const shown = shownBy(toasts)
+    const saves = savesSaid({
+      current: () => at,
+      quietly: toasts.quietly,
+      say: (to: { name: string }) =>
+        toasts.say(() => shown.peek('positive', SAVED_IN_WORDS.savedTo(to.name))),
+      settle: () => Bun.sleep(5),
+    })
+    const put = (path: string) => new Request(`${API}/${path}`, { method: 'PUT', body: '{}' })
+    const save = async (path: string, status = 200) => {
+      const request = put(path)
+      saves.onRequest(request)
+      await turn()
+      saves.onResponse(new Response(null, { status }), request)
+      if (status < 300) shown.peek('positive', 'Document saved')
+      else shown.peek('danger', 'A name is taken')
+    }
+    return { saves, shown, save, put, said: () => Bun.sleep(40).then(shown.says) }
+  }
+
+  test('says where once, in place of the screen’s own words', async () => {
+    const { save, said } = office()
+    await save(`document/${KEY}`)
+    expect(await said()).toEqual(['Saved to Spring campaign'])
+    await save(`media/${KEY}`)
+    expect(await said()).toEqual(['Saved to Spring campaign', 'Saved to Spring campaign'])
+  })
+
+  test('a type and its file, saved together, say it once', async () => {
+    const { saves, save, said } = office()
+    await saves.together(async () => {
+      await save(`document-type/${KEY}`)
+      await Bun.sleep(20)
+      await save(`template/${KEY}`)
+    })
+    expect(await said()).toEqual(['Saved to Spring campaign'])
+  })
+
+  test('one that fails says why and nothing else, refused or never answered', async () => {
+    const { saves, save, put, shown, said } = office()
+    await save(`document/${KEY}`, 400)
+    expect(await said()).toEqual(['A name is taken'])
+    const request = put(`document/${KEY}`)
+    saves.onRequest(request)
+    saves.onError(new Error('offline'), undefined, request)
+    shown.peek('danger', 'Connection lost')
+    expect(await said()).toEqual(['A name is taken', 'Connection lost'])
+    // A type saved whose template then was not.
+    await saves
+      .together(async () => {
+        await save(`document-type/${KEY}`)
+        throw new Error('The template was not saved.')
+      })
+      .catch(() => {})
+    expect(await said()).toEqual(['A name is taken', 'Connection lost'])
+  })
+
+  test('in Main the screen says it itself', async () => {
+    const { save, said } = office(null)
+    await save(`user/${KEY}`)
+    expect(await said()).toEqual(['Document saved'])
   })
 })

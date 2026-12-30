@@ -32,6 +32,15 @@ point at `docs/stories/`.
   - A tab open through the upgrade keeps the old buttons until it is loaded again.
   - An extension's own screen isn't closed, and what it writes through the back office's client asks for a workspace.
 
+- **A workspace's *Publish* is beside its name, on every screen (1115).** Under Pages, Components, Media, Library and Translation, the workspace's name is followed by how many changes it holds and *Publish*, with *Publish…* and *Schedule…* beneath it, or *Send for approval* where a workflow covers it.
+  Each opens the workspace's *Scheduling*. The buttons at the bottom of a page are about that page alone.
+  - After a save in a workspace, of a page, media, a type or anything else it holds, one message says *Saved to* and its name, with *Publish…*.
+  - A scheduled workspace shows its time beside its name. *Change times*, *Unschedule* and *Settle* are in *Scheduling*, and no longer icons beside the name.
+
+  No migration and no new command. `docs/workspaces.md`, "In the back office".
+
+  *Upgrading:* nothing to do.
+
 - **A change is there from when it is begun, and says how it stands (1147).** A change is what alters Main, and a workspace is where people work on one. A change was known only once it was published. It now has one id from when its workspace is opened to after it is undone,
   and is open, scheduled, not published, published or undone.
   - `crombolo changes --state open`, `scheduled` or `not-published` lists those not published yet, and `crombolo changes <id>` shows one in any state. `crombolo workspace status`, and `workspace list -o json`, give a workspace's change.

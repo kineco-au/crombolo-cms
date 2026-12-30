@@ -194,8 +194,8 @@ export default class CromboloContentStripElement extends UmbLitElement {
                 href=${new URL(WORKSPACES.path, document.baseURI).pathname}
                 aria-current=${this._active === WORKSPACES.label ? 'page' : 'false'}
                 >${WORKSPACES.label}</a
-              ><crombolo-workspace-controls></crombolo-workspace-controls
-              ><crombolo-workspace-switch></crombolo-workspace-switch>`
+              ><crombolo-workspace-switch></crombolo-workspace-switch
+              ><crombolo-workspace-controls></crombolo-workspace-controls>`
           : nothing
       }<crombolo-language-picker .place=${this._active} ?apart=${this.#workspaces}></crombolo-language-picker>
     </nav>`

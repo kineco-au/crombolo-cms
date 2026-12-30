@@ -1979,9 +1979,9 @@ In the back office a workspace is sent, followed and withdrawn from its bar: the
 the end of the Content strip and the switch beside them (`workspace-switch.js`), and the
 workspace's page at Workspaces.
 
-- **The main button** is *Send for approval* (`icon-paper-plane`) where a workflow covers the
-  workspace (the view's `covered`), in Publish's place; Publish where none does. While it waits it
-  is *Withdraw*, disabled for anyone but its sender, saying why. The switch's menu offers *Send
+- **The main button** is *Send for approval* where a workflow covers the workspace (the view's
+  `covered`), in Publish's place; Publish where none does. While it waits there is none, and an icon,
+  *Withdraw*, disabled for anyone but its sender, saying why. The switch's menu offers *Send
   for approval* in *Publish*'s place, and *View request* once sent; the workspace's
   page at Workspaces does the same in its footer.
 - **The bar says where it stands:** the switch reads "<workspace> · Waiting for approval" while
@@ -2008,7 +2008,7 @@ workspace's page at Workspaces.
   ([`workflows.md`](workflows.md), "Publishing without approval"). Published so, each workflow
   passed over says *Not approved*.
 - **Approved and waiting** (story 787, artboard 41): the switch reads "<workspace> · Approved", and
-  the bar's buttons are *Publish* and *Change it*, each for who may. The workspace's page and its
+  the bar has *Publish* and an icon, *Change it*, each for who may. The workspace's page and its
   request view show *Approved*, "Approved by <workflows>, <when>", "Held by <name> · <n> changes",
   "Main has changed since: <items>" and "Its time has passed: <time>" where they apply
   (`crombolo-approved-workspace`, `workspace-approved.js`). *Publish* publishes it and says what is in
@@ -2574,12 +2574,22 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
 - **What a workspace is for** (migration 099): a description beside its name, said as it
   opens (`POST /` `{ name, description }`) and changed by its owner (`PATCH /{key}`
   `{ description }`, empty to clear it), answered with it.
-- **At the end of the Content menu** (story 428): four icons, their words as tooltips, New
-  workspace, Publish, Share and Delete, the last three off in Main and saying
-  why; then the switch, with the workspace's colour as a dot beside its name. The strip
-  itself keeps the back office's own colour. The switch's list holds Main in a section
-  of its own, then the workspaces, then what to do with the one the tab is in; a press
-  outside it closes it.
+- **At the end of the Content menu** (stories 428 and 1115), on Pages, Components, Media, Library and
+  Translation: the switch, with the workspace's colour as a dot beside its name, then how many changes
+  it holds and its one button, then icons with their words as tooltips: New workspace, Share and
+  Delete, the last two off in Main and saying why. The strip itself keeps the back office's own
+  colour. The switch's list holds Main in a section of its own, then the workspaces, then what to do
+  with the one the tab is in; a press outside it closes it.
+  - **The button** (`besideName`, `workspace-request-model.js`) is *Publish*, with *Publish…* and
+    *Schedule…* beneath it, or *Send for approval* where a workflow covers the workspace. Each leads
+    to its *Scheduling*, *Schedule…* with *At a time* chosen (`&when=time`). It is off, saying why,
+    for someone who may not publish the workspace. Main and an empty workspace have none.
+  - **While it waits** the name is followed by *Scheduled* and its time, or *Waiting for approval*,
+    and there is no button. Its time is changed or taken away in *Scheduling*. One not published at
+    its time has *Publish* again.
+- **The message after a save** in a workspace, of any kind, is one: "Saved to <workspace>", with
+  *Publish…*, which leads to its *Scheduling* (`saved-in.js`). A save that fails says why, and nothing
+  else.
 - **Workspaces, the last place in the menu** (`section/content/workspaces`): the
   sidebar lists Main and every workspace the person can see, the one the tab is in marked
   (`workspaces-list.js`), and beside it the one chosen (`workspaces-page.js`): its name,
@@ -2635,7 +2645,7 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   actions, by the module's path, `/actions/cart.ts`).
 - **The strip and the switch keep up:** a save through the Management API, or a workspace
   opened, renamed or deleted, is told on `window` (`crombolo:workspaces-changed`), and the
-  switch's name and count and the icons' state are read again.
+  switch's name, the count and the buttons' state are read again.
 - **Back-office code follows it** (story 553): `@crombolo/crombolo/workspace` reads the tab's
   workspace and chooses another through the same switch, and `crombolo:workspace-chosen`
   says each switch ([`extensions.md`](extensions.md), "The person's workspace").

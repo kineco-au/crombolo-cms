@@ -20,7 +20,6 @@ import {
   workspaceRows,
 } from '../packages/backoffice-host/plugin/workspace-client.js'
 import {
-  approvedButtons,
   approvedModel,
   barLabel,
   readOnlyLine,
@@ -87,13 +86,10 @@ describe('story 787: an approved workspace, in its bar and on its screen', () =>
     })
   })
 
-  test('its bar says Approved, with Publish and Change it for who may', () => {
+  test('its bar says Approved', () => {
     expect(requestState({ sent: true }, { request })).toBe('approved')
     expect(requestState({ sent: true, approvedAt: request.approvedAt }, undefined)).toBe('approved')
     expect(barLabel('Spring sale', 'approved')).toBe('Spring sale · Approved')
-    expect(approvedButtons(request).map((b) => b.label)).toEqual(['Publish', 'Change it'])
-    expect(approvedButtons({ can: { reopen: true } }).map((b) => b.label)).toEqual(['Change it'])
-    expect(approvedButtons(undefined)).toEqual([])
     const actions = menuFor({
       current: { key: 'a', name: 'Sale' },
       workspaces: [{ key: 'a', name: 'Sale', state: 'open', member: true, mayPublish: true }],

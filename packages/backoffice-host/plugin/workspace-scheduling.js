@@ -110,7 +110,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
   #note = ''
   #key
   #reads = 0
-  #reaching = false
+  #reaching
 
   constructor() {
     super()
@@ -158,16 +158,21 @@ export class CromboloSchedulingElement extends UmbLitElement {
     void this.#load()
   }
 
-  /** Brings it into view, once it is drawn. */
-  reach() {
-    this.#reaching = true
+  /** Brings it into view, once it is drawn; `when` `time` with *At a time* chosen. */
+  reach(when) {
+    this.#reaching = { when }
     if (this._read) this.requestUpdate()
   }
 
   updated() {
     if (!this.#reaching || !this._read) return
-    this.#reaching = false
+    const { when } = this.#reaching
+    this.#reaching = undefined
     this.scrollIntoView({ block: 'start' })
+    if (when !== 'time') return
+    const state = schedulingState(this.#about)
+    if (state === 'open') this.#pick('time')
+    else if (schedulingButtons(this.#about).some((b) => b.action === 'time')) this.#act('time')
   }
 
   /** What it would do and what is in the way, read again after anything changes. */

@@ -1020,8 +1020,8 @@ describe('who sees a workspace (story 451)', () => {
 
 import {
   barLabel,
+  besideName,
   coversWords,
-  mainButtonFor,
   notApprovedRows,
   partRow,
   READ_ONLY_LINE,
@@ -1083,34 +1083,85 @@ describe('story 668: sending a workspace from its bar', () => {
     expect(barLabel('Spring campaign', 'open')).toBe('Spring campaign')
   })
 
-  test('the bar’s main button: Send for approval where a workflow covers it, Withdraw while it waits, else Merge', () => {
-    const covered = { key: 'w', covered: true, member: true }
-    expect(mainButtonFor({ view: covered, changes: 3, state: 'open' })).toEqual({
-      action: 'send',
-      label: SEND_LABEL,
-      icon: 'icon-paper-plane',
-      enabled: true,
+  test('story 1115: beside the name, how many changes, and Publish with a time beneath it', () => {
+    const view = { key: 'w', mayPublish: true }
+    const menu = [{ label: 'Publish…' }, { label: 'Schedule…', when: 'time' }]
+    const publish = { action: 'publish', label: 'Publish', enabled: true, menu }
+    expect(besideName({ view, changes: 13, state: 'open' })).toEqual({
+      count: '13 changes',
+      main: publish,
+      others: [],
     })
-    expect(mainButtonFor({ view: covered, changes: 0, state: 'open' })?.enabled).toBe(false)
-    expect(mainButtonFor({ view: covered, changes: 3, state: 'sent-back' })?.action).toBe('send')
-    expect(mainButtonFor({ view: { key: 'w', covered: false }, changes: 3, state: 'open' })).toBe(
-      undefined,
-    )
+    expect(besideName({ view, changes: 1, state: 'sent-back' })).toMatchObject({
+      count: '1 change',
+      main: publish,
+    })
+    // An empty one, and Main, have neither.
+    for (const at of [{ view, changes: 0, state: 'open' }, { view: undefined }])
+      expect(besideName(at)).toEqual({ count: '', main: undefined, others: [] })
+    // Someone who may not sees it off, and why; so does one in a release.
+    const off = { enabled: false, why: 'You may not publish this workspace.' }
+    expect(besideName({ view, changes: 2, state: 'open', publish: off }).main).toEqual({
+      ...publish,
+      ...off,
+    })
+  })
+
+  test('where a workflow covers it, Send for approval; while it waits, only Withdraw', () => {
+    const covered = { key: 'w', covered: true, member: true }
+    const send = { action: 'send', label: SEND_LABEL, enabled: true, menu: [] }
+    expect(besideName({ view: covered, changes: 3, state: 'open' }).main).toEqual(send)
+    expect(besideName({ view: covered, changes: 3, state: 'sent-back' }).main).toEqual(send)
     expect(
-      mainButtonFor({
-        view: { key: 'w', sent: true },
+      besideName({ view: { ...covered, member: false }, changes: 3, state: 'open' }).main,
+    ).toEqual({ ...send, enabled: false })
+    const waiting = (withdraw: boolean) =>
+      besideName({
+        view: { ...covered, sent: true },
+        changes: 3,
         state: 'waiting',
-        request: { can: { withdraw: true } },
-      }),
-    ).toEqual({ action: 'withdraw', label: 'Withdraw', icon: 'icon-undo', enabled: true })
-    // Someone else's request: Withdraw is there, off, saying whose it is.
-    expect(
-      mainButtonFor({
-        view: { key: 'w', sent: true },
-        state: 'waiting',
-        request: { can: { withdraw: false } },
-      }),
-    ).toMatchObject({ enabled: false, why: 'Only the person who sent it can withdraw it.' })
+        request: { can: { withdraw } },
+      })
+    const button = { action: 'withdraw', label: 'Withdraw', icon: 'icon-undo' }
+    expect(waiting(true)).toEqual({
+      count: '3 changes',
+      main: undefined,
+      others: [{ ...button, enabled: true }],
+    })
+    expect(waiting(false).others).toEqual([
+      { ...button, enabled: false, why: 'Only the person who sent it can withdraw it.' },
+    ])
+  })
+
+  test('scheduled, no Publish and no icons of its time; once that went by, Publish again', () => {
+    const at = (state: string, more = {}) =>
+      besideName({
+        view: { key: 'w', mayPublish: true, goLive: { state, mayUnschedule: true, ...more } },
+        changes: 2,
+        state,
+      })
+    for (const state of ['scheduled', 'cannot-publish'])
+      expect(at(state, { settle: true })).toEqual({
+        count: '2 changes',
+        main: undefined,
+        others: [],
+      })
+    expect(at('not-published').main?.label).toBe('Publish')
+  })
+
+  test('approved and held, Publish for who may, and Change it', () => {
+    const at = (can: object) =>
+      besideName({
+        view: { key: 'w', covered: true, approvedAt: 'x' },
+        changes: 2,
+        state: 'approved',
+        request: { can },
+      })
+    expect(at({ publish: true, reopen: true })).toMatchObject({
+      main: { action: 'publish', enabled: true },
+      others: [{ action: 'change', label: 'Change it' }],
+    })
+    expect(at({})).toEqual({ count: '2 changes', main: undefined, others: [] })
   })
 
   test('the switch offers Send for approval in Merge’s place, and the request once sent', () => {

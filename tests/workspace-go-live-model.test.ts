@@ -14,7 +14,6 @@ import {
 } from '../packages/backoffice-host/plugin/workspace-client.js'
 import {
   GO_LIVE_WORDS,
-  goLiveButtons,
   goLiveTag,
   inputsOf,
   pickedTime,
@@ -44,24 +43,6 @@ describe('a workspace with a time (story 788)', () => {
     expect(
       ['scheduled', 'cannot-publish', 'not-published'].map((s) => goLiveTag(goLive(s))?.says),
     ).toEqual(['Scheduled', 'Can’t be published', 'Not published'])
-  })
-
-  test('its buttons follow what the reader may do; Publish only once its time went by', () => {
-    const labels = (view: object) => goLiveButtons(view).map((b) => b.label)
-    const failed = goLive('not-published', MAIN)
-    expect(labels({ mayPublish: true, goLive: goLive('scheduled') })).toEqual([
-      'Change times',
-      'Unschedule',
-    ])
-    expect(labels({ mayPublish: true, goLive: failed })).toEqual([
-      'Publish',
-      'Change times',
-      'Unschedule',
-    ])
-    // An administrator not in it; someone who only works in it; one with no time.
-    expect(labels({ mayPublish: false, goLive: failed })).toEqual(['Unschedule'])
-    expect(labels({ mayPublish: false, goLive: { ...failed, mayUnschedule: false } })).toEqual([])
-    expect(labels({ mayPublish: true })).toEqual([])
   })
 
   test('the time picked is the person’s own, and its zone is named', () => {
@@ -111,6 +92,9 @@ describe('a workspace with a time (story 788)', () => {
     const timed = { ...view, sent: true, goLive: goLive('cannot-publish', MAIN) }
     expect(requestState(timed, { request: { state: 'approved' } })).toBe('cannot-publish')
     expect(barLabel('Sale', 'cannot-publish')).toBe('Sale · Can’t be published')
+    expect(barLabel('Sale', 'scheduled', AT, SYDNEY, new Date(AT).getTime())).toBe(
+      'Sale · Scheduled 4 Jan, 08:00',
+    )
     const actions = (w: object) =>
       menuFor({ current: w, workspaces: [w], changes: 2, state: 'scheduled' } as never).map(
         (i: { action: string }) => i.action,
