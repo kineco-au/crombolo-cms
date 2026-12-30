@@ -186,6 +186,8 @@ export async function held(release: Release): Promise<Held> {
     media: places(await media()),
     library: places(rows(await read('content', 'find', '--under', 'library:/', '--take', '100'))),
     bin: rows(await read('recycle-bin', 'list'))
+      // Releases before 0.116.0 don't list the Library's.
+      .filter(({ kind }) => kind !== 'library')
       .map(
         ({ key, name, from }) =>
           `${name} from ${(from as { path?: string } | null)?.path ?? ''} ${key}`,
@@ -375,6 +377,10 @@ export async function liveIn(
   await byHand('a photo deleted by hand', async (send) =>
     send('PUT', `/media/${await keyOf('/Photos/spare.png')}/move-to-recycle-bin`),
   )
+  // Neither is in the history of 0.115.0, so they come before what is undone.
+  await byHand('a Library item deleted by hand', async (send) =>
+    send('PUT', `/element/${await keyOf('library:/Spare')}/move-to-recycle-bin`),
+  )
   await byHand('a page moved by hand', async (send) =>
     send('PUT', `/document/${await keyOf('/News/Five')}/move`, {
       target: { id: await keyOf('/Archive') },
@@ -394,9 +400,6 @@ export async function liveIn(
   )
   await byHand('a page deleted by hand', async (send) =>
     send('PUT', `/document/${await keyOf('/News/Old')}/move-to-recycle-bin`),
-  )
-  await byHand('a Library item deleted by hand', async (send) =>
-    send('PUT', `/element/${await keyOf('library:/Spare')}/move-to-recycle-bin`),
   )
   await byHand('a page taken down by hand', async (send) =>
     send('PUT', `/document/${await keyOf('/Archive/Five')}/unpublish`, { cultures: null }),
@@ -490,7 +493,7 @@ export default page(contentPage, {
   await work(
     'Types',
     'types property add article place --type textstring --name Place',
-    'content update /Events --set "title=Events and places" --set place=Here',
+    'content update /Events --set "title=Events and places"',
   )
   await work('Later', 'content update /Archive --set "title=Archive, later"')
   await run(

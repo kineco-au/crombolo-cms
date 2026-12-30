@@ -192,6 +192,9 @@ async function undoEach(trial: Trial, release: Release, lived: Lived): Promise<v
         : await accepting(release, 'revert', id, '--yes')
       if (ran.code !== 0) throw new Error(said(ran))
       if (leaves) left.push(leaves)
+      // What an undo says it can't bring back is no fault.
+      for (const [, name] of ran.out.matchAll(/live below "([^"]+)" comes back as a draft/g))
+        left.push(new RegExp(`"name":"${RegExp.escape(name as string)}"}\\] (published|draft) `))
       await undamaged(trial, release, `undoing ${what}`)
       if (!before) return
       const others = differences(before, await held(release)).filter(
