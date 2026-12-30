@@ -1,6 +1,6 @@
 # Main is read only: it changes when a workspace is published
 
-**Status:** accepted, 2026-12-30, for 0.118.0 and built first; stories once the design is approved · **Date:** 2026-12-30
+**Status:** accepted, 2026-12-30, design approved the same day; stories `1114` to `1125`, for 0.118.0 and built first · **Date:** 2026-12-30
 
 What a workspace can hold is read only in Main, on every site. All work is done in a workspace,
 and Main changes in one way: a workspace is published, now or at a time. Main has no drafts, no
@@ -49,18 +49,28 @@ Decided by the maintainer, 2026-12-30, in this order. The first answer was that 
 4. **A page has no times of its own.** *Publish at* and *unpublish at* both go. At the upgrade
    each time waiting becomes a workspace scheduled for that time.
 5. **A time is set on a workspace and nowhere else,** on the workspace's own screen, in a
-   *Publish* panel: now, or at a time. There is no dialog for it, and none for publishing a
-   workspace either.
-   **Until.** A workspace that puts a page up, new or brought back, may be given a second
-   time in the same panel: *until*. When the workspace is published, a second workspace is made
-   that takes down the pages the first put up, and is scheduled for that time by whoever set
-   it. It is a workspace like any other from then on. What the first one edited is left as it
-   is: *until* takes down, it does not undo. An undo at a time was the other meaning, and may
-   be added beside it. On a page a workflow covers, one approval is for both times, as both
-   are shown when it is sent.
+   section named *Scheduling*. There is no dialog for it, and none for publishing a workspace
+   either. The section has a part for each thing that can be given a time, and all of it may
+   be left as it starts:
+   - ***Publish*,** where the workspace puts anything live or changes it: *Now*, as it starts,
+     or *At a time*.
+   - ***Unpublish*,** where the workspace puts a page up, new or brought back: *No time*, as it
+     starts, or *At a time*. A workspace that only takes pages down has *Unpublish* alone,
+     starting at *Now*.
+
+   Each part says what it does, such as "1 page goes live". The button reads *Publish* or
+   *Unpublish* while nothing has a time, and *Schedule* once something has.
+
+   **A time to unpublish.** When the workspace is published, a second workspace is made that
+   takes down the pages the first put up, and is scheduled for that time by whoever set it. It
+   is a workspace like any other from then on. What the first one edited is left as it is: it
+   takes down, it does not undo. An undo at a time was the other meaning, and may be added
+   beside it. On a page a workflow covers, one approval is for both times, as both are shown
+   when it is sent.
 6. **The bottom bar is the page's, and the top is the workspace's.**
-   - In Main: *Edit in workspace*, and *Unpublish…*, which makes a workspace named after the
-     page with the page taken down in it and opens its *Publish* panel.
+   - In Main: *Edit in workspace*, and beside it *Unpublish…* on a live page or *Publish…* on
+     one that is down. Each makes a workspace named after the page, with the page taken down
+     or brought back in it, and opens its *Scheduling*.
    - In a workspace: *Save*, and *More* with *Unpublish* or *Bring back*, as now. *Publish*
      is at the top beside the workspace's name, on every screen, with *Schedule…* beneath it.
    - A page in Main names the workspaces that change it, with their times, and leads to them.
@@ -78,25 +88,17 @@ Decided by the maintainer, 2026-12-30, in this order. The first answer was that 
    lands in a workspace, published by `workspace publish`. An API client is held to the same.
 
 **What it costs.** A quick fix is *Edit in workspace*, the change, *Save*, *Publish*, and the
-panel's button, where it was the change and *Save and publish*. A page taken down in a hurry is
+button there, where it was the change and *Save and publish*. A page taken down in a hurry is
 three clicks, and waits for approval where a workflow covers it. Every site that works in Main
 today works in workspaces after the upgrade.
 
-## Scheduling, to be designed
+## The design
 
-New interface, so drawn on a design board and approved before the stories are written. What a
-scheduled workspace does today that the design must look at:
-
-| Today | Here |
-|---|---|
-| A workspace has one time, for all of it | Fits a workspace that holds one page |
-| It is read only while it waits | A scheduled edit is changed by taking the time off and setting it again |
-| More than an hour late, it is not published | Wrong for a page coming down: it should come down when the site is next up |
-| It is published on the rights its scheduler has at the time | Someone who has left, or lost the right, leaves the page up |
-| An edit of the page in Main is not in the way of taking it down | Right: a time a month ahead outlasts edits |
-| Each is a workspace in the lists | Twenty times are twenty workspaces: they must not crowd the work |
-| A page a workflow covers is scheduled once approved | The menu item sends it for approval first |
-| A page says little of what is scheduled for it | It says when it comes down or goes live, and leads there |
+Drawn on a design board and approved by the maintainer, 2026-12-30: <https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW>. Twelve artboards:
+a page in Main, live and down; a page in a workspace, and just after a save; *Scheduling* on a
+workspace, as it starts, with both times and once scheduled; the same for a workspace that
+takes a page down; the list of what is scheduled; a time missed or that can't be kept; and
+what each person is told after the upgrade.
 
 ## What goes
 
@@ -143,12 +145,21 @@ of the sequences, is still the last story of the release.
 - **`--to-main` kept as one step.** Not chosen: a publish goes through a publish command.
 - **A release of its own,** or 0.119.0 after the rules are written. Not chosen.
 
-## Outline of the stories
+## The stories
 
-To be written once the design is approved, about nine: Main read only in the back office, with
-*Edit in workspace*; the workspace's *Publish* panel and its place at the top; the direct writes
-to Main taken out;
-the upgrade that moves drafts; a page's times out, and the upgrade that moves them; the two menu
-items and what a page says; what the review of scheduling changes; the command line and API
-clients; the draft's rules and tests taken out; the release notes and the word to people who
-host.
+| Story | What |
+|---|---|
+| `1114` | What a workspace can hold opens read only in Main, with *Edit in workspace* |
+| `1115` | In a workspace the bottom bar is the page's, and *Publish* is beside the workspace's name |
+| `1116` | A workspace is published or given a time in *Scheduling*, on its own screen |
+| `1117` | A workspace that puts a page up can be given a time to take it down |
+| `1118` | *Publish…* and *Unpublish…* on a page in Main open a workspace made for it |
+| `1119` | Main takes changes only from a workspace that is published |
+| `1120` | From the command line a change names a workspace and never publishes |
+| `1121` | At the upgrade each person's drafts in Main move into a workspace of their own |
+| `1122` | A page has no times of its own, and each one waiting becomes a scheduled workspace |
+| `1123` | The rules for a draft in Main are taken out |
+| `1124` | The pairs and sequences of operations do their work in workspaces |
+| `1125` | People are told that Main is read only before they upgrade |
+
+`1114`, `1116` and `1120` can be started together. `1087` waits for `1123`.

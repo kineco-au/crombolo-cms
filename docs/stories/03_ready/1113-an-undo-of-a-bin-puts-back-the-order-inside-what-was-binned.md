@@ -1,6 +1,6 @@
 # 1113 — An undo of a bin puts back the order inside what was binned
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.117.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
 **Depends on:** —
 
 ## Story
@@ -12,6 +12,8 @@ As an editor, I want the pages inside one I bring back to be in the order I left
 Found on 2026-12-30 by the random sequences (`938`), on one site alone, while `1075` to `1077` were built.
 
 `pages`: `Main: bin Item`, `Main: sort Newer`, `Main: undo step 1`. The order inside Item isn't put back (seed 314187545). `1071` and `1084` mended the order of what an undo puts back beside its siblings; this is the order beneath it.
+
+**Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
 
 ## Acceptance criteria
 

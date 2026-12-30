@@ -27,7 +27,7 @@ Crombolo, with the damage check, while a candidate waits.
 3. **After the upgrade:** the damage check, each workspace published or refused with a reason, each approval and schedule, each earlier change undone.
 4. **The step for the hosts** in the release skill. Going through a candidate waits for `941`, which isn't in 0.117.0.
 
-**No candidate** (decided 2026-12-29): 0.117.0 goes out at once after the clear runs of `938`, and what is found later goes into 0.117.1.
+**No candidate** (decided 2026-12-29): 0.117.0 goes out at once after the full suites pass (the clear runs of `938` moved to `1100`, 2026-12-30), and what is found later goes into 0.117.1.
 
 ## Acceptance criteria
 
