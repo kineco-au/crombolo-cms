@@ -37,7 +37,7 @@ Backups made before still hold what was deleted, which the guide says.
 | Where | Done | What is left |
 |---|---|---|
 | Its versions, values, comments on it, rules, hostnames, search rows, and edits of it in workspaces | Gone already (`deleteNodeRows`) | A workspace that changed it is asked at its publish (`gone`), without its name |
-| Changes, undos and reverts: `pages/<key>`, alone, `below` or `binned` | The text is taken out and the class is `erased` | The row: which item, what was done, who, when. Undo and export leave it out and say so |
+| Changes, undos and reverts: `pages/<key>`, alone, `below` or `binned` | The text is taken out and the class is `erased` | The row: which item, its name, what was done, who, when. Undo and export leave it out and say so |
 | The same changes: `imported/`, `access/`, `media-access/`, `schedules/` of its key | Deleted | `places/`, `orders/`, `siblings/`, which hold keys alone |
 | What imports remember (`content_applied`, both states) | Deleted | An import that still has the item makes it new |
 | `change_source.snapshot`, `change_source_staged.snapshot` | Its entry is taken out | As above, staged where somebody sees it |
@@ -45,7 +45,7 @@ Backups made before still hold what was deleted, which the guide says.
 | Translation jobs (`units`, `returned`) | Emptied. A job still out is stopped for it | That there was a job |
 | Files: in the media store, in `.deleted/`, and those only its versions named | Deleted at once | Nothing |
 | Search outside the database, and other servers’ caches | Told, as for any deletion | Nothing, once they answer |
-| Its name in the audit log, notices, e-mails waiting, reports and webhooks waiting | See the second question below | Who, when, and its key |
+| Its name in the audit log, notices, e-mails waiting, reports and webhooks waiting | Stays, as decided below | Its name, who, when, and its key |
 
 **Not reached, and named** before it is confirmed and in the guide: backups; other sites and site files the changes went to; what the site’s own folder or git holds; e-mails and webhooks sent; a CDN and logs; the free space of the database’s own files until it is written over. Form entries, visit figures, another item’s text that quotes it, and pages somebody made beneath it in a workspace are not what it held, and stay.
 
@@ -53,7 +53,7 @@ Backups made before still hold what was deleted, which the guide says.
 
 1. **`eraseItems(tx, items)`** in `packages/data/src/repositories/erased.ts`: the table above, by key, whether or not the item is still there. In `ChangeRepository`, `erased(keys)` stands beside `#keptNoMore`, which does this for one change. It marks the change that binned an item even where it kept no text yet.
 2. **The one function of `1152`** takes `permanently`. It deletes without giving the text to a change, and calls step 1 in the same transaction, a part at a time for a large bin. The media flag becomes this one.
-3. **After the commit,** a kind of work in `1097`’s journal, `erased`, that bears being done twice: the unnamed texts, the files, the searches outside, and a second look for what was being written meanwhile. **Its note holds keys and hashes, never a name or a text.**
+3. **After the commit,** a kind of work in `1097`’s journal, `erased`, that bears being done twice: the unnamed texts, the files, the searches outside, and a second look for what was being written meanwhile. **Its note holds keys and hashes, never a text.**
 4. **Undo, export and staging** read `erased`: *Not back, as it was deleted permanently*. Where nothing else would come back, the undo is refused with that sentence.
 5. **The routes, the protocol and the commands,** then the box, on `1154`’s board and screens.
 
@@ -66,13 +66,13 @@ Backups made before still hold what was deleted, which the guide says.
 
 **Decided by the maintainer, 2026-12-30:** whoever may delete an item from the recycle bin may delete it permanently, and whoever may empty it may do that permanently, with the rights those ask today. There is no right of its own, so nobody who uses `943`’s flag today loses it. The box is unticked, and the confirmation says that it can’t be undone, by anyone.
 
-**To be decided:** whether its name goes too, from *Changes*, the audit log and what is waiting to be sent. Recommended: yes, as a name is often a person’s.
+**Decided by the maintainer, 2026-12-30:** its name stays, in *Changes*, the audit log, notices and what is waiting to be sent. What it held goes. The confirmation says so before anything is deleted: *Its name stays in Changes and the audit log.* Where a change has the name only inside the text that is taken out, step 1 keeps the name, and its languages’ names, with the row. The guide says that a name with a person’s details in it isn’t removed by this.
 
 **To be decided:** what somebody does who left the box unticked. Recommended: the change that deleted it, in *Changes*, offers *Delete permanently* for what it holds, and `crombolo content delete --permanently` takes the key of something deleted already. It is step 1 with no deletion before it.
 
 **To be decided:** whether bringing back the earlier versions is a story of its own, after 0.118.0. Recommended: yes. `versionsKept` and `versionsBack` work for every kind, and only media uses them (`keptVersions`, `removed-below.ts`). But every change that deletes would grow by each version of each page, and an undo goes through a workspace, which can hold none of Main’s. What is restored from the bin keeps its versions.
 
-**Tests,** the first failing first, on both databases: `tests/deleted-permanently.test.ts` and its `-cli` twin. An item with a word nobody else has goes through every row of the table, is deleted permanently, and `tablesHolding` (`tests/support/every-table.ts`) with the site’s folder and media store must not find the word. That test, not the table, is what says nothing was missed. Then: a text shared with another item, a branch, a large bin, a stop at each step, two servers, the undo and export of every change that named it, a source staged again.
+**Tests,** the first failing first, on both databases: `tests/deleted-permanently.test.ts` and its `-cli` twin. An item with a word nobody else has in its text, and another in its name, goes through every row of the table, is deleted permanently, and `tablesHolding` (`tests/support/every-table.ts`) with the site’s folder and media store must not find the first, and *Changes* and the audit log must still have the second. That test, not the table, is what says nothing was missed. Then: a text shared with another item, a branch, a large bin, a stop at each step, two servers, the undo and export of every change that named it, a source staged again.
 
 **What may break.** `950`’s round trips: an erased item is on the list of what doesn’t come back, by an undo or an export. A backup made before still has it, so a restore of one brings it back, and the guide says to delete it again. `1098`’s notes hold the site’s files, not items, and need nothing.
 
@@ -81,7 +81,7 @@ Backups made before still hold what was deleted, which the guide says.
 ## Acceptance criteria
 
 - [ ] A test shows each gap first.
-- [ ] A page, a Library item or a media item deleted permanently, alone or with the bin, leaves nothing of what it or what was below it held: no change, version, workspace or file has it, nor any table, shown by looking for a word of it in all of them. What can’t be reached, such as another site or a backup, is named before it is confirmed.
+- [ ] A page, a Library item or a media item deleted permanently, alone or with the bin, leaves nothing of what it or what was below it held: no change, version, workspace or file has it, nor any table, shown by looking for a word of it in all of them. Its name stays, and the confirmation says so. What can’t be reached, such as another site or a backup, is named before it is confirmed.
 - [ ] Every row of the plan’s first table is tried, with a text that another item shares, which that item keeps.
 - [ ] *Changes* still says that something was deleted, by whom and when, and not what it held. Its undo says that it was deleted permanently, and brings back the rest of that change. An export of any change that named it goes through and says it is left out.
 - [ ] Someone who may not delete from the bin isn’t offered the box and is refused, by the back office, the Management API, the command and the protocol alike.
