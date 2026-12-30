@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.117.0 — 2026-12-30
+
+Tried beside 0.116.0.
+
 - **What a workspace typed in a field it gave another editor is published (1130).** Where Main’s field was given the same editor first, in Main or by another workspace, the workspace showed Main’s value again and its publish left out what was typed, with nothing said. Two workspaces published together could lose it the same way.
   It now stays in the workspace and is published. No migration and no new command. `docs/schema-as-code.md`, “A field given another editor”.
 
@@ -698,6 +702,7 @@ Each is meant for 0.118.0, under its story's number. Those marked “read” wer
 - **Publishing a workspace can lose a place (1141, read).** An item that the workspace and Main moved to the same place goes last there: put it in order again. A page of Main's moved under a new one stays behind when the new one is moved to another workspace: move it again there. A workspace that put items in order is refused if Main has since put one of them in the recycle bin: restore
   it, or undo the order in the workspace.
 - **A field given another editor can keep a value in the old form (1142, read).** It can happen where one package was imported into both Main and a workspace, to blocks in a field that only a workspace has, and to a value that `crombolo upgrade --force` left as it was. Look at such a field in the workspace before publishing it. After a forced change, empty the fields it named or fill them in again.
+- **Undoing one item put in another order in a workspace can publish the wrong order (1159, read).** Another item keeps the place the one undone goes back to, so it can come second there instead of first. Look at the order once the workspace is published, and put the items in order again.
 - **Two items in one place in the order (1146).** Earlier releases could leave this, and `crombolo content check` doesn't say so. If items show in a different order from one time to the next, put them in order again.
 - **An order given inside something in the recycle bin stays after its deletion is undone (1150).** Put what is in it in order again.
 - **After types are published from the command line, a running server says *Try again shortly* until it is restarted (1109).** Restart it.
