@@ -811,29 +811,53 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     expect(await counts(here, mine)).toEqual(EVEN)
   }, 120_000)
 
-  test('a move undone at one end, of what Main has in the bin at the other: what was made in it there is not in there (story 1163)', async () => {
+  test('a deletion undone at one end, of what Main has in the bin at the other: what was made in it there is not in there (story 1163)', async () => {
     const { here, there, mine, theirs } = await linkedPair()
-    const [guides, guide, made] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
-    for (const s of [here, there]) {
-      await s.make(guides, 'Guides', { title: 'Guides' })
-      await s.make(guide, 'Guide', { title: 'Guide' })
-    }
+    const [guide, made] = [crypto.randomUUID(), crypto.randomUUID()]
+    for (const s of [here, there]) await s.make(guide, 'Guide', { title: 'Guide' })
+    await there.make(made, 'Made', { title: 'Made there' }, theirs, guide)
     await here.ok(
-      await here.send('PUT', `${V1}/document/${guide}/move`, { target: { id: guides } }, mine),
+      await here.send('PUT', `${V1}/document/${guide}/move-to-recycle-bin`, undefined, mine),
     )
     expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
-    const id = (await there.workspaces.byKey(theirs))?.id as number
-    const moved = (await there.workspaces.pending(id)).map(({ key, kind }) => ({ key, kind }))
-    expect(moved).toEqual([{ key: guide, kind: 'move' }])
-    await there.make(made, 'Made', { title: 'Made there' }, theirs, guide)
     await there.ok(await there.send('PUT', `${V1}/document/${guide}/move-to-recycle-bin`))
 
     await here.ok(await here.send('DELETE', `${WORKSPACES}/${mine}/changes/${guide}`), 204)
     expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
+    const id = (await there.workspaces.byKey(theirs))?.id as number
     expect(await there.workspaces.pending(id)).toMatchObject([{ key: made, kind: 'orphaned' }])
     const page = await new DocumentRepository(there.db, { workspace: id }).byKey(made)
-    expect(page).toMatchObject({ parentKey: null, trashed: false })
+    expect(page).toMatchObject({ parentKey: null, isTrashed: false })
   }, 120_000)
+
+  for (const how of ['move', 'move-to-recycle-bin'])
+    test(`undone at one end, a ${how} leaves it where Main has it among the others at the other (story 1163)`, async () => {
+      const { here, there, mine, theirs } = await linkedPair()
+      const [a, b, c, d] = Array.from({ length: 4 }, () => crypto.randomUUID()) as [
+        string,
+        string,
+        string,
+        string,
+      ]
+      for (const s of [here, there]) {
+        await s.make(a, 'A', {}, undefined, HOME)
+        await s.make(b, 'B', {}, undefined, HOME)
+        await s.make(c, 'C', {}, undefined, HOME)
+        await s.make(d, 'D', {}, undefined, HOME)
+      }
+      const body = how === 'move' ? { target: null } : undefined
+      await here.ok(await here.send('PUT', `${V1}/document/${a}/${how}`, body, mine))
+      expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
+      const sorting = [c, b, d].map((id, sortOrder) => ({ id, sortOrder }))
+      await there.ok(
+        await there.send('PUT', `${V1}/document/sort`, { parent: { id: HOME }, sorting }, theirs),
+      )
+      await here.ok(await here.send('DELETE', `${WORKSPACES}/${mine}/changes/${a}`), 204)
+      expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
+      await there.merge(theirs)
+      const { items } = await new DocumentRepository(there.db).children(HOME, 0, 100)
+      expect(items.map(({ text }) => text)).toEqual(['A', 'C', 'B', 'D'])
+    }, 120_000)
 
   test('a page made at one end is live at the other once that publishes it (story 1083)', async () => {
     const { here, there, mine, theirs } = await linkedPair()
