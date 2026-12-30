@@ -75,6 +75,17 @@ describe('the undo dialog', () => {
     expect(model.lines).toEqual(left)
   })
 
+  test('what is live again, and in which languages (story 1162)', () => {
+    const items = [
+      { name: 'Guide', becomes: 'back', live: ['Danish', 'Dutch'] },
+      { name: 'Home', becomes: 'back', live: [] },
+    ]
+    expect(undoDialog('Tidy up', { ...preview, items }).rows).toEqual([
+      { name: 'Guide', says: 'Goes back, live again in Danish and Dutch' },
+      { name: 'Home', says: 'Goes back, live again' },
+    ])
+  })
+
   test('a language that goes: what is in it is said, and what was said is accepted', () => {
     const goes = [{ says: 'Dutch is used by 1 page.', accept: 'language-values-dropped:nl@1' }]
     const items = [{ name: 'Dutch', becomes: 'removed' }]

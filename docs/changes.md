@@ -489,6 +489,9 @@ publishes nothing: a page binned with what it was in and restored since, or one 
 workspace and by `crombolo site revert`. What the change took down itself, or put in the bin, goes live again. Which it was is read from what the next change found (`change_published_before`, or what a
 binning kept of what went with it). With no change since, a person's edit, a publish or an approval that says nothing of where the item was took nothing down. An import or a revert doesn't say, so undoing one is as it was.
 
+A language the change took down goes live again, alone or with the others (story `1162`). `places/<page key>` says which in `after.down`, for a publish of a workspace and for what was taken down straight in Main; an empty list is none. A page a publish left as it was, text and what is live, is still left alone. The preview says it: `live` of an item is the
+languages it is live in again, by name, and an empty list for one that has none. `crombolo revert` and the dialog show it as *goes back, live again in Danish*.
+
 It also puts back where a page was, the order of the pages beside it, and a page the change moved
 to the recycle bin that has since been deleted for good, made again under its own key (story 833).
 A page it moved or deleted goes back to its own place among those beside it; one changed
