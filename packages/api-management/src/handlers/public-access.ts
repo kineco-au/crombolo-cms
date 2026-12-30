@@ -87,6 +87,21 @@ export function registerPublicAccessHandlers(
       : undefined
   }
 
+  const answer = async (
+    ctx: RequestContext,
+    status: PublicAccessStatus | 'forbidden' | 'covered' | 'in-bin',
+    ok: () => Response,
+  ) =>
+    status === 'in-bin'
+      ? problemResponse(
+          problemDetails({
+            title: 'Could not change public access',
+            detail: await operations?.inBinWords(actorOf(ctx), ctx.params.id as string),
+            status: 409,
+          }),
+        )
+      : statusResponse(status, ok)
+
   const write = async (ctx: RequestContext, ok: () => Response, change: 'added' | 'set') => {
     const refused = await covered(ctx)
     if (refused) return refused
@@ -139,7 +154,7 @@ export function registerPublicAccessHandlers(
     const status = operations
       ? await operations.setPublicAccess(actorOf(ctx), ctx.params.id as string, input, change)
       : await port.save(ctx.params.id as string, input)
-    return statusResponse(status, ok)
+    return answer(ctx, status, ok)
   }
 
   router.handle('PostDocumentByIdPublicAccess', (ctx) =>
@@ -153,7 +168,8 @@ export function registerPublicAccessHandlers(
     'DeleteDocumentByIdPublicAccess',
     async (ctx) =>
       (await covered(ctx)) ??
-      statusResponse(
+      answer(
+        ctx,
         operations
           ? await operations.removePublicAccess(actorOf(ctx), ctx.params.id as string)
           : await port.remove(ctx.params.id as string),

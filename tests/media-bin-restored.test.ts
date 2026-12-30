@@ -16,6 +16,7 @@ import { beforeLock } from './support/before-lock.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer } from './support/harness.ts'
 import { mediaMaker } from './support/media-commands.ts'
+import { takenOut } from './support/out-of-the-bin.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 const actor = systemActor('editor')
@@ -128,13 +129,13 @@ for (const [way, empty] of WAYS)
       await gone(first)
     })
 
-    test('one restored out of a binned folder stays, and the folder goes', async () => {
+    test('one an import took out of a binned folder stays, and the folder goes', async () => {
       const [aside, first] = await firstToGo()
       const folder = await make.folder('Folder')
       const child = await make.file('Child', folder)
       const other = await make.file('Other', folder)
       await bin(aside, folder)
-      await empty(() => restore(child.key, null))
+      await empty(() => takenOut(h.server.db, 'media', child.key, null))
       await stays(child, null)
       await gone(first)
       await gone(other)

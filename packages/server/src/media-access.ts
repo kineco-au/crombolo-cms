@@ -41,6 +41,7 @@ import {
   type MediaAccessContext,
   mediaAccessRefusal,
   mediaChain,
+  mediaInBin,
   type RuleBody,
   saveMediaAccess,
 } from './media-library.ts'
@@ -239,6 +240,8 @@ export function createMediaAccess(deps: MediaAccessDeps) {
       return new Response('Method Not Allowed', { status: 405 })
     if (!fallbackPermissions(principal.groups).has(MediaPermissions.Update))
       return new Response('Forbidden', { status: 403 })
+    const binned = await mediaInBin(db, principal, node)
+    if (binned) return Response.json({ reason: binned }, { status: 409 })
 
     if (request.method === 'DELETE') {
       await saveMediaAccess(context, key, { rule: null }, principal.id)

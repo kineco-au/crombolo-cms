@@ -37,6 +37,7 @@ import {
   binKindsOf,
   pageVersion,
   placeGone,
+  wentWith,
 } from './undo.ts'
 
 interface Problem {
@@ -304,7 +305,12 @@ export function createUndoRoutes(options: UndoRouteOptions) {
     const level = options.levelRefusal()
     if (level) return level
     const item = (await binItems(db)).find((candidate) => candidate.key === key.toLowerCase())
-    if (!item) return notHere('That is not in the recycle bin')
+    if (!item) {
+      const nested = await wentWith(db, key, binKindsOf(principal))
+      return nested
+        ? problem(409, { code: 'conflict', title: nested.says })
+        : notHere('That is not in the recycle bin')
+    }
     const library = operations.elements
     if (!hasSection(principal, BIN_SECTION[item.kind]) || (item.kind === 'library' && !library))
       return noSection(`restore ${RESTORED[item.kind]}`)

@@ -15,6 +15,7 @@ import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
+import { deletedOut, takenOut } from './support/out-of-the-bin.ts'
 import { pictureOf } from './support/workspace-content-tries.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -188,8 +189,8 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
         const { top, first, draft } = await pages()
         const before = await standing(top)
         const change = await go(top)
-        await s.ok('DELETE', `/recycle-bin/document/${first}`)
-        await s.ok('DELETE', `/recycle-bin/document/${draft}`)
+        await deletedOut(s.db, 'document', first)
+        await deletedOut(s.db, 'document', draft)
         expect(await preview(change, where)).toMatchObject({ left: [], items: [{ below: 5 }] })
         expect((await undo(change, where)).left).toEqual([])
         const after = await standing(top)
@@ -202,7 +203,7 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
     const { top, first } = await pages()
     const before = await standing(top)
     const change = await binned(top)
-    await s.ok('DELETE', `/recycle-bin/document/${first}`)
+    await deletedOut(s.db, 'document', first)
     await s.ok('DELETE', `/recycle-bin/document/${top}`)
     await undo(change)
     expect(await standing(top)).toEqual(before)
@@ -281,7 +282,7 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
   test('one taken out of the bin by itself is left where it was put', async () => {
     const { top, first } = await pages()
     const change = await binned(top)
-    await s.ok('PUT', `/recycle-bin/document/${first}/restore`, { target: null })
+    await takenOut(s.db, 'document', first, null)
     await undo(change)
     expect((await standing(top)).map(({ key }) => key)).not.toContain(first)
     expect((await standing(first)).every(({ served }) => served === null)).toBe(true)

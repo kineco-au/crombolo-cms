@@ -5,6 +5,7 @@
  * and media operations, as the back office's do.
  */
 import { hasSection, type Principal } from '@crombolo/api-management/domain'
+import { inBinRefusal } from '@crombolo/content'
 import {
   type DocumentAggregate,
   normaliseUuid,
@@ -361,6 +362,24 @@ async function foldersInBin(db: Db) {
 }
 
 /** What is in the recycle bin, newest first: what was trashed directly, not what went with it. */
+/** Story 1150: why one that went to the bin with something else isn't restored by itself, for whoever sees that bin. */
+export async function wentWith(
+  db: Db,
+  key: string,
+  kinds: readonly BinKind[] = BIN_KINDS,
+): Promise<{ kind: BinKind; says: string } | undefined> {
+  const node = await new NodeRepository(db).byKey(normaliseUuid(key))
+  const kind = kinds.find(
+    (one) =>
+      node?.objectType === OBJECT_TYPES[one] ||
+      (one === 'library' && node?.objectType === ObjectTypes.ElementContainer),
+  )
+  if (!node || !kind) return undefined
+  const repo = await documents(db, BIN_ITEMS[kind])
+  const says = await inBinRefusal(repo, [node], async () => true, 'remove')
+  return says ? { kind, says } : undefined
+}
+
 export async function binItems(
   db: Db,
   options: { kinds?: readonly BinKind[]; olderThanDays?: number; now?: number } = {},

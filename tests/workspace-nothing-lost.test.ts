@@ -47,12 +47,12 @@ describe(`what a workspace holds is not lost with what it was in (${dialectUnder
         }))
 
       test('binned by itself, it stays in the bin when what it was in is deleted, and can be taken out', () =>
-        using(tree, async ({ there, isIn, publish, here }) => {
+        using(tree, async ({ there, earlier, isIn, publish, here }) => {
           await there.bin('below')
           await there.bin('item')
           await there.remove('above')
           expect(await isIn('below', here)).toBe('bin')
-          await there.move('item', 'target')
+          await earlier.out('item', 'target')
           await publish()
           expect([await isIn('above'), await isIn('item'), await isIn('below')]).toEqual([
             'gone',
@@ -62,10 +62,10 @@ describe(`what a workspace holds is not lost with what it was in (${dialectUnder
         }))
 
       test('binned by itself, it stays there when what it was in is moved out of the bin', () =>
-        using(tree, async ({ there, isIn, publish }) => {
-          await there.bin('above')
+        using(tree, async ({ there, earlier, isIn, publish }) => {
           await there.bin('before')
-          await there.move('above', 'target')
+          await there.bin('above')
+          await earlier.out('above', 'target')
           await publish()
           expect([await isIn('above'), await isIn('before')]).toEqual(['target', 'bin'])
         }))
@@ -176,9 +176,9 @@ describe(`what a workspace holds is not lost with what it was in (${dialectUnder
 
   for (const tree of ['pages', 'media'] as const)
     test(`${tree}: made in what the workspace took out of the bin, it isn’t binned when that is undone`, () =>
-      using(tree, async ({ there, main, isIn, undo, listed, refusal, publish, here }) => {
+      using(tree, async ({ there, earlier, main, isIn, undo, listed, refusal, publish, here }) => {
         await main.bin('below')
-        await there.move('below', 'target')
+        await earlier.out('below', 'target')
         const made = await there.make('Made', 'below')
         expect((await undo('below')).status).toBe(200)
         expect([await isIn('below', here), await isIn(made, here)]).toEqual(['bin', 'top'])

@@ -323,14 +323,16 @@ describe('the recycle bin keeps the tree true', () => {
     expect(checkTreeInvariants(await loadTreeSnapshot(site.h.server.db))).toEqual([])
   })
 
-  test('moving a page out of the bin restores it', async () => {
+  test('a page is not moved out of the bin, and is restored to a place given', async () => {
     const site = await treeSite()
     sites.push(site)
     const ops = treeOps(site)
     const home = await createPage(site, 'Home')
     const about = await createPage(site, 'About')
     expect((await ops.trash(about)).status).toBe(200)
-    expect((await ops.move(about, home)).status).toBe(200)
+    expect((await ops.move(about, home)).status).toBe(409)
+    const to = { target: { id: home } }
+    expect((await site.h.put(`${V1}/recycle-bin/document/${about}/restore`, to)).status).toBe(200)
     const doc = await site.h.json<{ isTrashed: boolean }>(`${V1}/document/${about}`)
     expect(doc.isTrashed).toBe(false)
     expect(checkTreeInvariants(await loadTreeSnapshot(site.h.server.db))).toEqual([])

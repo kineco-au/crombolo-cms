@@ -3,6 +3,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { NodeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { takenOut } from './support/out-of-the-bin.ts'
 import { expectUndamaged } from './support/undamaged.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -28,8 +29,6 @@ const live = async (name: string, parent: string | null = null) => {
 }
 const bin = (kind: string, key: string, workspace?: string) =>
   s.ok('PUT', `/${kind}/${key}/move-to-recycle-bin`, undefined, workspace)
-const move = (kind: string, key: string, to: string) =>
-  s.ok('PUT', `/${kind}/${key}/move`, { target: { id: to } })
 const place = async (key: string) => {
   const nodes = new NodeRepository(s.db)
   const node = await nodes.byKey(key)
@@ -62,7 +61,7 @@ describe(`an undo after a later step (${dialectUnderTest}, story 1060)`, () => {
       const stays = await live('Stays', first)
       await bin('document', first)
       const change = await newest()
-      await move('document', page, second)
+      await takenOut(s.db, 'document', page, second)
       expect(await undone(change, inWorkspace)).toEqual([
         'Left where it is, as it has been moved out of the recycle bin since: "Page" and "Under".',
       ])
@@ -92,7 +91,9 @@ describe(`an undo after a later step (${dialectUnderTest}, story 1060)`, () => {
       const stays = await live('Stays', first)
       await bin('document', first)
       const change = await newest()
-      await move('document', page, second)
+      const workspace = await s.opened()
+      await takenOut(s.db, 'document', page, second, workspace)
+      await s.publishing(workspace)
       const moved = await newest()
       expect(moved).not.toBe(change)
       await s.ok('POST', `${CHANGES}/${moved}/revert`, {})

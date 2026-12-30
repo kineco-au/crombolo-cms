@@ -12,6 +12,7 @@ import { pageHistory, pageVersion } from '@crombolo/server'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { deletedOut, takenOut } from './support/out-of-the-bin.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -286,7 +287,7 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     const page = await live('document', 'Page')
     await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
     const workspace = await s.opened()
-    await s.ok('DELETE', `/document/${page}`, undefined, workspace)
+    await deletedOut(s.db, 'document', page, workspace)
     await s.publishing(workspace)
     expect(await where(page)).toBeUndefined()
     await undone(await newest())
@@ -298,7 +299,7 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
     const [page, folder] = [await live('document', 'Page'), await live('document', 'Folder')]
     await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
     const workspace = await s.opened()
-    await s.ok('PUT', `/document/${page}/move`, { target: { id: folder } }, workspace)
+    await takenOut(s.db, 'document', page, folder, workspace)
     await s.ok('DELETE', `/document/${folder}`, undefined, workspace)
     await s.publishing(workspace)
     const answer = await s.send('POST', `${CHANGES}/${await newest()}/revert`, {})

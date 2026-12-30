@@ -27,6 +27,13 @@ export interface Excepted {
 export const EXCEPTED: readonly Excepted[] = []
 
 export const WAITING: readonly Waits[] = [
+  // Was hidden: the pair changed the page while it was in the bin (story 1150).
+  {
+    story: '1161',
+    fault: /^undone: .* serves “.*”, not nothing$/,
+    pairs: ['pages in Main: restore, then undo what is below it'],
+    after: [/^pages in Main: change/, / in Main: restore/, / in Main: undo/],
+  },
   ...CARRIED.map(({ kept, ...waits }) => ({
     ...waits,
     pairs: kept.flatMap(({ name, trees }) => trees.map((tree) => `sequence ${name} (${tree})`)),

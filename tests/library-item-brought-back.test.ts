@@ -70,8 +70,7 @@ describe(`a Library item brought back in a workspace (story 1014, ${dialectUnder
         }))
     })
 
-  const WITH_ITS_FOLDER =
-    '"Deep" is in the recycle bin with "Below", the folder it is in. Restore that in Main first.'
+  const WITH_ITS_FOLDER = '"Deep" was deleted with "Item". Restore "Item" first.'
   const GONE = 'It is not here any more. It was deleted, or what it was in was.'
   const refused = (says: string) => ({ outcome: 'refused', says })
 
@@ -91,11 +90,11 @@ describe(`a Library item brought back in a workspace (story 1014, ${dialectUnder
       expect(await bringBack(s, workspace, s.keys.deep)).toEqual(refused(GONE))
     }))
 
-  test('deleted in the workspace, it is taken out of the bin first', () =>
+  test('deleted in the workspace, that is undone first', () =>
     inLibrary(async (s, workspace) => {
       await s.ok('PUT', `/element/${s.keys.deep}/move-to-recycle-bin`, undefined, workspace)
       expect(await bringBack(s, workspace, s.keys.deep)).toEqual(
-        refused('"Deep" is in the recycle bin. Take it out first.'),
+        refused('"Deep" is in the recycle bin. Restore it first.'),
       )
     }))
 })

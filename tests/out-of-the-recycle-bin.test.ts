@@ -14,6 +14,7 @@ import {
 import { dialectUnderTest, RESTORED_AS_DRAFTS_REWIND } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { type MediaLanguageSite, mediaLanguageSite } from './support/media-languages.ts'
+import { takenOut } from './support/out-of-the-bin.ts'
 import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(60_000)
@@ -180,11 +181,11 @@ for (const kind of ['document', 'element'] as const)
       })
     }
 
-    test('moved out of it: the same', async () => {
+    test('moved out of it, as an import does: the same', async () => {
       const s = await languages(kind)
       const key = await s.make('Offers')
       await s.bin(key)
-      await s.call('PUT', `${s.at}/${key}/move`, { target: null })
+      await takenOut(s.db, kind, key, null)
       expect(await s.states(key)).toEqual(DRAFT)
       await s.publish(key, [NL])
       expect(await s.live(key)).toEqual([NL])
@@ -200,12 +201,12 @@ for (const kind of ['document', 'element'] as const)
       expect(await s.states(key)).toEqual({ [EN]: 'Published', [NL]: 'Published', [FR]: 'Draft' })
     })
 
-    test('taken out in a workspace and published: the same', async () => {
+    test('taken out in a workspace of 0.117.0 and published: the same', async () => {
       const s = await languages(kind)
       const key = await s.make('Offers')
       await s.bin(key)
       const workspace = await s.opened('Back')
-      await s.call('PUT', `${s.at}/${key}/move`, { target: null }, workspace)
+      await takenOut(s.db, kind, key, null, workspace)
       await s.go(workspace)
       expect(await s.states(key)).toEqual(DRAFT)
       await s.publish(key, [EN])

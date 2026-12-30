@@ -20,6 +20,7 @@ import {
 } from '@crombolo/core'
 import {
   type Db,
+  DocumentRepository,
   isOfType,
   Locks,
   NodeRepository,
@@ -33,6 +34,7 @@ import {
 } from '@crombolo/data'
 import { type Actor, actorUserKey } from './actor.ts'
 import type { ElementEvent, ElementEventSink, LibraryStood } from './events.ts'
+import { type InBinAct, inBinRefusal } from './in-bin.ts'
 import { guardedByKind, type KindGate, type KindWriteTable } from './kind-gate.ts'
 import {
   type DocumentInput,
@@ -293,6 +295,45 @@ export function createElementOperations(options: ElementOperationsOptions) {
     return true
   }
 
+  /** Why one in the recycle bin is left as it is (story 1150); undefined for one that isn't there. */
+  const inBinWords = async (
+    actor: Actor,
+    key: string,
+    act?: InBinAct,
+    on: Db = db,
+    of: readonly string[] = LIBRARY_TYPES,
+  ): Promise<string | undefined> => {
+    const { workspace } = options
+    const repo = new DocumentRepository(on, { kind: 'element', workspace })
+    const node = await repo.nodes.byKey(key)
+    if (!node || !of.includes(node.objectType ?? '')) return undefined
+    const mayName = async (top: string) => {
+      if (actor.kind !== 'user') return true
+      const at = await repo.nodes.byKey(top)
+      const place = at && (await nodePlaces(on, [at], workspace)).get(at.id)
+      return place !== undefined && withinLibrary(actor.principal, place.chain, place.trashed)
+    }
+    return inBinRefusal(repo, [node], mayName, act)
+  }
+  const inBin = (reason: string): StoreFailure => ({ ok: false, status: 409, reason })
+  /** Which bin one is in, as this place has it: its own, or Main's. */
+  const isIn = async (key: string, tx: Db): Promise<'here' | 'main' | undefined> => {
+    const repo = new DocumentRepository(tx, { kind: 'element', workspace: options.workspace })
+    const node = await repo.nodes.byKey(key)
+    const place = node && (await repo.placeOf(node))
+    if (!place?.binned) return undefined
+    return options.workspace === undefined || place.binnedHere ? 'here' : 'main'
+  }
+  /** Binning one that is there: nothing to do, but where Main binned it and a workspace asks. */
+  const alreadyIn = async (actor: Actor, key: string, tx: Db) => {
+    const where = await isIn(key, tx)
+    if (where === 'here') return { ok: true as const, already: true as const }
+    const words = where && (await inBinWords(actor, key, 'change', tx))
+    return words ? inBin(words) : undefined
+  }
+  /** What a deletion for good may take: a workspace nothing that is in a bin. */
+  const removing: InBinAct = options.inWorkspace ? 'change' : 'remove'
+
   const authorOf = (actor: Actor): ElementAuthor => {
     const key = actorUserKey(actor)
     return key ? { id: key } : null
@@ -306,9 +347,11 @@ export function createElementOperations(options: ElementOperationsOptions) {
   const commit = async <T extends object>(
     actor: Actor,
     kind: ElementWriteKind,
-    write: (store: ElementStore) => Promise<({ ok: true } & T) | StoreFailure>,
+    write: (store: ElementStore, tx: Db) => Promise<({ ok: true } & T) | StoreFailure>,
     announce: (done: { ok: true } & T) => ElementEvent | undefined,
     places: readonly Place[],
+    /** What it is done to, refused where that is in the recycle bin. */
+    to: { key?: string; act?: InBinAct; of?: string } = {},
   ): Promise<Result<T>> => {
     if (!permits(actor, kind) || !(await within(actor, places)))
       return { ok: false, kind: 'forbidden', status: 403, reason: FORBIDDEN }
@@ -319,7 +362,10 @@ export function createElementOperations(options: ElementOperationsOptions) {
         db.transaction(async (tx) => {
           const store = options.store(tx)
           await store.mayWrite()
-          const result = await write(store)
+          const binned =
+            to.key && (await inBinWords(actor, to.key, to.act, tx, to.of ? [to.of] : undefined))
+          if (binned) throw new Refused(refusalOf(inBin(binned)))
+          const result = await write(store, tx)
           if (!result.ok) throw new Refused(refusalOf(result))
           if (options.checkOnly) throw new CheckedOnly()
           event = announce(result)
@@ -419,6 +465,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
     : undefined
 
   const operations = {
+    inBinWords: (actor: Actor, key: string, act?: InBinAct) => inBinWords(actor, key, act),
+
     /** Why an act would be refused for its languages alone, for a check before it. */
     async languagesRefused(
       actor: Actor,
@@ -452,6 +500,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         },
         () => ({ type: 'saved', key }),
         [key],
+        { key },
       ),
 
     createAndPublish: (actor: Actor, input: ElementInput, cultures: string[] | null) =>
@@ -483,6 +532,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         },
         () => ({ type: 'savedAndPublished', key }),
         [key],
+        { key },
       ),
 
     /** Publishes now, or sets or clears times, as a page's publish does. */
@@ -506,6 +556,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
             ? { type: 'scheduled', key, did: scheduleDid(schedules) }
             : { type: 'published', key },
         [key],
+        { key },
       ),
 
     unpublish: (actor: Actor, key: string, cultures: string[] | null) =>
@@ -519,6 +570,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
               store.unpublish(key, cultures)),
         () => ({ type: 'unpublished', key }),
         [key],
+        { key },
       ),
 
     /** Story 793: one taken down is live again when the workspace is published. */
@@ -531,6 +583,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
           (options.checkOnly ? { ok: true as const } : store.bringBack(key, cultures)),
         () => ({ type: 'broughtBack', key }),
         [key],
+        { key },
       ),
 
     copy: (
@@ -554,18 +607,21 @@ export function createElementOperations(options: ElementOperationsOptions) {
         (store) => store.move(key, targetKey),
         ({ fromBin, parentKey }) => ({ type: 'moved', key, fromBin, parentKey }),
         [key, targetKey],
+        { key },
       ),
 
     trash: (actor: Actor, key: string) =>
       commit(
         actor,
         'trash',
-        async (store) => {
+        async (store, tx) => {
+          const there = await alreadyIn(actor, key, tx)
+          if (there) return there
           const was = await taking(store, actor, key)
           const gone = found(await store.moveToRecycleBin(key), 'The element could not be found.')
           return gone.ok ? { ...gone, was } : gone
         },
-        ({ was }) => ({ type: 'trashed', key, was }),
+        (done) => ('already' in done ? undefined : { type: 'trashed', key, was: done.was }),
         [key],
       ),
 
@@ -582,6 +638,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         },
         ({ name, was }) => ({ type: 'deleted', key, name, was }),
         [key],
+        { key, act: removing },
       ),
 
     /** Story 440: an element or folder deleted for good, from the bin. */
@@ -595,6 +652,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
             : found(await store.remove(key), 'The item could not be found.'),
         () => ({ type: 'deleted', key }),
         ['bin'],
+        { key, act: removing },
       ),
 
     restore: (actor: Actor, key: string, targetKey: string | null | undefined) =>
@@ -607,6 +665,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         },
         ({ came, binnedFrom }) => ({ type: 'restored', key, came, binnedFrom }),
         ['bin'],
+        { key, act: 'remove', of: ObjectTypes.Element },
       ),
 
     restoreFolder: (actor: Actor, key: string, targetKey: string | null | undefined) =>
@@ -619,6 +678,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         },
         ({ came, binnedFrom }) => ({ type: 'folderRestored', key, came, binnedFrom }),
         ['bin'],
+        { key, act: 'remove', of: ObjectTypes.ElementContainer },
       ),
 
     /** Story 440: every item in the bin deleted, said once with all their keys. */
@@ -643,10 +703,13 @@ export function createElementOperations(options: ElementOperationsOptions) {
       commit(
         actor,
         'emptyBin',
-        async (store) => ({
-          ok: true as const,
-          keys: dryRun ? [] : await store.emptyRecycleBin(keys),
-        }),
+        async (store, tx): Promise<{ ok: true; keys: string[] } | StoreFailure> => {
+          for (const key of keys) {
+            const nested = await inBinWords(actor, key, 'remove', tx)
+            if (nested) return inBin(nested)
+          }
+          return { ok: true, keys: dryRun ? [] : await store.emptyRecycleBin(keys) }
+        },
         (done) => (dryRun ? undefined : { type: 'binEmptied', keys: done.keys }),
         ['bin'],
       ),
@@ -669,6 +732,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
         }
       if (!(await within(actor, [plan.key])))
         return { ok: false, kind: 'forbidden', status: 403, reason: FORBIDDEN }
+      const binned = await inBinWords(actor, plan.key)
+      if (binned) return refusalOf(inBin(binned))
       const barred =
         actor.kind === 'user'
           ? plan.cultures.filter((c) => !mayUseCultures(actor.principal, [c]))
@@ -687,6 +752,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         'rollback',
         async (
           store,
+          tx,
         ): Promise<{ ok: true; key: string; stood: PageMarkers | undefined } | StoreFailure> => {
           const plan = await store.rollbackPlan(versionId, scope)
           const barred =
@@ -701,6 +767,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
             }
           if (plan && !(await within(actor, [plan.key])))
             return { ok: false as const, status: 403, reason: FORBIDDEN }
+          const binned = plan && (await inBinWords(actor, plan.key, 'change', tx))
+          if (binned) return inBin(binned)
           if (await sharedRestore(store, actor, plan))
             return { ok: false as const, status: 403, reason: SHARED_REFUSAL }
           const stood = plan && (await store.markers(plan.key))
@@ -730,6 +798,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
           found(await store.folders.renameFolder(key, name), 'The folder could not be found.'),
         () => ({ type: 'folderRenamed', key }),
         [key],
+        { key },
       ),
 
     moveFolder: (actor: Actor, key: string, targetKey: string | null) =>
@@ -739,6 +808,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
         (store) => store.moveFolder(key, targetKey),
         ({ fromBin, parentKey }) => ({ type: 'folderMoved', key, fromBin, parentKey }),
         [key, targetKey],
+        { key },
       ),
 
     async trashFolder(actor: Actor, key: string) {
@@ -746,7 +816,9 @@ export function createElementOperations(options: ElementOperationsOptions) {
       return commit(
         actor,
         'trashFolder',
-        async (store) => {
+        async (store, tx) => {
+          const there = await alreadyIn(actor, key, tx)
+          if (there) return there
           // Story 906: a folder goes, and never as a way round what holds the items in it.
           if (covered && (await store.folderHoldsItems(key)))
             return { ok: false as const, status: 409, reason: FOLDER_HOLDS_ITEMS }
@@ -754,7 +826,7 @@ export function createElementOperations(options: ElementOperationsOptions) {
           const gone = found(await store.folderToRecycleBin(key), 'The folder could not be found.')
           return gone.ok ? { ...gone, was } : gone
         },
-        ({ was }) => ({ type: 'folderTrashed', key, was }),
+        (done) => ('already' in done ? undefined : { type: 'folderTrashed', key, was: done.was }),
         [key],
       )
     },

@@ -15,7 +15,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
-import { mayAt, WRITE_VERBS } from '@crombolo/content'
+import { inBinRefusal, mayAt, WRITE_VERBS } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
 import {
   appendCacheInstruction,
@@ -300,6 +300,19 @@ export function readDomainsFile(siteDir: string): DomainsFileResult | undefined 
   const file = domainsFilePath(siteDir)
   if (!existsSync(file)) return undefined
   return parseDomainsDefinition(file, readFileSync(file, 'utf8'))
+}
+
+/** Story 1150: why the host names of a page in the recycle bin are left as they are. */
+export function domainsInBin(
+  db: Db,
+  person: Principal | undefined,
+  page: NodeRow,
+): Promise<string | undefined> {
+  const repo = new DocumentRepository(db)
+  return inBinRefusal(repo, [page], async (key) => {
+    const top = await repo.nodes.byKey(key)
+    return top !== undefined && (await reachOf(db, person).names(top))
+  })
 }
 
 /** Why this person may not change these pages' host names, or undefined where they may. */

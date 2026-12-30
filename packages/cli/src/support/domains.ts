@@ -9,6 +9,7 @@ import {
   type CromboloConfig,
   type DomainDeclaration,
   domainsFilePath,
+  domainsInBin,
   domainsRefusal,
   readDomainsFile,
   resolveDomainNode,
@@ -97,6 +98,7 @@ export async function rewriteDomains(
     const target = await resolveDomainNode(db, ref, signedInPerson())
     if (!target.ok) throw new CliError('not_found', target.message)
     refuseDomains(await domainsRefusal(db, signedInPerson(), [target.node]))
+    refuseDomains(await domainsInBin(db, signedInPerson(), target.node))
     kept = await withoutNode(db, declarations, target.node)
   } finally {
     await db.close()

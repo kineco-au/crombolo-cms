@@ -40,9 +40,13 @@ export interface Done {
 /** The site as the operation should leave it, or why it is refused. */
 export type Meant = State | { refused: string } | { may: State }
 export const isRefused = (meant: Meant): meant is { refused: string } => 'refused' in meant
-/** What it may do as well be refused as do: things are done to what is in the bin, to no harm. */
+/** What it may do as well be refused as do. */
 export const mayBe = (meant: Meant): meant is { may: State } => 'may' in meant
-const inBin = (item: Item, meant: State): Meant => (item.binned ? { may: meant } : meant)
+const GONE = 'it is gone'
+const IN_BIN = 'it is in the bin'
+const WITH = 'it was deleted with what it was in'
+/** What is in the bin stays as it was deleted (story 1150). */
+const inBin = (item: Item, meant: State): Meant => (item.binned ? { refused: IN_BIN } : meant)
 
 export interface Operation {
   /** What the API calls it, for each kind it has. */
@@ -57,8 +61,6 @@ export interface Operation {
   meant(aim: Aim, after: State, made?: string): Meant
 }
 
-const GONE = 'it is gone'
-const IN_BIN = 'it is in the bin'
 const id = (key: string | null) => (key ? { id: key } : null)
 const at = (kind: ItemKind) => (kind === 'folder' ? 'element/folder' : kind)
 
@@ -335,7 +337,7 @@ export const OPERATIONS: Record<string, Operation> = {
         workspace,
       ),
     }),
-    meant({ s, key, now, workspace }, after) {
+    meant({ s, key, now }) {
       const item = now.get(key)
       if (!item) return { refused: GONE }
       const to = goesTo(s, now, key)
@@ -344,19 +346,11 @@ export const OPERATIONS: Record<string, Operation> = {
       if (into.binned) return { refused: 'where it goes is in the bin' }
       if (to === key || below(now, key).includes(to)) return { refused: 'it goes into itself' }
       const next = changing(now)
-      // Out of the bin it is a draft, as a restore leaves it (919).
-      if (item.binned)
-        for (const each of [key, ...below(now, key)])
-          change(next, each, {
-            binned: false,
-            // Live in the workspace before Main binned it, it is so there still.
-            live: workspace ? (after.get(each)?.live ?? null) : null,
-          })
       change(next, key, {
         parent: to,
         at: item.kind === 'document' || item.kind === 'media' ? last(now, to) : 0,
       })
-      return next
+      return inBin(item, next)
     },
   },
   copy: {
@@ -418,7 +412,7 @@ export const OPERATIONS: Record<string, Operation> = {
         }
       }))
         next.set(copy.key, copy)
-      return inBin(item, next)
+      return next
     },
   },
   sort: {
@@ -467,14 +461,12 @@ export const OPERATIONS: Record<string, Operation> = {
     run: async ({ s, key, kind, workspace }) => ({
       answer: await s.send('PUT', `/${at(kind)}/${key}/move-to-recycle-bin`, undefined, workspace),
     }),
-    meant({ s, key, now, workspace }, after) {
+    meant({ s, key, now, workspace, main }) {
       const item = now.get(key)
       if (!item) return { refused: GONE }
-      const next = binnedAs(now, key, workspace ? s.madeThere : new Set())
-      if (!item.binned || !next.has(key)) return next
-      if (workspace && !after.has(key)) return { may: without(now, key) }
-      // One inside what is in the bin already may be put in it by itself.
-      return { may: item.parent !== null && after.get(key)?.parent === null ? next : now }
+      if (!item.binned) return binnedAs(now, key, workspace ? s.madeThere : new Set())
+      // One there already is left; what Main alone binned, a workspace is told of.
+      return workspace && main?.get(key)?.binned ? { may: now } : now
     },
   },
   restore: {
@@ -498,6 +490,7 @@ export const OPERATIONS: Record<string, Operation> = {
       const item = now.get(key)
       if (!item) return { refused: GONE }
       if (!item.binned) return { refused: 'it is not in the bin' }
+      if (item.parent !== null) return { refused: WITH }
       const from = s.binnedFrom.get(key)
       const to = from === undefined ? item.parent : from
       const into = to === null ? undefined : now.get(to)
@@ -543,7 +536,8 @@ export const OPERATIONS: Record<string, Operation> = {
     meant({ key, kind, now, workspace }) {
       const item = now.get(key)
       if (!item) return { refused: GONE }
-      if (workspace && item.binned) return { may: without(now, key) }
+      if (workspace && item.binned) return { refused: IN_BIN }
+      if (item.binned && item.parent !== null) return { refused: WITH }
       if (kind === 'folder' && !item.binned && below(now, key).length > 0)
         return { refused: 'it is not empty' }
       return without(now, key)

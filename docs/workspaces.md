@@ -61,6 +61,8 @@ which.
   Main, with what went there with it (story `1017`). It is for the people the
   page is for ([permissions](permissions.md#who-may-see-a-copy), story `1010`).
 - **Rolling back** (story `691`): [Rolling back in a workspace](#rolling-back-in-a-workspace-story-691).
+- **Nothing in the recycle bin** (story `1150`): what is there, Main's or put there by the workspace, stays as it was deleted
+  ([What is in the recycle bin](#what-is-in-the-recycle-bin-story-1150)).
 - **Not yet:** the recycle bin, hostnames and
   notifications. Each is refused in a workspace with a reason, and done in Main.
 - **Never:** users, groups, members and settings. They are the site's.
@@ -107,6 +109,24 @@ reviewed is taken by the workspace; what only arranges things is taken by Main, 
 - **Who may make each change is the same** in both places, and each is in the audit log.
 - `tests/every-change-has-a-place.test.ts` goes through every operation a workspace refuses, with
   the setting, with a workflow and with a change reported served, and fails on one with no place.
+
+## What is in the recycle bin (story 1150)
+
+What was deleted stays as it was deleted, in Main and from every workspace: a page, media item, Library item or Library folder, and all that went with it. It
+keeps its id, its versions, the order of what is below it and its comments, and has them when it is restored.
+
+- **Nothing changes it.** An edit, a version put back, a rename, a move, an order, publishing, taking down, who may see it, a hostname, and a deletion from inside
+  a workspace each answer 409: *"About" is in the recycle bin. Restore it first.* A selection with one such item is refused whole, naming it. The back office's screens,
+  the Management API, the commands, here and with `--profile`, and extensions all ask the same question, `inBinRefusal` (`in-bin.ts` in
+  `@crombolo/content`), before anything is written and again under the lock.
+- **Only what was deleted is restored, or deleted for good.** What went with it is refused, naming it: *"Team" was deleted with "About".* Where the person may not open that, the
+  sentence says *what it was in*. So one item can't be taken out of a branch that was deleted whole: restore the branch, then move it.
+- **What a workspace put in the bin itself** is taken back by undoing that change in the workspace (`DELETE workspaces/<key>/changes`, *Undo* under Changes).
+- **Reading, comparing versions and copying** from the bin change nothing there, and stay.
+- **Changes to the site reach it still:** a type or a language removed, a member group renamed, `domains.ts` applied, `content check --repair`.
+- **A publish, an undo, an import and a change from another site** work below the operations and are not refused: an import of an item in the bin takes it out.
+- **A workspace opened on 0.117.0 or before** that changed something in Main's bin, or moved it out, is published as it stands, and asks what it asked then.
+- The rule of a media item is asked about once, before it is written, as it is kept outside the tree's lock.
 
 ## How it is stored
 
@@ -178,17 +198,17 @@ wrote it.
   out of the bin there, able to hold others and not below the item itself: `DocumentRepository.whyNotInto` says which of these stops it, in Main
   and in a workspace alike, by where that place has both. So Main makes nothing in what only a workspace has, a Library item or a blueprint
   holds none, and two pages can't be moved each into the other. Going live, bringing back a version and putting in order are judged the same
-  way: what a workspace has taken out of Main's bin can go live there, and what is still in the bin can't be put in order. No page in a
+  way: what is in the bin can't go live or be put in order. No page in a
   workspace has a time of its own, as the workspace goes live whole.
 - **Put back to how Main has it, an item is no change** (story `1024`): moved back to where it stands in Main, or binned where Main has binned it
-  since, its pending row goes. What a workspace takes out of the bin is last where it goes, after what it made there.
+  since, its pending row goes. What a workspace of 0.117.0 took out of the bin is last where it goes, after what it made there.
 - **What a workspace made in something Main bins or deletes** (story `1021`, `workspace-lost-places.ts`), a Library folder too, goes to the
   top of the workspace's tree with an `orphaned` row. The publish is refused until it is moved, the top level included, or deleted, and Changes
   says that it has lost its place. Moved to the top level, by *Move to…* or `crombolo content move`, it is kept there (story `1039`). The row holds what it was in while that is in the bin (`target_parent_id`), and it is in it again once Main
   restores that. What the workspace has moved elsewhere itself keeps what was made in it. Undoing a move out of Main's bin puts back what was
   moved, and what was made in it meanwhile is at the top too.
   It holds as well for what was made in something the workspace has *moved into* what Main bins (story `1050`), and it goes back once Main restores that.
-- **What a workspace takes out of Main's bin and bins again takes along what it made there** (story `1050`). It is then a change of the workspace's, and what
+- **What a workspace of 0.117.0 took out of Main's bin, binned again, takes along what it made there** (story `1050`). It is then a change of the workspace's, and what
   it made is listed in the recycle bin as that workspace reads it, beside what is in Main's. With nothing of its own in it, binning it again is no change.
   The publish takes it out of the bin while what the workspace has in it goes there, and puts it back in the same transaction; it is no part of the change recorded.
 - **An item set to go live keeps the name it has in the workspace** (story `1051`): one the workspace has only taken down is named as in the version it began
@@ -1518,8 +1538,8 @@ tree's lock:
   the workspace or drop it.
 - **What is in Main's recycle bin is asked about** (story `913`): a page, media item or Library item the workspace changed that Main has
   since moved to its bin, by itself or with what is above it, is a finding by name (`in-recycle-bin`). Accepted, the change is kept with
-  the item in the bin, and is there if it is restored. Nothing is asked where the workspace moves it out of the bin, or deletes it too.
-- **An item moved out of the bin in a workspace publishes from any depth** (story `935`), with what is below it, whatever it was in staying
+  the item in the bin, and is there if it is restored. Nothing is asked where the workspace deletes it too, or moved it out of the bin on 0.117.0 or before.
+- **An item moved out of the bin in a workspace of 0.117.0 or before publishes from any depth** (story `935`; no workspace moves one out since story `1150`), with what is below it, whatever it was in staying
   in the bin. Its move holds that it stood in the bin (`workspace_pending.base_parent_id` is the bin itself). Main restoring it since is a conflict,
   *was moved in Main since*, by itself or with what is above it; Main deleting it for good is asked about by name (`gone`). An item the
   workspace moved before Main put it in the bin is still refused: *is in the recycle bin in Main*. Moved again in the workspace after that, if only to where it is already, it
@@ -1662,7 +1682,7 @@ remote protocol, several workspaces together, a request's last approval and a he
   that is live already is left as it is. Beneath a page that is not live it is refused, as publishing it in Main is, unless the workspace alone took it
   down: it is then as Main has it, and nothing goes live by it. One that Main has taken down since is brought back as any that is down in Main is, so it
   goes live with the workspace once the publish's question about that is accepted (story `1055`). A Library item is brought back in whatever folder it is, as a folder is never live or down
-  (story `1014`). One in the recycle bin is refused, naming the folder that went there with it; one deleted, saying that it or what it was in is gone.
+  (story `1014`). One in the recycle bin is refused, naming what to restore; one deleted, saying that it or what it was in is gone.
 - **The publishing request's own workspace** (*Publish to Main*, `--to-main`, a schedule to Main)
   publishes what was asked and nothing else (`Workspace.asPublished`). Kept after a conflict, or sent
   for approval, it is a workspace like any other.

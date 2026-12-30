@@ -6,6 +6,7 @@ import type { SyncReport } from '@crombolo/schema'
 import { exportSite, syncSchemaDirectory } from '@crombolo/server'
 import { dialectUnderTest } from './support/db.ts'
 import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
+import { takenOut } from './support/out-of-the-bin.ts'
 import { expectUndamaged } from './support/undamaged.ts'
 import { makeType, PAGE, property, type TypeKind } from './support/workspace-definition-tries.ts'
 import {
@@ -85,15 +86,14 @@ async function waits(s: OperationsSite, of: Kind, type: string, key: string, nam
   expect(listed?.[ref]).toMatchObject({ id: type, icon: expect.any(String) })
   expect(await words(s, of, key)).toEqual([name])
   const here = await s.opened()
-  for (const answer of [
-    await restore(s, of, key),
-    await s.send('PUT', `/${kind}/${key}/move`, { target: null }),
-    await s.send('PUT', `/${kind}/${key}/move`, { target: null }, here),
-  ]) {
+  const moved = `409 "${name}" is in the recycle bin. Restore it first.`
+  for (const [answer, says] of [
+    [await restore(s, of, key), `409 "${name}" ${WAITS}`],
+    [await s.send('PUT', `/${kind}/${key}/move`, { target: null }), moved],
+    [await s.send('PUT', `/${kind}/${key}/move`, { target: null }, here), moved],
+  ] as const) {
     const said = await answer.text()
-    expect(`${answer.status} ${JSON.parse(said).detail ?? said}`).toContain(
-      `409 "${name}" ${WAITS}`,
-    )
+    expect(`${answer.status} ${JSON.parse(said).detail ?? said}`).toContain(says)
   }
   expect(await s.binned(kind)).toContain(key)
 }
@@ -190,11 +190,11 @@ describe(`a type goes with its items in the recycle bin (${dialectUnderTest}, st
       expect(refused.reason).toContain('"Live"')
       expect(refused.reason).not.toContain('"Binned"')
       await bin(s, of, live)
-      // Taken out in an open workspace, it is out of the bin there.
+      // Taken out in a workspace opened on 0.117.0, it is out of the bin there.
       writeFileSync(file, text)
       await sync(s)
       const here = await s.opened()
-      await s.ok('PUT', `/${kind}/${live}/move`, { target: null }, here)
+      await takenOut(s.db, kind, live, null, here)
       rmSync(file)
       const taken = await sync(s)
       expect(taken.action).toBe('refused')
@@ -211,7 +211,7 @@ describe(`a type goes with its items in the recycle bin (${dialectUnderTest}, st
       await expectUndamaged(s.h)
     })
 
-    test(`${what}: made again in a workspace, it is restored there and published with it`, async () => {
+    test(`${what}: made again in a workspace, it is restored once that is published`, async () => {
       const s = await site()
       const type = await makeType(s, model, undefined, GOING)
       const key = await item(s, of, type, 'Binned')
@@ -219,8 +219,8 @@ describe(`a type goes with its items in the recycle bin (${dialectUnderTest}, st
       await s.ok('DELETE', `/${model.path}/${type}`)
       const here = await s.opened()
       await makeType(s, model, here, GOING)
-      await s.ok('PUT', `/${kind}/${key}/move`, { target: null }, here)
       await s.publish(here)
+      expect((await restore(s, of, key)).status).toBe(200)
       expect(await words(s, of, key)).toEqual(['Binned'])
       expect(await s.binned(kind)).toEqual([])
       await expectUndamaged(s.h)

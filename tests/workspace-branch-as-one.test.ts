@@ -13,6 +13,7 @@ import {
   sequenceSite,
   type Tree,
 } from './support/operation-site.ts'
+import { deletedOut, takenOut } from './support/out-of-the-bin.ts'
 
 setDefaultTimeout(60_000)
 
@@ -49,6 +50,11 @@ function trying(s: SequenceSite, of: Of, here: string) {
     move: (name: string, to: string) => done(send.move(name, to)),
     bin: (name: string) => done(send.bin(name)),
     remove: (name: string) => done(send.remove(name)),
+    /** What a workspace of 0.117.0 did to what is in the bin, which nobody can since story 1150. */
+    earlier: {
+      out: (name: string, to: string) => takenOut(s.db, of, key(name), key(to), here),
+      remove: (name: string) => deletedOut(s.db, of, key(name), here),
+    },
     /** Publishes, and undoes that: Main is then as it was, down to who may see what. */
     async thereAndBack(published?: () => Promise<void>) {
       const before = await stateOf(s)
@@ -128,7 +134,7 @@ describe(`one branch, changed more than once in a workspace (${dialectUnderTest}
           const of = tree === 'pages' ? 'document' : 'media'
           await s.ok('PUT', `/${of}/${t.key('item')}/move-to-recycle-bin`)
           await closeChanges(s)
-          await t.move('item', 'target')
+          await t.earlier.out('item', 'target')
           await t.bin('target')
           await t.thereAndBack()
         })
@@ -146,10 +152,10 @@ describe(`one branch, changed more than once in a workspace (${dialectUnderTest}
 
   describe('the undo is refused only where something changed since', () => {
     for (const [says, act] of [
-      ['moved out of the bin', (t: Trying) => t.move('item', 'target')],
-      ['deleted', (t: Trying) => t.remove('item')],
-      ['with one below it moved away', (t: Trying) => t.move('below', 'target')],
-      ['with one below it deleted', (t: Trying) => t.remove('below')],
+      ['moved out of the bin', (t: Trying) => t.earlier.out('item', 'target')],
+      ['deleted', (t: Trying) => t.earlier.remove('item')],
+      ['with one below it moved away', (t: Trying) => t.earlier.out('below', 'target')],
+      ['with one below it deleted', (t: Trying) => t.earlier.remove('below')],
     ] as const)
       test(`binned, and then ${says}`, async () => {
         for (const tree of ['pages', 'media'] as const)
@@ -178,7 +184,7 @@ describe(`one branch, changed more than once in a workspace (${dialectUnderTest}
     test('one changed since is named', () =>
       using('pages', async (t) => {
         await t.bin('item')
-        await t.move('below', 'target')
+        await t.earlier.out('below', 'target')
         await t.s.publishing(t.here)
         await closeChanges(t.s)
         await t.s.change('document', t.key('below'), 'Since')

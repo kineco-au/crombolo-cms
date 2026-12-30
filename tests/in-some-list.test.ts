@@ -48,16 +48,16 @@ describe(`nothing is left out of every list (${dialectUnderTest}, story 1050)`, 
     describe(tree, () => {
       test('made in what was taken out of Main’s bin and binned there again, it is in the bin with it', () =>
         using(tree, async (t) => {
-          const { there, main, isIn, publish, restore, here } = t
+          const { there, earlier, main, isIn, publish, restore, here } = t
           await main.bin('below')
-          await there.move('below', 'target')
+          await earlier.out('below', 'target')
           const made = await there.make('Made', 'below')
           const other = await there.make('Other', 'below')
           await there.bin('below')
           expect(await isIn(made, here)).toBe('binned in below')
           expect(await listedIn(t, made, here)).toBe('binned in below')
           expect(await listedIn(t, made)).toBeUndefined()
-          await there.move(other, 'spare')
+          await earlier.out(other, 'spare')
           expect(await listedIn(t, other, here)).toBe('spare')
           await publish()
           expect([await isIn(made), await isIn(other)]).toEqual(['binned in below', 'spare'])
@@ -68,9 +68,9 @@ describe(`nothing is left out of every list (${dialectUnderTest}, story 1050)`, 
 
       test('moved into what was taken out of Main’s bin and binned there again, it goes along', () =>
         using(tree, async (t) => {
-          const { there, main, isIn, publish, here } = t
+          const { there, earlier, main, isIn, publish, here } = t
           await main.bin('below')
-          await there.move('below', 'target')
+          await earlier.out('below', 'target')
           await there.move('spare', 'below')
           await there.bin('below')
           expect(await isIn('spare', here)).toBe('binned in below')
@@ -87,9 +87,9 @@ describe(`nothing is left out of every list (${dialectUnderTest}, story 1050)`, 
         }))
 
       test('taken out and binned again with nothing in it, it is no change', () =>
-        using(tree, async ({ there, main, changes }) => {
+        using(tree, async ({ there, earlier, main, changes }) => {
           await main.bin('below')
-          await there.move('below', 'target')
+          await earlier.out('below', 'target')
           await there.bin('below')
           expect(await changes()).toEqual([])
         }))
@@ -115,11 +115,11 @@ describe(`nothing is left out of every list (${dialectUnderTest}, story 1050)`, 
 
       test('made in one moved into what the workspace puts back in the bin, it is at the top', () =>
         using(tree, async (t) => {
-          const { there, main, undo, here } = t
+          const { there, earlier, main, undo, here } = t
           await main.bin('item')
           await main.bin('spare')
-          await there.move('spare', 'target')
-          await there.move('item', 'spare')
+          await earlier.out('spare', 'target')
+          await earlier.out('item', 'spare')
           const made = await there.make('Made', 'below')
           expect((await undo('spare')).status).toBe(200)
           expect(await listedIn(t, made, here)).toBe('top')
@@ -127,9 +127,9 @@ describe(`nothing is left out of every list (${dialectUnderTest}, story 1050)`, 
 
       test('the same where the move is dropped by itself', () =>
         using(tree, async (t) => {
-          const { s, there, main, here } = t
+          const { s, there, earlier, main, here } = t
           await main.bin('below')
-          await there.move('below', 'target')
+          await earlier.out('below', 'target')
           const made = await there.make('Made', 'below')
           const workspaces = new WorkspaceRepository(s.db)
           const { id } = (await workspaces.byKey(here)) as { id: number }

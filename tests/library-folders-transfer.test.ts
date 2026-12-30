@@ -27,6 +27,7 @@ import {
   writeBundle,
 } from '@crombolo/transfer'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
+import { deletedOut } from './support/out-of-the-bin.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -345,7 +346,7 @@ describe('importing under a folder in the recycle bin (story 930)', () => {
     const row = async () => (await here.row(shelf)) as NodeRow
     const { runId } = await importBundle(here.db, set, { under: await row() })
     await revertRun(here.db, runId as string, {})
-    expect((await here.h.del(`${V1}/element/${quote}`)).status).toBe(200)
+    await deletedOut(here.db, 'element', quote)
     await here.h.put(`${V1}/element/folder/${shelf}/move-to-recycle-bin`, {})
 
     const refused = await importBundle(here.db, set, { under: await row() })

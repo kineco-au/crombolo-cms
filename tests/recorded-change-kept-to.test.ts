@@ -11,6 +11,7 @@ import {
 } from '@crombolo/core'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
+import { takenOut } from './support/out-of-the-bin.ts'
 import { remoteAs } from './support/remote-as.ts'
 import {
   closeSites,
@@ -343,19 +344,8 @@ describe(`what is or was in the recycle bin (${dialectUnderTest})`, () => {
       await given(await everyone(second))
     }, 60_000)
 
-    test(`${kind}: moved out of the bin, it is judged by where it was binned from`, async () => {
-      const { inside, outside, member, everyone, put, bin, since, made } = await binSite(kind)
-      const theirs = await made('Theirs', outside)
-      await bin(theirs)
-      const at = await since()
-      await put(theirs, 'move', { target: { id: inside } })
-      await refusedNaming(await member(at), 'Theirs')
-      await given(await everyone(at))
-    }, 60_000)
-
     test(`${kind}: published by a workspace that takes one out of the bin, the same`, async () => {
-      const { s, inside, outside, member, everyone, admin, put, bin, since, made } =
-        await binSite(kind)
+      const { s, inside, outside, member, everyone, admin, bin, since, made } = await binSite(kind)
       const [own, theirs] = [await made('Own', inside), await made('Theirs', outside)]
       await bin(own)
       await bin(theirs)
@@ -365,7 +355,7 @@ describe(`what is or was in the recycle bin (${dialectUnderTest})`, () => {
       ] as const) {
         const at = await since()
         const back = await s.workspace(`Back ${key}`)
-        await put(key, 'move', { target: { id: inside } }, back)
+        await takenOut(s.h.server.db, kind, key, inside, back)
         await publish(s, back)
         for (const path of [at, `changes/${await latest(admin)}/bundle`]) {
           if (closed) await refusedNaming(await member(path), 'Theirs')

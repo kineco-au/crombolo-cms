@@ -939,6 +939,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1083` | An open workspace is taken whole (0.117.0) | should | S | done | 1049 |
 | `1147` | A change is there from when it is begun, and says how it stands (0.118.0) | must | M | done | — |
 | `1160` | A test run leaves no database behind (0.118.0) | should | S | done | — |
+| `1150` | What is in the recycle bin stays as it was deleted (0.118.0) | must | M | done | 1126 |
 
 
 ### Epic T — Types and templates

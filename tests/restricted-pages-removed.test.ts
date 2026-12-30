@@ -136,14 +136,13 @@ describe(`a page others use to sign in stays (${dialectUnderTest}, story 816)`, 
     expect(await s.rules()).toEqual(['Members'])
   }, 30_000)
 
-  test('a restricted page is not restored, or moved out of the bin, before its sign-in page', async () => {
+  test('a restricted page is not restored before its sign-in page', async () => {
     const s = await site()
     await done(await s.trash(s.members))
     await done(await s.trash(s.login))
     const says =
       'The sign-in or no-access page of "Members" is in the recycle bin. Restore it first.'
     await refused(await s.restore(s.members), says)
-    await refused(await s.put(`${V1}/document/${s.members}/move`, { target: null }), says)
     expect((await new NodeRepository(s.h.server.db).byKey(s.members))?.trashed).toBe(true)
     await done(await s.restore(s.login))
     await done(await s.restore(s.members))
@@ -179,9 +178,8 @@ describe(`a page others use to sign in stays (${dialectUnderTest}, story 816)`, 
     const all = [s.login, s.denied, s.members]
     expect((await operations.trashMany(by, all, { dryRun: true })).ok).toBe(true)
     expect((await operations.trashMany(by, all)).ok).toBe(true)
-    // Out of the bin as one, too.
-    const back = await operations.moveMany(by, [s.members, s.login, s.denied], null)
-    expect(back.ok, JSON.stringify(back)).toBe(true)
+    for (const key of [s.login, s.denied, s.members])
+      expect(await operations.restore(by, key, null)).toMatchObject({ ok: true })
     expect(await s.rules()).toEqual(['Members'])
   }, 30_000)
 })

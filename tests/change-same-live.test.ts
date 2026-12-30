@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { DocumentPermissions as D } from '@crombolo/core'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
+import { changedInTheBin } from './support/out-of-the-bin.ts'
 import {
   DA,
   EN,
@@ -235,7 +236,12 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
     )
     expect(conflictsOf(binned)).toEqual([])
     expect((await stands(second, 'document', page))?.binned).toBe(true)
-    const changed = await both.carried(() => first.change('document', page, 'In the bin'))
+    // As a workspace of 0.117.0 changed it there.
+    const changed = await both.carried(async () => {
+      const w = await first.opened('In the bin')
+      await changedInTheBin(first.db, 'document', page, 'In the bin', w)
+      await first.publishing(w, ['in-recycle-bin'])
+    })
     expect(conflictsOf(changed)).toEqual([])
     expect((await stands(second, 'document', page))?.text('title')).toBe('In the bin')
   }, 30_000)

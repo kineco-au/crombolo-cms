@@ -498,7 +498,7 @@ or the pages beside it were sorted since. A move the undo needs and can't make s
 Nothing is put at the top level because what it was in is gone (story `1023`). The undo is refused, naming the item, and so does the preview (`says`): what it goes back into is in
 the recycle bin, and has to come out first, or has been deleted, and that deletion has to be undone first. What it goes back into is named to someone who may open it.
 
-**In the recycle bin** (story `1023`):
+**In the recycle bin** nothing is changed, moved or taken out by itself (story `1150`, [workspaces](workspaces.md#what-is-in-the-recycle-bin-story-1150)). An undo still puts back what a change of 0.117.0 or before did there, or an import (story `1023`):
 
 - what was changed there has that undone there, unless it was changed again since;
 - what a publish moved within the bin, or changed there, goes back to where it was in it, as it was. A workspace doesn't move what is in the bin, so an undo in one names it in `left`;
@@ -508,7 +508,7 @@ the recycle bin, and has to come out first, or has been deleted, and that deleti
 A Library item keeps its own row in the change that binned its folder, so one moved out or binned by itself since is a later change to the same item. That undo is refused, where a page's
 goes on and names what it leaves. Media binned by hand is in no change, so there is nothing to undo; binned by a publish, it is as a page.
 
-An item changed in the bin and then deleted from it comes back as it was live, with the text it was given there as a newer draft, into what it was in (story `1060`). For a page binned by itself the undo is
+An item changed in the bin on 0.117.0 or before, and then deleted from it, comes back as it was live, with the text it was given there as a newer draft, into what it was in (story `1060`). For a page binned by itself the undo is
 refused, as its change there is a later one.
 
 A publish that left an item's text and what is served as they were has neither to undo, so one that Main has taken down since stays down, and one changed since is in the way of nothing.
@@ -609,12 +609,12 @@ an item at `pages/<key>` with the class `binned`, holding its latest version, wh
 bundle to another site leaves them out, as above.
 
 The undo takes the branch out and serves each again by the versions it was served by, with a newer draft beside it (`serveAgain`). Where a version is no longer
-the latest or the live one, it is brought back as a rollback brings it. One that has been moved out of the bin since, or binned by
+the latest or the live one, it is brought back as a rollback brings it. One that was moved out of the bin since, as an import does, or binned by
 itself, is left where it is, and `left` names it with what is below it (story `1060`): what a later step did stays. Such an undo in Main keeps a row
 for each page that comes back, `unrecycle` or `create`, so that it can be undone in its turn. In a workspace, a page made beneath one that the workspace
 takes out of the bin goes there with it.
 
-One changed in the bin since is in the way, named, as its undo would lose that (story `1017`). So is a Library item changed there, whether it was
+One changed in the bin since, on 0.117.0 or before, is in the way, named, as its undo would lose that (story `1017`). So is a Library item changed there, whether it was
 binned by itself or with its folder. `crombolo site revert` asks about it as it does about any other (`edited-since`).
 
 **A Library folder goes to the bin whole and comes back whole** (story `1017`), whether the back office, an undo, `crombolo site revert` or a publish's undo moves it. A folder
@@ -629,8 +629,6 @@ Restored by hand, a branch is all drafts (story `919`).
 
 **Something undone while a page is in the bin can't make it live** (story `1084`). Where the change took it down, in a language or whole, or published it anew, the undo puts its text back, and `left` says *Not live again, as it is in the
 recycle bin: "…". Publish it once it is out.* The preview says so too. One the change left live as it was isn't named.
-
-One item deleted for good out of a branch in the bin leaves the rest of the branch as it was (story `1084`).
 
 A change recorded before 0.116.0 names none of those below. They come out as drafts, and `left` says so.
 
@@ -928,8 +926,8 @@ Management API's (above, "Moving a change without the remote").
   commands. Nothing is closed for you.
 - **A page taken out of the recycle bin** by a change comes out of it on the other site too, with what the change did to it besides:
   its edits, its rule, and whether it went live (story `986`). What the other site changed before it binned the page is a conflict
-  like any other. An open workspace's change holds what the workspace took out of the bin. A site of a release before 0.117.0 restores the page and leaves its edits, so upgrade the site that receives first.
-- **An edit to something in the recycle bin** leaves it in the bin on the other site (story `1045`). The change says so of each item, as `binned`: whether it was in the bin, by itself or
+  like any other. A site of a release before 0.117.0 restores the page and leaves its edits, so upgrade the site that receives first.
+- **An edit to something in the recycle bin,** made on 0.117.0 or before, leaves it in the bin on the other site (story `1045`). The change says so of each item, as `binned`: whether it was in the bin, by itself or
   in something else, once the change was done, whatever became of it since. What only the other site has in its bin is taken out by an edit carried to it (story `430`). A change with no such mark, from a release before
   0.117.0, is treated as before, and an older site ignores the mark, so upgrade both. A change that edits an item and then bins it carries the deletion: the other site's bin keeps the item as it was there.
 - **Moved and taken down by one change,** an item is moved and down on the other site too, for all its languages or for one (story `1043`). A change published by an earlier release kept the item's place twice; it is read right

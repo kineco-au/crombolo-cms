@@ -14,7 +14,7 @@ import {
   requestFor,
   summarise,
 } from '@crombolo/backoffice-host/media-access-rules'
-import type { Actor, MediaOperations } from '@crombolo/content'
+import { type Actor, inBinRefusal, type MediaOperations } from '@crombolo/content'
 import {
   type DocumentAggregate,
   type DocumentValue,
@@ -150,16 +150,16 @@ export async function mediaNode(
   const node = resolved.node
   if (!isOfType(node, ObjectTypes.Media, workspace))
     throw new MediaLibraryError('not_found', `"${ref}" is not a media item.`)
-  if (node.trashed)
-    throw new MediaLibraryError(
-      'not_found',
-      `"${ref}" is in the recycle bin.`,
-      '`crombolo recycle-bin restore` brings it back.',
-    )
   if (principal && !(await maySeeMedia(db, principal, node, workspace)))
     throw new MediaLibraryError(
       'not_found',
       describeRefFailure(ref, { ok: false, reason: 'not-found', at: ref, candidates: [] }),
+    )
+  if (node.trashed)
+    throw new MediaLibraryError(
+      'not_found',
+      (await mediaInBin(db, principal, node, workspace)) ?? `"${ref}" is in the recycle bin.`,
+      '`crombolo recycle-bin restore` brings it back.',
     )
   return node
 }
@@ -997,6 +997,20 @@ export async function mediaAccessRefusal(
   return undefined
 }
 
+/** Why who may see one in the recycle bin is left as it is (story 1150). */
+export async function mediaInBin(
+  db: Db,
+  principal: Principal | undefined,
+  node: NodeRow,
+  workspace = currentWorkspace()?.id,
+): Promise<string | undefined> {
+  const repo = new DocumentRepository(db, { kind: 'media', workspace })
+  return inBinRefusal(repo, [node], async (key) => {
+    const top = await repo.nodes.byKey(key)
+    return !principal || (!!top && (await maySeeMedia(db, principal, top, workspace)))
+  })
+}
+
 /**
  * A rule and an item's own policies saved as the dialog saves them; `rule` null takes the rule
  * off. In a workspace they go to its copy of the media access file, but for the policies of an
@@ -1317,6 +1331,8 @@ export async function setMediaAccess(
 ): Promise<MediaAccessView> {
   const node = await mediaNode(context.db, actor, ref, currentWorkspace()?.id)
   await accessRefused(context, actor, node, true)
+  const binned = await mediaInBin(context.db, mediaPrincipal(actor), node)
+  if (binned) throw new MediaLibraryError('refused', binned)
   const state = await describeMediaAccess(context, node.key)
   if (!state) throw new MediaLibraryError('not_found', 'The media item could not be found.')
   const request = requestFor(changedForm(state, change), state.item)

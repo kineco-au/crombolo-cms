@@ -3,6 +3,7 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { NodeRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { changedInTheBin, deletedOut, takenOut } from './support/out-of-the-bin.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -71,8 +72,9 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
       ]
       await s.ok('PUT', `/element/folder/${box}/move-to-recycle-bin`)
       const workspace = await s.opened()
-      await s.ok('PUT', `/element/${moves}/move`, { target: { id: other } }, workspace)
-      await s.change('element', changes, 'Snow', workspace)
+      // As a workspace of 0.117.0 did both.
+      await takenOut(s.db, 'element', moves, other, workspace)
+      await changedInTheBin(s.db, 'element', changes, 'Snow', workspace)
       await s.publishing(workspace, ['in-recycle-bin'])
       expect([await where(moves), await nameOf('element', changes)]).toEqual([other, 'Snow'])
       const left = await undoneBy(await newest(), inWorkspace)
@@ -86,7 +88,9 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
       s = await operationsSite()
       const page = await live('document', 'Page')
       await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
-      await s.change('document', page, 'Page changed')
+      const workspace = await s.opened()
+      await changedInTheBin(s.db, 'document', page, 'Page changed', workspace)
+      await s.publishing(workspace, ['in-recycle-bin'])
       await undoneBy(await newest(), inWorkspace)
       expect(await nameOf('document', page)).toBe('Page')
       expect(await where(page)).toBe('bin')
@@ -148,7 +152,7 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
       const below = await live('document', 'Below', page)
       await s.ok('PUT', `/document/${page}/move-to-recycle-bin`)
       const workspace = await s.opened()
-      await s.ok('DELETE', `/document/${page}`, undefined, workspace)
+      await deletedOut(s.db, 'document', page, workspace)
       await s.publishing(workspace)
       const left = await undoneBy(await newest(), inWorkspace)
       if (inWorkspace) {
@@ -204,7 +208,7 @@ describe(`an undo puts each thing back where it was (${dialectUnderTest}, story 
     const item = await live('element', 'Winter', box)
     await s.ok('PUT', `/element/folder/${box}/move-to-recycle-bin`)
     const binned = await newest()
-    await s.ok('DELETE', `/recycle-bin/element/${item}`)
+    await deletedOut(s.db, 'element', item)
     expect(await where(item)).toBeUndefined()
     expect((await undone(binned)).left).toEqual([])
     expect([await where(box), await where(item)]).toEqual([null, box])

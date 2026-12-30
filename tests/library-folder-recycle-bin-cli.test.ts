@@ -41,7 +41,7 @@ for (const [where, place] of [
   ['with --profile', hostedSite],
 ] as const)
   describe(`the Library's recycle bin ${where} (${dialectUnderTest}, story 930)`, () => {
-    test('a folder deleted is listed, restored and moved out with what is in it', async () => {
+    test('a folder deleted is listed and restored with what is in it', async () => {
       const at = await place(cleanup, {}, false)
       const { ok, shelf, box, winter, old } = await shelves(at)
       const stands = (key: string) => standing(at, key)
@@ -70,7 +70,7 @@ for (const [where, place] of [
       await ok('content', 'delete', box)
       await ok('recycle-bin', 'restore', old, '--to', '/')
       expect(await stands(old)).toBe('library:/Old')
-      await ok('content', 'move', box, '--to', 'library:/')
+      await ok('recycle-bin', 'restore', box, '--to', 'library:/')
       expect(await stands(winter)).toBe('library:/Box/Winter')
       expect(await names('--library')).toEqual([])
     })

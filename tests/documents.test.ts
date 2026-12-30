@@ -287,7 +287,7 @@ describe('documents', () => {
     await h.call(`${V1}/document/${key}/move-to-recycle-bin`, { method: 'PUT' })
     // Trashed directly, its only ancestor is the bin, which is not a page to be unpublished.
     expect((await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })).status).toBe(
-      400,
+      409,
     )
     const documents = new DocumentRepository(h.server.db, {
       nodeState: { version: '1.0.0', revision: '0' },

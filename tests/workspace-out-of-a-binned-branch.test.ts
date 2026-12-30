@@ -1,9 +1,10 @@
-/** Story 935: what a workspace takes out of a binned branch can be published. */
+/** Story 935: what a workspace took out of a binned branch on 0.117.0 or before (story 1150) can be published. */
 import { describe, expect, test } from 'bun:test'
 import { NodeRepository } from '@crombolo/data'
 import { binLink, mergeSections } from '../packages/backoffice-host/plugin/workspace-client.js'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
+import { takenOut } from './support/out-of-the-bin.ts'
 import { closeSites, WORKSPACES, workspaceSite } from './support/workspace-site.ts'
 
 closeSites()
@@ -46,7 +47,7 @@ async function binned(kind: Kind) {
     return { status: answer.status, blockers: said.blockers ?? [] }
   }
   const bin = () => ok('PUT', `${V1}/${at}/${top}/move-to-recycle-bin`, {})
-  const out = () => ok('PUT', `${V1}/${kind}/${winter}/move`, { target: { id: home } }, own)
+  const out = () => takenOut(s.h.server.db, kind, winter, home, own)
   const undoLast = async () => {
     const { items } = (await (await ok('GET', CHANGES)).json()) as { items: Array<{ id: string }> }
     return s.send(s.h, 'POST', `${CHANGES}/${items[0]?.id}/revert`, {})

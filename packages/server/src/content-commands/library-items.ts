@@ -74,6 +74,18 @@ const refusedAfter = (result: Parameters<typeof refusedInLibrary>[0], done: unkn
   return new CommandRefusal(kind, message, hint, { ...(details ? { details } : {}), done })
 }
 
+/** Refuses the whole selection for the first in the recycle bin, before anything is done (story 1150). */
+async function refuseBinned(
+  asked: ContentAsked,
+  site: LibrarySite,
+  items: readonly NodeRow[],
+): Promise<void> {
+  for (const { key } of items) {
+    const reason = await site.items.inBinWords(asked.libraryActor(), key)
+    if (reason) throw refusedInLibrary({ ok: false, kind: 'conflict', status: 409, reason })
+  }
+}
+
 /** Elements and folders moved, with what folders hold. */
 export function moveLibrary(
   asked: ContentAsked,
@@ -92,10 +104,11 @@ export function moveLibrary(
           `Nothing was moved: ${nameOf(node)} cannot go inside itself.`,
         )
     }
+    await refuseBinned(asked, site, items)
     const out: Selected['items'] = []
     const answer = (): Moved => ({ ...selected(out, dryRun), target: nodeNamed(target) })
     for (const node of items) {
-      const already = node.parentId === parentId && !node.trashed
+      const already = node.parentId === parentId
       if (!already && !dryRun) {
         const moved = isFolder(node)
           ? await site.items.moveFolder(asked.libraryActor(), node.key, target?.key ?? null)
@@ -130,6 +143,12 @@ export function trashLibrary(
     const items = await libraryItems(site, refs)
     for (const node of items)
       needLibraryVerb(asked.person, isFolder(node) ? 'trashFolder' : 'trash')
+    if (site.workspace)
+      await refuseBinned(
+        asked,
+        site,
+        items.filter((node) => node.trashed),
+      )
     const out: Selected['items'] = []
     for (const node of items) {
       if (!node.trashed && !dryRun) {
