@@ -19,7 +19,7 @@ As someone who runs a site, I want what was deleted long ago to go without anyon
 
 - When something went to the bin is `trashed_date`, on `document` and, for a Library folder, on `node`. What was binned before 0.16.0 has none.
 - Deleting from the bin gives what the item held to the change that deleted it (`keepBelowInBin`), so *Changes* can still undo it, without its versions or comments. Media in no change is given a change of whoever deleted it. **Where nobody did, nothing is recorded and the files go at once** (`content-events.ts`): a job that called the operation as it is would lose old media for good.
-- `1036` (ready, in no release) is about erasing: a deletion after which no change holds the content either, and an undo that brings back versions. Neither is built.
+- Nothing erases: `--permanently` (`943`) takes the files of media, and the change keeps the rest. `1036`, in this release, adds it.
 
 **What is changed, in order**
 
@@ -30,7 +30,7 @@ As someone who runs a site, I want what was deleted long ago to go without anyon
 5. **Passed over,** and tried again the next hour: what an open or scheduled change restores (`1151`), and what an extension or an access rule protects. Each is logged once.
 6. **An open workspace that had changed the item** is asked at its publish, as when someone empties the bin (`gone`).
 7. **`goesAt`** in the bin’s list: null where nothing goes by itself.
-8. ***Delete permanently* and *Empty*** keep their operations, rights and commands, and go through the same function.
+8. ***Delete permanently* and *Empty*** keep their operations, rights and commands, and go through the same function. It takes `permanently`, which `1036` fills in: a deletion that gives nothing to a change.
 
 **Decided by the maintainer, 2026-12-30:** 30 days, which a site can change or turn off. They are counted from the deletion or from the upgrade, whichever is later: what was in the bin already goes 30 days after the upgrade, and something deleted a week after it goes 30 days after that deletion. The day a site turns it on again counts as the upgrade does.
 

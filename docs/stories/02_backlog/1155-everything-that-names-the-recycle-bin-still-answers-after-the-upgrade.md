@@ -1,7 +1,7 @@
 # 1155 — Everything that names the recycle bin still answers after the upgrade
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
-**Depends on:** 1124, 1151, 1152, 1153
+**Depends on:** 1036, 1124, 1151, 1152, 1153
 
 ## Story
 
@@ -22,7 +22,7 @@ The commands and the remote protocol, and the upgrade with the pairs and sequenc
 | Management API: `recycle-bin/{document,media,element}` with `root`, `children`, `siblings`, `referenced-by`, `{id}/original-parent` | As now |
 | `…/{id}/restore` | As now, with `change` added (`1151`) |
 | `DELETE` of one, of all | As now; one that went with another is 409 (`1150`) |
-| Protocol: `recycle-bin`, `recycle-bin-empty`, `recycle-bin-empty-library`, `recycle-bin-permanently`, `library-recycle-bin` | Offered still. A list row gains `goesAt`, a restore `change` |
+| Protocol: `recycle-bin`, `recycle-bin-empty`, `recycle-bin-empty-library`, `recycle-bin-permanently`, `library-recycle-bin` | Offered still. A list row gains `goesAt`, a restore `change`. `recycle-bin-permanently` is of media still, and erases the item as well as its files. Erasing pages and the Library is a capability of its own (`1036`), so that a newer command line can tell an older site |
 | `crombolo recycle-bin list`, `restore`, `empty`, with every flag, and their MCP tools | As now, with the same added |
 | Webhooks `…MovedToRecycleBin`, `…EmptiedRecycleBin` | As now, raised by the publish that deletes |
 | The rights `Umb.DocumentRecycleBin.Restore` and `pages:recycle-bin-restore` | Kept, meaning what they mean today |
