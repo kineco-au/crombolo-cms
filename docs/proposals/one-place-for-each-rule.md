@@ -207,7 +207,7 @@ it shows whether the rules can be said plainly at all. Then part 2, so that part
 written once and not three times. Part 4 with `1034`. Measure part 3 before deciding it. For
 part 5, do the reading first and size the journal from it.
 
-Start none of it before 0.117.0 has its three clear runs of the sequences, and hold each step to
+Start none of it before 0.117.0 is out, and hold each step to
 this: the sequences stay clear, and the files named above get shorter.
 
 ## Open decisions

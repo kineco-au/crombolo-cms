@@ -370,6 +370,7 @@ it.
 | `1087` | What happens to an item’s place is written down once (0.118.0) | must | S | ready | — |
 | `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087 |
 | `1089` | An undo puts an item back by the same rules (0.118.0) | should | M | backlog | 1088 |
+| `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | ready | — |
 
 ### Epic T — Types and templates
 
