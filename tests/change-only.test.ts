@@ -95,6 +95,7 @@ describe(`a change made here in one step (${dialectUnderTest})`, () => {
     expect(
       await said(await s.call(editor, 'PATCH', `${WORKSPACES}/${key}`, { colour: '#aabbcc' })),
     ).toEqual([409, NOT_A_WORKSPACE])
+    await s.ok(await s.call(editor, 'PATCH', `${WORKSPACES}/${again}`, { name: 'Spring' }))
     expect(
       await said(
         await s.call(editor, 'POST', on(key, 'members'), {

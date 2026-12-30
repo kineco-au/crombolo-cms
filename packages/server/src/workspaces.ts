@@ -738,7 +738,7 @@ export const editedWhere = (workspace: Pick<Workspace, 'stagedChanges'>): string
 
 /** Story 1148: why only a change has no name, colour, members or comments of its own to change. */
 export const NOT_A_WORKSPACE =
-  'This is a change with no workspace. Make it a workspace to share it, comment on it or change what it is called.'
+  'This is a change with no workspace. Make it a workspace to share it, comment on it or give it a colour.'
 
 /** Story 664: why a workspace waiting for approval takes no change. */
 export const SENT_READ_ONLY = "Waiting for approval, so it can't be changed."
@@ -4834,9 +4834,11 @@ export function createWorkspacesApi(
       inOne(async ({ request, principal, client, body }, { found, owner }) => {
         if (request.method === 'GET') return json(await viewed(found, principal))
         if (request.method === 'PATCH') {
-          if (found.changeOnly) return refused(NOT_A_WORKSPACE, 409)
           if (!owner) return refused('Only its owner changes a workspace.', 403)
           const asked = await body()
+          const known = ['name', 'description']
+          if (found.changeOnly && Object.keys(asked).some((field) => !known.includes(field)))
+            return refused(NOT_A_WORKSPACE, 409)
           // Story 384: who sees it, changed by its owner.
           const privacy = privacyOf(asked)
           await workspaces.setPrivacy(found.id, privacy)
@@ -4865,7 +4867,8 @@ export function createWorkspacesApi(
           const name = nameOf(asked)
           if (!name) return refused('A workspace needs a name of up to 255 characters.', 400)
           if (isMainName(name)) return refused(MAIN_NAME_TAKEN, 400)
-          const other = await workspaces.openNamed(name)
+          // Story 1148: a change takes no name from a workspace, and may have another's.
+          const other = found.changeOnly ? undefined : await workspaces.openNamed(name)
           if (other && other.id !== found.id) return refused(nameTaken(other.name), 400)
           await workspaces.rename(found.id, name)
           await audit(principal, 'Rename', found, `Renamed "${found.name}" to "${name}"`, client)
