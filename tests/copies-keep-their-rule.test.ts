@@ -255,7 +255,7 @@ describe(`a copy keeps the rule of its page (story 1010, ${dialectUnderTest})`, 
 
   /** A page being made from `blueprint`, as the back office's publishing request sends it. */
   const startedFrom = (blueprint: string) => {
-    const page = s.body('document', s.fresh('From it'), open) as {
+    const page = s.body('document', s.fresh('From it'), open) as unknown as {
       documentType: { id: string }
       values: unknown[]
       variants: unknown[]
