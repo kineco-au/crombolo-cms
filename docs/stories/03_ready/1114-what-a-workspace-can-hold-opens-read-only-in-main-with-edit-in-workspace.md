@@ -43,7 +43,7 @@ What no workspace holds is changed in Main as now: users and groups, hostnames, 
 
 ## Acceptance criteria
 
-- [ ] In Main a page, a media item, a Library item, a type, a template or other code file, and a setting a workspace can hold (forms, actions, routes, middleware, SEO, synonyms and media access, the dictionary and languages) each open with their values as text and nothing to type in, and with no *Save*, *Save and publish*, *Publish* or *Schedule*.
+- [ ] In Main a page, a media item, a Library item, a type, a template or other code file, and a setting a workspace can hold (forms, actions, routes, middleware, SEO, synonyms and media access, and the dictionary, whose own screens `918` does) each open with their values as text and nothing to type in, and with no *Save*, *Save and publish*, *Publish* or *Schedule*. Languages are left as they are: `946` keeps them changed in Main.
 - [ ] *Edit in workspace* lists the workspaces the person may work in that can still be changed, those that already change the item first, then *New workspace*. A scheduled workspace is not offered. Choosing one opens the same item there, ready to edit.
 - [ ] *New workspace* makes one named after the item, with a number added where the name is taken, and opens the item in it.
 - [ ] Making, copying, moving, sorting and deleting in Main's trees, restoring from the recycle bin and emptying it, each ask for a workspace the same way and are then done there.
