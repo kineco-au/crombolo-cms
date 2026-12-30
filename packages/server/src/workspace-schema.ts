@@ -41,6 +41,8 @@ import {
   appendCacheInstruction,
   asServer,
   type BlocksAsked,
+  behindError,
+  behindSays,
   type ChangeItemInput,
   CONTENT_TYPE_OBJECT_TYPES,
   type ContentTypeKind,
@@ -72,7 +74,6 @@ import {
   WorkspaceGoLiveRepository,
   WorkspaceRepository,
   type WorkspaceScope,
-  WriteRejectedError,
 } from '@crombolo/data'
 import type { LoadedMiddleware } from '@crombolo/render'
 import { templateTypeOf } from '@crombolo/render'
@@ -174,7 +175,6 @@ import { mergeSynonyms, settingsLabel, synonymsLeft } from './settings-files.ts'
 import { reconcileSiteFiles } from './site-files.ts'
 import { readTurnedOff, siteMiddlewareNow } from './site-middleware.ts'
 import { routesBeside, siteRoutesNow } from './site-routes.ts'
-import { SERVER_BEHIND } from './staging-unavailable.ts'
 import { tableRowsLeftOut, tableRowsRefusal } from './table-rows-files.ts'
 import { foldersGone, isRowKind, type MovedFolder, moveFolders, placeByFiles } from './type-tree.ts'
 import {
@@ -1779,7 +1779,7 @@ export function createWorkspaceSchema(
       // Not a refusal of the merge's own, so one that goes live by its time is tried again.
       const current = await currentSchemaState(tx)
       if (compareStates(boot.nodeState, current) < 0)
-        throw new WriteRejectedError(boot.nodeState, current)
+        throw await behindError(tx, boot.nodeState, current)
       const held = filesHeldBack(config)
       if (held) throw new FileMergeRefused(held)
       const { files, next, settings } = await mergedDefinitions(tx, definitions, plan.change)
@@ -1806,7 +1806,10 @@ export function createWorkspaceSchema(
         await placeByFiles(tx, { ...tree.dirs, writable: false }, tree.loaded, new Set(landed))
         return report
       })
-      if (report.action === 'skipped-older') throw new FileMergeRefused(SERVER_BEHIND)
+      if (report.action === 'skipped-older') {
+        const { why } = await behindError(tx, boot.nodeState, await currentSchemaState(tx))
+        throw new FileMergeRefused(behindSays(why))
+      }
       if (report.action !== 'applied')
         throw new FileMergeRefused(
           `Main's definitions would not take the workspace's: ${refusalWords(report).join(' ')}`,

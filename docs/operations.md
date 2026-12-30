@@ -2407,6 +2407,11 @@ Story 1066: a type or field published, saved, imported or undone on one server i
 the new fields, takes saves, and brings its own copy of the type files to what was published. What a **deployment** brings is not: a server that hasn't
 been deployed yet leaves its fields out and takes no saves until it is.
 
+A server that has to be restarted says so (story `1109`). A refused save answers *This server has to be restarted to take the types that were published, so nothing was changed*, `/health` has `restart: true`, and
+`crombolo status` and the *Servers* health check name it. A server that is only catching up says to try again shortly. `crombolo types sync`, `crombolo upgrade` and every other command that applies the site's definitions
+end with *Restart these servers: …*, and with `servers` in `-o json`. They wait up to seven seconds for each server seen in the last minute to say where it is, as one in development takes the files by itself. In a deploy that
+syncs first and then replaces its servers, those are the ones about to be replaced.
+
 - **A template is a file of the site's code.** On servers that share a folder a published one is there for all. A server with a disk of its own gets it with a deploy.
 - **A server that logs *Changed by hand on this server*** has a type file that nobody published. It serves the site and takes content, but types can't be changed from it.
 - **Every server has to be on the same release.** One on an earlier release than the server that published stays behind until it is upgraded.

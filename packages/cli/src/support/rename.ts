@@ -33,7 +33,7 @@ import {
   type EditOutcome,
   type FileEdit,
 } from './type-edit.ts'
-import { loadTypes, needSchemaDir, refuseProblems } from './types.ts'
+import { loadTypes, needSchemaDir, refuseProblems, serversField } from './types.ts'
 
 export const renameFlags = {
   everywhere: Flags.boolean({
@@ -195,6 +195,7 @@ export const renameSpec = {
     { name: 'applied', type: 'boolean' },
     { name: 'findings', type: 'array', items: { type: 'string' } },
     { name: 'schema', type: 'string', nullable: true },
+    serversField,
     { name: 'renamed', type: 'object' },
     { name: 'alsoIn', type: 'array', items: { type: 'string' } },
   ],

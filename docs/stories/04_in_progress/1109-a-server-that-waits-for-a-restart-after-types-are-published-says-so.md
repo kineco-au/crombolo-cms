@@ -34,12 +34,27 @@ After types are published from the command line beside a running server, that se
 
 After `1111`, without which a command may be named as a server.
 
+## Implementation
+
+- **The question** is `whyBehind` in `packages/data/src/schema-state.ts`, beside `followRaised`, whose rules it goes by. `WriteRejectedError` carries the answer as `why`, and its own message is the one said, so whatever passes that on says the right thing: a refused save, publish, upload or staging, the command line and the back office.
+- **`restart: true`** is beside a staging refused, in the answers of `mayNotWriteResponse` and in `/health`, a worker's too. A save refused by the Management API has the sentence in its `detail`, and no field.
+- **`needsRestart` and `serversToRestart`** (`packages/server/src/servers-to-restart.ts`) are what `crombolo status`, the *Servers* check and the commands ask.
+- **The commands** say it through `sayToRestart` (`packages/cli/src/support/types.ts`): `types sync`, `upgrade`, and each one that goes through `applySchema`, with `servers` in what they answer. `site deploy` raises a version and then refuses, so there it is in the refusal's details. `site push` and `site pull` name them where they raised this folder's version.
+
+**Chosen on the way**
+
+- **A command whose own files are older** than the database is no server, and nothing can be restarted. It keeps the message it had (`ofCommand` in its node's state).
+- **`crombolo upgrade`** names the servers of an earlier release as before, to be replaced, and names here only those of this release.
+- **`crombolo status` counts it as a problem,** so it exits with 20, as for a server of an earlier release.
+
+**The red run** showed ten failures: neither `whyBehind` nor `why`, a save and a staging that said to try again shortly, no `restart` in `/health`, and a `types sync` that named nobody.
+
 ## Acceptance criteria
 
-- [ ] A test shows each fault first.
-- [ ] The command that leaves a running server waiting for a restart says so as it ends, naming the servers it found, in words and in `-o json`.
-- [ ] A server waiting for a restart says that it is, to the back office and to the command line, and not to try again shortly. `crombolo health` and `crombolo status` say it too.
-- [ ] A server that is only busy still says to try again shortly.
-- [ ] Where `1066` lets a running server take the types without a restart, nothing is said of one.
-- [ ] No new `crombolo` command: it mends ones there are. No operation added, so nothing joins the pairs and sequences of `938`.
-- [ ] Release notes.
+- [x] A test shows each fault first. — `tests/restart-said-cli.test.ts`, `schema-raised`, `definitions-on-every-server`, `staging-refused` and `publish-by-mains-version`, committed failing.
+- [x] The command that leaves a running server waiting for a restart says so as it ends, naming the servers it found, in words and in `-o json`. — `restart-said-cli`, *types sync, a type changed, status and health each name it*.
+- [x] A server waiting for a restart says that it is, to the back office and to the command line, and not to try again shortly. `crombolo health` and `crombolo status` say it too. — The same test, and `definitions-on-every-server` for a save.
+- [x] A server that is only busy still says to try again shortly. — `schema-raised`, the refusal of one that is catching up.
+- [x] Where `1066` lets a running server take the types without a restart, nothing is said of one. — `definitions-on-every-server`, and *one in development takes the files by itself, and is not named*.
+- [x] No new `crombolo` command: it mends ones there are. No operation added, so nothing joins the pairs and sequences of `938`. — None of either.
+- [x] Release notes. — *Hosting and upgrades*.

@@ -288,7 +288,8 @@ describe(`a server behind its database (${dialectUnderTest}, story 927)`, () => 
         synced_at: new Date().toISOString(),
       } as never)
       .execute()
-  const SAID = 'This site is being updated, so nothing was changed. Try again shortly.'
+  const SAID =
+    'This server has to be restarted to take the types that were published, so nothing was changed.'
 
   test('is told what to do, and not of versions', async () => {
     const s = await opened()

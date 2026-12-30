@@ -66,7 +66,7 @@ import { confirm } from './prompt.ts'
 import { connectSite, needEnvironment, openInBrowser } from './remote.ts'
 import { startFromFile } from './serve.ts'
 import { hasSite, type Io, siteConfigAt } from './site.ts'
-import { raiseVersionIfChanged } from './types.ts'
+import { raiseVersionIfChanged, serversField } from './types.ts'
 
 /** A site on this machine: this folder's, or a folder profile's. */
 export interface LocalSide {
@@ -170,6 +170,7 @@ export const copySpec = {
         "a copy into a folder: how many of its source's changes it holds; null when the file is from an earlier release",
     },
     { name: 'media', type: 'object', nullable: true },
+    serversField,
   ],
   errors: [
     'usage',
@@ -320,6 +321,8 @@ export interface CopyResult {
   anonymised: boolean
   started: boolean
   runId: string | null
+  /** This folder's servers that a new version of its definitions leaves waiting for a restart. */
+  servers: string[]
   /**
    * Story 731: how many of its source's changes a copy into a folder holds; null where the
    * file did not say, as one from an earlier release does not, and for a hosted copy.
@@ -390,6 +393,7 @@ export async function copySite(
     anonymised: false,
     started: false,
     runId: null,
+    servers: [],
     changes: null,
     media: null,
   }
@@ -438,7 +442,8 @@ export async function copySite(
     let pushed: Awaited<ReturnType<typeof pushSite>>
     if (from.kind === 'local') {
       const config = await deps.configOf(from.dir)
-      if (!flags['dry-run']) await raiseVersionIfChanged(io, config)
+      if (!flags['dry-run'])
+        result.servers = (await raiseVersionIfChanged(io, config))?.servers ?? []
       pushed = await pushSite(config, target.client, options)
     } else {
       const work = await mkdtemp(join(tmpdir(), 'crombolo-copy-'))

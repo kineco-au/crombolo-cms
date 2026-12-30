@@ -425,7 +425,7 @@ anything new that a save writes must be held too, or it is sent for each page. `
 
 A server behind its database, as while a site is being upgraded, writes no page, and neither does any
 server while [editing is paused](operations.md#pausing-editing). A change staged on one is refused
-(story 860) with a 503: `server-behind`, for trying again shortly, or `editing-paused`, with the
+(story 860) with a 503: `server-behind`, for trying again shortly, or with `restart: true` where the server has to be restarted first (story 1109), or `editing-paused`, with the
 pause's reason. It is no conflict, and nothing is staged. Other writes to content still answer 409.
 
 - **Asked first**, before a workspace is opened (`assertMayStage`, `staging-unavailable.ts`): staging

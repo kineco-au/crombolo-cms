@@ -236,6 +236,7 @@ export default class UsersGroupsUpdate extends UserCommand {
         applied: !dryRun && placed.changed.length > 0,
         findings: [],
         schema: null,
+        servers: [],
         hosted: null,
         placed: placed.group,
       }

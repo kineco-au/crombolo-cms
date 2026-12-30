@@ -7,7 +7,13 @@ import { describeSync, here } from '../../support/describe.ts'
 import { askOfFiles } from '../../support/kinds.ts'
 import { setupFileEdit } from '../../support/setup-edit.ts'
 import { siteConfig } from '../../support/site.ts'
-import { applySchema, loadTypes, needSchemaDir, refuseOwnProblems } from '../../support/types.ts'
+import {
+  applySchema,
+  loadTypes,
+  needSchemaDir,
+  refuseOwnProblems,
+  serversField,
+} from '../../support/types.ts'
 
 /** What a site starts in before it declares any language. */
 const STARTING_LANGUAGE: SchemaLanguage = {
@@ -53,6 +59,7 @@ export default class LanguagesAdd extends BaseCommand {
       { name: 'created', type: 'array', items: { type: 'string' } },
       { name: 'languages', type: 'array', items: { type: 'string' } },
       { name: 'schema', type: 'string' },
+      serversField,
     ],
     errors: ['not_found', 'conflict', 'refused'],
   } as const
@@ -90,6 +97,7 @@ export default class LanguagesAdd extends BaseCommand {
       created: [here(file)],
       languages: languages.map((l) => l.iso),
       schema: describeSync(report),
+      servers: report.servers,
     }
   }
 }

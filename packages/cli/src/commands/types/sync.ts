@@ -4,7 +4,7 @@ import { BaseCommand } from '../../base.ts'
 import { needsType } from '../../support/acting.ts'
 import { describeSync, printProblems, problemsOf } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
-import { needSchemaDir } from '../../support/types.ts'
+import { needSchemaDir, sayToRestart, serversField } from '../../support/types.ts'
 
 export default class TypesSync extends BaseCommand {
   static override summary = "apply the site's definitions to its database"
@@ -30,6 +30,7 @@ export default class TypesSync extends BaseCommand {
       { name: 'changed', type: 'boolean' },
       { name: 'summary', type: 'string' },
       { name: 'problems', type: 'array', items: { type: 'object' } },
+      serversField,
     ],
     errors: ['not_found', 'refused'],
   } as const
@@ -65,6 +66,7 @@ export default class TypesSync extends BaseCommand {
         changed: report.action === 'applied',
         summary,
         problems,
+        servers: report.action === 'applied' ? await sayToRestart(this, db) : [],
       }
     } finally {
       await db.close()

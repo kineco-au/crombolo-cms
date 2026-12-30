@@ -27,6 +27,7 @@ import {
   type NodeSchemaState,
   type QueueCounts,
   queueCounts,
+  RESTART_TO_TAKE,
   RemoteTrustRepository,
   readWorkflows,
   searchProvidersOf,
@@ -48,6 +49,7 @@ import type { MediaStore } from '../media-store.ts'
 import { groupNames, missingGroupWords, missingMemberGroups } from '../member-groups-missing.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from '../members-remote.ts'
 import { restartPending } from '../restart-pending.ts'
+import { needsRestart } from '../servers-to-restart.ts'
 import { MEMORY_WORDS } from '../site-memory.ts'
 import { filesLost } from '../staged-media.ts'
 import { backofficeVersion } from '../status.ts'
@@ -441,13 +443,16 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
     const older = live.filter(
       (node) => !node.cromboloVersion || compareVersions(node.cromboloVersion, VERSION) < 0,
     )
+    const waiting: LiveNode[] = []
+    for (const node of live)
+      if (!older.includes(node) && (await needsRestart(db, node))) waiting.push(node)
     const summary =
       releases.size > 1
         ? result(
             'Warning',
             `The servers run different releases (${[...releases].join(', ')}). That is expected only while an upgrade rolls out.`,
           )
-        : older.length > 0
+        : older.length > 0 || waiting.length > 0
           ? undefined
           : schemas.size > 1
             ? result(
@@ -461,6 +466,12 @@ export function createDiagnosticsPort(options: HealthCheckOptions): DiagnosticsP
         result(
           'Warning',
           `${node.nodeId}${node.role ? ` (${node.role})` : ''} still runs Crombolo ${node.cromboloVersion ?? 'of an earlier release'}. Replace it with one on ${VERSION}.`,
+        ),
+      ),
+      ...waiting.map((node) =>
+        result(
+          'Warning',
+          `${node.nodeId}${node.role ? ` (${node.role})` : ''} ${RESTART_TO_TAKE}.`,
         ),
       ),
     )

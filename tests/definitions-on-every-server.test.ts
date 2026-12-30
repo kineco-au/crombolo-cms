@@ -128,12 +128,11 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
   }
   const healthOf = async (server: ServerHandle) =>
     (await (await server.fetch(new Request(`${ORIGIN}/health`))).json()) as Record<string, unknown>
-  const caughtUp = async (server: ServerHandle) =>
-    expect(await healthOf(server)).toMatchObject({
-      ok: true,
-      readOnly: false,
-      content: { behind: false },
-    })
+  const caughtUp = async (server: ServerHandle) => {
+    const health = await healthOf(server)
+    expect(health).toMatchObject({ ok: true, readOnly: false, content: { behind: false } })
+    expect(health).not.toHaveProperty('restart')
+  }
   /** It shows the field, takes a save of a page and a publish of types, and keeps what is there. */
   const followed = async ({ server, h }: { server: ServerHandle; h: Harness }) => {
     await server.poll()
@@ -353,6 +352,10 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
     expect(type.properties.map((p) => p.name)).toEqual(['Title', expect.stringContaining('9.0.0')])
     const save = await send(other.h, 'POST', `${V1}/document`, s.body('document', 'Late'))
     expect(save.status).toBe(409)
+    const RESTART =
+      'This server has to be restarted to take the types that were published, so nothing was changed.'
+    expect(await save.json()).toMatchObject({ detail: RESTART })
+    expect(await healthOf(other.server)).toMatchObject({ restart: true })
     // The first server's database is past it for good; what closes it looks for damage alone.
     expect(existsSync(join(s.root, TYPE_FILE))).toBe(true)
   })

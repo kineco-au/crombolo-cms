@@ -7,7 +7,8 @@ import * as ops from '../../operations/commands.ts'
 import { findingsOf, upgradedSchema } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
 import { siteConfig } from '../../support/site.ts'
-import { parseSet } from '../../support/types.ts'
+import { withExisting } from '../../support/site-definitions.ts'
+import { parseSet, sayToRestart, serversField } from '../../support/types.ts'
 
 /** What gets a refused upgrade on: a type that items still use only goes where it is said (story 1062). */
 const howOn = (reasons: ReadonlyArray<{ code?: string }>) =>
@@ -91,6 +92,7 @@ export default class Upgrade extends BaseCommand {
           ],
         },
       },
+      serversField,
     ],
     errors: ['refused'],
   } as const
@@ -134,6 +136,7 @@ export default class Upgrade extends BaseCommand {
         schema: null,
         plan,
         olderServers: [],
+        servers: [],
       }
     }
     const result = await ops.upgradeRun(config, {
@@ -184,6 +187,7 @@ export default class Upgrade extends BaseCommand {
         schema: null,
         plan: null,
         olderServers,
+        servers: [],
       }
     }
     sayApplied(result)
@@ -191,6 +195,11 @@ export default class Upgrade extends BaseCommand {
     for (const held of result.groupsLosing) this.say(`  group    ${groupLosingSays(held)}`)
     for (const message of result.forcedOver) this.say(`  forced   ${message}`)
     this.say(`  schema   ${upgradedSchema(result.schema)}`)
+    const named = result.older.map(({ nodeId }) => nodeId)
+    const servers =
+      result.schema?.action === 'applied'
+        ? await withExisting(config, (db) => sayToRestart(this, db, named))
+        : []
     return {
       action: result.action,
       changed: true,
@@ -203,6 +212,7 @@ export default class Upgrade extends BaseCommand {
       schema: result.schema ?? null,
       plan: null,
       olderServers,
+      servers: servers ?? [],
     }
   }
 }

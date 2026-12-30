@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import {
   allSchemaStates,
+  type Db,
   groupLosingSays,
   openPageRequestSays,
   type PagesOfOneName,
@@ -23,6 +24,7 @@ import {
   type CromboloConfig,
   reconcileSiteFiles,
   recoverPublishes,
+  serversToRestart,
   siteFileSourceFor,
   syncSchemaDirectory,
   webhookFileLeftSays,
@@ -73,12 +75,33 @@ export function refuseOwnProblems(set: SchemaSet, file: string, schemaDir: strin
   )
 }
 
-/** Applies `schema/` as a boot or a deploy step would, and reports what it did. */
+/** Among what a command answers that applies the site's definitions here. */
+export const serversField = {
+  name: 'servers',
+  type: 'array',
+  items: { type: 'string' },
+  description: 'the running servers that take the change only once they are restarted',
+} as const
+
+/** Names the servers that what was just applied leaves waiting for a restart (story 1109). */
+export async function sayToRestart(io: Io, db: Db, named: readonly string[] = []) {
+  const servers = (await serversToRestart(db)).filter(({ nodeId }) => !named.includes(nodeId))
+  if (servers.length > 0)
+    io.say(
+      `Restart these servers: ${servers.map(({ nodeId, role }) => (role ? `${nodeId} (${role})` : nodeId)).join(', ')}`,
+    )
+  return servers.map(({ nodeId }) => nodeId)
+}
+
+/**
+ * Applies `schema/` as a boot or a deploy step would, and reports what it did, with the servers it
+ * leaves waiting for a restart.
+ */
 export async function applySchema(
   io: Io,
   config: CromboloConfig,
   options: { forceRetireTypes?: boolean } = {},
-): Promise<SyncReport> {
+): Promise<SyncReport & { servers: string[] }> {
   const { db } = await bootstrapDatabase(config)
   try {
     await recoverPublishes(db, config, config.nodeId)
@@ -108,7 +131,7 @@ export async function applySchema(
             : `  recorded ${recorded.differences.length} file(s) changed outside the back office`,
         )
     }
-    return report
+    return { ...report, servers: report.action === 'applied' ? await sayToRestart(io, db) : [] }
   } finally {
     await db.close()
   }
@@ -256,7 +279,7 @@ async function writeVersion(config: CromboloConfig, loaded: LoadedSchema, versio
 export async function raiseVersionIfChanged(
   io: Io,
   config: CromboloConfig,
-): Promise<string | undefined> {
+): Promise<{ version: string; servers: string[] } | undefined> {
   const loaded = loadTypes(config)
   if (loaded.problems.length > 0) return undefined
   const { version } = loaded.set
@@ -277,6 +300,6 @@ export async function raiseVersionIfChanged(
   })
   await writeFile(edit.file, edit.next)
   io.say(`  version  ${version} → ${next}: the definitions changed since ${version}`)
-  await applySchema(io, config)
-  return next
+  const { servers } = await applySchema(io, config)
+  return { version: next, servers }
 }

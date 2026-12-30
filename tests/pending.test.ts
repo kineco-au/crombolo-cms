@@ -205,7 +205,7 @@ describe(`pending elements (${dialectUnderTest})`, () => {
     // The cut-over: the prepared state becomes current, and the old node is now behind
     await makeStateCurrent(db, early.state?.id as number)
     expect((await currentSchemaState(db)).version).toBe('1.1.0')
-    await expect(oldNode.publish(existing.key, null)).rejects.toThrow(/writes are refused/)
+    await expect(oldNode.publish(existing.key, null)).rejects.toThrow(/has to be restarted/)
   })
 
   test('a type with since in its file is hidden from the create menu until its version, on every node', async () => {
