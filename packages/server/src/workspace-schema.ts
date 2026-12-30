@@ -1013,7 +1013,12 @@ export function createWorkspaceSchema(
       if (text === null) files.delete(key)
       else files.set(key, atVersionOf(key, text, main))
     }
-    const set = await inTree(files, (tree) => tree.loaded.set)
+    // The version, addresses and environments are all in the settings' own file.
+    const said = files.get(SITE_SETTINGS_FILE)
+    const set = await inTree(
+      new Map(said === undefined ? [] : [[SITE_SETTINGS_FILE, said]]),
+      (tree) => tree.loaded.set,
+    )
     const next = nextSchemaVersion(
       versionSaid(main) ?? set.version,
       change === 'none' ? 'additive' : change,
@@ -1035,6 +1040,8 @@ export function createWorkspaceSchema(
     handle: Db,
     writes: Record<string, string | null>,
     beforeOf: (key: string) => string | null,
+    /** Main's definitions already read, where the caller has them. */
+    main?: { get(): Promise<DefinitionTree> },
   ): Promise<{ said: Map<string, ChangeItem[]>; moved: ReadonlyMap<string, string> }> {
     const out = new Map<string, ChangeItem[]>()
     const typed = Object.keys(writes).filter((key) => isDefinitionKey(key) && key.endsWith('.ts'))
@@ -1064,7 +1071,9 @@ export function createWorkspaceSchema(
         if (text === null) merged.delete(key)
         else merged.set(key, text)
       }
-    await inTree(shared, (was) =>
+    const over = async <T>(use: (was: DefinitionTree) => Promise<T>) =>
+      main && !unfiled ? use(await main.get()) : inTree(shared, use)
+    await over((was) =>
       inTree(merged, (now) => {
         // A type is known by its key, so one renamed is moved too, and another of its name is not it.
         const [before, after] = [identitiesOf(was), identitiesOf(now)]
@@ -1472,7 +1481,7 @@ export function createWorkspaceSchema(
         ? 'the languages'
         : fileName(writes[key] ?? befores[key] ?? null, key),
     })
-    const { said: says } = await describeWrites(handle, writes, nowOf)
+    const { said: says } = await describeWrites(handle, writes, nowOf, shared).finally(shared.close)
     const described = [...says].flatMap(([key, items]) =>
       items
         // One an import did not bring is still Main's.
