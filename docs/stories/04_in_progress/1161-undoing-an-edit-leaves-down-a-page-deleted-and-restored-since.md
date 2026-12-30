@@ -30,5 +30,5 @@ Found 2026-12-31 while building `1150`, by the pair *restore, then undo what is 
 - [ ] Undoing an edit of a page that has come down since leaves it down, in each language, and puts its fields back.
 - [ ] Undoing a change that published a page takes it down, and undoing one that took it down makes it live, as before.
 - [ ] The pair is off the waiting list of `938`, and is kept.
-- [ ] No new command: `crombolo changes undo` does it, and a test tries it there.
+- [ ] No new command: `crombolo revert` does it, and a test tries it there.
 - [ ] Release notes.
