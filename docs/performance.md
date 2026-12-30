@@ -67,9 +67,11 @@ during a rebuild, and renders through sustained and burst publishing; a cold
 render after a publish, unpublish or move within the rebuild budget plus 50 ms;
 and 1,000 ms for the slowest single render through sustained and burst
 publishing (story `230`), which a few multi-second waits would pass at p95.
-A publish, one at a time and in a burst, has a budget of its own (story `945`):
-500 ms at Small, 3 s at Medium and 4 s at Large. Every answer is checked, so a
-publish that is refused fails the run.
+A publish has a budget of its own (story `945`): 500 ms at Small, 3 s at Medium
+and 4 s at Large. In a burst, seventeen are sent at once and wait their turn, so
+at Small each has 1 s: a CI machine takes 95 to 165 ms for one alone, and 0.9 to
+1.3 s for the last of seventeen. Every answer is checked, so a publish that is
+refused fails the run.
 A run fails only past twice a budget.
 
 *Cache memory* and *rebuild peak* are measured on a cache of the benchmark's
