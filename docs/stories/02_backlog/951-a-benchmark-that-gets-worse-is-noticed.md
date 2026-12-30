@@ -22,7 +22,7 @@ which a benchmark’s failure may be.
 
 1. **The numbers as a file:** the benchmark writes its results as JSON where `CROMBOLO_BENCH_RESULTS` names one, kept beside the output for 90 days, the longest GitHub keeps one for a public repository, which is twelve runs.
 2. **The comparison,** `scripts/bench-compare.ts`: takes the files of the last four runs that passed, for the same database, and fails a number a quarter worse than the middle of them, naming it and by how much. With fewer than four it says so and compares with what there is;
-   with none the budgets alone hold. A run that failed so isn't among the next four, so a number that got worse goes on failing until it is mended, or until its new level is accepted by a line in `scripts/bench-accepted.json` with why.
+   with none the budgets alone hold. **Decided by the maintainer, 2026-12-30:** a number under a tenth of its budget isn't compared, as it moves too much from run to run to say anything. It is still printed and kept, still fails over its budget, and is compared from the run in which it passes the tenth. A run that failed so isn't among the next four, so a number that got worse goes on failing until it is mended, or until its new level is accepted by a line in `scripts/bench-accepted.json` with why.
 3. **The issue:** what `sequences-issue.ts` has for GitHub and for finding its own is moved to `scripts/run-issue.ts`, used by both. One issue for both databases. A run cut off by its time is a failure; one cancelled by hand is not.
 4. **`release:verify-ci`** (`ciProblem` in `scripts/release-verify-ci.ts`) reads the latest finished run of `bench-large.yml` on `main`, and refuses where it failed or where there is none in fourteen days, unless the commit says `--skip-benchmark`. *Run workflow* gives a new one.
 5. **`docs/performance.md`:** `bun run release:bench-numbers` writes the latest run's numbers between two marks, as a step of preparing a release.
@@ -37,6 +37,7 @@ The workflow is given `actions: read` and, in the job that keeps the issue alone
 
 ## Acceptance criteria
 
+- [ ] A number under a tenth of its budget opens no issue however much worse it is, and one over the tenth and a quarter worse does.
 - [ ] A failed weekly run tells the maintainer, the way decided, once for each failure and not again while it still fails.
 - [ ] Each run’s numbers are kept, and a number a quarter worse than the middle of the last four runs fails the run, saying which and by how much.
 - [ ] `release:verify-ci` refuses a tag where the last weekly run failed, unless the commit says `--skip-benchmark`, used only when the maintainer asks.
