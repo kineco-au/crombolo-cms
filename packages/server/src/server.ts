@@ -1016,7 +1016,7 @@ export interface ServerOptions {
   watchSiteFiles?: boolean
   /**
    * A command's server, in a folder whose site may be running: it leaves the site its views,
-   * and logs to stderr, as stdout is the command's answer.
+   * isn't counted among the site's servers, and logs to stderr, as stdout is the command's answer.
    */
   besideSite?: boolean
   /** Shorter waits on a host that installs (story 824), for a test. */

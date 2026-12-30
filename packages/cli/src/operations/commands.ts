@@ -1055,7 +1055,7 @@ export async function mediaAdd(
   // The schema the site is actually on. Without it the port falls back to the
   // baseline state and the write gate refuses every write, because a server at
   // an older schema than its database must not write to it.
-  const schema = await bootSchema(db, { ...config, syncSchemaAtBoot: false })
+  const schema = await bootSchema(db, { ...config, syncSchemaAtBoot: false }, { listed: false })
   const repository = {
     nodeState: schema.nodeState,
     nodeId: schema.nodeId,

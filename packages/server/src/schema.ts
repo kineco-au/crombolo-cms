@@ -251,15 +251,24 @@ export async function syncSchemaDirectory(
   })
 }
 
-export async function bootSchema(db: Db, config: CromboloConfig): Promise<SchemaBoot> {
+/** `listed: false` for a command, which is no server of the site's (story 1111). */
+export async function bootSchema(
+  db: Db,
+  config: CromboloConfig,
+  { listed = true }: { listed?: boolean } = {},
+): Promise<SchemaBoot> {
   const nodeId = config.nodeId
+  const record = async (state: NodeSchemaState) => {
+    if (listed)
+      await touchServer(db, { nodeId, ...state, role: config.role, cromboloVersion: VERSION })
+  }
   startedHere(config)
   if (!existsSync(config.schemaDir)) {
     // With no files of its own the definitions are the database's, at the version it has them.
     const { version, revision } = await currentSchemaState(db)
     const own = { version: '0', revision: config.schemaRevision }
     const nodeState = compareStates(own, { version, revision }) < 0 ? { version, revision } : own
-    await touchServer(db, { nodeId, ...nodeState, role: config.role, cromboloVersion: VERSION })
+    await record(nodeState)
     await ensureSystemMemberTypes(db)
     await ensureSystemContentTypes(db, { commerce: Boolean(config.commerce) })
     return { nodeState, nodeId, report: undefined, compatibilityMode: false }
@@ -268,7 +277,7 @@ export async function bootSchema(db: Db, config: CromboloConfig): Promise<Schema
     componentsDir: config.componentsDir,
   })
   const nodeState = { version: loaded.set.version, revision: config.schemaRevision }
-  await touchServer(db, { nodeId, ...nodeState, role: config.role, cromboloVersion: VERSION })
+  await record(nodeState)
   if (!config.syncSchemaAtBoot) {
     const followed = await followRaised(db, nodeState, VERSION)
     return { nodeState, nodeId, report: undefined, compatibilityMode: false, followed }
@@ -372,6 +381,8 @@ export interface CachePollerOptions {
   nodeState: NodeSchemaState
   /** Recorded in `server` on each poll, so the cluster can be read back by role. */
   role?: string
+  /** False for a command's, which is no server of the site's and isn't recorded (story 1111). */
+  listed?: boolean
   /**
    * Story 1066: takes up what other servers of this release published. `settle` answers whether
    * this server moved on, and `followed` has it drop what it built before.
@@ -657,16 +668,11 @@ export class CacheInstructionPoller {
     await this.#catchingUp
     this.#catchingUp = undefined
     const served = this.#options.content?.served()
-    await touchServer(db, {
-      nodeId,
-      ...nodeState,
-      role: this.#options.role,
-      cromboloVersion: VERSION,
-      served:
-        served?.checkpoint === undefined
-          ? undefined
-          : { checkpoint: served.checkpoint, at: served.builtAt },
-    })
+    await this.#touch(
+      served?.checkpoint === undefined
+        ? undefined
+        : { checkpoint: served.checkpoint, at: served.builtAt },
+    )
     const current = await currentSchemaState(db)
     const behind = compareStates(nodeState, current) < 0
     this.#behind = behind
@@ -704,7 +710,7 @@ export class CacheInstructionPoller {
     if (!this.#holding) {
       // Collected while it still serves: the page is fetched through this server. However long
       // it takes, an upgrade waiting for it sees that it is there.
-      const alive = setInterval(() => void this.#touchHolding().catch(() => {}), ALIVE_MS)
+      const alive = setInterval(() => void this.#touch().catch(() => {}), ALIVE_MS)
       try {
         this.#held = this.#options.holding
           ? await this.#options.holding.start(this.#readsUnsafe ? undefined : forMe)
@@ -724,13 +730,14 @@ export class CacheInstructionPoller {
       })
     }
     this.#behind = behind
-    await this.#touchHolding()
+    await this.#touch()
     return true
   }
 
-  #touchHolding(): Promise<void> {
-    const { db, nodeId, nodeState, role } = this.#options
-    return touchServer(db, { nodeId, ...nodeState, role, cromboloVersion: VERSION })
+  async #touch(served?: { checkpoint: number; at: Date }): Promise<void> {
+    const { db, nodeId, nodeState, role, listed = true } = this.#options
+    if (listed)
+      await touchServer(db, { nodeId, ...nodeState, role, cromboloVersion: VERSION, served })
   }
 
   /**

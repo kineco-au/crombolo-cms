@@ -26,6 +26,7 @@ import {
   connect,
   copySqliteFile,
   liveNodes,
+  openElsewhere,
   ownerFile,
   putBackSqlite,
 } from '@crombolo/data'
@@ -605,7 +606,8 @@ export async function restoreBackup(
           rmSync(file, { force: true })
         }
       for (const [name, target] of targets) {
-        if (options.inUse && existsSync(target)) {
+        // A command at work in it is on no list of servers, and mustn't lose the file beneath it.
+        if (existsSync(target) && (options.inUse || openElsewhere(target))) {
           putBackSqlite(join(work, 'database', name), target)
           wrote = true
           continue

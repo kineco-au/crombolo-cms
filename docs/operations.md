@@ -1775,6 +1775,8 @@ workspaces included, which a whole-site file (`site export`) does not.
   Postgres tools put it back: a server sees that the last change it read is gone. Visitors get their
   pages meanwhile (story 1073): on Postgres a read that fails as its table was made again is asked again. What is saved
   while the restore runs may be lost, so stop them, or pause editing, where that matters.
+  - A `crombolo` command still at work isn't named, as it is no server (story 1111). It loses nothing beneath it either: on SQLite, a
+    file that anything has open is put back in place rather than replaced.
   - The files are put back in this folder alone. A server with a disk of its own keeps the types,
     templates and code it has: deploy it again where the backup's are others.
   - On Postgres a save that a running server makes as its tables are made anew may fail. Nothing of it is left: try it again.
@@ -2419,7 +2421,9 @@ replaced. A release with a step they cannot follow (a contract) is handled by
 `crombolo upgrade` itself, with no restart by hand:
 
 1. Run `crombolo upgrade` from the new release, as for one server. It names
-   every server seen in the last minute that runs an older release.
+   every server seen in the last minute that runs an older release, and no
+   `crombolo` command, which is no server (story 1111). One of 0.117.0 or
+   earlier is still named for a minute after it ends.
 2. Before the first contract it tells them, and each older server collects its
    holding page (below), stops its background jobs, says so, and from then on
    answers every request with that page: status 503 with `Retry-After`, nothing

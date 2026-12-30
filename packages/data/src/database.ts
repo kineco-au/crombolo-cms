@@ -710,6 +710,23 @@ export function assertNotLocked(file: string): void {
   }
 }
 
+/** Whether anything else has this SQLite file open, at work in it or not (story 1111). */
+export function openElsewhere(file: string): boolean {
+  let sqlite: BunSqlite | undefined
+  try {
+    sqlite = new BunSqlite(file, { readwrite: true, create: false })
+    // Each connection to a file with a write-ahead log keeps a shared lock on it while it is open.
+    sqlite.exec('PRAGMA locking_mode = EXCLUSIVE')
+    sqlite.exec('BEGIN IMMEDIATE')
+    sqlite.exec('ROLLBACK')
+    return false
+  } catch (error) {
+    return /locked|busy/i.test(String(error))
+  } finally {
+    sqlite?.close()
+  }
+}
+
 /**
  * A copy of a SQLite file as its readers see it, write-ahead log included: a plain
  * file copy leaves out whatever is committed but not yet checkpointed.
