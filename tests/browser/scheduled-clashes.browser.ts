@@ -1,10 +1,10 @@
 /**
  * Story 789: publishing a page in Main that a scheduled workspace changes is asked about first,
- * and a workspace scheduled after another settles what both change. Story 817: so is saving a
+ * and a workspace scheduled after another settles what both change, in *Scheduling*. Story 817: so is saving a
  * draft of a page it publishes.
  */
 import type { Page } from '@playwright/test'
-import { expect, publishDialog, settle, signIn, test } from './fixtures.ts'
+import { expect, scheduling, settle, signIn, test } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -180,25 +180,22 @@ test('a workspace scheduled after another settles what both change', async ({
   await page.goto(`/crombolo/section/content/workspaces?workspace=${second}&view=publish`)
   await settle(page)
   const place = page.locator('crombolo-workspaces-page')
-  await place.getByRole('button', { name: 'Publish', exact: true }).click()
-  const asked = publishDialog(page)
-  await asked.getByLabel('At a scheduled time').check()
-  await asked.getByLabel('Date', { exact: true }).fill('2090-02-02')
-  await asked.getByLabel('Time', { exact: true }).fill('08:00')
-  await asked.getByRole('button', { name: 'Schedule', exact: true }).click()
+  const section = scheduling(page)
+  await section.getByLabel('At a time').check()
+  await section.getByLabel('Publish, date').fill('2090-02-02')
+  await section.getByLabel('Publish, time').fill('08:00')
+  const give = section.getByRole('button', { name: 'Schedule', exact: true })
+  await give.click()
 
-  const dialog = page.getByRole('dialog', { name: `1 conflict with Spring ${word}` })
-  await expect(dialog).toBeVisible({ timeout: 30_000 })
-  const own = dialog.getByRole('radio', { name: `Pricing ${word}` })
-  await expect(own).toBeChecked()
-  await expect(dialog).toContainText('New lower prices')
-  await expect(dialog).toContainText('Spring sale on now')
-  await dialog.getByRole('radio', { name: `Spring ${word}` }).check()
-  await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
-  await expect(place).toContainText('Goes live Thursday 2 February 2090, 08:00', {
-    timeout: 30_000,
-  })
+  await expect(
+    section.getByRole('heading', { name: `1 conflict with Spring ${word}` }),
+  ).toBeVisible({ timeout: 30_000 })
+  await expect(section.getByRole('radio', { name: `Pricing ${word}` })).toBeChecked()
+  await expect(section).toContainText('New lower prices')
+  await expect(section).toContainText('Spring sale on now')
+  await section.getByRole('radio', { name: `Spring ${word}` }).check()
+  await give.click()
+  await expect(section).toContainText('2 Feb 2090, 08:00', { timeout: 30_000 })
 
   // The other taken off its time, it is asked again.
   const off = await page.request.post(`${WORKSPACES}/${first}/unschedule`)
@@ -206,8 +203,8 @@ test('a workspace scheduled after another settles what both change', async ({
   await page.reload()
   await settle(page)
   await expect(place).toContainText('Can’t be published', { timeout: 60_000 })
-  await place.getByRole('button', { name: 'Settle', exact: true }).click()
-  await expect(place.getByRole('button', { name: 'Settle', exact: true })).toHaveCount(0, {
+  await section.getByRole('button', { name: 'Settle', exact: true }).click()
+  await expect(section.getByRole('button', { name: 'Settle', exact: true })).toHaveCount(0, {
     timeout: 30_000,
   })
 })

@@ -6,17 +6,11 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { DocumentPermissions } from '@crombolo/core'
 import { WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { callerAt } from '../packages/backoffice-host/plugin/api.js'
-import {
-  comingAbout,
-  leftToAccept,
-  releaseLines,
-} from '../packages/backoffice-host/plugin/releases-model.js'
+import { leftToAccept, scheduledAbout } from '../packages/backoffice-host/plugin/releases-model.js'
 import { forScreen } from '../packages/backoffice-host/plugin/screen-words.js'
 import { workspacesApi } from '../packages/backoffice-host/plugin/workspace-client.js'
-import {
-  goLiveModel,
-  toldWords,
-} from '../packages/backoffice-host/plugin/workspace-go-live-model.js'
+import { toldWords } from '../packages/backoffice-host/plugin/workspace-go-live-model.js'
+import { schedulingLines } from '../packages/backoffice-host/plugin/workspace-scheduling-model.js'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { make, releaseCall } from './support/releases.ts'
@@ -265,8 +259,8 @@ describe('what a screen says of something to accept (story 920)', () => {
     }
     const release = { conflicts: [], says: [], workspaces: [], goLive }
     const shown = JSON.stringify([
-      goLiveModel({ ...goLive, state: 'cannot-publish' }),
-      goLiveModel({ ...goLive, state: 'not-published' }),
+      schedulingLines({ workspace: { goLive: { ...goLive, state: 'cannot-publish' } } }),
+      schedulingLines({ workspace: { goLive: { ...goLive, state: 'not-published' } } }),
       toldWords({
         kind: 'not-published',
         goLiveAt: goLive.at,
@@ -279,9 +273,15 @@ describe('what a screen says of something to accept (story 920)', () => {
         at: goLive.at,
         reason: goLive.reason,
       }),
-      releaseLines({ ...release, state: 'cannot-publish' }),
-      releaseLines({ ...release, state: 'not-published' }),
-      comingAbout({ kind: 'workspace', state: 'cannot-publish', changes: 1, waiting: 0, goLive }),
+      schedulingLines({ release: { ...release, state: 'cannot-publish' } }),
+      schedulingLines({ release: { ...release, state: 'not-published' } }),
+      scheduledAbout({
+        kind: 'workspace',
+        state: 'cannot-publish',
+        changes: 1,
+        waiting: 0,
+        goLive,
+      }),
     ])
     expect(shown.match(/is deleted\./g)).toHaveLength(7)
     expect(shown).not.toMatch(SAID_ACCEPT)

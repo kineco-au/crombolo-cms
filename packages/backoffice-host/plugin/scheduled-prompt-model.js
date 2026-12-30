@@ -8,14 +8,22 @@ export const SCHEDULED_PROMPT_WORDS = {
   publish: 'Publish anyway',
   save: 'Save anyway',
   scheduleAnyway: 'Schedule anyway',
-  schedule: 'Schedule',
   cancel: 'Cancel',
-  goLive: 'Go live',
   goesLive: 'Goes live',
 }
 
 export const ACCEPT_HEADER = 'Crombolo-Accept'
 const ACCEPTED = 'scheduled'
+
+/**
+ * What is sent to publish, or give a time to, a workspace or a release: with each conflict's
+ * answer, and `ahead` once the reader goes ahead of what is scheduled. Pure.
+ */
+export const aheadWith = (body, ahead = false) => ({
+  body,
+  ...(ahead ? { headers: { [ACCEPT_HEADER]: ACCEPTED } } : {}),
+})
+
 const NEAR_MS = 330 * 86_400_000
 
 /**
@@ -137,36 +145,25 @@ export function settleModel(conflicts, own, now, timeZone) {
 const OWN_API = /\/(crombolo\/api|management\/api)\//
 const PUBLISHES =
   /\/(publish|publish-with-descendants|unpublish|update-and-publish|create-and-publish|approve)(\/|$)|\/api\/publishing\//
-const WORKSPACE_PUBLISH = /\/api\/(workspaces|releases)\/(?:([^/]+)\/)?publish$/
+/** Asked and answered in *Scheduling* (`workspace-scheduling.js`), where each is published. */
+const IN_SCHEDULING = /\/api\/(workspaces|releases)\/[^/]+\/(publish|send)$/
 
 /** Whether a request may write to Main; an upload goes nowhere until what uses it is saved. */
 export const mayWrite = (method, path) =>
   method !== 'GET' &&
   method !== 'HEAD' &&
   OWN_API.test(path) &&
-  !/\/(temporary-file|validate)(\/|$)/.test(path)
-
-/** Which question a refused request asks: about a workspace published or given a time, or a change. */
-export function askedBy(path) {
-  const workspace = WORKSPACE_PUBLISH.exec(path)
-  return workspace
-    ? {
-        workspace: workspace[2] ?? null,
-        // Story 790: a release is asked about as one workspace is.
-        ...(workspace[1] === 'releases' ? { release: true } : {}),
-      }
-    : { workspace: undefined, publishing: PUBLISHES.test(path) }
-}
+  !/\/(temporary-file|validate)(\/|$)/.test(path) &&
+  !IN_SCHEDULING.test(path)
 
 const sameOnes = (changes) => changes.map((c) => `${c.workspace?.key ?? c.by}|${c.at}`)
 
 /**
- * `fetch` with a refusal asked about: `askChange(changes, publishing)` and `askWorkspace(asked,
- * changes)` answer whether to go ahead, and `askSettle(asked, conflicts)` answers each conflict, or
- * undefined. Cancelled, the refusal is left as it came. What was gone ahead with once is not asked
+ * `fetch` with a refusal asked about: `askChange(changes, publishing)` answers whether to go
+ * ahead. Cancelled, the refusal is left as it came. What was gone ahead with once is not asked
  * again while the same save goes on, until `settled`.
  */
-export function askingFetch({ send, askChange, askWorkspace, askSettle, settled }) {
+export function askingFetch({ send, askChange, settled }) {
   let going = new Set()
   let asking = Promise.resolve()
   const oneAtATime = (question) => {
@@ -182,70 +179,34 @@ export function askingFetch({ send, askChange, askWorkspace, askSettle, settled 
       globalThis.location?.href ?? 'http://localhost/',
     )
     if (!mayWrite(method, pathname)) return send(input, init)
-    const asked = askedBy(pathname)
-    let sending = [input, init]
-    let accepted
-    for (;;) {
-      // As it came, so what waits for a sign-in or a connection can send it again.
-      const copy = sending[0] instanceof Request ? sending[0].clone() : undefined
-      const response = await send(...sending)
-      if (accepted) {
-        const mine = accepted
-        void settled().then(() => {
-          if (going === mine) going = new Set()
-        })
-      }
-      if (response.status !== 409) return response
-      const body = await response
-        .clone()
-        .json()
-        .catch(() => undefined)
-      const conflicts =
-        asked.workspace && Array.isArray(body?.conflicts) && body.conflicts[0]?.with
-          ? body.conflicts
-          : undefined
-      const changes =
-        body?.operationStatus === 'ScheduledChange' && body.scheduled?.length > 0
-          ? body.scheduled
-          : undefined
-      if (!conflicts && !changes) return response
-      const again = ({ headers = {}, body: text }) => {
-        const merged = new Headers(sending[1]?.headers ?? copy?.headers)
-        for (const [name, value] of Object.entries(headers)) merged.set(name, value)
-        const more = { headers: merged, ...(text === undefined ? {} : { body: text }) }
-        return copy
-          ? [new Request(copy, more), undefined]
-          : [sending[0], { ...sending[1], ...more }]
-      }
-      const headers = new Headers(sending[1]?.headers ?? copy?.headers)
-      const sent =
-        asked.workspace === undefined
-          ? undefined
-          : JSON.parse(copy ? await copy.clone().text() : (sending[1]?.body ?? '{}'))
-      const about = {
-        key: asked.workspace,
-        at: sent?.at,
-        ...(asked.release ? { release: true } : {}),
-      }
-      if (conflicts) {
-        const answers = await oneAtATime(() => askSettle(about, conflicts))
-        if (!answers) return response
-        sending = again({
-          body: JSON.stringify({ ...sent, answers: { ...sent.answers, ...answers } }),
-        })
-        continue
-      }
-      if (headers.get(ACCEPT_HEADER) === ACCEPTED) return response
-      const go = await oneAtATime(async () => {
-        if (sameOnes(changes).every((one) => going.has(one))) return true
-        return asked.workspace === undefined
-          ? askChange(changes, asked.publishing)
-          : askWorkspace(about, changes)
-      })
-      if (!go) return response
-      going = new Set([...going, ...sameOnes(changes)])
-      sending = again({ headers: { [ACCEPT_HEADER]: ACCEPTED } })
-      accepted = going
-    }
+    // As it came, so what waits for a sign-in or a connection can send it again.
+    const copy = input instanceof Request ? input.clone() : undefined
+    const response = await send(input, init)
+    if (response.status !== 409) return response
+    const headers = new Headers(init?.headers ?? copy?.headers)
+    if (headers.get(ACCEPT_HEADER) === ACCEPTED) return response
+    const body = await response
+      .clone()
+      .json()
+      .catch(() => undefined)
+    if (body?.operationStatus !== 'ScheduledChange' || !(body.scheduled?.length > 0))
+      return response
+    const changes = body.scheduled
+    const go = await oneAtATime(async () =>
+      sameOnes(changes).every((one) => going.has(one))
+        ? true
+        : askChange(changes, PUBLISHES.test(pathname)),
+    )
+    if (!go) return response
+    going = new Set([...going, ...sameOnes(changes)])
+    const mine = going
+    headers.set(ACCEPT_HEADER, ACCEPTED)
+    const answered = await (copy
+      ? send(new Request(copy, { headers }), undefined)
+      : send(input, { ...init, headers }))
+    void settled().then(() => {
+      if (going === mine) going = new Set()
+    })
+    return answered
   }
 }

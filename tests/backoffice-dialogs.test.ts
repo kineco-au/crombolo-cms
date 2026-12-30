@@ -57,6 +57,16 @@ describe('the back office’s dialogs', () => {
         .map((file) => file.slice(PLUGIN.length + 1)),
     ).toEqual([])
   })
+
+  test('nothing asks for a time or a publish in a dialog: that is in Scheduling (story 1116)', () => {
+    const asks =
+      /\bcrombolo-go-live-dialog\b|export (?:async )?function (?:askPublish|askTime|changeTime|publishReady)\b/
+    expect(
+      sources(PLUGIN)
+        .filter((file) => asks.test(readFileSync(file, 'utf8')))
+        .map((file) => file.slice(PLUGIN.length + 1)),
+    ).toEqual([])
+  })
 })
 
 /** Just enough of a document for the element builder: attributes and listeners. */

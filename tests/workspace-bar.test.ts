@@ -3,12 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import * as model from '../packages/backoffice-host/plugin/workspace-bar-model.js'
 
 const {
-  alsoWords,
   barShows,
   LIVE_CONDITION,
   LIVE_WORDS,
   PUBLISHES_ONE,
-  publishLine,
   shortNames,
   standingOf,
   workspaceBarManifests,
@@ -104,44 +102,6 @@ describe("a page's bar in a workspace (story 793)", () => {
 })
 
 describe('what publishing a workspace says (story 793)', () => {
-  const all = { cultures: null }
-  const page = (name: string, goes: object, more = {}) => ({
-    name,
-    kind: 'document',
-    publish: null,
-    unpublish: null,
-    stays: null,
-    scheduled: null,
-    ...goes,
-    ...more,
-  })
-
-  test('a line, with each way that has any', () => {
-    const plan = {
-      pages: [
-        page('Home', { publish: all }),
-        page('Offers', { publish: all }),
-        page('Hours', { publish: all }, { kind: 'element' }),
-        page('About us', { unpublish: all }),
-        page('Old menu', { stays: all }),
-        page('Launch', { scheduled: all }),
-        page('Banner', {}, { kind: 'media', image: true }),
-        page('Logo', {}, { kind: 'media', image: true }),
-        page('Prices', { publish: { cultures: ['en-US'] }, unpublish: { cultures: ['da-DK'] } }),
-      ],
-      pending: [{ kind: 'move' }, { kind: 'trash' }],
-    }
-    const files = [{ path: 'components/content-types/offer.type.ts' }]
-    expect(publishLine(plan, files)).toBe(
-      '3 pages, 1 Library item go live · About us, Prices (da-DK) come down · Old menu stays down · Launch waits for its own time · 2 images, 1 content type, 1 moved, 1 deleted',
-    )
-    expect(publishLine({ pages: [page('Home', { publish: all })], pending: [] })).toBe(
-      '1 page goes live',
-    )
-    expect(publishLine({ pages: [], pending: [] })).toBe('')
-    expect(alsoWords({ files: 1 })).toBe('1 file')
-  })
-
   test('its words', () => {
     expect(shortNames(['Home', 'Easter offers', 'A', 'B', 'C', 'D', 'E'])).toBe(
       'Home, Easter offers and 5 more',

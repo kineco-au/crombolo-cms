@@ -1,9 +1,7 @@
 /** Story 790: a release as the back office says it, in the words drawn for it. */
 import { describe, expect, test } from 'bun:test'
 import {
-  comingAbout,
   comingActions,
-  comingGroups,
   comingTag,
   conflictModel,
   leftToAccept,
@@ -14,14 +12,17 @@ import {
   picksFor,
   plansTogether,
   publishedAbout,
+  releaseAbout,
   releaseActions,
   releaseLines,
+  releaseRows,
   releaseTag,
+  scheduledAbout,
+  scheduledRows,
   takeOutAsks,
   timesAsk,
 } from '../packages/backoffice-host/plugin/releases-model.js'
 import { chosenRelease, releasesHref } from '../packages/backoffice-host/plugin/releases-state.js'
-import { askedBy } from '../packages/backoffice-host/plugin/scheduled-prompt-model.js'
 import { controlsFor, inRelease } from '../packages/backoffice-host/plugin/workspace-client.js'
 
 const SYDNEY = 'Australia/Sydney'
@@ -80,12 +81,11 @@ const conflict = {
 const actions = (one: object) => releaseActions(one).map((a) => a.label)
 
 describe('a release in the back office (story 790)', () => {
-  test('one not published is not offered again while a workspace waits or two conflict', () => {
+  test('one not published is settled on its page, and published in Scheduling', () => {
     const goLive = { mayUnschedule: true, at: '2027-01-04T08:00:00Z', by: { name: 'Priya Nair' } }
     const missed = (more: object = {}) => actions(release('not-published', { goLive, ...more }))
-    expect(missed()).toEqual(['Publish', 'Change time', 'Unschedule', 'Add workspace'])
-    expect(missed({ waiting: 1 })).toEqual(['Unschedule', 'Add workspace'])
-    expect(missed({ conflicts: [conflict] })).toEqual(['Settle', 'Unschedule', 'Add workspace'])
+    expect(missed()).toEqual(['Add workspace'])
+    expect(missed({ conflicts: [conflict] })).toEqual(['Settle', 'Add workspace'])
   })
 
   test('each state has its tag, and none for one with nothing in it', () => {
@@ -115,8 +115,7 @@ describe('a release in the back office (story 790)', () => {
 
   test('what may be done follows where it stands and what the reader may do', () => {
     expect(actions(release('waiting', { waiting: 1 }))).toEqual(['Add workspace'])
-    expect(actions(release('ready'))).toEqual(['Publish', 'Schedule', 'Add workspace'])
-    expect(actions(release('ready', { mayPublish: false }))).toEqual(['Add workspace'])
+    expect(actions(release('ready'))).toEqual(['Add workspace'])
     expect(actions(release('conflict', { conflicts: [conflict] }))).toEqual([
       'Settle',
       'Add workspace',
@@ -126,24 +125,24 @@ describe('a release in the back office (story 790)', () => {
       sides: conflict.sides.map((side) => ({ ...side, mayTake: false })),
     }
     expect(actions(release('conflict', { conflicts: [theirs] }))).toEqual(['Add workspace'])
-    expect(actions(release('scheduled', { goLive: goLive() }))).toEqual([
-      'Change time',
-      'Unschedule',
-    ])
+    expect(actions(release('scheduled', { goLive: goLive() }))).toEqual([])
     expect(actions(release('published'))).toEqual([])
   })
 
-  test('its time, whose it is and what is in its way are said under its name', () => {
-    expect(releaseLines(release('scheduled', { goLive: goLive() }), SYDNEY)).toMatchObject({
-      line: 'Goes live Monday 4 January 2027, 08:00',
-      by: { says: 'Scheduled by', who: { name: 'Priya Nair' } },
+  test('when it was published and what is in its way are said under its name', () => {
+    const published = { publishedAt: AT, publishedBy: { key: 'p', name: 'Priya Nair' } }
+    expect(releaseLines(release('published', published), SYDNEY)).toEqual({
+      line: 'Published Monday 4 January 2027, 08:00',
+      by: published.publishedBy,
       warnings: [],
     })
     const both = 'Spring sale and New pricing both change Home: Banner'
     expect(releaseLines(release('conflict', { says: [both] })).warnings).toEqual([both])
-    expect(
-      releaseLines(release('not-published', { goLive: goLive('Home has changed') }), SYDNEY).failed,
-    ).toBe('Not published Monday 4 January 2027, 08:00: Home has changed')
+    // Its time is said in Scheduling.
+    expect(releaseLines(release('scheduled', { goLive: goLive() }))).toEqual({
+      line: '',
+      warnings: [],
+    })
   })
 
   test('a conflict offers both values, none picked first, and warns of an approval it ends', () => {
@@ -218,18 +217,11 @@ describe('a release in the back office (story 790)', () => {
         { making: true, workspace: 'w1' },
         { view: 'new', workspace: 'w1' },
       ],
+      [{ scheduled: true }, { view: 'scheduled' }],
       [{ published: 3 }, { view: 'published', page: 3 }],
       [{}, { view: 'list' }],
     ] as const)
       expect(chosenRelease(new URL(releasesHref(to, base), base).search)).toEqual(at)
-  })
-
-  test('publishing one asks about scheduled changes as a workspace does', () => {
-    expect(askedBy('/admin/crombolo/api/releases/r1/publish')).toEqual({
-      workspace: 'r1',
-      release: true,
-    })
-    expect(askedBy('/admin/crombolo/api/workspaces/w1/publish')).toEqual({ workspace: 'w1' })
   })
 
   test('a workspace in one is not published by itself, and says why', () => {
@@ -248,7 +240,7 @@ describe('a release in the back office (story 790)', () => {
   })
 })
 
-describe('what is coming up (story 791)', () => {
+describe('the releases, and what is scheduled (stories 791 and 1116)', () => {
   const NOW = new Date('2026-12-24T00:00:00.000Z').getTime()
   const by = { key: 'p', name: 'Priya Nair' }
   const row = (state: string, more: object = {}) => ({
@@ -275,72 +267,51 @@ describe('what is coming up (story 791)', () => {
       changes: 4,
       ...more,
     })
-  const about = (one: object) => comingAbout(one, SYDNEY, NOW)
-
-  test('is under a heading for each day where its reader is', () => {
+  test('every one with a time is one list, soonest first, and the releases another', () => {
     const at = (iso: string) => ({ goLive: { at: iso, by, reason: null } })
     const rows = [
-      workspace('not-published', at('2027-01-01T22:00:00.000Z')),
-      row('cannot-publish'),
-      row('scheduled', at('2027-01-03T12:30:00.000Z')),
-      row('scheduled', at('2027-01-03T13:30:00.000Z')),
-      row('scheduled', at('2028-01-03T13:30:00.000Z')),
-      row('waiting'),
-      row('ready'),
+      workspace('not-published', { name: 'C', ...at('2027-01-05T00:00:00.000Z') }),
+      row('scheduled', { name: 'B', ...at('2027-01-03T12:30:00.000Z') }),
+      workspace('scheduled', { name: 'D', ...at('2028-01-03T13:30:00.000Z') }),
+      row('waiting', { name: 'E' }),
+      workspace('scheduled', { name: 'A', ...at('2027-01-02T13:30:00.000Z') }),
     ]
-    const shown = (zone: string) =>
-      comingGroups(rows, zone, NOW).map((g) => [g.title, g.rows.length])
-    // Half past midnight on Monday in Sydney is still Sunday in London.
-    expect(shown(SYDNEY)).toEqual([
-      ['Needs attention', 2],
-      ['Sunday 3 January', 1],
-      ['Monday 4 January', 1],
-      ['Tuesday 4 January 2028', 1],
-      ['Not scheduled', 2],
-    ])
-    expect(shown('Europe/London')).toEqual([
-      ['Needs attention', 2],
-      ['Sunday 3 January', 2],
-      ['Monday 3 January 2028', 1],
-      ['Not scheduled', 2],
-    ])
-    expect(comingGroups([], SYDNEY, NOW)).toEqual([])
+    const names = (list: Array<{ name: string }>) => list.map((one) => one.name)
+    expect(names(scheduledRows(rows))).toEqual(['A', 'B', 'C', 'D'])
+    expect(names(releaseRows(rows))).toEqual(['B', 'E'])
   })
 
-  test('says when, and what is in it', () => {
-    expect(about(row('scheduled'))).toBe('08:00 · Spring sale, Footer links · 11 changes')
-    expect(about(workspace('scheduled'))).toBe('08:00 · Workspace · 4 changes')
+  test('one scheduled says what it does, and why it is stuck', () => {
+    expect(scheduledAbout(workspace('scheduled'))).toBe('4 changes')
+    expect(scheduledAbout(workspace('scheduled', { changes: 1 }))).toBe('1 change')
+    expect(scheduledAbout(row('scheduled'))).toBe('Release of 2 workspaces')
+    const goLive = { at: AT, by, reason: 'Main has changed Opening hours since' }
+    expect(scheduledAbout(workspace('not-published', { goLive }))).toBe(
+      '4 changes · Main has changed Opening hours since',
+    )
     const hidden = workspace('scheduled', { key: undefined, name: undefined, owner: 'Sam Okafor' })
     expect(memberName(hidden)).toBe('Sam Okafor’s workspace')
-    expect(about(hidden)).toBe('08:00 · 4 changes')
+    expect(comingActions(hidden)).toEqual([])
   })
 
-  test('says why one is not published, and what one not scheduled waits for', () => {
-    const goLive = { at: AT, by, reason: 'Main has changed Opening hours since' }
-    expect(about(workspace('not-published', { changes: 1, goLive }))).toBe(
-      'Workspace · 1 change · not published Monday 4 January, 08:00: Main has changed Opening hours since',
-    )
-    expect(about(workspace('cannot-publish'))).toBe(
-      'Workspace · 4 changes · can’t be published Monday 4 January, 08:00',
-    )
+  test('a release says when, what is in it, and what it waits for', () => {
+    const about = (one: object) => releaseAbout(one, SYDNEY, NOW)
+    expect(about(row('scheduled'))).toBe('4 Jan, 08:00 · Spring sale, Footer links · 11 changes')
     expect(about(row('waiting', { waiting: 1 }))).toBe(
       'Spring sale, Footer links · waiting for 1 workspace',
     )
     expect(about(row('ready'))).toBe('Spring sale, Footer links · 11 changes')
     expect(about(row('empty', { workspaces: [], changes: 0 }))).toBe('No workspaces')
-    expect(
-      [row('waiting', { waiting: 1 }), row('conflict', { conflicts: 2 }), row('ready')].map(
-        (one) => comingTag(one)?.says,
-      ),
-    ).toEqual(['Waiting', '2 conflicts', 'Ready'])
+    const tags = [row('waiting', { waiting: 1 }), row('conflict', { conflicts: 2 }), row('ready')]
+    expect(tags.map((one) => comingTag(one)?.says)).toEqual(['Waiting', '2 conflicts', 'Ready'])
   })
 
   test('offers what may be done where it stands, to whoever may', () => {
     const labels = (one: object) => comingActions(one).map((a) => a.label)
     expect(labels(row('scheduled'))).toEqual(['Change time', 'Unschedule'])
     expect(labels(workspace('cannot-publish'))).toEqual(['Change time', 'Unschedule'])
-    expect(labels(workspace('not-published'))).toEqual(['Publish', 'Change time'])
-    expect(labels(row('ready'))).toEqual(['Publish', 'Schedule'])
+    expect(labels(workspace('not-published'))).toEqual(['Publish'])
+    expect(labels(row('ready'))).toEqual(['Publish'])
     expect(labels(row('waiting', { mayPublish: false, mayUnschedule: false }))).toEqual([])
     expect(labels(row('not-published', { mayPublish: false }))).toEqual(['Unschedule'])
     for (const state of ['scheduled', 'cannot-publish', 'not-published', 'ready'])

@@ -1025,19 +1025,16 @@ import {
   coversWords,
   mainButtonFor,
   notApprovedRows,
-  PUBLISH,
   partRow,
   READ_ONLY_LINE,
   reasonTyped,
   refusalOf,
   requestModel,
   requestState,
-  SEND,
   SEND_LABEL,
   SKIP_LABEL,
   SKIPPED_LABEL,
   sendBody,
-  sendLabel,
   shownRequest,
   WITHOUT_APPROVAL_WORDS,
   whenWords,
@@ -1384,11 +1381,7 @@ describe('story 671: skipping a workflow on the send view', () => {
     expect(ticked.map((r) => r.skipped)).toEqual([true, false])
   })
 
-  test('Send stays Send while any workflow is asked, and is Merge once all are skipped', () => {
-    expect(sendLabel(whoIsAsked(workflows, ['ed']))).toBe(SEND)
-    expect(sendLabel([])).toBe(SEND)
-    const one = [workflows[0] as (typeof workflows)[number]]
-    expect(sendLabel(whoIsAsked(one, ['ed']))).toBe(PUBLISH)
+  test('the workflows skipped are sent', () => {
     expect(sendBody({ note: '', skip: ['ed'] }).skip).toEqual(['ed'])
   })
 

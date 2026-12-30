@@ -24,11 +24,9 @@ import { RELEASES_SECTION } from './releases-count.js'
 import { RELEASE_WORDS } from './releases-model.js'
 import { releasesHref } from './releases-state.js'
 import { routesSection, routesSectionStyles } from './route-changes.js'
-import { lostRoutes } from './routes-model.js'
 import { changeApproved } from './workspace-approved.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import {
-  agreedOf,
   binLink,
   colourOf,
   controlsFor,
@@ -36,13 +34,10 @@ import {
   givenColour,
   heldCount,
   inkOn,
-  linkedValue,
   mergeRows,
   mergeSections,
   PALETTE,
   PALETTE_NAMES,
-  stillTicked,
-  toAccept,
   whoSees,
   workspaceFacts,
   workspacesApi,
@@ -56,27 +51,17 @@ import {
 } from './workspace-switch.js'
 import './callout.js'
 import './workspace-request.js'
-import { alsoWords, LIVE_WORDS, shortNames } from './workspace-bar-model.js'
-import {
-  askPublish,
-  goLiveAction,
-  goLiveTagged,
-  notesOf,
-  publishReady,
-} from './workspace-go-live.js'
-import { goLiveButtons, publishedModel } from './workspace-go-live-model.js'
-import { lossRows } from './workspace-losses-model.js'
-import './workspace-losing-pages.js'
 import { personOf } from './person.js'
-import { readMarks } from './workspace-marks.js'
+import { alsoWords, LIVE_WORDS, shortNames } from './workspace-bar-model.js'
+import { goLiveTagged } from './workspace-go-live.js'
 import { recordToggles, recordWords, shownRecords } from './workspace-records-model.js'
 import {
   APPROVED_LABEL,
   CHANGE_LABEL,
   PUBLISH_LABEL,
-  SEND_LABEL,
   VIEW_REQUEST,
 } from './workspace-request-model.js'
+import './workspace-scheduling.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import {
   chosenChange,
@@ -100,18 +85,6 @@ const when = (iso) => {
 
 const changeWords = (change) =>
   change.kind === 'made' ? 'made here' : change.kind === 'changed' ? 'changed' : `to ${change.kind}`
-
-const mergeField = (field) =>
-  String(field)
-    .split('|')[0]
-    .replace(/^@name/, 'Name')
-
-/** A value as a person reads it: text as it is, anything else as it is stored, cut short. */
-const mergeValue = (value) => {
-  if (value === null || value === undefined || value === '') return '(empty)'
-  const text = typeof value === 'string' ? value : JSON.stringify(value)
-  return text.length > 400 ? `${text.slice(0, 400)}…` : text
-}
 
 /** A field as a person names it: `seoNoindex|es` reads "Seo noindex (es)". */
 const fieldName = (field) => {
@@ -245,6 +218,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   async connectedCallback() {
     super.connectedCallback()
     this.#stop = watchWorkspaces(async (what) => {
+      if (what === 'chosen') this.#reached = undefined
       if (what === 'changed') await this.#list()
       await this.#choose(chosenWorkspace())
       // A merge's summary is chosen by the address alone.
@@ -266,8 +240,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     this.#stop?.()
   }
 
-  #mergingKey
-
   async #list() {
     this.#workspaces = (await workspacesApi.list().catch(() => ({ items: [] }))).items ?? []
   }
@@ -288,7 +260,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       this._merge = undefined
       return
     }
-    if (chosenView() === 'publish' || chosenView() === 'changes') return this.#plan(view)
+    if (chosenView() === 'changes') return this.#plan(view)
     this._merge = undefined
     const [members, changes, files, records, link] = await Promise.all([
       workspacesApi.members(view.key).catch(() => ({ items: [], groups: [] })),
@@ -407,171 +379,45 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       </div>`
   }
 
-  /** What merging it would do, read again after each conflict is settled. */
+  /** Every change it would make, for its own view. */
   async #plan(view) {
-    // Being merged, it has no plan to read: the page moves on to what the merge did.
-    if (this.#mergingKey === view.key) return
-    const was = this._merge?.key === view.key ? this._merge : undefined
-    try {
-      const [plan, diff] = await Promise.all([
-        workspacesApi.plan(view.key),
-        workspacesApi.diff(view.key).catch(() => ({ pages: [], files: [] })),
-      ])
-      if (this._chosen !== view.key) return
-      this._merge = {
-        key: view.key,
-        plan,
-        diff,
-        accepted: stillTicked(was, plan),
-        settled: was?.settled ?? [],
-        says: was?.says ?? '',
-        done: false,
-      }
-    } catch (error) {
-      this._merge = {
-        key: view.key,
-        plan: { pages: [], pending: [], conflicts: [], findings: [] },
-        diff: { pages: [], files: [] },
-        accepted: new Set(),
-        settled: [],
-        says: error.message,
-        done: false,
-      }
-    }
+    const [plan, diff] = await Promise.all([
+      workspacesApi.plan(view.key).catch((error) => ({ refusals: [error.message] })),
+      workspacesApi.diff(view.key).catch(() => ({})),
+    ])
+    if (this._chosen === view.key) this._merge = { key: view.key, plan, diff }
   }
 
-  async #settle(view, conflict, side) {
-    try {
-      if (conflict.site) await workspacesApi.answerLinked(view.key, conflict, side)
-      else
-        await workspacesApi.answer(view.key, conflict.key, conflict.field, side, conflict.against)
-      this._merge = { ...this._merge, settled: [...this._merge.settled, { ...conflict, side }] }
-    } catch (error) {
-      this._merge = { ...this._merge, says: error.message }
+  /** What was done in *Scheduling*: once published, its summary; else its page as it is now. */
+  #scheduled(view, { did, changeId, forApproval = [] }) {
+    if (did === 'rejected') return showWorkspace('main')
+    if (did !== 'published') return showWorkspace(view.key)
+    if (changeId) {
+      // What went for approval is known only here: kept for the summary it reloads into.
+      try {
+        sessionStorage.setItem(
+          `${APPROVALS_KEY}${changeId}`,
+          JSON.stringify(forApproval.map((p) => p.key)),
+        )
+      } catch {}
+      return location.assign(mergedAddress(changeId))
     }
-    await this.#plan(view)
-    workspacesChanged()
-  }
-
-  /** Story 457: a staged workspace rejected whole. */
-  async #reject(view) {
-    const yes = await ask(this, {
-      headline: `Reject ${view.name}?`,
-      content: 'The changes it holds are discarded, and nothing of them reaches Main.',
-      confirmLabel: 'Reject',
-    })
-    if (!yes) return
-    try {
-      await workspacesApi.discard(view.key)
-    } catch (error) {
-      this._merge = { ...this._merge, says: error.message }
-      return
-    }
-    if (here()?.key === view.key) await this.#leaveClosed()
-    workspacesChanged()
-    showWorkspace('main')
-  }
-
-  /**
-   * Story 458: a staged workspace rejected, and this site's changes behind its conflicts
-   * downloaded as one change, to be staged where its changes were made.
-   */
-  async #sendBack(view) {
-    const yes = await ask(this, {
-      headline: `Reject ${view.name} and send it back?`,
-      content:
-        "The changes it holds are discarded, and this site's changes behind its conflicts download as one change. Stage that where the changes were made, settle it there, and send what it publishes back here.",
-      confirmLabel: 'Reject and send back',
-    })
-    if (!yes) return
-    let sent
-    try {
-      sent = await workspacesApi.sendBack(view.key)
-    } catch (error) {
-      this._merge = { ...this._merge, says: error.message }
-      return
-    }
-    const link = document.createElement('a')
-    link.href = URL.createObjectURL(sent.blob)
-    link.download = sent.filename
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 60_000)
-    if (here()?.key === view.key) await this.#leaveClosed()
-    workspacesChanged()
-    showWorkspace('main')
-  }
-
-  /** Story 457: a staged workspace opened to work in, so its conflicts are settled here. */
-  async #workIn(view) {
-    try {
-      await workspacesApi.editable(view.key)
-    } catch (error) {
-      this._merge = { ...this._merge, says: error.message }
-      return
-    }
-    workspacesChanged()
+    showWorkspace('main', 'info', true)
     location.reload()
   }
 
-  #accept(id, yes) {
-    const accepted = new Set(this._merge.accepted)
-    if (yes) accepted.add(id)
-    else accepted.delete(id)
-    this._merge = { ...this._merge, accepted }
-  }
+  /** The address a workspace is published or sent at brings *Scheduling* into view, once. */
+  #reached
 
-  /** Story 788: given a time instead, and shown with it. */
-  async #schedule(view, at, accept) {
-    try {
-      await workspacesApi.schedule(view.key, at, accept)
-      workspacesChanged()
-      readMarks()
-      showWorkspace(view.key)
-    } catch (error) {
-      this._merge = {
-        ...this._merge,
-        says: [error.message, ...(error.body?.blockers ?? error.body?.refusals ?? [])].join(' '),
-      }
-      await this.#plan(view)
-    }
-  }
-
-  async #mergeNow(view) {
-    const { plan, diff } = this._merge
-    const chosen = await askPublish(view.name, plan, diff.files, diff.routes)
-    if (!chosen) return
-    const accept = [...agreedOf(plan, this._merge.accepted), ...chosen.accept]
-    if (chosen.at) return this.#schedule(view, chosen.at, accept)
-    this._merge = { ...this._merge, says: 'Publishing…' }
-    this.#mergingKey = view.key
-    try {
-      const done = await workspacesApi.merge(view.key, accept)
-      // The workspace is closed: a tab that was in it is in Main from here.
-      if (here()?.key === view.key) await this.#leaveClosed()
-      if (done.changeId) {
-        // What went for approval is known only here: kept for the summary it reloads into.
-        try {
-          sessionStorage.setItem(
-            `${APPROVALS_KEY}${done.changeId}`,
-            JSON.stringify((done.forApproval ?? []).map((p) => p.key)),
-          )
-        } catch {}
-        location.assign(mergedAddress(done.changeId))
-        return
-      }
-      this._merge = { ...this._merge, done: true, says: 'Published.' }
-      setTimeout(() => {
-        showWorkspace('main', 'info', true)
-        location.reload()
-      }, 900)
-    } catch (error) {
-      this.#mergingKey = undefined
-      this._merge = {
-        ...this._merge,
-        says: [error.message, ...(error.body?.blockers ?? [])].join(' '),
-      }
-      await this.#plan(view)
-    }
+  updated(changed) {
+    super.updated(changed)
+    const view = chosenView()
+    const at = view === 'publish' || view === 'send' ? `${this._chosen} ${view}` : undefined
+    if (at === this.#reached) return
+    const section = at ? this.renderRoot.querySelector('crombolo-scheduling') : undefined
+    if (at && !section) return
+    this.#reached = at
+    section?.reach()
   }
 
   /** A past merge's summary: its recorded change, and the pages it touched as they are now. */
@@ -674,7 +520,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const edit = (key) =>
       new URL(`section/content/workspace/document/edit/${key}`, document.baseURI).pathname
     const undone = change.status === 'reverted'
-    const timed = wentLive && publishedModel(wentLive, change.finishedAt ?? change.startedAt)
     return html`<section class="detail"><div class="merge summary">
         <button type="button" class="link back" @click=${() => showWorkspace('main')}>← Workspaces</button>
         <div class="head">
@@ -689,9 +534,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ${
           undone
             ? html`<p class="hint">${undoneLine(change.undone, when)}</p>`
-            : timed
-              ? html`<p><strong>${name}</strong> ${timed.published}</p>
-                <p class="hint">${timed.scheduled} ${personOf(timed.by)}</p>`
+            : wentLive
+              ? html`<crombolo-scheduling
+                  .published=${{ at: change.finishedAt ?? change.startedAt, wentLive }}
+                ></crombolo-scheduling>`
               : html`<p class="hint">
                   Published ${when(change.finishedAt ?? change.startedAt)}${change.publishedBy ? html` by ${personOf(change.publishedBy)}` : nothing}
                 </p>`
@@ -832,26 +678,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     return this.#save(() => workspacesApi.describe(view.key, String(description ?? '')))
   }
 
-  /** Story 787: one approved, or not published at its time, published by hand. */
-  async #publish(workspace) {
-    this._status = ''
-    try {
-      await publishReady(workspace)
-    } catch (error) {
-      this._status = error.message
-    }
-  }
-
-  /** Story 788: its time changed or taken off, or one it passed by published. */
-  async #goLive(action, workspace) {
-    this._status = ''
-    try {
-      await goLiveAction(action, workspace)
-    } catch (error) {
-      this._status = error.message
-    }
-  }
-
   /** Story 790: put in a release, or taken out of the one it is in. */
   async #release(workspace) {
     this._status = ''
@@ -871,40 +697,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       await changeApproved(this, workspace)
     } catch (error) {
       this._status = error.message
-    }
-  }
-
-  /** Merges a workspace with no conflicts from Main's grid; what must be settled first opens its merge. */
-  async #mergeFromGrid(row) {
-    // Story 769: an address that goes, or a protection turned off, is said in the merge itself.
-    const [{ routes = [], middleware = [], files = [] }, plan] = await Promise.all([
-      workspacesApi.diff(row.key).catch(() => ({})),
-      workspacesApi.plan(row.key).catch(() => undefined),
-    ])
-    // Story 771: so is what changes of the middleware, which may run on every page.
-    if (middleware.length > 0 || routes.some((route) => route.accept || route.off.length > 0))
-      return showWorkspace(row.key, 'publish')
-    if (!plan || plan.refusals?.length > 0) return showWorkspace(row.key, 'publish')
-    const chosen = await askPublish(row.name, plan, files, [], { says: notesOf(plan) })
-    if (!chosen) return
-    this._status = chosen.at ? '' : `Publishing ${row.name}…`
-    try {
-      if (chosen.at) {
-        await workspacesApi.schedule(row.key, chosen.at)
-        return workspacesChanged()
-      }
-      const done = await workspacesApi.merge(row.key, [])
-      const waiting = done.forApproval?.length ?? 0
-      this._status =
-        waiting > 0
-          ? `${row.name} published; ${waiting} page${waiting === 1 ? '' : 's'} sent for approval.`
-          : `${row.name} published.`
-      if (here()?.key === row.key) await this.#leaveClosed()
-      workspacesChanged()
-    } catch (error) {
-      // Something to accept or settle first: its own merge says what.
-      this._status = [error.message, ...(error.body?.blockers ?? [])].join(' ')
-      showWorkspace(row.key, 'publish')
     }
   }
 
@@ -951,7 +743,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
               label=${`${PUBLISH_LABEL} ${row.name}`}
               title=${row.merge.why}
               ?disabled=${!row.merge.enabled}
-              @click=${() => (row.ready ? this.#publish(row) : this.#mergeFromGrid(row))}
+              @click=${() => showWorkspace(row.key, 'publish')}
             >${PUBLISH_LABEL}</uui-button>
           </uui-table-cell>
         </uui-table-row>`,
@@ -1047,11 +839,12 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const owner = view.mine === true
     const inIt = current?.key === view.key
     const { changes, members, held, link } = this._detail
-    const { merge, remove } = controlsFor({
-      current: view,
-      workspaces: this.#workspaces,
-      changes: held ?? changes.length,
-    })
+    const holds = held ?? changes.length
+    const { remove } = controlsFor({ current: view, workspaces: this.#workspaces, changes: holds })
+    const viewAll =
+      holds > 0
+        ? html`<button type="button" class="link" @click=${() => showWorkspace(view.key, 'changes')}>View all changes</button>`
+        : nothing
     return html`<section class="detail"><div class="head">
         ${owner ? this.#colourPicker(view) : html`<span class="dot" style=${`background:${colourOf(view.key)}`}></span>`}
         ${
@@ -1068,12 +861,12 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ${view.goLive ? goLiveTagged(view.goLive) : view.approvedAt ? html`<uui-tag look="secondary" color="positive">${APPROVED_LABEL}</uui-tag>` : nothing}
       </div>
       ${view.release ? html`<div class="in-release">In release ${this._opensReleases ? html`<a href=${releasesHref({ key: view.release.key })}>${view.release.name}</a>` : view.release.name}</div>` : nothing}
-      ${view.goLive ? html`<crombolo-workspace-go-live .workspace=${view}></crombolo-workspace-go-live>` : view.approvedAt ? html`<crombolo-approved-workspace .workspace=${view}></crombolo-approved-workspace>` : nothing}
+      ${view.approvedAt && !view.goLive ? html`<crombolo-approved-workspace .workspace=${view}></crombolo-approved-workspace>` : nothing}
       ${
-        view.conflicts === 0 && changes.length > 0
+        view.conflicts === 0 && holds > 0
           ? html`<div class="conflict clear" role="status">
               <strong>No conflicts with Main</strong>
-              <button type="button" class="link" @click=${() => showWorkspace(view.key, 'changes')}>View all changes</button>
+              ${viewAll}
             </div>`
           : nothing
       }
@@ -1081,7 +874,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         view.conflicts > 0 && !view.approvedAt && !view.goLive
           ? html`<div class="conflict" role="status">
               <strong>${view.conflicts} conflict${view.conflicts === 1 ? '' : 's'} with Main</strong>
-              ${merge.enabled ? html`<button type="button" class="link" @click=${() => showWorkspace(view.key, 'publish')}>Settle and publish</button>` : nothing}
+              ${view.member ? html`<button type="button" class="link" @click=${() => showWorkspace(view.key, 'publish')}>Settle</button>` : nothing}
+              ${viewAll}
             </div>`
           : nothing
       }
@@ -1116,7 +910,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
             </div>`,
         )}
       </div>
-      <div class="field wide">${this.#tabs(view, changes)}</div></section>
+      <div class="field wide">${this.#tabs(view, changes)}</div>
+      <crombolo-scheduling
+        .workspace=${view}
+        .done=${(what) => this.#scheduled(view, what)}
+      ></crombolo-scheduling></section>
       <span slot="footer-info" class="hint" role="status">${this._status || (inIt ? 'This tab is in this workspace.' : '')}</span>
       ${actionButtons(
         {
@@ -1126,58 +924,28 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
           disabled: !remove.enabled,
           onClick: () => this.#delete(view),
         },
-        // Story 668: sent for approval where a workflow covers it, and followed once sent.
-        view.goLive && !view.approvedAt
-          ? undefined
-          : view.sent
-            ? {
-                kind: 'secondary',
-                label: VIEW_REQUEST,
-                onClick: () => showWorkspace(view.key, 'request'),
-              }
-            : view.covered
-              ? {
-                  kind: 'secondary',
-                  label: SEND_LABEL,
-                  disabled: !view.member || changes.length === 0,
-                  onClick: () => showWorkspace(view.key, 'send'),
-                }
-              : !view.release && {
-                  kind: 'secondary',
-                  label: 'Publish',
-                  title: merge.why ?? 'Publish',
-                  disabled: !merge.enabled,
-                  onClick: () => showWorkspace(view.key, 'publish'),
-                },
+        // Story 668: once sent for approval, its request is followed.
+        view.sent && {
+          kind: 'secondary',
+          label: VIEW_REQUEST,
+          onClick: () => showWorkspace(view.key, 'request'),
+        },
         // Story 790: put in a release, or taken out of the one it is in.
         view.mayRelease && {
           kind: 'secondary',
           label: view.release ? RELEASE_WORDS.takeOut : RELEASE_WORDS.addTo,
           onClick: () => this.#release(view),
         },
-        // Story 787: approved and waiting, it is merged from here or opened to change.
+        // Story 787: approved and waiting, it may be opened to change.
         view.approvedAt &&
           view.member && {
             kind: 'secondary',
             label: CHANGE_LABEL,
             onClick: () => this.#change(view),
           },
-        view.approvedAt &&
-          !view.goLive &&
-          view.mayPublish && {
-            kind: 'primary',
-            label: PUBLISH_LABEL,
-            onClick: () => this.#publish(view),
-          },
-        // Story 788: with a time, that is changed or taken off, and one it passed by published.
-        ...goLiveButtons(view).map(({ action, label }) => ({
-          kind: action === 'publish' ? 'primary' : 'secondary',
-          label,
-          onClick: () => this.#goLive(action, view),
-        })),
         !inIt &&
           view.member && {
-            kind: view.approvedAt || view.goLive ? 'secondary' : 'primary',
+            kind: 'primary',
             label: 'Switch to this workspace',
             onClick: () => this.#enter(view),
           },
@@ -1189,99 +957,32 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     return html`<p class=${style}>You may not see "${item.name}".</p>`
   }
 
-  /** Story 730: what the workspace and its copy on another site both changed, to choose which to keep. */
-  #linkedConflicts(view, linked, settled) {
-    const done = settled.filter((c) => c.site)
-    const site = [...linked, ...done][0]?.site
-    if (!site) return nothing
-    const what = (c) =>
-      html`<span><strong>${c.name ?? c.key}</strong>${c.kind === 'file' ? nothing : html` · ${c.words ?? mergeField(c.field)}`}</span>`
-    return html`<div class="field wide">
-      <h3>Conflicts <span class="hint">changed here and on ${site}: choose which to keep</span></h3>
-      ${linked.map(
-        (c) =>
-          html`<div class="card conflict-card">
-            ${what(c)}
-            ${
-              c.hidden
-                ? this.#unseen(c)
-                : html`<div class="sides">
-              <div class="side">
-                <span class="side-label">In this workspace</span>
-                <span class="value">${mergeValue(linkedValue(c, c.mine))}</span>
-                <uui-button look="primary" label="Keep the workspace's" @click=${() => this.#settle(view, c, 'mine')}>Keep the workspace's</uui-button>
-              </div>
-              <div class="side">
-                <span class="side-label">On ${site}</span>
-                <span class="value">${mergeValue(linkedValue(c, c.theirs))}</span>
-                <uui-button look="outline" label=${`Keep ${site}'s`} @click=${() => this.#settle(view, c, 'theirs')}>Keep ${site}'s</uui-button>
-              </div>
-            </div>`
-            }
-          </div>`,
-      )}
-      ${done.map(
-        (c) =>
-          html`<div class="card settled">
-            ${what(c)}
-            <span class="hint">Settled: ${c.side === 'mine' ? "kept the workspace's" : `kept ${site}'s`}.</span>
-          </div>`,
-      )}
-    </div>`
-  }
-
-  /** The merge, or with `readOnly` every change it would make, with nothing to settle or accept. */
-  #merging(view, readOnly = false) {
-    const { plan, diff, accepted, settled, says, done } = this._merge
-    const conflicts = plan.conflicts ?? []
-    // Story 730: those with its copy on another site, settled beside those with Main.
-    const linked = plan.linked ?? []
-    const toSettle = conflicts.length + linked.length
-    // Story 769: an address that goes is asked about as it is merged, not ticked.
-    const lost = new Set(lostRoutes(diff.routes).map((route) => route.accept))
-    const findings = toAccept(plan).filter((f) => !lost.has(f.id))
-    const waiting = findings.filter((f) => !accepted.has(f.id)).length
-    const blocked = [...(plan.pending ?? [])].filter((p) => p.conflict)
-    // Story 462: a staged change waits until this site runs the extension version it names.
-    const upgrade = plan.waiting ?? []
-    // Story 793: what stops this person, such as a page they may not publish.
-    const refusals = plan.refusals ?? []
+  /** Every change it would make, each before and after. */
+  #allChanges(view) {
+    const { plan, diff } = this._merge
+    const toSettle = (plan.conflicts ?? []).length + (plan.linked ?? []).length
     const arriving = (plan.pages ?? []).filter((p) => p.arrives).map((p) => p.name)
-    const ready =
-      refusals.length === 0 &&
-      toSettle === 0 &&
-      blocked.length === 0 &&
-      waiting === 0 &&
-      upgrade.length === 0 &&
-      !done
     const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
-    const left = [
-      toSettle > 0 ? `Settle ${count(toSettle, 'conflict')}` : '',
-      waiting > 0 ? `accept ${count(waiting, 'thing')} above` : '',
-    ].filter(Boolean)
     const pending = plan.pending ?? []
     // Story 645: the actions it changes, apart from its other files.
     const actionRows = changedActionRows(diff.actions)
     const actionPaths = new Set((diff.actions ?? []).map((a) => a.path))
     const otherFiles = (diff.files ?? []).filter((f) => !actionPaths.has(f.path))
     const items = (plan.pages?.length ?? 0) + pending.length + otherFiles.length + actionRows.length
-    // Story 457: a staged change is applied whole or rejected whole, never settled here.
-    const staged = view.staged === true
     return html`<section class="detail"><div class="merge">
       <button type="button" class="link back" @click=${() => showWorkspace(view.key)}>
         ← ${view.name}
       </button>
       <div class="head">
         <span class="dot" style=${`background:${colourOf(view.key)}`}></span>
-        <h2>${readOnly ? `Changes in ${view.name}` : staged ? `Apply ${view.name}` : `Publish ${view.name}`}</h2>
+        <h2>Changes in ${view.name}</h2>
       </div>
       <div class="chips">
         ${plan.pages?.length > 0 ? html`<span class="chip">${count(plan.pages.length, 'page')}</span>` : nothing}
         ${pending.length > 0 ? html`<span class="chip">${count(pending.length, 'move or delete', 'moves or deletes')}</span>` : nothing}
-        ${toSettle > 0 ? html`<span class="chip warn">${count(toSettle, 'conflict')}${readOnly ? '' : ' to settle'}</span>` : nothing}
-        ${findings.length > 0 && !readOnly ? html`<span class="chip">${count(findings.length, 'thing')} to accept</span>` : nothing}
+        ${toSettle > 0 ? html`<span class="chip warn">${count(toSettle, 'conflict')}</span>` : nothing}
       </div>
-      ${refusals.map((says) => html`<crombolo-callout kind="warning">${says}</crombolo-callout>`)}
+      ${(plan.refusals ?? []).map((says) => html`<crombolo-callout kind="warning">${says}</crombolo-callout>`)}
       ${
         arriving.length > 0
           ? html`<crombolo-callout kind="warning">${LIVE_WORDS.arrives(arriving)}</crombolo-callout>`
@@ -1289,107 +990,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       }
       ${routesSection(diff.routes)}
       ${middlewareSection(diff.middleware)}
-      ${
-        !readOnly && upgrade.length > 0
-          ? html`<div class="field wide">
-              <h3>Waiting <span class="hint">for this site to upgrade an extension</span></h3>
-              ${upgrade.map((words) => html`<div class="card"><span>${words}</span></div>`)}
-            </div>`
-          : nothing
-      }
-      ${
-        !readOnly && staged && conflicts.length > 0
-          ? html`<div class="field wide">
-              <h3>Conflicts <span class="hint">changed here since the change was made</span></h3>
-              <p class="hint">
-                A staged change is applied whole or rejected whole. Reject it, send it back to where
-                it was made, or open it to work in to settle these here.
-              </p>
-              ${conflicts.map(
-                (c) =>
-                  html`<div class="card conflict-card">
-                    <span><strong>${c.name ?? c.key}</strong> · ${c.words ?? mergeField(c.field)}</span>
-                    ${c.lastChange ? html`<span class="hint">Last changed here by ${c.lastChange.name ?? c.lastChange.key}</span>` : nothing}
-                    ${
-                      c.hidden
-                        ? this.#unseen(c)
-                        : html`<div class="sides">
-                      <div class="side">
-                        <span class="side-label">In the change</span>
-                        <span class="value">${mergeValue(c.mine)}</span>
-                      </div>
-                      <div class="side">
-                        <span class="side-label">In Main</span>
-                        <span class="value">${mergeValue(c.theirs)}</span>
-                      </div>
-                    </div>`
-                    }
-                  </div>`,
-              )}
-            </div>`
-          : !readOnly && conflicts.length + settled.filter((c) => !c.site).length > 0
-            ? html`<div class="field wide">
-              <h3>Conflicts <span class="hint">changed here and in Main: choose which to keep</span></h3>
-              ${conflicts.map(
-                (c) =>
-                  html`<div class="card conflict-card">
-                    <span><strong>${c.name ?? c.key}</strong> · ${c.words ?? mergeField(c.field)}</span>
-                    ${
-                      c.hidden
-                        ? this.#unseen(c)
-                        : html`<div class="sides">
-                      <div class="side">
-                        <span class="side-label">In this workspace</span>
-                        <span class="value">${mergeValue(c.mine)}</span>
-                        <uui-button look="primary" label="Keep the workspace's" @click=${() => this.#settle(view, c, 'mine')}>Keep the workspace's</uui-button>
-                      </div>
-                      <div class="side">
-                        <span class="side-label">In Main</span>
-                        <span class="value">${mergeValue(c.theirs)}</span>
-                        <uui-button look="outline" label="Keep Main's" @click=${() => this.#settle(view, c, 'theirs')}>Keep Main's</uui-button>
-                      </div>
-                    </div>`
-                    }
-                  </div>`,
-              )}
-              ${settled
-                .filter((c) => !c.site)
-                .map(
-                  (c) =>
-                    html`<div class="card settled">
-                    <span><strong>${c.name ?? c.key}</strong> · ${c.words ?? mergeField(c.field)}</span>
-                    <span class="hint">Settled: ${c.side === 'mine' ? "kept the workspace's" : "kept Main's"}.</span>
-                  </div>`,
-                )}
-            </div>`
-            : nothing
-      }
-      ${!readOnly && !staged ? this.#linkedConflicts(view, linked, settled) : nothing}
-      ${
-        !readOnly && findings.length > 0
-          ? html`<div class="field wide">
-              <h3>To accept <span class="hint">tick each to go on</span></h3>
-              ${lossRows(findings).map(
-                (f, at) =>
-                  html`<div class="card accept">
-                    <input id=${`accept-${at}`} type="checkbox" .checked=${accepted.has(f.id)} @change=${(event) => this.#accept(f.id, event.currentTarget.checked)} />
-                    <span>
-                      <label for=${`accept-${at}`}><strong>${f.title}</strong></label>
-                      <crombolo-losing-pages .loss=${f} .read=${workspacesApi.losing(view.key)}></crombolo-losing-pages>
-                    </span>
-                  </div>`,
-              )}
-            </div>`
-          : nothing
-      }
-      ${
-        !readOnly && plan.notes?.length > 0
-          ? html`<div class="field wide">
-              <h3>To know</h3>
-              ${plan.notes.map((note) => html`<div class="card"><span>${note.says}</span></div>`)}
-            </div>`
-          : nothing
-      }
       ${
         actionRows.length > 0
           ? html`<div class="field wide actions">
@@ -1491,66 +1091,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       </div>`
       }
     </div></section>
-      ${
-        readOnly
-          ? html`${says ? html`<span slot="footer-info" class="hint" role="status">${says}</span>` : nothing}
-              ${actionButtons(
-                { kind: 'secondary', label: 'Back', onClick: () => showWorkspace(view.key) },
-                view.goLive
-                  ? undefined
-                  : ready
-                    ? {
-                        kind: 'primary',
-                        label: 'Publish',
-                        disabled: done,
-                        onClick: () => this.#mergeNow(view),
-                      }
-                    : {
-                        kind: 'primary',
-                        label: 'Publish…',
-                        onClick: () => showWorkspace(view.key, 'publish'),
-                      },
-              )}`
-          : staged
-            ? html`<span slot="footer-info" class="hint" role="status">
-                  ${says || (ready ? 'Applied, its changes are in Main and the workspace is closed.' : upgrade.length > 0 ? upgrade[0] : 'It cannot be applied as it is.')}
-                </span>
-                ${actionButtons(
-                  { kind: 'danger', label: 'Reject', onClick: () => this.#reject(view) },
-                  ...(conflicts.length > 0 || (plan.files?.conflicts?.length ?? 0) > 0
-                    ? [
-                        {
-                          kind: 'secondary',
-                          label: 'Reject and send back',
-                          onClick: () => this.#sendBack(view),
-                        },
-                      ]
-                    : []),
-                  {
-                    kind: 'secondary',
-                    label: 'Open to work in',
-                    onClick: () => this.#workIn(view),
-                  },
-                  {
-                    kind: 'primary',
-                    label: 'Apply',
-                    disabled: !ready,
-                    onClick: () => this.#mergeNow(view),
-                  },
-                )}`
-            : html`<span slot="footer-info" class="hint" role="status">
-                ${says || (left.length > 0 ? `${left.join(' and ')} first.` : 'Once published, the workspace is closed and its changes are live.')}
-              </span>
-              ${actionButtons(
-                { kind: 'secondary', label: 'Cancel', onClick: () => showWorkspace(view.key) },
-                {
-                  kind: 'primary',
-                  label: 'Publish',
-                  disabled: !ready,
-                  onClick: () => this.#mergeNow(view),
-                },
-              )}`
-      }`
+      ${actionButtons({ kind: 'secondary', label: 'Back', onClick: () => showWorkspace(view.key) })}`
   }
 
   render() {
@@ -1558,17 +1099,11 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     const change = chosenView() === 'published' ? chosenChange() : undefined
     if (change) return html`<umb-body-layout>${this.#merged(change)}</umb-body-layout>`
     const view = this.#view()
-    // Story 668: sending it for approval, and its request, are views of their own.
-    const asked = view ? chosenView() : undefined
-    // Story 787: one approved is merged as it was approved, with nothing to settle.
-    const followed = asked === 'request' || (asked === 'publish' && view.approvedAt && !view.goLive)
-    if (asked === 'send' || followed)
-      return html`<crombolo-workspace-request .workspace=${view} mode=${followed ? 'request' : 'send'}></crombolo-workspace-request>`
-    const shown = view && this._merge?.key === view.key ? chosenView() : undefined
-    // Story 788: one with a time is read only: its own screen says what can be done.
-    const merging = (shown === 'publish' && !view.goLive) || shown === 'changes'
+    if (view && chosenView() === 'request')
+      return html`<crombolo-workspace-request .workspace=${view}></crombolo-workspace-request>`
+    const all = view && this._merge?.key === view.key && chosenView() === 'changes'
     return html`<umb-body-layout>
-      ${merging ? this.#merging(view, shown === 'changes') : view ? this.#workspace(view) : this.#shared()}
+      ${all ? this.#allChanges(view) : view ? this.#workspace(view) : this.#shared()}
     </umb-body-layout>`
   }
 
@@ -1911,30 +1446,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       border-radius: var(--uui-border-radius);
       background: var(--uui-color-surface);
     }
-    .conflict-card {
-      border-color: var(--crombolo-terracotta-light, var(--uui-color-border));
-    }
-    .sides {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: var(--uui-size-space-4);
-    }
-    .side {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: var(--uui-size-space-3);
-      padding: var(--uui-size-space-4);
-      border: 1px solid var(--uui-color-border);
-      border-radius: var(--uui-border-radius);
-    }
-    .side-label {
-      color: var(--uui-color-text-alt);
-      font-size: var(--uui-type-small-size);
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
     .value {
       overflow-wrap: anywhere;
       white-space: pre-wrap;
@@ -1952,11 +1463,6 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       align-items: center;
       justify-content: space-between;
       padding: var(--uui-size-space-3) var(--uui-size-space-4);
-    }
-    .accept {
-      flex-direction: row;
-      align-items: flex-start;
-      font-weight: 400;
     }
     .items {
       display: flex;

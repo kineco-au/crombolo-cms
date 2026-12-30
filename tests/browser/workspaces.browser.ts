@@ -6,11 +6,12 @@
  */
 import type { Page, Route } from '@playwright/test'
 import {
-  confirmPublish,
   workspaceControl as controlButton,
   expect,
   goToSection,
+  publishNow,
   saveInWorkspace,
+  scheduling,
   settle,
   showInTree,
   signIn,
@@ -182,38 +183,32 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
   await expect(marks).toHaveCount(1)
   await expect(marks.first()).toHaveAttribute('title', 'Changed in Spring offers')
 
-  // The merge is a view of its own, in the address, reached from the icon in the bar.
+  // Publish in the bar opens the workspace at Scheduling, in the address.
   await settle(page)
   await controlButton(page, 'Publish').click()
   await expect(page).toHaveURL(/content\/workspaces\?workspace=[0-9a-f-]+&view=publish/)
+  await expect(scheduling(page)).toContainText('1 page goes live')
+  await expect(page.locator('dialog.crombolo-workspace-dialog')).toHaveCount(0)
+  // Back leaves it for the page it was opened from, and forward returns.
+  await page.goBack()
+  await expect(scheduling(page)).toHaveCount(0)
+  await page.goForward()
+  await expect(scheduling(page)).toBeVisible()
+  // With no conflicts it links to all its changes, read only: a box for each page, opened to see
+  // its fields before and after.
+  const place = page.locator('crombolo-workspaces-page')
+  await place.getByRole('button', { name: 'View all changes' }).click()
+  await expect(page).toHaveURL(/view=changes/)
   const merging = page.locator('crombolo-workspaces-page .merge')
-  await expect(merging.locator('h2')).toHaveText('Publish Spring offers')
-  // What it changes is a box for each page, opened to see its fields before and after.
+  await expect(merging.locator('h2')).toHaveText('Changes in Spring offers')
   const item = merging.locator('details.item').first()
   await expect(item.locator('summary')).toContainText(`${NAME} sale`)
   const name = item.locator('tbody tr', { hasText: 'Name' }).first()
   await expect(name.locator('td').first()).toHaveText(NAME)
   await expect(name.locator('td').last()).toHaveText(`${NAME} sale`)
-  await expect(page.locator('dialog.crombolo-workspace-dialog')).toHaveCount(0)
-  // Back leaves it for the page it was opened from, and forward returns.
-  await page.goBack()
-  await expect(merging).toHaveCount(0)
-  await page.goForward()
-  await expect(merging.locator('h2')).toHaveText('Publish Spring offers')
-  // Cancel shows the workspace again; its Merge button comes back here.
-  const place = page.locator('crombolo-workspaces-page')
-  await place.getByRole('button', { name: 'Cancel' }).click()
-  await expect(page).not.toHaveURL(/view=publish/)
-  // With no conflicts it links to all its changes, read only, and Merge there merges.
-  await place.getByRole('button', { name: 'View all changes' }).click()
-  await expect(page).toHaveURL(/view=changes/)
-  await expect(merging.locator('h2')).toHaveText('Changes in Spring offers')
-  await expect(merging.locator('details.item').first().locator('summary')).toContainText(
-    `${NAME} sale`,
-  )
-  await expect(place.getByRole('button', { name: /Keep/ })).toHaveCount(0)
-  await place.getByRole('button', { name: 'Publish', exact: true }).click()
-  await confirmPublish(page)
+  await place.getByRole('button', { name: 'Back', exact: true }).click()
+  await expect(page).not.toHaveURL(/view=/)
+  await publishNow(page)
   // Merged, it stays on the workspace: what it merged, each page with a link to it.
   await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
   const summary = page.locator('crombolo-workspaces-page .summary')

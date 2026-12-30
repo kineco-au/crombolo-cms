@@ -5,7 +5,7 @@
  * ticks it.
  */
 import type { Page } from '@playwright/test'
-import { expect, settle, signIn, test } from './fixtures.ts'
+import { expect, scheduling, settle, signIn, test } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -150,17 +150,15 @@ test('sent without being accepted, it is approved once its approver accepts what
   const { alias, name, title, workspace } = await withoutSubtitle(page)
   try {
     await page.goto(`/crombolo/section/content/workspaces?workspace=${workspace.key}&view=send`)
-    const view = page.locator('crombolo-workspace-request')
+    const view = scheduling(page)
     const listed = view.getByRole('list', { name: 'For an approver to accept' })
     await expect(listed).toContainText(title, { timeout: 30_000 })
-    await expect(view.getByRole('list', { name: 'Who is asked' })).toContainText('1 page, 1 edited')
+    await expect(view.getByRole('list', { name: 'Approval' })).toContainText('1 page, 1 edited')
     await listed.getByRole('button', { name: LOSES }).click()
     await expect(listed.getByRole('link', { name })).toHaveAttribute('href', /document\/edit\//)
     await expect(listed).toContainText('Never published')
-    await view.getByRole('button', { name: 'Send', exact: true }).click()
-    await expect(view.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible({
-      timeout: 30_000,
-    })
+    await view.getByRole('button', { name: 'Send for approval', exact: true }).click()
+    await expect(view).toContainText('Now, once approved', { timeout: 30_000 })
 
     const review = await openRequest(page, workspace.name)
     const approve = review.getByRole('button', { name: 'Approve' })
@@ -228,7 +226,7 @@ test('with every approval skipped, its sender accepts it', async ({ page, diagno
   const { alias, title, workspace } = await withoutSubtitle(page)
   try {
     await page.goto(`/crombolo/section/content/workspaces?workspace=${workspace.key}&view=send`)
-    const view = page.locator('crombolo-workspace-request')
+    const view = scheduling(page)
     await view.getByLabel('Skip this approval').check({ timeout: 30_000 })
     const listed = view.getByRole('list', { name: 'To accept', exact: true })
     const tick = listed.getByRole('checkbox', { name: title })

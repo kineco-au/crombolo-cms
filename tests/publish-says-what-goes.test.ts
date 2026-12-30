@@ -5,8 +5,11 @@
 import { describe, expect, test } from 'bun:test'
 import { planWorkspaceMerge } from '@crombolo/content'
 import { NodeRepository, type WorkspacePending } from '@crombolo/data'
-import { agreedOf, stillTicked } from '../packages/backoffice-host/plugin/workspace-client.js'
 import { lossRows } from '../packages/backoffice-host/plugin/workspace-losses-model.js'
+import {
+  agreementOf,
+  stillTicked,
+} from '../packages/backoffice-host/plugin/workspace-scheduling-model.js'
 import {
   acceptedWith,
   agreedByAll,
@@ -299,15 +302,12 @@ describe('what was accepted', () => {
   })
 
   test('the back office sends as it was shown, and unticks what has grown', () => {
-    const plan = (accept: string) => ({
-      toAccept: [{ id: 'a', accept }, { id: 'b', accept: 'b' }, { id: 'c' }],
-    })
-    const was = { plan: plan('a@p3'), accepted: new Set(['a', 'c']) }
-    expect(agreedOf(was.plan, was.accepted)).toEqual(['a@p3', 'c'])
-    expect([...stillTicked(was, plan('a@p3'))]).toEqual(['a', 'c'])
-    expect([...stillTicked(was, plan('a@p4'))]).toEqual(['c'])
-    expect([...stillTicked(undefined, plan('a@p4'))]).toEqual([])
-    // The dialogs tick a row of it.
-    expect(lossRows(was.plan.toAccept).map((row) => row.accept)).toEqual(['a@p3', 'b', 'c'])
+    const losses = (accept: string) => [{ id: 'a', accept }, { id: 'b', accept: 'b' }, { id: 'c' }]
+    const ticked = new Set(['a@p3', 'c'])
+    expect(losses('a@p3').map(agreementOf)).toEqual(['a@p3', 'b', 'c'])
+    expect([...stillTicked(ticked, losses('a@p3'))]).toEqual(['a@p3', 'c'])
+    expect([...stillTicked(ticked, losses('a@p4'))]).toEqual(['c'])
+    // A row of it is ticked.
+    expect(lossRows(losses('a@p3')).map((row) => row.accept)).toEqual(['a@p3', 'b', 'c'])
   })
 })

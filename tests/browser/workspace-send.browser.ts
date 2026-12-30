@@ -1,5 +1,5 @@
 /**
- * Story 668: a workspace a workflow covers is sent for approval from its bar: the Send view
+ * Story 668: a workspace a workflow covers is sent for approval from its bar: *Scheduling*
  * lists who is asked, and once sent the bar says it waits, each item's screen is read only
  * under its banner, *View request* shows where it stands, Withdraw reopens it, and a request
  * sent back says who sent it back and why; story 697, each workflow as its stages, with its
@@ -9,10 +9,10 @@
  */
 import type { Page } from '@playwright/test'
 import {
-  confirmPublish,
   workspaceControl as controlButton,
   expect,
   goToSection,
+  scheduling,
   settle,
   signIn,
   workspaceSwitch as switchButton,
@@ -126,18 +126,23 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
     await send.click()
 
     const view = page.locator('crombolo-workspace-request')
-    await expect(view.getByRole('heading', { name: 'Send for approval' })).toBeVisible()
-    const asked = view.getByRole('list', { name: 'Who is asked' })
+    const section = scheduling(page)
+    const asked = section.getByRole('list', { name: 'Approval' })
     await expect(asked).toContainText('Editorial review')
     await expect(asked).toContainText('1 page')
-    await view.getByLabel('Note').fill('Ready for Monday.')
-    await expect(view.getByLabel('When approved')).toBeChecked()
-    await view.getByLabel('At a scheduled time').check()
-    await expect(view.getByLabel('Time', { exact: true })).toBeVisible()
-    await view.getByLabel('When approved').check()
-    await view.getByRole('button', { name: 'Send', exact: true }).click()
+    await section.getByLabel('Note').fill('Ready for Monday.')
+    await expect(section.getByLabel('Now')).toBeChecked()
+    await section.getByLabel('At a time').check()
+    await expect(section.getByLabel('Publish, time')).toBeVisible()
+    await section.getByLabel('Now').check()
+    await section.getByRole('button', { name: 'Send for approval', exact: true }).click()
 
-    // Waiting: the view and the bar say so.
+    // Waiting: the section, the view and the bar say so.
+    await expect(section).toContainText('Now, once approved', { timeout: 30_000 })
+    await page
+      .locator('crombolo-workspaces-page')
+      .getByRole('button', { name: 'View request' })
+      .click()
     await expect(view.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible({
       timeout: 30_000,
     })
@@ -207,7 +212,7 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
   }
 })
 
-test('every workflow skipped on the send view, Send is Merge and it merges at once (story 671)', async ({
+test('every workflow skipped, Send for approval is Publish and it publishes at once (story 671)', async ({
   page,
   diagnostics,
 }) => {
@@ -239,11 +244,11 @@ test('every workflow skipped on the send view, Send is Merge and it merges at on
     await settle(page)
     await controlButton(page, 'Send for approval').click()
 
-    const view = page.locator('crombolo-workspace-request')
-    const asked = view.getByRole('list', { name: 'Who is asked' })
+    const view = scheduling(page)
+    const asked = view.getByRole('list', { name: 'Approval' })
     const skip = asked.getByLabel('Skip this approval')
     await expect(skip).not.toBeChecked({ timeout: 30_000 })
-    await expect(view.getByRole('button', { name: 'Send', exact: true })).toBeVisible()
+    await expect(view.getByRole('button', { name: 'Send for approval', exact: true })).toBeVisible()
     await skip.check()
     await expect(asked).toContainText('Skipped')
     const merge = view.getByRole('button', { name: 'Publish', exact: true })
@@ -288,11 +293,14 @@ test('held once approved, it waits with Publish and Change it (story 787)', asyn
     await retitle(page, key, 'New prices', workspace)
     await page.goto(`/crombolo/section/content/workspaces?workspace=${workspace}&view=send`)
     const view = page.locator('crombolo-workspace-request')
-    await expect(view.getByRole('group', { name: 'Go live' })).toBeVisible({ timeout: 30_000 })
-    await view.getByLabel('Hold once approved').check()
-    const send = view.getByRole('button', { name: 'Send', exact: true })
+    const section = scheduling(page)
+    await section.getByLabel('Hold once approved').check({ timeout: 30_000 })
+    const send = section.getByRole('button', { name: 'Send for approval', exact: true })
     await expect(send).toBeEnabled({ timeout: 30_000 })
     await send.click()
+    await expect(section).toContainText('Hold once approved', { timeout: 30_000 })
+    await expect(section.getByRole('button', { name: 'Withdraw' })).toBeVisible()
+    await page.goto(`/crombolo/section/content/workspaces?workspace=${workspace}&view=request`)
     await expect(view.getByRole('heading', { name: 'Waiting for approval' })).toBeVisible({
       timeout: 30_000,
     })
@@ -337,8 +345,8 @@ test('held once approved, it waits with Publish and Change it (story 787)', asyn
     await page.reload()
     await settle(page)
     await expect(footer).toContainText('Approved by Editorial review', { timeout: 30_000 })
-    await footer.getByRole('button', { name: 'Publish', exact: true }).click()
-    await confirmPublish(page, `Publish ${WORKSPACE}?`)
+    await expect(section).toContainText('Held')
+    await section.getByRole('button', { name: 'Publish', exact: true }).click()
     await expect
       .poll(
         async () =>

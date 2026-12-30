@@ -1561,7 +1561,7 @@ tree's lock:
   person, a sent-back request's or why a scheduled publish can't go ahead, give the number alone.
 - **The back office leaves out how the command line accepts** (story `920`): *Accept "page-deleted" to go ahead* is
   in what the API answers, and `forScreen` takes it out of every refusal and kept reason a screen shows. What is asked about is ticked there:
-  on the publish view, and in the dialogs that publish or give a time to a release or a scheduled workspace. In `GET /{key}/publish`, `accepted` on one of
+  in *Scheduling*, of a workspace or a release. In `GET /{key}/publish`, `accepted` on one of
   `toAccept` says its approval or its time already covers it.
 - **What Main's definitions no longer allow is named, and nothing publishes.** A page
   made under one Main moved to the recycle bin is a finding that cannot be accepted
@@ -1619,7 +1619,7 @@ tree's lock:
 - **Blocks changed in different languages** of one field are merged as they are when one is published after the other (story `1027`).
   The same language changed in both is still settled first. Two workspaces scheduled apart are asked to settle either.
 - **An order replaced is said, not asked** (story `1027`): where a workspace puts items in an order and Main's order of them was
-  changed since, the workspace's replaces it. The publish page says so under *To know* and the publish dialog above its choices, a dry run and the
+  changed since, the workspace's replaces it. *Scheduling* says so under *To know*, a dry run and the
   publish itself in `warnings`, and the plan in `notes`. In a release or several together it names both: *In "B": once "A" is published, the order
   of what is at the top level was changed in Main since; the workspace's replaces it.*
 - **What came there in Main since keeps to its place** (story `1133`) unless the workspace gives that place to something: it then comes straight after it,
@@ -1874,12 +1874,14 @@ At `<backoffice>/crombolo/api/releases`, and on the remote protocol as `releases
 
 ### What is listed (story 791)
 
-The *Releases* tab lists what is coming and what went live, releases and workspaces scheduled on their own
-together. `packages/server/src/releases-list.ts` answers it, and `releases-model.js` groups it for the person's own time zone.
+The *Releases* tab lists the releases, what has a time and what went live.
+`packages/server/src/releases-list.ts` answers it, and `releases-model.js` sorts it into the tab's three lists.
 
-- **Coming up:** what was not published or can't be, then what is scheduled, soonest first, then the releases not
-  scheduled. A workspace in a release is in that release's row and has none of its own. A workspace with no time and
-  in no release stays on the Workspaces page.
+- **Releases:** those not published yet, each with its time where it has one, what is in it and what it waits for.
+- **Scheduled** (`?scheduled=1`, story `1116`): every release and workspace with a time in one list, soonest first, with
+  its time, what it does (*12 changes*, or *Release of 3 workspaces*), who set it and its tag, those not published or stuck too.
+  A workspace in a release is in that release's row and has none of its own. One with no time and in no release stays on the
+  Workspaces page. *Publish* and *Change time* open its own page at *Scheduling*; *Unschedule* is done from the list.
 - **Each row** has its state, how many changes it holds, its time, who set it and the reason it is stuck, with `mayPublish` and
   `mayUnschedule`. A release still waiting, in conflict or empty has neither.
 - **The count** is the stuck ones the person may publish or unschedule. The tab shows none at nought.
@@ -2000,16 +2002,15 @@ workspace's page at Workspaces.
   it waits and "<workspace> · Sent back" once its last request came back
   (`requestState` in `workspace-request-model.js`, from the view's `sent` and
   `GET /{key}/request`, read only for a workspace sent or covered).
-- **Sending is a view, not a dialog,** at Workspaces (`?workspace=<key>&view=send`,
-  `workspace-request.js`): *Send for approval*, *Who is asked* (each covering workflow with what
-  it covers there, "5 pages, 1 new, 2 edited, 2 deleted"), *For an approver to accept* (what it takes
-  away, story 842; *To accept*, each with a box to tick, where the sender is asked), *Note*, and *Go live*: *When approved*, *At a
-  scheduled time* with a time picker, or *Hold once approved*; *Cancel* and *Send*. It asks the check first (`check: true`) and again as
-  the time changes; a refusal is listed in the view, its reason and each thing to settle, and
-  *Send* stays off until it is settled. Story 671: a workflow its sender may skip has *Skip
+- **It is sent from *Scheduling*** (story `1116`, below; `?workspace=<key>&view=send` leads there), with *Approval* (each covering
+  workflow with what it covers there, "5 pages, 1 new, 2 edited, 2 deleted"), *For an approver to accept* (what it takes
+  away, story 842; *To accept*, each with a box to tick, where the sender is asked), *Note*, and *Now*, *At a
+  time* or *Hold once approved*. It asks the check first (`check: true`) and again as
+  the time changes; a refusal is listed, its reason and each thing to settle, and
+  *Send for approval* stays off until it is settled. Story 671: a workflow its sender may skip has *Skip
   this approval*, unticked; ticked, the row says *Skipped*, the check is asked again with
-  `skip`, and with every workflow skipped *Send* is *Publish*, which publishes it at once, or
-  schedules it where a time was given.
+  `skip`, and with every workflow skipped the button is *Publish*, which publishes it at once, or
+  *Schedule* where a time is given.
 - **Its request is a view too** (`?workspace=<key>&view=request`): while it waits, who sent
   it and when, "Publishes <day> <time>" where a time was set, and each workflow with
   *Waiting* (and the stage it is at), *Approved* (who and when) or *Skipped*; *Withdraw* for
@@ -2620,27 +2621,30 @@ published is checked together by `changes check --since <change>` (story `406`,
   *Publish with descendants*, on the bar, in the tree and on a selection, are Main's alone. The top of
   the screen says *Not live*, and "Comes down when <workspace> is published" or "Goes live when
   <workspace> is published" (`workspace-live-line.js`).
-- **Publishing says what it does first** (stories `793`, `788`): "7 pages go live · About us comes down"
-  (`publishLine`), with *Go live*: *Now*, or *At a scheduled time* with a date, a time and its zone, then
-  *Publish*, or *Schedule*, or *Cancel* (`askPublish`, `workspace-go-live.js`); afterwards *Live*, *Taken down*,
-  *Still down* and *Also* (`mergeSections`).
-- **Scheduled** (story `788`, artboard 43): the workspace says *Scheduled*, *Can’t be published* or *Not
-  published*, when it goes live, why it can't, and who scheduled it, with *Change time* and *Unschedule*,
-  and *Publish* once its time went by unpublished (`crombolo-workspace-go-live`). The list has its time, its number of
-  changes and the same tag, and its history when it was published and for when it was scheduled.
-- **In the way** (story `789`, artboard 44): any request the server refuses for a scheduled workspace is asked about
+- **Scheduling** (story `1116`) is the one place a workspace or a release is published or given a time: a section of its own page,
+  `crombolo-scheduling` (`workspace-scheduling.js`, its words and states in `workspace-scheduling-model.js`), with no dialog.
+  `?workspace=<key>&view=publish` and `view=send` are the page brought to it, and the bar's *Publish*, the lists and an approved
+  request lead there. It is given `workspace`, `release` or `published` and takes nothing else from the page it stands on; `done`
+  is told what was done.
+  - *Publish* says what it does (`publishingDoes`): "3 pages go live, 1 comes down", then which pages come down, stay down or
+    wait for their own time, and what else is changed. One that only takes pages down has *Unpublish* there instead.
+  - *Now* or *At a time*, with a date, a time and its zone. The button is *Publish*, *Unpublish*, *Schedule* or *Send for approval*.
+  - What is in the way is there to be settled: conflicts with Main or with its copy on another site, what must be accepted, each
+    ticked, an address nothing will answer among them, what waits for an extension, and what is to know. The button is off until
+    it is.
+  - Scheduled, it says when and who set it, with *Change times* (*Change time* for a release) and *Unschedule*. One that was
+    missed says *Not published* with *Publish now* and *New time*. One whose setter may no longer publish says so, and *Make it
+    mine* gives it the same time again as whoever presses it. One published late says when it was due, in its summary.
+  - A workspace in a release says which, as it is published with it. A change from another site has *Apply*, *Reject*, *Reject
+    and send back* and *Open to work in*.
+  - Afterwards the summary has *Live*, *Taken down*, *Still down* and *Also* (`mergeSections`).
+- **In the way** (story `789`, artboard 44): a change in Main the server refuses for a scheduled workspace is asked about
   and sent again with the answer (`scheduled-prompt.js`, on `fetch` itself, so every screen and
-  extension has it): *Publish anyway*, *Save anyway* or *Schedule anyway*, asked once for one save. Conflicts between
-  two scheduled are settled in the same way, its own value chosen first; *Settle* on one that can't be
-  published asks again.
-- **Publishing is a view there, not a dialog** (`?workspace=<key>&view=publish`): what the publish
-  changes, a box for each page, move, delete and file, opened to see each field before, in
-  Main, and after, from the workspace, or said in words where a value is more than a
-  line can show; each conflict with the workspace's value and Main's side by side and one kept,
-  each thing to accept ticked, then Publish in the bar at the foot, as a page's
-  Save is. The address holds the view, so Back, a reload and a link return to it. The
-  workspace's Publish button, the publish icon in the strip and the switch's "Publish into
-  Main" all go there.
+  extension has it): *Publish anyway* or *Save anyway*, asked once for one save. Publishing or scheduling a workspace or a
+  release is left to *Scheduling*, which asks *Publish anyway* or *Schedule anyway* there, and settles its conflicts with one
+  scheduled before it there, its own value chosen first; *Settle* on one that can't be published asks again.
+- **View all changes** (`view=changes`) has a box for each page, move, delete and file, opened to see each field before, in
+  Main, and after, from the workspace, or said in words where a value is more than a line can show.
 - **Every tree marks what the workspace holds** (`item-marks.js`, one element in all of
   them): after an item's name, a dot in the workspace's colour where the workspace
   changed it, with a word where more is to be said (New, Moved, Deleted), and a fainter dot

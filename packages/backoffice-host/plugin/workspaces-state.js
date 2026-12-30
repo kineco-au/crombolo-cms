@@ -17,10 +17,9 @@ const tell = (what) => {
 export const chosenWorkspace = () =>
   new URLSearchParams(location.search).get('workspace') ?? undefined
 
-/** What is shown of it: `publish`, or what it is. */
 /**
- * The views a workspace is shown in besides its page: its merge, and its changes to read;
- * story 668: sending it for approval, and its request.
+ * What is shown of a workspace besides its page: its changes to read, its summary once published,
+ * and its request (story 668). `publish` and `send` are its page at *Scheduling* (story 1116).
  */
 const VIEWS = new Set(['publish', 'changes', 'published', 'send', 'request'])
 

@@ -5,7 +5,7 @@
 
 import { valueWords } from './scheduled-prompt-model.js'
 import { forScreen } from './screen-words.js'
-import { clock, GO_LIVE_TAGS, GO_LIVE_WORDS, longMoment } from './workspace-go-live-model.js'
+import { dayMoment, GO_LIVE_TAGS, GO_LIVE_WORDS, longMoment } from './workspace-go-live-model.js'
 
 export const RELEASE_WORDS = {
   releases: 'Releases',
@@ -20,16 +20,14 @@ export const RELEASE_WORDS = {
   takeOut: 'Take out',
   settle: 'Settle',
   publish: GO_LIVE_WORDS.publish,
-  schedule: GO_LIVE_WORDS.schedule,
-  change: GO_LIVE_WORDS.change,
+  change: 'Change time',
   unschedule: GO_LIVE_WORDS.unschedule,
   delete: 'Delete',
   published: 'Published',
   empty: 'No workspaces',
-  comingUp: 'Coming up',
-  attention: 'Needs attention',
-  notScheduled: 'Not scheduled',
+  scheduled: 'Scheduled',
   workspace: 'Workspace',
+  noReleases: 'No releases',
   none: 'Nothing is scheduled.',
   nonePublished: 'Nothing is published.',
 }
@@ -74,16 +72,6 @@ export const memberOwner = (member) =>
 /** "9 changes". */
 export const memberAbout = (member) => counted(member.changes, 'change')
 
-const changesOf = (release) =>
-  counted(
-    release.workspaces.reduce((sum, member) => sum + member.changes, 0),
-    'change',
-  )
-
-/** "3 workspaces · 11 changes". */
-export const releaseHolds = (release) =>
-  `${counted(release.workspaces.length, 'workspace')} · ${changesOf(release)}`
-
 /** Whose it is, or its name, and what is in a release. */
 const rowHolds = (row) =>
   row.kind === 'workspace'
@@ -92,40 +80,47 @@ const rowHolds = (row) =>
       : ''
     : row.workspaces.map(memberName).join(', ')
 
-const FAR_MS = 330 * 86_400_000
-
-/** "Monday 4 January", with its year where that is not plain. */
-const dayWords = (iso, timeZone, now) => {
-  const [day] = longMoment(iso, timeZone).split(',')
-  return Math.abs(new Date(iso).getTime() - now) > FAR_MS ? day : day.replace(/ \d+$/, '')
-}
-
 const joined = (parts) => parts.filter(Boolean).join(' · ')
 
+/** The releases not published yet, and every one with a time, soonest first, workspaces among them. */
+export const releaseRows = (rows) => rows.filter((row) => row.kind === 'release')
+export const scheduledRows = (rows) =>
+  rows
+    .filter((row) => row.goLive)
+    .toSorted((a, b) => new Date(a.goLive.at).getTime() - new Date(b.goLive.at).getTime())
+
+const reasonOf = (row) => (row.state === 'scheduled' ? '' : forScreen(row.goLive?.reason ?? ''))
+
 /**
- * A release or a workspace among what is coming up: when, what is in it, or
- * why it is not published (story 791).
+ * A release in the list: what is in it, what it waits for, and its time.
  *
  * @param {any} row
  * @param {string} [timeZone]
  * @param {number} [now]
  */
-export function comingAbout(row, timeZone, now = Date.now()) {
+export function releaseAbout(row, timeZone, now = Date.now()) {
   if (row.state === 'empty') return RELEASE_WORDS.empty
-  const { goLive } = row
-  const changes = counted(row.changes, 'change')
   const waits = row.waiting > 0 ? `waiting for ${counted(row.waiting, 'workspace')}` : ''
-  if (row.state === 'scheduled') return joined([clock(goLive.at, timeZone), rowHolds(row), changes])
-  if (!goLive) return joined([rowHolds(row), waits || changes])
-  const what = row.state === 'not-published' ? 'not published' : 'can’t be published'
-  const when = `${what} ${dayWords(goLive.at, timeZone, now)}, ${clock(goLive.at, timeZone)}`
   return joined([
+    row.goLive ? dayMoment(row.goLive.at, timeZone, now) : '',
     rowHolds(row),
-    changes,
-    waits,
-    goLive.reason ? `${when}: ${forScreen(goLive.reason)}` : when,
+    waits || counted(row.changes, 'change'),
+    reasonOf(row),
   ])
 }
+
+/**
+ * What one with a time does: "12 changes", or "Release of 3 workspaces"; and why it is stuck.
+ *
+ * @param {any} row
+ */
+export const scheduledAbout = (row) =>
+  joined([
+    row.kind === 'release'
+      ? `Release of ${counted(row.workspaces.length, 'workspace')}`
+      : counted(row.changes, 'change'),
+    reasonOf(row),
+  ])
 
 /** Where one coming up stands, as its tag; what it waits for is beside it. */
 export function comingTag(row) {
@@ -135,42 +130,18 @@ export function comingTag(row) {
 }
 
 /**
- * What the reader may do about one coming up.
+ * What the reader may do about one in a list: publish it, or change its time, both where it is
+ * published, or take its time off.
  *
- * @returns {Array<{ action: 'publish' | 'schedule' | 'change' | 'unschedule', label: string }>}
+ * @returns {Array<{ action: 'publish' | 'change' | 'unschedule', label: string }>}
  */
 export function comingActions(row) {
   const does = (...actions) => actions.map((action) => ({ action, label: RELEASE_WORDS[action] }))
-  if (row.state === 'ready') return row.mayPublish ? does('publish', 'schedule') : []
-  if (row.state === 'not-published' && row.mayPublish) return does('publish', 'change')
+  if (!row.key) return []
+  if ((row.state === 'ready' || row.state === 'not-published') && row.mayPublish)
+    return does('publish')
   if (!row.goLive) return []
   return does(...(row.mayPublish ? ['change'] : []), ...(row.mayUnschedule ? ['unschedule'] : []))
-}
-
-/**
- * What is coming up under its headings: what needs attention, each day in the reader's own zone,
- * and the releases not scheduled. The rows come in their order.
- *
- * @param {any[]} rows
- * @param {string} [timeZone]
- * @param {number} [now]
- * @returns {Array<{ title: string, rows: any[] }>}
- */
-export function comingGroups(rows, timeZone, now = Date.now()) {
-  const groups = new Map()
-  for (const row of rows) {
-    const [id, title] = !row.goLive
-      ? ['none', RELEASE_WORDS.notScheduled]
-      : row.state === 'scheduled'
-        ? [
-            longMoment(row.goLive.at, timeZone).split(',')[0],
-            dayWords(row.goLive.at, timeZone, now),
-          ]
-        : ['stuck', RELEASE_WORDS.attention]
-    if (!groups.has(id)) groups.set(id, { title, rows: [] })
-    groups.get(id).rows.push(row)
-  }
-  return [...groups.values()]
 }
 
 /**
@@ -187,58 +158,37 @@ export const publishedAbout = (row, timeZone) =>
   ])
 
 /**
- * What its page says under its name: its time and whose it is, and what is in its way.
+ * What its page says under its name: when it was published and by whom, or what its workspaces
+ * conflict over. Its time is said in *Scheduling*.
  *
  * @param {any} release
  * @param {string} [timeZone]
  */
 export function releaseLines(release, timeZone) {
-  const { goLive, state } = release
-  if (state === 'published')
+  if (release.state === 'published')
     return {
       line: `Published ${longMoment(release.publishedAt, timeZone)}`,
-      by: release.publishedBy ? { says: 'Published by', who: release.publishedBy } : undefined,
+      by: release.publishedBy,
       warnings: [],
     }
-  const at = goLive ? longMoment(goLive.at, timeZone) : ''
   return {
-    line: goLive && state !== 'not-published' ? `Goes live ${at}` : '',
-    by: goLive ? { says: 'Scheduled by', who: goLive.by } : undefined,
-    failed: state === 'not-published' ? `Not published ${at}: ${forScreen(goLive.reason)}` : '',
-    warnings: [
-      ...(state === 'cannot-publish' ? [`Can’t be published: ${forScreen(goLive.reason)}`] : []),
-      ...(release.conflicts.length > 0 || state === 'conflict' ? release.says : []),
-    ],
+    line: '',
+    warnings: release.conflicts.length > 0 || release.state === 'conflict' ? release.says : [],
   }
 }
 
 /**
- * What the reader may do about it, the first the one to do.
+ * What the reader may do about it besides what is in *Scheduling*, the first the one to do.
  *
  * @returns {Array<{ action: string, label: string }>}
  */
 export function releaseActions(release) {
-  const { state, goLive } = release
+  const { state } = release
   const does = (action, may = true) => (may ? [{ action, label: RELEASE_WORDS[action] }] : [])
-  if (state === 'published') return []
-  if (state === 'scheduled' || state === 'cannot-publish')
-    return [...does('change', release.mayPublish), ...does('unschedule', goLive?.mayUnschedule)]
-  if (state === 'not-published') {
-    const settled = !(release.waiting > 0) && release.conflicts.length === 0
-    return [
-      ...does('publish', settled && release.mayPublish),
-      ...does('change', settled && release.mayPublish),
-      ...does('settle', canSettle(release.conflicts)),
-      ...does('unschedule', goLive?.mayUnschedule),
-      ...does('addWorkspace'),
-    ]
-  }
-  return [
-    ...does('publish', state === 'ready' && release.mayPublish),
-    ...does('schedule', state === 'ready' && release.mayPublish),
-    ...does('settle', state === 'conflict' && canSettle(release.conflicts)),
-    ...does('addWorkspace'),
-  ]
+  if (['published', 'scheduled', 'cannot-publish'].includes(state)) return []
+  const settles =
+    state === 'conflict' || (state === 'not-published' && release.conflicts.length > 0)
+  return [...does('settle', settles && canSettle(release.conflicts)), ...does('addWorkspace')]
 }
 
 /** Whether any value of any conflict may be picked. */

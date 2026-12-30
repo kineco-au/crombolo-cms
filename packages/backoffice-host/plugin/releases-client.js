@@ -1,5 +1,6 @@
 /** The back office's calls to a site's releases (story 790). */
 import { callerOf } from './api.js'
+import { aheadWith } from './scheduled-prompt-model.js'
 
 const call = callerOf('releases')
 const post = (path, body = {}) => call(path, { method: 'POST', body })
@@ -25,9 +26,10 @@ export const releasesApi = {
   add: (key, asked) => post(`/${key}/workspaces`, asked),
   takeOut: (key, workspace) => call(`/${key}/workspaces/${workspace}`, { method: 'DELETE' }),
   settle: (key, settle) => post(`/${key}/settle`, { settle }),
-  publish: (key, accept = []) => post(`/${key}/publish`, { accept }),
+  /** Published now, or given the time `at`, an ISO one. */
+  publish: (key, { at, accept = [], answers, ahead } = {}) =>
+    call(`/${key}/publish`, { method: 'POST', ...aheadWith({ at, accept, answers }, ahead) }),
   /** Publishing it tried out: `{ warnings }`, or `{ toAccept }` for what its workspaces do to each other. */
   tryOut: (key) => post(`/${key}/publish`, { rehearse: true }).catch((error) => error.body ?? {}),
-  schedule: (key, at, accept = []) => post(`/${key}/publish`, { at, accept }),
   unschedule: (key) => post(`/${key}/unschedule`),
 }

@@ -1,9 +1,11 @@
 /**
- * Story 789: what the back office asks of a change in the way of a scheduled workspace, and of a
- * workspace's conflicts with one scheduled before it; and the request sent again with the answer.
+ * Story 789: what the back office asks of a change in the way of a scheduled workspace, and the
+ * request sent again with the answer; and how a workspace's conflicts with one scheduled before
+ * it are said in *Scheduling*.
  */
 import { describe, expect, test } from 'bun:test'
 import {
+  aheadWith,
   askingFetch,
   changeModel,
   dayWords,
@@ -57,14 +59,6 @@ function office(refuse: (request: Request, sent: string) => Response | undefined
       asked.push(publishing ? 'publish' : 'save')
       return go
     },
-    askWorkspace: async ({ key, at }: { key: string; at?: string }) => {
-      asked.push(`${key} ${at ? 'schedule' : 'publish'}`)
-      return go
-    },
-    askSettle: async (_: unknown, conflicts: Array<{ id: string }>) => {
-      asked.push('settle')
-      return go ? Object.fromEntries(conflicts.map((c) => [c.id, 'mine'])) : undefined
-    },
     settled: () => settled,
   })
   return { fetch, asked, sent, done }
@@ -117,9 +111,9 @@ describe('what is said (story 789)', () => {
   test('Settle is offered first, to whoever may publish it, while there is something to settle', () => {
     const goLive = { state: 'cannot-publish', settle: true, mayUnschedule: true }
     const labels = (view: object) => goLiveButtons(view).map((b: { label: string }) => b.label)
-    expect(labels({ goLive, mayPublish: true })).toEqual(['Settle', 'Change time', 'Unschedule'])
+    expect(labels({ goLive, mayPublish: true })).toEqual(['Settle', 'Change times', 'Unschedule'])
     expect(labels({ goLive: { ...goLive, settle: undefined }, mayPublish: true })).toEqual([
-      'Change time',
+      'Change times',
       'Unschedule',
     ])
     expect(labels({ goLive, mayPublish: false })).toEqual(['Unschedule'])
@@ -163,33 +157,16 @@ describe('a request refused for a scheduled workspace (story 789)', () => {
     expect(other.asked).toEqual([])
   })
 
-  test('a workspace given a time settles its conflicts, then is told what it is in the way of', async () => {
-    const { fetch, asked, sent } = office((request, body) => {
-      if (!body.includes('answers'))
-        return refusal({ message: '1 conflict', conflicts: [conflict] })
-      return unlessTold(request)
+  test('a workspace or a release published is left to Scheduling, which asks there', async () => {
+    const { fetch, asked, sent } = office(() => inTheWay())
+    for (const path of ['workspaces/w2/publish', 'releases/r1/publish', 'workspaces/w2/send'])
+      expect((await fetch(`${OWN}/${path}`, { method: 'POST', body: '{}' })).status).toBe(409)
+    expect(asked).toEqual([])
+    expect(sent).toHaveLength(3)
+    expect(aheadWith({ accept: ['x'] })).toEqual({ body: { accept: ['x'] } })
+    expect(aheadWith({ accept: [] }, true)).toEqual({
+      body: { accept: [] },
+      headers: { 'Crombolo-Accept': 'scheduled' },
     })
-    const at = '2027-01-11T06:00:00Z'
-    const answer = await fetch(`${OWN}/workspaces/w2/publish`, {
-      method: 'POST',
-      body: JSON.stringify({ at, accept: ['x'] }),
-    })
-    expect(answer.status).toBe(200)
-    expect(asked).toEqual(['settle', 'w2 schedule'])
-    expect(JSON.parse(sent.at(-1)?.body ?? '')).toEqual({
-      at,
-      accept: ['x'],
-      answers: { 'home|title|1': 'mine' },
-    })
-    expect(sent.at(-1)?.accept).toBe('scheduled')
-  })
-
-  test('a workspace published asks of the workspace; conflicts with Main are not these', async () => {
-    const { fetch, asked } = office(unlessTold)
-    await fetch(`${OWN}/workspaces/w2/publish`, { method: 'POST', body: '{"accept":[]}' })
-    expect(asked).toEqual(['w2 publish'])
-    const main = office(() => refusal({ conflicts: [{ page: 'a', field: 'b' }] }))
-    await main.fetch(`${OWN}/workspaces/w2/publish`, { method: 'POST', body: '{}' })
-    expect(main.asked).toEqual([])
   })
 })

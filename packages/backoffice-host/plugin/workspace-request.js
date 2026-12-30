@@ -1,10 +1,9 @@
 /**
- * Story 668: the views a workspace is sent for approval from and followed in, at Workspaces
- * (`?workspace=<key>&view=send|request`): sending, with who is asked, a note and when it
- * publishes, after the send is checked; and the request while it waits or once it is sent
- * back. Withdrawing asks first. Story 672: an administrator's *Publish without approval*
- * lists the workflows not yet approved and asks for a reason. The words and what is shown come
- * from `workspace-request-model.js`.
+ * Story 668: the view a workspace's request for approval is followed in, at Workspaces
+ * (`?workspace=<key>&view=request`), while it waits or once it is sent back. Withdrawing asks
+ * first. Story 672: an administrator's *Publish without approval* lists the workflows not yet
+ * approved and asks for a reason. The words and what is shown come from
+ * `workspace-request-model.js`; it is sent from *Scheduling* (`workspace-scheduling.js`).
  */
 import { css, html, nothing, svg } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -15,18 +14,16 @@ import { actionButtons, actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { changeApproved } from './workspace-approved.js'
 import { switchWorkspace } from './workspace-choosing.js'
-import { publishReady } from './workspace-go-live.js'
 import { GO_LIVE_WORDS } from './workspace-go-live-model.js'
 import './callout.js'
 import { LIVE_WORDS } from './workspace-bar-model.js'
-import { agreedOf, colourOf, stillTicked, tabWorkspace, workspacesApi } from './workspace-client.js'
+import { colourOf, tabWorkspace, workspacesApi } from './workspace-client.js'
 import { LOSS_WORDS, lossItem, lossRows } from './workspace-losses-model.js'
 import './workspace-losing-pages.js'
 import { personWhen } from './person.js'
 import { readMarks } from './workspace-marks.js'
 import {
   CHANGE_LABEL,
-  HOLD_LABEL,
   MARK_TAGS,
   notApprovedRows,
   onlyToAccept,
@@ -37,15 +34,10 @@ import {
   requestModel,
   requestState,
   SEND_LABEL,
-  SKIP_LABEL,
-  SKIPPED_LABEL,
-  sendBody,
-  sendLabel,
   shownRequest,
   VIEW_REQUEST,
   WITHDRAW_LABEL,
   WITHOUT_APPROVAL_WORDS,
-  whoIsAsked,
 } from './workspace-request-model.js'
 import { STAGE_BOX, standingModel } from './workspace-standing-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
@@ -255,31 +247,14 @@ export const readOnlyBannerStyles = css`
 export class CromboloWorkspaceRequestElement extends UmbLitElement {
   static properties = {
     workspace: { attribute: false },
-    mode: { type: String },
-    _asked: { state: true },
-    _skip: { state: true },
-    _losses: { state: true },
-    _asksSender: { state: true },
-    _accepted: { state: true },
-    _refusal: { state: true },
-    _when: { state: true },
-    _at: { state: true },
     _answer: { state: true },
     _said: { state: true },
     _busy: { state: true },
     _loaded: { state: true },
   }
 
-  #note = ''
-
   constructor() {
     super()
-    this._when = 'approved'
-    this._at = ''
-    this._skip = []
-    this._losses = []
-    this._asksSender = false
-    this._accepted = new Set()
     this._said = ''
     this._busy = false
     this._loaded = false
@@ -292,86 +267,16 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
   }
 
   willUpdate(changed) {
-    if ((changed.has('mode') || changed.has('workspace')) && this.hasUpdated) this.#load()
+    if (changed.has('workspace') && this.hasUpdated) this.#load()
   }
 
   async #load() {
     this._said = ''
     this._loaded = false
-    this._skip = []
-    this._losses = []
-    this._accepted = new Set()
-    if (this.mode === 'send') await this.#check()
-    else
-      this._answer = await workspacesApi
-        .request(this.workspace.key)
-        .catch((error) => ({ error: error.message }))
+    this._answer = await workspacesApi
+      .request(this.workspace.key)
+      .catch((error) => ({ error: error.message }))
     this._loaded = true
-  }
-
-  /** The send asked first, nothing sent: who it goes to, or what to settle. */
-  async #check() {
-    const { note: _note, ...asked } = sendBody({
-      when: this._when,
-      at: this._at,
-      skip: this._skip,
-    })
-    try {
-      const checked = await workspacesApi.send(this.workspace.key, { check: true, ...asked })
-      this._refusal = undefined
-      this.#checked(checked)
-    } catch (error) {
-      this.#checked(error.body)
-      this._refusal = onlyToAccept(error) ? undefined : refusalOf(error)
-    }
-  }
-
-  /** Story 842: who is asked, what is to accept, and whether that is asked of the sender. */
-  #checked(answer) {
-    if (Array.isArray(answer?.workflows)) this._asked = whoIsAsked(answer.workflows, this._skip)
-    if (!Array.isArray(answer?.toAccept)) return
-    const was = { plan: { toAccept: this._losses ?? [] }, accepted: this._accepted }
-    this._losses = answer.toAccept
-    this._asksSender = answer.asksSender === true
-    this._accepted = stillTicked(was, answer)
-  }
-
-  #accept(id, on) {
-    const accepted = new Set(this._accepted)
-    if (on) accepted.add(id)
-    else accepted.delete(id)
-    this._accepted = accepted
-  }
-
-  /** Story 671: a workflow's *Skip this approval* ticked or not, and the send checked again. */
-  #toggleSkip(alias, on) {
-    this._skip = on ? [...this._skip, alias] : this._skip.filter((a) => a !== alias)
-    this.#check()
-  }
-
-  async #send() {
-    this._busy = true
-    this._said = ''
-    try {
-      const sent = await workspacesApi.send(
-        this.workspace.key,
-        sendBody({
-          note: this.#note,
-          when: this._when,
-          at: this._at,
-          skip: this._skip,
-          accept: this._asksSender ? agreedOf({ toAccept: this._losses }, this._accepted) : [],
-        }),
-      )
-      changed()
-      // Every workflow skipped, it merged at once.
-      showWorkspace(this.workspace.key, sent?.state === 'published' ? undefined : 'request')
-    } catch (error) {
-      this.#checked(error.body)
-      this._refusal = onlyToAccept(error) ? undefined : refusalOf(error)
-    } finally {
-      this._busy = false
-    }
   }
 
   async #withdraw() {
@@ -380,21 +285,6 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
       if (await withdrawWorkspace(this, this.workspace)) showWorkspace(this.workspace.key)
     } catch (error) {
       this._said = error.message
-    }
-  }
-
-  /** Story 787: an approved workspace published by hand. */
-  async #publish() {
-    this._said = ''
-    this._busy = true
-    try {
-      await publishReady(this.workspace)
-      showWorkspace(this.workspace.key)
-    } catch (error) {
-      await this.#load()
-      this._said = error.message
-    } finally {
-      this._busy = false
     }
   }
 
@@ -425,8 +315,8 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
       await workspacesApi.publishWithoutApproval(this.workspace.key, reason, accept)
       if (tabWorkspace()?.key === this.workspace.key)
         await switchWorkspace(null, { force: true, reopen: false }).catch(() => {})
+      showWorkspace('main')
       changed()
-      showWorkspace(this.workspace.key)
     } catch (error) {
       const refusal = refusalOf(error)
       this._said = [refusal.says, ...refusal.items].join(' ')
@@ -452,131 +342,6 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
     return html`<button type="button" class="link back" @click=${() => showWorkspace(this.workspace.key)}>
       ← ${this.workspace.name}
     </button>`
-  }
-
-  #sending() {
-    const refusal = this._refusal
-    const left = this._asksSender
-      ? this._losses.filter((loss) => !this._accepted.has(loss.id)).length
-      : 0
-    const ready =
-      this._loaded && !refusal && !this._busy && left === 0 && (this._when !== 'time' || this._at)
-    return html`<section class="detail">
-        ${this.#back()}
-        <div class="head">${this.#dot()}<h2>${SEND_LABEL}</h2></div>
-        ${
-          refusal
-            ? html`<div class="refusal" role="alert">
-                <strong>${refusal.says}</strong>
-                ${refusal.items.length > 0 ? html`<ul>${refusal.items.map((item) => html`<li>${item}</li>`)}</ul>` : nothing}
-              </div>`
-            : nothing
-        }
-        ${
-          this._asked?.length > 0
-            ? html`<div class="field">
-                <h3 id="asked">Who is asked</h3>
-                <ul class="rows" aria-labelledby="asked">
-                  ${this._asked.map(
-                    (row) =>
-                      html`<li class="row">
-                        <span class="name"><strong>${row.name}</strong><span class="hint">${row.covers}</span></span>
-                        ${row.skipped ? html`<uui-tag look="secondary">${SKIPPED_LABEL}</uui-tag>` : nothing}
-                        ${
-                          row.maySkip
-                            ? html`<label class="choice">
-                                <input
-                                  type="checkbox"
-                                  .checked=${row.skipped}
-                                  @change=${(event) => this.#toggleSkip(row.alias, event.currentTarget.checked)}
-                                />
-                                ${SKIP_LABEL}
-                              </label>`
-                            : nothing
-                        }
-                      </li>`,
-                  )}
-                </ul>
-              </div>`
-            : nothing
-        }
-        ${this.#toAccept()}
-        <label class="field">
-          <span class="label">Note</span>
-          <textarea rows="3" @input=${(event) => {
-            this.#note = event.currentTarget.value
-          }}></textarea>
-        </label>
-        <fieldset class="field">
-          <legend class="label">Go live</legend>
-          <label class="choice">
-            <input type="radio" name="when" .checked=${this._when === 'approved'} @change=${() => this.#pick('approved')} />
-            When approved
-          </label>
-          <span class="choice">
-            <label class="choice">
-              <input type="radio" name="when" .checked=${this._when === 'time'} @change=${() => this.#pick('time')} />
-              At a scheduled time
-            </label>
-            ${
-              this._when === 'time'
-                ? html`<input
-                    type="datetime-local"
-                    aria-label="Time"
-                    .value=${this._at}
-                    @change=${(event) => {
-                      this._at = event.currentTarget.value
-                      this.#check()
-                    }}
-                  />`
-                : nothing
-            }
-          </span>
-          <label class="choice">
-            <input type="radio" name="when" .checked=${this._when === 'hold'} @change=${() => this.#pick('hold')} />
-            ${HOLD_LABEL}
-          </label>
-        </fieldset>
-      </section>
-      ${actionButtons(
-        { kind: 'secondary', label: 'Cancel', onClick: () => showWorkspace(this.workspace.key) },
-        {
-          kind: 'primary',
-          label: sendLabel(this._asked),
-          disabled: !ready,
-          onClick: () => this.#send(),
-        },
-      )}`
-  }
-
-  /** Story 842: what it takes away: for an approver, or ticked here where nobody else is asked. */
-  #toAccept() {
-    if (this._losses.length === 0) return nothing
-    const read = workspacesApi.losing(this.workspace.key)
-    return html`<div class="field">
-      <h3 id="accept">${this._asksSender ? LOSS_WORDS.toAccept : LOSS_WORDS.forApprover}</h3>
-      <ul class="rows" aria-labelledby="accept">
-        ${lossRows(this._losses).map((loss, at) => {
-          const pages = html`<crombolo-losing-pages .loss=${loss} .read=${read}></crombolo-losing-pages>`
-          return this._asksSender
-            ? html`<li class="row tick">
-                <input
-                  id=${`accept-${at}`}
-                  type="checkbox"
-                  .checked=${this._accepted.has(loss.id)}
-                  @change=${(event) => this.#accept(loss.id, event.currentTarget.checked)}
-                />
-                <span class="name"><label for=${`accept-${at}`}><strong>${loss.title}</strong></label>${pages}</span>
-              </li>`
-            : html`<li class="row"><span class="name"><strong>${loss.title}</strong>${pages}</span></li>`
-        })}
-      </ul>
-    </div>`
-  }
-
-  #pick(when) {
-    this._when = when
-    this.#check()
   }
 
   #request() {
@@ -632,7 +397,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
             kind: 'primary',
             label: PUBLISH_LABEL,
             disabled: this._busy,
-            onClick: () => this.#publish(),
+            onClick: () => showWorkspace(this.workspace.key, 'publish'),
           },
         shown.mayWithdraw && {
           kind: 'secondary',
@@ -830,7 +595,7 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
 
   render() {
     return html`<umb-body-layout>
-      ${this.mode === 'send' ? this.#sending() : this.#request()}
+      ${this.#request()}
     </umb-body-layout>`
   }
 
@@ -884,35 +649,6 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
       .hint {
         color: var(--uui-color-text-alt);
       }
-      .field {
-        display: flex;
-        flex-direction: column;
-        gap: var(--uui-size-space-2);
-        margin: 0;
-        padding: 0;
-        border: 0;
-      }
-      textarea,
-      input[type='datetime-local'] {
-        box-sizing: border-box;
-        font: inherit;
-        padding: var(--uui-size-space-2) var(--uui-size-space-3);
-        border: 1px solid var(--uui-color-border-standalone, var(--uui-color-border));
-        border-radius: var(--uui-border-radius);
-        background: var(--uui-color-surface);
-        color: inherit;
-      }
-      textarea {
-        width: 100%;
-        resize: vertical;
-      }
-      .choice {
-        display: inline-flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--uui-size-space-3);
-        min-height: 36px;
-      }
       .rows {
         list-style: none;
         margin: 0;
@@ -940,15 +676,6 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
         gap: 2px;
         min-width: 0;
       }
-      .tick {
-        flex-wrap: nowrap;
-        align-items: flex-start;
-        justify-content: flex-start;
-      }
-      .tick input {
-        flex: none;
-        margin-top: 3px;
-      }
       .taken {
         list-style: none;
         margin: 0;
@@ -963,16 +690,6 @@ export class CromboloWorkspaceRequestElement extends UmbLitElement {
         flex-wrap: wrap;
         align-items: center;
         gap: var(--uui-size-space-3);
-      }
-      .refusal {
-        padding: var(--uui-size-space-3) var(--uui-size-space-4);
-        border: 1px solid var(--uui-color-danger-standalone, var(--uui-color-border));
-        border-radius: var(--uui-border-radius);
-        background: var(--uui-color-surface);
-      }
-      .refusal ul {
-        margin: var(--uui-size-space-2) 0 0;
-        padding-left: var(--uui-size-space-5);
       }
       .said {
         margin: 0;
