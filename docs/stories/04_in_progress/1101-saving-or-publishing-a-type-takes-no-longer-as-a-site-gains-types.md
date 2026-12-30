@@ -33,6 +33,7 @@ Reported by people who host Crombolo, 2026-12-30, from 0.116.0 on Postgres: two 
 - [x] What grows with the number of types is found and written down there: the statements sent, up to 32,588 for one save at 200 types and 433 now.
 - [x] Saving, staging or publishing one type repeats no work for every other type, but where it must, which is said. What is left is in “What is still done for every type”: reading and checking the whole set, a workspace's copies, and the check of the components.
 - [x] Each of the three holds to a budget at 200 types that the benchmark fails on, and is there for `951`, in 0.118.0, to watch. The code before fails it at every size on both databases. `tests/type-statements.test.ts` holds the statements in the default suite.
-- [ ] The tests of types, of their files and of the pairs and sequences of `938` pass unchanged on SQLite and Postgres. They passed on both before the review's fixes; after them, the nearest passed on SQLite, and on Postgres only the tests added or changed here: the release's full Postgres suite has the rest.
+- [x] The tests of types, of their files and of the pairs and sequences of `938` pass unchanged on SQLite and Postgres. Run again after the review's fixes with `main` merged in, 2026-12-30: 184 files on
+      each, all passing but the version check that waits for the release, and `keys-per-workspace`, whose two new queries were then read, listed and tried on both.
 - [x] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`: it makes what is there quicker.
 - [x] Release notes, under what changed for people who host.
