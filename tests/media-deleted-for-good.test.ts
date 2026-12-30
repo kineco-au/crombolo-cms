@@ -23,6 +23,7 @@ import {
   picture,
   WORKSPACES,
 } from './support/media-languages.ts'
+import { countingQueries } from './support/query-count.ts'
 
 setDefaultTimeout(60_000)
 const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
@@ -195,6 +196,22 @@ describe(`a file copied when the server stopped (${dialectUnderTest}, story 943)
 })
 
 describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
+  test('many files are kept, and those not there forgotten, a batch at a time', async () => {
+    const s = await site()
+    const files = new MediaFileStore(s.h.server.config.mediaDir)
+    const media = deletedMedia(s.db, files, 30)
+    const srcs = Array.from({ length: 60 }, (_, n) => `/media/many${n}/front.bin`)
+    const there = srcs.filter((_, n) => n % 2 === 0)
+    for (const src of there)
+      await files.store.put(src.replace('/media/', ''), new TextEncoder().encode(src))
+    const { count } = await countingQueries(s.db, () => media.hold(srcs))
+    expect(count.writes).toBeLessThan(srcs.length / 2)
+    expect(await media.kept()).toBe(there.length)
+    for (const src of srcs) expect(await files.holds(src)).toBe(false)
+    await media.bringBack(srcs)
+    for (const src of srcs) expect(await files.holds(src)).toBe(there.includes(src))
+  })
+
   test('one item: its undo brings back its files, versions and names, where it was', async () => {
     const s = await site(true)
     const folder = await s.shelf('Shop')

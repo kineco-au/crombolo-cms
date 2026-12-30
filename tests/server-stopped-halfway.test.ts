@@ -280,6 +280,8 @@ for (const beside of [false, true])
         }
       for (const { method, path } of setUp)
         expect((await s.h.call(path, { method })).status).toBe(200)
+      // The one beside looks for jobs too, and one it takes first is never stopped.
+      await s.h.server.backgroundJobs.stop()
       const by = { name: 'test' }
       const payload = (name: string, key: string): unknown =>
         ({

@@ -1,6 +1,6 @@
 /** The files of media deleted for good, kept for a time so that an undo has them (story 943). */
 import type { Db } from '../database.ts'
-import { deleteKeyValue, writeKeyValue } from '../migrations.ts'
+import { putKeyValues } from '../key-value.ts'
 import { inChunks } from '../read-ahead.ts'
 
 const KEPT = 'Crombolo.MediaFileKept:'
@@ -18,10 +18,18 @@ export interface FileKept {
 
 const keyOf = (src: string) => KEPT + new Bun.CryptoHasher('sha256').update(src).digest('hex')
 
-export const keepFile = (db: Db, file: FileKept): Promise<void> =>
-  writeKeyValue(db, keyOf(file.src), JSON.stringify(file))
+export async function keepFiles(db: Db, files: readonly FileKept[]): Promise<void> {
+  for (const some of inChunks(files))
+    await putKeyValues(
+      db,
+      some.map((file) => ({ key: keyOf(file.src), value: JSON.stringify(file) })),
+    )
+}
 
-export const keptNoMore = (db: Db, src: string): Promise<void> => deleteKeyValue(db, keyOf(src))
+export async function keptNoMore(db: Db, srcs: Iterable<string>): Promise<void> {
+  for (const keys of inChunks([...srcs].map(keyOf)))
+    await db.q.deleteFrom('key_value').where('key', 'in', keys).execute()
+}
 
 /** Those of these addresses that have a file kept. */
 export async function filesKept(db: Db, srcs: Iterable<string>): Promise<Map<string, FileKept>> {
