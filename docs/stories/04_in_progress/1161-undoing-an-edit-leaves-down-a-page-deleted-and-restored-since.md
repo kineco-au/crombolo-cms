@@ -27,8 +27,21 @@ Found 2026-12-31 while building `1150`, by the pair *restore, then undo what is 
 
 ## Acceptance criteria
 
-- [ ] Undoing an edit of a page that has come down since leaves it down, in each language, and puts its fields back.
-- [ ] Undoing a change that published a page takes it down, and undoing one that took it down makes it live, as before.
-- [ ] The pair is off the waiting list of `938`, and is kept.
-- [ ] No new command: `crombolo revert` does it, and a test tries it there.
-- [ ] Release notes.
+- [x] Undoing an edit of a page that has come down since leaves it down, in each language, and puts its fields back.
+- [x] Undoing a change that published a page takes it down, and undoing one that took it down makes it live, as before.
+- [x] The pair is off the waiting list of `938`, and is kept.
+- [x] No new command: `crombolo revert` does it, and a test tries it there.
+- [x] Release notes.
+
+## Implementation
+
+**Traced, 2026-12-31.** `tests/undo-leaves-down.test.ts` failed first, in Main and in a workspace: the page was live again with the text from before the edit, in both of its languages, with *Item* above it down. It did the same where the page's time had taken one language of two down, and for a Library item.
+In Main it is `restoreServed` (`packages/transfer/src/revert.ts`), which publishes whatever `change_published_before` has where that isn't what is served now. In a workspace it is `pageBack` (`packages/server/src/change-undo.ts`), from the same rows. Both took what was live before the change for what the change had altered.
+
+- **`leavingDown`** (`packages/data/src/repositories/down-since.ts`) reads a change's rows as an undo is to put them back: a language found live and left live, and down now, counts as down before. `readUndo`, `revertRun` and the check for what would be open to more people use it, so the preview, the rights asked and the undo agree.
+- **What a change left live is in no row of its own.** It is what the first change after it found: `change_published_before`, or what a binning kept of what went to the bin with it (`934`).
+- **With no change since,** a time to unpublish or the site's own code took it down, or the change did. An edit, a publish and an approval keep a place for each item they take down (`411`), so without one they took nothing down. An import and a revert don't, and their undo stays as it was.
+- **Not touched:** what is in the bin as it is undone (`1084`), what the change itself put there, and changes from before migration 123. Media has nothing live of its own.
+- **Nothing new is said.** An undo names what it leaves down only where the change had taken it down (`1084`), and here it hadn't.
+
+**Tests.** `undo-leaves-down.test.ts` and `undo-leaves-down-cli.test.ts` (`crombolo revert`, in a site's folder and with `--profile`), on both databases. The pair is off the waiting list and passes; its steps are a kept sequence too, with the second site. No operation was added.

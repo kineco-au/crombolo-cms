@@ -33,6 +33,11 @@ point at `docs/stories/`.
 
   *Upgrading:* a script that changes something in the bin, or takes one item out of a deleted branch, gets a 409 that says what to restore. A workspace that had already changed something in the bin, or moved it out, is published as it stands.
 
+- **Undoing an edit leaves a page down that has come down since (1161).** A page was edited, then deleted with the page it was in and restored, which leaves both unpublished. Undoing the edit published it again, though nobody had asked for that. So did undoing it once the page's time to unpublish had passed.
+  The undo now puts the fields back and leaves the page down, in each language by itself, for pages and Library items, in Main, in a workspace and with `crombolo revert`. Undoing a change that itself took a page down still publishes it again. No migration and no new command. `docs/changes.md`, "Reverting".
+
+  *Upgrading:* nothing to do.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

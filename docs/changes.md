@@ -484,6 +484,11 @@ Every step is a new version, so what the change wrote stays in the page's histor
 change from before migration 123 says only whether the page was live: its revert
 publishes or unpublishes every language, with the content the change found.
 
+What has come down since stays down (story `1161`, `leavingDown` in `@crombolo/data`). Where the change found a language live and left it live, and it is down now, the revert puts its fields back and
+publishes nothing: a page binned with what it was in and restored since, or one its time or the site's code took down. It is the same for each language by itself, for pages and Library items, in Main, in a
+workspace and by `crombolo site revert`. What the change took down itself, or put in the bin, goes live again. Which it was is read from what the next change found (`change_published_before`, or what a
+binning kept of what went with it). With no change since, a person's edit, a publish or an approval that says nothing of where the item was took nothing down. An import or a revert doesn't say, so undoing one is as it was.
+
 It also puts back where a page was, the order of the pages beside it, and a page the change moved
 to the recycle bin that has since been deleted for good, made again under its own key (story 833).
 A page it moved or deleted goes back to its own place among those beside it; one changed
