@@ -323,7 +323,8 @@ export class DataTypeRepository {
           .where('alias', 'in', some)
           .orderBy((eb) => eb.case().when('retired_at', 'is', null).then(0).else(1).end())
           .execute())
-          if (!keys.has(String(row.alias))) keys.set(String(row.alias), String(row.origin_key))
+          if (!keys.has(String(row.alias).toLowerCase()))
+            keys.set(String(row.alias).toLowerCase(), String(row.origin_key))
       const rows = await this.#db.q
         .selectFrom('data_type as d')
         .innerJoin('node as n', 'n.id', 'd.node_id')
@@ -340,7 +341,7 @@ export class DataTypeRepository {
           )
         : undefined
       for (const row of rows) {
-        const alias = String(row.alias)
+        const alias = String(row.alias).toLowerCase()
         if (keys.has(alias) || hidden.has(alias)) continue
         if (copies?.has(normaliseUuid(String(row.unique_id)))) hidden.add(alias)
         else keys.set(alias, String(row.unique_id))
@@ -350,8 +351,9 @@ export class DataTypeRepository {
       (await this.byKeys([...keys.values()], options)).map((model) => [model.key, model]),
     )
     return new Map(
-      [...keys].flatMap(([alias, key]) => {
-        const model = models.get(normaliseUuid(key))
+      // An alias is one whatever its case, and is given as it was asked for.
+      [...wanted].flatMap((alias) => {
+        const model = models.get(normaliseUuid(keys.get(alias.toLowerCase()) ?? ''))
         return model ? [[alias, model] as const] : []
       }),
     )
@@ -709,7 +711,8 @@ export class DataTypeRepository {
       const key = normaliseUuid(model.key)
       const was = before.get(key)
       const written = keepingAreas(model, was)
-      if (unheld.has(key)) copied.push(written)
+      // Given twice, the last is what is kept, as when each is saved.
+      if (unheld.delete(key)) copied.push(written)
       else if (!was || !live.has(key) || !isStoredAs(was, written)) changed.push(model)
     }
     await this.#copyAll(copied)

@@ -499,11 +499,17 @@ async function syncOnce(
             { includeRetired: true },
           )
           const dataTypesToSave: DataTypeModel[] = []
+          const settled = new Set<string>()
+          const saveDataTypes = () =>
+            dataTypes.saveAll(dataTypesToSave.splice(0), (model, save) =>
+              keptOwnId(model.alias as string, save),
+            )
           for (const d of set.dataTypes) {
             const there = dataTypesThere.get(d.alias)
-            // One saved under another alias by this change is no longer of this one.
-            const renamed = dataTypesToSave.some(({ key }) => key.toLowerCase() === there?.key)
-            const found = renamed ? undefined : there
+            // One this change gives another alias frees this one, for a deleted one that had it.
+            const freed = there !== undefined && settled.has(there.key)
+            if (freed) await saveDataTypes()
+            const found = freed ? await dataTypes.byAlias(d.alias, { includeRetired: true }) : there
             // A site's own `email`, by the key it had before one shipped (story 740), is
             // made in place of the built-in one while nothing uses that.
             const gives =
@@ -575,6 +581,7 @@ async function syncOnce(
               if (!(await dataTypes.byAlias(d.alias))) await dataTypes.save(existing)
               continue
             }
+            settled.add(key.toLowerCase())
             dataTypesToSave.push({
               key,
               alias: d.alias,
@@ -589,9 +596,7 @@ async function syncOnce(
             if (existing) report.updated.dataTypes += 1
             else report.created.dataTypes += 1
           }
-          await dataTypes.saveAll(dataTypesToSave, (model, save) =>
-            keptOwnId(model.alias as string, save),
-          )
+          await saveDataTypes()
           const dataTypeKeyByAlias = new Map<string, string>()
           for (const [alias, { key }] of await dataTypes.byAliases([
             ...BUILTIN_DATA_TYPES.map((b) => b.alias),

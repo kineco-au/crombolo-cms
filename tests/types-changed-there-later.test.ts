@@ -48,6 +48,11 @@ async function site() {
     ok,
     seo,
     text,
+    /** Main's types change, and the workspace is built again as it next saves something. */
+    async follows(workspace: string) {
+      await s.makes('mains')
+      await s.makes('again', workspace)
+    },
     async page(given: Record<string, unknown>, workspace?: string) {
       const made = await ok(
         'POST',
@@ -99,7 +104,7 @@ test(`a field added to seoFields there is its pages' once more is built, and Mai
     { ...seo, properties: [...seo.properties, teaser] },
     space,
   )
-  await s.makes('again', space)
+  await s.follows(space)
   await s.gives(page, { teaser: 'Soon' }, space)
   expect(await s.holds(page, space)).toMatchObject({ title: 'Welcome', teaser: 'Soon' })
   expect(await s.holds(page)).not.toHaveProperty('teaser')
@@ -127,7 +132,7 @@ test(`textarea made a number there converts what its pages hold, and is so once 
     },
     space,
   )
-  await s.makes('again', space)
+  await s.follows(space)
   expect(await s.holds(page, space)).toMatchObject({ intro: 6 })
   expect(await s.holds(page)).toMatchObject({ intro: '5' })
   await s.gives(page, { intro: 7 }, space)

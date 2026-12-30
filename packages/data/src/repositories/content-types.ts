@@ -1813,14 +1813,15 @@ export class ContentTypeRepository {
       )
       .execute()
     // An alias two rows have is one a save settles.
-    const named = grouped(rows, (row) => String(row.alias))
+    const named = grouped(rows, (row) => String(row.alias).toLowerCase())
     const live = new Set(
       rows
         .filter((row) => row.retired_at === null)
         .map((row) => normaliseUuid(String(this.#workspace ? row.origin_key : row.unique_id))),
     )
     const own = alike.filter(
-      (type) => live.has(normaliseUuid(type.key)) && named.get(type.alias)?.length === 1,
+      (type) =>
+        live.has(normaliseUuid(type.key)) && named.get(type.alias.toLowerCase())?.length === 1,
     )
     if (!this.#workspace) return new Set(own)
     // One Main has under another key, or not yet, a save finds the origin of (`#standFor`).
@@ -1830,12 +1831,65 @@ export class ContentTypeRepository {
     const shared = new Set(
       (await this.#nodes.byKeys(own.map((type) => type.key))).map((n) => n.key),
     )
+    const behind = await this.#namingMain([
+      ...types.map((type) => type.key),
+      ...rows.map((row) => String(row.origin_key)),
+    ])
     return new Set(
       own.filter(
         (type) =>
-          !shared.has(normaliseUuid(type.key)) ||
-          type.properties.every((p) => inMain.has(normaliseUuid(p.key))),
+          !behind.has(normaliseUuid(type.key)) &&
+          (!shared.has(normaliseUuid(type.key)) ||
+            type.properties.every((p) => inMain.has(normaliseUuid(p.key)))),
       ),
+    )
+  }
+
+  /**
+   * The workspace's types whose rows still name one of Main's that has, or is given, a copy here:
+   * a data type, or one of `copied`. Read by their keys the two look the same.
+   */
+  async #namingMain(copied: readonly string[]): Promise<Set<string>> {
+    const workspace = this.#workspace as WorkspaceScope
+    const own = this.#db.q
+      .selectFrom('content_type as ct')
+      .where('ct.workspace_id', '=', workspace.id)
+    const main = CONTENT_TYPE_OBJECT_TYPES[this.#kind].item
+    const [dataTypes, named] = [
+      await this.#db.q
+        .selectFrom('data_type')
+        .select('origin_key')
+        .where('workspace_id', '=', workspace.id)
+        .execute(),
+      await own
+        .innerJoin('property_type as p', 'p.content_type_id', 'ct.node_id')
+        .innerJoin('node as n', 'n.id', 'p.data_type_id')
+        .select(['ct.origin_key', 'n.unique_id'])
+        .where('p.retired_at', 'is', null)
+        .where('n.node_object_type', '=', ObjectTypes.DataType)
+        .union(
+          own
+            .innerJoin('content_type_composition as c', 'c.child_content_type_id', 'ct.node_id')
+            .innerJoin('node as n', 'n.id', 'c.parent_content_type_id')
+            .select(['ct.origin_key', 'n.unique_id'])
+            .where('n.node_object_type', '=', main),
+        )
+        .union(
+          own
+            .innerJoin('content_type_allowed_child as a', 'a.content_type_id', 'ct.node_id')
+            .innerJoin('node as n', 'n.id', 'a.allowed_content_type_id')
+            .select(['ct.origin_key', 'n.unique_id'])
+            .where('n.node_object_type', '=', main),
+        )
+        .execute(),
+    ]
+    const here = new Set(
+      [...copied, ...dataTypes.map((row) => String(row.origin_key))].map(normaliseUuid),
+    )
+    return new Set(
+      named
+        .filter((row) => here.has(normaliseUuid(String(row.unique_id))))
+        .map((row) => normaliseUuid(String(row.origin_key))),
     )
   }
 
@@ -1865,7 +1919,10 @@ export class ContentTypeRepository {
       .where('workspace_id', '=', workspace.id)
       .execute()
     const held = new Set(
-      rows.flatMap((row) => [String(row.alias), normaliseUuid(String(row.origin_key))]),
+      rows.flatMap((row) => [
+        String(row.alias).toLowerCase(),
+        normaliseUuid(String(row.origin_key)),
+      ]),
     )
     const has = new Set(
       (
@@ -1880,7 +1937,7 @@ export class ContentTypeRepository {
     return types.filter(
       (type) =>
         alike.has(type) &&
-        !held.has(type.alias) &&
+        !held.has(type.alias.toLowerCase()) &&
         !held.has(normaliseUuid(type.key)) &&
         !type.properties.some(
           ({ key }) => has.has(normaliseUuid(key)) || has.has(this.#stored(key)),
@@ -2302,7 +2359,7 @@ export class ContentTypeRepository {
     const keys = new Map<string, string>()
     if (this.#workspace) {
       for (const type of await this.#listed())
-        if (wanted.has(type.alias)) keys.set(type.alias, type.key)
+        if (wanted.has(type.alias)) keys.set(type.alias.toLowerCase(), type.key)
     } else
       for (const some of inChunks(wanted))
         for (const row of await this.#db.q
@@ -2314,17 +2371,19 @@ export class ContentTypeRepository {
           .orderBy((eb) => eb.case().when('ct.retired_at', 'is', null).then(0).else(1).end())
           .orderBy('ct.node_id')
           .execute())
-          if (!keys.has(String(row.alias))) keys.set(String(row.alias), String(row.unique_id))
+          if (!keys.has(String(row.alias).toLowerCase()))
+            keys.set(String(row.alias).toLowerCase(), String(row.unique_id))
     const found = new Map(
       (await this.byKeys([...keys.values()])).map((type) => [normaliseUuid(type.key), type]),
     )
-    for (const [alias, key] of keys) {
-      const type = found.get(normaliseUuid(key))
+    // An alias is one whatever its case, and is given as it was asked for.
+    for (const alias of wanted) {
+      const type = found.get(normaliseUuid(keys.get(alias.toLowerCase()) ?? ''))
       if (type) out.set(alias, type)
     }
     if (!this.#workspace) return out
     for (const alias of wanted) {
-      if (keys.has(alias)) continue
+      if (keys.has(alias.toLowerCase())) continue
       const retired = await this.byAlias(alias, { includeRetired: true })
       if (retired) out.set(alias, retired)
     }
