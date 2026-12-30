@@ -26,6 +26,16 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. `--state` needs the site on this release too, and is refused for one on an earlier release.
 
+- **A workspace is published, or given a time, on its own page (1116).** The page has a section named *Scheduling*, which says what publishing does, such as *3 pages go live, 1 comes down*, and offers *Now* or *At a time*. The dialog *Publish <name>?* is gone, for a release too.
+  - Conflicts, what must be accepted and clashes with another scheduled workspace are answered in the section. An address nothing will answer any more is now ticked there; it was only said before.
+  - It is sent for approval there as well, with its note, and *Hold once approved* where approval is needed.
+  - A workspace that only takes pages down has *Unpublish* there. One that missed its time has *Publish now* and *New time*, and one whose scheduler may no longer publish it can be taken over with *Make it mine*.
+  - *Releases* has three lists: *Releases*, *Scheduled*, with everything that has a time, soonest first, and *Published*.
+
+  Links to the publish and send views lead to the section. The command line and the API are as they were. No migration and no new command. `docs/workspaces.md`, "Scheduling".
+
+  *Upgrading:* nothing to do. A time already set is kept.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
