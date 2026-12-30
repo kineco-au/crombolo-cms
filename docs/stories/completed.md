@@ -941,6 +941,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1160` | A test run leaves no database behind (0.118.0) | should | S | done | — |
 | `1150` | What is in the recycle bin stays as it was deleted (0.118.0) | must | M | done | 1126 |
 | `1116` | A workspace is published or given a time in Scheduling, on its own screen (0.118.0) | must | L | done | — |
+| `1115` | In a workspace the bottom bar is the page’s, and Publish is beside the workspace’s name (0.118.0) | must | M | done | 1114, 1116 |
 
 
 ### Epic T — Types and templates
