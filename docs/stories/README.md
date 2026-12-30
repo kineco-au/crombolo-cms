@@ -362,12 +362,11 @@ it.
 | `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 | `1113` | An undo of a bin puts back the order inside what was binned | should | S | abandoned | superseded by 1150 |
-| `1114` | What a workspace can hold opens read only in Main, with Edit in workspace (0.118.0) | must | L | in progress | — |
 | `1117` | A workspace that puts a page up can be given a time to take it down (0.118.0) | must | L | in progress | 1116, 1148 |
 | `1118` | Publish… and Unpublish… on a page in Main make a change with no workspace (0.118.0) | must | M | backlog | 1114, 1116, 1117, 1149 |
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126, 1149, 1151 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | in progress | 1148 (its step 5 only) |
-| `1121` | At the upgrade each person’s drafts in Main move into a workspace of their own (0.118.0) | must | L | backlog | 1114 |
+| `1121` | At the upgrade each person’s drafts in Main move into a workspace of their own (0.118.0) | must | L | in progress | 1114 |
 | `1122` | A page has no times of its own, and each one waiting becomes a scheduled change (0.118.0) | must | L | backlog | 1116, 1117, 1121, 1148 |
 | `1123` | The rules for a draft in Main are taken out (0.118.0) | must | L | backlog | 1119, 1121, 1122 |
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
@@ -379,6 +378,7 @@ it.
 | `1164` | What is undone in a workspace leaves the other media as they are (0.118.0) | should | S | in progress | 1163 |
 | `1165` | Media published from a workspace is served at once, and logged as media (0.118.0) | should | S | in progress | — |
 | `1166` | Types and files in a workspace are changed as they were in Main (0.118.0) | should | M | in progress | — |
+| `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | ready | 1115 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
 | `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | in progress | 1116, 1147, 1148 |

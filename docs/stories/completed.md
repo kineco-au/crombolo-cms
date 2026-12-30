@@ -949,6 +949,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1162` | Undoing a change that took down one language brings it back (0.118.0) | must | S | done | 1161 |
 | `1148` | What is done in one step makes a change with no workspace (0.118.0) | must | L | done | 1114, 1147 |
 | `1163` | Taking back a move or a deletion in a workspace leaves everything in its place (0.118.0) | should | S | done | 1159 |
+| `1114` | What a workspace can hold opens read only in Main, with Edit in workspace (0.118.0) | must | L | done | — |
 
 
 ### Epic T — Types and templates
