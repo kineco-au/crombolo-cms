@@ -59,7 +59,7 @@ import {
   withSharedFieldsNamed,
 } from '@crombolo/core'
 import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
-import { allPlaces, asPlaced, placeMade } from '../child-order.ts'
+import { allPlaces, asPlaced, placeMade, putBackInOrder } from '../child-order.ts'
 import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
 import { AnswerOutdatedError, shownAs } from '../conflict-shown.ts'
 import type { Db } from '../database.ts'
@@ -6427,15 +6427,16 @@ export class DocumentRepository {
               .where('node_id', '=', node.id)
               .where('kind', 'in', ['orphaned', 'trash'])
               .execute()
-          } else if (!node.trashed && node.parentId === (target?.id ?? SystemNodes.Root))
+          } else if (!node.trashed && node.parentId === (target?.id ?? SystemNodes.Root)) {
             // Back where Main has it: the move that was waiting is taken away (story 627).
-            await tx.q
+            const taken = await tx.q
               .deleteFrom('workspace_pending')
               .where('workspace_id', '=', this.#workspace)
               .where('node_id', '=', node.id)
               .where('kind', 'in', ['move', 'trash'])
-              .execute()
-          else
+              .executeTakeFirst()
+            if (Number(taken.numDeletedRows) > 0) await putBackInOrder(tx, this.#workspace, node.id)
+          } else
             await repo.#recordPending(node, 'move', {
               targetParentId: target?.id ?? SystemNodes.Root,
               sortOrder: options.sortOrder ?? null,

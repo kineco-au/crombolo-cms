@@ -135,6 +135,9 @@ point at `docs/stories/`.
 - **Crombolo's own tests set a site up the way a site is changed (1126).** What a test needs in Main is made in a workspace and published, where it was written there directly. Nothing changes for a site.
   No migration and no new command. For people who work on Crombolo: `docs/testing.md`, "What a test needs in Main".
 
+- **Taking back a move or a deletion in a workspace leaves everything in its place (1163).** Among A, B, C and D, a workspace moved or deleted A and put the others in another order. Undoing A and publishing left it after the first of them, not first. It is where Main has it among the others now, for pages, media and Library items, also where a bundle is staged again or a linked workspace's other end undoes it.
+  In a linked workspace, what somebody made in an item stayed inside the recycle bin where the item's deletion was undone at the other end and Main had binned it meanwhile. It is at the top level now, where it can be moved. No migration and no new command. `docs/workspaces.md`, "Putting one change back".
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

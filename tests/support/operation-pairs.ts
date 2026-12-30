@@ -393,7 +393,9 @@ export async function step(
   await closeChanges(s)
   say(whole.done ? 'done' : `refused: ${whole.reason}`)
 
-  if (workspace && whole.done && /^(bin|delete)$/.test(operation)) s.removedThere.add(key)
+  // What is in the bin already is not binned by itself (1163).
+  const removes = operation === 'delete' || (operation === 'bin' && !now.get(key)?.binned)
+  if (workspace && whole.done && removes) s.removedThere.add(key)
   if (workspace && whole.done && operation === 'delete')
     s.wentThere.set(
       key,
@@ -404,7 +406,11 @@ export async function step(
       s.sortedThere.set(each.key, each.at)
   if (workspace && whole.done && operation === 'move') s.movedThere.add(key)
   if (workspace && whole.done && operation === 'publish') s.liveThere.add(key)
-  const sorted = s.sortedThere.has(key)
+  // One moved or binned there goes back among those put in order there too (1163).
+  const sorted =
+    s.sortedThere.has(key) ||
+    ((s.movedThere.has(key) || s.removedThere.has(key)) &&
+      children(main, main.get(key)?.parent ?? null).some((each) => s.sortedThere.has(each.key)))
   if (workspace && whole.done && operation === 'undo') {
     for (const own of [s.movedThere, s.liveThere, s.sortedThere]) own.delete(key)
     for (const each of children(after, after.get(key)?.parent ?? null))
