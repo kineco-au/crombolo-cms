@@ -215,7 +215,7 @@ this: the sequences stay clear, and the files named above get shorter.
    works an answer out in most cases. Asking is simpler and changes what people see.
 2. **Part 3: one path or one plan.** An import straight to Main could be staged and published
    in one step, which leaves one path. Or both keep their own writing and share the plan.
-3. **Beside Slack or before it.** 0.118.0 holds `878` to `883` and `885`, and seven more.
+3. **Beside Slack or before it.** Settled 2026-12-30: before it. `878` to `885` are in 0.119.0.
 4. **Whether anything is taken away.** If the table of part 1 shows pairs that can't be said
    plainly, refusing the second operation is an option, and a decision for each.
 5. **How it is known to have worked.** Proposed: no new story in these four areas from a

@@ -177,7 +177,7 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `092` | Form entries are deleted on a schedule | should | S | ready | — |
 | `774` | New form joins an extension's type and function | could | M | backlog | 747, 750 |
-| `883` | A form entry raises an event (0.118.0) | should | M | ready | — |
+| `883` | A form entry raises an event (0.119.0) | should | M | ready | — |
 
 ### Epic K — Moving content
 
@@ -201,7 +201,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `121` | Reads from a Postgres replica | could | M | ready | 174 |
 | `185` | Several API nodes behind one load balancer | should | L | ready | 187 |
 | `820` | A small site stops workspace processes sooner | should | S | ready | 818 |
-| `884` | A site says when something goes wrong (0.117.0) | should | L | ready | — |
+| `884` | A site says when something goes wrong (0.119.0) | should | L | ready | — |
 
 ### Epic N — The assistant (closed with 179)
 
@@ -333,12 +333,12 @@ it.
 | `454` | Extensions in a workspace | should | XL | abandoned | superseded by 459 |
 | `715` | A page opened as it was at a version in its history | should | M | backlog | 368, 592, 714 |
 | `835` | The code a workspace needs goes in as it is published | should | XL | ready | — |
-| `878` | A site is connected to Slack (0.118.0) | should | L | ready | — |
-| `879` | A person links their Slack account (0.118.0) | should | M | backlog | 870, 878 |
-| `880` | Slack says what waits and what went live (0.118.0) | should | L | backlog | 878, 879 |
-| `881` | A workspace is approved or rejected in Slack (0.118.0) | should | L | backlog | 879, 880 |
-| `882` | A guide to Slack (0.118.0) | should | S | backlog | 881, 885 |
-| `885` | Slack tells of pages, form entries and problems (0.118.0) | should | M | backlog | 880, 883, 884 |
+| `878` | A site is connected to Slack (0.119.0) | should | L | ready | — |
+| `879` | A person links their Slack account (0.119.0) | should | M | backlog | 870, 878 |
+| `880` | Slack says what waits and what went live (0.119.0) | should | L | backlog | 878, 879 |
+| `881` | A workspace is approved or rejected in Slack (0.119.0) | should | L | backlog | 879, 880 |
+| `882` | A guide to Slack (0.119.0) | should | S | backlog | 881, 885 |
+| `885` | Slack tells of pages, form entries and problems (0.119.0) | should | M | backlog | 880, 883, 884 |
 | `896` | Two workspaces can each add a language | should | M | abandoned | superseded by 946 |
 | `898` | Pages are written in a language before it is published | should | L | abandoned | superseded by 946 |
 | `918` | A dictionary file is imported into a workspace (0.118.0) | should | M | ready | 895 |
@@ -348,7 +348,7 @@ it.
 | `949` | Both databases end the same (0.117.0) | must | S | backlog | 938 |
 | `950` | A site comes back the same (0.117.0) | must | S | backlog | 938, 940 |
 | `953` | Operations are tried two at once (0.117.0) | must | M | backlog | 938, 940 |
-| `1006` | An undo redirects the addresses it changes (0.117.0) | should | S | backlog | 945, 957 |
+| `1006` | An undo redirects the addresses it changes (0.118.0) | should | S | backlog | 945, 957 |
 | `1036` | Something can be deleted permanently | should | L | ready | 943 |
 | `1057` | The back office says what a restored item comes back without | could | S | ready | 1041 |
 | `1071` | An import undone in a workspace, and an undo in Main beside a workspace that went live (0.117.0) | must | S | in progress | 1070 |
