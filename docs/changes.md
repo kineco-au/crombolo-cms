@@ -45,7 +45,7 @@ stored as a workspace is, marked `change_only` in `workspace`, or read as one wh
 - **Made by one function,** `inOneStep` (`packages/server/src/change-only.ts`). It opens a workspace, does the work in it and marks it last, so one that is marked holds all of its step. Refused, failed or with
   nothing changed, it leaves nothing. Stopped partway, it stays as a workspace of whoever began it.
 - **Known by its id.** Several may have one name, and none takes a name from a workspace.
-- **Read only.** It has no colour, members or comments, and nothing more goes into it: anyone who tries is told to make it a workspace first (`CHANGE_READ_ONLY`).
+- **Read only.** It can be renamed, has no colour, members or comments, and nothing more goes into it: anyone who tries is told to make it a workspace first (`CHANGE_READ_ONLY`).
 - **Published, scheduled, sent for approval, withdrawn and discarded** as a workspace is, by the same routes. Workflows cover it, a release may hold it, and it is handed over when its
   owner leaves. One from another site is applied or rejected as before.
 - ***Edit in workspace*** makes it a workspace, with a number after its name where that is taken, and whoever pressed it in it. Scheduled, sent or in a release, it is refused, saying what to

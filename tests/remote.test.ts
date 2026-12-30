@@ -362,7 +362,6 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 1147: changes not published yet, by their state.
         'change-states',
         'change-actions',
-        'change-actions',
         // Story 834: staged again, a source keeps the edits made in its workspace.
         'staging-keeps-edits',
         'import-deletes-files',

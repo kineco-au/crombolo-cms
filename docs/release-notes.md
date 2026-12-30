@@ -52,6 +52,7 @@ point at `docs/stories/`.
 
   *Upgrading:*
   - A staged change is no longer in the list of workspaces, the switcher or `crombolo workspace list`. `crombolo changes --state open` lists it, one that waited through the upgrade too, and `crombolo changes edit <id>` makes it a workspace.
+  - A staged change can't be shared or given a colour until it is made a workspace. The same work staged twice is two changes, where the second was refused because the first had its name.
   - `--workspace` naming one is refused for a write, saying the command to use.
   - A server of 0.117.0 beside this one still shows them as workspaces, and lets their owner edit one that isn't scheduled. What it then holds is what is published.
 

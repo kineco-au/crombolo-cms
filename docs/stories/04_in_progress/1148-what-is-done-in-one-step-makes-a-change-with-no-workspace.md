@@ -69,5 +69,7 @@ The failing test (`tests/change-only.test.ts`) showed that a change staged from 
 - **`GET workspaces` lists the workspaces first,** then the changes the reader may act on, so a command line of 0.117.0 that takes the first of a name takes a workspace.
 - **`--workspace` with a change's name** is still allowed for a command that only reads, as `changes stage` leads to `workspace check` and `status`. A write is refused, giving `crombolo changes edit`.
 - **A staged change under the name of an open workspace** is still refused, unless it is to have another name, as scripts rely on it.
+- **Staged twice is two changes.** One was refused while the first waited, since its name was taken. A name is a workspace's now, so a second `workspace push` or `changes stage` of the same work waits beside the first.
+- **It may be renamed,** by whoever made it, as a staged one could be. Sharing, colour and who sees it are a workspace's.
 - **Where part of what it holds is gone from Main,** nobody can be said to have the right to that part: whoever made it and administrators act on it.
 - **Until `1149` and `1118`,** a staged change is in *Approvals* and *Releases* where it is sent or scheduled, at its own address and on the command line, and in no other list of the back office. The three are of one release.
