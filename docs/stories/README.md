@@ -111,6 +111,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `754` | An action signs a member in | should | M | ready | 733 |
 | `1067` | Media moved by hand is judged by where it was, too (0.117.0) | should | S | in progress | 908 |
 | `1074` | An import of media goes on though a type is saved beside it (0.117.0) | should | S | in progress | 1069 |
+| `1086` | What a workspace made in something it deleted doesn't stop its publish (0.117.0) | should | S | ready | 1054 |
 
 ### Epic E — Cross-cutting
 

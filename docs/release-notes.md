@@ -6,6 +6,10 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A workspace that deleted something with what it had made in it can be published (1086).** Where Main had moved the same thing to its recycle bin, publishing asked for an item to be moved that the workspace no longer showed.
+
+  *Upgrading:* nothing to do.
+
 - **An undo says when a page can’t be live again, and deleting out of the recycle bin leaves the rest whole (1084).**
   Undoing a change that took a page down, while what the page is in is in the recycle bin, didn’t put it back live and didn’t say so. The undo, and its preview, now name the page: publish it once it is out of the bin.
   Deleting one item for good out of a page or folder in the recycle bin left other pages there marked as published in their languages. `crombolo content check` called that damage. Visitors never saw them. No migration and no new command. `docs/changes.md`, “Below what went to the recycle bin”.

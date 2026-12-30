@@ -17,6 +17,8 @@ export interface Kept {
   between?: Between
   /** Whether it takes the workspaces while they are open. */
   ahead?: true
+  /** Its publish goes through, though Main has changed since (story 1086). */
+  publishes?: true
 }
 
 const ALL: readonly Tree[] = ['pages', 'media', 'library']
@@ -722,6 +724,23 @@ export const KEPT: readonly Kept[] = [
       'Main: bin Below',
       'one workspace: undo Below',
     ],
+  },
+  {
+    name: 'out of the bin, made in, and deleted there (1086)',
+    trees: ['pages', 'media'],
+    publishes: true,
+    steps: [
+      'Main: bin Below',
+      'one workspace: move Below',
+      'one workspace: make Below',
+      'one workspace: delete Below',
+    ],
+  },
+  {
+    name: 'made in what is deleted there, which Main bins (1086)',
+    trees: ['pages', 'media'],
+    publishes: true,
+    steps: ['one workspace: make Below', 'one workspace: delete Below', 'Main: bin Below'],
   },
   {
     name: 'taken down and brought back beneath what Main has taken down',

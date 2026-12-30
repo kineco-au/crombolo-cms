@@ -610,7 +610,7 @@ async function planFor(
     where,
   )
   plan.findings.push(...changedInBin(plan))
-  plan.findings.push(...(await sharedNoLongerFits(reader, db, workspace, plan)))
+  plan.findings.push(...(await sharedNoLongerFits(reader, db, workspace, plan, places)))
   plan.findings.push(...(await stillBeside(shared, workspace, plan)))
   plan.findings.push(...(await accessFindings(db, workspace.id, plan)))
   const orders = await ordersReplaced(reader, given)
@@ -860,6 +860,7 @@ async function sharedNoLongerFits(
   db: Db,
   workspace: Workspace,
   plan: MergePlan,
+  places: Awaited<ReturnType<typeof placesIn>>,
 ): Promise<MergeFinding[]> {
   const out: MergeFinding[] = []
   const types = new ContentTypeRepository(db)
@@ -869,7 +870,8 @@ async function sharedNoLongerFits(
   for (const { page, name, take } of plan.pages) {
     if (page.made && page.parentKey) {
       const parent = await shared.nodes.byKey(page.parentKey)
-      if (parent?.trashed && !comesOut(parent))
+      // Deleted in the workspace, it takes with it what was made in it (story 1086).
+      if (parent?.trashed && !comesOut(parent) && !places.of(parent).gone)
         out.push({
           id: `parent-in-bin:${page.key}`,
           key: page.key,
