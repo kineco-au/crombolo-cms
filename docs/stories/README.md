@@ -305,6 +305,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | backlog | 1096 |
 | `1098` | A publish writes its files after it commits (0.118.0) | must | M | backlog | 1097 |
 | `1099` | Every note of work cut short is in the journal (0.119.0) | should | L | backlog | 1097 |
+| `1157` | Every server has a publish's files before it draws by them (0.119.0) | should | L | backlog | 1097, 1098, 1099 |
 | `1104` | What each operation records is listed (0.119.0) | should | S | backlog | 1093 |
 | `1105` | An operation says once what it did, and every record is written from that (0.119.0) | should | L | backlog | 1104 |
 | `1106` | A dry run is the thing itself, not written (0.119.0) | should | M | backlog | 1088 |
