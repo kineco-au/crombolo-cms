@@ -867,6 +867,7 @@ outstanding:
 | `moved-since` | person | a media item, Library item or folder it made or moved was moved elsewhere since (stories `1022`, `1018`). `discard` moves it to the bin, or back where it was, and `skip` leaves it there, with what is in it |
 | `place-left` | auto | what it moved stays where it is, as what it was in has been deleted or is in the recycle bin (story `1018`). A blueprint made again goes to the top level where its folder is gone |
 | `dictionary-changed-since` | person | words of the dictionary were changed since, which are named (story `985`). `--resolve dictionary=discard` puts them back, `--resolve dictionary=skip` leaves those items as they are |
+| `media-file-changed-since` | person | a media item has another file, under the address the import put its own at (story `1140`). `--resolve <key>=discard` puts the earlier one back, and `skip` leaves the item and its file. Answered with `edited-since` where both are asked |
 | `node-gone` | auto | the node has since been deleted outright; nothing to put back |
 
 A Library folder the run made goes to the recycle bin with all that is in it, as one item there, and comes back so (story `1017`). One with something
@@ -888,6 +889,10 @@ none: every item that differs from what goes back is then asked about. On a host
 other answer. Uninstalling an extension asks nothing, and leaves the words changed since.
 Where words are kept, one changed since stays in what it is in now. If that would go back into the one kept, it stays where it is too, so neither is lost (story `1134`).
 
+**A media file** goes with its item (story `1140`): one told to `skip` keeps its file as well as its fields, and undoing that undo leaves both alone. The run's folder says whose each replaced file is and the
+hash of what the import, or the last undo of it, put there (`media.json`), to tell what came since. A run of a release before 0.118.0 has none. It takes the files the item names now for its own, asks nothing, and
+otherwise puts its file back. On a hosted site `--force` puts it back. Uninstalling an extension asks nothing, and leaves a file that came since.
+
 ### Cut short
 
 The content goes back in one transaction, and the files, types, dictionary, code and media files after it. A server or a command
@@ -899,6 +904,9 @@ does that too, before it looks for a run to undo.
   and deleted once all of it is back.
 - **The folder of the import says how far it got** (`reverting.json`). Each step can be done twice, so one that was done and not noted
   is done again. The answers a revert goes by, such as which words to keep, are kept there too, as they can't be told once some of it is back.
+- **What was changed after the undo asked stays,** whatever the answer was, as nobody was asked of it (story `1140`). The dictionary and the hash of each media file as they were then are in the folder
+  (`asked-<id>.json`, named by the note), and what differs once the undo gets there is left as it is. Its answer names each, as `wordsKept` and `mediaKept`, and so does the log of a server that finishes it as it starts.
+  One cut short by 0.117.0 kept neither, and finishes as it did.
 - **The schema lock is held** from before the content goes back until the types and words are, so a server that starts meanwhile waits and then
   finds nothing to finish. Code and media files follow without it, as installing the site's packages can take minutes.
 - **Where the import's folder isn't on a server,** as on one of several with its own disk, that server says so in its log and leaves it for the one that has it.

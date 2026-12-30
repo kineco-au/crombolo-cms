@@ -52,6 +52,15 @@ point at `docs/stories/`.
 
   *Upgrading:* an export into a folder that already has content files can now remove some of them. Commit that folder first if you want to compare. `docs/bundles.md`.
 
+- **An undo of an import keeps what it is told to keep (1140).** `crombolo site revert <run> --resolve <media key>=skip` kept a media item's name and fields, and put the old file back under it. It now keeps the file too.
+  - A file that was replaced since the import is asked about, as an edit is: *"Harbour" has another file since the import; reverting puts the earlier one back*. `--resolve <media key>=skip` or `=discard` answers it.
+  - Words of the dictionary, or a media file, changed after the undo asked stay as they are. That is the case for one stopped partway and finished later. It names each, and lists them in `files` as `wordsKept` and `mediaKept` with `-o json`.
+  - Uninstalling an extension with its content leaves a media file that was replaced since.
+
+  No migration. `docs/content-transfer.md`, "Reverting".
+
+  *Upgrading:* a script that undoes an import may be asked about a file where it wasn't before. An import made before 0.118.0 doesn't say what file it put there, so its undo asks nothing of one replaced since.
+
 ### Hosting and upgrades
 
 - **A command isn't counted as a server still running (1111).** A `crombolo` command that opened the site was listed as a server until a minute after it ended. So `crombolo status`, `crombolo upgrade`, `crombolo restore`, `crombolo cache rebuild` and the *Servers* health check could name one that had already ended.
