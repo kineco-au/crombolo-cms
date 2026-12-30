@@ -53,7 +53,7 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 5. The bundle names the Library folders the change binned or took out. They are kept with `stagedChanges` and done by the publish beside `fileInFolders`, with a row of their own so an undo has them. One with something else in it there stays, and is named (`1023`).
 6. As decided below.
 
-**To be decided:** whether the second site's bin holds the item as it was last changed. Recommended: yes. The deletion then also carries the state that was binned, laid over the item before it is binned.
+**Decided by the maintainer, 2026-12-30:** the second site's bin holds the item as it was last changed. The deletion also carries the state that was binned, laid over the item before it is binned. What the second site had in it before stays in the item's versions there. An item changed there since is asked about before the publish, as now.
 
 **Tests.** The kept sequences, taken off the list, and the four seeds, each failing first (`operation-sequences-kept.ts`), and `tests/change-deletions-carried.test.ts` for the folder and the answer's names. Both databases, and between the two.
 
@@ -65,6 +65,7 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 ## Acceptance criteria
 
+- [ ] An item changed and deleted by one change is in both bins as it was last changed, name, file and values, and a restore sent after it meets no conflict. What the second site had is among the item's versions there.
 - [ ] A test shows each fault first, committed failing.
 - [ ] After any change is taken, what is in the bin on one site is in the bin on the other, by itself or within what it was binned with, except as `430` says.
 - [ ] Nothing that is binned or deleted on the first site is live on the second without the answer naming it.
