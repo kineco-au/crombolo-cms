@@ -63,6 +63,7 @@ import {
   appliedWith,
   assertNodeMayWrite,
   BASELINE_NODE_STATE,
+  type ChangeItem,
   ChangeRepository,
   ContentTypeRepository,
   cannotUndo,
@@ -98,6 +99,7 @@ import {
   type StoredWorkflow,
   scratchRecordsOf,
   shownAs,
+  type TransferChange,
   TransferRunRepository,
   textIfKept,
   UnknownLanguageError,
@@ -1089,9 +1091,19 @@ export async function closedAmong(
   principal: Principal,
   keys: Iterable<string>,
   /** Those judged by where they stood instead, once they are in the bin. */
-  placed: ReadonlyMap<string, unknown> = new Map(),
+  placed?: ReadonlyMap<string, unknown>,
 ): Promise<string[]> {
-  if (principal.isAdmin) return []
+  return [...new Set((await closedNames(db, principal, keys, placed)).values())]
+}
+
+/** The same, each name by its item's key. */
+async function closedNames(
+  db: Db,
+  principal: Principal,
+  keys: Iterable<string>,
+  placed: ReadonlyMap<string, unknown> = new Map(),
+): Promise<Map<string, string>> {
+  if (principal.isAdmin) return new Map()
   const asked = [...new Set([...keys].map(normaliseUuid))]
   const stands = await standsIn(db, asked, [undefined])
   const closed = asked.filter((key) =>
@@ -1101,7 +1113,7 @@ export async function closedAmong(
   const names = new Map<string, string>()
   for (const some of inChunks(closed))
     for (const row of await nodes.byKeys(some)) names.set(normaliseUuid(row.key), row.text ?? '')
-  return [...new Set(closed.map((key) => names.get(key) || key))]
+  return new Map(closed.map((key) => [key, names.get(key) || key]))
 }
 
 /**
@@ -1117,6 +1129,41 @@ export async function closedInChange(
   if (principal.isAdmin) return []
   const rows = await new TransferRunRepository(db).changes(id)
   const items = await new ChangeRepository(db).itemsOf(id, { pages: true })
+  return [
+    ...new Set([
+      ...(await closedItems(db, principal, rows, items)).values(),
+      ...items
+        .filter(({ kind, path }) => kind !== 'page' && !mayReadFile(principal, path))
+        .map((item) => fileName(item.after ?? item.before, item.path)),
+    ]),
+  ]
+}
+
+/** The items a recorded change is not told to someone as holding, by key: those they may open now are. */
+export async function hiddenInChange(
+  db: Db,
+  principal: Principal,
+  rows: readonly TransferChange[],
+  items: readonly ChangeItem[],
+): Promise<Set<string>> {
+  const closed = [...(await closedItems(db, principal, rows, items)).keys()]
+  if (closed.length === 0) return new Set()
+  const stands = await standsIn(db, closed, [undefined])
+  return new Set(
+    closed.filter(
+      (key) => !stands.get(key)?.every((at) => !at.trashed && mayOpenAt(principal, at)),
+    ),
+  )
+}
+
+/** The items of a recorded change that someone may not open, each name by its key. */
+async function closedItems(
+  db: Db,
+  principal: Principal,
+  rows: readonly TransferChange[],
+  items: readonly ChangeItem[],
+): Promise<Map<string, string>> {
+  if (principal.isAdmin) return new Map()
   const under = (prefix: string) =>
     items.flatMap((item) =>
       item.path.startsWith(prefix) ? [{ key: item.path.slice(prefix.length), item }] : [],
@@ -1198,15 +1245,12 @@ export async function closedInChange(
   for (const some of inChunks(closed))
     for (const node of await new NodeRepository(db).byKeys(some))
       names.set(normaliseUuid(node.key), node.text)
-  return [
-    ...new Set([
-      ...(await closedAmong(db, principal, keys, parents)),
-      ...[...closed].map((key) => names.get(key) || gone.get(key)?.variants[0]?.name || key),
-      ...items
-        .filter(({ kind, path }) => kind !== 'page' && !mayReadFile(principal, path))
-        .map((item) => fileName(item.after ?? item.before, item.path)),
-    ]),
-  ]
+  return new Map([
+    ...(await closedNames(db, principal, keys, parents)),
+    ...[...closed].map(
+      (key) => [key, names.get(key) || gone.get(key)?.variants[0]?.name || key] as const,
+    ),
+  ])
 }
 
 /** Why what holds these is not taken away by someone who may not open them. `what` as it is said. */

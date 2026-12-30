@@ -49,3 +49,7 @@ Today `docs/changes.md` and the `changes` routes know a change only once it is p
 - [ ] Tested on SQLite and Postgres.
 - [ ] No operation added: it reads, so nothing joins the pairs and sequences of `938`.
 - [ ] Release notes, and `bun run generate`.
+
+## Implementation
+
+**What a change says it touched is held to what its reader may open.** `GET changes/<id>` named every page, media item and Library item of a published change to anyone with *Content*. It now leaves out what taking the change would refuse them (`closedItems`, `workspaces.ts`), but for what they may open where it stands now. The keys an undo left as drafts and the notes on open pages follow it, and an undo they may not make says “It holds something you may not open.” in place of the names of those. The remote protocol and the command line answer from the same route. The list only counts. No count of what is left out is said: the back office has no sentence for it there, and `pages` counts them all. Tested in `recorded-change-kept-to.test.ts`, for each kind, on both databases.

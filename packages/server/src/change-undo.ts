@@ -855,12 +855,14 @@ function servedApart(
 /**
  * What publishing the change did and what undoing it does, as a plan publishing's own checks
  * read (`mergeRefusals`, `coverageOf`), with where what is in the bin counts as standing.
+ * `closed` where it holds something the person may not open, which refuses it; `hidden`
+ * the nodes of what it names that they may not open, whatever else they may do to them.
  */
 async function askedOf(
   db: Db,
   undo: ChangeUndo,
   principal: Principal,
-): Promise<{ plan: MergePlan; chains: Map<number, string[]>; closed: boolean }> {
+): Promise<{ plan: MergePlan; chains: Map<number, string[]>; closed: boolean; hidden: Set<number> }> {
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db, { nodeState: undo.nodeState })
   const plan: MergePlan = { pages: [], pending: [], conflicts: [], findings: [] }
@@ -1054,7 +1056,23 @@ async function askedOf(
     if (was && why !== 'again' && why !== 'bin' && !opens(was.kind, await chainTo(key)))
       closed = true
   }
-  return { plan, chains, closed }
+  const asked = [
+    ...plan.pages.map(({ page }) => page),
+    ...plan.pending.map(({ pending }) => ({
+      kind: pending.objectKind as ContentKind,
+      nodeId: pending.nodeId,
+    })),
+  ]
+  const standing = await chainsOf(
+    db,
+    asked.flatMap(({ nodeId }) => (chains.has(nodeId) ? [] : [nodeId])),
+  )
+  const hidden = new Set(
+    asked.flatMap(({ kind, nodeId }) =>
+      opens(kind as ContentKind, chains.get(nodeId) ?? standing.get(nodeId) ?? []) ? [] : [nodeId],
+    ),
+  )
+  return { plan, chains, closed, hidden }
 }
 
 /** What the person lacks of what publishing the change, and undoing it, ask; and what covers it. */
@@ -1063,12 +1081,24 @@ export async function undoAsks(
   undo: ChangeUndo,
   principal: Principal,
 ): Promise<{ refusals: string[]; coverage: WorkspaceCoverage }> {
-  const { plan, chains, closed } = await askedOf(db, undo, principal)
+  const { plan, chains, closed, hidden } = await askedOf(db, undo, principal)
+  const lacking = (of: MergePlan) => mergeRefusals(db, principal, of, undefined, { chains })
+  const all = principal.isAdmin ? [] : await lacking(plan)
+  // What they lack is said by name only of what they may open.
+  const named =
+    all.length === 0 || hidden.size === 0
+      ? all
+      : await lacking({
+          ...plan,
+          pages: plan.pages.filter(({ page }) => !hidden.has(page.nodeId)),
+          pending: plan.pending.filter(({ pending }) => !hidden.has(pending.nodeId)),
+        })
+  const unnamed = closed || all.some((each) => !named.includes(each))
   const refusals = principal.isAdmin
     ? []
     : [
-        ...(closed ? ['It holds something you may not open.'] : []),
-        ...(await mergeRefusals(db, principal, plan, undefined, { chains })),
+        ...(unnamed ? ['It holds something you may not open.'] : []),
+        ...named,
         ...fileRefusals(principal, Object.fromEntries(undo.files.map((f) => [f.path, true]))),
       ]
   return {

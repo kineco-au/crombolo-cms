@@ -74,7 +74,7 @@ import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import type { SharedCheck } from './shared-check.ts'
 import { FileMergeRefused, type UndonePlan, type WorkspaceSchema } from './workspace-schema.ts'
-import { isMainName, MAIN_NAME_TAKEN } from './workspaces.ts'
+import { hiddenInChange, isMainName, MAIN_NAME_TAKEN } from './workspaces.ts'
 
 const json = (body: unknown, status = 200) => Response.json(body, { status })
 const refused = (message: string, status: number, extra: Record<string, unknown> = {}) =>
@@ -136,7 +136,14 @@ export async function imagesAmong(db: Db, keys: readonly string[]): Promise<Set<
 }
 
 /** Story 793: what a change's summary says of each page: what it is, and whether it is live. */
-async function pagesSaid(db: Db, pages: readonly TransferChange[], items: readonly ChangeItem[]) {
+async function pagesSaid(
+  db: Db,
+  touched: readonly TransferChange[],
+  items: readonly ChangeItem[],
+  /** Those its reader may not open, which are left out. */
+  hidden: ReadonlySet<string>,
+) {
+  const pages = touched.filter((p) => !hidden.has(normaliseUuid(p.nodeKey)))
   const keys = [...new Set(pages.map((p) => normaliseUuid(p.nodeKey)))]
   const nodes = new Map(
     (await new NodeRepository(db).byKeys(keys)).map((n) => [normaliseUuid(n.key), n]),
@@ -293,11 +300,11 @@ export function createChangesApi(
   }
 
   /** Story 833: who undid a change, by name, and when. */
-  async function undoneBy(id: string) {
+  async function undoneBy(id: string, hidden: ReadonlySet<string>) {
     const revert = await changes.revertOf(id)
     if (!revert) return null
     const { by, ...rest } = revert
-    const drafts = await draftsOf(id, revert.id)
+    const drafts = (await draftsOf(id, revert.id)).filter((key) => !hidden.has(key))
     const person = by ? await new UserRepository(db).byKey(by) : undefined
     return { ...rest, by: by && { key: by, name: person?.name ?? null }, drafts }
   }
@@ -316,18 +323,19 @@ export function createChangesApi(
     })
   }
 
-  /** A change with what it holds: its files, and its pages with what each did. */
-  async function detail(id: string) {
+  /** A change with what it holds: its files, and those of its pages `principal` may open with what each did. */
+  async function detail(id: string, principal: Principal) {
     const change = await changes.byId(id)
     if (!change) return undefined
     const all = await changes.itemsOf(id, { pages: true })
     const items = all.filter((i) => i.kind !== 'page')
     const pages = await new TransferRunRepository(db).changes(id)
-    const open = await openPagesOf(db, change)
+    const hidden = await hiddenInChange(db, principal, pages, all)
+    const open = (await openPagesOf(db, change)).filter((page) => !hidden.has(page.key))
     return {
       ...changeAnswered(change),
       publishedBy: change.kind === 'merge' && change.madeBy ? await personOf(change.madeBy) : null,
-      ...(change.status === 'reverted' ? { undone: await undoneBy(id) } : {}),
+      ...(change.status === 'reverted' ? { undone: await undoneBy(id, hidden) } : {}),
       pageEdits:
         change.kind === 'edit' && change.madeBy
           ? await changes.pageEditsBy(
@@ -346,7 +354,7 @@ export function createChangesApi(
       })),
       // Story 645: its action modules apart, each action an endpoint anyone can post to.
       actions: changedActions(items),
-      pageChanges: await pagesSaid(db, pages, all),
+      pageChanges: await pagesSaid(db, pages, all, hidden),
       // Story 492: what an applied site file wrote that this change does not carry.
       leftOut: all
         .filter((i) => i.path.startsWith(LEFT_OUT_PREFIX))
@@ -913,7 +921,7 @@ export function createChangesApi(
     }),
     read(':id', async ({ url, principal }, { id }) => {
       const key = normaliseUuid(id as string)
-      const found = await detail(key)
+      const found = await detail(key, principal)
       if (!found) return refused('There is no such change.', 404)
       // Story 833: whether this person may undo it, for the screen that offers it.
       return json(

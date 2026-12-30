@@ -527,6 +527,9 @@ Story 893:
 - **Taking a workspace away** is for administrators and members who may open all of it, there and in Main, people's details in a
   table's rows included (`closedIn`). Anyone else is refused before anything is read, with the names of up to five things
   they may not open. This holds for its export, a push or pull either way, what a linked pair agreed, and sending a staged one back.
+- **What a recorded change says it touched** (story 1147) is judged as taking it is: a page, media item or Library item the reader
+  may not open is left out, unless they may open it where it stands now. `pages` still counts them all (`hiddenInChange`). An undo they
+  may not make names what they lack only of what they may open, and says that it holds something they may not.
 - **Taking a recorded change, or the pages edited since a time,** is held to the same (story 908): *Pull* gives only what the person
   may open. Each item of a change is judged where it stands in Main now, and where the change found and left it, so a page moved
   or deleted since is no way round (`closedInChange`). One in the bin is judged by where it stood, where the change kept that.

@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Security
+
+- **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
+  `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
+  **Affected:** sites where some editors may open only part of the content. No migration and no new command. `docs/permissions.md`.
+
+  *Upgrading:* nothing to do.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
