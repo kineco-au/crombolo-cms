@@ -25,6 +25,7 @@ import {
   tabWorkspace,
   WORKSPACES_CHANGED,
   workspacesApi,
+  workspacesOnly,
 } from './workspace-client.js'
 import { unschedule } from './workspace-go-live.js'
 import { goLiveButtons } from './workspace-go-live-model.js'
@@ -445,7 +446,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
   async #refresh() {
     this.#mine = await workspacesApi.mine().catch(() => this.#mine)
     if (!this.#mine.enabled) return this.requestUpdate()
-    this.#workspaces = (await workspacesApi.list().catch(() => ({ items: [] }))).items ?? []
+    this.#workspaces = (await workspacesApi.every().catch(() => ({ items: [] }))).items ?? []
     // Renamed since this tab entered it: the tab keeps the name it has now.
     const chosen = currentWorkspace()
     const named = chosen ? this.#workspaces.find((w) => w.key === chosen.key) : undefined
@@ -458,7 +459,7 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     ).state
     this._items = menuFor({
       current,
-      workspaces: this.#workspaces,
+      workspaces: workspacesOnly(this.#workspaces),
       changes: this._changes,
       state: this._state,
     })
@@ -679,7 +680,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
    */
   #refresh = rereading(async () => {
     if (!this.#mine.enabled) return
-    this.#workspaces = (await workspacesApi.list().catch(() => ({ items: [] }))).items ?? []
+    this.#workspaces = (await workspacesApi.every().catch(() => ({ items: [] }))).items ?? []
     const current = here()
     this.#changes = current ? await heldIn(current.key) : 0
     this.#request = await requestOf(
@@ -707,7 +708,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     const current = here()
     const { merge, share, remove } = controlsFor({
       current,
-      workspaces: this.#workspaces,
+      workspaces: workspacesOnly(this.#workspaces),
       changes: this.#changes,
     })
     const view = current ? this.#workspaces.find((w) => w.key === current.key) : undefined
