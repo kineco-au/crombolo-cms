@@ -51,7 +51,7 @@ Two versions with a text the same share it only where nothing changed between th
 - **No scheduled time comes back.** A page has none from this release (`1122`), and a change recorded before kept only that there had been one (`kept-limits.ts`).
 - **No migration.** Nothing to draw, and no new command: `crombolo revert` undoes the change.
 
-**To be decided:** whether the comments on it come back too. They are lost the same way: `deleteNodeRows` deletes the threads of published workspaces, which stay with the item, closed. Recommended: yes. They are two more tables in steps 1 and 3 and one more thing for `1036` to erase. Nobody is told of them again, and those of a workspace still open stay out.
+**Decided by the maintainer, 2026-12-30:** the comments on it come back too. They are lost the same way today: `deleteNodeRows` deletes the threads of published workspaces, which stay with the item, closed. They are two more tables in steps 1 and 3 and one more thing for `1036` to erase. Nobody is told of them again, and those of a workspace still open stay out.
 
 **Tests,** the first failing first, on both databases: `tests/versions-come-back.test.ts` and its `-cli` twin, which compare the item’s History, each version as it reads, and each earlier change, before and after. For pages, Library items and media: deleted from the bin, emptied, gone by itself, with a branch below. Then: two languages, one deleted since; a field renamed, retired, cleared away, or of another kind since; a person gone; a version cleaned up; edited in the workspace before it is published; deleted and undone twice; a change undone that is older than the deletion; a deletion recorded by 0.117.0; the time and size for 200 pages of 50 versions.
 
@@ -67,11 +67,12 @@ Two versions with a text the same share it only where nothing changed between th
 
 - [ ] A test shows the gap first, for a page, a Library item and a media item, each undone as `1119` does it.
 - [ ] A page, a Library item or a media item deleted from the recycle bin, gone when it was emptied, or gone by itself after its days, comes back by the undo of the change that deleted it with every version it had: its text, names and languages, whose it was, when, and whether it is kept from cleanup. So does each one that was below it.
+- [ ] So do the closed comments on it and on each one below it, with whose each was and when, and nobody is told of them again.
 - [ ] They are there once the undo is published, whether it was in a workspace or a change with no workspace, and also where the item was edited in it first. Discarding it leaves nothing behind, and the deletion can be undone again.
 - [ ] A change made to the item before it was deleted shows, exports and can be undone as it could before the deletion.
 - [ ] What can’t come back, as its field or its language is gone, is left out without stopping the rest. A deletion recorded before 0.118.0 says that the versions weren’t kept.
 - [ ] No item has a scheduled time to bring back (`1122`), which a test shows for a change recorded by 0.117.0.
-- [ ] An item deleted permanently (`1036`) leaves none of its versions in any change. An export of the change that deleted it holds none.
+- [ ] An item deleted permanently (`1036`) leaves none of its versions or comments in any change. An export of the change that deleted it holds none.
 - [ ] What 200 pages of 50 versions add to a change, and the time to delete them and to publish the undo, are measured on both databases and in `docs/changes.md`. Opening that change in *Changes* reads none of it.
 - [ ] No new `crombolo` command: `crombolo revert` does it, here and with `--profile`.
 - [ ] No operation added. The pairs and sequences of `938` compare an item’s versions after a deletion from the bin is undone.
