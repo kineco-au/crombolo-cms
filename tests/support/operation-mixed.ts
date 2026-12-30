@@ -831,7 +831,7 @@ export async function playedMixed(
         faults.push(...breaks('refused', await timeComes(s, down)))
         return Response.json({})
       })
-      said.push('the time to unpublish comes')
+      said.push(`the time to unpublish comes: ${down.up.length} put up`)
       await follow(changes)
     }
   } finally {

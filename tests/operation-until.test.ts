@@ -45,7 +45,7 @@ describe(`pages put up until a time (${dialectUnderTest}, story 1117)`, () => {
       const { steps: did, faults } = await played(sequence)
       const left = settled(`until: ${name}`, faults)
       expect(left.length === 0 ? '' : [...did, ...left].join('\n')).toBe('')
-      expect(did).toContain('the time to unpublish comes')
+      expect(did.join('\n')).toMatch(/the time to unpublish comes: [1-9]\d* put up/)
     })
   for (const [name, steps] of Object.entries(BETWEEN)) holds(name, 'pages', [...PUT_UP, ...steps])
   holds('a change with no workspace', 'pages', PUT_UP, true)

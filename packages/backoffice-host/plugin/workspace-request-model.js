@@ -377,8 +377,15 @@ export function requestModel(request, now = new Date(), timeZone = undefined) {
   return {
     heading: back ? SENT_BACK_LABEL : request.state === 'approved' ? APPROVED_LABEL : WAITING_LABEL,
     sent: { ...request.sentBy, when: whenWords(request.sentAt, now, timeZone) },
-    publishes:
-      request.publishAt && !back ? `Publishes ${whenWords(request.publishAt, now, timeZone)}` : '',
+    publishes: back
+      ? ''
+      : [
+          request.publishAt ? `Publishes ${whenWords(request.publishAt, now, timeZone)}` : '',
+          // Story 1117: approved with it.
+          request.until ? `Unpublishes ${whenWords(request.until, now, timeZone)}` : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
     rows: request.workflows.map((w) => partRow(w, now, timeZone)),
     sentBack: back
       ? {

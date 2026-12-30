@@ -438,7 +438,7 @@ export async function played(
     shared.faults.push(...breaks('refused', await timeComes(s, its)))
     const after = await stateOf(s)
     const should = takenDown(before, its)
-    shared.steps.push('the time to unpublish comes')
+    shared.steps.push(`the time to unpublish comes: ${its.up.length} put up`)
     shared.faults.push(...breaks('meant', differs(s.labels, should, after)))
     const changes = (await changesOf(s)).filter((each) => !recorded.includes(each)).reverse()
     if (differs(s.labels, before, after).length === 0) return
