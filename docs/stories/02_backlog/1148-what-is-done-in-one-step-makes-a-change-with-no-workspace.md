@@ -25,7 +25,7 @@ What makes one: *Publish…* and *Unpublish…* on a page in Main (`1118`), an i
 6. **Left out** of the back office's lists, the switcher, *Edit in workspace*'s list, `workspace list` and `--workspace`. `GET workspaces` still answers them, marked `changeOnly`, as an older command line looks names up there. Approvals, *Releases*, the handover when someone leaves, conflicts and the checks before a type or language goes still see them.
 7. **Commands,** each with its MCP tool: `changes publish` (`--at`, `--until`, `--accept`, `--without-approval`), `unschedule`, `discard`, `edit`, `send`, `withdraw`. Each takes an id, or a name only one has. For a workspace's change it gives the `workspace` command. `workspace publish <name>` still takes a staged change by name, so `changes stage --into` scripts work on.
 
-**To be decided:** who, beside the person who made it and administrators, may see and act on one.
+**Decided by the maintainer, 2026-12-30:** beside the person who made it and administrators, anyone who may do everything it does may see it and act on it: publish it, give it a time or take that off, discard it, and *Edit in workspace*. For one that covers several items that is the right to each of them, as it stands when they act; for one from another site it is *Apply changes* too; for a restore it is the *Restore* right (`1151`). A workflow is asked as for whoever made it. Anyone else who may open an item it changes is told whose it is, what it does to that item and its time, and not its name. Once it is a workspace, a workspace's rules hold.
 
 **Tests,** the first failing first, on both databases: `change-only.test.ts` (made, refused and empty, stopped partway, each route, *Edit in workspace* and when it is refused, an owner who leaves); a test that goes through every reader of open workspaces and says which leave it out; `changes-cli.test.ts`; `upgrade-from-release.test.ts` with a staged change waiting; the pairs and sequences.
 
@@ -38,6 +38,7 @@ What makes one: *Publish…* and *Unpublish…* on a page in Main (`1118`), an i
 - [ ] A change with no workspace isn't in the back office's list of workspaces, the switcher, the list under *Edit in workspace*, or `crombolo workspace list`. A test names every place that reads open workspaces, and which kind each is.
 - [ ] It is published, scheduled, unscheduled, sent for approval and discarded by the rules of a workspace, and can't be edited.
 - [ ] *Edit in workspace* makes it a workspace with the same change in it. While it is scheduled, sent or in a release that is refused, saying what to do first.
+- [ ] Someone who didn't make it, and may do everything it does, publishes, schedules, unschedules, discards and edits it. Someone who may do only part of it can do none of these, and is told only what the page itself says. It is the same from the back office, the API and the command line.
 - [ ] A step that is refused, or changes nothing, leaves no change behind.
 - [ ] A change staged from another site is one, with *Apply* and *Reject* and the rights it needs today. One that waited through the upgrade from 0.117.0 is listed and applied the same way.
 - [ ] A change with no workspace whose maker leaves the site is handed over as a workspace is.
