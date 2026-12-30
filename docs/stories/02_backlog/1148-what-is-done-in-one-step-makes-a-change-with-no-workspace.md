@@ -11,7 +11,7 @@ As an editor, I want taking a page down, or bringing in a file, not to leave a w
 
 **Decided by the maintainer, 2026-12-30:** what is done in one step makes a change with no workspace. It isn't in the list of workspaces or the switcher. It is listed with the changes, as waiting or scheduled (`1149`). Storage stays: it is a row of `workspace` that says it is only a change. The words are `1147`'s.
 
-What makes one: *Publish…* and *Unpublish…* on a page in Main (`1118`), an import that names no workspace (`1120`), the time to unpublish (`1117`), a page's times at the upgrade (`1122`), restoring from the recycle bin (`1151`), and a change staged from another site.
+What makes one: *Publish…* and *Unpublish…* on a page in Main (`1118`), an import that names no workspace (`1120`), the time to unpublish (`1117`), a page's times at the upgrade (`1122`), restoring from the recycle bin (`1151`), an undo (`1119`), and a change staged from another site.
 
 ## Plan
 
