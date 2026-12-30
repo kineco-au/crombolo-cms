@@ -32,12 +32,12 @@ A page has times in Main and in a workspace today (the `workspace_schedule` tabl
 2. **Past times:** the timer's rule as it is. Up to an hour late it is published; later it is *Not published*, and says so.
 3. **Taken out:** `setSchedule` and what calls it, `runScheduledPublishing`, `SCHEDULE_THE_WORKSPACE`, the times in `workspace-merge*.ts`, `change-transfer.ts`, `language-removal.ts`, `kept-limits.ts` and `later-runs.ts`, the `schedule` action of `publishing.ts`, the fields and `publishSchedules` with a time. The API answers 409: *A page has no time of its own. Schedule the workspace.* An export holds no times.
 4. **The two tables stay,** empty, until a later release: dropping them is a contract, and a 0.117.0 server beside this one reads them. What it writes there is moved once it is gone.
-5. **`takeTimes`** (`packages/transfer/src/import.ts`) goes. A time in a file that has passed is never acted on, and the import's report lists each it left out with its page. One still to come is as decided below.
+5. **`takeTimes`** (`packages/transfer/src/import.ts`) goes. A time in a file that has passed is never acted on, and the import's report lists each it left out with its page. One still to come is left out and listed too, as decided below.
 6. **`content unschedule`** is refused with the sentence, by `1120`'s `goneFlags` way. The two sequences in the context go with the operation `time` of `operation-mixed.ts`.
 
 **Decided by the maintainer, 2026-12-30:** a time set on a page in a workspace that nobody has published yet, which is one set before 0.111.0 (`788`), is taken off at the upgrade. The workspace's owner gets a notice naming the page and the time, so that they can give the workspace that time. Nothing goes live by it. Where the owner has left, whoever the workspace was handed to is told, or else the administrators.
 
-**To be decided:** what a time does that comes in a change from a site still on 0.117.0, or in a file, and has not passed yet.
+**Decided by the maintainer, 2026-12-30:** a time still to come, in a change from a site on 0.117.0 or in a file, is left out, and the report lists it with its page: *“Offers” was to go live on 1 March. Schedule this change to keep that time.* The page comes in as it would without it.
 
 **Tests,** the first failing first, on both databases: `tests/times-settled.test.ts` (each kind, both on a page down and on one live, languages apart, a Library item, an hour and a day late, a setter deleted, one covered, a clash with a scheduled workspace, stopped partway); `import` with a passed time each way; the refusals; `954`'s site.
 
@@ -59,4 +59,5 @@ A page has times in Main and in a workspace today (the `workspace_schedule` tabl
 - [ ] The trial of an upgraded site (`954`) has a page with each kind of time, and one with both.
 - [ ] No operation added: setting and clearing a page's time are taken out of the pairs and sequences of `938`, with the kept sequences that used them.
 - [ ] Release notes, heading *Upgrading*: where a page's times went, and that a site passing changes to another sees a scheduled page go live there once the change is carried over, not at the same minute. `bun run generate`.
+- [ ] A time still to come, in a file or in a change from a site on 0.117.0, is left out, and the report names its page and the time, from the back office and the command line.
 - [ ] A time in an imported file is never acted on because it has passed: today an import without `--publish` writes a passed *publish at* as it is and the scheduler publishes the page at its next look, and a passed *unpublish at* takes a live page down (found by a review, 2026-12-30; `takeTimes`, `packages/transfer/src/import.ts`). The import says which times it left out.
