@@ -9555,17 +9555,22 @@ export class DocumentRepository {
   async #draftsSince(key: string): Promise<DocumentAggregate[]> {
     const node = await this.#nodes.byKey(key)
     if (!node) return []
-    const events = await this.#read('id', 'versions-left', node.id, async (ids) =>
-      grouped(
+    const events = await this.#read('id', 'versions-left', node.id, async (ids) => {
+      const nodes = await this.#db.q
+        .selectFrom('node')
+        .select(['id', 'unique_id'])
+        .where('id', 'in', ids)
+        .execute()
+      const idOf = new Map(nodes.map((n) => [normaliseUuid(String(n.unique_id)), Number(n.id)]))
+      return grouped(
         await this.#db.q
-          .selectFrom('content_transfer_change as c')
-          .innerJoin('node as n', 'n.unique_id', 'c.node_key')
-          .select(['n.id as node_id', 'c.before_event_id', 'c.event_id'])
-          .where('n.id', 'in', ids)
+          .selectFrom('content_transfer_change')
+          .select(['node_key', 'before_event_id', 'event_id'])
+          .where('node_key', 'in', [...idOf.keys()])
           .execute(),
-        (row) => Number(row.node_id),
-      ),
-    )
+        (row) => idOf.get(normaliseUuid(String(row.node_key))) as number,
+      )
+    })
     const published = (await this.#lastPublish(node.id)) ?? 0
     const left = new Set(
       (events ?? []).flatMap((row) => [row.before_event_id, row.event_id]).map(Number),
