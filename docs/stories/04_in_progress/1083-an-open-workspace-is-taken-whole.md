@@ -22,10 +22,10 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - [x] A page made in an open workspace is live on the other site once published there, as a new page of a workspace is here.
 - [x] Library folders go with it, made, renamed, moved and binned.
 - [x] Taken while open and taken once published, the same workspace arrives the same.
-- [ ] Each sequence kept for these passes and is off the list, and stays as a test.
+- [x] Each sequence kept for these passes and is off the list, and stays as a test.
 - [x] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
 - [x] No operation is added; the pairs and sequences of 938 already carry these to a second site.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## What the tests showed
 

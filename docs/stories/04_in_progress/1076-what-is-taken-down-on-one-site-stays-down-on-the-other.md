@@ -23,10 +23,10 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - [x] A change to a page never brings back a language that is down on the site it came from and that the change doesn't bring back.
 - [x] An undo that takes something down takes it down on the other site.
 - [x] `793` holds: what is down on the other site alone stays down.
-- [ ] Each sequence kept for these passes and is off the list, and stays as a test.
+- [x] Each sequence kept for these passes and is off the list, and stays as a test.
 - [x] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
 - [x] No operation is added; the pairs and sequences of 938 already carry these to a second site.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## What the tests showed
 
