@@ -3,6 +3,7 @@
 - **A change** is what alters Main. It is there from when it is begun, under one id, and says how it stands: open, scheduled, not published,
   published or undone.
 - **A workspace** is where people work on a change: its name, colour, members, comments, preview and link to another site. Each has one change.
+- **A change with no workspace** is what was done in one step, or staged from another site. It is listed with the changes, never among the workspaces ([below](#a-change-with-no-workspace-story-1148)).
 
 [Workspaces](workspaces.md) are described on their own. What is published in Main is recorded here, whether it came from a workspace or not.
 
@@ -19,7 +20,7 @@
 A workspace's change has the workspace's own key as its id, from when the workspace is opened to after it is undone (`changeKeyOf` and `changeStateOf`,
 `packages/data/src/workspace-change.ts`). Nothing is stored for it: it is read from the workspace until it is published, and from the recorded change after. The exceptions:
 
-- **Staged as it came from another site,** it has the key it had there. Opened to work in, it is a change of its own (story `458`).
+- **Staged as it came from another site,** it has the key it had there. Made a workspace with *Edit in workspace*, it is a change of its own (story `458`).
 - **In a linked workspace,** each end has its own.
 - **Published with others,** in a release or together, it becomes part of one change that holds them all, with an id of its own. Until then each has its own. Asked for by a
   workspace's key, the change that holds it is answered.
@@ -29,12 +30,39 @@ A workspace's change has the workspace's own key as its id, from when the worksp
 
 An import that is expected (story `690`) has no state until it comes.
 
-**Who sees one not published yet:** whoever may open its workspace. To anyone else it isn't there: the list leaves it out, and its id is answered 404. Of what it holds, a page, media item or
+**Who sees one not published yet:** whoever may open its workspace, or, where it has none, whoever may [act on it](permissions.md#a-change-with-no-workspace-story-1148). To anyone else it isn't there: the list leaves it out, and its id is answered 404. Of what it holds, a page, media item or
 Library item the reader may not open, there or in Main, is left out, but for whoever decides its request. A published change is for everyone with Content, and names its workspace only
 to its members, administrators, and everyone where the workspace is shown to all editors.
 
 **From the command line:** `crombolo changes --state open`, `scheduled` or `not-published` lists those not published yet, `crombolo changes <id>` shows one in any state, and `crombolo workspace status` gives
 the workspace's change. With no `--state`, `crombolo changes` lists what is recorded, as before. `--state` is refused before anything is sent to a site on an earlier release (`change-states`).
+
+## A change with no workspace (story 1148)
+
+What is done in one step makes one: it is whole from the start, so there is nothing to work on. A change staged from another site is one too, until somebody edits it. It is
+stored as a workspace is, marked `change_only` in `workspace`, or read as one where it was staged as it came and isn't linked, so what an earlier release staged needs no rewriting.
+
+- **Made by one function,** `inOneStep` (`packages/server/src/change-only.ts`). It opens a workspace, does the work in it and marks it last, so one that is marked holds all of its step. Refused, failed or with
+  nothing changed, it leaves nothing. Stopped partway, it stays as a workspace of whoever began it.
+- **Known by its id.** Several may have one name, and none takes a name from a workspace.
+- **Read only.** It has no colour, members or comments, and nothing more goes into it: anyone who tries is told to make it a workspace first (`CHANGE_READ_ONLY`).
+- **Published, scheduled, sent for approval, withdrawn and discarded** as a workspace is, by the same routes. Workflows cover it, a release may hold it, and it is handed over when its
+  owner leaves. One from another site is applied or rejected as before.
+- ***Edit in workspace*** makes it a workspace, with a number after its name where that is taken, and whoever pressed it in it. Scheduled, sent or in a release, it is refused, saying what to
+  do first. From then on it is a workspace like any other, emptied or not.
+- **Left out** of the workspace lists, the switcher, `crombolo workspace list` and `--workspace`. `GET workspaces` answers it, marked `changeOnly`. Approvals, *Releases*, conflicts and what is checked before a
+  type or language is deleted see it. `tests/open-workspaces-read.test.ts` lists each place that reads them, and which it does.
+
+| Command | |
+| --- | --- |
+| `crombolo changes publish <change>` | publishes it, or schedules it with `--at`; `--accept` and `--without-approval` as for a workspace |
+| `crombolo changes unschedule <change>` | takes its time off |
+| `crombolo changes send <change>` · `withdraw <change>` | sends it for approval, and takes that back |
+| `crombolo changes discard <change>` | discards it |
+| `crombolo changes edit <change>` | makes it a workspace |
+
+`<change>` is its id, or its name where only one has it; two are refused with the id of each. For a workspace's change the command to use is given. `crombolo workspace publish <name>` still takes a staged change by name.
+A site on an earlier release is refused before anything is sent (`change-actions`).
 
 ## What is recorded
 

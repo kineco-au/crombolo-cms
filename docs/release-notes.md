@@ -42,6 +42,19 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. `--state` needs the site on this release too, and is refused for one on an earlier release.
 
+- **What is done in one step makes a change with no workspace (1148).** Such a change is whole from the start, so it isn't among the workspaces: it is listed with the changes, open or scheduled. A change staged from another site is the first of these. Later stories add the rest.
+  - It is published, scheduled, sent for approval and discarded as a workspace is, and can't be edited. *Edit in workspace* makes it a workspace, with a number after its name where a workspace has that name.
+  - Besides whoever made it and administrators, anyone who may do everything it does may act on it. For one from another site that is *Apply changes* too, as now.
+  - `crombolo changes publish`, `unschedule`, `send`, `withdraw`, `discard` and `edit` act on one, by its id or by a name only one has. Each is an MCP tool. `crombolo workspace publish <name>` still applies a staged change.
+  - `GET workspaces` answers them after the workspaces, marked `changeOnly`.
+
+  Migration 182, `AddChangesOnly`, adds a column to `workspace` and rewrites nothing. `docs/changes.md`, `docs/workspaces.md` and `docs/permissions.md`.
+
+  *Upgrading:*
+  - A staged change is no longer in the list of workspaces, the switcher or `crombolo workspace list`. `crombolo changes --state open` lists it, one that waited through the upgrade too, and `crombolo changes edit <id>` makes it a workspace.
+  - `--workspace` naming one is refused for a write, saying the command to use.
+  - A server of 0.117.0 beside this one still shows them as workspaces, and lets their owner edit one that isn't scheduled. What it then holds is what is published.
+
 - **What is in the recycle bin stays as it was deleted (1150).** An item in the bin could still be edited, renamed, moved, put in order, given an earlier version, a hostname or a members-only rule, or taken down: through the Management API, with the commands,
   or from a workspace. So what came back was not always what went. Each is now refused, in Main and in a workspace, for pages, media, Library items and Library folders: *"About" is in the recycle bin. Restore it first.* `crombolo content`, `media` and `library` say the same, here and with `--profile`.
   One item can no longer be restored, or deleted for good, out of a branch that was deleted whole: *"Team" was deleted with "About".* Restore the branch, then move the item. What a workspace put in the bin itself is taken back by undoing that in the workspace.

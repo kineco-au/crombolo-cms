@@ -134,7 +134,7 @@ down notices (story 365).
   - `workspace-publish` means a workspace can be published into what the site serves
     (see below).
   - `changes` means the site's changes can be listed, taken as change bundles, and
-    another site's staged or applied here (see below); `change-states` that changes not published yet are listed by `state` (story `1147`); `changes-named` that a change is
+    another site's staged or applied here (see below); `change-states` that changes not published yet are listed by `state` (story `1147`); `change-actions` that `GET workspaces` marks a change with no workspace `changeOnly` and `workspaces/{key}/editable` makes one a workspace (story `1148`); `changes-named` that a change is
     staged under its own name, a name an open workspace has refused, and `editable=true`
     lands it open to work in (story 729). A client that needs the name kept says so before
     sending anything to a site without it; `workspace-links` that a workspace's change updates

@@ -1473,6 +1473,9 @@ shows it fails, so the fix takes it off:
 operation on what another workspace put in the bin. A new operation joins it by being in the pairs. `tests/support/operation-carried.ts` says what may differ and why.
 The sequences below carry every change they make (story `1049`).
 
+**In one step.** `tests/operation-one-step.test.ts` does each operation as a change with no workspace (story `1148`), publishes it as it is, or once it is made a workspace and changed again, has the second site take it, and undoes it.
+One seed in four of the sequences below publishes each of its workspaces as such a change (`onceOf`), and is kept with `once: true`.
+
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
 step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Three seeds in four are on pages, media or the Library. The
 fourth is on a `mixed` site (`tests/support/operation-mixed.ts`): two languages, items that use one another, words, times and types,
