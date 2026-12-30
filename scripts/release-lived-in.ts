@@ -211,7 +211,10 @@ const FILES = { site: '../whole-site.tgz', users: '../users.tgz' }
 async function applyFiles(trial: Trial, release: Release, lived: Lived): Promise<void> {
   const apply = async (what: string, ...args: string[]) =>
     trial.check(`${what}, applied after the upgrade`, async () => {
-      if (!didOrSaid(trial, what, await accepting(release, ...args))) return
+      const ran = await accepting(release, ...args)
+      if (what.startsWith('content files') && ran.code !== 0)
+        return trial.fault(`${what} are refused by the site they were written from`, said(ran))
+      if (!didOrSaid(trial, what, ran)) return
       await undamaged(trial, release, `${what} were applied`)
       const others = differences(lived.held, await held(release))
       if (others.length > 0) trial.fault(`${what} leave the site otherwise`, others.join('\n'))
