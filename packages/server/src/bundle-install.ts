@@ -98,7 +98,13 @@ import {
   revertCode,
   stageCode,
 } from './bundle-code-install.ts'
-import { keepMedia, planMedia, restoreMedia, revertMedia } from './bundle-media-files.ts'
+import {
+  keepMedia,
+  mediaAsHere,
+  planMedia,
+  restoreMedia,
+  revertMedia,
+} from './bundle-media-files.ts'
 import {
   announceFiles,
   type CarriedSections,
@@ -375,6 +381,13 @@ export function readBundle(
     loaded,
   }
 }
+
+/** A bundle as this site is to be compared with it, its media files named as they are here. */
+export const bundleHere = (
+  db: Db,
+  config: CromboloConfig,
+  bundle: ResolvedBundle,
+): Promise<ResolvedBundle> => mediaAsHere(db, () => mediaStoreFor(config), bundle)
 
 /**
  * The check an install that never reached the content reports.
@@ -856,10 +869,14 @@ export async function checkBundleContent(
   input: TransferInput & { skipWorkflows?: boolean },
   vouch?: Vouch,
 ): Promise<ContentCheckResult> {
-  const bundle = readBundle(input.bundle, config.siteDir, input.passphrase, {
-    expects: input.expects,
-    before: input.read,
-  })
+  const bundle = await bundleHere(
+    db,
+    config,
+    readBundle(input.bundle, config.siteDir, input.passphrase, {
+      expects: input.expects,
+      before: input.read,
+    }),
+  )
   const provenance = await bundleProvenance(bundle, vouch)
   const signature = await signatureDecision(db, config, bundle, provenance, input)
   if (signature.problem) throw new CommandError(`This bundle is refused: ${signature.problem}.`)
@@ -1170,10 +1187,14 @@ async function installBundleContentAs(
   input: ContentImportInput,
   vouch?: Vouch,
 ): Promise<ContentImportResult> {
-  const bundle = readBundle(input.bundle, config.siteDir, input.passphrase, {
-    expects: input.expects,
-    before: input.read,
-  })
+  const bundle = await bundleHere(
+    db,
+    config,
+    readBundle(input.bundle, config.siteDir, input.passphrase, {
+      expects: input.expects,
+      before: input.read,
+    }),
+  )
   const { blobs } = bundle
   let carried = bundle.carried
   const set = bundle.set

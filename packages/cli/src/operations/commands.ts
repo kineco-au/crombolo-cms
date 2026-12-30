@@ -171,6 +171,7 @@ export {
   applySections,
   askOfRevert,
   type BundleSummary,
+  bundleHere,
   type CarriedSections,
   CONTENT_OBJECT_TYPES,
   CommandError,

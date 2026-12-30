@@ -8,8 +8,14 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { ObjectTypes, SystemNodes } from '@crombolo/core'
-import { type Db, NodeRepository, PageCommentRepository, WorkspaceRepository } from '@crombolo/data'
+import { type DataTypeModel, ObjectTypes, SystemNodes } from '@crombolo/core'
+import {
+  DataTypeRepository,
+  type Db,
+  NodeRepository,
+  PageCommentRepository,
+  WorkspaceRepository,
+} from '@crombolo/data'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
 
 const dbs: Db[] = []
@@ -100,12 +106,12 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: "a type and every workspace's copy of it: what names any of them uses the type",
   },
   'packages/data/src/repositories/content-types.ts': {
-    count: 19,
-    why: 'types, a deleted one’s Main row by the key its workspace copy came from among them; Main’s properties, joined to a type of no workspace; whether a parent is a File or a Product catalogue, which its own type key says alike in every copy; a workspace’s own copy of a property, by its own key',
+    count: 20,
+    why: 'types, a deleted one’s Main row by the key its workspace copy came from among them; Main’s properties, twice, joined to a type of no workspace; whether a parent is a File or a Product catalogue, which its own type key says alike in every copy; a workspace’s own copy of a property, by its own key',
   },
   'packages/data/src/repositories/data-types.ts': {
-    count: 4,
-    why: "data types; a property by key, Main's or the workspace's own",
+    count: 5,
+    why: "data types, and which of Main's are live: a workspace's copy is under a key of its own (`workspaceRowKey`); a property by key, Main's or the workspace's own",
   },
   'packages/data/src/rejection-notes.ts': {
     count: 1,
@@ -321,6 +327,45 @@ describe(`a key in Main and in workspaces (${dialectUnderTest})`, () => {
       ownerKey: crypto.randomUUID(),
     })
     expect(await nodeOf(fourth.id)).toBe(0)
+  })
+
+  test('data types saved together in Main go by Main’s, whatever a workspace’s copy is', async () => {
+    const db = await migratedDb()
+    dbs.push(db)
+    const one = await new WorkspaceRepository(db).open({
+      name: 'One',
+      ownerKey: crypto.randomUUID(),
+    })
+    const main = new DataTypeRepository(db)
+    const there = new DataTypeRepository(db, { workspace: one })
+    const named = (name: string): DataTypeModel => ({
+      key: crypto.randomUUID(),
+      alias: name.toLowerCase(),
+      name,
+      editorAlias: 'Umbraco.TextBox',
+      editorUiAlias: null,
+      dbType: 'Nvarchar',
+      values: [],
+      parentKey: null,
+    })
+    const [gone, kept] = [named('Gone'), named('Kept')]
+    for (const model of [gone, kept]) {
+      await main.save(model)
+      await there.save(model)
+    }
+    await main.retire(gone.key)
+    await there.delete(kept.key)
+    const saved: string[] = []
+    await main.saveAll([gone, kept], (model, save) => {
+      saved.push(model.name)
+      return save()
+    })
+    expect(saved).toEqual(['Gone'])
+    expect((await main.byKeys([gone.key, kept.key])).map(({ name }) => name)).toEqual([
+      'Gone',
+      'Kept',
+    ])
+    expect(await there.byKey(kept.key)).toBeUndefined()
   })
 
   test('Main never holds two under one key, nor a workspace two of its own', async () => {

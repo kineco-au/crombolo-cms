@@ -541,6 +541,8 @@ of three and a page of thirty cost and expects the same number.
 - `tests/load/language-setting.bench.ts`, in `test:bench`: a property made to vary by language
   and back, then its type, on 10,000 pages in three languages (`CROMBOLO_BENCH_PAGES`). It prints the times,
   which [`data-model.md`](data-model.md) holds, and has no budget.
+- `tests/load/type-saves.bench.ts`, in `test:bench`: one type saved, staged and published on sites of 10, 50 and 200 types (story 1101). Its figures and budgets are in
+  [performance](performance.md#saving-and-publishing-a-type).
 - `tests/load/content-check.bench.ts`, in `test:bench`: `crombolo content check` over 2,000 items (story 940), its time, the memory it takes
   and how long a save beside it waits. `CROMBOLO_BENCH_CHECK_ITEMS` sets another number.
 - `tests/load/affected-items.bench.ts`, in `test:bench`: what a publish's plan takes from pages (story 832), counted on

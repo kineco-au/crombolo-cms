@@ -9,7 +9,16 @@ point at `docs/stories/`.
 - **What a workspace typed in a field it gave another editor is published (1130).** Where Main’s field was given the same editor first, in Main or by another workspace, the workspace showed Main’s value again and its publish left out what was typed, with nothing said. Two workspaces published together could lose it the same way.
   It now stays in the workspace and is published. No migration and no new command. `docs/schema-as-code.md`, “A field given another editor”.
 
-  *Upgrading:* nothing to do.
+- **Saving or publishing a type is quick on a site with many of them (1101).** It took longer with each type a site gained: 10 to 15 seconds was reported from a hosted site of some 60 types and data types. Each save read every type one by one, and each publish, and each
+  change received from another site, wrote every type again. The more types, and the further the database is from the server, the longer it took: one change staged on a site of 200 types sent 23,000 statements to the database, and now
+  sends some 300. In the benchmark on Postgres, at 200 types, a save went from 2.6 s to 0.15 s and a publish from 2.5 s to 0.5 s. A publish still reads and checks all the types, so it is a little slower with more of them. **Affected:** sites that change types while running, most of all those with many types or a database on
+  another machine. No migration and no new command. `docs/performance.md`, "Saving and publishing a type".
+
+  *Upgrading:* nothing to do. A longer time-out set on a proxy for this can go back to what it was.
+
+- **A site's own content files are applied to it after a picture was uploaded (1108).** Once a picture or a file had been uploaded, by hand, through the Management API or with `crombolo media import`, what `crombolo content export --all` wrote was refused by
+  `crombolo site apply` on the same site: *its umbracoFile differs from the bundle's*, for each upload. Nothing was lost, and nothing was applied. A file that is the same as the one the site has is now taken as it is and stays at its
+  address. One that differs is still refused, naming it. **Affected:** sites that keep their content in files and take uploads. No migration and no new command. `docs/bundles.md`, "Media".
 
 - **A publish leaves alone a field that Main gave another editor (1131).** A workspace whose copy of the type still had the old editor could empty the field in Main, or save it in the old editor’s form, on any page it changed, without having touched the field.
   The field now stays as Main has it. What the workspace did type in it is converted as it is published, and the publish is refused, naming the item and why, where Main’s field can’t hold it. No migration and no new command. `docs/schema-as-code.md`, “A field given another editor”.
@@ -40,6 +49,8 @@ point at `docs/stories/`.
 - **Words kept as an import is undone are all kept (1134).** `crombolo site revert --resolve dictionary=skip` deleted dictionary items where one changed since had been moved into another that was going back into it. Both now stay, with all that is in them. No migration and no new command. `docs/content-transfer.md`, “The revert”.
 
   *Upgrading:* nothing to do. The run’s folder has the dictionary as it was before such an undo, and undoing the undo puts it back.
+
+  *Upgrading:* nothing to do. An apply that was refused for this goes through as it is, without `--resolve`.
 
 - **A branch written as content files stays where it is when it is applied again (1085).** Files written with `crombolo content export --root` for a branch lower down the site don't say what it was under. `crombolo site apply --resolve-all=take-bundle` could move it to the top level, with new addresses, and was refused where its type isn't allowed there.
   It now stays under the page it is under here, unless that page is one of the files too. No migration and no new command. `docs/bundles.md`.

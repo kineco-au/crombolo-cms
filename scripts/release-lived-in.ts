@@ -207,17 +207,38 @@ async function undoEach(trial: Trial, release: Release, lived: Lived): Promise<v
 
 const FILES = { site: '../whole-site.tgz', users: '../users.tgz' }
 
+const EARLIER_FILES = 'content files of the earlier release'
+
+/** 0.116 and earlier write no key for a media folder (story 983), so one made on the site is asked about. */
+function onlyFoldersUnnamed(ran: Ran): boolean {
+  const asked = [...said(ran).matchAll(/^\s*\[(?!auto)\w+\s*\] (.+)$/gm)].map(
+    ([, text]) => text ?? '',
+  )
+  return (
+    ANSWERS.has(ran.code) &&
+    asked.length > 0 &&
+    asked.every((text) => /^something called "[^".]+" is already here, so /.test(text))
+  )
+}
+
 /** Each file is applied to the site it was written from, which then holds what it held. */
 async function applyFiles(trial: Trial, release: Release, lived: Lived): Promise<void> {
   const apply = async (what: string, ...args: string[]) =>
     trial.check(`${what}, applied after the upgrade`, async () => {
-      if (!didOrSaid(trial, what, await accepting(release, ...args))) return
+      const ran = await accepting(release, ...args)
+      if (what === EARLIER_FILES && onlyFoldersUnnamed(ran))
+        return trial.say(
+          `ok  ${what}: only its media folders have no key in them, and are asked about`,
+        )
+      if (what.startsWith('content files') && ran.code !== 0)
+        return trial.fault(`${what} are refused by the site they were written from`, said(ran))
+      if (!didOrSaid(trial, what, ran)) return
       await undamaged(trial, release, `${what} were applied`)
       const others = differences(lived.held, await held(release))
       if (others.length > 0) trial.fault(`${what} leave the site otherwise`, others.join('\n'))
     })
   await apply('its users file', 'users', 'import', FILES.users, '--update')
-  await apply('content files of the earlier release', 'site', 'apply', '--publish')
+  await apply(EARLIER_FILES, 'site', 'apply', '--publish')
   await release.crombolo('content', 'export', '--all')
   await apply('content files written again', 'site', 'apply', '--publish')
   await apply('its whole-site file', 'site', 'import', FILES.site, '--replace', '--yes')

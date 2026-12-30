@@ -55,7 +55,7 @@ import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
 import { waitingInBin } from './binned-types.ts'
 import type { Leaving } from './goes-with.ts'
 import { carryLanguageSetting, carryTypeLanguage, holdingItems } from './language-setting.ts'
-import { NodeRepository } from './nodes.ts'
+import { NodeRepository, type NodeRow } from './nodes.ts'
 import { dropUnneededDataTypes } from './retired.ts'
 import { anyBlockOf } from './type-uses.ts'
 
@@ -259,6 +259,122 @@ const usedType = (eb: ExpressionBuilder<{ ct: CoreTables['content_type'] } & Cor
     ),
   ])
 
+type StoredBool = (value: boolean) => ReturnType<Db['dialect']['boolValue']>
+
+/** What every save of a type writes to its row. */
+const typeColumns = (type: ContentTypeAggregate, bool: StoredBool) => ({
+  alias: type.alias,
+  icon: type.icon ?? null,
+  description: type.description ?? null,
+  list_view: type.collectionKey ?? null,
+  is_element: bool(type.isElement),
+  allow_in_library: bool(type.allowedInLibrary),
+  allow_at_root: bool(type.allowedAsRoot),
+  variations: variationFlags(type.variesByCulture, type.variesBySegment),
+  prevent_cleanup: bool(type.cleanup.preventCleanup),
+  keep_all_versions_newer_than_days: type.cleanup.keepAllVersionsNewerThanDays ?? null,
+  keep_latest_version_per_day_for_days: type.cleanup.keepLatestVersionPerDayForDays ?? null,
+  since_version: type.sinceVersion ?? null,
+})
+
+/** What every save of a property writes to its row, but for the rows it names. */
+const propertyColumns = (property: PropertyTypeModel, bool: StoredBool) => ({
+  alias: property.alias,
+  name: property.name,
+  description: property.description ?? null,
+  sort_order: property.sortOrder,
+  mandatory: bool(property.mandatory),
+  mandatory_message: property.mandatoryMessage ?? null,
+  validation_reg_exp: property.regEx ?? null,
+  validation_reg_exp_message: property.regExMessage ?? null,
+  label_on_top: bool(property.labelOnTop),
+  variations:
+    variationFlags(property.variesByCulture, property.variesBySegment) |
+    (property.variesByEnvironment ? ENVIRONMENT_VARIATION : 0),
+  since_version: property.sinceVersion ?? null,
+})
+
+const latestVersionId = async (db: Db): Promise<number> =>
+  Number(
+    (
+      await db.q
+        .selectFrom('content_version')
+        .select((eb) => eb.fn.max('id').as('id'))
+        .executeTakeFirst()
+    )?.id ?? 0,
+  )
+
+/** Whether a save of `type` would leave its rows as they are read in `was`: of what it says nothing, it changes nothing. */
+function isStoredAs(
+  was: ContentTypeAggregate,
+  type: ContentTypeAggregate,
+  kind: ContentTypeKind,
+): boolean {
+  const flag = (value: boolean) => value
+  const said = <T>(value: T | undefined, column: (value: T) => unknown, held: T | undefined) =>
+    value === undefined ? undefined : [column(value), held === undefined ? null : column(held)]
+  const agree = (pairs: ReadonlyArray<unknown[] | undefined>) =>
+    pairs.every((pair) => pair === undefined || pair[0] === pair[1])
+  const key = (one: string | null | undefined) => (one ? normaliseUuid(one) : null)
+  const row = (one: ContentTypeAggregate) => ({
+    ...typeColumns(one, flag as StoredBool),
+    list_view: key(one.collectionKey),
+    name: one.name,
+    containers: one.containers
+      .map((c) => [
+        key(c.key),
+        c.name ?? null,
+        c.alias ?? null,
+        c.type,
+        c.sortOrder,
+        key(c.parentKey),
+      ])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    compositions: one.compositions.map((c) => key(c.contentTypeKey)),
+    allowed: one.allowedContentTypes
+      .map((c) => [key(c.contentTypeKey), c.sortOrder])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+  })
+  if (!Bun.deepEquals(row(was), row(type)) || was.properties.length !== type.properties.length)
+    return false
+  if (
+    !agree([
+      said(type.siteSearch, Boolean, was.siteSearch),
+      said(type.siteSettings, Boolean, was.siteSettings),
+      said(type.leaveOutWhereMissing, Boolean, was.leaveOutWhereMissing),
+      said(type.seo, seoColumn, was.seo ?? null),
+      said(type.formType, formColumn, was.formType ?? null),
+    ])
+  )
+    return false
+  const held = new Map(was.properties.map((p) => [key(p.key), p]))
+  return type.properties.every((p) => {
+    const has = held.get(key(p.key))
+    if (!has) return false
+    const row = (one: PropertyTypeModel) => ({
+      ...propertyColumns(one, flag as StoredBool),
+      dataType: key(one.dataTypeKey),
+      container: key(one.containerKey),
+      ...(kind === 'member'
+        ? {
+            edit: one.memberCanEdit === true,
+            view: one.memberCanView === true,
+            sensitive: one.isSensitive === true,
+          }
+        : {}),
+    })
+    const { variesByEnvironment = has.variesByEnvironment === true } = p
+    return (
+      Bun.deepEquals(row({ ...p, variesByEnvironment }), row(has)) &&
+      agree([
+        said(p.searchable, Boolean, has.searchable !== false),
+        said(p.siteSearch, siteSearchColumn, has.siteSearch),
+        said(p.formField, formColumn, has.formField ?? null),
+      ])
+    )
+  })
+}
+
 export class ContentTypeRepository {
   #db: Db
   #nodes: NodeRepository
@@ -310,15 +426,28 @@ export class ContentTypeRepository {
 
   /** The workspace's copy of a type, live or retired, by the key it stands for. */
   async #copyOf(key: string): Promise<{ nodeId: number; retired: boolean } | undefined> {
-    const rows = await this.#db.q
-      .selectFrom('content_type as ct')
-      .innerJoin('node as n', 'n.id', 'ct.node_id')
-      .select(['ct.node_id', 'ct.retired_at'])
-      .where('n.unique_id', '=', this.#stored(key))
-      .where('ct.workspace_id', '=', (this.#workspace as WorkspaceScope).id)
-      .execute()
-    const row = rows[0]
-    return row ? { nodeId: Number(row.node_id), retired: row.retired_at !== null } : undefined
+    return (await this.#copiesOfKeys([key])).get(normaliseUuid(key))
+  }
+
+  /** `#copyOf` each, by the key it stands for. */
+  async #copiesOfKeys(
+    keys: readonly string[],
+  ): Promise<Map<string, { nodeId: number; retired: boolean }>> {
+    const standsFor = new Map(keys.map((key) => [this.#stored(key), normaliseUuid(key)]))
+    const out = new Map<string, { nodeId: number; retired: boolean }>()
+    for (const some of inChunks(standsFor.keys()))
+      for (const row of await this.#db.q
+        .selectFrom('content_type as ct')
+        .innerJoin('node as n', 'n.id', 'ct.node_id')
+        .select(['n.unique_id', 'ct.node_id', 'ct.retired_at'])
+        .where('n.unique_id', 'in', some)
+        .where('ct.workspace_id', '=', (this.#workspace as WorkspaceScope).id)
+        .execute())
+        out.set(standsFor.get(normaliseUuid(String(row.unique_id))) as string, {
+          nodeId: Number(row.node_id),
+          retired: row.retired_at !== null,
+        })
+    return out
   }
 
   /**
@@ -385,44 +514,55 @@ export class ContentTypeRepository {
     const out = new Map<string, string>()
     const wanted = [...new Set(keys.map(normaliseUuid))]
     if (wanted.length === 0) return out
-    const typeRows = await this.#db.q
-      .selectFrom('content_type as t')
-      .innerJoin('node as n', 'n.id', 't.node_id')
-      .select(['n.unique_id', 't.origin_key'])
-      .where('n.unique_id', 'in', wanted)
-      .where('t.origin_key', 'is not', null)
-      .execute()
-    const dataTypeRows = await this.#db.q
-      .selectFrom('data_type as t')
-      .innerJoin('node as n', 'n.id', 't.node_id')
-      .select(['n.unique_id', 't.origin_key'])
-      .where('n.unique_id', 'in', wanted)
-      .where('t.origin_key', 'is not', null)
-      .execute()
-    for (const row of [...typeRows, ...dataTypeRows])
-      out.set(normaliseUuid(String(row.unique_id)), normaliseUuid(String(row.origin_key)))
-    for (const table of ['property_type', 'property_type_group'] as const)
-      for (const row of await this.#db.q
-        .selectFrom(table)
-        .select(['unique_id', 'origin_key'])
-        .where('unique_id', 'in', wanted)
-        .where('origin_key', 'is not', null)
-        .execute())
+    const keep = (rows: ReadonlyArray<{ unique_id: unknown; origin_key: unknown }>) => {
+      for (const row of rows)
         out.set(normaliseUuid(String(row.unique_id)), normaliseUuid(String(row.origin_key)))
+    }
+    for (const some of inChunks(wanted)) {
+      keep(
+        await this.#db.q
+          .selectFrom('content_type as t')
+          .innerJoin('node as n', 'n.id', 't.node_id')
+          .select(['n.unique_id', 't.origin_key'])
+          .where('n.unique_id', 'in', some)
+          .where('t.origin_key', 'is not', null)
+          .execute(),
+      )
+      keep(
+        await this.#db.q
+          .selectFrom('data_type as t')
+          .innerJoin('node as n', 'n.id', 't.node_id')
+          .select(['n.unique_id', 't.origin_key'])
+          .where('n.unique_id', 'in', some)
+          .where('t.origin_key', 'is not', null)
+          .execute(),
+      )
+      for (const table of ['property_type', 'property_type_group'] as const)
+        keep(
+          await this.#db.q
+            .selectFrom(table)
+            .select(['unique_id', 'origin_key'])
+            .where('unique_id', 'in', some)
+            .where('origin_key', 'is not', null)
+            .execute(),
+        )
+    }
     return out
   }
 
-  /** A copy as the workspace reads it: every key the one it stands for. */
-  async #asRead(stored: ContentTypeAggregate): Promise<ContentTypeAggregate> {
-    const origins = await this.#origins([
-      stored.key,
-      ...stored.containers.flatMap((c) => [c.key, ...(c.parentKey ? [c.parentKey] : [])]),
-      ...stored.properties.flatMap((p) => [p.key, p.dataTypeKey]),
-      ...stored.compositions.map((c) => c.contentTypeKey),
-      ...stored.allowedContentTypes.map((c) => c.contentTypeKey),
-    ])
+  /** Copies as the workspace reads them: every key the one it stands for. */
+  async #asRead(copies: readonly ContentTypeAggregate[]): Promise<ContentTypeAggregate[]> {
+    const origins = await this.#origins(
+      copies.flatMap((stored) => [
+        stored.key,
+        ...stored.containers.flatMap((c) => [c.key, ...(c.parentKey ? [c.parentKey] : [])]),
+        ...stored.properties.flatMap((p) => [p.key, p.dataTypeKey]),
+        ...stored.compositions.map((c) => c.contentTypeKey),
+        ...stored.allowedContentTypes.map((c) => c.contentTypeKey),
+      ]),
+    )
     const back = (key: string) => origins.get(normaliseUuid(key)) ?? key
-    return {
+    return copies.map((stored) => ({
       ...stored,
       key: back(stored.key),
       containers: stored.containers.map((c) => ({
@@ -444,7 +584,7 @@ export class ContentTypeRepository {
         ...c,
         contentTypeKey: back(c.contentTypeKey),
       })),
-    }
+    }))
   }
 
   /** A type as the workspace saves it: its own keys stored, references to what it copied too. */
@@ -910,18 +1050,7 @@ export class ContentTypeRepository {
   }
 
   async byKey(key: string): Promise<ContentTypeAggregate | undefined> {
-    if (this.#workspace) {
-      const copy = await this.#copyOf(key)
-      if (copy?.retired) return undefined
-      if (copy) {
-        const stored = await this.#copies().byKey(this.#stored(key))
-        return stored ? this.#asRead(stored) : undefined
-      }
-      return this.#shared().byKey(key)
-    }
-    const node = await this.#nodes.byKey(key)
-    if (!node || node.objectType !== this.#objectType) return undefined
-    return this.#load(node.id, node.key, node.text ?? '', node.parentId)
+    return (await this.byKeys([key]))[0]
   }
 
   /** Retired types are hidden unless asked for: schema sync revives them by alias. */
@@ -942,7 +1071,7 @@ export class ContentTypeRepository {
         .execute()
       if (!retired[0]) return undefined
       const stored = await this.#copies().byKey(this.#stored(String(retired[0].origin_key)))
-      return stored ? this.#asRead(stored) : undefined
+      return stored ? (await this.#asRead([stored]))[0] : undefined
     }
     const rows = await this.#db.q
       .selectFrom('content_type as ct')
@@ -1289,22 +1418,7 @@ export class ContentTypeRepository {
         ).id
       }
 
-      const variations = variationFlags(aggregate.variesByCulture, aggregate.variesBySegment)
-      const typeValues = {
-        alias: aggregate.alias,
-        icon: aggregate.icon ?? null,
-        description: aggregate.description ?? null,
-        list_view: aggregate.collectionKey ?? null,
-        is_element: bool(aggregate.isElement),
-        allow_in_library: bool(aggregate.allowedInLibrary),
-        allow_at_root: bool(aggregate.allowedAsRoot),
-        variations,
-        prevent_cleanup: bool(aggregate.cleanup.preventCleanup),
-        keep_all_versions_newer_than_days: aggregate.cleanup.keepAllVersionsNewerThanDays ?? null,
-        keep_latest_version_per_day_for_days:
-          aggregate.cleanup.keepLatestVersionPerDayForDays ?? null,
-        since_version: aggregate.sinceVersion ?? null,
-      }
+      const typeValues = typeColumns(aggregate, bool)
       let startsVarying = false
       // Media left out of a language, or shown there after all: what is kept is out of date.
       let changesFallback = false
@@ -1421,14 +1535,7 @@ export class ContentTypeRepository {
       // ---- properties: upsert by key; retire the absent; revive the returning
       const kept = new Set<string>()
       const carried: Array<{ id: number; varies: boolean }> = []
-      const latestVersion = Number(
-        (
-          await tx.q
-            .selectFrom('content_version')
-            .select((eb) => eb.fn.max('id').as('id'))
-            .executeTakeFirst()
-        )?.id ?? 0,
-      )
+      const latestVersion = await latestVersionId(tx)
       const aliases = new Map<number, string>()
       const keys = new Map<number, string>()
       const asked = new Set(aggregate.properties.map((p) => normaliseUuid(p.key)))
@@ -1472,21 +1579,9 @@ export class ContentTypeRepository {
           ? (groupIdByKey.get(property.containerKey) ?? null)
           : null
         const columns = {
+          ...propertyColumns(property, bool),
           data_type_id: dataTypeNode.id,
           property_type_group_id: groupId,
-          alias: property.alias,
-          name: property.name,
-          description: property.description ?? null,
-          sort_order: property.sortOrder,
-          mandatory: bool(property.mandatory),
-          mandatory_message: property.mandatoryMessage ?? null,
-          validation_reg_exp: property.regEx ?? null,
-          validation_reg_exp_message: property.regExMessage ?? null,
-          label_on_top: bool(property.labelOnTop),
-          variations:
-            variationFlags(property.variesByCulture, property.variesBySegment) |
-            (property.variesByEnvironment ? ENVIRONMENT_VARIATION : 0),
-          since_version: property.sinceVersion ?? null,
         }
         const found = await tx.q
           .selectFrom('property_type')
@@ -1674,6 +1769,345 @@ export class ContentTypeRepository {
     })
   }
 
+  /**
+   * Saves each as `save` does, in the order given: `first` as they are before all of them are
+   * there, `last` with the types they allow beneath them. One stored as it would be written is
+   * left, and what a workspace has no copy of yet, and is as Main has it, is copied together
+   * (story 1101).
+   */
+  async saveAll(
+    types: readonly ContentTypeAggregate[],
+    options: SaveContentTypeOptions,
+    save: (type: ContentTypeAggregate, one: () => Promise<unknown>) => Promise<unknown>,
+  ): Promise<void> {
+    const settled = await this.#settled(types)
+    const copied = this.#workspace ? await this.#uncopied(types) : []
+    const copying = new Set(copied)
+    const changed = types.filter((type) => !settled.has(type) && !copying.has(type))
+    if (changed.length === 0 && copied.length === 0) return
+    const copies = await this.#copyAll(copied)
+    for (const type of changed)
+      await save(type, () => this.save({ ...type, allowedContentTypes: [] }, options))
+    for (const type of changed)
+      if (type.allowedContentTypes.length > 0) await save(type, () => this.save(type, options))
+    await copies.relate()
+  }
+
+  /** Those of `types` whose rows are as a save of them would leave them. */
+  async #settled(types: readonly ContentTypeAggregate[]): Promise<Set<ContentTypeAggregate>> {
+    const keys = types.map((type) => type.key)
+    const stored = new Map((await this.byKeys(keys)).map((type) => [type.key, type]))
+    const alike = types.filter((type) => {
+      const was = stored.get(normaliseUuid(type.key))
+      return was !== undefined && isStoredAs(was, type, this.#kind)
+    })
+    if (alike.length === 0) return new Set()
+    const rows = await this.#db.q
+      .selectFrom('content_type as ct')
+      .innerJoin('node as n', 'n.id', 'ct.node_id')
+      .select(['ct.alias', 'ct.retired_at', 'ct.origin_key', 'n.unique_id', 'n.node_object_type'])
+      .where((eb) =>
+        this.#workspace
+          ? eb('ct.workspace_id', '=', this.#workspace.id)
+          : eb('ct.workspace_id', 'is', null),
+      )
+      .execute()
+    // An alias two rows have is one a save settles.
+    const named = grouped(rows, (row) => String(row.alias).toLowerCase())
+    const live = new Set(
+      rows
+        .filter((row) => row.retired_at === null)
+        .map((row) => normaliseUuid(String(this.#workspace ? row.origin_key : row.unique_id))),
+    )
+    const own = alike.filter(
+      (type) =>
+        live.has(normaliseUuid(type.key)) && named.get(type.alias.toLowerCase())?.length === 1,
+    )
+    if (!this.#workspace) return new Set(own)
+    // One Main has under another key, or not yet, a save finds the origin of (`#standFor`).
+    const inMain = await this.#shared().#keptProperties(
+      own.flatMap((type) => type.properties.map((p) => p.key)),
+    )
+    const shared = new Set(
+      (await this.#nodes.byKeys(own.map((type) => type.key))).map((n) => n.key),
+    )
+    const behind = await this.#namingMain([
+      ...types.map((type) => type.key),
+      ...rows.map((row) => String(row.origin_key)),
+    ])
+    return new Set(
+      own.filter(
+        (type) =>
+          !behind.has(normaliseUuid(type.key)) &&
+          (!shared.has(normaliseUuid(type.key)) ||
+            type.properties.every((p) => inMain.has(normaliseUuid(p.key)))),
+      ),
+    )
+  }
+
+  /**
+   * The workspace's types whose rows still name one of Main's that has, or is given, a copy here:
+   * a data type, or one of `copied`. Read by their keys the two look the same.
+   */
+  async #namingMain(copied: readonly string[]): Promise<Set<string>> {
+    const workspace = this.#workspace as WorkspaceScope
+    const own = this.#db.q
+      .selectFrom('content_type as ct')
+      .where('ct.workspace_id', '=', workspace.id)
+    const main = CONTENT_TYPE_OBJECT_TYPES[this.#kind].item
+    const [dataTypes, named] = [
+      await this.#db.q
+        .selectFrom('data_type')
+        .select('origin_key')
+        .where('workspace_id', '=', workspace.id)
+        .execute(),
+      await own
+        .innerJoin('property_type as p', 'p.content_type_id', 'ct.node_id')
+        .innerJoin('node as n', 'n.id', 'p.data_type_id')
+        .select(['ct.origin_key', 'n.unique_id'])
+        .where('p.retired_at', 'is', null)
+        .where('n.node_object_type', '=', ObjectTypes.DataType)
+        .union(
+          own
+            .innerJoin('content_type_composition as c', 'c.child_content_type_id', 'ct.node_id')
+            .innerJoin('node as n', 'n.id', 'c.parent_content_type_id')
+            .select(['ct.origin_key', 'n.unique_id'])
+            .where('n.node_object_type', '=', main),
+        )
+        .union(
+          own
+            .innerJoin('content_type_allowed_child as a', 'a.content_type_id', 'ct.node_id')
+            .innerJoin('node as n', 'n.id', 'a.allowed_content_type_id')
+            .select(['ct.origin_key', 'n.unique_id'])
+            .where('n.node_object_type', '=', main),
+        )
+        .execute(),
+    ]
+    const here = new Set(
+      [...copied, ...dataTypes.map((row) => String(row.origin_key))].map(normaliseUuid),
+    )
+    return new Set(
+      named
+        .filter((row) => here.has(normaliseUuid(String(row.unique_id))))
+        .map((row) => normaliseUuid(String(row.origin_key))),
+    )
+  }
+
+  /** Which of these properties Main has, retired ones too. */
+  async #keptProperties(keys: readonly string[]): Promise<Set<string>> {
+    const out = new Set<string>()
+    for (const some of inChunks(new Set(keys.map(normaliseUuid))))
+      for (const row of await this.#db.q
+        .selectFrom('property_type as p')
+        .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+        .select('p.unique_id')
+        .where('ct.workspace_id', 'is', null)
+        .where('p.unique_id', 'in', some)
+        .execute())
+        out.add(normaliseUuid(String(row.unique_id)))
+    return out
+  }
+
+  /** Those of `types` Main has just so, and the workspace has nothing of. */
+  async #uncopied(types: readonly ContentTypeAggregate[]): Promise<ContentTypeAggregate[]> {
+    const workspace = this.#workspace as WorkspaceScope
+    const alike = await this.#shared().#settled(types)
+    if (alike.size === 0) return []
+    const rows = await this.#db.q
+      .selectFrom('content_type')
+      .select(['alias', 'origin_key'])
+      .where('workspace_id', '=', workspace.id)
+      .execute()
+    const held = new Set(
+      rows.flatMap((row) => [
+        String(row.alias).toLowerCase(),
+        normaliseUuid(String(row.origin_key)),
+      ]),
+    )
+    const has = new Set(
+      (
+        await this.#db.q
+          .selectFrom('property_type as p')
+          .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+          .select(['p.unique_id', 'p.origin_key'])
+          .where('ct.workspace_id', '=', workspace.id)
+          .execute()
+      ).flatMap((row) => [String(row.unique_id), String(row.origin_key)].map(normaliseUuid)),
+    )
+    return types.filter(
+      (type) =>
+        alike.has(type) &&
+        !held.has(type.alias.toLowerCase()) &&
+        !held.has(normaliseUuid(type.key)) &&
+        !type.properties.some(
+          ({ key }) => has.has(normaliseUuid(key)) || has.has(this.#stored(key)),
+        ),
+    )
+  }
+
+  /**
+   * The workspace's first copies of types that are as Main has them: the rows `#saveCopy` leaves,
+   * a statement for each table. `relate` is for once every type they name is there.
+   */
+  async #copyAll(types: readonly ContentTypeAggregate[]): Promise<{ relate(): Promise<void> }> {
+    if (types.length === 0) return { relate: async () => {} }
+    const [db, workspace] = [this.#db, this.#workspace as WorkspaceScope]
+    const bool = (value: boolean) => db.dialect.boolValue(value)
+    const own = (key: string) => this.#stored(key)
+    const folders = new Map(
+      (await this.#nodes.byKeys([...new Set(types.flatMap((type) => type.parentKey ?? []))])).map(
+        (node) => [node.key, node.id],
+      ),
+    )
+    const ids = new Map<string, number>()
+    for (const [parentId, some] of grouped(types, ({ parentKey }) =>
+      parentKey ? (folders.get(normaliseUuid(parentKey)) ?? SystemNodes.Root) : SystemNodes.Root,
+    ))
+      for (const [key, id] of await this.#nodes.createAll(
+        parentId,
+        WORKSPACE_TYPE_OBJECT_TYPES[this.#kind],
+        some.map((type) => ({ key: own(type.key), text: type.name })),
+      ))
+        ids.set(key, id)
+    const nodeOf = (type: ContentTypeAggregate) => ids.get(own(type.key)) as number
+    for (const some of inChunks(types))
+      await db.q
+        .insertInto('content_type')
+        .values(
+          some.map((type) => ({
+            node_id: nodeOf(type),
+            ...typeColumns(type, bool),
+            workspace_id: workspace.id,
+            origin_key: normaliseUuid(type.key),
+            thumbnail: 'folder.png',
+            since_state_id: null,
+            site_search: bool(type.siteSearch !== false),
+            seo: seoColumn(type.seo ?? null),
+            site_settings: bool(type.siteSettings === true),
+            leave_out_where_missing: bool(type.leaveOutWhereMissing === true),
+            form_type: formColumn(type.formType ?? null),
+          })),
+        )
+        .execute()
+
+    // Tabs before the groups that are in them.
+    const groupIds = new Map<string, number>()
+    let waiting = types.flatMap((type) => type.containers.map((group) => ({ type, group })))
+    while (waiting.length > 0) {
+      const placed = ({ group: { parentKey } }: (typeof waiting)[number]) =>
+        !parentKey || groupIds.has(own(parentKey))
+      const [next, later] = [waiting.filter(placed), waiting.filter((one) => !placed(one))]
+      const ready = next.length > 0 ? next : waiting
+      for (const some of inChunks(ready))
+        for (const row of await db.q
+          .insertInto('property_type_group')
+          .values(
+            some.map(({ type, group }) => ({
+              unique_id: own(group.key),
+              origin_key: normaliseUuid(group.key),
+              content_type_node_id: nodeOf(type),
+              parent_id: group.parentKey ? (groupIds.get(own(group.parentKey)) ?? null) : null,
+              type: group.type === 'Tab' ? PropertyGroupType.Tab : PropertyGroupType.Group,
+              text: group.name ?? null,
+              alias: group.alias ?? null,
+              sort_order: group.sortOrder,
+            })),
+          )
+          .returning(['id', 'unique_id'])
+          .execute())
+          groupIds.set(normaliseUuid(String(row.unique_id)), Number(row.id))
+      waiting = next.length > 0 ? later : []
+    }
+
+    const properties = types.flatMap((type) => type.properties.map((p) => ({ type, p })))
+    const dataTypes = new Set(properties.map(({ p }) => normaliseUuid(p.dataTypeKey)))
+    const dataTypeIds = new Map(
+      (await this.#nodes.byKeys([...dataTypes].flatMap((key) => [key, own(key)]))).map((node) => [
+        node.key,
+        node.id,
+      ]),
+    )
+    const latest = await latestVersionId(db)
+    for (const some of inChunks(properties))
+      await db.q
+        .insertInto('property_type')
+        .values(
+          some.map(({ type, p }) => {
+            const dataTypeId =
+              dataTypeIds.get(own(p.dataTypeKey)) ?? dataTypeIds.get(normaliseUuid(p.dataTypeKey))
+            if (dataTypeId === undefined)
+              throw new Error(`Unknown data type '${p.dataTypeKey}' on property '${p.alias}'.`)
+            return {
+              unique_id: own(p.key),
+              origin_key: normaliseUuid(p.key),
+              content_type_id: nodeOf(type),
+              ...propertyColumns(p, bool),
+              data_type_id: dataTypeId,
+              property_type_group_id: p.containerKey
+                ? (groupIds.get(own(p.containerKey)) ?? null)
+                : null,
+              since_state_id: null,
+              after_version_id: latest,
+              searchable: bool(p.searchable !== false),
+              site_search: siteSearchColumn(p.siteSearch),
+              form_field: formColumn(p.formField ?? null),
+            }
+          }),
+        )
+        .execute()
+
+    return {
+      relate: async () => {
+        const named = new Set(
+          types.flatMap((type) =>
+            [...type.compositions, ...type.allowedContentTypes].map((one) =>
+              normaliseUuid(one.contentTypeKey),
+            ),
+          ),
+        )
+        const nodes = new Map(
+          (await this.#nodes.byKeys([...named].flatMap((key) => [key, own(key)]))).map((node) => [
+            node.key,
+            node.id,
+          ]),
+        )
+        const idOf = (key: string) => nodes.get(own(key)) ?? nodes.get(normaliseUuid(key))
+        const composed = types.flatMap((type) =>
+          type.compositions.flatMap(({ contentTypeKey }, order) => {
+            const parent = idOf(contentTypeKey)
+            return parent === undefined
+              ? []
+              : [
+                  {
+                    parent_content_type_id: parent,
+                    child_content_type_id: nodeOf(type),
+                    sort_order: order,
+                  },
+                ]
+          }),
+        )
+        for (const some of inChunks(composed))
+          await db.q.insertInto('content_type_composition').values(some).execute()
+        const allowed = types.flatMap((type) =>
+          type.allowedContentTypes.flatMap(({ contentTypeKey, sortOrder }) => {
+            const child = idOf(contentTypeKey)
+            return child === undefined
+              ? []
+              : [
+                  {
+                    content_type_id: nodeOf(type),
+                    allowed_content_type_id: child,
+                    sort_order: sortOrder,
+                  },
+                ]
+          }),
+        )
+        for (const some of inChunks(allowed))
+          await db.q.insertInto('content_type_allowed_child').values(some).execute()
+      },
+    }
+  }
+
   /** Groups with an id another type's group has take one of this type's own. */
   async #withGroupsOfItsOwn(
     aggregate: ContentTypeAggregate,
@@ -1743,21 +2177,35 @@ export class ContentTypeRepository {
   }
 
   async retiredProperties(typeKey: string): Promise<RetiredProperty[]> {
-    const node = await this.#nodes.byKey(typeKey)
-    if (!node) return []
-    const rows = await this.#db.q
-      .selectFrom('property_type as p')
-      .innerJoin('node as d', 'd.id', 'p.data_type_id')
-      .select(['p.id', 'p.unique_id', 'p.alias', 'p.retired_at', 'd.unique_id as data_type_key'])
-      .where('p.content_type_id', '=', node.id)
-      .where('p.retired_at', 'is not', null)
-      .execute()
-    return rows.map((row) => ({
-      key: normaliseUuid(String(row.unique_id)),
-      alias: propertyAliasOf(row),
-      dataTypeKey: normaliseUuid(String(row.data_type_key)),
-      retiredAt: DbDate.fromDb(row.retired_at) ?? new Date(0),
-    }))
+    return (await this.retiredPropertiesOf([typeKey])).get(normaliseUuid(typeKey)) ?? []
+  }
+
+  /** `retiredProperties` of each type that has any, by its key. */
+  async retiredPropertiesOf(typeKeys: readonly string[]): Promise<Map<string, RetiredProperty[]>> {
+    const out = new Map<string, RetiredProperty[]>()
+    const nodes = new Map((await this.#nodes.byKeys(typeKeys)).map((node) => [node.id, node.key]))
+    for (const some of inChunks(nodes.keys())) {
+      const rows = await this.#db.q
+        .selectFrom('property_type as p')
+        .innerJoin('node as d', 'd.id', 'p.data_type_id')
+        .select(['p.id', 'p.unique_id', 'p.alias', 'p.retired_at', 'd.unique_id as data_type_key'])
+        .select('p.content_type_id')
+        .where('p.content_type_id', 'in', some)
+        .where('p.retired_at', 'is not', null)
+        .orderBy('p.id')
+        .execute()
+      for (const [id, own] of grouped(rows, (row) => Number(row.content_type_id)))
+        out.set(
+          nodes.get(id) as string,
+          own.map((row) => ({
+            key: normaliseUuid(String(row.unique_id)),
+            alias: propertyAliasOf(row),
+            dataTypeKey: normaliseUuid(String(row.data_type_key)),
+            retiredAt: DbDate.fromDb(row.retired_at) ?? new Date(0),
+          })),
+        )
+    }
+    return out
   }
 
   /** Properties retired before `olderThan` that open workspaces' own copies still have (story 974). */
@@ -1887,12 +2335,57 @@ export class ContentTypeRepository {
     return out
   }
 
-  /** Several aggregates at once, for the batch endpoint and pickers. */
+  /** Several aggregates at once, in the order asked, read in as many statements as one. */
   async byKeys(keys: readonly string[]): Promise<ContentTypeAggregate[]> {
-    const out: ContentTypeAggregate[] = []
-    for (const key of keys) {
-      const found = await this.byKey(key)
-      if (found) out.push(found)
+    if (keys.length === 0) return []
+    if (!this.#workspace) return this.#loadAll(await this.#nodes.byKeys(keys), keys)
+    const copies = await this.#copiesOfKeys(keys)
+    const copied = keys.filter((key) => copies.get(normaliseUuid(key))?.retired === false)
+    const own = await this.#asRead(
+      await this.#copies().byKeys(copied.map((key) => this.#stored(key))),
+    )
+    const shared = await this.#shared().byKeys(
+      keys.filter((key) => !copies.has(normaliseUuid(key))),
+    )
+    const found = new Map([...own, ...shared].map((type) => [normaliseUuid(type.key), type]))
+    return keys.flatMap((key) => found.get(normaliseUuid(key)) ?? [])
+  }
+
+  /** `byKey` of each alias's type, retired ones too: what a schema sync finds of the files' types. */
+  async byAliases(aliases: readonly string[]): Promise<Map<string, ContentTypeAggregate>> {
+    const out = new Map<string, ContentTypeAggregate>()
+    const wanted = new Set(aliases)
+    if (wanted.size === 0) return out
+    const keys = new Map<string, string>()
+    if (this.#workspace) {
+      for (const type of await this.#listed())
+        if (wanted.has(type.alias)) keys.set(type.alias.toLowerCase(), type.key)
+    } else
+      for (const some of inChunks(wanted))
+        for (const row of await this.#db.q
+          .selectFrom('content_type as ct')
+          .innerJoin('node as n', 'n.id', 'ct.node_id')
+          .select(['ct.alias', 'n.unique_id'])
+          .where('ct.alias', 'in', some)
+          .where('n.node_object_type', '=', this.#objectType)
+          .orderBy((eb) => eb.case().when('ct.retired_at', 'is', null).then(0).else(1).end())
+          .orderBy('ct.node_id')
+          .execute())
+          if (!keys.has(String(row.alias).toLowerCase()))
+            keys.set(String(row.alias).toLowerCase(), String(row.unique_id))
+    const found = new Map(
+      (await this.byKeys([...keys.values()])).map((type) => [normaliseUuid(type.key), type]),
+    )
+    // An alias is one whatever its case, and is given as it was asked for.
+    for (const alias of wanted) {
+      const type = found.get(normaliseUuid(keys.get(alias.toLowerCase()) ?? ''))
+      if (type) out.set(alias, type)
+    }
+    if (!this.#workspace) return out
+    for (const alias of wanted) {
+      if (keys.has(alias.toLowerCase())) continue
+      const retired = await this.byAlias(alias, { includeRetired: true })
+      if (retired) out.set(alias, retired)
     }
     return out
   }
@@ -2453,16 +2946,25 @@ export class ContentTypeRepository {
     return collected
   }
 
-  async #load(
-    nodeId: number,
-    key: string,
-    name: string,
-    parentId: number,
-  ): Promise<ContentTypeAggregate | undefined> {
+  /** The types of these nodes, in the order of `keys`: a statement for each table, however many. */
+  async #loadAll(
+    nodes: readonly NodeRow[],
+    keys: readonly string[],
+  ): Promise<ContentTypeAggregate[]> {
+    const own = nodes.filter((node) => node.objectType === this.#objectType)
+    const found = new Map<string, ContentTypeAggregate>()
+    for (const some of inChunks(own))
+      for (const type of await this.#load(some)) found.set(type.key, type)
+    return keys.flatMap((key) => found.get(normaliseUuid(key)) ?? [])
+  }
+
+  async #load(nodes: readonly NodeRow[]): Promise<ContentTypeAggregate[]> {
+    const ids = nodes.map((node) => node.id)
     const typeRows = await this.#db.q
       .selectFrom('content_type as ct')
       .leftJoin('schema_state as ss', 'ss.id', 'ct.since_state_id')
       .select([
+        'ct.node_id',
         'ct.alias',
         'ct.icon',
         'ct.description',
@@ -2483,15 +2985,14 @@ export class ContentTypeRepository {
         'ss.version as since_v',
         'ss.revision as since_r',
       ])
-      .where('ct.node_id', '=', nodeId)
+      .where('ct.node_id', 'in', ids)
       .execute()
-    const type = typeRows[0]
-    if (!type) return undefined
 
     const groupRows = await this.#db.q
       .selectFrom('property_type_group as g')
       .leftJoin('property_type_group as parent', 'parent.id', 'g.parent_id')
       .select([
+        'g.content_type_node_id as node_id',
         'g.unique_id',
         'g.text',
         'g.alias',
@@ -2499,18 +3000,18 @@ export class ContentTypeRepository {
         'g.sort_order',
         'parent.unique_id as parent_key',
       ])
-      .where('g.content_type_node_id', '=', nodeId)
+      .where('g.content_type_node_id', 'in', ids)
       .orderBy('g.sort_order')
       .orderBy('g.id')
       .execute()
-    const containers: PropertyGroupModel[] = groupRows.map((row) => ({
+    const toContainer = (row: (typeof groupRows)[number]): PropertyGroupModel => ({
       key: normaliseUuid(String(row.unique_id)),
       name: (row.text as string | null) ?? null,
       alias: (row.alias as string | null) ?? null,
       type: GROUP_TYPE_NAMES[Number(row.type)] ?? 'Group',
       sortOrder: Number(row.sort_order),
       parentKey: row.parent_key ? normaliseUuid(String(row.parent_key)) : null,
-    }))
+    })
 
     // Retired properties are hidden here; `retiredProperties()` lists them.
     const propertyRows = await this.#db.q
@@ -2520,6 +3021,7 @@ export class ContentTypeRepository {
       .leftJoin('schema_state as ss', 'ss.id', 'p.since_state_id')
       .leftJoin('member_property_type as m', 'm.property_type_id', 'p.id')
       .select([
+        'p.content_type_id as node_id',
         'p.unique_id',
         'p.alias',
         'p.name',
@@ -2543,12 +3045,12 @@ export class ContentTypeRepository {
         'p.site_search',
         'p.form_field',
       ])
-      .where('p.content_type_id', '=', nodeId)
+      .where('p.content_type_id', 'in', ids)
       .where('p.retired_at', 'is', null)
       .orderBy('p.sort_order')
       .orderBy('p.id')
       .execute()
-    const properties: PropertyTypeModel[] = propertyRows.map((row) => ({
+    const toProperty = (row: (typeof propertyRows)[number]): PropertyTypeModel => ({
       key: normaliseUuid(String(row.unique_id)),
       alias: String(row.alias),
       name: String(row.name),
@@ -2576,13 +3078,13 @@ export class ContentTypeRepository {
             isSensitive: fromDbBool(row.is_sensitive),
           }
         : {}),
-    }))
+    })
 
     const compositionRows = await this.#db.q
       .selectFrom('content_type_composition as c')
       .innerJoin('node as parent', 'parent.id', 'c.parent_content_type_id')
-      .select('parent.unique_id')
-      .where('c.child_content_type_id', '=', nodeId)
+      .select(['c.child_content_type_id as node_id', 'parent.unique_id'])
+      .where('c.child_content_type_id', 'in', ids)
       // An older server beside this one gives them no order, so their ids settle it.
       .orderBy('c.sort_order')
       .orderBy('parent.id')
@@ -2590,51 +3092,66 @@ export class ContentTypeRepository {
     const allowedRows = await this.#db.q
       .selectFrom('content_type_allowed_child as ac')
       .innerJoin('node as child', 'child.id', 'ac.allowed_content_type_id')
-      .select(['child.unique_id', 'ac.sort_order'])
-      .where('ac.content_type_id', '=', nodeId)
+      .select(['ac.content_type_id as node_id', 'child.unique_id', 'ac.sort_order'])
+      .where('ac.content_type_id', 'in', ids)
       .orderBy('ac.sort_order')
       .orderBy('child.id')
       .execute()
-    const parentNode = parentId > 0 ? await this.#nodes.byId(parentId) : undefined
-    const flags = Number(type.variations ?? ContentVariation.Nothing)
+    const parentIds = new Set(nodes.flatMap(({ parentId }) => (parentId > 0 ? [parentId] : [])))
+    const parents = new Map(
+      parentIds.size > 0
+        ? (await this.#nodes.byIds([...parentIds])).map((node) => [node.id, node.key])
+        : [],
+    )
     const num = (value: unknown) => (value === null || value === undefined ? null : Number(value))
-
-    return {
-      key,
-      name,
-      alias: String(type.alias),
-      description: (type.description as string | null) ?? null,
-      icon: (type.icon as string | null) ?? 'icon-document',
-      allowedAsRoot: fromDbBool(type.allow_at_root),
-      variesByCulture: variesByCulture(flags),
-      variesBySegment: variesBySegment(flags),
-      isElement: fromDbBool(type.is_element),
-      allowedInLibrary: fromDbBool(type.allow_in_library),
-      siteSearch: fromDbBool(type.site_search),
-      siteSettings: fromDbBool(type.site_settings),
-      leaveOutWhereMissing: fromDbBool(type.leave_out_where_missing),
-      seo: seoFromColumn(type.seo),
-      ...(type.form_type ? { formType: formFromColumn<FormTypeSettings>(type.form_type) } : {}),
-      collectionKey: type.list_view ? normaliseUuid(String(type.list_view)) : null,
-      cleanup: {
-        preventCleanup: fromDbBool(type.prevent_cleanup),
-        keepAllVersionsNewerThanDays: num(type.keep_all_versions_newer_than_days),
-        keepLatestVersionPerDayForDays: num(type.keep_latest_version_per_day_for_days),
-      },
-      properties,
-      containers,
-      sinceVersion: (type.since_version as string | null) ?? null,
-      pending: this.#pending(type),
-      compositions: compositionRows.map((row) => ({
-        contentTypeKey: normaliseUuid(String(row.unique_id)),
-        compositionType: 'Composition' as const,
-      })),
-      allowedContentTypes: allowedRows.map((row) => ({
-        contentTypeKey: normaliseUuid(String(row.unique_id)),
-        sortOrder: Number(row.sort_order),
-      })),
-      parentKey: parentNode?.key ?? null,
+    const of = <R extends { node_id: unknown }>(rows: readonly R[]) => {
+      const byNode = grouped(rows, (row) => Number(row.node_id))
+      return (id: number) => byNode.get(id) ?? []
     }
+    const [typeOf, groupsOf, propertiesOf] = [of(typeRows), of(groupRows), of(propertyRows)]
+    const [composedOf, allowedBy] = [of(compositionRows), of(allowedRows)]
+
+    return nodes.flatMap((node) => {
+      const [type] = typeOf(node.id)
+      if (!type) return []
+      const flags = Number(type.variations ?? ContentVariation.Nothing)
+      return {
+        key: node.key,
+        name: node.text ?? '',
+        alias: String(type.alias),
+        description: (type.description as string | null) ?? null,
+        icon: (type.icon as string | null) ?? 'icon-document',
+        allowedAsRoot: fromDbBool(type.allow_at_root),
+        variesByCulture: variesByCulture(flags),
+        variesBySegment: variesBySegment(flags),
+        isElement: fromDbBool(type.is_element),
+        allowedInLibrary: fromDbBool(type.allow_in_library),
+        siteSearch: fromDbBool(type.site_search),
+        siteSettings: fromDbBool(type.site_settings),
+        leaveOutWhereMissing: fromDbBool(type.leave_out_where_missing),
+        seo: seoFromColumn(type.seo),
+        ...(type.form_type ? { formType: formFromColumn<FormTypeSettings>(type.form_type) } : {}),
+        collectionKey: type.list_view ? normaliseUuid(String(type.list_view)) : null,
+        cleanup: {
+          preventCleanup: fromDbBool(type.prevent_cleanup),
+          keepAllVersionsNewerThanDays: num(type.keep_all_versions_newer_than_days),
+          keepLatestVersionPerDayForDays: num(type.keep_latest_version_per_day_for_days),
+        },
+        properties: propertiesOf(node.id).map(toProperty),
+        containers: groupsOf(node.id).map(toContainer),
+        sinceVersion: (type.since_version as string | null) ?? null,
+        pending: this.#pending(type),
+        compositions: composedOf(node.id).map((row) => ({
+          contentTypeKey: normaliseUuid(String(row.unique_id)),
+          compositionType: 'Composition' as const,
+        })),
+        allowedContentTypes: allowedBy(node.id).map((row) => ({
+          contentTypeKey: normaliseUuid(String(row.unique_id)),
+          sortOrder: Number(row.sort_order),
+        })),
+        parentKey: parents.get(node.parentId) ?? null,
+      }
+    })
   }
 }
 
