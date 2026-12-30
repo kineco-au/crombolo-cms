@@ -25,7 +25,7 @@ import {
 import { writeSeedPackage } from '../packages/cli/src/support/seed.ts'
 import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { V1 } from './support/harness.ts'
+import { type Harness, V1 } from './support/harness.ts'
 import { inMain } from './support/in-main.ts'
 import { picture } from './support/media-languages.ts'
 import { closeSites, workspaceSite } from './support/workspace-site.ts'
@@ -51,7 +51,7 @@ async function site() {
   const image = (await new ContentTypeRepository(db, { kind: 'media' }).byAlias('Image'))
     ?.key as string
   const keys = await inMain(h, async (main) => {
-    const made = async (path: string, body: unknown, at = main) => {
+    const made = async (path: string, body: unknown, at: Harness = main) => {
       const answer = await at.post(`${V1}/${path}`, body)
       expect(answer.status, await answer.clone().text()).toBe(201)
       return answer.headers.get('umb-generated-resource') as string
