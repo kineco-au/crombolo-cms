@@ -114,3 +114,13 @@ of CI's four SQLite shards from 17.7 to about 18.8 minutes. On Postgres a releas
 **The second site (`1049`)** halves how many sequences are tried. Measured here with two processes from the same seeds: in five minutes on SQLite 1,619 with it and 3,161 without;
 in six on Postgres 423 and 809. So a release's job runs 20 minutes, not ten, on each database. A seed that meets
 a fault that waits for its story ends there, so it is measured again once those are fixed. The kept sequences and rules of the second site add 22 seconds of work to the suite on SQLite and 115 on Postgres.
+
+**What is left, 2026-12-30.** One criterion can't be ticked as it is written: *every fault found is fixed in 0.117.0*. The maintainer moved `1078` to `1082`, `1113` (now `1150`) and a page's times (`1122`) to 0.118.0, and `1145` was found after. All of them wait on the list with their fewest steps. The story closes when
+those are fixed, or when the maintainer changes that criterion. The clear runs of the random sequences went to `1100` in the same way.
+
+**Five minutes of random sequences on each database, 2026-12-30,** with everything merged. Postgres, from seed 496316740: 454 sequences, nothing new. SQLite, from seed 995634721: 5,554 sequences, nine causes that aren't on the list, none sorted into a story yet:
+
+- Six are of `1145`'s kind: a draft in Main that was never sent, then the same page changed or taken down in a workspace. Seeds 995635327, 995635956, 995636372, 995636335, 995636559 and 995638648.
+- Two others are found by the second site: 995635344 (put in order in a workspace, what it is in binned in Main, and moved in the workspace) and 995637027 (one page written in two workspaces, one of which bins the page above it).
+- One shows on one site alone, 995638129: `one workspace: sort Below`, `one workspace: undo Below`. Undoing Below leaves the other pages the places the workspace gave them. Below and Newer then seem to share a place, and the publish has Newer first where Below was expected. The cause was read, not proven. An older run found the same steps
+  (seed 10867).

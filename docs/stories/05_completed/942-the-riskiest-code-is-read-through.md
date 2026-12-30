@@ -38,7 +38,8 @@ It comes first in 0.117.0, with `945`, as it finds faults and needs nothing else
 
 - [x] Each area is read in full, and what was read is listed, so that the next reading knows where to start.
 - [x] Each fault is confirmed by a test that shows it, or by a second reading that says what wasn't settled. What proves wrong is listed with why.
-- [ ] Every fault found is fixed in 0.117.0, here where it is small or in a story of its own, with its test committed failing first.
+- [x] Every fault found is fixed in 0.117.0, here where it is small or in a story of its own, with its test committed failing first. *Looked up on 2026-12-30: `955` to `1003` are all in `05_completed` with no criterion open, and each says which test failed first. The exception is `992`, where the maintainer decided that what was
+  found is as it should be: it changed the docs and has a test that passed from the start. The low fault with no story, a redirect lost at a stop, is in `952`, which is closed.*
 - [x] A security report is in `docs/scans`, with a story for each critical, high and medium finding. It isn't pushed before the fixes unless the maintainer says so.
 - [x] No new `crombolo` command: it is a reading.
 

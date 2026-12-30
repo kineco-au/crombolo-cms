@@ -358,6 +358,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1135` | A page started from a members-only blueprint keeps its rule however it is saved (0.117.0) | must | S | done | 1010 |
 | `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | done | 991 |
 | `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | done | 993, 994, 995 |
+| `942` | The riskiest code is read through (0.117.0) | must | L | done | — |
 
 ### Epic J — Forms
 
@@ -438,6 +439,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1134` | Words kept by an undo stay where their nesting was changed (0.117.0) | must | S | done | 985 |
 | `1137` | An import keeps and undoes a blueprint’s rule (0.117.0) | must | S | done | 1010, 1019 |
 | `1108` | A site’s own content files are applied to it after a picture was uploaded (0.117.0) | must | M | done | — |
+| `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | done | 984, 1016 |
 
 ### Epic L — Routing
 

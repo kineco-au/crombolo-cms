@@ -97,3 +97,6 @@ that leave everything they can and others that look, in both orders, and has one
 **The shard weights, 2026-12-24,** are from that run. `bun run ci:weights` first gave 73 seconds for all 734 files: on GitHub
 `bun test`'s output now comes all at the end, and a file was timed by when its lines came. It adds up the time each test took
 instead, from the jobs' logs, which comes to 97% of what the jobs' processes ran. The timings the jobs uploaded are gone.
+
+**What is left, 2026-12-30.** The first criterion alone: the same measurement on a machine with nothing else running, of one start, one command without it, and the 80 files, with `CROMBOLO_TEST_OWN_START=1` for the old way. Everything else is done and has been in the suite since. If the figures above are enough, the maintainer
+can say so and it closes.

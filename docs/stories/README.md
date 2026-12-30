@@ -163,7 +163,6 @@ requests, only server-side and build-time front ends can call it.
 | `331` | An extension intercepts the paths it names | could | L | ready | 311, 327 |
 | `622` | Security tested before 1.0 | must | L | ready | 277, 581, 596, 600, 602, 621, 625, 626, 643 |
 | `779` | Servers sharing a components cache leave each other's copies alone | should | S | backlog | — |
-| `942` | The riskiest code is read through (0.117.0) | must | L | in progress | — |
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
 | `1034` | Every route is tried as every kind of person | must | L | ready | — |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | M | ready | — |
@@ -182,7 +181,6 @@ requests, only server-side and build-time front ends can call it.
 |---|---|---|---|---|---|
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
-| `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | in progress | 984, 1016 |
 | `1090` | An import and a change from another site place items by the same rules (0.118.0) | should | L | backlog | 1088 |
 | `1094` | What each way of importing decides for itself is listed (0.118.0) | should | S | backlog | 1090 |
 | `1095` | An import is planned once (0.118.0) | should | L | backlog | 1094 |

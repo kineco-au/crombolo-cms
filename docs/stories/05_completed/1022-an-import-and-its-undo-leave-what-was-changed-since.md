@@ -24,7 +24,7 @@ A page is refused in each of the first two. Media isn’t.
 - [x] Media and Library items are held to the rules pages are, by an import and by its undo, straight to Main and staged.
 - [x] An import that finds an item in the bin says so, staged as well as straight to Main.
 - [x] An import that joins an earlier one’s workspace says so before it does, or has its own.
-- [ ] Its tests are off the waiting list of `938`, and pass, and five minutes of `bun run docker:test:sequences` find nothing more of its kind.
+- [x] Its tests are off the waiting list of `938`, and pass, and five minutes of `bun run docker:test:sequences` find nothing more of its kind.
 - [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
@@ -45,5 +45,5 @@ The fix:
 - `unusedName` (`packages/server/src/import-staging.ts`) gives an import with no workspace named one of its own.
 - **No migration.**
 
-Still open: the tests are off the waiting list and pass, but five minutes of sequences (seed 197271926) are not clean. None of what they found is an import to Main writing over a change, or an undo of one binning what was moved. Most is a package
-imported in a workspace while Main imports, changes, bins or deletes the same items, where the publish asks nothing: `Main: import` after `another: import`, seed 197272106. That is the publish's to decide, and is not traced.
+**The random sequences,** run again on 2026-12-30 with every story of 0.117.0 merged: five minutes on each database, from seed 995634721 on SQLite and 496316740 on Postgres. Nothing they found has an import in it that isn't of `1082`, which is the undo of an import taken to another site. The two seeds left open here before, 197271926
+and 197272106 (a package imported in a workspace while Main imports the same), find nothing on either database now. Its tests are off the waiting list and pass on both.

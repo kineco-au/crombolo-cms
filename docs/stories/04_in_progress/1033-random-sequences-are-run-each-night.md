@@ -38,3 +38,5 @@ A release build runs them for ten minutes on each database. Asked of the plan fo
 - **Only an issue these runs opened is theirs:** one of the same title by somebody else is left alone, and nothing but seeds is read from its text.
 - **`CROMBOLO_SEQUENCES=seeds`** (`tests/support/seeds-found.ts`) keeps the steps out of the log. Tried on 2026-12-30 with three seeds known to fail: the log and the file of what was found have the seed alone.
 - **Tests:** `tests/sequences-issue.test.ts`, and `tests/test-shard.test.ts` holds CI to having neither run.
+
+**What is left, 2026-12-30.** One run in GitHub Actions, which needs `main` pushed. Then *Run workflow* on `sequences.yml`, and a look at the issue it opens or closes. A new seed is likely to find something (`938`, “What is left”), so the first runs should open one.
