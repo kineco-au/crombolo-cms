@@ -608,11 +608,12 @@ export async function connect(options: ConnectOptions = {}): Promise<Db> {
     options.image && inMemory
       ? BunSqlite.deserialize(options.image)
       : new BunSqlite(options.file ?? ':memory:', { create: true })
+  // A write waits for the lock as long as a content lock is waited for on Postgres (15s by
+  // default), so a command run beside a busy server waits for it rather than failing. Said first,
+  // as the last connection to close holds the file while another opens it.
+  sqlite.exec(`PRAGMA busy_timeout = ${resolveLockTimeoutMs(options)}`)
   sqlite.exec('PRAGMA journal_mode = WAL')
   sqlite.exec('PRAGMA foreign_keys = ON')
-  // A write waits for the lock as long as a content lock is waited for on Postgres (15s by
-  // default), so a command run beside a busy server waits for it rather than failing.
-  sqlite.exec(`PRAGMA busy_timeout = ${resolveLockTimeoutMs(options)}`)
   return new SqliteDb(
     sqlite,
     undefined,
