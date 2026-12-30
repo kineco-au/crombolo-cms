@@ -389,6 +389,7 @@ it.
 | `1123` | The rules for a draft in Main are taken out (0.118.0) | must | M | backlog | 1119, 1121, 1122 |
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | M | backlog | 1119, 1120, 1126 |
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | S | backlog | 1118, 1119, 1123 |
+| `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | M | backlog | 1116 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | ready | — |
 
 ### Epic T — Types and templates
