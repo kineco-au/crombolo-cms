@@ -59,6 +59,7 @@ import {
   inChunks,
   isDatabaseFile,
   isOrdered,
+  isStagedInto,
   isWorkspaceMember,
   itemsChangedSince,
   LANGUAGE_ADDED_PREFIX,
@@ -5781,7 +5782,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const named = /^[0-9a-f-]{36}$/i.test(input.into)
       ? yours(await workspaces.byKey(input.into))
       : (await workspaces.forUser(principal.id, principal.groupKeys)).find(
-          (w) => w.state === 'open' && w.name === input.into,
+          (w) => isStagedInto(w) && w.name === input.into,
         )
     const earlier = input.asImport
       ? []
@@ -6084,9 +6085,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   async function keepingIn(source: string, into: string, principal: Principal, imported: boolean) {
     const workspaces = new WorkspaceRepository(db)
     const staged = await new ChangeSourceRepository(db).stagedAllFrom(source)
-    const yours = (await workspaces.forUser(principal.id, principal.groupKeys)).filter(
-      (w) => w.state === 'open',
-    )
+    const yours = (await workspaces.forUser(principal.id, principal.groupKeys)).filter(isStagedInto)
     const byKey = /^[0-9a-f-]{36}$/i.test(into)
     const named = yours.filter((w) => (byKey ? w.key === normaliseUuid(into) : w.name === into))
     const workspace = named.find((w) => staged.includes(w.id)) ?? named[0]

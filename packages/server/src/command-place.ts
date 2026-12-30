@@ -42,11 +42,13 @@ async function called(db: Db, named: string, person: Principal | undefined) {
   const wanted = named.trim().toLowerCase()
   const all = (await new WorkspaceRepository(db).all()).filter((w) => w.state === 'open')
   const open = all.filter((w) => !person || isWorkspaceMember(w, person.id, person.groupKeys))
+  const byName = open.filter((w) => w.name.toLowerCase() === wanted)
   return {
-    found: open.find((w) => w.key === wanted) ?? open.find((w) => w.name.toLowerCase() === wanted),
-    open,
+    // Story 1148: a change with no workspace only where no workspace has the name.
+    found: open.find((w) => w.key === wanted) ?? byName.find((w) => !w.changeOnly) ?? byName[0],
+    open: open.filter((w) => !w.changeOnly),
     /** Whether an open one has the name, whoever's it is. */
-    taken: all.some((w) => w.key === wanted || w.name.toLowerCase() === wanted),
+    taken: all.some((w) => w.key === wanted || (!w.changeOnly && w.name.toLowerCase() === wanted)),
   }
 }
 
@@ -84,6 +86,12 @@ export async function workspaceAsked(
     )
   }
   if (found.sent && !options.reading) throw new CommandRefusal('refused', sentReadOnly(found))
+  if (found.changeOnly && !options.reading)
+    throw new CommandRefusal(
+      'refused',
+      `"${found.name}" is a change with no workspace, so nothing goes into it.`,
+      `\`crombolo changes edit ${found.key}\` makes it a workspace.`,
+    )
   if (found.stagedReadOnly && !options.reading) throw new CommandRefusal('refused', STAGED_WHOLE)
   return found
 }

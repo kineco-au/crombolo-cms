@@ -870,14 +870,14 @@ import {
   createWorkspaceScope,
   createWorkspacesApi,
   currentWorkspace,
+  editedWhere,
   inWorkspaces,
   lockedRefusal,
   mayUse,
   onOrigin,
   runInWorkspace,
-  STAGED_READ_ONLY,
-  STAGED_WHOLE,
   sentReadOnly,
+  takenWhole,
   WORKSPACE_HEADER,
   workspaceHeaderOf,
   workspaceOriginOf,
@@ -973,6 +973,8 @@ export interface ServerHandle {
   workspaceProcesses: WorkspaceProcesses | undefined
   /** Story 682: hands open workspaces over as a change takes their owner's rights away. */
   workspaceHandover: WorkspaceHandover
+  /** Story 1148: does something as one change with no workspace. */
+  inOneStep: ReturnType<typeof createWorkspacesApi>['inOneStep']
   /** The serving generation's actions, by id (story 644). */
   actions(): ActionRegistry | undefined
   /** Runs an action as anywhere but the live site would, storing and sending nothing (story 728). */
@@ -1406,7 +1408,7 @@ export async function createServer(
         return { status: 404, message: 'There is no such workspace.' }
       if (found.state === 'merged') return { status: 409, message: 'This workspace was published.' }
       if (found.sent) return { status: 409, message: sentReadOnly(found) }
-      if (found.stagedReadOnly) return { status: 409, message: STAGED_READ_ONLY }
+      if (found.stagedReadOnly) return { status: 409, message: editedWhere(found) }
       return { workspace: found }
     },
     workspaces: () => workspaceMiddleware,
@@ -3138,14 +3140,19 @@ export async function createServer(
     hasTemplate: (type) => sharedRenderer.templateOf(type) !== undefined,
     onViewsChange,
   })
-  watchScheduled(db, { told: (ids) => workspacesApi.goLive.tellNow(ids) })
+  watchScheduled(db, {
+    told: (ids) => workspacesApi.goLive.tellNow(ids),
+    mayAct: (principal, workspace) => workspacesApi.mayAct(principal, workspace),
+  })
   // Story 375: a request in a workspace, with the workspace held while it runs.
   const workspaceScope = createWorkspaceScope(db, {
     locked: () => contentLocked(config),
     editedAt: () => config.contentEditedAt ?? null,
     groupsManagedBy: () => config.groups?.managedBy ?? [],
     schema: () => workspaceSchema,
-    approves: (workspace, principal) => workspacesApi.looksRound(principal, workspace),
+    approves: async (workspace, principal) =>
+      (await workspacesApi.looksRound(principal, workspace)) ||
+      (await workspacesApi.mayAct(principal, workspace)),
   })
   /**
    * Story 544: a settings request, in the workspace it names; a locked site's are Main's.
@@ -3711,7 +3718,9 @@ export async function createServer(
     const workspaces = new WorkspaceRepository(db)
     const workspace = place.workspaceKey
       ? await workspaces.byKey(place.workspaceKey)
-      : (await workspaces.all()).find((one) => one.state === 'open' && one.name === place.workspace)
+      : (await workspaces.all()).find(
+          (one) => one.state === 'open' && !one.changeOnly && one.name === place.workspace,
+        )
     if (!workspace) throw new Error(`there is no open workspace "${place.workspace}"`)
     const coverage = await workspacesApi.requests.coverage(workspace)
     const workflows = new Set(coverage?.workflows.map(({ workflow }) => workflow.alias) ?? [])
@@ -3978,7 +3987,10 @@ export async function createServer(
       return report.problems.map((p) => `${p.file}: ${p.message}`)
     },
   })
-  const waitingChanges = createWaitingChanges(db, { looksRound: workspacesApi.looksRound })
+  const waitingChanges = createWaitingChanges(db, {
+    looksRound: workspacesApi.looksRound,
+    mayAct: workspacesApi.mayAct,
+  })
   const changesApi = createChangesApi(db, {
     personal,
     waiting: () => waitingChanges,
@@ -5613,7 +5625,8 @@ export async function createServer(
     return (
       mayUse(workspace, principal) ||
       principal.isAdmin ||
-      (await workspacesApi.looksRound(principal, workspace))
+      (await workspacesApi.looksRound(principal, workspace)) ||
+      (await workspacesApi.mayAct(principal, workspace))
     )
   }
 
@@ -7884,7 +7897,7 @@ export async function createServer(
     if (found.state === 'merged') return said(409, 'This workspace was published.')
     const writes = request.method !== 'GET' && !reading
     if (writes && found.sent) return said(409, sentReadOnly(found))
-    if (writes && found.stagedReadOnly) return said(409, STAGED_WHOLE)
+    if (writes && found.stagedReadOnly) return said(409, takenWhole(found))
     await workspaceSchema.follow(found)
     return runInWorkspace(found, answer)
   }
@@ -11108,6 +11121,7 @@ export async function createServer(
     workspaceProcesses,
     memory: core.memory,
     workspaceHandover,
+    inOneStep: workspacesApi.inOneStep,
     pluginApiRoutes,
     pluginApiTables: {
       seo: seo.routes,

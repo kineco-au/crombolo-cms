@@ -78,6 +78,7 @@ export * from './bundle-sections.ts'
 export * from './bundles.ts'
 export * from './busy.ts'
 export { areaOfFile, type FileArea } from './change-areas.ts'
+export { inOneStep, type OneStep, type OneStepDeps } from './change-only.ts'
 export {
   openNamed,
   type SettingAsked,
