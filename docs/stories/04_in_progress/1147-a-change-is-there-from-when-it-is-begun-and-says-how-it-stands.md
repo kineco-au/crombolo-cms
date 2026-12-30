@@ -39,16 +39,16 @@ Today `docs/changes.md` and the `changes` routes know a change only once it is p
 
 ## Acceptance criteria
 
-- [ ] A workspace's change has one id from when it is opened to after it is published and undone, given by the API and the command line. The exceptions are in `docs/changes.md`, each with a test.
-- [ ] A change says its state: open, scheduled, not published, published or undone.
-- [ ] `crombolo changes --state open` and `--state scheduled` list changes not published yet, and `crombolo changes <id>` shows one. Neither names or shows one the person may not open.
-- [ ] `crombolo workspace status` gives the workspace's change and its state.
-- [ ] `crombolo changes` with no flag, and `GET changes` without `state`, list what they list in 0.117.0, tried with the requests of its command line.
-- [ ] `docs/workspaces.md` and `docs/changes.md` each say at the start what a change is and what a workspace is, and agree.
-- [ ] Nothing in the supported API is renamed or taken away.
-- [ ] Tested on SQLite and Postgres.
-- [ ] No operation added: it reads, so nothing joins the pairs and sequences of `938`.
-- [ ] Release notes, and `bun run generate`.
+- [x] A workspace's change has one id from when it is opened to after it is published and undone, given by the API and the command line. The exceptions are in `docs/changes.md`, each with a test.
+- [x] A change says its state: open, scheduled, not published, published or undone.
+- [x] `crombolo changes --state open` and `--state scheduled` list changes not published yet, and `crombolo changes <id>` shows one. Neither names or shows one the person may not open.
+- [x] `crombolo workspace status` gives the workspace's change and its state.
+- [x] `crombolo changes` with no flag, and `GET changes` without `state`, list what they list in 0.117.0, tried with the requests of its command line.
+- [x] `docs/workspaces.md` and `docs/changes.md` each say at the start what a change is and what a workspace is, and agree.
+- [x] Nothing in the supported API is renamed or taken away.
+- [x] Tested on SQLite and Postgres.
+- [x] No operation added: it reads, so nothing joins the pairs and sequences of `938`.
+- [x] Release notes, and `bun run generate`.
 
 ## Implementation
 
@@ -65,3 +65,5 @@ The failing test, `change-from-when-begun.test.ts`, showed that no workspace sai
 - `--state` is offered as `change-states`. A site without it would ignore the word and answer with every change, so the command refuses first.
 - A published change names its workspace to its members, administrators, and everyone where it is shown to all editors. Someone who decided its request isn't told by it: that would be asked for every row of the list.
 - A workspace published with others in no release finds its change by what was told of its publish, and says none once that has been cleared away. Storing it would have taken a migration.
+
+Tested on both databases: `change-from-when-begun.test.ts`, `recorded-change-kept-to.test.ts` and `linked-workspaces.test.ts` (each end of a link). `changes-cli.test.ts` tries the commands.

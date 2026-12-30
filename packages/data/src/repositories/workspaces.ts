@@ -410,12 +410,13 @@ export class WorkspaceRepository {
 
   async byKeys(keys: readonly string[]): Promise<Workspace[]> {
     const out: Workspace[] = []
-    for (const some of inChunks(new Set(keys.map(normaliseUuid)))) {
+    const asked = new Set(keys.map(normaliseUuid))
+    asked.delete(MAIN_WORKSPACE_KEY)
+    for (const some of inChunks(asked)) {
       const rows = await this.#db.q
         .selectFrom('workspace')
         .selectAll()
         .where('key', 'in', some)
-        .where('key', '<>', MAIN_WORKSPACE_KEY)
         .execute()
       out.push(...(await this.#withMembers(rows)))
     }
