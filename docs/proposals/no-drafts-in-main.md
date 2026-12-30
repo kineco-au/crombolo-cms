@@ -44,8 +44,10 @@ Decided by the maintainer, 2026-12-30.
    coming down at a time is a scheduled workspace. At the upgrade each time waiting becomes a
    workspace scheduled for that time.
 4. **A page's menu makes that workspace.** *Schedule unpublish…*, asked for by the maintainer,
-   asks for the time, makes a workspace named after the page with the page taken down in it,
-   and schedules it. *Schedule publish…* does the same for an edit.
+   makes a workspace named after the page with the page taken down in it, and opens it. The
+   time is set there, on the workspace's own screen, where any workspace is published or
+   scheduled: there is no dialog of its own, and none for publishing a workspace either (the
+   maintainer, 2026-12-30). *Schedule publish…* does the same for an edit.
 5. **From the command line an edit never publishes.** `--publish` and `--to-main` both go.
 
    | To do this | Command |
