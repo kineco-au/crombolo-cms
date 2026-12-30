@@ -4,6 +4,7 @@
  */
 import { normaliseUuid, ObjectTypes } from '@crombolo/core'
 import type { Db } from './database.ts'
+import { DbDate } from './dialect.ts'
 import { inChunks } from './read-ahead.ts'
 import type { ContentKind } from './repositories/documents.ts'
 import { NodeRepository, type NodeRow, SHARED_OBJECT_TYPES } from './repositories/nodes.ts'
@@ -217,4 +218,169 @@ export function givingWay<T extends { key: string; sortOrder: number }>(
       last = Math.max(place(item), last + 1)
       return { item, sortOrder: last }
     })
+}
+
+/** One below a parent: where a workspace orders, moves or made it, or where Main has it. */
+export interface Placed {
+  node: NodeRow
+  as: 'main' | 'ordered' | 'moved' | 'made'
+  at: number
+}
+const isMains = ({ as }: Placed) => as === 'main' || as === 'ordered'
+
+/** What goes after all the rest at a publish, as `placeMade` has it. */
+function goesLast(items: readonly Placed[]): (item: Placed) => boolean {
+  const given = new Set(items.flatMap(({ as, at }) => (as === 'ordered' ? [at] : [])))
+  const last = [...given].reduce((a, b) => Math.max(a, b), -1)
+  return ({ as, at }) => as === 'made' && (at >= last || given.has(at))
+}
+
+/** The order a publish leaves these in: `placeMade`, then `givingWay`. */
+function oncePublished(items: readonly Placed[]): Placed[] {
+  const last = goesLast(items)
+  return [...items].sort(
+    (a, b) =>
+      Number(last(a)) - Number(last(b)) ||
+      a.at - b.at ||
+      Number(a.as === 'main') - Number(b.as === 'main') ||
+      a.node.id - b.node.id,
+  )
+}
+
+/**
+ * All below a parent with one of Main's back among them, which a workspace no longer places: as many
+ * of Main's come before it as do in Main (`mains`, in order), and the rest stay in the workspace's
+ * order. Each is given a number only where it needs one. Pure.
+ */
+export function backAmong(
+  node: NodeRow,
+  others: readonly Placed[],
+  mains: readonly number[],
+): Placed[] {
+  const place = mains.indexOf(node.id)
+  const before = new Set(mains.slice(0, place))
+  const rest = oncePublished(others)
+  const last = goesLast(others)
+  let left = rest.filter((item) => isMains(item) && before.has(item.node.id)).length
+  let index = 0
+  for (; left > 0; index++) if (isMains(rest[index] as Placed)) left--
+  // What the workspace put first there stays first.
+  for (let next = rest[index]; next && !isMains(next); next = rest[++index])
+    if (last(next) || next.at > place) break
+  const back: Placed = { node, as: 'main', at: node.sortOrder }
+  const order = rest.toSpliced(index, 0, back)
+
+  const numbered = (items: readonly Placed[], from: number, all = false) => {
+    let next = from
+    return items.map((item): Placed => {
+      if (item.as === 'main' && !all) return item
+      return { ...item, as: item.as === 'main' ? 'ordered' : item.as, at: next++ }
+    })
+  }
+  const [ahead, behind] = [order.slice(0, index), order.slice(index + 1)]
+  const hasRoom = ahead.filter(({ as }) => as !== 'main').length <= node.sortOrder
+  const ways: Placed[][] = [
+    order.map((item) =>
+      isMains(item) ? { ...item, as: 'main', at: item.node.sortOrder } : { ...item },
+    ),
+    ...(hasRoom ? [[...numbered(ahead, 0), back, ...numbered(behind, node.sortOrder + 1)]] : []),
+    numbered([...ahead, { ...back, as: 'ordered' }, ...behind], 0),
+  ]
+  return (
+    ways.find((way) => oncePublished(way).every((item, n) => item.node === order[n]?.node)) ??
+    numbered(order, 0, true)
+  )
+}
+
+/**
+ * Story 1159: once a workspace no longer places one of Main's items, which is undone there or
+ * written over by a copy, puts it among what the workspace has in an order of its own.
+ * docs/workspaces.md, "Putting one change back".
+ */
+export async function putBackInOrder(db: Db, workspace: number, nodeId: number): Promise<void> {
+  const nodes = new NodeRepository(db)
+  const node = await nodes.byId(nodeId)
+  if (!node?.objectType || node.trashed || node.workspaceId !== null) return
+  const { parentId, objectType } = node
+  const given = await placesGiven(db, workspace, parentId, objectType)
+  if (given.size === 0 || given.has(nodeId)) return
+  const below = async (repo: NodeRepository, of?: number) =>
+    (await repo.children(parentId, objectType, 0, Number.MAX_SAFE_INTEGER, false, [], of)).items
+  const mains = (await below(nodes)).sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+  const rows = (await below(new NodeRepository(db, { workspace }), workspace)).filter(
+    (row) => row.id !== nodeId,
+  )
+  const own = new Map(rows.map((row) => [row.id, row]))
+  const away = await movedAway(db, workspace, parentId, objectType)
+  const others = (await asPlaced(db, workspace, parentId, objectType, rows)).map((row): Placed => {
+    const as =
+      row.workspaceId === workspace
+        ? 'made'
+        : row.parentId !== parentId || away.has(row.id)
+          ? 'moved'
+          : given.has(row.id)
+            ? 'ordered'
+            : 'main'
+    return { node: own.get(row.id) ?? row, as, at: row.sortOrder }
+  })
+  const order = backAmong(
+    node,
+    others,
+    mains.map((row) => row.id),
+  )
+
+  const waiting = (kind: 'sort' | 'move', id: number) =>
+    db.q
+      .updateTable('workspace_pending')
+      .where('workspace_id', '=', workspace)
+      .where('kind', '=', kind)
+      .where('node_id', '=', id)
+  if (!order.some(({ as }) => as === 'ordered'))
+    for (const some of inChunks(given.keys()))
+      await db.q
+        .deleteFrom('workspace_pending')
+        .where('workspace_id', '=', workspace)
+        .where('kind', '=', 'sort')
+        .where('node_id', 'in', some)
+        .execute()
+  const was = new Map(others.map((item) => [item.node.id, item]))
+  for (const { node: item, as, at } of order) {
+    const { as: wasAs, at: wasAt } = was.get(item.id) ?? { as: 'main', at: item.sortOrder }
+    if (as === 'main' || (as === wasAs && at === wasAt)) continue
+    if (as === 'made')
+      await db.q.updateTable('node').set({ sort_order: at }).where('id', '=', item.id).execute()
+    else if (as === 'moved') await waiting('move', item.id).set({ sort_order: at }).execute()
+    else if (wasAs === 'ordered') await waiting('sort', item.id).set({ sort_order: at }).execute()
+    else
+      await db.q
+        .insertInto('workspace_pending')
+        .values({
+          workspace_id: workspace,
+          node_id: item.id,
+          kind: 'sort',
+          target_parent_id: null,
+          sort_order: at,
+          user_id: null,
+          recorded_at: DbDate.toDb(new Date()),
+          base_parent_id: parentId,
+          base_sort_order: item.sortOrder,
+          base_event_id: (await headOf(db, item.id)) ?? null,
+          name: item.text,
+        })
+        .execute()
+  }
+}
+
+/** The latest version Main has of an item. */
+async function headOf(db: Db, nodeId: number): Promise<number | undefined> {
+  const row = await db.q
+    .selectFrom('content_version as v')
+    .innerJoin('document_version as dv', 'dv.id', 'v.id')
+    .select('v.id')
+    .where('v.node_id', '=', nodeId)
+    .where('v.workspace_id', 'is', null)
+    .orderBy('v.id', 'desc')
+    .limit(1)
+    .executeTakeFirst()
+  return row && Number(row.id)
 }

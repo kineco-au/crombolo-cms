@@ -9,6 +9,7 @@ import {
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
+  keepFromBin,
   type Workspace,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -59,8 +60,11 @@ export async function giveValue(
   }
   if (field === '@deleted') {
     const going = pending.find((p) => p.kind === 'trash' || p.kind === 'delete')
-    await workspaces.dropPending(to.id, node.id)
-    if (!going) return true
+    await workspaces.takeOut(to.id, node.id)
+    if (!going) {
+      await keepFromBin(tx, { id: node.id })
+      return true
+    }
     await workspaces.dropPage(to.id, node.id)
     await workspaces.dropSchedule(to.id, node.id)
     return going.kind === 'trash' ? own.binAtMerge(key) : own.delete(key, { accessChecked: true })

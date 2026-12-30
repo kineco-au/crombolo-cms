@@ -378,8 +378,8 @@ it.
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | ready | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
-| `1159` | Undoing a sort in a workspace puts every item back where it was (0.118.0) | should | S | in progress | — |
-| `1161` | Undoing an edit leaves down a page deleted and restored since (0.118.0) | must | S | in progress | 1150 |
+| `1162` | Undoing a change that took down one language brings it back (0.118.0) | must | S | in progress | 1161 |
+| `1163` | Taking back a move or a deletion in a workspace leaves everything in its place (0.118.0) | should | S | in progress | 1159 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
 | `1148` | What is done in one step makes a change with no workspace (0.118.0) | must | L | in progress | 1114, 1147 |

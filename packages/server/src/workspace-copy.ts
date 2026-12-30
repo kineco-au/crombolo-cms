@@ -18,6 +18,7 @@ import {
   type DocumentRepository,
   hasSide,
   InvalidParentError,
+  keepFromBin,
   keptText,
   Locks,
   type MergeField,
@@ -478,7 +479,7 @@ export function createWorkspaceCopy(
     if (there && there.workspaceId !== to.id) {
       const theirs = new WorkspaceRepository(tx)
       await theirs.dropPage(to.id, there.id)
-      await theirs.dropPending(to.id, there.id)
+      await theirs.takeOut(to.id, there.id)
       await theirs.dropSchedule(to.id, there.id)
     }
     if (saved) {
@@ -527,6 +528,7 @@ export function createWorkspaceCopy(
       throw await placeRefused(repo, to, item, into)
     if (going === 'trash') must(await repo.binAtMerge(page))
     else if (going === 'delete') must(await repo.delete(page, { accessChecked: true }))
+    if (there && there.workspaceId !== to.id) await keepFromBin(tx, { id: there.id })
   }
 
   /** The pages together, or none of them: what one is refused for leaves none that came with it. */
