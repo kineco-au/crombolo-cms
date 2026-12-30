@@ -1045,5 +1045,26 @@ export const KEPT: readonly Kept[] = [
     carried: true,
     steps: ['Main: note About', 'Main: unpublish About', 'Main: undo step 2'],
   },
+  {
+    name: 'carried: made in a workspace taken while open (1083)',
+    trees: ['pages'],
+    carried: true,
+    ahead: true,
+    steps: ['one workspace: make Within'],
+  },
+  {
+    name: 'carried: a page for members copied in a workspace taken while open (1077) (1083)',
+    trees: ['pages'],
+    carried: true,
+    ahead: true,
+    steps: ['one workspace: copy Members'],
+  },
+  {
+    name: 'carried: a Library folder imported in a workspace taken while open (1083)',
+    trees: ['library'],
+    carried: true,
+    ahead: true,
+    steps: ['another: import Spare'],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

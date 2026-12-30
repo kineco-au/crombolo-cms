@@ -19,26 +19,6 @@ const ITS = /^carried: /
 
 export const CARRIED: readonly Carried[] = [
   {
-    // A page made in a workspace that is taken while open arrives not live.
-    story: 1083,
-    fault: /^carried: [^:]*: live \S+( in \S+)? is nothing, not “/,
-    after: [/: (make|copy|import), taken while open/],
-    kept: [
-      {
-        name: 'carried: made in a workspace taken while open',
-        trees: ['pages'],
-        ahead: true,
-        steps: ['one workspace: make Within'],
-      },
-      {
-        name: 'carried: a page for members copied in a workspace taken while open (1077)',
-        trees: ['pages'],
-        ahead: true,
-        steps: ['one workspace: copy Members'],
-      },
-    ],
-  },
-  {
     // What an open workspace put in order is taken without its order, unsaid.
     story: 1079,
     fault: /^carried: in .* the order is /,
@@ -95,20 +75,6 @@ export const CARRIED: readonly Carried[] = [
           'Main: delete what is below what step 1 made',
           'Main: import what step 1 made',
         ],
-      },
-    ],
-  },
-  {
-    // A Library folder made in a workspace that is taken while open isn’t taken, unsaid.
-    story: 1083,
-    fault: /^carried: ([^:]*: in is “the top”, not “.*”|.* is not there)$/,
-    after: [/^(library|mixed) in a workspace: import, taken while open/],
-    kept: [
-      {
-        name: 'carried: a Library folder imported in a workspace taken while open',
-        trees: ['library'],
-        ahead: true,
-        steps: ['another: import Spare'],
       },
     ],
   },

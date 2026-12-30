@@ -286,3 +286,67 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
     expect(conflictsOf(taken).join(' ')).toContain('was changed here since')
   }, 30_000)
 })
+
+describe(`an open workspace, taken whole (${dialectUnderTest}, story 1083)`, () => {
+  /** The item on both sites once each has published the workspace. */
+  const alike = async ({ first, second }: TwoCopies, kind: 'document' | 'element', key: string) => {
+    const [here, there] = [await stands(first, kind, key), await stands(second, kind, key)]
+    expect(there?.states).toEqual(here?.states)
+    expect(await servedOf(second, kind, key)).toEqual(await servedOf(first, kind, key))
+    return there?.states
+  }
+
+  for (const kind of ['document', 'element'] as const)
+    test(`a ${kind === 'document' ? 'page' : 'Library item'} made in it is live there once published there`, async () => {
+      const both = await sites(kind === 'document' ? 'pages' : 'library')
+      let made = ''
+      const taken = await both.carriedOpen(async (w) => {
+        made = await both.first.make(kind, 'Made', null, w)
+      })
+      expect(taken.conflicts).toEqual([])
+      expect(taken.notes.join(' ')).not.toContain('not live')
+      expect(await alike(both, kind, made)).toEqual(['all Made: Published'])
+    }, 30_000)
+
+  test('a page in languages made in it is live there in each', async () => {
+    const both = await sites()
+    const { first } = both
+    let made = ''
+    const taken = await both.carriedOpen(async (w) => {
+      made = first.keyOf(
+        await first.ok(
+          'POST',
+          `/document/${both.key('Section')}/copy`,
+          {
+            target: null,
+            relateToOriginal: false,
+            includeDescendants: false,
+          },
+          w,
+        ),
+      )
+      await edited(first, 'document', made, { title: 'Kopi' }, { culture: DA, workspace: w })
+    })
+    expect(taken.conflicts).toEqual([])
+    await alike(both, 'document', made)
+    expect(await servedOf(both.second, 'document', made)).toContain(`title ${DA}: Kopi`)
+  }, 30_000)
+
+  test('a change of an older release arrives not live, and says so', async () => {
+    const both = await sites('pages')
+    let made = ''
+    const taken = await both.carriedOpen(
+      async (w) => {
+        made = await both.first.make('document', 'Made', null, w)
+      },
+      (change) => {
+        for (const page of change.pages) {
+          delete page.publishes
+          if (page.after) page.after.published = false
+        }
+      },
+    )
+    expect(taken.notes.join(' ')).toContain('1 arrives not live: Made')
+    expect(await servedOf(both.second, 'document', made)).toEqual([])
+  }, 30_000)
+})
