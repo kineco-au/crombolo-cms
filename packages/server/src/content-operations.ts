@@ -116,7 +116,7 @@ export async function siteDocumentOperations(
     webhooks,
     backOfficeUrl: backOfficeUrl(config),
   })
-  if (options.workspace && config.workspaces)
+  if (options.workspace)
     return { operations: nodeOperations.documentsIn(options.workspace), events }
   return { operations: nodeOperations.documents, events }
 }
@@ -152,7 +152,7 @@ export async function siteMediaOperations(
     deletionsRecorded: 'deletions',
     ...(options.asked ? { mediaAsked: true } : {}),
   })
-  return options.workspace && config.workspaces ? made.mediaIn(options.workspace) : made.media
+  return options.workspace ? made.mediaIn(options.workspace) : made.media
 }
 
 /** Story 831: what a change into a workspace that is still to be opened is checked by. */
@@ -185,7 +185,7 @@ export async function siteTriedOperations(
     nodeId: config.nodeId,
     instructedBy: `cli:${config.nodeId}`,
     mediaFiles: new MediaFileStore(await mediaStoreFor(config)),
-  }).tried(config.workspaces ? workspace : undefined)
+  }).tried(workspace)
 }
 
 /**
@@ -209,5 +209,5 @@ export async function siteElementOperations(
     instructedBy: `cli:${config.nodeId}`,
     mediaFiles: new MediaFileStore(await mediaStoreFor(config)),
   })
-  return options.workspace && config.workspaces ? made.elementsIn(options.workspace) : made.elements
+  return options.workspace ? made.elementsIn(options.workspace) : made.elements
 }

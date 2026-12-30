@@ -16,6 +16,22 @@ point at `docs/stories/`.
 
 ### Changes and workspaces
 
+- **What a workspace can hold is read only in Main, with *Edit in workspace* (1114).** Pages, blueprints, media, Library items, types, templates and other code, and the settings a workspace holds open in Main with their values as text, on every site. *Save*, *Save and preview*, *Save and publish*, *Publish*, *Schedule* and *Publish to Main* are
+  gone from Main. *Edit in workspace* lists the workspaces you may work in, those already changing the item first, and *New workspace*, which names one after the item.
+  - Making, copying, moving, sorting, deleting, unpublishing and rolling back from Main's trees and lists ask the same first, and are done in the workspace chosen.
+  - Changed in Main as before: users, members, languages, webhooks, workflows, folders and the rest that only Main holds, and restoring, deleting for good and emptying in the recycle bin. A site that takes its content by change keeps its settings in Main.
+  - Somebody without the *Content* section can't work in a workspace, and sees the item with no button.
+  - The command line, the Management API and API clients change Main as they did.
+  - `POST /workspaces` takes `free: true`, which adds a number to a name in use. `save-choices` lists the workspaces already changing the item first.
+
+  No migration and no new command. `docs/workspaces.md`, "Main in the back office".
+
+  *Upgrading:*
+  - **Workspaces can't be turned off.** A site with `CROMBOLO_WORKSPACES=false`, or `workspaces: false` in `crombolo.config.ts`, doesn't start, and nothing is migrated, until that is taken out. `crombolo upgrade check` lists it first.
+  - Workspaces need the *Content* section. Whoever changes media, types or settings and hasn't it can now only read them: give their user group *Content*.
+  - A tab open through the upgrade keeps the old buttons until it is loaded again.
+  - An extension's own screen isn't closed, and what it writes through the back office's client asks for a workspace.
+
 - **A change is there from when it is begun, and says how it stands (1147).** A change is what alters Main, and a workspace is where people work on one. A change was known only once it was published. It now has one id from when its workspace is opened to after it is undone,
   and is open, scheduled, not published, published or undone.
   - `crombolo changes --state open`, `scheduled` or `not-published` lists those not published yet, and `crombolo changes <id>` shows one in any state. `crombolo workspace status`, and `workspace list -o json`, give a workspace's change.

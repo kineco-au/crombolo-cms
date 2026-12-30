@@ -29,12 +29,6 @@ export const PROMPT_WORDS = {
 }
 
 const HEADER = 'Crombolo-Workspace'
-/** Story 716: an administrator's plain Save of a covered page, which keeps the draft in Main. */
-export const DRAFT_IN_MAIN_HEADER = 'Crombolo-Draft-In-Main'
-/** Story 716: a page saved into a workspace from Main, which one already changing it refuses. */
-export const SAVED_FROM_MAIN_HEADER = 'Crombolo-Saved-From-Main'
-/** Story 720: beside it, the item of a kind saved, by the name its tree knows it by. */
-export const SAVED_ITEM_HEADER = 'Crombolo-Saved-Item'
 /** Story 671: a write to Main that skips the workflows covering it. */
 export const WITHOUT_APPROVAL_HEADER = 'Crombolo-Without-Approval'
 /** Story 672: beside it, an administrator's reason, URI-encoded. */
@@ -169,37 +163,16 @@ export function coveredPrompt({
   let moving
   let skipping
   let asking = false
-  let tally
-  let marking
-  let also
-
-  const writes = (request) => request.method !== 'GET' && request.method !== 'HEAD'
-  // Story 777: an upload or a validation changes nothing, so a save refused after one is not taken.
-  const changes = (request) =>
-    writes(request) && !/\/(temporary-file|validate)(\/|$)/.test(pathOf(request))
 
   const onRequest = (request) => {
     if (moving && promptable(request) && !request.headers.get(HEADER)) {
       request.headers.set(HEADER, moving)
-      // Story 720: asked of the first write alone, before the save has changed anything there.
-      if (also && changes(request)) {
-        for (const [name, value] of also) request.headers.set(name, value)
-        also = undefined
-      }
-      if (tally && changes(request)) tally.wrote = true
     } else if (skipping && writesMain(request, chosen())) markWithoutApproval(request, skipping)
-    else if (writesMain(request, chosen())) {
-      if (marking) for (const [name, value] of marking) request.headers.set(name, value)
-      copies.set(request, request.clone())
-    }
+    else if (writesMain(request, chosen())) copies.set(request, request.clone())
     return request
   }
 
   const onResponse = async (response, request) => {
-    if (tally && request && changes(request) && request.headers.get(HEADER) === tally.key) {
-      if (response?.ok) tally.saved = true
-      else tally.failed = true
-    }
     const copy = request ? copies.get(request) : undefined
     if (!copy || response?.status !== 409) return response
     copies.delete(request)
@@ -242,38 +215,5 @@ export function coveredPrompt({
     }
   }
 
-  /**
-   * Story 703: what `run` writes goes into the workspace `key`; answers whether it wrote
-   * anything there, whether a write failed and (story 716) whether one was taken. Story 716:
-   * `headers` go with its first write (story 720: a save of a type is more than one).
-   */
-  const inWorkspace = async (key, run, headers = {}) => {
-    moving = key
-    also = Object.entries(headers)
-    tally = { key, wrote: false, failed: false, saved: false }
-    try {
-      await run()
-    } finally {
-      moving = undefined
-      also = undefined
-    }
-    const done = { wrote: tally.wrote, failed: tally.failed, saved: tally.saved }
-    tally = undefined
-    return done
-  }
-
-  /**
-   * Story 716: `headers` go with each write to Main `run` makes, as the bottom bar's plain Save
-   * and *Publish without approval* ask; a refusal still opens the prompt.
-   */
-  const marked = async (headers, run) => {
-    marking = Object.entries(headers)
-    try {
-      return await run()
-    } finally {
-      marking = undefined
-    }
-  }
-
-  return { onRequest, onResponse, inWorkspace, marked }
+  return { onRequest, onResponse }
 }

@@ -286,136 +286,26 @@ clients alike. Who is acting decides only whether it applies:
 fails if Main's document operations are made anywhere but `node-operations.ts`, with the
 workflows asked.
 
-**In the back office** a Save or Publish refused so asks, in a dialog titled *<workflow> covers
-this page*, for a *Workspace* name, starting as the page's; *Create workspace* opens it, sends
-the same request there, so nothing typed is lost, and switches to it, a toast saying *Saved in
-<workspace>* (story 792); *Cancel* leaves the
-refusal as it was (`covered-prompt.js`, its decisions in `covered-prompt-model.js`). Where the
-refusal says `maySkip`, it offers *Publish without approval* too (story 671), which sends the
-same request to Main again with `Crombolo-Without-Approval`, as it does the publish that
-follows a save, and stays in Main.
+**In the back office** nothing a workspace holds is saved in Main, so a workflow is met in the
+workspace ([workspaces](workspaces.md#main-in-the-back-office-story-1114)). What Main alone takes
+and a workflow covers, a member type, is still refused there: a dialog says so and, where the
+person may, takes a *Reason* and sends it again as *Publish without approval* (`covered-prompt.js`,
+its decisions in `covered-prompt-model.js`).
 
-### A covered page's bottom bar (story 716)
+### The workspaces offered for an item (stories 716, 720, 1114)
 
-A page a workflow covers, open in Main, says on its buttons that its change is saved to a
-workspace, so the dialog above no longer follows a button that promised something else:
+`GET <backoffice>/crombolo/api/workspaces/save-choices?page=<key>`, or
+`?parent=<key>&type=<key>&name=<name>` for a page being made, or `?kind=<kind>&item=<item>` for
+`media`, `library`, `types` or `settings`, with `&workspaces=true` lists the workspaces the person
+may change (open, theirs or shared with them, not sent, approved or scheduled), each `{ key, name,
+mine, owner, changes, changesThis }`, those already changing the item first. *Edit in workspace*
+reads it.
 
-- **Save** and **Save and preview** each hold *Save as new workspace* and *Save into
-  workspace*. For anyone but an administrator a click opens the menu, so nothing is done that was
-  not chosen. *Save as new workspace* asks for its *Name*, starting as the page's, opens it,
-  saves the change there and switches to it; a page's is one publishing request, a `save-draft`
-  `into` the new workspace with what is typed (story 785). *Save into workspace* lists the workspaces the person
-  may change (open, theirs or shared with them, not waiting for approval), each with whose it is
-  and how many changes it holds, and is not offered where there is none; choosing one already
-  changing the page says *<workspace> already changes this page.*, with *Open it there* (the
-  page in that workspace, in a new tab), and saves nothing. *Save and preview* then opens the
-  preview, as Umbraco's does, of the workspace's draft (story 721,
-  [workspaces](workspaces.md#previews-in-a-workspace-story-721)). A save that is cancelled,
-  refused or fails leaves the page as typed in Main, and a new workspace it opened is discarded.
-- **An administrator** keeps a plain click: *Save* keeps the draft in Main, with no dialog and no
-  reason, and publishes nothing; *Save and preview* saves it so and previews it. This alone
-  changes the gate's rule: the save carries `Crombolo-Draft-In-Main: true`, and the document
-  operations let it past (`draftOrCovered`, asking `mayDraftInMain` in
-  `packages/server/src/without-approval.ts`: an administrator signed in for themselves, never CI,
-  an API client or a sign-in through a provider), noting the workflow; the audit log's entry says
-  *Saved as a draft in Main, which "<workflow>" covers*. Only making and saving a page take it;
-  anyone else's save with it, and a publish, meet the covered refusal.
-- **Publish without approval** takes the place of *Save and publish*, with *Schedule publish*,
-  *Publish with descendants* and *Unpublish* in its menu, only for those who may use it: a
-  publisher every covering workflow lets skip it (story 671), and an administrator, who is asked a
-  *Reason* first (story 672). Nobody else sees a publish button.
-- **Where Main takes changes only from a workspace**, every page's *Save* is the menu, an
-  administrator's too, and the publish button is story 703's.
-- **A site's own code, the command line and *Publish to Main*** publish through one request that
-  keeps the same rules (story 785, [`workspaces.md`](workspaces.md), "One request for each
-  publishing action"): what a workflow covers is sent for approval, kept in its workspace (*Publish
-  to Main*) or refused (`--to-main`), never published past it.
-- **The server's answer.** `GET <backoffice>/crombolo/api/workspaces/save-choices?page=<key>`, or
-  `?parent=<key>&type=<key>&name=<name>` for a page being made, answers `{ covered, saveInMain,
-  publish, offered, into }`: `publish` is `keep` (the bar as it is), `skip`, `reason` or `none`, and
-  `into` whether there is a workspace to save into. With `&workspaces=true`, asked once *Save into
-  workspace* is chosen, it lists them as `workspaces`, each `{ key, name, mine, owner, changes,
-  changesThis }` (story 777: reading what each holds is too much for every item opened). A save into a workspace from
-  Main carries `Crombolo-Saved-From-Main: true`, and the workspace scope refuses it (`409`, titled
-  *<workspace> already changes this page.*) where the workspace already changes the page; one
-  waiting for approval, or not the person's, is refused as any write to it is.
-- **Asked as the page opens**, a new page beneath a covered one included. A page that becomes
-  covered while it is open keeps the bar it opened with, and the server's refusal still opens
-  the dialog above. A page no workflow covers, or one whose workflow is turned off, keeps
-  Umbraco's bar with the two choices added ([below](#save-where-nothing-covers-the-item-story-777));
-  any page in a workspace keeps Umbraco's bar.
-- **Built as story 703's button is:** plugin workspace actions overwriting Umbraco's *Save*,
-  *Save and preview* and *Save and publish* while a condition holds, with their own menu items
-  and an element that opens the menu on a click (`covered-save.js`); its decisions are in
-  `covered-save-model.js`, tested in `tests/covered-save-backoffice.test.ts`;
-  `tests/covered-save.test.ts` holds the server and `tests/browser/covered-save.browser.ts`
-  each journey.
-- **Media, Library items, and the types, code and settings** a workflow covers by kind say the
-  same ([below](#an-item-of-a-kinds-save-story-720)).
-
-### An item of a kind's Save (story 720)
-
-Media, a Library item, and a type, template, file or setting a workflow covers by kind (story
-684), open in Main, say on their *Save* that it saves to a workspace, as a covered page does:
-
-| | Anyone | An administrator, besides |
-|---|---|---|
-| A Library item | *Save as new workspace*, *Save into workspace*; no publish button | A plain *Save* keeping the draft in Main; *Publish without approval*, asking a *Reason*, with *Schedule publish* and *Unpublish* |
-| Media, *Types and code*, *Settings* | *Save as new workspace*, *Save into workspace* | *Save without approval*, asking a *Reason* |
-
-- **Only a Library item has a draft.** Saving media, a type or a setting makes it live at once,
-  so a plain *Save* there would publish without approval: an administrator has *Save without
-  approval* in the menu instead, which opens 716's reason dialog and goes through story 672's
-  reason path (the audit log's `Without approval`, the approvers passed over told once). As
-  before, a reason lets a make or a change through, not a move, sort or delete.
-- **The plain Save of a Library item** carries `Crombolo-Draft-In-Main: true`; the Library's kind
-  gate lets an administrator's make or save past (`kindCoveredInMain`, asking `mayDraftInMain`;
-  the element operations' `create` and `save` mark their write `draft`), and the audit log says
-  *Saved as a draft in Main, which "<workflow>" covers*. A publish, anyone else's, and the same
-  header on media, a file or a setting meet the covered refusal.
-- **Which workspaces.** `GET <backoffice>/crombolo/api/workspaces/save-choices?kind=<media |
-  library | types | settings>&item=<name>` answers `{ covered, saveInMain, withoutApproval,
-  publish, offered, into }`, and `workspaces` as above: covered where any workflow names the kind (or
-  Main is workspace-only), and each workspace's `changesThis` read from its marks by the name the item's tree knows it by (a
-  key, a file's path as `%2Fsite%dot%css`, `form:<alias>`, and a setting by the file a workspace
-  keeps it in, story 544's `settings/seo.jsonl`, `settings/media-access.jsonl` or
-  `settings/synonyms.jsonl`: `SETTINGS_FILES` in `covered-save-model.js`). A save into a workspace from Main
-  carries `Crombolo-Saved-Item: <name>` beside `Crombolo-Saved-From-Main`, on its first write
-  only (a type's save is several), and the workspace scope refuses it (`409`, *<workspace>
-  already changes this item.*) where its marks hold the item.
-- **Built on 716's pieces.** Umbraco's workspaces (`Umb.Workspace.Media`, `.Element`,
-  `.DocumentType`, `.MediaType`, `.MemberType`, `.DataType`, `.Template`, `.PartialView`,
-  `.Script`, `.Stylesheet`) get buttons overwriting their Save (and the plugin's own type Save,
-  story 501), listed in `KIND_BARS` in `covered-save-model.js`, each taking on the conditions of
-  the button it stands in for, with the condition `Crombolo.Condition.CoveredKindSave`. The
-  plugin's own screens use `crombolo-covered-save` (`covered-save-button.js`), or `covered` on a
-  `dialog-actions.js` action: *SEO & sharing*, the not-found page, synonyms and who may see media.
-- **As 716's:** any item in a workspace keeps its buttons, and one no workflow covers has the two
-  choices beside its Save ([below](#save-where-nothing-covers-the-item-story-777)); one
-  covered while it is open is still caught by the server, with the dialog above. An extension's
-  settings, which that dialog does not reach either, keep their *Save*. Tested in
-  `tests/covered-save-kinds.test.ts`, `tests/covered-save-backoffice.test.ts` and
-  `tests/browser/covered-save-kinds.browser.ts`.
-
-### Save where nothing covers the item (story 777)
-
-On an item no workflow covers, open in Main where Main can be changed directly, *Save* does what it
-did, and a menu beside it holds *Save as new workspace* and *Save into workspace*, with story 716's
-dialogs and refusals: pages (a new one too, and on *Save and preview*), media, Library items,
-*Types and code* and Settings. *Save and publish* and its menu are as they were.
-
-- **Umbraco's own buttons stay.** The two choices are `workspaceActionMenuItem`s for Umbraco's *Save*
-  and *Save and preview* (and the plugin's type Save), so a click, its permission and its look are
-  untouched, and it sends no `Crombolo-Draft-In-Main`. `crombolo-covered-save` draws the same on the
-  plugin's own screens.
-- **Whether they show:** `save-choices` answers `offered`, false on a site whose content is locked,
-  and `into`, without which *Save into workspace* is left out.
-- **What counts as saved** in a workspace is a write that changes something: an upload or a
-  validation the server took is not one, so a save refused after it leaves the page as typed in Main.
-- ***Open it there*** opens the item at its own address, whatever its kind.
-- Tested in `tests/covered-save.test.ts`, `tests/covered-save-kinds.test.ts`,
-  `tests/covered-save-backoffice.test.ts`, `tests/covered-cli.test.ts` (`--workspace` on such a
-  page) and `tests/browser/save-choices.browser.ts`.
+The rest of the answer (`covered`, `saveInMain`, `publish`, `offered`, `into`, `withoutApproval`)
+said what the bar held in Main before story 1114. It is answered still for a tab opened before the
+upgrade, and so are the headers such a tab sends (`Crombolo-Draft-In-Main`, `Crombolo-Saved-From-Main`,
+`Crombolo-Saved-Item`), until Main refuses a direct change (story 1119).
+`tests/covered-save.test.ts` and `tests/covered-save-kinds.test.ts` hold them.
 
 **A publish** that publishes or takes down a covered page without its workspace's approval (a
 staged change applied as it came) is refused, naming the workflow. On a locked site a change a

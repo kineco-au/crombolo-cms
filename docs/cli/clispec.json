@@ -28297,6 +28297,14 @@
           }
         },
         {
+          "name": "removedSettings",
+          "type": "array",
+          "description": "each setting turning workspaces off, which stops the site until it is removed (story 1114)",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "renamedSettings",
           "type": "array",
           "description": "each setting under its old name, which stops the site until it is renamed (story 794)",

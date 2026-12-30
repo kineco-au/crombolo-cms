@@ -8,8 +8,9 @@ import { UmbContextToken } from '@umbraco-cms/backoffice/context-api'
 import { UMB_NOTIFICATION_CONTEXT } from '@umbraco-cms/backoffice/notification'
 import { UmbObjectState } from '@umbraco-cms/backoffice/observable-api'
 import { UMB_ENTITY_DETAIL_WORKSPACE_CONTEXT } from '@umbraco-cms/backoffice/workspace'
-import { definitionOf, opensReadOnly, READ_ONLY_RULE } from './type-tabs.js'
+import { definitionOf, filesInMain, opensReadOnly, READ_ONLY_RULE } from './type-tabs.js'
 import { sendTypeFile, typeFiles } from './types-client.js'
+import { inAWorkspace } from './workspace-client.js'
 
 export const CROMBOLO_TYPE_FILES_CONTEXT = new UmbContextToken('CromboloTypeFilesContext')
 
@@ -49,7 +50,9 @@ export class CromboloTypeFilesContext extends UmbContextBase {
       !unique ||
       this.#workspace?.getIsNew?.() ||
       /\/workspace\/[^/]+\/create\//.test(window.location.pathname)
-    const files = isNew ? null : await typeFiles(unique, this.#of)
+    const files = isNew
+      ? null
+      : filesInMain(await typeFiles(unique, this.#of), this.#of, inAWorkspace())
     if (unique !== this.#key) return
     this.#state.setValue({
       files,

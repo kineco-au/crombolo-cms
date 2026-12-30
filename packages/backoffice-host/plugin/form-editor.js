@@ -10,8 +10,9 @@ import { actionModuleHref } from './actions-model.js'
 import { readOnlyWords } from './definition-tree-model.js'
 import { actionButtons } from './dialog-actions.js'
 import './code-layout.js'
-import './covered-save-button.js'
 import { formEntriesHref } from './form-entries-client.js'
+import { editButton } from './main-own-screens.js'
+import { howMainStands } from './main-read-only.js'
 import './screen-banner.js'
 import { readSiteForm, saidOfForm, saveSiteForm } from './site-forms-client.js'
 import {
@@ -40,6 +41,7 @@ export class CromboloFormEditorElement extends UmbLitElement {
     _code: { state: true },
     _edited: { state: true },
     _because: { state: true },
+    _main: { state: true },
     _missing: { state: true },
     _form: { state: true },
     _unread: { state: true },
@@ -83,8 +85,9 @@ export class CromboloFormEditorElement extends UmbLitElement {
     const { path } = this
     const asked = ++this.#asked
     this._refusal = undefined
-    const read = await readSiteForm(path)
+    const [read, main] = await Promise.all([readSiteForm(path), howMainStands()])
     if (path !== this.path) return
+    this._main = main
     this._missing = !read.ok
     this._code = read.ok ? read.content : undefined
     this._edited = undefined
@@ -193,13 +196,18 @@ export class CromboloFormEditorElement extends UmbLitElement {
         <crombolo-code-layout heading="Form">
           ${this.#panel()}
           <umb-footer-layout slot="foot">
-            ${actionButtons({
-              kind: 'primary',
-              label: 'Save',
-              covered: { kind: 'types', item: unique, named: name },
-              disabled: Boolean(words) || this._saving,
-              onClick: () => this.#save(),
-            })}
+            ${
+              this._main?.readOnly
+                ? words
+                  ? nothing
+                  : editButton(this._main, { kind: 'types', item: unique, named: name })
+                : actionButtons({
+                    kind: 'primary',
+                    label: 'Save',
+                    disabled: Boolean(words) || this._saving,
+                    onClick: () => this.#save(),
+                  })
+            }
           </umb-footer-layout>
           <crombolo-type-file-editor
             label="Code"
@@ -207,7 +215,7 @@ export class CromboloFormEditorElement extends UmbLitElement {
             .path=${unique}
             .code=${this._code}
             .problem=${refusalLine(this._refusal)}
-            ?readonly=${Boolean(words)}
+            ?readonly=${Boolean(words) || this._main?.readOnly}
             @crombolo-edit=${(event) => this.#edit(event.detail)}
           ></crombolo-type-file-editor>
         </crombolo-code-layout>

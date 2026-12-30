@@ -5,6 +5,7 @@ import {
   loadSiteConfig,
   mergeChoicesIgnored,
   type RenamedSetting,
+  removedSettingWords,
   renamedSettingWords,
   retiredSettingAdvice,
   retiredSettings,
@@ -57,6 +58,7 @@ export default class UpgradeCheck extends BaseCommand {
     'A group file or an extension naming an area or permission as it was before 0.105 is named with what each is now; --fix rewrites the group files. An area taken away in 0.114, Types and forms or Approvals, is named too, and --fix takes it out of the group files.',
     'Each user group the upgrade takes something from is named, with what: nothing is given in its place.',
     "A bundle that still declares `forms`, as before 0.109, is named with what is in it and what to declare in its place. One the site's config imports blocks the upgrade, as the site would not start.",
+    'CROMBOLO_WORKSPACES=false is named first: a site with it does not start until it is removed, as Main is changed through workspaces.',
     'A setting under its name of before 0.111 is named with what it is called now: a site with one does not start.',
     'What is in components/middleware/ and is no middleware is named with where to move it: every module there is run as one now, and a site with any other does not start.',
     'Pages beside another of the same name are listed with where they are, and changed by nothing here: rename one of them, as a change holding both cannot be passed on to another copy of the site.',
@@ -359,6 +361,13 @@ export default class UpgradeCheck extends BaseCommand {
         items: { type: 'string' },
       },
       {
+        name: 'removedSettings',
+        type: 'array',
+        description:
+          'each setting turning workspaces off, which stops the site until it is removed (story 1114)',
+        items: { type: 'string' },
+      },
+      {
         name: 'renamedSettings',
         type: 'array',
         description:
@@ -430,10 +439,15 @@ export default class UpgradeCheck extends BaseCommand {
 
   async run() {
     const { flags } = await this.parse(UpgradeCheck)
+    const removedSettings: string[] = []
     const renamedSettings: RenamedSetting[] = []
     const config = await loadSiteConfig(cwd(), {
-      renamed: (settings) => renamedSettings.push(...settings),
+      stops: ({ removed, renamed }) => {
+        removedSettings.push(...removed)
+        renamedSettings.push(...renamed)
+      },
     })
+    for (const setting of removedSettings) this.say(`  setting  ${removedSettingWords(setting)}`)
     for (const setting of renamedSettings)
       this.say(
         `  setting  ${renamedSettingWords(setting)} The site does not start until it is renamed.`,
@@ -446,6 +460,7 @@ export default class UpgradeCheck extends BaseCommand {
     const codeBlocks =
       bundleForms.some(({ blocks }) => blocks) ||
       middleware.length > 0 ||
+      removedSettings.length > 0 ||
       renamedSettings.length > 0
     for (const line of bundleFormsLines(bundleForms)) this.say(line)
     for (const line of middlewareLines(middleware)) this.say(line)
@@ -497,6 +512,7 @@ export default class UpgradeCheck extends BaseCommand {
         renamed: renamedNamesReport(renamed),
         bundleForms,
         middleware,
+        removedSettings,
         renamedSettings,
         deprecated: report.deprecated,
         groupsLosing: report.groupsLosing,
@@ -565,6 +581,7 @@ export default class UpgradeCheck extends BaseCommand {
       renamed: renamedNamesReport(renamed, written),
       bundleForms,
       middleware,
+      removedSettings,
       renamedSettings,
       deprecated: [],
       groupsLosing: fix.groupsLosing,

@@ -4,6 +4,7 @@
  * component is. Actions' (story 645), Routes' (story 767) and Middleware's (story 770).
  */
 import { answered, callerAt, callerOf, managementUrl, notAllowedOr, settled } from './api.js'
+import { coveredFetch } from './covered-fetch.js'
 import { tellWorkspacesChanged } from './workspace-client.js'
 
 const NOT_SAVED = 'It could not be saved.'
@@ -11,6 +12,7 @@ const NOT_DONE = 'That could not be done.'
 
 const refusedAs = (otherwise) => ({
   workspace: true,
+  send: coveredFetch,
   reads: ['detail', 'message'],
   otherwise: notAllowedOr(otherwise),
 })

@@ -214,7 +214,7 @@ export async function changeSeo(
 ): Promise<SeoChanged> {
   const carried = CARRIED.has(field)
   const { person } = asked.asker
-  const open = carried ? await workspaceIfOpen(db, config, asked.workspace, person) : undefined
+  const open = carried ? await workspaceIfOpen(db, asked.workspace, person) : undefined
   const notes: string[] = []
   const changes: SeoSettingsOverrides = { [field]: null }
   if (value !== null) {

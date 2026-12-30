@@ -34,6 +34,8 @@ It takes things away, so it is said first and plainly. The words of guides and w
 
 **Order and size.** M, not S, most of it reading and pictures. Last of the set, after `1138` too, which has a walkthrough of its own.
 
+**Left by `1114`** (2026-12-31): the walkthroughs *Send for approval* and *Set up approvals, in the back office*, English and Spanish, tell the reader to use *Save as new workspace*, and `covered-prompt.jpg` on `/features/history` shows a dialog that is gone. The new words are approved by the maintainer before they are written in.
+
 ## Acceptance criteria
 
 - [ ] The release notes, under *Upgrading*, say first that a site with `CROMBOLO_WORKSPACES=false` won't start until it is removed (`1114`).

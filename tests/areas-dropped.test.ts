@@ -228,7 +228,7 @@ describe(`what each kind of group opens (${dialectUnderTest})`, () => {
     const who = (allowedSections: string[], permissions: string[] = [], isAdmin = false) =>
       ({ isAdmin, allowedSections, permissions }) as unknown as Principal
     const sees = (principal: Principal, involved = false) =>
-      shownSections(principal, true, true, involved).includes(INBOX_SECTION)
+      shownSections(principal, true, involved).includes(INBOX_SECTION)
     expect(sees(who([]))).toBe(false)
     expect(sees(who([SECTION_ALIASES.media, SECTION_ALIASES.code]))).toBe(false)
     expect(sees(who([]), true)).toBe(true)

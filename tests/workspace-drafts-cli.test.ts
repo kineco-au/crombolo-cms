@@ -12,7 +12,7 @@ import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 let root: string
 const site = () => join(root, 'site')
 
-const env = (workspaces: boolean) => ({
+const env = () => ({
   ...process.env,
   CROMBOLO_DB: 'sqlite',
   CROMBOLO_SQLITE_FILE: 'site.sqlite',
@@ -23,12 +23,10 @@ const env = (workspaces: boolean) => ({
   CROMBOLO_SECRET_KEY: 'a-test-secret-key-that-is-long-enough-to-use',
   CROMBOLO_LOG_TO_CONSOLE: 'false',
   CROMBOLO_PROFILES_FILE: join(root, 'profiles'),
-  CROMBOLO_WORKSPACES: workspaces ? 'true' : 'false',
   CROMBOLO_SCHEMA_WRITABLE: 'true',
 })
 
-const cli = (args: string[], workspaces = true, cwd = site()) =>
-  command(args, { cwd, env: env(workspaces) })
+const cli = (args: string[], cwd = site()) => command(args, { cwd, env: env() })
 const ok = (...args: string[]) => {
   const run = cli(args)
   expect(run.code, `${args.join(' ')}\n${run.out}${run.err}`).toBe(0)
@@ -63,19 +61,16 @@ export const contentPage = pageType({
   expect(cli(['types', 'sync']).code).toBe(0)
   for (const name of ['Home', 'About'])
     expect(
-      cli(
-        [
-          'content',
-          'new',
-          `/${name}`,
-          '--type',
-          'contentPage',
-          '--set',
-          `title=${name}`,
-          '--publish',
-        ],
-        false,
-      ).code,
+      cli([
+        'content',
+        'new',
+        `/${name}`,
+        '--type',
+        'contentPage',
+        '--set',
+        `title=${name}`,
+        '--publish',
+      ]).code,
     ).toBe(0)
   ok('content', 'update', '/Home', '--set', 'title=Sale on', '--workspace', 'Spring sale')
   ok('content', 'update', '/Home', '--set', 'title=Theirs', '--workspace', 'Summer campaign')
@@ -116,8 +111,7 @@ describe('workspace list --page (story 784)', () => {
 
   test('the same through a profile', () => {
     const answer = JSON.parse(
-      cli(['workspace', 'list', '--page', '/Home', '--profile', 'here', '-o', 'json'], true, root)
-        .out,
+      cli(['workspace', 'list', '--page', '/Home', '--profile', 'here', '-o', 'json'], root).out,
     ) as Changing
     expect(answer.mine.map((d) => d.workspace.name)).toEqual(['Spring sale'])
     expect(answer.others.map((d) => d.workspace?.name)).toEqual(['Summer campaign'])

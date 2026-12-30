@@ -236,9 +236,6 @@ describe('content commands in a named workspace', () => {
     const unknown = crypto.randomUUID()
     refused([...update, '--workspace', unknown], 'not_found', `no open workspace "${unknown}"`)
     expect(cli([...update, '--workspace', unknown]).err).toContain('Open ones: Spring')
-    const off = cli([...update, ...IN], { CROMBOLO_WORKSPACES: 'false' })
-    expect(off.code).toBe(ERROR_KINDS.refused.exitCode)
-    expect(off.out + off.err).toContain('workspaces turned off')
     // Story 684: Library items change in a workspace; showing one is Main's.
     refused(['content', 'show', 'library:/Footer', ...IN], 'usage', 'shown in Main only')
     refused(['content', 'show', '/Home', '--references', ...IN], 'usage', 'what the site holds')

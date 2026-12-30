@@ -204,14 +204,6 @@ function environmentName(): string {
 /** Whether pages, media, types and code arrive only by a change (story 388). */
 export type ContentSetting = 'editable' | 'locked'
 
-/** `CROMBOLO_WORKSPACES`: on unless set to `false` (story 420), so editors can work apart. */
-function workspacesSetting(): boolean {
-  const value = (setting('CROMBOLO_WORKSPACES') ?? 'true').trim().toLowerCase()
-  if (value === '' || value === 'true') return true
-  if (value === 'false') return false
-  throw new Error(`CROMBOLO_WORKSPACES is "${value}": it is true or false.`)
-}
-
 /** `CROMBOLO_CONTENT`: `editable` unless set. */
 function contentSetting(): ContentSetting {
   const value = (setting('CROMBOLO_CONTENT') ?? 'editable').trim().toLowerCase()
@@ -223,10 +215,6 @@ function contentSetting(): ContentSetting {
 /** Whether the back office must leave templates, stylesheets and scripts alone: locked content locks them too. */
 export const contentFilesLocked = (config: Pick<CromboloConfig, 'code' | 'contentEditing'>) =>
   config.code === 'locked' || config.contentEditing === 'locked'
-
-/** Whether workspaces are on: turned on, or a locked site's, for the changes staged on it (story 388). */
-export const workspacesOn = (config: Pick<CromboloConfig, 'workspaces' | 'contentEditing'>) =>
-  config.workspaces || config.contentEditing === 'locked'
 
 /** Who looks after the site's back-office people (story 389). */
 /** An e-mail to a member: its subject, and text, HTML or both. */
@@ -363,13 +351,11 @@ export function runsOnLocalhost(config: CromboloConfig): boolean {
   }
 }
 
-/** The body limit to listen with: raised for uploads and changes when the remote or workspaces are on. */
+/** The body limit to listen with: raised for uploads and changes. */
 export function listeningBodyLimit(config: CromboloConfig): number {
   // Bun's limit is every route's: the server holds all but the uploads and the
   // change routes to the usual one (story 422).
-  return config.remote.enabled || workspacesOn(config)
-    ? Math.max(config.maxRequestBodyBytes, config.remote.maxUploadBytes)
-    : config.maxRequestBodyBytes
+  return Math.max(config.maxRequestBodyBytes, config.remote.maxUploadBytes)
 }
 
 /** Makes a search provider for a database; called once, when the database is opened. */
@@ -676,10 +662,11 @@ export interface CromboloConfig {
   /** The most days a command-line token may last. `CROMBOLO_CLI_TOKEN_MAX_DAYS`, 90. */
   cliTokenMaxDays: number
   /**
-   * Whether people may open workspaces, to change pages apart from Main
-   * (story 375). `CROMBOLO_WORKSPACES`, on unless set to `false` (story 420).
+   * Workspaces are always on: `true` does nothing, and a site with `false` does not start.
+   *
+   * @deprecated Take it out (story 1114).
    */
-  workspaces: boolean
+  workspaces?: boolean
   /**
    * Who may stage or apply a change (story 394): `exchange` honours Apply changes only
    * for a sign-in exchanged for applying one. `CROMBOLO_APPLY_CHANGES_BY`, any unless set.
@@ -1345,19 +1332,21 @@ function installsElsewhereFromEnv(): Pick<CromboloConfig, 'installsElsewhere'> {
 export async function loadSiteConfig(
   dir: string,
   options: {
-    /** Told each setting set by its old name, which stops the site: for `upgrade check` to say. */
-    renamed?: (settings: RenamedSetting[]) => void
+    /** Told what stops the site from starting, for `upgrade check` to say. */
+    stops?: (settings: { removed: string[]; renamed: RenamedSetting[] }) => void
   } = {},
 ): Promise<CromboloConfig> {
   const file = join(dir, 'crombolo.config.ts')
   const overrides = existsSync(file)
     ? ((await import(file)).default as Partial<CromboloConfig>)
     : {}
-  if (!options.renamed) return loadConfig(overrides, dir)
-  options.renamed(renamedSettings(overrides))
+  if (!options.stops) return loadConfig(overrides, dir)
+  options.stops({ removed: removedSettings(overrides), renamed: renamedSettings(overrides) })
   return configFrom(
     Object.fromEntries(
-      Object.entries(overrides).filter(([key]) => !RENAMED_KEYS.some(([was]) => was === key)),
+      Object.entries(overrides).filter(
+        ([key]) => key !== 'workspaces' && !RENAMED_KEYS.some(([was]) => was === key),
+      ),
     ),
     dir,
   )
@@ -1391,11 +1380,27 @@ export function renamedSettings(config: object): RenamedSetting[] {
 
 export const renamedSettingWords = ({ was, now }: RenamedSetting) => `\`${was}\` is now \`${now}\`.`
 
+/**
+ * Story 1114: each setting turning workspaces off, which nothing can now. A site with any does
+ * not start.
+ */
+export function removedSettings(config: object): string[] {
+  // Read directly: it is no longer a setting, only a value to refuse.
+  const env = Bun.env.CROMBOLO_WORKSPACES?.trim().toLowerCase() === 'false'
+  const key = (config as { workspaces?: unknown }).workspaces === false
+  return [...(env ? ['CROMBOLO_WORKSPACES=false'] : []), ...(key ? ['`workspaces: false`'] : [])]
+}
+
+export const removedSettingWords = (was: string) =>
+  `${was} is no longer supported, as Main is changed through workspaces. Remove it to start the site.`
+
 /** Builds the effective config: explicit values, then environment, then defaults. */
 export function loadConfig(
   overrides: Partial<CromboloConfig> = {},
   cwd = process.cwd(),
 ): CromboloConfig {
+  const removed = removedSettings(overrides)
+  if (removed.length > 0) throw new Error(removed.map(removedSettingWords).join(' '))
   const renamed = renamedSettings(overrides)
   if (renamed.length > 0)
     throw new Error(
@@ -1501,7 +1506,6 @@ function configFrom(overrides: Partial<CromboloConfig>, cwd: string): CromboloCo
       managedAt: setting('CROMBOLO_GROUPS_MANAGED_AT') || undefined,
     },
     cliTokenMaxDays: Math.floor(positiveNumber(setting('CROMBOLO_CLI_TOKEN_MAX_DAYS'), 90)),
-    workspaces: workspacesSetting(),
     applyChangesBy: (setting('CROMBOLO_APPLY_CHANGES_BY') || 'any') as 'any' | 'exchange',
     publishWithoutApproval: setting('CROMBOLO_PUBLISH_WITHOUT_APPROVAL') !== 'false',
     mainWorkspaceOnly: envFlag(setting('CROMBOLO_MAIN_WORKSPACE_ONLY')) === true,

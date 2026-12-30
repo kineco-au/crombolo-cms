@@ -98,7 +98,7 @@ async function server(extra: Partial<CromboloConfig> = {}) {
 
 /** The bundle admin on a harness's database, its settings requests run where `scope` says. */
 function admin(h: Harness, root: string, extra: Partial<CromboloConfig> = {}) {
-  const scope = createWorkspaceScope(h.server.db, { enabled: () => true })
+  const scope = createWorkspaceScope(h.server.db)
   const settingsScope: SettingsScope = (request, principal) =>
     scope(request, principal as never, { operationId: SETTINGS_OPERATION })
   return createBundleAdmin({

@@ -4,6 +4,7 @@
  * new one, the address names (`middleware-module.js`).
  */
 import { css, html, nothing, repeat } from '@umbraco-cms/backoffice/external/lit'
+import { editButton } from './main-own-screens.js'
 import { middlewareFiles, moveMiddleware, turnMiddleware } from './middleware-client.js'
 import {
   byStage,
@@ -109,11 +110,16 @@ export default class CromboloMiddlewareOverviewElement extends CromboloModuleOve
                   ?disabled=${!this._list.switchable && !one.offInMain}
                   @change=${(event) => this.#turn(event, one)}
                 ></uui-toggle>
-                ${this._list.editable ? [this.#move(one, 'up'), this.#move(one, 'down')] : nothing}`
+                ${this._list.editable && !this._main?.readOnly ? [this.#move(one, 'up'), this.#move(one, 'down')] : nothing}`
             : FIXED
         }
       </span>
     </li>`
+  }
+
+  /** What is arranged here is arranged in a workspace; turning one off changes no file, so is Main's. */
+  headerButton() {
+    return editButton(this._main, { kind: 'types', named: ROW.label, placement: 'bottom-end' })
   }
 
   rows(middleware) {

@@ -14077,6 +14077,7 @@ crombolo upgrade check --set article.subtitle=None
   - `workflow` (string)
   - `file` (string)
 - `retiredSettings` (array of string)
+- `removedSettings` (array of string)
 - `renamedSettings` (array of object)
   - `was` (string)
   - `now` (string)

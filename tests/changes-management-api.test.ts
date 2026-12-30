@@ -622,11 +622,9 @@ describe(`a large change, remote access off (${dialectUnderTest})`, () => {
       ON_THE_WIRE,
     )
 
-  test('the site listens with the larger limit, and with the usual one when workspaces are off', async () => {
+  test('the site listens with the larger limit', async () => {
     const on = await site({ maxRequestBodyBytes: SMALL })
     expect(on.h.server.serveOptions.maxRequestBodySize).toBe(16 * 1024 ** 2)
-    const off = await site({ maxRequestBodyBytes: SMALL, workspaces: false })
-    expect(off.h.server.serveOptions.maxRequestBodySize).toBe(SMALL)
   }, 30_000)
 
   test('a change larger than the usual limit is staged, its media held with it', async () => {

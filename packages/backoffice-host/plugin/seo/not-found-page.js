@@ -6,8 +6,8 @@
 import '@umbraco-cms/backoffice/document'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import '../covered-save-button.js'
-import { SETTINGS_FILES } from '../covered-save-model.js'
+import { editButton, SETTINGS_FILES } from '../main-own-screens.js'
+import { howMainStands } from '../main-read-only.js'
 import { readSettings, saveSettings } from './client.js'
 
 const SOURCES = {
@@ -23,6 +23,7 @@ export default class CromboloNotFoundPageElement extends UmbLitElement {
 
   static properties = {
     _settings: { state: true },
+    _main: { state: true },
     _draft: { state: true },
     _message: { state: true },
     _saving: { state: true },
@@ -36,7 +37,9 @@ export default class CromboloNotFoundPageElement extends UmbLitElement {
   async #run(work, said) {
     this._saving = true
     try {
-      this._settings = await work()
+      const [settings, main] = await Promise.all([work(), howMainStands()])
+      this._main = main
+      this._settings = settings
       this._draft = undefined
       this._message = said
     } catch (error) {
@@ -73,7 +76,7 @@ export default class CromboloNotFoundPageElement extends UmbLitElement {
         </small>
         <uui-tag look="secondary">${SOURCES[source]}</uui-tag>
         ${
-          source === 'backoffice'
+          source === 'backoffice' && !this._main.readOnly
             ? html`<uui-button
                 compact
                 look="placeholder"
@@ -85,6 +88,7 @@ export default class CromboloNotFoundPageElement extends UmbLitElement {
       </div>
       <umb-input-document
         max="1"
+        ?readonly=${this._main.readOnly}
         .selection=${rules[0]?.document && !scoped ? [rules[0].document] : []}
         @change=${(event) => {
           const key = event.target.selection?.[0]
@@ -92,13 +96,22 @@ export default class CromboloNotFoundPageElement extends UmbLitElement {
         }}
       ></umb-input-document>
       <div class="row">
-        <crombolo-covered-save
-          kind="settings"
-          item=${SETTINGS_FILES.seo}
-          placement="top-start"
-          ?disabled=${this._saving || !this._draft}
-          .save=${() => this.#save(this._draft)}
-        ></crombolo-covered-save>
+        ${
+          this._main.readOnly
+            ? editButton(this._main, {
+                kind: 'settings',
+                item: SETTINGS_FILES.seo,
+                named: this.#kind.headline,
+                placement: 'top-start',
+              })
+            : html`<uui-button
+                look="primary"
+                color="positive"
+                label="Save"
+                ?disabled=${this._saving || !this._draft}
+                @click=${() => this.#save(this._draft)}
+              ></uui-button>`
+        }
         ${this._message ? html`<span role="status">${this._message}</span>` : nothing}
       </div>
     `

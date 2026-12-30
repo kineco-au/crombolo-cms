@@ -44,6 +44,9 @@ export const onWorkspaceRefused = (told) => {
 
 const JSON_TYPE = 'application/json'
 
+/** On the answer that stands in for a call the person stopped (`covered-prompt.js`). */
+export const CANCELLED_HEADER = 'crombolo-cancelled'
+
 /** The fields a refusal's words may be in, the first with any taken. */
 const WORDS = ['detail', 'message', 'title', 'error']
 
@@ -105,6 +108,9 @@ export const callerAt =
         ? {}
         : { body: sent['content-type'] === JSON_TYPE ? JSON.stringify(body) : body }),
     })
+    // Story 1114: the person said no when asked where; there is nothing to say.
+    if (response.headers.get(CANCELLED_HEADER))
+      throw Object.assign(new Error(''), { status: response.status, body: {} })
     if (sent[WORKSPACE_HEADER] && (response.status === 404 || response.status === 409))
       await refusedIn(sent[WORKSPACE_HEADER])
     if (response.ok && options.strict) return response.json()

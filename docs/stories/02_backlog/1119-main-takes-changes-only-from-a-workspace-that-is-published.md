@@ -68,6 +68,8 @@ A site with `CROMBOLO_WORKSPACES=false` doesn't start, since `1114`.
 
 **Order and size.** L. After the six it depends on, and released only with them. In two commits: the refusal, then the setting's removal.
 
+**Left by `1114`** (2026-12-31): a site's own publishing buttons (story `785`) save what is typed in Main, where nothing can be typed any more. They belong to a workspace from here: settle their contract with the gate, and move `publishing.browser.ts` with it.
+
 ## Acceptance criteria
 
 - [ ] A table in `docs/workspaces.md` says what may write to Main: a workspace published, and each thing listed above, with why.

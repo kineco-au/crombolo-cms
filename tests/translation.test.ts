@@ -474,16 +474,7 @@ describe(`a page sent for translation (${dialectUnderTest})`, () => {
     await s.says(403, s.send('POST', JOBS, { dictionary: ['x'], to: ['fr-FR'] }, undefined, sam))
   }, 60_000)
 
-  test('is refused without workspaces, and where content is locked', async () => {
-    const off = await site({ workspaces: false })
-    const key = await off.page('Ferries', 'Harbour')
-    expect(await off.says(409, off.send('POST', JOBS, { pages: [key], to: ['fr-FR'] }))).toContain(
-      'needs workspaces',
-    )
-    const found = await off.ok<PageTranslations>(
-      off.send('GET', `${API}/translation/page?page=${key}`),
-    )
-    expect(found.maySend).toBe(false)
+  test('is refused where content is locked', async () => {
     const locked = await site({ contentEditing: 'locked' })
     const refused = await locked.send('POST', JOBS, { allDictionary: true, to: ['fr-FR'] })
     expect(refused.status).toBe(409)

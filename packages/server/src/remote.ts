@@ -97,7 +97,6 @@ import {
   contentLocked,
   REMOTE_ACCESS_LEVELS,
   type RemoteAccess,
-  workspacesOn,
 } from './config.ts'
 import { PAGES_NEEDED } from './content-commands/library.ts'
 import { mayOpen, resolveWithin } from './content-commands/reach.ts'
@@ -504,7 +503,7 @@ export function createRemote(options: RemoteOptions): Remote {
       INBOX_FILTERS,
       INBOX_TRANSLATIONS,
       ...(commentRoutes ? [COMMENTS, COMMENT_HANDLES] : []),
-      ...(commentRoutes && workspacesOn(config) ? [WORKSPACE_COMMENTS] : []),
+      ...(commentRoutes ? [WORKSPACE_COMMENTS] : []),
       ...(translationRoutes ? [TRANSLATION, TRANSLATION_NAMED, TRANSLATION_SERVICE] : []),
       ...memberRoutes.capabilities,
       ...(membersHeldRoutes?.capabilities ?? []),
@@ -571,8 +570,7 @@ export function createRemote(options: RemoteOptions): Remote {
     ? createApprovalRoutes({
         db,
         // Story 664: a workspace sent for approval, where workspaces are on.
-        workspaceRequests: () =>
-          workspacesOn(config) ? options.workspaces?.()?.requests : undefined,
+        workspaceRequests: () => options.workspaces?.()?.requests,
         // Story 687: workflows turned off and on, from the command line.
         workflowsSwitch: () =>
           workflowsSwitchFor({
@@ -581,7 +579,7 @@ export function createRemote(options: RemoteOptions): Remote {
             componentsDir: config.componentsDir,
             codeLocked: contentFilesLocked(config),
             writable: mayWriteDefinitions(config),
-            requests: () => (workspacesOn(config) ? options.workspaces?.()?.requests : undefined),
+            requests: () => options.workspaces?.()?.requests,
             onChanged: config.schemaStore
               ? async () => {
                   await publishSchema(config.schemaStore as SchemaStore, config.schemaDir)
@@ -636,10 +634,9 @@ export function createRemote(options: RemoteOptions): Remote {
   const inbox = createInbox({
     db,
     approvals: options.operations?.approvals,
-    workspaceRequests: () => (workspacesOn(config) ? options.workspaces?.()?.requests : undefined),
+    workspaceRequests: () => options.workspaces?.()?.requests,
     comments: options.operations?.comments,
     translations: options.operations?.translations,
-    handovers: () => workspacesOn(config),
     forms: async () => (await options.formEntries?.entryForms()) ?? entryFormsOf([]),
     decisions: options.formEntries?.decisions,
   })
@@ -666,7 +663,6 @@ export function createRemote(options: RemoteOptions): Remote {
   const workspaceRoutes = options.workspaces
     ? createWorkspaceRoutes({
         workspaces: options.workspaces,
-        enabled: () => workspacesOn(config),
         problem,
         atLeast,
         notAtLevel,
@@ -710,11 +706,6 @@ export function createRemote(options: RemoteOptions): Remote {
   ): Promise<Workspace | Response | undefined> => {
     const named = workspaceHeaderOf(request)
     if (!named) return undefined
-    if (!workspacesOn(config))
-      return problem(400, {
-        code: 'not-enabled',
-        title: 'Workspaces are not turned on for this site',
-      })
     const found = /^[0-9a-f-]{36}$/i.test(named)
       ? await new WorkspaceRepository(db).byKey(named.toLowerCase())
       : undefined

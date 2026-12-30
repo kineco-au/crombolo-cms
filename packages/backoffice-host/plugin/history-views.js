@@ -4,9 +4,7 @@
  * names the page's link (story 675). Story 714: with the tab open, its restore buttons take the
  * place of the saving ones in the bar at the foot.
  */
-import { COVERED_SAVE_ACTIONS, KIND_BARS, kindActions } from './covered-save-model.js'
-import { PUBLISH_ALONE_ACTIONS } from './publish-alone.js'
-import { PUBLISH_TO_MAIN_ACTION } from './publish-to-main-model.js'
+import { editAction } from './main-read-only-model.js'
 import { WORKSPACE_BAR_ACTIONS } from './workspace-bar-model.js'
 
 export const HIDDEN_HISTORY = [
@@ -18,29 +16,13 @@ export const HIDDEN_HISTORY = [
 
 export const HISTORY_OPEN_CONDITION = 'Crombolo.Condition.HistoryOpen'
 
-const { save, preview, publish } = COVERED_SAVE_ACTIONS
-
-/** The bars of the kinds with a History tab, where a workflow covers the item (story 720). */
-const coveredKinds = KIND_BARS.filter((bar) => ['media', 'library'].includes(bar.kind)).flatMap(
-  (bar) => {
-    const { split, menu, publish } = kindActions(bar)
-    return [split, menu, ...(bar.publish ? [publish] : [])]
-  },
-)
-
-/** What the bar holds on every other tab, in Main, under a workflow and in a workspace (story 867). */
+/** What the bar holds on every other tab, in Main and in a workspace (story 867). */
 export const SAVING_ACTIONS = [
   'Umb.WorkspaceAction.Document.Save',
   'Umb.WorkspaceAction.Document.SaveAndPreview',
-  'Umb.WorkspaceAction.Document.SaveAndPublish',
-  PUBLISH_TO_MAIN_ACTION,
   'Umb.WorkspaceAction.Element.Save',
-  'Umb.WorkspaceAction.Element.SaveAndPublish',
   'Umb.WorkspaceAction.Media.Save',
-  ...[save, preview].flatMap(({ split, menu }) => [split, menu]),
-  publish,
-  ...PUBLISH_ALONE_ACTIONS,
-  ...coveredKinds,
+  ...['Document', 'Element', 'Media'].map(editAction),
   ...WORKSPACE_BAR_ACTIONS,
 ]
 

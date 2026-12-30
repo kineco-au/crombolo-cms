@@ -1410,7 +1410,7 @@ person.
   `Crombolo-Workspace`, the workspace's key, and read and write the rule in its copy of
   the page, as the content routes do; without it, or with `main`, they are Main's, where a
   page a workflow covers is refused (409, story 669). A key naming no workspace the person
-  may use answers 404 `no-such-workspace`; workspaces turned off, 400 `not-enabled`; one
+  may use answers 404 `no-such-workspace`; one
   published, waiting for approval or holding a staged change refuses a write, 409 `conflict`.
 - **Errors:** an unknown member, group or page answers 404 `not-found`; an e-mail
   or login another member has, or a group name taken, 409 `conflict`; a sensitive

@@ -1,18 +1,19 @@
 /**
- * Workspaces in the back office (story 384). Where workspaces are on: every
- * Management API call goes in this tab's workspace; every tree marks what it holds
+ * Workspaces in the back office (story 384). Main is read only (story 1114). For whoever may
+ * work in one: every Management API call goes in this tab's workspace; every tree marks what it holds
  * (`item-marks.js`); a
  * page's Info shows how it differs from Main, and that another workspace changed it.
  * The switch at the head of Content is
- * `workspace-switch.js`; every switch goes through `workspace-choosing.js`, made here. With
- * workspaces off, none of this shows.
+ * `workspace-switch.js`; every switch goes through `workspace-choosing.js`, made here.
  */
 import { umbHttpClient } from '@umbraco-cms/backoffice/http-client'
 import { UMB_MODAL_MANAGER_CONTEXT } from '@umbraco-cms/backoffice/modal'
 import { saysBlueprint } from './blueprint-of-page.js'
 import { LOCKED_WORKSPACES } from './content-locked.js'
-import { openedIn } from './covered-save-model.js'
 import { reopenSection } from './live-site.js'
+import { registerEditInWorkspace, registerMainReadOnly, tellMain } from './main-read-only.js'
+import { IN_WORKSPACE } from './main-read-only-model.js'
+import { openedIn } from './open-in.js'
 import { backOfficeBase, below, currentSide } from './sides.js'
 import { installSwitcher, mayLeave } from './workspace-choosing.js'
 import {
@@ -101,9 +102,6 @@ export const UPDATE_FROM_MAIN = [
   },
 ]
 
-/** Story 691: whether the tab works in a workspace (`match: true`) or in Main (`match: false`). */
-export const IN_WORKSPACE_CONDITION = 'Crombolo.Condition.InWorkspace'
-
 /** Story 691: Umbraco's own rollback, kept to Main; the workspace's screen in one. */
 export const UMBRACO_ROLLBACKS = [
   'Umb.EntityAction.Document.Rollback',
@@ -111,12 +109,6 @@ export const UMBRACO_ROLLBACKS = [
 ]
 
 export const ROLLBACK_IN_WORKSPACE = [
-  {
-    type: 'condition',
-    alias: IN_WORKSPACE_CONDITION,
-    name: 'Crombolo In Workspace',
-    api: () => import('./workspace-rollback-condition.js'),
-  },
   ...[
     ['Document', 'document', 'Umb.Condition.UserPermission.Document', 'Umb.Document.Rollback'],
     ['Element', 'element', 'Umb.Condition.UserPermission.Element', 'Umb.Element.Rollback'],
@@ -132,7 +124,7 @@ export const ROLLBACK_IN_WORKSPACE = [
     conditions: [
       { alias: permission, allOf: [verb] },
       { alias: 'Umb.Condition.EntityIsNotTrashed' },
-      { alias: IN_WORKSPACE_CONDITION, match: true },
+      { alias: IN_WORKSPACE, match: true },
     ],
   })),
 ]
@@ -180,6 +172,8 @@ export const onInit = async (host, extensionRegistry) => {
     writeStored(CHOSEN_KEY, opening.workspace)
     history.replaceState(history.state, '', opening.href)
   }
+  // Story 1114: at once, so nothing in Main is open to typing while the site is asked.
+  registerMainReadOnly(extensionRegistry)
   // Story 841: a tab whose workspace has gone is loaded again in Main, before anything is asked.
   const asked = workspacesApi
     .mine()
@@ -191,6 +185,10 @@ export const onInit = async (host, extensionRegistry) => {
   umbHttpClient.interceptors.request.use((request) => saysBlueprint(request, location.pathname))
   umbHttpClient.interceptors.request.use(onceKnown(asked))
   const mine = await asked
+  tellMain(mine)
+  // Story 1114: a change asked for in Main's trees is asked where, before it is made.
+  const { installMainAsk } = await import('./main-ask.js')
+  installMainAsk(host, umbHttpClient)
   if (!mine?.enabled) return
   installWorkspaceGone()
   umbHttpClient.interceptors.response.use(watchRefusals)
@@ -212,25 +210,19 @@ export const onInit = async (host, extensionRegistry) => {
   // Story 792: a change saved in a workspace from Main says which.
   const { installSavedIn } = await import('./saved-in.js')
   installSavedIn(host)
-  // Story 669: a change in Main to a page a workflow covers is made in a new workspace.
+  // Story 669: what no workspace holds and a workflow covers asks for its reason.
   const { installCoveredPrompt } = await import('./covered-prompt.js')
   installCoveredPrompt(umbHttpClient)
   // Story 789: one in the way of a scheduled workspace is asked about, then made.
   const { installScheduledPrompt } = await import('./scheduled-prompt.js')
   installScheduledPrompt()
-  // Story 716: a covered page's bottom bar says its change is saved to a workspace.
-  const { registerCoveredSave } = await import('./covered-save.js')
-  registerCoveredSave(extensionRegistry)
+  // Not on a locked site, whose own line says where it is edited.
+  if (!mine.contentLocked) await registerEditInWorkspace(extensionRegistry)
   // Story 793: a page's bar in a workspace, whose pages go live with it.
   const { registerWorkspaceBar } = await import('./workspace-bar.js')
-  registerWorkspaceBar(extensionRegistry, IN_WORKSPACE_CONDITION)
+  registerWorkspaceBar(extensionRegistry, IN_WORKSPACE)
   const { installNowLive } = await import('./workspace-now-live.js')
   installNowLive()
-  // Story 703: where Main takes changes only from a workspace, Publish goes there in one step.
-  if (mine.mainWorkspaceOnly) {
-    const { registerPublishToMain } = await import('./publish-to-main.js')
-    registerPublishToMain(extensionRegistry)
-  }
   // Story 682: a change taking someone's rights away hands their open workspaces over.
   const { installHandoverPrompt } = await import('./handover-prompt.js')
   installHandoverPrompt(umbHttpClient)
@@ -249,5 +241,5 @@ export const onInit = async (host, extensionRegistry) => {
   extensionRegistry.registerMany(UPDATE_FROM_MAIN)
   extensionRegistry.registerMany(ROLLBACK_IN_WORKSPACE)
   for (const alias of UMBRACO_ROLLBACKS)
-    extensionRegistry.appendCondition(alias, { alias: IN_WORKSPACE_CONDITION, match: false })
+    extensionRegistry.appendCondition(alias, { alias: IN_WORKSPACE, match: false })
 }

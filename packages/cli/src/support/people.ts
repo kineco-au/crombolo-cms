@@ -39,7 +39,6 @@ import {
   type UserAdminError,
   userRefusal,
   type WorkspaceHandover,
-  workspacesOn,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { signedInPerson } from './acting.ts'
@@ -109,7 +108,7 @@ function handoverFor(db: Db, config: CromboloConfig) {
     },
   }
   return {
-    handover: workspacesOn(config) ? () => handover : undefined,
+    handover: () => handover,
     close: async () => {
       if (site) await (await site).close()
     },

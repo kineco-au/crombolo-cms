@@ -371,7 +371,6 @@ import {
   type ServerRole,
   usersManaged,
   VERSION,
-  workspacesOn,
 } from './config.ts'
 import { answerContentQuery, contentQueryScope } from './content-query.ts'
 import { createCore } from './core.ts'
@@ -1402,9 +1401,7 @@ export async function createServer(
     chain: config.middleware,
     site: core.siteMiddleware,
     workspaceFor: async (key, principal) => {
-      const found = workspacesOn(config)
-        ? await new WorkspaceRepository(db).byKey(key).catch(() => undefined)
-        : undefined
+      const found = await new WorkspaceRepository(db).byKey(key).catch(() => undefined)
       if (!found || !mayUse(found, principal))
         return { status: 404, message: 'There is no such workspace.' }
       if (found.state === 'merged') return { status: 409, message: 'This workspace was published.' }
@@ -2212,8 +2209,8 @@ export async function createServer(
         ),
       ),
     workspaces: () => workspacesApi,
-    changes: () => (workspacesOn(config) ? changeTransfer : undefined),
-    linked: () => (workspacesOn(config) ? linkedWorkspaces : undefined),
+    changes: () => changeTransfer,
+    linked: () => linkedWorkspaces,
     closedTo,
     closedInChange: closedOfChange,
     stager: (principal, asked) => stagerFor(principal, asked),
@@ -3055,7 +3052,7 @@ export async function createServer(
     return new Map([...byRoute].map(([url, { key, name }]) => [url, { key, name }]))
   }
   const managementDeps = createDeps({
-    handover: () => (workspacesOn(config) ? workspaceHandover : undefined),
+    handover: () => workspaceHandover,
     involved: (principal) => involved(principal),
     config,
     paths,
@@ -3144,7 +3141,6 @@ export async function createServer(
   watchScheduled(db, { told: (ids) => workspacesApi.goLive.tellNow(ids) })
   // Story 375: a request in a workspace, with the workspace held while it runs.
   const workspaceScope = createWorkspaceScope(db, {
-    enabled: () => workspacesOn(config),
     locked: () => contentLocked(config),
     editedAt: () => config.contentEditedAt ?? null,
     groupsManagedBy: () => config.groups?.managedBy ?? [],
@@ -3572,11 +3568,10 @@ export async function createServer(
   if (workspaceProcesses) await processRows.nodeStarted(schema.nodeId).catch(() => {})
   /** Story 854: whether a request in the Inbox is this person's to read. */
   const involved = async (principal: Principal): Promise<boolean> =>
-    workspacesOn(config) && (await workspacesApi.requests.involves(principal))
+    workspacesApi.requests.involves(principal)
   const workspacesApi = createWorkspacesApi(db, {
     gate: pluginGate,
     personal,
-    enabled: () => workspacesOn(config),
     previewGone: async (request) => {
       const place = await previewPlaceOf(request)
       if (!place || !('gone' in place)) return undefined
@@ -3589,8 +3584,8 @@ export async function createServer(
     memberGroups: async () => (await memberGroupsNamed()).map((g) => g.name),
     membersHeldAt: () => membersSource?.source,
     // Story 458: a staged workspace sent back to where its changes were made.
-    changes: () => (workspacesOn(config) ? changeTransfer : undefined),
-    linked: () => (workspacesOn(config) ? linkedWorkspaces : undefined),
+    changes: () => changeTransfer,
+    linked: () => linkedWorkspaces,
     mayPull: (principal) => may(principal, RemotePermissions.Pull),
     mayApplyChanges: (principal) => mayApplyChanges(principal, config.applyChangesBy, may),
     locked: () => contentLocked(config),
@@ -3685,7 +3680,7 @@ export async function createServer(
       ? { published: [], failed: [], checked: [] }
       : workspacesApi.goLive.run(now)
   const publishScheduled = tracedJob('scheduled-workspaces', async () => {
-    if (!workspacesOn(config) || schema.compatibilityMode) return
+    if (schema.compatibilityMode) return
     if (poller.behind || poller.holding || poller.paused) return
     await goLive()
   })
@@ -3718,9 +3713,7 @@ export async function createServer(
       ? await workspaces.byKey(place.workspaceKey)
       : (await workspaces.all()).find((one) => one.state === 'open' && one.name === place.workspace)
     if (!workspace) throw new Error(`there is no open workspace "${place.workspace}"`)
-    const coverage = workspacesOn(config)
-      ? await workspacesApi.requests.coverage(workspace)
-      : undefined
+    const coverage = await workspacesApi.requests.coverage(workspace)
     const workflows = new Set(coverage?.workflows.map(({ workflow }) => workflow.alias) ?? [])
     return { workspaceKey: workspace.key, workflows: [...workflows] }
   })
@@ -3820,7 +3813,7 @@ export async function createServer(
     db,
     closedTo,
     repository: { nodeState: core.schema.nodeState, nodeId: core.schema.nodeId },
-    changes: () => (workspacesOn(config) ? changeTransfer : undefined),
+    changes: () => changeTransfer,
     media: mediaFiles,
     schema: () => workspaceSchema,
   })
@@ -3839,8 +3832,8 @@ export async function createServer(
   const importStaging = createImportStaging({
     db,
     config,
-    transfer: () => (workspacesOn(config) ? changeTransfer : undefined),
-    requests: () => (workspacesOn(config) ? workspacesApi.requests : undefined),
+    transfer: () => changeTransfer,
+    requests: () => workspacesApi.requests,
     mayInstallCode: (principal) => may(principal, RemotePermissions.InstallCode),
     findings: async (workspace) =>
       ((await core.operations.merge?.preview(workspace))?.findings ?? []).map((f) => f.id),
@@ -3854,8 +3847,8 @@ export async function createServer(
   const managementChanges = createChangeRoutes({
     db,
     config,
-    changes: () => (workspacesOn(config) ? changeTransfer : undefined),
-    linked: () => (workspacesOn(config) ? linkedWorkspaces : undefined),
+    changes: () => changeTransfer,
+    linked: () => linkedWorkspaces,
     closedTo,
     closedInChange: closedOfChange,
     problem: (status, body) =>
@@ -3988,7 +3981,7 @@ export async function createServer(
   const waitingChanges = createWaitingChanges(db, { looksRound: workspacesApi.looksRound })
   const changesApi = createChangesApi(db, {
     personal,
-    waiting: () => (workspacesOn(config) ? waitingChanges : undefined),
+    waiting: () => waitingChanges,
     schema: () => workspaceSchema,
     nodeState: core.schema.nodeState,
     onReverted: () => {
@@ -5237,7 +5230,6 @@ export async function createServer(
     const path = url.pathname
     const order = isScratchPath(path) ? await inOrderVisit(request, url) : undefined
     if (order) return order
-    if (!workspacesOn(config)) return next()
     if (besideWorkspaceSites(path, paths.backOfficePath)) return next()
     // Asked by a browser before an app's request, with none of what lets that request in.
     if (isPreflight(request) && isDeliveryPath(path)) return next()
@@ -5439,7 +5431,6 @@ export async function createServer(
     request: Request,
     urls: readonly string[],
   ): Promise<{ id: number; key: string } | undefined> {
-    if (!workspacesOn(config)) return undefined
     const principal = await callerOf(siteRequestAsked.getStore() ?? request)
     if (!principal || !hasSection(principal, 'media')) return undefined
     if (!fallbackPermissions(principal.groups).has(MediaPermissions.Read)) return undefined
@@ -5650,7 +5641,6 @@ export async function createServer(
   }
 
   async function findPreviewPlace(request: Request): Promise<PreviewPlace> {
-    if (!workspacesOn(config)) return undefined
     const named = readCookie(request, PREVIEW_WORKSPACE_COOKIE)
     const linked = readCookie(request, PREVIEW_LINK_COOKIE)
     if (!named && !linked) return undefined
@@ -5927,11 +5917,10 @@ export async function createServer(
     const from = pass ?? kept
     if (!from) return undefined
     // Its own workspace, on its own host where workspaces have one, and Main's nowhere else.
-    const named = workspacesOn(config) ? workspaceHostsOf()?.parse(url.host) : undefined
-    const workspace =
-      from.workspace && workspacesOn(config)
-        ? await new WorkspaceRepository(db).byKey(from.workspace)
-        : undefined
+    const named = workspaceHostsOf()?.parse(url.host)
+    const workspace = from.workspace
+      ? await new WorkspaceRepository(db).byKey(from.workspace)
+      : undefined
     const here = from.workspace
       ? workspace?.state === 'open' && (!workspaceHostsOf() || named?.key === workspace.key)
       : !named
@@ -7888,7 +7877,6 @@ export async function createServer(
   ): Promise<Response | undefined> => {
     if (!named) return answer()
     const said = (status: number, message: string) => Response.json({ message }, { status })
-    if (!workspacesOn(config)) return said(400, 'Workspaces are not turned on for this site.')
     const found = /^[0-9a-f-]{36}$/i.test(named)
       ? await new WorkspaceRepository(db).byKey(named)
       : undefined
@@ -8699,10 +8687,9 @@ export async function createServer(
   const inbox = createInbox({
     db,
     approvals: core.operations.approvals,
-    workspaceRequests: () => (workspacesOn(config) ? workspacesApi.requests : undefined),
+    workspaceRequests: () => workspacesApi.requests,
     comments: core.operations.comments,
     translations: core.operations.translations,
-    handovers: () => workspacesOn(config),
     forms: entryDeps.entryForms,
     decisions: core.entryDecisions,
   })
@@ -8866,7 +8853,7 @@ export async function createServer(
           inWorkspace: place.inWorkspace,
           codeLocked: contentFilesLocked(config),
           gate: pluginGate,
-          workspaceRequests: workspacesOn(config) ? workspacesApi.requests : undefined,
+          workspaceRequests: workspacesApi.requests,
           lockedRefusal: (workspace) =>
             contentLocked(config) && !workspace.stagedChanges
               ? lockedRefusal(config.contentEditedAt ?? null)

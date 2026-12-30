@@ -4,9 +4,11 @@
  * resolves; a refusal carries the server's own words in `message`.
  */
 import { answered, callerOf, notAllowedOr } from './api.js'
+import { coveredFetch } from './covered-fetch.js'
 
 const ask = callerOf('history', {
   workspace: true,
+  send: coveredFetch,
   reads: ['message', 'title'],
   otherwise: notAllowedOr(),
 })
@@ -17,6 +19,7 @@ const call = (path, init) => reached(ask(`/${path}`, init))
 
 const askMedia = callerOf('media-history', {
   workspace: true,
+  send: coveredFetch,
   reads: ['message', 'title'],
   otherwise: notAllowedOr(),
 })

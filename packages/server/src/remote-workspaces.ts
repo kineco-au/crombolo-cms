@@ -46,7 +46,6 @@ export interface WorkspaceRouteOptions {
         ): Promise<Response>
       }
     | undefined
-  enabled: () => boolean
   problem(status: number, body: Problem): Response
   atLeast(level: 'content'): boolean
   notAtLevel(level: 'content', what: string): Response
@@ -106,11 +105,6 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
       const key = what.match(PUBLISH_PATH)?.[1]
       if (!options.atLeast('content'))
         return options.notAtLevel('content', key ? 'publishing a workspace' : 'workspaces')
-      if (!options.enabled())
-        return options.problem(404, {
-          code: 'not-enabled',
-          title: 'Workspaces are not turned on for this site',
-        })
       const answered = await workspaceRoutes.handle(request, principal, `/${rest ?? ''}`, {
         ipAddress: null,
         forwardedFor: null,
@@ -122,18 +116,13 @@ export function createWorkspaceRoutes(options: WorkspaceRouteOptions) {
       const releases = options.workspaces()?.releaseRoutes
       if (!releases) return undefined
       if (!options.atLeast('content')) return options.notAtLevel('content', 'releases')
-      if (!options.enabled())
-        return options.problem(404, {
-          code: 'not-enabled',
-          title: 'Workspaces are not turned on for this site',
-        })
       return said(await releases.handle(request, principal, `/${rest ?? ''}`), 'It was refused')
     }),
   ])
 
   return {
     capabilities(): string[] {
-      return options.enabled() && options.atLeast('content') && options.workspaces()
+      return options.atLeast('content') && options.workspaces()
         ? ['releases', 'workspace-publish', 'workspace-schedules', 'workspaces']
         : []
     },

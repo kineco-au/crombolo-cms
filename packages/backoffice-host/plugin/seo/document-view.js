@@ -14,6 +14,7 @@ import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { UMB_PROPERTY_DATASET_CONTEXT } from '@umbraco-cms/backoffice/property'
 import { UmbVariantId } from '@umbraco-cms/backoffice/variant'
+import { inAWorkspace } from '../workspace-client.js'
 import { readPreview, saveTypeValues } from './client.js'
 import './value-input.js'
 
@@ -76,7 +77,7 @@ export default class CromboloSeoDocumentViewElement extends UmbLitElement {
   }
 
   #row(field, item, render = (value) => value) {
-    const canEdit = this._preview?.mapping?.canEdit
+    const canEdit = this._preview?.mapping?.canEdit && inAWorkspace()
     return html`
       <tr>
         <th>${FIELDS[field].label}</th>

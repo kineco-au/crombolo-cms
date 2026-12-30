@@ -43,7 +43,6 @@ export default defineConfig({
     managedBy: [], // CROMBOLO_GROUPS_MANAGED_BY: API clients that define the user groups outside the site
     managedAt: 'https://people.example.com/groups/{alias}', // CROMBOLO_GROUPS_MANAGED_AT
   },
-  workspaces: true, // CROMBOLO_WORKSPACES: pages changed apart from Shared
   applyChangesBy: 'any', // CROMBOLO_APPLY_CHANGES_BY: exchange, to stage or apply only by an exchanged sign-in
   publishWithoutApproval: true, // CROMBOLO_PUBLISH_WITHOUT_APPROVAL: false, so no administrator publishes without approval
   mainWorkspaceOnly: false, // CROMBOLO_MAIN_WORKSPACE_ONLY: true, so Main takes changes only from a workspace

@@ -10,8 +10,8 @@
 import '@umbraco-cms/backoffice/media'
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
-import '../covered-save-button.js'
-import { SETTINGS_FILES } from '../covered-save-model.js'
+import { editButton, SETTINGS_FILES } from '../main-own-screens.js'
+import { howMainStands } from '../main-read-only.js'
 import { readSettings, saveSettings } from './client.js'
 
 const SOURCES = {
@@ -35,6 +35,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export default class CromboloSeoDashboardElement extends UmbLitElement {
   static properties = {
     _settings: { state: true },
+    _main: { state: true },
     _draft: { state: true },
     _message: { state: true },
     _saving: { state: true },
@@ -52,7 +53,9 @@ export default class CromboloSeoDashboardElement extends UmbLitElement {
 
   async #load() {
     try {
-      this._settings = await readSettings()
+      const [settings, main] = await Promise.all([readSettings(), howMainStands()])
+      this._main = main
+      this._settings = settings
       this._draft = {}
     } catch (error) {
       this._message = error.message
@@ -86,7 +89,7 @@ export default class CromboloSeoDashboardElement extends UmbLitElement {
       <span class="source">
         <uui-tag look="secondary">${SOURCES[source]}</uui-tag>
         ${
-          source === 'backoffice'
+          source === 'backoffice' && !this._main.readOnly
             ? html`<uui-button
                 compact
                 look="placeholder"
@@ -120,6 +123,7 @@ export default class CromboloSeoDashboardElement extends UmbLitElement {
       html`<uui-toggle
         .checked=${Boolean(this.#value(field))}
         label=${label}
+        ?readonly=${this._main.readOnly}
         @change=${(event) => this.#set(field, event.target.checked)}
       ></uui-toggle>`,
     )
@@ -134,6 +138,7 @@ export default class CromboloSeoDashboardElement extends UmbLitElement {
         .value=${this.#value(field) ?? ''}
         label=${label}
         placeholder=${placeholder}
+        ?readonly=${this._main.readOnly}
         @input=${(event) => this.#set(field, event.target.value)}
       ></uui-input>`,
     )
@@ -169,6 +174,7 @@ export default class CromboloSeoDashboardElement extends UmbLitElement {
           'Used when a page without its own image is shared.',
           html`<umb-input-media
             max="1"
+            ?readonly=${this._main.readOnly}
             .selection=${UUID.test(image ?? '') ? [image] : []}
             @change=${(event) => this.#set('defaultImage', event.target.selection?.[0] ?? '')}
           ></umb-input-media>`,
@@ -180,17 +186,27 @@ export default class CromboloSeoDashboardElement extends UmbLitElement {
           html`<uui-textarea
             .value=${this.#value('robotsTxt') ?? ''}
             label="Instructions for search engines"
+            ?readonly=${this._main.readOnly}
             @input=${(event) => this.#set('robotsTxt', event.target.value)}
           ></uui-textarea>`,
         )}
         <div class="actions">
-          <crombolo-covered-save
-            kind="settings"
-            item=${SETTINGS_FILES.seo}
-            placement="top-start"
-            ?disabled=${this._saving || Object.keys(this._draft).length === 0}
-            .save=${() => this.#save(this._draft)}
-          ></crombolo-covered-save>
+          ${
+            this._main.readOnly
+              ? editButton(this._main, {
+                  kind: 'settings',
+                  item: SETTINGS_FILES.seo,
+                  named: 'Search & sharing',
+                  placement: 'top-start',
+                })
+              : html`<uui-button
+                  look="primary"
+                  color="positive"
+                  label="Save"
+                  ?disabled=${this._saving || Object.keys(this._draft).length === 0}
+                  @click=${() => this.#save(this._draft)}
+                ></uui-button>`
+          }
           ${this._message ? html`<span>${this._message}</span>` : nothing}
         </div>
       </uui-box>

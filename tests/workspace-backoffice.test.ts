@@ -26,7 +26,7 @@ afterEach(async () => {
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
-async function site(workspaces = true) {
+async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-backoffice-'))
   dirs.push(root)
@@ -35,7 +35,6 @@ async function site(workspaces = true) {
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
-      workspaces,
     },
   })
   open.push(h)
@@ -640,13 +639,11 @@ describe('the Workspaces page', () => {
 })
 
 describe(`workspaces in the back office, on the server (${dialectUnderTest})`, () => {
-  test('the switch is told whether workspaces are on; whether its person may merge is each workspace’s (story 650)', async () => {
+  test('the switch is told whether its person works in them; whether its person may merge is each workspace’s (story 650)', async () => {
     const { h } = await site()
     const mine = await h.json<Record<string, unknown>>(`${WORKSPACES}/mine`)
     expect(mine).toMatchObject({ enabled: true })
     expect('mayPublish' in mine).toBe(false)
-    const off = await site(false)
-    expect(await off.h.json(`${WORKSPACES}/mine`)).toMatchObject({ enabled: false })
   })
 
   test('its owner chooses who sees it: shown to every editor, it is read by them and changed by its members', async () => {
