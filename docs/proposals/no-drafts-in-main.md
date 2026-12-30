@@ -43,13 +43,14 @@ Decided by the maintainer, 2026-12-30.
 3. **A page has no times of its own.** *Publish at* and *unpublish at* both go: going live or
    coming down at a time is a scheduled workspace. At the upgrade each time waiting becomes a
    workspace scheduled for that time.
-4. **A time is set on a workspace and nowhere else.** A page has no time and no control for
-   one (the maintainer, 2026-12-30). *Schedule unpublish…* in a page's menu, asked for by the
-   maintainer, makes a workspace named after the page with the page taken down in it, and
-   opens it. The time is set there, on the workspace's own screen, where any workspace is
+4. **A time is set on a workspace and nowhere else.** A page has no time of its own (the
+   maintainer, 2026-12-30). It is set on the workspace's own screen, where any workspace is
    published or scheduled: there is no dialog for it, and none for publishing a workspace
-   either. An edit to go live at a time is saved into a workspace and scheduled the same way.
-   A page names the workspaces that change it, with their times, and leads to them.
+   either. On a page in a workspace, *Schedule publish…* and *Schedule unpublish…* lead there,
+   the second taking the page down in that workspace first. In Main the same two items are
+   wrappers of those: they make a workspace named after the page, put the edit in it or take
+   the page down in it, and then do the same. A page in Main names the workspaces that change
+   it, with their times, and leads to them.
 5. **From the command line an edit never publishes.** `--publish` and `--to-main` both go.
 
    | To do this | Command |
