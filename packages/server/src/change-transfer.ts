@@ -1448,33 +1448,67 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /**
    * Story 1075: how each language of an item stood live at one of its versions, read from what was
-   * published up to it. One taken down by then is among them, as no version says so.
+   * published up to it. One taken down by then is among them, as no version says so. All are read
+   * at once, when the first is asked for.
    */
-  async function standingAt(key: string, version: number): Promise<PageMarkers> {
-    const rows = await db.q
-      .selectFrom('content_version as v')
-      .innerJoin('node as n', 'n.id', 'v.node_id')
-      .leftJoin('content_version_language as vl', 'vl.version_id', 'v.id')
-      .leftJoin('language as l', 'l.id', 'vl.language_id')
-      .select(['v.id', 'l.id as language', 'l.iso_code'])
-      .where('n.unique_id', '=', normaliseUuid(key))
-      .where('v.workspace_id', 'is', null)
-      .where('v.id', '<=', version)
-      .where('v.kind', '=', 'publish')
-      .orderBy('v.id')
-      .execute()
-    const served = new Map<string | null, ServedLanguage>()
-    for (const row of rows) {
-      const culture = row.iso_code === null ? null : String(row.iso_code)
-      const languageId = row.language === null ? null : Number(row.language)
-      served.set(culture, { languageId, culture, eventId: Number(row.id) })
+  function standings(keys: readonly string[]) {
+    const read = async () => {
+      const out = new Map<
+        string,
+        Array<{ event: number; served: Omit<ServedLanguage, 'eventId'> }>
+      >()
+      for (const some of inChunks(new Set(keys.map(normaliseUuid)))) {
+        const rows = await db.q
+          .selectFrom('content_version as v')
+          .innerJoin('node as n', 'n.id', 'v.node_id')
+          .leftJoin('content_version_language as vl', 'vl.version_id', 'v.id')
+          .leftJoin('language as l', 'l.id', 'vl.language_id')
+          .select(['v.id', 'n.unique_id', 'l.id as language', 'l.iso_code'])
+          .where('n.unique_id', 'in', some)
+          .where('v.workspace_id', 'is', null)
+          .where('v.kind', '=', 'publish')
+          .orderBy('v.id')
+          .execute()
+        for (const row of rows) {
+          const key = normaliseUuid(String(row.unique_id))
+          const culture = row.iso_code === null ? null : String(row.iso_code)
+          const languageId = row.language === null ? null : Number(row.language)
+          const own = out.get(key) ?? []
+          own.push({ event: Number(row.id), served: { languageId, culture } })
+          out.set(key, own)
+        }
+      }
+      return out
     }
-    const last = rows.at(-1)
-    return {
-      head: version,
-      published: last ? Number(last.id) : undefined,
-      served: [...served.values()],
+    let all: ReturnType<typeof read> | undefined
+    return async (key: string, version: number): Promise<PageMarkers> => {
+      all ??= read()
+      const served = new Map<string | null, ServedLanguage>()
+      let published: number | undefined
+      for (const each of (await all).get(normaliseUuid(key)) ?? []) {
+        if (each.event > version) break
+        published = each.event
+        served.set(each.served.culture, { ...each.served, eventId: each.event })
+      }
+      return { head: version, published, served: [...served.values()] }
     }
+  }
+  type StandingAt = ReturnType<typeof standings>
+
+  /**
+   * Story 1075: how a site that was never sent this item's draft has it: as it was live beside the
+   * draft or, for one that is down, as it was last published before that.
+   */
+  async function leftBeside(
+    page: ChangeBundlePage,
+    draft: ChangePageState,
+    stands: PageMarkers,
+    standingAt: StandingAt,
+    reads: SharedReads,
+  ): Promise<void> {
+    const down = stands.published === undefined && stands.head !== undefined
+    const served = down ? await standingAt(page.key, stands.head as number) : stands
+    foundToo(page, await liveBeside(page.kind, draft, served, reads))
   }
 
   /**
@@ -1486,7 +1520,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     row: TransferChange,
     kind: PageKind,
     then: PageMarkers | undefined,
-    undoes: boolean,
+    {
+      undoes,
+      isPublish,
+      standingAt,
+    }: {
+      undoes: boolean
+      isPublish: (event: number) => boolean
+      standingAt: StandingAt
+    },
     reads: SharedReads,
   ): Promise<void> {
     const now = then ?? (await repo(kind, undefined, reads).eventMarkers(row.nodeKey))
@@ -1495,9 +1537,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const went = wentLive(found, now)
     const isLive = now.served.some((s) => s.eventId !== null)
     const published =
-      row.eventId !== null && row.eventId !== row.beforeEventId
-        ? (await publishedAt([row.eventId])).has(row.eventId)
-        : false
+      row.eventId !== null && row.eventId !== row.beforeEventId && isPublish(row.eventId)
     // Published by it and down now, by nothing recorded: that is no doing of this change.
     if (!isLive && !then && published) return
     if (page.before) servedAs(page.before, found)
@@ -1513,7 +1553,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const drafted = page.before
       page.before = await liveBeside(kind, drafted, found, reads)
       foundToo(page, drafted)
-    }
+    } else if (page.before) await leftBeside(page, page.before, found, standingAt, reads)
     const draft = page.after
     page.after = await liveBeside(kind, draft, now, reads)
     if (contentOf(draft) === contentOf(page.after)) return
@@ -1862,8 +1902,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const rows = await new TransferRunRepository(db).changes(change.id)
     const reads = expecting(
       rows.map((row) => row.nodeKey),
-      rows.flatMap((row) => [row.beforeEventId, row.eventId]),
+      rows.flatMap((row) => [row.beforeEventId, row.beforePublishedEventId, row.eventId]),
     )
+    const standingAt = standings(rows.map((row) => row.nodeKey))
+    const published = await publishedAt(rows.flatMap((row) => row.eventId ?? []))
+    const how = {
+      undoes: change.kind === 'revert',
+      isPublish: (event: number) => published.has(event),
+      standingAt,
+    }
     const after = await new TransferRunRepository(db).standingAfter(rows)
     const binnedAt = await new TransferRunRepository(db).binnedAt(
       rows.map((row) => ({ key: row.nodeKey, event: row.beforeEventId ?? row.eventId ?? 0 })),
@@ -1905,22 +1952,24 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             foundToo(page, state)
       }
       if (page.before && row.action === 'recycle' && isPublished(row.kind)) {
-        const kept = removed.get(normaliseUuid(row.nodeKey))?.live
-        foundToo(
-          page,
-          kept ? stateOf(kept) : await liveBeside(row.kind, page.before, foundServed(row), reads),
-        )
+        const gone = removed.get(normaliseUuid(row.nodeKey))
+        const kept = gone?.live ?? (gone?.wasLive && { ...gone, ...gone.wasLive })
+        if (kept) foundToo(page, stateOf(kept))
+        else await leftBeside(page, page.before, foundServed(row), standingAt, reads)
       }
       if (page.after && schedule) page.after.schedule = schedule
-      if (isPublished(row.kind))
-        await liveOf(page, row, row.kind, after.get(row.id), change.kind === 'revert', reads)
+      if (isPublished(row.kind)) await liveOf(page, row, row.kind, after.get(row.id), how, reads)
       const rule = rules.get(normaliseUuid(row.nodeKey))
       if (rule) {
         if (page.before) page.before.access = rule.before
         if (page.after) page.after.access = rule.after
       }
       const place = places.get(normaliseUuid(row.nodeKey))
-      if (place) placeOn(page, place)
+      if (place) {
+        placeOn(page, place)
+        // A workspace that publishes a page too records its place once that is live.
+        if (page.before && row.servedBefore) servedAs(page.before, foundServed(row))
+      }
       if (row.action === 'unrecycle') page.restored = true
       if (isOrdered(page.kind) && (action === 'create' || page.beforeParentKey !== undefined)) {
         const among = siblings.get(orderedUnder(page.kind, page.parentKey) ?? 'root')
@@ -1974,11 +2023,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     page: ChangeBundlePage,
     began: number | null,
     cultures: readonly string[] | null,
+    standingAt: StandingAt,
     reads: SharedReads,
   ): Promise<void> {
     const stands = await repo(page.kind, undefined, reads).eventMarkers(page.key)
     const draft = page.before
-    if (!draft || !stands?.published || began === null || stands.published > began) return
+    if (!draft || !stands || began === null) return
+    if (!stands.published)
+      return leftBeside(page, draft, { ...stands, head: began }, standingAt, reads)
+    if (stands.published > began) return
     if (stands.served.some((s) => (s.eventId ?? 0) > began)) return
     const goes = (culture: string | null) => !culture || !cultures || cultures.includes(culture)
     const live = await liveBeside(page.kind, draft, stands, reads)
@@ -2047,6 +2100,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       [...made.map((page) => page.key), ...pendings.flatMap((p) => p.key ?? [])],
       made.map((page) => page.baseEvent),
     )
+    const standingAt = standings([
+      ...made.map((page) => page.key),
+      ...pendings.flatMap((p) => p.key ?? []),
+    ])
     reads.pages.expect(
       'id',
       [...made, ...pendings].map((each) => each.nodeId),
@@ -2117,7 +2174,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       if (out.after?.published && publish) out.publishes = publish
       if (!linked && out.before && publish && !page.made)
-        await fromLive(out, page.baseEvent, publish.cultures, reads)
+        await fromLive(out, page.baseEvent, publish.cultures, standingAt, reads)
       const times = await timesOfPage(page.key, page.kind)
       if (out.after && times) out.after.schedule = times
       pages.push(out)
@@ -2160,7 +2217,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const kind = PAGE_KINDS.find((k) => PAGE_OBJECT_TYPES[k] === node?.objectType)
       if (!kind) continue
       const before = (await repo(kind, undefined, reads).byKey(pending.key)) ?? null
-      if (before) pages.push(pageOf(pending.key, kind, 'delete', before, before, null, null))
+      if (!before) continue
+      const page = pageOf(pending.key, kind, 'delete', before, before, null, null)
+      const stands = await repo(kind, undefined, reads).eventMarkers(pending.key)
+      // Story 1075: a draft of Main's that the other site wasn't sent is not in its way.
+      if (!linked && page.before && stands && isPublished(kind))
+        await leftBeside(page, page.before, stands, standingAt, reads)
+      pages.push(page)
     }
     const folders = await foldersFiled(workspace, pages)
     const bundle = bundleOf({
@@ -2215,6 +2278,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const pages: ChangeBundlePage[] = []
     const rules = await new PublicAccessRepository(db).rulesOf([...touched])
     const reads = expecting(touched)
+    const standingAt = standings([...touched])
     const leftOut: string[] = []
     for (const key of touched) {
       let found = false

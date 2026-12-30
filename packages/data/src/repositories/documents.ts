@@ -124,7 +124,7 @@ import {
 import { placeInMain, placesIn, type WorkspacePlace } from './workspace-places.ts'
 import { WorkspaceRefusedError } from './workspace-refused.ts'
 import { intoMains, settleTwins } from './workspace-twins.ts'
-import { WorkspaceRepository } from './workspaces.ts'
+import { draftOver, WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
 
@@ -498,8 +498,14 @@ export interface MergeField {
   property?: MergeProperty
 }
 
-/** A page as it stood when it was deleted: `live` is what visitors had, where its draft was newer. */
-export type RemovedItem = DocumentAggregate & { live?: DocumentAggregate }
+/**
+ * A page as it stood when it was deleted: `live` is what visitors had, where its draft was newer,
+ * and `wasLive` what they had last of one that was down, where that differs (story 1075).
+ */
+export type RemovedItem = DocumentAggregate & {
+  live?: DocumentAggregate
+  wasLive?: Pick<DocumentAggregate, 'values' | 'variants'>
+}
 
 /** A version as it is kept of an item deleted for good; the newest says no text, being the item's. */
 export interface KeptVersion {
@@ -9526,9 +9532,34 @@ export class DocumentRepository {
 
   async asRemoved(key: string): Promise<RemovedItem | undefined> {
     const doc = await this.byKey(key)
+    if (doc && !doc.published && (this.kind === 'document' || this.kind === 'element')) {
+      const wasLive = await this.#lastPublished(key)
+      return wasLive && draftOver(wasLive) !== draftOver(doc)
+        ? { ...doc, wasLive: { values: wasLive.values, variants: wasLive.variants } }
+        : doc
+    }
     if (!doc || !hasNewerDraft(doc)) return doc
     const live = await this.byKeyLive(key)
     return live ? { ...doc, live } : doc
+  }
+
+  /** An item as it was last published, whether it is live now or not. */
+  async #lastPublished(key: string): Promise<DocumentAggregate | undefined> {
+    const node = await this.#nodes.byKey(key)
+    const last =
+      node &&
+      (await this.#read('id', 'last-published', node.id, async (ids) => {
+        const rows = await this.#db.q
+          .selectFrom('content_version')
+          .select((eb) => ['node_id', eb.fn.max('id').as('id')])
+          .where('node_id', 'in', ids)
+          .where('workspace_id', 'is', null)
+          .where('kind', '=', 'publish')
+          .groupBy('node_id')
+          .execute()
+        return new Map(rows.map((row) => [Number(row.node_id), Number(row.id)]))
+      }))
+    return last ? (await this.atVersion(String(last)))?.document : undefined
   }
 
   /**
