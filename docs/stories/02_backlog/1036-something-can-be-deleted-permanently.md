@@ -16,7 +16,7 @@ Asked for by the maintainer, 2026-12-29, as keeping what is deleted for good for
 
 It covers what a person deletes, not what a publish, an undo or an import does.
 
-**Decided:** it is a choice as something is deleted for good. Where the item is deleted from the recycle bin, or the bin is emptied, the confirmation has a box, unticked: **Delete permanently**, and beneath it *This can’t be undone.* It is there only for those with the right. The command’s flag is `--permanently`. `943` uses the same words for media.
+**Decided:** it is a choice as something is deleted for good. Where the item is deleted from the recycle bin, or the bin is emptied, the confirmation has a box, unticked: **Delete permanently**, and beneath it *This can’t be undone.* It is there for whoever may delete from the bin. The command’s flag is `--permanently`. `943` uses the same words for media.
 
 Backups made before still hold what was deleted, which the guide says.
 
@@ -64,7 +64,7 @@ Backups made before still hold what was deleted, which the guide says.
 - What goes by itself (`1152`) is never erased.
 - **No migration:** `class` is there already, and a server of 0.117.0 reads an item with no text as one not kept.
 
-**To be decided:** who may do it. Recommended: a right of its own, *Delete permanently*, which administrators have and give to a group.
+**Decided by the maintainer, 2026-12-30:** whoever may delete an item from the recycle bin may delete it permanently, and whoever may empty it may do that permanently, with the rights those ask today. There is no right of its own, so nobody who uses `943`’s flag today loses it. The box is unticked, and the confirmation says that it can’t be undone, by anyone.
 
 **To be decided:** whether its name goes too, from *Changes*, the audit log and what is waiting to be sent. Recommended: yes, as a name is often a person’s.
 
@@ -84,7 +84,7 @@ Backups made before still hold what was deleted, which the guide says.
 - [ ] A page, a Library item or a media item deleted permanently, alone or with the bin, leaves nothing of what it or what was below it held: no change, version, workspace or file has it, nor any table, shown by looking for a word of it in all of them. What can’t be reached, such as another site or a backup, is named before it is confirmed.
 - [ ] Every row of the plan’s first table is tried, with a text that another item shares, which that item keeps.
 - [ ] *Changes* still says that something was deleted, by whom and when, and not what it held. Its undo says that it was deleted permanently, and brings back the rest of that change. An export of any change that named it goes through and says it is left out.
-- [ ] Without the right, the box isn’t offered and the request is refused, by the back office, the Management API, the command and the protocol alike.
+- [ ] Someone who may not delete from the bin isn’t offered the box and is refused, by the back office, the Management API, the command and the protocol alike.
 - [ ] A server stopped partway leaves an item that is whole or one that the next server finishes erasing, on both databases. Nothing of it is in the journal or the log.
 - [ ] Something deleted with the box unticked can be deleted permanently afterwards, as decided above.
 - [ ] The undo of any other deletion brings back the earlier versions of each item. No item has a scheduled time to bring back (`1122`), which a test shows for a change recorded by 0.117.0.
