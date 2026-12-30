@@ -432,6 +432,13 @@ async function checkAgainstCopy(
   edits: readonly FileEdit[],
   retire: boolean,
 ): Promise<string[]> {
+  // As the back office refuses it: published, they would be ahead of the files every server reads.
+  if (config.main && !config.main.schemaWritable)
+    throw new CliError(
+      'refused',
+      "Types are kept with this site's files, so they can't be changed in a workspace here.",
+      { hint: "Change them in the site's code and deploy it." },
+    )
   const copy = mkdtempSync(join(tmpdir(), 'crombolo-type-edit-'))
   try {
     const schemaCopy = join(copy, 'schema')
@@ -472,7 +479,8 @@ async function checkAgainstCopy(
     const { db } = await bootstrapDatabase(config.main ?? config)
     try {
       const reportOf = (of: CromboloConfig) =>
-        checkSchemaDirectory(db, of, {
+        // Publishing a workspace gives its types their version, so none is asked for here.
+        checkSchemaDirectory(db, config.main ? { ...of, development: true } : of, {
           nodeId: config.nodeId,
           revision: config.schemaRevision,
         })

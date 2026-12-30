@@ -359,4 +359,5 @@ export const shownValue = (value: unknown): string =>
 /** The site's types in what an upgrade did. */
 export const upgradedSchema = (
   schema: { action: string; version: string | null; revision: string | null } | null,
-): string => `${schema?.action} ${schema?.version ?? ''}+${schema?.revision ?? ''}`
+): string =>
+  schema ? `${schema.action} ${schema.version ?? ''}+${schema.revision ?? ''}` : 'up to date'
