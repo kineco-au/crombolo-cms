@@ -20,12 +20,12 @@ The commands and the remote protocol, and the upgrade with the pairs and sequenc
 | What | From 0.118.0 |
 |---|---|
 | Management API: `recycle-bin/{document,media,element}` with `root`, `children`, `siblings`, `referenced-by`, `{id}/original-parent` | As now |
-| `…/{id}/restore` | As now where the person may publish it; else 409 (`1151`) |
+| `…/{id}/restore` | As now, with `change` added (`1151`) |
 | `DELETE` of one, of all | As now; one that went with another is 409 (`1150`) |
 | Protocol: `recycle-bin`, `recycle-bin-empty`, `recycle-bin-empty-library`, `recycle-bin-permanently`, `library-recycle-bin` | Offered still. A list row gains `goesAt`, a restore `change` |
 | `crombolo recycle-bin list`, `restore`, `empty`, with every flag, and their MCP tools | As now, with the same added |
 | Webhooks `…MovedToRecycleBin`, `…EmptiedRecycleBin` | As now, raised by the publish that deletes |
-| The rights `Umb.DocumentRecycleBin.Restore` and `pages:recycle-bin-restore` | Kept, meaning as `1151` decides |
+| The rights `Umb.DocumentRecycleBin.Restore` and `pages:recycle-bin-restore` | Kept, meaning what they mean today |
 
 **What is in a bin at the upgrade.** Nothing is moved or rewritten: there is no migration.
 
@@ -40,13 +40,13 @@ The commands and the remote protocol, and the upgrade with the pairs and sequenc
 **What is done, in order**
 
 1. `tests/bin-contract.test.ts`: the requests the 0.117.0 command line and its Umbraco client make, kept as they were sent, against this server, with the shape of each answer. It is written before `1151` changes the routes.
-2. `@crombolo/remote-conformance` accepts the added fields and the 409.
+2. `@crombolo/remote-conformance` accepts the added fields.
 3. `954`’s site gets one item of each row of the second table. `upgrade-from-release.test.ts` lists, restores and empties them.
 4. The `beside` jobs: a 0.117.0 server restores, edits and empties while this one runs.
 5. The pairs and sequences with `1150` to `1153` in place: `restore` in `operations.ts` is a change that is published; the sequences kept for faults inside the bin are dropped, each with why; the number before and after goes in `docs/testing.md`.
 6. `crombolo upgrade check` says how many items are in the bins, how many were changed there, and from when they go.
 
-**What may break.** A 0.117.0 command line prints *restored* where the restore was published, and the sentence of the 409 where it waits: it knows that code from a rollback.
+**What may break.** Nothing for a 0.117.0 command line: a restore answers as it did.
 
 **Order and size.** M. Step 1 with `1150`, the rest last, before the clear runs of `1100`. Nothing to draw.
 

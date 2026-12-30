@@ -22,7 +22,7 @@ As an editor, I want the recycle bin to show what was deleted, by whom, when, an
 - The list, and empty.
 - A row: name, kind, where it was, who deleted it and when, how many went with it, when it goes. One whose place is gone, one a change already restores, and one whose type is gone.
 - An item opened from the list, read only, with what went with it below.
-- *Restore*: where it goes, another place, who will see it, and what follows for someone who may not publish it.
+- *Restore*: where it goes, another place, who will see it.
 - *Delete permanently* and *Empty*, with their words.
 
 **To build:**

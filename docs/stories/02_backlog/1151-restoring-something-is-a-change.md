@@ -29,13 +29,13 @@ An undo takes back a whole change. Someone who deleted ten pages and wants one h
 3. **The change,** made by `1148`’s helper and named *Restore <name>*: `move` to the place it had, with its number in the order and `givingWay`, or last in the place that was named; unpublished in every language; then `limitsBack` for who may see it. All of it is refused, and nothing left, where one part can’t be done.
 4. **Refused, as now:** its type is gone (`1026`), its sign-in page is in the bin (`816`), or its place is gone or in the bin (*Name another place*).
 5. **A Library folder** is named in the change, and the publish takes it out before the items in it are placed. `1078` keeps folders with a change the same way; whichever is built first makes it.
-6. **The routes there are** make the change and publish it at once where the person may: `PUT recycle-bin/…/restore` for the three trees and folders, and the protocol’s `recycle-bin/{key}/restore`. The body and a good answer are as they are, with `change` added. Where it has to wait, the answer is 409 `needs-approval` with the change’s id, as a rollback that needs approval answers today. A large media branch still answers `queued`, and the job makes and publishes the change.
-7. **`crombolo recycle-bin restore <item> [--to <place>]`** names the change it made, and says when it waits and for whom.
+6. **The routes there are** make the change and publish it at once: `PUT recycle-bin/…/restore` for the three trees and folders, and the protocol’s `recycle-bin/{key}/restore`. The body and a good answer are as they are, with `change` added. A large media branch still answers `queued`, and the job makes and publishes the change.
+7. **`crombolo recycle-bin restore <item> [--to <place>]`** names the change it made.
 8. **The bin as others see it.** An item an open change restores stays in the bin until that is published. A second restore of it is refused, naming the first where the person may open it.
 
 **Decided by the maintainer, 2026-12-30:** what is restored comes back unpublished in every language, as today, pages and Library items alike, since what it uses may have changed since it was deleted. *Publish…* (`1118`) is the step after. Undoing the change that deleted it still brings everything back as it was, live.
 
-**To be decided:** who may restore: the *Restore* right, the right to publish what comes back, and approval where a workflow covers it.
+**Decided by the maintainer, 2026-12-30:** the *Restore* right alone is enough, as today, and no approval is asked, as nothing goes live by it. Media asks its own right, as today. The rights to publish, and a workflow, are asked at *Publish…*. A change made by a restore is the one that reaches Main without the right to publish: only while it holds the restore and nothing else. After *Edit in workspace* it is asked what any change is.
 
 **Settled from that:** *Restore* in the back office publishes its change at once, as it restores at once today. Nothing goes live by it, so there is no time to choose.
 
@@ -43,7 +43,7 @@ An undo takes back a whole change. Someone who deleted ten pages and wants one h
 
 **Tests,** the first failing first, on both databases: `tests/restore-is-a-change.test.ts` (the trial’s site, one of ten, to another place, a sibling put in its place since, nothing recorded, a type gone, two at once, refused halfway, undone), for pages, media, Library items and folders; `tests/restore-opens-nothing.test.ts` for the rules; the commands both ways round.
 
-**What may break.** Someone with only the *Restore* right may find that the restore waits. A webhook hears of it at the publish. A 0.117.0 server beside this one restores straight into Main, as a draft; the change here is then refused as already restored.
+**What may break.** A webhook hears of it at the publish. A 0.117.0 server beside this one restores straight into Main, as a draft; the change here is then refused as already restored.
 
 **Order and size.** L, and the riskiest of `1150` to `1155`. The trial right after `1148`, the rest before `1119` and `1124`, so that their table and steps are written once. No migration. The dialog is drawn with `1154`.
 
@@ -55,7 +55,7 @@ An undo takes back a whole change. Someone who deleted ten pages and wants one h
 - [ ] It is unpublished in every language, with the text it had, and *Publish…* puts it live.
 - [ ] What is restored is open to nobody it was closed to.
 - [ ] Nothing in Main changes until the change is published. It is listed with the changes. While it waits it can be scheduled, sent and discarded, and once published it can be undone.
-- [ ] A person without the rights decided above is refused, or the change waits, as decided, from the back office, the API and the command line alike.
+- [ ] Someone with the *Restore* right and no right to publish restores, and nothing else reaches Main by it. Someone without it is refused. It is the same from the back office, the API and the command line.
 - [ ] `crombolo recycle-bin restore`, with `--to`, does it here and with `--profile`, and has its MCP tool.
 - [ ] Restoring as a change, to the old place and to another, joins the pairs and sequences of `938`, on one site and with the second site of `1049`.
 - [ ] Tested on SQLite and Postgres. `docs/changes.md`, `docs/workspaces.md` and `docs/permissions.md` say it. Release notes, and `bun run generate`.
