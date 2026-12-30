@@ -2,7 +2,9 @@
  * Story 581: a media type that starts or stops varying by language, and the site's languages
  * changing, with items already there.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import {
@@ -233,6 +235,7 @@ describe(`media types and languages that change (${dialectUnderTest})`, () => {
   })
 
   test('a language added has nothing until it is given a name', async () => {
+    aboutMain('1123')
     const s = await site({ varies: true, leaveOut: true })
     const key = await s.create({ [EN]: 'Hours' }, [await s.file(EN, 'en.png')])
     await s.language('es-ES', 'Spanish')

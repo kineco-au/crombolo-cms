@@ -356,6 +356,7 @@ async function site(config: Record<string, unknown> = {}, key: string | null = A
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...FILES })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -572,7 +573,7 @@ describe('crombolo analytics, for Google Analytics', () => {
       GOOGLE_ANALYTICS_KEY: '',
     }
     expect(cli(here, ['types', 'sync'], env).code).toBe(0)
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       await page(h, 'Harbour')
     } finally {

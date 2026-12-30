@@ -56,7 +56,7 @@ describe("a person's open workspaces get a new owner, from the command line (sto
     writeFiles(here.dir, { 'components/content-types/policy.type.ts': POLICY })
     const synced = cli(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
-    const h = await serveSite(here, { workspaces: true })
+    const h = await serveSite(here, { workspaces: true }, {}, { eachPublished: true })
     try {
       const type = (await new ContentTypeRepository(h.server.db).byAlias('policy'))?.key
       for (const name of ['Privacy', 'Terms']) {

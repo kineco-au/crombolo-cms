@@ -164,6 +164,8 @@ export interface OperationsOptions {
   dialect?: DialectName
   /** Files of its own beside the ones every site here has. */
   files?: Record<string, string>
+  /** The story it is for, where its tests are about changes made straight to Main (1126). */
+  writesMain?: string
 }
 
 /** A site as it stood: its folder, its database and its administrator's session. */
@@ -192,18 +194,30 @@ export async function operationsSite(options: OperationsOptions = {}) {
     ...(dialect === 'sqlite' ? { sqliteFile: ':memory:' } : {}),
     ...options.config,
   }
+  // Each change a try asks of Main is published, unless the try is about Main itself.
+  const taken = options.writesMain ? { writesMain: options.writesMain } : { eachPublished: true }
   const h = folder
-    ? await serveSite(folder, { schemaWritable: true, workspaces: true, ...options.config })
+    ? await serveSite(
+        folder,
+        { schemaWritable: true, workspaces: true, ...options.config },
+        {},
+        taken,
+      )
     : options.from
       ? resumed(
           await bootServer({
             config,
             keepDatabase: true,
+            ...taken,
             server: { openDatabase: options.from.openDatabase },
           }),
           options.from.cookie,
         )
-      : await signedInServer({ config, keepDatabase: dialect === 'sqlite' })
+      : await signedInServer({
+          config,
+          keepDatabase: dialect === 'sqlite',
+          ...taken,
+        })
   /** The operations asked for in a workspace, by name. */
   const asked = new Set<string>()
   const send = (method: string, path: string, body?: unknown, workspace?: string) => {
@@ -308,7 +322,7 @@ export async function operationsSite(options: OperationsOptions = {}) {
     if (kind === 'document' && has === 'down' && parent) has = 'never'
     const drafted = has === 'draft' || has === 'down'
     const key = await make(kind, drafted ? `${name} before` : name, parent)
-    if ((kind === 'document' || kind === 'element') && has !== 'never')
+    if (options.writesMain && (kind === 'document' || kind === 'element') && has !== 'never')
       await ok('PUT', `/${kind}/${key}/publish`, { publishSchedules: [{ culture: null }] })
     if (has === 'down') await ok('PUT', `/${kind}/${key}/unpublish`, { cultures: null })
     if (drafted) await change(kind, key, name)
@@ -501,19 +515,20 @@ export function tryAll(
   const some = Array.from({ length: Math.ceil(rows.length / TRIES_A_SITE) }, (_, n) =>
     rows.slice(n * TRIES_A_SITE, (n + 1) * TRIES_A_SITE),
   )
-  for (const inMain of standings)
+  for (const stands of standings)
     for (const tries of some) {
-      const where = inMain === 'live' ? '' : `, Main’s ${IN_MAIN[inMain]}`
+      const where = stands === 'live' ? '' : `, Main’s ${IN_MAIN[stands]}`
       describe(`${what} in a workspace${where} (${dialectUnderTest})`, () => {
         let s: OperationsSite
         beforeAll(async () => {
-          s = await operationsSite()
-          s.inMain = inMain
+          // What a page of Main's is that isn't live goes with drafts in Main.
+          s = await operationsSite(stands === 'live' ? {} : { writesMain: '1123' })
+          s.inMain = stands
         })
         afterAll(() => s.close())
         for (const { operations, says, origins = ORIGINS, run } of tries)
           for (const origin of origins) {
-            if (inMain !== 'live' && origin === 'made') continue
+            if (stands !== 'live' && origin === 'made') continue
             test(`${SAID[origin]} ${says}`, async () => {
               s.asked.clear()
               await run(s, origin)

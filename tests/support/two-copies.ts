@@ -87,8 +87,8 @@ export async function twoCopies(site: 'mixed' | 'pages' | 'library' = 'mixed') {
     return { saved, keys: new Map([...more.labels].map(([key, name]) => [name, key])) }
   }
   const { saved, keys } = await begun()
-  const first = await operationsSite({ from: saved, config: CONFIG })
-  const second = await operationsSite({ from: saved, config: CONFIG })
+  const first = await operationsSite({ writesMain: '1124', from: saved, config: CONFIG })
+  const second = await operationsSite({ writesMain: '1124', from: saved, config: CONFIG })
 
   const given = async (from: string) => {
     const response = await remote(first, from)

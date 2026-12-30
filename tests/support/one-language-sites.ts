@@ -81,7 +81,7 @@ export async function folderSite(
   const command = (...args: string[]) => commandBeside(args, { cwd: here.dir, env: here.env() })
   const synced = await command('types', 'sync')
   expect(synced.code, synced.err).toBe(0)
-  const h = await serveSite(here, { workspaces: true })
+  const h = await serveSite(here, { workspaces: true }, {}, { eachPublished: true })
   let key = ''
   try {
     key = (await bulletinLive(h.server.db, h.server.config, drafted)).key

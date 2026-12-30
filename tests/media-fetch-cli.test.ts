@@ -39,6 +39,7 @@ async function remote(): Promise<{ h: Harness; origin: string }> {
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

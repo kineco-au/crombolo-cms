@@ -93,7 +93,12 @@ describe('a workspace sent for approval from the command line (story 664)', () =
     const synced = cli(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
     // Story 669: its pages are drafts in Main from before a workflow covered them.
-    const h = await serveSite(here, { workspaces: true }, { asBefore669: true })
+    const h = await serveSite(
+      here,
+      { workspaces: true },
+      { asBefore669: true },
+      { writesMain: '1123' },
+    )
     try {
       const types = new ContentTypeRepository(h.server.db)
       for (const name of [

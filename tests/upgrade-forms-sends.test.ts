@@ -5,6 +5,7 @@
  * site holds stays: its entries, the ones waiting, its Library forms on every page showing them,
  * and a form's words in each language. What it is compared with is what 0.108.0 did (story 752).
  */
+
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { join } from 'node:path'
 import {
@@ -16,6 +17,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { type EmailMessage, readFormsBefore, syncDomainsFile } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import {
   closeSites,
   convert,
@@ -541,6 +543,7 @@ describe(`a site's Library forms (story 751, ${dialectUnderTest})`, () => {
   }
 
   test('in content files are of a type in its code, whose elements hand the form an editor’s words', async () => {
+    aboutMain('1123')
     const { 'components/forms/contact.form.ts': contact, ...others } = files('http://localhost:1')
     const at = folder('forms-library', {
       ...others,

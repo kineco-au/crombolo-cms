@@ -2,9 +2,11 @@
  * Story 989: beside the reads by id, a change or a plan asks what the back office asks before it
  * does it, and counts what its reader may not open, naming none of it.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { DocumentPermissions as D } from '@crombolo/core'
 import { DocumentRepository, UserGroupRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -106,6 +108,7 @@ describe(`what may not be opened (${dialectUnderTest})`, () => {
   })
 
   test('taking times off a branch counts the pages that may not be opened', async () => {
+    aboutMain('1122')
     const top = await page('/Timed')
     const secret = await page('/Timed/Salaries')
     for (const key of [top, secret]) {

@@ -125,7 +125,7 @@ describe('in a site folder', () => {
     here = localSite('media-language-cli')
     typeFiles(here.dir)
     await (await bootstrapDatabase(here.config)).db.close()
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       for (const [iso, name] of [
         [DE, 'German'],

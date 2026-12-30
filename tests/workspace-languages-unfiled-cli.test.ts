@@ -37,19 +37,24 @@ async function unfiled() {
   const here = localSite('workspace-languages-cli')
   close.push(() => rmSync(here.dir, { recursive: true, force: true }))
   writeFiles(here.dir, { 'components/content-types/guide.type.ts': GUIDE })
-  const h = await serveSite(here, {
-    workspaces: true,
-    schemaWritable: true,
-    cliTokens: true,
-    remote: {
-      enabled: true,
-      environment: 'production',
-      protected: false,
-      approvals: false,
-      maxUploadBytes: 1024 ** 2,
-      access: 'content',
+  const h = await serveSite(
+    here,
+    {
+      workspaces: true,
+      schemaWritable: true,
+      cliTokens: true,
+      remote: {
+        enabled: true,
+        environment: 'production',
+        protected: false,
+        approvals: false,
+        maxUploadBytes: 1024 ** 2,
+        access: 'content',
+      },
     },
-  })
+    {},
+    { eachPublished: true },
+  )
   close.push(() => h.db.close())
   const listening = Bun.serve({ port: 0, fetch: (request) => h.server.fetch(request) })
   close.push(() => listening.stop(true))

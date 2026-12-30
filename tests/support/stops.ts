@@ -90,7 +90,11 @@ export async function stoppable(
 
   /** Starts the killed server again, looks for damage, and asks it and the one beside it. */
   const started = async <T>(look: (h: Harness) => Promise<T>): Promise<T> => {
-    const h = await signedInServer({ keepDatabase: true, config: { ...other } })
+    const h = await signedInServer({
+      eachPublished: true,
+      keepDatabase: true,
+      config: { ...other },
+    })
     try {
       expect((await h.call('/umbraco/')).status).toBeLessThan(500)
       await expectUndamaged(h)

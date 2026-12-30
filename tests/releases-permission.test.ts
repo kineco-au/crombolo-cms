@@ -208,7 +208,7 @@ test('no permission lets an extension reach a release, as itself or for someone 
 test('the command line asks for it in the site’s own folder too (story 856)', async () => {
   const local = localSite('releases-permission')
   try {
-    const h = await serveSite(local)
+    const h = await serveSite(local, {}, {}, { eachPublished: true })
     try {
       for (const alias of ['writer', 'editor'])
         await signInAsGroup(h, alias, `${alias}@example.com`)

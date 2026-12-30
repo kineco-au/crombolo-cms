@@ -209,7 +209,7 @@ describe('an open workspace with files from before', () => {
 
 describe('the Management API', () => {
   test('takes the format before, and answers as Umbraco 19 does', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     const id = crypto.randomUUID()
     const sent = {

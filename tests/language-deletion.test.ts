@@ -2,6 +2,7 @@
  * Story 839: a language is deleted with all it holds, once an administrator has been told what
  * goes; every other language is left exactly as it was.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   type Db,
@@ -14,6 +15,7 @@ import {
   withoutBlockLanguage,
 } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 import {
@@ -324,6 +326,7 @@ export const home = pageType({
   })
 
   test('Library items and schedules in it go, and the others’ stay', async () => {
+    aboutMain('1122')
     const s = await site({
       type: { varies: true },
       files: {

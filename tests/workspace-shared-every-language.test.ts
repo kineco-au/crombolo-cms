@@ -1,4 +1,5 @@
 /** Story 899: a field every language shares is published in each language live in Main. */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   type ContentKind,
@@ -7,6 +8,7 @@ import {
   LanguageRepository,
   UserGroupRepository,
 } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { make, releaseCall } from './support/releases.ts'
@@ -236,6 +238,7 @@ for (const kind of ['document', 'element'] as const)
     })
 
     test('a draft of Dutch in Main is asked about, and Dutch taken down stays down', async () => {
+      aboutMain('1123')
       const s = await landing(kind)
       const workspace = await s.beforeDutch()
       await s.save({ names: { ...BOTH, [NL]: 'Concept' } })
@@ -266,6 +269,7 @@ for (const kind of ['document', 'element'] as const)
     })
 
     test('an item an earlier release left with Dutch behind is published, renamed or not', async () => {
+      aboutMain('1123')
       for (const name of ['Welkom', 'Thuis']) {
         const s = await landing(kind)
         await leftPending(s)
@@ -282,6 +286,7 @@ for (const kind of ['document', 'element'] as const)
 
 describe(`names and drafts in a language left behind (${dialectUnderTest}, story 899)`, () => {
   test('renamed alone, the name goes live beside the banner visitors already had', async () => {
+    aboutMain('1123')
     const s = await landing()
     await leftPending(s)
     expect(await s.visit(NL)).toEqual(['Thuis', `Title ${NL}`, 'New'])
@@ -293,6 +298,7 @@ describe(`names and drafts in a language left behind (${dialectUnderTest}, story
   })
 
   test('renamed there after a later save in English alone, it is no conflict', async () => {
+    aboutMain('1123')
     const s = await landing()
     await leftPending(s)
     const workspace = await s.opened('Rename')
@@ -308,6 +314,7 @@ describe(`names and drafts in a language left behind (${dialectUnderTest}, story
   })
 
   test('renamed on both sides it is still a conflict', async () => {
+    aboutMain('1123')
     const s = await landing()
     await leftPending(s)
     const workspace = await s.opened('Rename')
@@ -317,6 +324,7 @@ describe(`names and drafts in a language left behind (${dialectUnderTest}, story
   })
 
   test('a shared draft no language shows yet is asked about', async () => {
+    aboutMain('1123')
     const s = await landing()
     await leftPending(s)
     await s.save({ names: BOTH, banner: 'New', strap: 'Unfinished' })
@@ -328,6 +336,7 @@ describe(`names and drafts in a language left behind (${dialectUnderTest}, story
   })
 
   test('the banner Main has already, set in a workspace too, goes live in the language behind', async () => {
+    aboutMain('1123')
     const s = await landing()
     const workspace = await s.beforeDutch()
     await s.save({ names: { [EN]: 'Home' }, titles: [EN, NL], banner: 'New' })
@@ -339,6 +348,7 @@ describe(`names and drafts in a language left behind (${dialectUnderTest}, story
   })
 
   test('a change to English alone leaves Dutch as it is', async () => {
+    aboutMain('1123')
     const s = await landing()
     const workspace = await s.opened('English')
     await s.save({ names: { [EN]: 'Start' } }, workspace)

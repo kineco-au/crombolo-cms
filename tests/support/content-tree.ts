@@ -46,11 +46,17 @@ export function writeTreeSchema(root: string): string {
 
 /** Boots a server on `root`; `keepDatabase` joins the database another node already uses. */
 export async function treeSite(
-  options: { root?: string; keepDatabase?: boolean; config?: Partial<CromboloConfig> } = {},
+  options: {
+    root?: string
+    keepDatabase?: boolean
+    config?: Partial<CromboloConfig>
+    writesMain?: string
+  } = {},
 ): Promise<TreeSite> {
   const root = options.root ?? writeTreeSite()
   const h = await signedInServer({
     keepDatabase: options.keepDatabase,
+    ...(options.writesMain ? { writesMain: options.writesMain } : { eachPublished: true }),
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -78,7 +84,10 @@ const body = (site: TreeSite, name: string, title: string) => ({
   variants: [{ culture: null, segment: null, name }],
 })
 
-/** The tree operations as an editor issues them, each answering its response. */
+/**
+ * The tree operations as an editor issues them, each answering its response: given `inMain`'s
+ * client, in its workspace; with none, in Main, which a test about that has to say (`writesMain`).
+ */
 export function treeOps(site: TreeSite, h: Harness = site.h) {
   return {
     async create(name: string, parentKey: string | null): Promise<Response> {
@@ -106,13 +115,13 @@ export function treeOps(site: TreeSite, h: Harness = site.h) {
   }
 }
 
-/** Creates a page and answers its key, failing loudly when it cannot. */
+/** Creates a page, live, and answers its key, failing loudly when it cannot. */
 export async function createPage(
   site: TreeSite,
   name: string,
   parentKey: string | null = null,
 ): Promise<string> {
-  const response = await treeOps(site).create(name, parentKey)
+  const response = await treeOps(site, site.h).create(name, parentKey)
   if (response.status !== 201)
     throw new Error(`create failed ${response.status}: ${await response.text()}`)
   return response.headers.get('umb-generated-resource') as string

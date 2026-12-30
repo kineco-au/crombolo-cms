@@ -313,6 +313,7 @@ describe('on a site', () => {
     root = mkdtempSync(join(process.cwd(), 'output', 'developer-problems-'))
     writeFiles(root, SITE)
     h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),
@@ -494,6 +495,7 @@ describe('outside development', () => {
     try {
       writeFiles(root, SITE)
       h = await signedInServer({
+        eachPublished: true,
         config: {
           siteDir: root,
           schemaDir: join(root, 'schema'),
@@ -553,7 +555,7 @@ describe('in a site folder', () => {
       const run = (args: string[]) =>
         cli(here, args, { NODE_ENV: 'development', CROMBOLO_DEVELOPER_TOOLS: 'true' })
       expect(run(['types', 'sync']).code).toBe(0)
-      await (await serveSite(here)).db.close()
+      await (await serveSite(here, {}, {}, { eachPublished: true })).db.close()
       const made = run(['content', 'new', '/Home', '--type', 'contentPage'])
       expect(made.code, made.err).toBe(0)
       const found = run(['content', 'inspect', '/Home', '--problems'])

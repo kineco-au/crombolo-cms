@@ -2,6 +2,7 @@
  * Story 931: what an undo brings back is seen by no more people than before it was deleted: its
  * own access rule is back with it, and where the rule can't be, it is a draft and that is said.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { memberMay } from '@crombolo/core'
 import {
@@ -11,6 +12,7 @@ import {
   PublicAccessRepository,
   UserGroupRepository,
 } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, ORIGIN, signInAsGroup } from './support/harness.ts'
 import { EN } from './support/language-site.ts'
@@ -438,6 +440,7 @@ describe(`who may see what an undo brings back (${dialectUnderTest}, story 931)`
   })
 
   test('hostnames are back, but for one another page has now; a schedule is not, and is said', async () => {
+    aboutMain('1122')
     const top = await page('Top')
     const below = await page('Below', top.key)
     const hosts = [1, 2, 3].map(() => `${s.fresh('site').replace(' ', '')}.example.com`)

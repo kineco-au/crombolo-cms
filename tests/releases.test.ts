@@ -190,6 +190,7 @@ describe(`a release (${dialectUnderTest}, story 790)`, () => {
       .select(['kind'])
       .where('entity_type', '=', 'Workspace')
       .where('kind', 'like', '%merged%')
+      .where('entity_key', 'in', [sale, legal])
       .execute()
     expect(raised).toHaveLength(2)
     expect((await eventsOf(s)).at(-2)?.kind).toBe('release-published')

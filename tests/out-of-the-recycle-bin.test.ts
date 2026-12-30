@@ -1,4 +1,5 @@
 /** Story 919: what comes out of the recycle bin is a draft in every language. */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ObjectTypes } from '@crombolo/core'
 import {
@@ -11,6 +12,7 @@ import {
   migrate,
   restoredAsDraftsMigration,
 } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, RESTORED_AS_DRAFTS_REWIND } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { type MediaLanguageSite, mediaLanguageSite } from './support/media-languages.ts'
@@ -168,11 +170,13 @@ for (const kind of ['document', 'element'] as const)
         return { s, key }
       }
       test(`${how} and restored: a draft in every language`, async () => {
+        aboutMain('1123')
         const { s, key } = await restored()
         expect(await s.states(key)).toEqual(DRAFT)
       })
 
       test(`${how} and restored: one language published goes live alone`, async () => {
+        aboutMain('1123')
         const { s, key } = await restored()
         await s.publish(key, [EN])
         expect(await s.live(key)).toEqual([EN])
@@ -191,6 +195,7 @@ for (const kind of ['document', 'element'] as const)
     })
 
     test('undoing the publish that deleted it puts back the languages that were live', async () => {
+      aboutMain('1123')
       const s = await languages(kind)
       const key = await s.make('Offers')
       const change = await s.binnedByWorkspace(key)
@@ -213,6 +218,7 @@ for (const kind of ['document', 'element'] as const)
     })
 
     test('the upgrade puts right what an earlier release restored, and leaves what is live', async () => {
+      aboutMain('1123')
       const s = await languages(kind)
       const [restored, binned, untouched, down] = [
         await s.make('Restored'),
@@ -279,6 +285,7 @@ describe(`out of the recycle bin with what is above it (${dialectUnderTest}, sto
   })
 
   test('undoing a delete made in Main puts back the languages that were live', async () => {
+    aboutMain('1123')
     const s = await languages('document')
     const key = await s.make('Offers')
     await s.bin(key)

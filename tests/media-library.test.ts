@@ -81,6 +81,7 @@ async function site() {
   writeArticleSchema(join(root, 'schema'), join(root, 'components'))
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

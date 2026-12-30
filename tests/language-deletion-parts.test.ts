@@ -2,6 +2,7 @@
  * Story 839: what a language's delete takes beside its pages and media: comments, translations,
  * approvals, text in shared blocks, and what workspaces keep.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import type { SchemaWorkflow } from '@crombolo/core'
 import {
@@ -10,6 +11,7 @@ import {
   TranslationRepository,
   WorkspaceRepository,
 } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import {
@@ -331,6 +333,7 @@ describe(`a language's delete, part by part (${dialectUnderTest})`, () => {
   })
 
   test('an open workspace’s schedules, Main’s as it found them, and staged changes lose it', async () => {
+    aboutMain('1122')
     const s = await site()
     const page = await s.page([EN, FR])
     await s.publish(page, [EN, FR], later(48))
@@ -407,6 +410,7 @@ describe(`a language's delete, part by part (${dialectUnderTest})`, () => {
   })
 
   test('a scheduled workspace with nothing in it goes live still, on Main without it', async () => {
+    aboutMain('1122')
     const s = await site()
     const [home, moving] = [await s.page([EN, FR]), await s.page([EN])]
     await s.publish(home, [EN, FR], later(48))

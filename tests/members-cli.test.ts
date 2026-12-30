@@ -408,7 +408,7 @@ describe('in a site folder', () => {
     expect(cli(other, ['content', 'new', '/Sign in', '--type', 'contentPage']).code).toBe(0)
     expect(cli(other, ['members', 'groups', 'new', 'Staff']).code).toBe(0)
     await (await bootstrapDatabase(other.config)).db.close()
-    const h = await serveSite(other)
+    const h = await serveSite(other, {}, {}, { eachPublished: true })
     try {
       await signInAsGroup(h, 'writer', 'writer@example.com')
     } finally {

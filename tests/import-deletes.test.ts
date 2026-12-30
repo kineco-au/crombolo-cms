@@ -3,6 +3,7 @@
  * against the site as it is now, kept where someone changed it or pages use it, refused where it is
  * no file an import deletes or another still imports it.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -415,7 +416,7 @@ export const card = blockType({
     expect(listed.items.map((one) => [one.name, one.does ?? '', one.was ?? ''])).toEqual([
       ['Three', 'new', ''],
       ['One', '', ''],
-      ['Two', '', 'never-published'],
+      ['Two', '', 'down'],
     ])
 
     // Drawn from another folder instead, nothing is lost.

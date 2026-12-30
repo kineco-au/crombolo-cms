@@ -40,6 +40,7 @@ type Kind = 'document' | 'element'
 /** Pages and Library items with a time each, on a site another server may be started beside. */
 async function ready() {
   const s = await site({
+    writesMain: '1122',
     sqliteFile: 'site.sqlite',
     files: { 'components/content-types/quote.type.ts': QUOTE },
   })

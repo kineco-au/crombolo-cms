@@ -2,6 +2,7 @@
  * Story 1067: media, Library items and Library folders moved by hand in Main are judged by where
  * they stood at the time asked for, as well as where they are.
  */
+
 import { describe, expect, test } from 'bun:test'
 import {
   DocumentPermissions as D,
@@ -10,6 +11,7 @@ import {
   RemotePermissions,
 } from '@crombolo/core'
 import { AuditLog, DbDate } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { remoteAs } from './support/remote-as.ts'
@@ -105,6 +107,7 @@ for (const what of MOVED)
     }, 60_000)
 
     test('where nothing says where it was, only who may open every one is given it', async () => {
+      aboutMain('1119')
       const { s, inside, member, everyone, folderIn, make, move, since } = await movingSite(what)
       const own = await make('Own', inside)
       const below = await folderIn('Below', inside)

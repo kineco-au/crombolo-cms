@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { type CromboloConfig, encodePng, syncSchemaDirectory } from '@crombolo/server'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './harness.ts'
+import { inMain } from './in-main.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
 export const EN = 'en-US'
@@ -200,6 +201,7 @@ export async function mediaLanguageSite(
     ...options.files,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -310,18 +312,15 @@ export async function mediaLanguageSite(
     names: Words,
     values: unknown[] = [],
     where: Where & { parent?: string; type?: string } = {},
-  ) =>
-    send(
-      'POST',
-      `${V1}/media`,
-      {
-        mediaType: { id: where.type ?? (await typeKey('brochure', 'media')) },
-        parent: where.parent ? { id: where.parent } : null,
-        values,
-        variants: variants(names),
-      },
-      where,
-    )
+  ) => {
+    const body = {
+      mediaType: { id: where.type ?? (await typeKey('brochure', 'media')) },
+      parent: where.parent ? { id: where.parent } : null,
+      values,
+      variants: variants(names),
+    }
+    return send('POST', `${V1}/media`, body, where)
+  }
   const create = async (...args: Parameters<typeof tryCreate>) =>
     (await done(await tryCreate(...args), 201)).headers.get('umb-generated-resource') as string
   const read = async (key: string, where: Where = {}) =>
@@ -419,26 +418,23 @@ export async function mediaLanguageSite(
   ) => {
     const cultures = plain ? [null] : options.languages === false ? [EN] : [EN, DE, FR]
     const made = await done(
-      await h.post(`${V1}/document`, {
-        documentType: { id: await typeKey(plain ? 'plain' : 'home') },
-        parent: null,
-        template: null,
-        values: Object.entries(values).map(([alias, value]) => ({
-          alias,
-          culture: null,
-          segment: null,
-          value,
-        })),
-        variants: cultures.map((culture) => ({ culture, segment: null, name })),
-      }),
+      await inMain(h, async (main) =>
+        main.post(`${V1}/document`, {
+          documentType: { id: await typeKey(plain ? 'plain' : 'home') },
+          parent: null,
+          template: null,
+          values: Object.entries(values).map(([alias, value]) => ({
+            alias,
+            culture: null,
+            segment: null,
+            value,
+          })),
+          variants: cultures.map((culture) => ({ culture, segment: null, name })),
+        }),
+      ),
       201,
     )
     const key = made.headers.get('umb-generated-resource') as string
-    await done(
-      await h.put(`${V1}/document/${key}/publish`, {
-        publishSchedules: cultures.map((culture) => ({ culture })),
-      }),
-    )
     await done(
       await h.put(`${V1}/document/${key}/domains`, {
         defaultIsoCode: null,

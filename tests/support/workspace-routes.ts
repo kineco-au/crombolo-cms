@@ -1,8 +1,8 @@
 /** Story 769: a site with a route of its own, and workspaces whose routes differ from it. */
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository } from '@crombolo/data'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './harness.ts'
+import { inMain, pagesInMain } from './in-main.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
 export const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
@@ -66,6 +66,7 @@ export async function routesSite(
     ...(typeof options.files === 'function' ? options.files(root) : options.files),
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -101,27 +102,23 @@ export async function routesSite(
     if (!response.ok) throw new Error(`${response.status}: ${await response.text()}`)
     return response
   }
-  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const page = async (name: string, parent: string | null) => {
-    const created = await need(
-      send('POST', `${V1}/document`, {
-        documentType: { id: typeKey },
-        parent: parent ? { id: parent } : null,
-        values: [],
-        variants: [{ culture: null, segment: null, name }],
-      }),
-    )
-    const key = created.headers.get('umb-generated-resource') as string
-    await need(
-      send('PUT', `${V1}/document/${key}/publish`, { publishSchedules: [{ culture: null }] }),
-    )
-    return key
+    const [key] = await pagesInMain(h, [{ type: 'contentPage', name, parent }])
+    return key as string
   }
   const home = await page('Home', null)
 
   const file = (path: string) => `${V1}/partial-view/${encodeURIComponent(path)}`
   /** Makes or changes one component, in Main or a workspace. */
-  const save = async (path: string, content: string, workspace?: string, who = h) => {
+  const save = async (
+    path: string,
+    content: string,
+    workspace?: string,
+    who = h,
+  ): Promise<Response> => {
+    // An address one takes away goes: a test of that asks its own workspace.
+    if (!workspace)
+      return inMain(who, (main) => save(path, content, main.workspace, who), { accept: 'all' })
     const changed = await send('PUT', file(path), { content }, workspace, who)
     if (changed.status !== 404) return changed
     const at = path.lastIndexOf('/')

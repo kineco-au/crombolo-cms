@@ -23,6 +23,7 @@ import {
   signedInServer,
   V1,
 } from './harness.ts'
+import { pagesInMain } from './in-main.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
 const pageOf = (alias: string, name: string) =>
@@ -132,6 +133,7 @@ export async function deployingSite(
 ) {
   const root = deployedFolder(options.files)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -168,8 +170,14 @@ export async function deployingSite(
     if (!response.ok) throw new Error(`${response.status} ${await response.text()}`)
     return response
   }
-  /** A page of a type, live or a draft, in Main or in a workspace. */
+  /** A page of a type, live or taken down, in Main or in a workspace. */
   const page = async (alias: string, name: string, live = true, workspace?: string) => {
+    if (!workspace) {
+      const [made] = await pagesInMain(h, [
+        { type: alias, name, values: { title: name }, ...(live ? {} : { down: true }) },
+      ])
+      return made as string
+    }
     const type = (await new ContentTypeRepository(h.server.db).byAlias(alias))?.key as string
     const made = await ok(
       await send(
@@ -185,14 +193,7 @@ export async function deployingSite(
         workspace,
       ),
     )
-    const key = made.headers.get('umb-generated-resource') as string
-    if (live && !workspace)
-      await ok(
-        await send('PUT', `${V1}/document/${key}/publish`, {
-          publishSchedules: [{ culture: null }],
-        }),
-      )
-    return key
+    return made.headers.get('umb-generated-resource') as string
   }
   /** A bundle applied as `site apply --profile` sends one. */
   const apply = async (bytes: Uint8Array, asked: Record<string, unknown> = {}, as = h) => {

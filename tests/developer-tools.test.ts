@@ -140,6 +140,7 @@ describe('on a site', () => {
     root = mkdtempSync(join(process.cwd(), 'output', 'developer-tools-'))
     writeFiles(root, { ...files, 'package.json': '{ "name": "site", "type": "module" }\n' })
     h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),
@@ -469,7 +470,7 @@ export const Card = ({ n }) => <form action={keep}>Card {n}</form>
         return cli(here, args, { ...on, ...env })
       }
       expect(run(['types', 'sync']).code).toBe(0)
-      await (await serveSite(here)).db.close()
+      await (await serveSite(here, {}, {}, { eachPublished: true })).db.close()
       const made = run(['content', 'new', '/Home', '--type', 'contentPage'])
       expect(made.code, made.err).toBe(0)
 
@@ -496,7 +497,7 @@ export const Card = ({ n }) => <form action={keep}>Card {n}</form>
       const { page } = JSON.parse(run(['content', 'inspect', '/Home', '-o', 'json']).out)
 
       // Posted in the site's own preview, listed here for the person this folder works as.
-      const served = await serveSite(here, { developerTools: true })
+      const served = await serveSite(here, { developerTools: true }, {}, { eachPublished: true })
       try {
         const preview = `${V1}/document/${page.key}/preview-url?providerAlias=umbDocumentUrlProvider`
         expect((await served.call(preview)).status).toBe(200)

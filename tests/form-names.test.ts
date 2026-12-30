@@ -146,6 +146,7 @@ describe('a form of one', () => {
       'components/forms/default.tsx': 'export default () => null\n',
     })
     const h = await signedInServer({
+      eachPublished: true,
       config: { schemaDir: local.config.schemaDir, componentsDir: local.config.componentsDir },
     })
     open.push(h)
@@ -360,7 +361,7 @@ export const Box = () => <div><State /><Again /></div>
     run('content', 'new', '/Contact', '--type', 'contentPage', '--set', 'form=state')
     run('content', 'publish', '/Contact')
 
-    const h = await serveSite(local)
+    const h = await serveSite(local, {}, {}, { eachPublished: true })
     open.push(h)
     const page = await h.server.fetch(new Request(`${ORIGIN}/contact`))
     const root = page.status === 200 ? page : await h.server.fetch(new Request(`${ORIGIN}/`))

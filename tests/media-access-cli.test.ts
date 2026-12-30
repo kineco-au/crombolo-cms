@@ -97,7 +97,7 @@ describe('in a site folder', () => {
     here = localSite('media-access-cli')
     writeArticleSchema(here.config.schemaDir, here.config.componentsDir)
     await (await bootstrapDatabase(here.config)).db.close()
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       const make = mediaMaker(h)
       const members = await make.folder('Members')
@@ -120,7 +120,7 @@ describe('in a site folder', () => {
     expect(text).toContain('Anyone with the link can see this.')
     expect(text).toContain('who can see it     anyone with the link')
     expect(text).toContain('who can change it  no members')
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       for (const [path, key] of [
         ['/Members', made.members],
@@ -153,7 +153,7 @@ describe('in a site folder', () => {
     expect(entries).toHaveLength(2)
     expect(entries[0]).toMatchObject({ entity_key: made.members, source: 'cli' })
 
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       expect((await visit(h, made.photo.src)).status).not.toBe(200)
       expect((await visit(h, made.photo.src, await memberCookie(h, 'silvia'))).status).not.toBe(200)
@@ -208,7 +208,7 @@ describe('in a site folder', () => {
   }, 60_000)
 
   test('what set does not name is kept: member uploads and their size', async () => {
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       const saved = await h.put(`${DIALOG}/${made.members}`, {
         rule: {

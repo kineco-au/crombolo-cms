@@ -67,7 +67,7 @@ describe('a page’s own request from the command line (story 692)', () => {
     const synced = cli(here, ['types', 'sync'])
     expect(synced.code, synced.err).toBe(0)
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
-    const h = await serveSite(here, {}, { asBefore669: true })
+    const h = await serveSite(here, {}, { asBefore669: true }, { writesMain: '1123' })
     try {
       const writer: Harness = await signInAsGroup(h, 'writer', 'writer@example.com')
       const me = await writer.json<{ id: string }>(`${V1}/user/current`)

@@ -3,10 +3,11 @@
 import { expect } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
+import { UserGroupRepository } from '@crombolo/data'
 import { type EmailMessage, REMOTE_API_PATH } from '@crombolo/server'
 import type { webhookPayload } from '../../packages/server/src/webhooks.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './harness.ts'
+import { pagesInMain } from './in-main.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 import { expectUndamaged } from './undamaged.ts'
 import { siteOptions } from './waiting-options.ts'
@@ -82,7 +83,9 @@ export async function another(root: string, sqliteFile: string) {
   return admin
 }
 
-export async function site(options: { sqliteFile?: string; files?: Record<string, string> } = {}) {
+export async function site(
+  options: { sqliteFile?: string; files?: Record<string, string>; writesMain?: string } = {},
+) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-waits-'))
   dirs.push(root)
@@ -99,9 +102,10 @@ export async function site(options: { sqliteFile?: string; files?: Record<string
     ...options.files,
   })
   const emails: EmailMessage[] = []
-  const admin = await signedInServer(
-    siteOptions(root, emails, options.sqliteFile ? join(root, options.sqliteFile) : undefined),
-  )
+  const admin = await signedInServer({
+    ...siteOptions(root, emails, options.sqliteFile ? join(root, options.sqliteFile) : undefined),
+    writesMain: options.writesMain,
+  })
   open.push(admin)
   const db = admin.server.db
   const groups = new UserGroupRepository(db)
@@ -127,7 +131,6 @@ export async function site(options: { sqliteFile?: string; files?: Record<string
   }
   open.push(...Object.values(people))
   const keyOf = async (who: Harness) => (await who.json<{ id: string }>(`${V1}/user/current`)).id
-  const types = new ContentTypeRepository(db)
   const call = (who: Harness, method: string, path: string, body?: unknown, workspace?: string) =>
     who.call(path, {
       method,
@@ -143,25 +146,14 @@ export async function site(options: { sqliteFile?: string; files?: Record<string
   }
   const values = (body: string) => [{ alias: 'body', culture: null, segment: null, value: body }]
   const page = async (typeAlias: string, name: string) => {
-    const made = await ok(
-      await call(admin, 'POST', `${V1}/document`, {
-        documentType: { id: (await types.byAlias(typeAlias))?.key },
-        template: null,
-        parent: null,
-        values: values(`${name} first`),
-        variants: [{ culture: null, segment: null, name }],
-      }),
-      201,
+    const [key] = await pagesInMain(
+      admin,
+      [{ type: typeAlias, name, values: { body: `${name} first` } }],
+      { reason: 'Set up' },
     )
-    const key = made.headers.get('umb-generated-resource') as string
-    await ok(
-      await call(admin, 'PUT', `${V1}/document/${key}/publish`, {
-        publishSchedules: [{ culture: null }],
-      }),
-    )
-    return key
+    return key as string
   }
-  /** A page's draft saved; in Main, `goAhead` says to go ahead where a scheduled one would publish it (story 817). */
+  /** A page changed in the workspace; with none in Main, where `goAhead` goes past a scheduled one of it (story 817). */
   const edit = (
     key: string,
     text: string,

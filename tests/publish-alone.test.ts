@@ -2,10 +2,12 @@
  * Story 993: publishing asks for Publish; writing and publishing at once asks for what writing
  * asks as well, wherever it is asked from.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { DocumentPermissions as D, ElementPermissions as E } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -174,6 +176,7 @@ describe(`who may write and publish at once (${dialectUnderTest})`, () => {
   })
 
   test('Publish alone publishes, schedules and takes down what others saved', async () => {
+    aboutMain('1122')
     const { who, token } = people.publisher
     for (const kind of ['document', 'element'] as const) {
       const saved = await send(site.h, 'PUT', at(kind), await written(kind, 'Saved'))

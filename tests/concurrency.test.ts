@@ -3,6 +3,7 @@
  * a retryable 503; the tree invariants hold. The load test that drives this at
  * scale is tests/load/concurrency.load.ts.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,6 +21,7 @@ import {
   type TreeSnapshot,
 } from '@crombolo/data'
 import { busyResponse } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { createPage, type TreeSite, treeOps, treeSite } from './support/content-tree.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
@@ -369,6 +371,7 @@ describe('contention through the server', () => {
   }
 
   test('a save that cannot get the content lock in time answers 503, not 500', async () => {
+    aboutMain('1119')
     const site = await withLockTimeout('0.2', () => treeSite())
     sites.push(site)
     const key = await createPage(site, 'Home')
@@ -388,6 +391,7 @@ describe('contention through the server', () => {
   })
 
   test('concurrent saves of one page leave one current version and the winning save on top', async () => {
+    aboutMain('1119')
     const site = await treeSite()
     sites.push(site)
     const key = await createPage(site, 'Home')

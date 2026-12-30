@@ -79,7 +79,7 @@ describe('--merge from the command line (story 703)', () => {
       'components/workflows/legalReview.ts': WORKFLOW,
     })
     expect(cli(here, ['types', 'sync']).code).toBe(0)
-    const h = await serveSite(here, { workspaces: true })
+    const h = await serveSite(here, { workspaces: true }, {}, { writesMain: '1120' })
     try {
       const groups = new UserGroupRepository(h.server.db)
       const writer = (await groups.byAlias('writer')) as NonNullable<

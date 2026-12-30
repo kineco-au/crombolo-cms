@@ -2,10 +2,12 @@
  * Story 864: a dictionary change from the command line is recorded as the back office records one,
  * here and on a hosted site, and `crombolo revert` undoes it.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ChangeRepository, type Db, DictionaryRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { commandBeside, type Ran } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { ADMIN, V1 } from './support/harness.ts'
@@ -113,6 +115,7 @@ async function follow({ dir, run, use }: Site) {
 
 describe('dictionary changes from the command line', () => {
   test(`on a hosted site, beside the back office's (${dialectUnderTest})`, async () => {
+    aboutMain('1119')
     const hosted = await hostedContent()
     cleanup.push(hosted.close)
     const { set, recorded, words, revert, file, changeOf } = await follow({

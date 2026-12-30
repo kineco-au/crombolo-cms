@@ -2,6 +2,7 @@
  * Story 907: answering one conflict settles that one alone: the others are still asked, and still
  * stop the publish, for a page's fields, languages, names and access, a Library item's and media's.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,6 +10,7 @@ import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { NodeRepository } from '@crombolo/data'
 import { readChangeBundle } from '@crombolo/transfer'
 import { keptFor, keptWithout } from '../packages/data/src/kept-bases.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
@@ -255,6 +257,7 @@ describe(`answering one conflict (${dialectUnderTest})`, () => {
   })
 
   test('and taking the workspace to another site says what each was begun from', async () => {
+    aboutMain('1123')
     const s = await site()
     const { home, spring } = await s.clashing()
     await s.answer(spring, home, { [TITLE_EN]: 'mine' })

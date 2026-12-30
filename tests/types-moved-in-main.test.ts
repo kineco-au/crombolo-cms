@@ -1,9 +1,11 @@
 /** Story 996: a type is the same type to a workspace wherever either side has moved it. */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { giveAdminsInstallCode, ORIGIN, V1 } from './support/harness.ts'
 import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
@@ -371,6 +373,7 @@ describe(`moved on one side and changed on the other (${dialectUnderTest}, story
   })
 
   test('changed in the workspace and deleted in Main is said, never nothing to do', async () => {
+    aboutMain('1119')
     const s = await site()
     const kind = KINDS[0]
     const { key, shop } = await kept(s, kind, 'moved')
@@ -390,6 +393,7 @@ describe(`moved on one side and changed on the other (${dialectUnderTest}, story
   })
 
   test('a type the workspace deleted that Main has deleted too is said to be gone', async () => {
+    aboutMain('1119')
     const s = await site()
     const { key } = await kept(s, KINDS[0], 'moved')
     const here = await s.opened()

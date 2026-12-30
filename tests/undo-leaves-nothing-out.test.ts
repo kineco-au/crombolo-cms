@@ -1,4 +1,5 @@
 /** Story 1018: an undo puts back all of a change, or says what it leaves. */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   asMainWriter,
@@ -10,6 +11,7 @@ import {
 } from '@crombolo/data'
 import { pageHistory, pageVersion } from '@crombolo/server'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
@@ -208,6 +210,7 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
   })
 
   test('a page made and binned in one edit stays in the bin when that is undone', async () => {
+    aboutMain('1119')
     s = await operationsSite()
     const page = await s.make('document', 'Notes')
     const below = await s.make('document', 'Below', page)
@@ -219,6 +222,7 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
 
   for (const inWorkspace of [false, true])
     test(`a page made and deleted for good in one edit is gone when that is undone${inWorkspace ? ', in a workspace' : ''} (story 959)`, async () => {
+      aboutMain('1119')
       s = await operationsSite()
       const page = await s.make('document', 'Notes')
       const made = await s.make('document', 'Below', page)
@@ -249,6 +253,7 @@ describe(`an undo leaves nothing out unsaid (${dialectUnderTest}, story 1018)`, 
   })
 
   test('with nothing else in it, that edit is undone and brings nothing back (story 959)', async () => {
+    aboutMain('1119')
     s = await operationsSite()
     const page = await s.make('document', 'Notes')
     await s.ok('DELETE', `/document/${page}`)

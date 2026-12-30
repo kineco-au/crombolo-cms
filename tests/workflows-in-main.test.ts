@@ -67,6 +67,7 @@ async function site() {
     'components/workflows/signOff.ts': SIGN_OFF,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

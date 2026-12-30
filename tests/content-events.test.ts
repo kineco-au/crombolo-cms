@@ -3,6 +3,7 @@
  * event is recorded in the change's transaction and dispatched after it; the
  * queues' unique keys let a dispatch repeat without queueing anything twice.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createDocumentOperations, systemActor } from '@crombolo/content'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
@@ -26,6 +27,7 @@ import {
   outgoingResults,
   PUBLISHED_EVENT,
 } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { createPage, type TreeSite, treeOps, treeSite } from './support/content-tree.ts'
 import { V1 } from './support/harness.ts'
 
@@ -79,6 +81,7 @@ describe('a change and what it announces commit together', () => {
   })
 
   test('a change that rolls back leaves neither the change nor its event', async () => {
+    aboutMain('1119')
     const { s, db } = await site()
     const page = await createPage(s, 'Home')
     const before = (await events(s)).length
@@ -115,6 +118,7 @@ describe('a change and what it announces commit together', () => {
   })
 
   test('saving media records its webhook event in the same way', async () => {
+    aboutMain('1119')
     const { s } = await site()
     const created = await s.h.post(`${V1}/media`, {
       mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder },

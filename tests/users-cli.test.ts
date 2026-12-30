@@ -116,7 +116,7 @@ describe('in a site folder', () => {
       'settings',
     )
     await (await bootstrapDatabase(here.config)).db.close()
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       await signInAsGroup(h, 'writer', 'writer@example.com')
       await signInAsGroup(h, 'admin', 'second@example.com')
