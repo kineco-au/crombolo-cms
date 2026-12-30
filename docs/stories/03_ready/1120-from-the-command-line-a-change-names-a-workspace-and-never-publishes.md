@@ -28,7 +28,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 - [ ] Every command that changes what a workspace can hold takes `--workspace <name>`: pages, media, Library items, blocks, types, templates and code, and settings.
 - [ ] Without `--workspace` the command uses `CROMBOLO_WORKSPACE`, and says in its output which workspace it wrote to. `--workspace` wins over it. With neither, the command is refused, with a sentence that gives both ways to name one.
 - [ ] `crombolo workspace publish`, and the other `workspace` commands that take one name, use `CROMBOLO_WORKSPACE` where none is given. A command that deletes or discards a workspace always wants the name written.
-- [ ] Commands that read still read Main unless `--workspace` is given: `CROMBOLO_WORKSPACE` alone doesn't change what a read shows, and the output of a read never differs for it unsaid.
+- [ ] Commands that read go by the same rule, so a script reads back what it wrote: `--workspace`, else `CROMBOLO_WORKSPACE`, else Main. A read from a workspace taken from the environment says so, on the error stream where the output is JSON.
 - [ ] `--publish` and `--to-main` are refused wherever they were taken, with a sentence that says what to write instead, not as a flag nobody knows.
 - [ ] `crombolo content publish` and `content unpublish` change the page in the workspace named, and Main when it is published.
 - [ ] `crombolo site import` lands in a workspace, named or made for it, and is published by `crombolo workspace publish`.
