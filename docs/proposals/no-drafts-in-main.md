@@ -49,19 +49,28 @@ Decided by the maintainer, 2026-12-30, in this order. The first answer was that 
 4. **A page has no times of its own.** *Publish at* and *unpublish at* both go. At the upgrade
    each time waiting becomes a workspace scheduled for that time.
 5. **A time is set on a workspace and nowhere else,** on the workspace's own screen, in a
-   *Publish* panel: now, or at a time. There is no dialog for it, and none for publishing a
-   workspace either.
-   **Until.** A workspace that puts a page up, new or brought back, may be given a second
-   time in the same panel: *until*. When the workspace is published, a second workspace is made
-   that takes down the pages the first put up, and is scheduled for that time by whoever set
-   it. It is a workspace like any other from then on. What the first one edited is left as it
-   is: *until* takes down, it does not undo. An undo at a time was the other meaning, and may
-   be added beside it. On a page a workflow covers, one approval is for both times, as both
-   are shown when it is sent.
+   section named *Scheduling*. There is no dialog for it, and none for publishing a workspace
+   either. The section has a part for each thing that can be given a time, and all of it may
+   be left as it starts:
+   - ***Publish*,** where the workspace puts anything live or changes it: *Now*, as it starts,
+     or *At a time*.
+   - ***Unpublish*,** where the workspace puts a page up, new or brought back: *No time*, as it
+     starts, or *At a time*. A workspace that only takes pages down has *Unpublish* alone,
+     starting at *Now*.
+
+   Each part says what it does, such as "1 page goes live". The button reads *Publish* or
+   *Unpublish* while nothing has a time, and *Schedule* once something has.
+
+   **A time to unpublish.** When the workspace is published, a second workspace is made that
+   takes down the pages the first put up, and is scheduled for that time by whoever set it. It
+   is a workspace like any other from then on. What the first one edited is left as it is: it
+   takes down, it does not undo. An undo at a time was the other meaning, and may be added
+   beside it. On a page a workflow covers, one approval is for both times, as both are shown
+   when it is sent.
 6. **The bottom bar is the page's, and the top is the workspace's.**
    - In Main: *Edit in workspace*, and beside it *Unpublish…* on a live page or *Publish…* on
      one that is down. Each makes a workspace named after the page, with the page taken down
-     or brought back in it, and opens its *Publish* panel.
+     or brought back in it, and opens its *Scheduling*.
    - In a workspace: *Save*, and *More* with *Unpublish* or *Bring back*, as now. *Publish*
      is at the top beside the workspace's name, on every screen, with *Schedule…* beneath it.
    - A page in Main names the workspaces that change it, with their times, and leads to them.
@@ -147,7 +156,7 @@ of the sequences, is still the last story of the release.
 ## Outline of the stories
 
 To be written once the design is approved, about nine: Main read only in the back office, with
-*Edit in workspace*; the workspace's *Publish* panel and its place at the top; the direct writes
+*Edit in workspace*; the workspace's *Scheduling* and its *Publish* at the top; the direct writes
 to Main taken out;
 the upgrade that moves drafts; a page's times out, and the upgrade that moves them; the two menu
 items and what a page says; what the review of scheduling changes; the command line and API
