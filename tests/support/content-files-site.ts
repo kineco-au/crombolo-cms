@@ -26,6 +26,8 @@ import {
   compileSeed,
   exportSeed,
   installBundleContent,
+  MediaFileStore,
+  mediaStoreFor,
 } from '@crombolo/server'
 import { writeSeedPackage } from '../../packages/cli/src/support/seed.ts'
 import { beside } from './beside.ts'
@@ -135,6 +137,7 @@ async function started({ workspaceOnly = false }: { workspaceOnly?: boolean }) {
       pages: (await nodes.children(-1, ObjectTypes.Document, 0, 100)).items,
       library: true,
       media: true,
+      files: new MediaFileStore(await mediaStoreFor(h.server.config)),
       typescript: definitionPlaces(
         loadSchemaDirectory(at.schemaDir, { componentsDir: at.componentsDir }),
         at,
