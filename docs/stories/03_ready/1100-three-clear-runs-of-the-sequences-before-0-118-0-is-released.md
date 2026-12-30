@@ -9,7 +9,7 @@ As the maintainer, I want the random sequences to find nothing three times runni
 
 ## Context
 
-Asked for by the maintainer, 2026-12-29, for 0.117.0 (`938`), and moved here on 2026-12-30: 0.117.0 is released after one clear run.
+Asked for by the maintainer, 2026-12-29, for 0.117.0 (`938`), and moved here on 2026-12-30: 0.117.0 is released without waiting for a clear run.
 
 0.118.0 rewrites the code the sequences try (`1087` to `1099`), so they are its safety net. This is the last story of the release to close.
 
