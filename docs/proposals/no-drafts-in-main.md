@@ -1,9 +1,10 @@
-# No drafts in Main: the workspace is the draft
+# Main is read only: it changes when a workspace is published
 
-**Status:** accepted, 2026-12-30, for 0.118.0 and built first; stories once the design for scheduling is approved · **Date:** 2026-12-30
+**Status:** accepted, 2026-12-30, for 0.118.0 and built first; stories once the design is approved · **Date:** 2026-12-30
 
-Take *Save* out of Main. What is in Main is published, or is a page that is down. Unfinished work
-is in a workspace, and anything that goes live or comes down at a time is a scheduled workspace.
+What a workspace can hold is read only in Main, on every site. All work is done in a workspace,
+and Main changes in one way: a workspace is published, now or at a time. Main has no drafts, no
+*Save*, no *Publish* of its own, and no page has a time.
 
 ## Why
 
@@ -30,51 +31,49 @@ version, and stays: taking a page down needs it.
 
 ## What changes
 
-Decided by the maintainer, 2026-12-30.
+Decided by the maintainer, 2026-12-30, in this order. The first answer was that Main loses
+*Save* and keeps a *Publish* of its own; the last, that Main is read only, replaced it.
 
-1. **Main has no *Save*.** What is left is *Publish*, which is asked for and never follows from a
-   save, and saving into a workspace (*Save into workspace*, *Save as new workspace*, as a site
-   whose Main takes changes only from a workspace has them now). A site that works in Main still
-   does: it edits and publishes. Workspaces are not made the only way.
-2. **At the upgrade, each person's drafts move into a workspace of their own,** named for what it
+1. **What a workspace can hold is read only in Main:** pages, media, Library items, types and
+   code, settings. A page opens read only with *Edit in workspace*, which offers the workspaces
+   that already change it and a new one named after the page. Taking a page down and putting one
+   up go through a workspace too. What no workspace holds is changed in Main as now: users and
+   groups, hostnames, webhooks, workflows and the like. The setting `mainWorkspaceOnly` goes: it
+   is how every site works.
+2. **Publishing is always asked for.** Nothing is published because it was saved, and no
+   workspace is made and published unseen.
+3. **At the upgrade, each person's drafts move into a workspace of their own,** named for what it
    is. Nothing goes live unasked and nothing is lost; each person publishes theirs, goes on in
    it or discards it. Those of someone no longer on the site go to an administrator. After the
    upgrade Main has no draft.
-3. **A page has no times of its own.** *Publish at* and *unpublish at* both go: going live or
-   coming down at a time is a scheduled workspace. At the upgrade each time waiting becomes a
-   workspace scheduled for that time.
-4. **A time is set on a workspace and nowhere else.** A page has no time of its own (the
-   maintainer, 2026-12-30). It is set on the workspace's own screen, where any workspace is
-   published or scheduled: there is no dialog for it, and none for publishing a workspace
-   either.
-   - **In a workspace the bottom bar is the page's:** *Save*, and *More* with *Unpublish* or
-     *Bring back*, as now. What is the workspace's is at the top, beside its name, on every
-     screen: *Publish*, with *Schedule…* beneath it, both leading to that screen.
-   - **In Main** *Publish* stays in the bottom bar, where people who know Umbraco look for it.
-     *Schedule publish…* and *Schedule unpublish…* in its menu are wrappers: they make a
-     workspace named after the page, put the edit in it or take the page down in it, and open
-     its screen.
+4. **A page has no times of its own.** *Publish at* and *unpublish at* both go. At the upgrade
+   each time waiting becomes a workspace scheduled for that time.
+5. **A time is set on a workspace and nowhere else,** on the workspace's own screen, in a
+   *Publish* panel: now, or at a time. There is no dialog for it, and none for publishing a
+   workspace either.
+6. **The bottom bar is the page's, and the top is the workspace's.**
+   - In Main: *Edit in workspace*, and *Unpublish…*, which makes a workspace named after the
+     page with the page taken down in it and opens its *Publish* panel.
+   - In a workspace: *Save*, and *More* with *Unpublish* or *Bring back*, as now. *Publish*
+     is at the top beside the workspace's name, on every screen, with *Schedule…* beneath it.
    - A page in Main names the workspaces that change it, with their times, and leads to them.
-   - For someone who looks for *Publish* where Umbraco has it, the message after a save in a
-     workspace says where it was saved and leads to publishing it.
-5. **From the command line an edit never publishes.** `--publish` and `--to-main` both go.
+   - For someone who looks for *Publish* where Umbraco has it, the message after a save says
+     where it was saved and leads to publishing it.
+7. **From the command line an edit never publishes.** `--publish` and `--to-main` both go.
 
    | To do this | Command |
    |---|---|
    | Edit a page | `crombolo content update <page> … --workspace <name>` |
+   | Take a page down, or bring one back | `crombolo content unpublish <page> --workspace <name>`, `content bring-back` |
    | Publish that work | `crombolo workspace publish <name>` |
-   | Put up a page that is down | `crombolo content publish <page>` |
-   | Take a page down | `crombolo content unpublish <page>` |
 
-   `content update` with no workspace is refused, saying so. `content publish` and `content
-   unpublish` do what the back office's buttons do on that site. `site import` lands in a
-   workspace, published by `workspace publish`. An API client is held to the same: an edit
-   names a workspace, and a publish is a request of its own.
+   A command that changes content and names no workspace is refused, saying so. `site import`
+   lands in a workspace, published by `workspace publish`. An API client is held to the same.
 
-**Pages that are not live** follow from rules there already ([What goes
-live](../workspaces.md#what-goes-live-story-793)): a new page is made live with *Publish* or
-made in a workspace; a page that is down is edited in a workspace and stays down with the
-change unless it is brought back there; a page down at the upgrade stays as it is.
+**What it costs.** A quick fix is *Edit in workspace*, the change, *Save*, *Publish*, and the
+panel's button, where it was the change and *Save and publish*. A page taken down in a hurry is
+three clicks, and waits for approval where a workflow covers it. Every site that works in Main
+today works in workspaces after the upgrade.
 
 ## Scheduling, to be designed
 
@@ -94,16 +93,19 @@ scheduled workspace does today that the design must look at:
 
 ## What goes
 
+- Every direct write to Main of what a workspace can hold, with the setting that chose between
+  the two ways and the buttons that said which.
 - The questions about a draft in Main: `publishes-shared-draft` and what is agreed to, the
   draft's part of what is in the way of a scheduled workspace (`817`), and `926`'s four states,
   which become two.
 - A page's own times, their job and `content unschedule`.
 - `--publish` and `--to-main`, and the `save-draft` of the publishing request in Main.
+- The dialog that asks when a workspace is published.
 
 ## What people must be told
 
-It takes things away. The release notes say, before anything else: *Save* in Main is gone and
-where each person's drafts are; where a page's times went; the flags that are refused and what
+It takes things away. The release notes say, before anything else: Main is read only and how a
+change is made now; where each person's drafts are; where a page's times went; the flags that are refused and what
 to write instead; and that a site passing changes to another sees a scheduled page go live
 there once the change is carried over, not at the same minute. People who host are told when
 the release is announced, ahead of upgrading.
@@ -116,10 +118,13 @@ of the sequences, is still the last story of the release.
 
 ## Alternatives
 
-- **Workspaces always on,** nothing written to Main but by publishing one, a quick publish a
-  workspace made and published unseen. Takes the same state away and every direct write with
-  it. Breaks the habits of every site that works in Main, and comes near the workspace of
-  one's own that story `670` took away. Not chosen; it can follow.
+- **Main loses *Save* and keeps a *Publish* of its own,** so a site may still edit and publish
+  in Main. The first answer. It left a page edited in Main whose edit could not be saved there,
+  and a bottom bar that mixed the page's buttons with the workspace's. Replaced.
+- **A publish in one step,** a workspace made and published unseen. Not chosen: a publish is
+  asked for.
+- **Read only for edits, with a direct *Publish* and *Unpublish* kept in Main.** Three ways for
+  Main to change, not one. Not chosen.
 - **One workspace for the whole site's drafts** at the upgrade. Everyone sees everyone's, and
   it goes live together. Not chosen.
 - **Drafts asked about as each page is next opened.** Main keeps drafts for as long as nobody
@@ -133,7 +138,9 @@ of the sequences, is still the last story of the release.
 
 ## Outline of the stories
 
-To be written once the design is approved, about eight: *Save* out of Main in the back office;
+To be written once the design is approved, about nine: Main read only in the back office, with
+*Edit in workspace*; the workspace's *Publish* panel and its place at the top; the direct writes
+to Main taken out;
 the upgrade that moves drafts; a page's times out, and the upgrade that moves them; the two menu
 items and what a page says; what the review of scheduling changes; the command line and API
 clients; the draft's rules and tests taken out; the release notes and the word to people who
