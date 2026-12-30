@@ -19,7 +19,9 @@ As an editor, I want one list of what is about to change on the site and what ha
 
 **To draw:**
 
-- The list, where it stands, and empty.
+- The strip with *Changes* in it, the list, and the list empty.
+- The Settings dashboard under its new name.
+- An entry in a page's History that opens its change.
 - Its rows: waiting, scheduled, published, undone, and one the reader may not open.
 - A change's page: waiting; scheduled; not published; waiting for approval; published; undone; from another site, with and without conflicts.
 - What *Publish…* and *Unpublish…* open, and *Edit in workspace* there.
@@ -33,7 +35,9 @@ As an editor, I want one list of what is about to change on the site and what ha
 
 **Settled here.** One the reader may not open shows whose it is, what it does and its time, and not its name, as `1118` has it. A scheduled change is in *Releases* too: that is the calendar, this is the record.
 
-**To be decided:** where the list stands in the back office, and what the dashboard in Settings is called once it does.
+**Decided by the maintainer, 2026-12-30:** the list is *Changes* in the strip under Content, beside *Workspaces* (`content-strip-items.js`), at `section/content/changes`. The dashboard of that name in Settings becomes *Upgrades and imports*, and its old address leads to it.
+
+**Beside the History tab.** That is of one page, media or Library item: its versions, once something has happened. *Changes* is of the site: each change once, whatever it touched, and what is still to come. Where the two meet they are linked: an entry in History that a publish made opens its change, and a change's page opens each item it lists.
 
 **Tests,** the first failing first: `changes-list-model.test.ts` and `change-page-model.test.ts` for each state and right; `workspace-backoffice.test.ts` for what moved and the old addresses; `backoffice-dialogs.test.ts`; a browser test. No data is touched.
 
@@ -48,6 +52,8 @@ As an editor, I want one list of what is about to change on the site and what ha
 - [ ] A change with no workspace has a page that says what it changes, with *Scheduling*, *Edit in workspace* and *Discard*. Someone who may not do one of these isn't offered it.
 - [ ] *Edit in workspace* opens the workspace it became, and the change is then listed as that workspace's.
 - [ ] A change from another site is applied, rejected, and rejected and sent back from its page, with its conflicts answered there.
+- [ ] *Changes* is in the strip beside *Workspaces* for whoever sees that, the dashboard in Settings is *Upgrades and imports*, and both of its addresses open it.
+- [ ] An entry a publish made in the History of a page, a media item or a Library item opens its change.
 - [ ] A published change's page says what it changed and offers *Undo*. One undone says when and by whom.
 - [ ] One the reader may not open says only whose it is, what it does and its time.
 - [ ] Every address of a staged or published change that worked in 0.117.0 leads to its page.
