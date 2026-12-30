@@ -33,7 +33,7 @@ What no workspace holds is changed in Main as now: users and groups, hostnames, 
 
 **Settled since `1151`** (the maintainer, 2026-12-30): *Restore* asks for no workspace. It makes a change with none, and until `1151` is built the bin stays as it is.
 
-**To be decided:** whether *Delete permanently* and *Empty* are done in Main at once or as a change (`1152`). No workspace takes a restore or an emptying today: `docs/workspaces.md`, “Which place takes what”, has the bin as Main's alone.
+**Decided by the maintainer, 2026-12-30:** *Delete permanently* and *Empty* are done in Main at once, as today, with the rights they ask today (`1152`). No workspace takes a restore or an emptying today: `docs/workspaces.md`, “Which place takes what”, has the bin as Main's alone.
 
 **To be decided:** what a site with `CROMBOLO_WORKSPACES=false` does. Read only, with no workspaces, it could not be edited at all.
 
@@ -48,7 +48,7 @@ What no workspace holds is changed in Main as now: users and groups, hostnames, 
 - [ ] In Main a page, a media item, a Library item, a type, a template or other code file, and a setting a workspace can hold (forms, actions, routes, middleware, SEO, synonyms and media access, and the dictionary, whose own screens `918` does) each open with their values as text and nothing to type in, and with no *Save*, *Save and publish*, *Publish* or *Schedule*. Languages are left as they are: `946` keeps them changed in Main.
 - [ ] *Edit in workspace* lists the workspaces the person may work in that can still be changed, those that already change the item first, then *New workspace*. A scheduled workspace is not offered. Choosing one opens the same item there, ready to edit.
 - [ ] *New workspace* makes one named after the item, with a number added where the name is taken, and opens the item in it.
-- [ ] Making, copying, moving, sorting and deleting in Main's trees each ask for a workspace the same way and are then done there. Restoring from the recycle bin makes a change with no workspace (`1151`), and deleting for good from it is done as decided in `1152`.
+- [ ] Making, copying, moving, sorting and deleting in Main's trees each ask for a workspace the same way and are then done there. Restoring from the recycle bin makes a change with no workspace (`1151`), and deleting for good from it, or emptying it, is done in Main at once (`1152`).
 - [ ] Someone who may neither work in a workspace nor make one sees the item read only, with no button that would be refused.
 - [ ] What no workspace holds is changed in Main as before, shown by a test for each kind.
 - [ ] A read-only value is read out as one by a screen reader, and every button is reached by keyboard.

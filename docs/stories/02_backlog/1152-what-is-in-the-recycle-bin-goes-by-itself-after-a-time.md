@@ -34,7 +34,7 @@ As someone who runs a site, I want what was deleted long ago to go without anyon
 
 **Decided by the maintainer, 2026-12-30:** 30 days, which a site can change or turn off. They are counted from the deletion or from the upgrade, whichever is later: what was in the bin already goes 30 days after the upgrade, and something deleted a week after it goes 30 days after that deletion. The day a site turns it on again counts as the upgrade does.
 
-**To be decided:** whether *Delete permanently* and *Empty* are done in Main at once, or as a change.
+**Decided by the maintainer, 2026-12-30:** *Delete permanently* and *Empty* are done in Main at once, as today, with the rights they ask today, a confirmation and a line in the audit log.
 
 **To be decided:** what *Delete permanently* promises. In `1036` those words mean that nothing is kept anywhere. Until that is built, the change that deleted a page keeps what it held, with no limit of time.
 
@@ -53,7 +53,7 @@ As someone who runs a site, I want what was deleted long ago to go without anyon
 - [ ] Undoing the change that deleted it, in *Changes*, brings it back afterwards as it does after the bin is emptied today, and media with its file while that is kept.
 - [ ] What an open change restores doesn’t go while it is open.
 - [ ] The audit log says what went and why, and the bin’s list says when each will.
-- [ ] *Delete permanently* and *Empty* do what the maintainer decided, with the rights they ask today.
+- [ ] *Delete permanently* and *Empty* are done in Main at once, with the rights they ask today, and are in the audit log.
 - [ ] `crombolo recycle-bin list` says when each goes, and `crombolo recycle-bin empty` answers as before. No new command: nobody starts it.
 - [ ] The passing of the days joins the sequences of `938` as a step of the clock, on one site and with the second site of `1049`.
 - [ ] Tested on SQLite and Postgres. `docs/configuration.md`, `docs/changes.md` and `docs/operations.md` say it. Release notes, heading *Upgrading*, and `bun run generate`.

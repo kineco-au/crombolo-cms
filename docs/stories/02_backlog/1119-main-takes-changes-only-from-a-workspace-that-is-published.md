@@ -31,7 +31,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 | Hostnames, notifications, webhooks, workflows, page addresses, users and groups | Stays |
 | Languages | Stays (`946`) |
 | Restoring from the recycle bin | Goes, since `1151`: a change with no workspace, published |
-| *Delete permanently* and *Empty* | **To be decided** (`1152`): at once, as now, or as a change |
+| *Delete permanently* and *Empty* | Stay, at once (`1152`) |
 | What goes from the recycle bin by itself (`1152`) | Stays, as `systemActor` |
 | A new site's first content; the site's own files, synced from disk or pushed as code | Stays |
 | `site import`, `site apply`, `site deploy`, `start --bundle` on a site that has content | Into a workspace, as the setting has it |
