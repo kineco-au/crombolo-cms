@@ -35,6 +35,7 @@ import {
 } from '@crombolo/server'
 import { type ChangeBundle, revertRun } from '@crombolo/transfer'
 import { packChange } from '../packages/server/src/remote-changes.ts'
+import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -1663,48 +1664,15 @@ describe('story 434: workspaces that make the same page, and a type staged elsew
   }, 30_000)
 })
 
-/** The runs' databases a second site was given one beside, each dropped once the file is done. */
-const besides: string[] = []
-afterAll(async () => {
-  for (const base of besides) {
-    const url = new URL(base)
-    const admin = new Bun.SQL({ url: base, max: 1 })
-    await admin
-      .unsafe(`DROP DATABASE IF EXISTS "${url.pathname.slice(1)}_beside" WITH (FORCE)`)
-      .catch(() => {})
-      .finally(() => admin.close().catch(() => {}))
-  }
-  // Postgres is slow to drop a database under a full run's load.
-}, 120_000)
+// Postgres is slow to drop a database under a full run's load.
+afterAll(dropBesides, 120_000)
 
 /**
  * Story 458: a second site running beside the first. On Postgres each test's site resets the
  * run's one database, so the second is given a database of its own on the same server.
  */
 async function siteBeside(options: Parameters<typeof site>[0] = {}) {
-  return dialectUnderTest === 'postgres' ? postgresBeside(options) : site(options)
-}
-
-/** The second site on a database of its own beside the run's, on the same Postgres server. */
-async function postgresBeside(options: Parameters<typeof site>[0]) {
-  const url = new URL(Bun.env.CROMBOLO_POSTGRES_URL ?? Bun.env.DATABASE_URL ?? '')
-  const beside = `${url.pathname.slice(1)}_beside`
-  const admin = new Bun.SQL({ url: url.toString(), max: 1 })
-  try {
-    const found = await admin.unsafe(`SELECT 1 FROM pg_database WHERE datname = '${beside}'`)
-    if (found.length === 0) await admin.unsafe(`CREATE DATABASE "${beside}"`)
-  } finally {
-    await admin.close()
-  }
-  if (!besides.includes(url.toString())) besides.push(url.toString())
-  const was = Bun.env.CROMBOLO_POSTGRES_URL
-  Bun.env.CROMBOLO_POSTGRES_URL = Object.assign(new URL(url), { pathname: `/${beside}` }).toString()
-  try {
-    return await site(options)
-  } finally {
-    if (was === undefined) delete Bun.env.CROMBOLO_POSTGRES_URL
-    else Bun.env.CROMBOLO_POSTGRES_URL = was
-  }
+  return beside(() => site(options))
 }
 
 type Site = Awaited<ReturnType<typeof site>>

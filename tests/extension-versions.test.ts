@@ -37,6 +37,7 @@ import {
   writeBundlePackage,
   writeChangeBundle,
 } from '@crombolo/transfer'
+import { beside, dropBesides } from './support/beside.ts'
 import { packDirectory } from './support/bundles.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { productType, shopTypes } from './support/extension-types.ts'
@@ -93,18 +94,9 @@ afterEach(async () => {
       ?.db.close()
       .catch(() => {})
 })
-/** The runs' databases a second site was given one beside, each dropped once the file is done. */
-const besides: string[] = []
 afterAll(async () => {
   while (dirs.length > 0) rmSync(dirs.pop() as string, { recursive: true, force: true })
-  for (const base of besides) {
-    const url = new URL(base)
-    const admin = new Bun.SQL({ url: base, max: 1 })
-    await admin
-      .unsafe(`DROP DATABASE IF EXISTS "${url.pathname.slice(1)}_beside" WITH (FORCE)`)
-      .catch(() => {})
-      .finally(() => admin.close().catch(() => {}))
-  }
+  await dropBesides()
   // Postgres is slow to drop a database under a full run's load.
 }, 120_000)
 
@@ -429,29 +421,7 @@ async function site() {
 
 /** A second site beside the first: on Postgres, on a database of its own. */
 async function siteBeside() {
-  return dialectUnderTest === 'postgres' ? postgresBeside() : site()
-}
-
-/** The second site on a database of its own beside the run's, on the same Postgres server. */
-async function postgresBeside() {
-  const url = new URL(Bun.env.CROMBOLO_POSTGRES_URL ?? Bun.env.DATABASE_URL ?? '')
-  const beside = `${url.pathname.slice(1)}_beside`
-  const admin = new Bun.SQL({ url: url.toString(), max: 1 })
-  try {
-    const found = await admin.unsafe(`SELECT 1 FROM pg_database WHERE datname = '${beside}'`)
-    if (found.length === 0) await admin.unsafe(`CREATE DATABASE "${beside}"`)
-  } finally {
-    await admin.close()
-  }
-  if (!besides.includes(url.toString())) besides.push(url.toString())
-  const was = Bun.env.CROMBOLO_POSTGRES_URL
-  Bun.env.CROMBOLO_POSTGRES_URL = Object.assign(new URL(url), { pathname: `/${beside}` }).toString()
-  try {
-    return await site()
-  } finally {
-    if (was === undefined) delete Bun.env.CROMBOLO_POSTGRES_URL
-    else Bun.env.CROMBOLO_POSTGRES_URL = was
-  }
+  return beside(() => site())
 }
 
 describe(`a change to an extension's items and its version (${dialectUnderTest}, story 462)`, () => {

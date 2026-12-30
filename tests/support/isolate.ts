@@ -9,10 +9,11 @@
  * - **Sign-ins.** `crombolo init` and `crombolo login` keep one, so they go to
  *   a credentials file under the run's directory, never the keychain or
  *   `~/.crombolo/credentials`.
- * - **The Postgres database.** Each run creates a database of its own from the
- *   configured one, and drops it afterwards. Resetting one shared schema made
- *   two Postgres runs at once trample each other. A database a killed run left
- *   behind is dropped by a later run once it is six hours old.
+ * - **The Postgres database.** Each run creates a database of its own on the
+ *   configured one's server, and drops it afterwards with any a test made beside it
+ *   (`run-databases.ts`). Resetting one shared schema made two Postgres runs at once
+ *   trample each other. What a killed run left behind is dropped by a later run once
+ *   it is six hours old.
  *
  * It also settles what the servers answered after each test (story 948, `answers.ts`).
  */
@@ -20,8 +21,20 @@ import { afterAll, afterEach } from 'bun:test'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { settleAnswers } from './answers.ts'
+import {
+  databaseOf,
+  dropRun,
+  dropStale,
+  isRun,
+  newRun,
+  RUN_GIVEN,
+  testServer,
+} from './run-databases.ts'
 
-const run = `${Math.floor(Date.now() / 1000)}_${crypto.randomUUID().slice(0, 8)}`
+const given = Bun.env[RUN_GIVEN]
+// A `bun test` that a test starts is a run of its own.
+delete Bun.env[RUN_GIVEN]
+const run = isRun(given) ? given : newRun()
 Bun.env.CROMBOLO_TEST_RUN = run
 
 const root = join(process.cwd(), 'output', 'test-runs', run)
@@ -54,41 +67,25 @@ afterEach(settle)
 // What a file's own afterAll sent, or answered after its last test.
 afterAll(settle)
 
-const STALE_SECONDS = 6 * 60 * 60
-
 async function isolatePostgres(): Promise<void> {
-  const base = Bun.env.CROMBOLO_POSTGRES_URL ?? Bun.env.DATABASE_URL
-  if ((Bun.env.CROMBOLO_DB ?? 'sqlite') !== 'postgres' || !base) return
-  const url = new URL(base)
-  const name = `${url.pathname.slice(1) || 'crombolo_test'}_${run}`
+  const base = testServer(Bun.env)
+  if (!base) return
   const { SQL } = await import('bun')
   const admin = new SQL({ url: base, max: 1 })
   try {
-    const now = Math.floor(Date.now() / 1000)
-    const existing = (await admin.unsafe(
-      "SELECT datname FROM pg_database WHERE datname LIKE '%\\_%\\_%' ESCAPE '\\'",
-    )) as Array<{ datname: string }>
-    for (const { datname } of existing) {
-      const started = Number(/_(\d{10})_[0-9a-f]{8}$/.exec(datname)?.[1])
-      if (started && now - started > STALE_SECONDS)
-        await admin.unsafe(`DROP DATABASE IF EXISTS "${datname}"`).catch(() => {})
-    }
-    await admin.unsafe(`CREATE DATABASE "${name}"`)
+    await dropStale(admin)
+    await admin.unsafe(`CREATE DATABASE "${databaseOf(run)}"`)
   } finally {
     await admin.close()
   }
-  url.pathname = `/${name}`
+  const url = new URL(base)
+  url.pathname = `/${databaseOf(run)}`
   Bun.env.CROMBOLO_POSTGRES_URL = url.toString()
   afterAll(async () => {
     // Six shards dropping their databases at once can outlast a hook's time, which
-    // failed a run that had passed (story 231). One still left is dropped by a later
-    // run once it is stale, so the run doesn't wait past a few seconds for it.
-    const cleanup = new SQL({ url: base, max: 1 })
-    const drop = cleanup
-      .unsafe(`DROP DATABASE IF EXISTS "${name}" WITH (FORCE)`)
-      .catch(() => {})
-      .finally(() => cleanup.close().catch(() => {}))
-    await Promise.race([drop, Bun.sleep(8_000)])
+    // failed a run that had passed (story 231). What is still left is dropped by
+    // `scripts/test-parallel.ts` once every process has ended, or by a later run.
+    await Promise.race([dropRun(base, run).catch(() => {}), Bun.sleep(8_000)])
   })
 }
 

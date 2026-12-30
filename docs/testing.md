@@ -165,13 +165,22 @@ Postgres; `docker compose build cms-test` brings them.
 **Runs side by side share nothing.** `bunfig.toml` preloads
 `tests/support/isolate.ts`, which gives every run its own components, media
 and logs directories under `output/test-runs/<run>/`, and its own views cache.
-A Postgres run also gets its own database, `crombolo_test_<run>`, created from
-`crombolo_test` at the start and dropped at the end. So two containers, a host
+A Postgres run also gets its own database, `crombolo_test_<time>_<id>`, made on
+`crombolo_test`'s server at the start and dropped at the end. So two containers, a host
 and a container run, or one file beside a full suite can all run at once. A
 process id was not enough to tell runs apart, because two containers' processes
-start from the same small numbers; that is what broke parallel runs before. A
-database a killed run leaves behind is dropped by a later run once it is six
-hours old.
+start from the same small numbers; that is what broke parallel runs before.
+
+**A Postgres run leaves no database behind** (story 1160, `tests/support/run-databases.ts`).
+A test that makes a database beside its run's names it after it, `<the run's>_beside` or
+`<the run's>_start_<id>`, and a process drops all of its own as it ends.
+`scripts/test-parallel.ts` gives its processes one run between them, `<time>_<id>_<n>`, and
+once all have ended drops what still has it: also when tests failed, a process was killed, or
+the run was stopped with ctrl-C or by `docker stop`. It says how many it couldn't drop, which
+fails nothing. What is left when the runner itself is killed, or a plain `bun test` is, a
+later run drops once it is six hours old. Only `crombolo_test_<time>_<id>` and names that
+begin with it are ever dropped, so another run's databases and a site's own are left alone.
+
 The new-site integration suite stages the starter templates into a directory
 of its own and points the CLI at it with `CROMBOLO_TEMPLATES_DIR`, rather than
 writing into `packages/cli/templates`, which a unit run beside it lists.
@@ -1758,6 +1767,7 @@ files, where the database plays no part.
 | `tests/media-history-moves.test.ts` | staged into another site it arrives as one version, with the current files | sqlite | two sites at once need a database each, and the Postgres suite gives a test file one |
 | `tests/media-history-moves.test.ts` | an import that replaces a file keeps the one before, and undoing it puts it back | sqlite | two sites at once need a database each, and the Postgres suite gives a test file one |
 | `tests/restore-cut-short.test.ts` | a restore whose pg_restore fails has written nothing, so the site starts (story 952) | postgres | `pg_restore` is Postgres's tool; a SQLite restore that fails before it writes is proven in `tests/backup.test.ts` |
+| `tests/run-databases.test.ts` | the databases of a run | postgres | it runs the test runner and looks at what is left on the Postgres server; a SQLite run is in memory and leaves nothing. Which names are dropped is proven on both |
 | `tests/schema-boot.test.ts` | two nodes on one database: newer files win, the older node reads, refuses writes, and sees publishes | postgres | two nodes need one shared database, and the suite's SQLite is in memory |
 | `tests/search.test.ts` | passes over a page a delete holds, so the two never deadlock (story 701) | postgres | row locks taken in an order are Postgres's; SQLite has one writer, so the indexer and a delete never hold a row each |
 | `tests/server-roles.test.ts` | a web node refuses a database nothing has migrated | sqlite | a SQLite file that is not there yet; on Postgres the same refusal is `tests/integration/server-roles.integration.ts`'s first test |
