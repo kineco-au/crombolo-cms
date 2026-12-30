@@ -20,11 +20,27 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] What a publish makes live is carried whole, though it was saved as a draft by an earlier change, in each language and for what languages share.
-- [ ] A draft that is not live is left as the answer says (`793`), and is no conflict where the other site has the same.
-- [ ] A page brought back by an undo is live there as it is here, with its draft.
+- [x] A test shows each fault first, committed failing.
+- [x] What a publish makes live is carried whole, though it was saved as a draft by an earlier change, in each language and for what languages share.
+- [x] A draft that is not live is left as the answer says (`793`), and is no conflict where the other site has the same.
+- [x] A page brought back by an undo is live there as it is here, with its draft.
 - [ ] Each sequence kept for these passes and is off the list, and stays as a test.
-- [ ] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
-- [ ] No operation is added; the pairs and sequences of 938 already carry these to a second site.
+- [x] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
+- [x] No operation is added; the pairs and sequences of 938 already carry these to a second site.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## What the tests showed
+
+The six kept sequences of the undo and of languages failed before `1076`, and pass with it, as both read what is live the same way. With `1076` in, `tests/change-same-live.test.ts` and the kept sequences still showed two causes on SQLite:
+
+- **A workspace's change went from what was live,** and the other site's draft, the same as here, was not that: a conflict.
+- **A deletion, and an edit in the bin, went from the draft,** which the other site was never sent: a conflict too.
+
+## Implementation
+
+- **From what was live to what is live** (`liveOf`, `liveBeside` and, for an open workspace, `fromLive` in `change-transfer.ts`): only in the languages the change publishes. Another language's draft is in neither, so it isn't carried unsaid.
+- **`foundAs`,** a new list on the page, says how else a site that took every change before may have it. `stagePage` takes a field that is as any of them says, and a deletion asks the same (`asFound`). Who may see a page is never matched by it.
+- **What an earlier change left behind is put right** by the next that goes live: a field that differs only as `foundAs` says is taken with it.
+- **Edits since a time** go from what was live at that time too (`standingAt`), as a draft written before it and published after was lost in the same way.
+- **An older change** has no `foundAs`, and is asked about as before: a test takes one without it.
+- **Two sequences moved to `1079`:** a page brought back by an undo is live there with its draft now, and goes last among those beside it, which is that story's.

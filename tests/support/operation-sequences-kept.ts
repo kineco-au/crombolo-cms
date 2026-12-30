@@ -1034,14 +1034,8 @@ export const KEPT: readonly Kept[] = [
     steps: ['one workspace: rename About', 'one workspace: bin About', 'another: rename About'],
   },
   {
-    name: 'carried: the bin of a page with a newer draft undone (1075)',
-    trees: ['pages'],
-    carried: true,
-    steps: ['one workspace: bin Newer', 'one workspace: go live', 'Main: undo step 2'],
-  },
-  {
     name: 'carried: a deletion of one with a newer draft undone (1075)',
-    trees: ['pages', 'library'],
+    trees: ['library'],
     carried: true,
     steps: ['Main: delete Newer', 'Main: undo step 1'],
   },

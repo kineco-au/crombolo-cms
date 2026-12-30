@@ -411,6 +411,16 @@ export const CARRIED: readonly Carried[] = [
         trees: ['pages', 'media'],
         steps: ['one workspace: move Item', 'one workspace: go live', 'Main: undo step 2'],
       },
+      {
+        name: 'carried: the bin of a page with a newer draft undone (1075)',
+        trees: ['pages'],
+        steps: ['one workspace: bin Newer', 'one workspace: go live', 'Main: undo step 2'],
+      },
+      {
+        name: 'carried: a page with a newer draft deleted, and that undone (1075)',
+        trees: ['pages'],
+        steps: ['Main: delete Newer', 'Main: undo step 1'],
+      },
     ],
   },
   {

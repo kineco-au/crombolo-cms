@@ -168,6 +168,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
 
     const danish = await both.carried(() => first.ok('PUT', `/document/${page}/publish`, live(DA)))
     expect(conflictsOf(danish)).toEqual([])
+    expect(danish[0]?.notes.join(' ')).toContain('has a newer draft where it came from')
     expect(await same(both, page)).toEqual([
       'note all: Shared',
       `title ${DA}: Tekst`,
@@ -177,17 +178,16 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
     expect(await same(both, page)).toContain(`title ${EN}: Text`)
   }, 30_000)
 
-  test('published, then saved again by the same change, what was published goes live there', async () => {
+  test('published, then saved again, what was published goes live there', async () => {
     const both = await sites()
     const { first } = both
     const page = both.key('Section')
-    const [taken] = await both.carried(async () => {
+    const taken = await both.carried(async () => {
       await edited(first, 'document', page, { title: 'Published' }, { culture: EN })
       await first.ok('PUT', `/document/${page}/publish`, live(EN))
       await edited(first, 'document', page, { title: 'Still a draft' }, { culture: EN })
     })
-    expect(taken?.conflicts).toEqual([])
-    expect(taken?.notes.join(' ')).toContain('has a newer draft where it came from')
+    expect(conflictsOf(taken)).toEqual([])
     expect(await same(both, page)).toContain(`title ${EN}: Published`)
     await both.carried(() => first.ok('PUT', `/document/${page}/publish`, live(EN)))
     expect(await same(both, page)).toContain(`title ${EN}: Still a draft`)

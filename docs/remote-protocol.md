@@ -1968,6 +1968,7 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
   draft at its source, which is left there: `after` is what is live. A page not live at its source is
   staged as one that arrives down. A change from an earlier release is read as before; one that says
   a page was live before "as now" leaves a page that is down here down, and names it.
+- **How else a site may have the page** (story 1075, from 0.117.0): `foundAs`, a list of states as `before` is. A field that is as one of them says, is as the change found it. Without it only `before` is asked, as before.
 - **The draft an undo leaves beside what it makes live** (story 1076, from 0.117.0): `draftAfter` on the page, a state as `after` is, with `newerDraft: true`. `after` is what is live.
 - **Who may see a page the change also takes away** (story 1077, from 0.117.0): `rules: [{ page, before, after }]` in `change.json`,
   beside its pages. A page the change makes or restores has its rule as `after.access`. An earlier release sends neither, and ignores `rules`.

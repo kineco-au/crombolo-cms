@@ -334,6 +334,40 @@ export class TransferRunRepository {
     return out
   }
 
+  /** Story 1075: how the last change to put each page in the bin found it, at or before a version. */
+  async binnedAt(
+    found: ReadonlyArray<{ key: string; event: number }>,
+  ): Promise<Map<string, PageMarkers>> {
+    const last = new Map<string, TransferChange>()
+    const eventOf = new Map(found.map(({ key, event }) => [key, event]))
+    for (const keys of inChunks(eventOf.keys())) {
+      const rows = await this.#db.q
+        .selectFrom('content_transfer_change')
+        .selectAll()
+        .where('node_key', 'in', keys)
+        .where('action', '=', 'recycle')
+        .where('before_event_id', 'is not', null)
+        .orderBy('id')
+        .execute()
+      for (const row of rows.map(mapChange))
+        if ((row.beforeEventId ?? 0) <= (eventOf.get(row.nodeKey) ?? 0)) last.set(row.nodeKey, row)
+    }
+    const kept = await keptServed(
+      this.#db,
+      [...last.values()].map(({ id }) => id),
+    )
+    return new Map(
+      [...last].map(([key, row]) => [
+        key,
+        {
+          head: row.beforeEventId ?? undefined,
+          published: row.beforePublishedEventId ?? undefined,
+          served: kept.get(row.id) ?? [],
+        },
+      ]),
+    )
+  }
+
   async changes(runId: string): Promise<TransferChange[]> {
     return this.#withServed(
       await this.#db.q

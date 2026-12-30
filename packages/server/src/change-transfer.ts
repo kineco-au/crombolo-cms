@@ -86,6 +86,7 @@ import {
   pageAccess,
   ReadAhead,
   ReferenceRepository,
+  type RemovedItem,
   SCHEDULE_PREFIX,
   type ServedLanguage,
   type SharedReads,
@@ -1404,21 +1405,6 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return out
   }
 
-  /** Story 793: whether a page had been published by one of its versions. */
-  async function publishedBy(key: string, version: number): Promise<boolean> {
-    const found = await db.q
-      .selectFrom('content_version as v')
-      .innerJoin('node as n', 'n.id', 'v.node_id')
-      .select('v.id')
-      .where('n.unique_id', '=', normaliseUuid(key))
-      .where('v.workspace_id', 'is', null)
-      .where('v.id', '<=', version)
-      .where('v.kind', '=', 'publish')
-      .limit(1)
-      .executeTakeFirst()
-    return found !== undefined
-  }
-
   /**
    * Story 1076: a page as it was live beside its draft: what every language shares as it was last
    * published, and each language at the version it served. One not live is as in the draft.
@@ -1454,6 +1440,43 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return { ...draft, names, values }
   }
 
+  /** Story 1075: another way a page may be where this change is taken, if it is one. */
+  const foundToo = (page: ChangeBundlePage, state: ChangePageState) => {
+    if (![page.before, ...(page.foundAs ?? [])].some((s) => contentOf(s) === contentOf(state)))
+      page.foundAs = [...(page.foundAs ?? []), state]
+  }
+
+  /**
+   * Story 1075: how each language of an item stood live at one of its versions, read from what was
+   * published up to it. One taken down by then is among them, as no version says so.
+   */
+  async function standingAt(key: string, version: number): Promise<PageMarkers> {
+    const rows = await db.q
+      .selectFrom('content_version as v')
+      .innerJoin('node as n', 'n.id', 'v.node_id')
+      .leftJoin('content_version_language as vl', 'vl.version_id', 'v.id')
+      .leftJoin('language as l', 'l.id', 'vl.language_id')
+      .select(['v.id', 'l.id as language', 'l.iso_code'])
+      .where('n.unique_id', '=', normaliseUuid(key))
+      .where('v.workspace_id', 'is', null)
+      .where('v.id', '<=', version)
+      .where('v.kind', '=', 'publish')
+      .orderBy('v.id')
+      .execute()
+    const served = new Map<string | null, ServedLanguage>()
+    for (const row of rows) {
+      const culture = row.iso_code === null ? null : String(row.iso_code)
+      const languageId = row.language === null ? null : Number(row.language)
+      served.set(culture, { languageId, culture, eventId: Number(row.id) })
+    }
+    const last = rows.at(-1)
+    return {
+      head: version,
+      published: last ? Number(last.id) : undefined,
+      served: [...served.values()],
+    }
+  }
+
   /**
    * Story 1076: what a change did to what is live, on a page read back at its two versions. Where
    * something went live, the page goes as it was live before and after, whatever draft there was.
@@ -1486,7 +1509,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     }
     const cultures = went.flatMap((s) => s.culture ?? [])
     page.publishes = { cultures: cultures.length > 0 ? cultures : null }
-    if (page.before?.published) page.before = await liveBeside(kind, page.before, found, reads)
+    if (page.before?.published) {
+      const drafted = page.before
+      page.before = await liveBeside(kind, drafted, found, reads)
+      foundToo(page, drafted)
+    }
     const draft = page.after
     page.after = await liveBeside(kind, draft, now, reads)
     if (contentOf(draft) === contentOf(page.after)) return
@@ -1724,7 +1751,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           normaliseUuid(i.path.slice(REMOVED_PAGE_PREFIX.length)),
           JSON.parse(i.before as string),
         ]),
-    ) as Map<string, DocumentAggregate>
+    ) as Map<string, RemovedItem>
     // Story 395: a page's schedule, as the change set it.
     const schedules = new Map(
       items
@@ -1804,6 +1831,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       rows.flatMap((row) => [row.beforeEventId, row.eventId]),
     )
     const after = await new TransferRunRepository(db).standingAfter(rows)
+    const binnedAt = await new TransferRunRepository(db).binnedAt(
+      rows.map((row) => ({ key: row.nodeKey, event: row.beforeEventId ?? row.eventId ?? 0 })),
+    )
     const inBin = await binnedAfter(
       change,
       rows.flatMap((row) => (row.action === 'update' ? [row.nodeKey] : [])),
@@ -1830,6 +1860,23 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         await lastChangeOfNode(row.nodeKey, row.beforeEventId, change.key, reads.pages),
       )
       page.binned = inBin.has(page.key) || undefined
+      if (page.before && (page.binned || row.action === 'unrecycle')) {
+        const stood = binnedAt.get(row.nodeKey)
+        const binned = stood && (await stateAt(row.kind, stood.head ?? null, reads))
+        if (binned)
+          for (const state of [
+            stateOf(binned),
+            await liveBeside(row.kind, stateOf(binned), stood, reads),
+          ])
+            foundToo(page, state)
+      }
+      if (page.before && row.action === 'recycle' && isPublished(row.kind)) {
+        const kept = removed.get(normaliseUuid(row.nodeKey))?.live
+        foundToo(
+          page,
+          kept ? stateOf(kept) : await liveBeside(row.kind, page.before, foundServed(row), reads),
+        )
+      }
       if (page.after && schedule) page.after.schedule = schedule
       if (isPublished(row.kind))
         await liveOf(page, row, row.kind, after.get(row.id), change.kind === 'revert', reads)
@@ -1884,6 +1931,43 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
 
   /** Story 927: a `schema.ts` read at Main's version, here and in every bundle that comes. */
   const atVersion = () => atMainsVersion(options.schema()?.textNow)
+
+  /**
+   * Story 793: what a workspace publishes over a draft Main has goes from what is live, which another
+   * site has. Story 1075: in the languages it publishes, and with the draft as `foundAs`.
+   */
+  async function fromLive(
+    page: ChangeBundlePage,
+    began: number | null,
+    cultures: readonly string[] | null,
+    reads: SharedReads,
+  ): Promise<void> {
+    const stands = await repo(page.kind, undefined, reads).eventMarkers(page.key)
+    const draft = page.before
+    if (!draft || !stands?.published || began === null || stands.published > began) return
+    if (stands.served.some((s) => (s.eventId ?? 0) > began)) return
+    const goes = (culture: string | null) => !culture || !cultures || cultures.includes(culture)
+    const live = await liveBeside(page.kind, draft, stands, reads)
+    page.before = {
+      ...draft,
+      name: live.name,
+      ...(draft.names
+        ? {
+            names: Object.fromEntries(
+              Object.entries(draft.names).map(([culture, name]) => [
+                culture,
+                goes(culture) ? (live.names?.[culture] ?? name) : name,
+              ]),
+            ),
+          }
+        : {}),
+      values: [
+        ...live.values.filter((v) => goes(v.culture)),
+        ...draft.values.filter((v) => !goes(v.culture)),
+      ],
+    }
+    foundToo(page, draft)
+  }
 
   /** An open workspace, as the change its merge will be: it keeps the workspace's key. */
   async function exportWorkspace(workspace: Workspace, linked = false, withMedia = true) {
@@ -1970,14 +2054,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         goes()
         continue
       }
-      // Story 793: over a draft Main holds, it goes from what is live, which another site has.
-      const served =
-        !linked && !page.made && page.published.sharedEdited && page.cultures.length === 0
-          ? await repo(page.kind, undefined, reads).byKeyLive(page.key)
-          : undefined
-      const before = page.made
-        ? null
-        : (served ?? (await stateAt(page.kind, page.baseEvent, reads)))
+      const before = page.made ? null : await stateAt(page.kind, page.baseEvent, reads)
       const shape = after ?? before
       if (!shape) continue
       const out = pageOf(
@@ -1989,7 +2066,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         after ?? null,
         null,
       )
-      if (out.before && !served) keptOn(out.before, page)
+      if (out.before) keptOn(out.before, page)
       // Story 460: who may see it, where the workspace changed it.
       if (rule && out.after && !same(rule.mine, rule.base) && !(page.made && rule.mine === null)) {
         out.after.access = (rule.mine ?? null) as PageAccess | null
@@ -1998,6 +2075,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       // Story 793: live or not as its merge would leave it, and when its own schedule says.
       const publish = goesLive.get(page.key)
       if (out.after?.published && publish) out.publishes = publish
+      if (!linked && out.before && publish && !page.made)
+        await fromLive(out, page.baseEvent, publish.cultures, reads)
       const times = await timesOfPage(page.key, page.kind)
       if (out.after && times) out.after.schedule = times
       pages.push(out)
@@ -2143,8 +2222,15 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
               cultures: live[0]?.culture ? live.flatMap((s) => s.culture ?? []) : null,
             }
         }
-        if (page.publishes && page.before && !(await publishedBy(key, Number(then?.id))))
-          page.before.published = false
+        if (page.publishes && page.before && then) {
+          const stood = await standingAt(key, Number(then.id))
+          if (stood.published === undefined) page.before.published = false
+          else if (stands && wentLive(stood, stands).length > 0) {
+            const drafted = page.before
+            page.before = await liveBeside(kind, drafted, stood, reads)
+            foundToo(page, drafted)
+          }
+        }
         if (page.after && kind === 'document' && (!before || recorded.has(key))) {
           const rule = rules.get(normaliseUuid(key)) ?? null
           if (before || rule) page.after.access = rule
@@ -3439,7 +3525,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       if (page.before?.access !== undefined)
         nowFields.set(ACCESS_FIELD, await accessHere(here, page.key))
       if (
-        !same([...nowFields].sort(), [...fieldsOf(page.before)].sort()) &&
+        !asFound(page, nowFields) &&
         !(await excused()) &&
         !(await leftBehind(page, await shared.eventMarkers(page.key)))
       ) {
@@ -3559,17 +3645,37 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const taken = new Map<string, unknown>()
     const live = liveOn(page, now)
     let kept = 0
-    for (const field of new Set([...beforeFields.keys(), ...afterFields.keys()])) {
+    const goesUp = after.published && !page.draft
+    const published = page.publishes?.cultures
+    const others = (page.foundAs ?? []).map(fieldsOf)
+    const isOther = (field: string, value: unknown) =>
+      field !== ACCESS_FIELD &&
+      !(field === '@name' && namedByLanguage(after)) &&
+      others.some((state) => same(value, state.get(field)))
+    /** Story 1075: left as it was here by a change before this one, which makes it live. */
+    const behind = (field: string) => {
+      const culture = cultureOf(field)
+      const comes = stays || (goesUp && (!culture || !published || published.includes(culture)))
+      return comes && isOther(field, nowFields.get(field))
+    }
+    for (const field of new Set([
+      ...beforeFields.keys(),
+      ...afterFields.keys(),
+      ...others.flatMap((state) => [...state.keys()]),
+    ])) {
       const b = beforeFields.get(field)
       const a = afterFields.get(field)
-      if (same(a, b)) continue
+      if (same(a, b) && !behind(field)) continue
       if (live.keeps(field)) {
         kept += 1
         continue
       }
       const n = nowFields.get(field)
       if (same(n, a)) continue
-      const known = same(n, b) || (page.draftAfter !== undefined && same(n, drafted.get(field)))
+      const known =
+        same(n, b) ||
+        isOther(field, n) ||
+        (page.draftAfter !== undefined && same(n, drafted.get(field)))
       if (known || (await excused())) taken.set(field, a)
       else {
         // Story 439: brought in, its base what the change found, so the merge asks which.
@@ -3689,6 +3795,17 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       })
     if (live.arrives.length > 0) await here.arrivesDown(page.key, live.arrives)
     if (!now.published && (await here.workspaceLiveness(page.key))?.live === false) job.down(page)
+  }
+
+  /** Whether an item is as a change found it, or each field as another site may have it (story 1075). */
+  const asFound = (page: ChangeBundlePage, now: ReadonlyMap<string, unknown>): boolean => {
+    const found = fieldsOf(page.before)
+    const others = (page.foundAs ?? []).map(fieldsOf)
+    return [...new Set([...now.keys(), ...found.keys()])].every(
+      (field) =>
+        same(now.get(field), found.get(field)) ||
+        (field !== ACCESS_FIELD && others.some((state) => same(now.get(field), state.get(field)))),
+    )
   }
 
   /**
@@ -4412,6 +4529,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         pages.set(key, {
           ...rest,
           action: first.action === 'create' ? 'create' : page.action,
+          foundAs: first.foundAs,
           // Story 460: who may see it as the first that touched it found it, and the last left it.
           before:
             first.before && first.before.access === undefined && page.before?.access !== undefined

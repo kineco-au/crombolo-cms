@@ -6,6 +6,17 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An edit published in Main arrives on the other site (1075).** On a page in languages, what was saved as a draft and then published never reached a site that takes changes from this one, and nothing said so. It now goes live there, in each language published
+  and for what they share. The same edit no longer gets in the way of what is done to the page next:
+  - A page with a draft that both sites have can be changed in a workspace without a conflict.
+  - A page with a draft that the other site was never sent can be moved to the recycle bin, deleted, and changed again.
+  - A page brought back by an undo, live with a newer draft, is live there with its draft; it was a draft alone.
+
+  A draft that somebody wrote on the other site is still a conflict, and is never replaced unasked. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade the site that changes are taken **from** for edits to arrive, and the one that **takes** them for there to be no conflict. **An edit missed before the upgrade isn't sent by itself:** take the change that published it again if it wasn't applied,
+  or publish the page once more on the first site. To find them, compare pages in more than one language on both sites.
+
 - **What is taken down on one site stays down on the other (1076).** Three things went live again, or stayed live, on a site that takes changes from another copy of the site:
   a language taken down, with the next change to the page; a page whose publish was undone; and a page taken down, put back by an undo, and taken down again by undoing that. Each is now as it is where the change was made.
   An undo that puts an earlier version live also brings the draft it leaves beside it. What is down on the other site alone still stays down. No migration and no new command. `docs/changes.md`, “Between sites”.

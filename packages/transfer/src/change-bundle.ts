@@ -107,10 +107,10 @@ export interface ChangeBundlePage {
    */
   draftAfter?: ChangePageState
   /**
-   * Story 1075: what stood beside `before`: a draft, where that is what was live, or what was
-   * live. A site with either has the page as the change found it. Absent otherwise, and before 0.117.0.
+   * Story 1075: how else a site that took every change before this one may have the page: with the
+   * draft that stood beside `before`, or without it. Absent where there is no other, and before 0.117.0.
    */
-  foundAs?: ChangePageState
+  foundAs?: ChangePageState[]
 }
 
 /** Story 1077: who may see a page its change also takes away, before it and after. */
