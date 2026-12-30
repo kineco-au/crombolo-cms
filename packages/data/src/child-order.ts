@@ -295,7 +295,7 @@ export function backAmong(
 /**
  * Story 1159: once a workspace no longer places one of Main's items, which is undone there or
  * written over by a copy, puts it among what the workspace has in an order of its own.
- * docs/workspaces.md, "One change undone".
+ * docs/workspaces.md, "Putting one change back".
  */
 export async function putBackInOrder(db: Db, workspace: number, nodeId: number): Promise<void> {
   const nodes = new NodeRepository(db)
