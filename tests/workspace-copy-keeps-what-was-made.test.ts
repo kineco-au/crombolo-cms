@@ -37,7 +37,7 @@ describe(`made in what Main has in the bin (${dialectUnderTest}, story 1159)`, (
     const waiting = (await new WorkspaceRepository(s.db).pending(id)).filter((p) => p.key === key)
     return { at: node?.parentId, binned: node?.trashed, waits: waiting.map(({ kind }) => kind) }
   }
-  const LOST = { at: SystemNodes.Root, binned: false, waits: ['orphaned'] }
+  const LOST = { at: SystemNodes.Root, binned: false, waits: ['orphaned' as const] }
 
   test('a copy that replaces a move out of it leaves it at the top level, its place lost', async () => {
     const { above, page, from, to } = await begun()
