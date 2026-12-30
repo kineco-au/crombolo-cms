@@ -34,3 +34,4 @@ A page has times in Main and in a workspace today (the `workspace_schedule` tabl
 - [ ] The trial of an upgraded site (`954`) has a page with each kind of time, and one with both.
 - [ ] No operation added: setting and clearing a page's time are taken out of the pairs and sequences of `938`, with the kept sequences that used them.
 - [ ] Release notes, heading *Upgrading*: where a page's times went, and that a site passing changes to another sees a scheduled page go live there once the change is carried over, not at the same minute. `bun run generate`.
+- [ ] A time in an imported file is never acted on because it has passed: today an import without `--publish` writes a passed *publish at* as it is and the scheduler publishes the page at its next look, and a passed *unpublish at* takes a live page down (found by a review, 2026-12-30; `takeTimes`, `packages/transfer/src/import.ts`). The import says which times it left out.

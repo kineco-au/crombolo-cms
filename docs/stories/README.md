@@ -193,6 +193,8 @@ requests, only server-side and build-time front ends can call it.
 | `1108` | A site’s own content files are applied to it after a picture was uploaded (0.117.0) | must | M | in progress | — |
 | `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | S | ready | — |
 | `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | backlog | 1074 |
+| `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | M | ready | — |
+| `1140` | An undo of an import keeps what it was told to keep: a media file, and words changed before it finished (0.118.0) | should | S | ready | — |
 
 ### Epic L — Routing
 
@@ -391,6 +393,8 @@ it.
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | S | backlog | 1118, 1119, 1123 |
 | `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | M | backlog | 1116 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | ready | — |
+| `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | ready | — |
+| `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076 |
 
 ### Epic T — Types and templates
 
@@ -427,6 +431,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | ready | — |
 | `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | backlog | 977 |
+| `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | backlog | 1130, 1131 |
 
 ### Epic U — The Components tab
 
