@@ -42,6 +42,7 @@ import {
   inBinAt,
   LEFT_OUT_PREFIX,
   Locks,
+  NodeRepository,
   type NodeRow,
   readWorkflows,
   recordInLedger,
@@ -101,6 +102,8 @@ import {
 import {
   keepMedia,
   mediaAsHere,
+  mediaBack,
+  notePut,
   planMedia,
   restoreMedia,
   revertMedia,
@@ -172,6 +175,7 @@ import { workflowsCovering } from './kinds-in-main.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
+import type { AskedOfRevert } from './revert-asked.ts'
 import { RevertProgress, revertFinished } from './revert-progress.ts'
 import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
@@ -1486,7 +1490,10 @@ async function installBundleContentAs(
   }
   const label = `${bundle.package.packageName}@${bundle.package.version}`
   try {
-    if (store && media) await keepMedia(store, runDir, media.replaced)
+    if (store && media) {
+      await keepMedia(store, runDir, media.replaced)
+      notePut(runDir, media.put)
+    }
     // Story 952: from here on a server that stops leaves it to the next to start.
     planImport(
       config,
@@ -1719,6 +1726,8 @@ export interface RevertedSections extends RestoredFiles {
   code?: CodeRevert
   /** Story 490: the media files the run replaced, put back as they were. */
   media?: string[]
+  /** Story 1140: those it left as they are. */
+  mediaKept?: string[]
 }
 
 /** Puts the dictionary back as a run found it. */
@@ -1753,13 +1762,18 @@ async function dictionaryBack(db: Db, config: CromboloConfig, installed: string,
   return { now, back, told: left !== undefined, ...dictionaryUndo(now, left, back) }
 }
 
-/** What an answer says of words changed since: `skip` keeps them. */
+/** What an answer says of words changed since, and of an item with its file: `skip` keeps them. */
 export interface DictionaryAnswer {
   resolutions?: Readonly<Record<string, RevertResolution>>
   resolveAll?: RevertResolution | undefined
+  /** Of each media file changed since that nothing else answers for (story 1140). */
+  changedFiles?: RevertResolution
 }
 /** Uninstalling asks nothing, so it keeps them. */
-export const KEEPING_WORDS: DictionaryAnswer = { resolutions: { [DICTIONARY_SUBJECT]: 'skip' } }
+export const KEEPING_WORDS: DictionaryAnswer = {
+  resolutions: { [DICTIONARY_SUBJECT]: 'skip' },
+  changedFiles: 'skip',
+}
 export const keepsWords = ({ resolutions, resolveAll }: DictionaryAnswer) =>
   (resolutions?.[DICTIONARY_SUBJECT] ?? resolveAll) === 'skip'
 
@@ -1775,6 +1789,16 @@ export async function askOfRevert(
   runId: string,
   answer: DictionaryAnswer = {},
 ): Promise<Pick<RevertOptions, 'asks' | 'types'>> {
+  return (await revertAsks(db, config, runId, answer)).options
+}
+
+/** The same, with what the undo goes by once its content is back. */
+export async function revertAsks(
+  db: Db,
+  config: CromboloConfig,
+  runId: string,
+  answer: DictionaryAnswer = {},
+): Promise<{ options: Pick<RevertOptions, 'asks' | 'types'>; asked: AskedOfRevert }> {
   const { installed, again } = await sectionsOf(db, runId)
   const writes = revertWrites(config, installed, again)
   await sensitiveFieldsAsked(db, config, writes)
@@ -1786,7 +1810,11 @@ export async function askOfRevert(
     (answer.resolutions?.[DICTIONARY_SUBJECT] ?? answer.resolveAll) === undefined
       ? [dictionaryFinding(words.changed, words.told)]
       : []
-  const answered = { asks, ...(types ? { types } : {}) }
+  const files = await mediaAsked(db, config, runId, answer)
+  const answered = {
+    options: { asks: [...asks, ...files.asks], ...(types ? { types } : {}) },
+    asked: { ...(words ? { dictionary: words.now } : {}), media: files.media },
+  }
   if (!(await anythingScheduled(db))) return answered
   await filesInTheWay(db, writes)
   if (words === undefined) return answered
@@ -1794,6 +1822,43 @@ export async function askOfRevert(
   await tried(db, (tx) => heldDictionary(tx, () => putDictionaryBack(tx, kept)))
   return answered
 }
+
+/** Story 1140: the media files the undo puts back: those to ask about, and those that stay. */
+async function mediaAsked(
+  db: Db,
+  config: CromboloConfig,
+  runId: string,
+  { resolutions, resolveAll, changedFiles }: DictionaryAnswer,
+): Promise<{ asks: Finding[]; media: AskedOfRevert['media'] }> {
+  const { installed, again } = await sectionsOf(db, runId)
+  const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
+  const nodes = new NodeRepository(db)
+  const asks = new Map<string, Finding>()
+  const media: AskedOfRevert['media'] = {}
+  for (const file of await mediaBack(db, await mediaStoreFor(config), runId, dir, again)) {
+    const { key, item, hash, changed } = file
+    const said = (item && resolutions?.[item]) ?? resolveAll
+    const stays = said === 'skip' || (said === undefined && changed && changedFiles === 'skip')
+    media[key] = { ...(hash ? { hash } : {}), ...(stays ? { stays: true as const } : {}) }
+    if (!changed || said !== undefined || changedFiles !== undefined) continue
+    const subject = item ?? key
+    const name = (item && (await nodes.byKey(item))?.text) || key
+    asks.set(subject, mediaFinding(subject, name))
+  }
+  return { asks: [...asks.values()], media }
+}
+
+const mediaFinding = (key: string, name: string): Finding => ({
+  kind: 'person',
+  code: 'media-file-changed-since',
+  subjectType: 'media',
+  subjectKey: key,
+  subjectName: name,
+  propertyAlias: null,
+  culture: null,
+  message: `"${name}" has another file since the import; reverting puts the earlier one back`,
+  link: null,
+})
 
 /** What something done in the database gives, with the database left as it was. */
 async function tried<T>(db: Db, work: (tx: Db) => Promise<T>): Promise<T> {
@@ -1898,6 +1963,8 @@ export async function sectionsAfter(
    */
   begin: () => Promise<{ run: string | undefined } | undefined>,
   answer: DictionaryAnswer = {},
+  /** What was there as it asked; undefined where nothing kept that. */
+  asked?: AskedOfRevert,
 ): Promise<RevertedSections | undefined> {
   const { installed, again } = await sectionsOf(db, runId)
   const undone = async () => {
@@ -1910,6 +1977,7 @@ export async function sectionsAfter(
     const back = await filesAndWordsBack(db, config, {
       ...{ runId, revertRunId, installed, again, dir, progress },
       keep: keepsWords(answer),
+      asked: asked?.dictionary,
     })
     return { revertRunId, dir, progress, back }
   }
@@ -1922,12 +1990,13 @@ export async function sectionsAfter(
   // Not under the lock: installing the site's packages can take minutes.
   const { revertRunId, dir, progress, back } = started
   const code = await revertCode(config, installed, again, progress)
-  const media = await revertMedia(await mediaStoreFor(config), dir, again, progress)
+  const media = await revertMedia(await mediaStoreFor(config), dir, again, progress, asked)
   if (revertRunId) await revertFinished(db, revertRunId)
   progress.over()
   return {
     ...back,
-    ...(media.length > 0 ? { media } : {}),
+    ...(media.put.length > 0 ? { media: media.put } : {}),
+    ...(media.kept.length > 0 ? { mediaKept: media.kept } : {}),
     ...(code.restored.length + code.removed.length > 0 ? { code } : {}),
   }
 }
@@ -1956,6 +2025,8 @@ async function filesAndWordsBack(
     dir: string
     progress: RevertProgress
     keep: boolean
+    /** The dictionary as it was when the undo asked. */
+    asked?: string | undefined
   },
 ): Promise<RevertedSections> {
   const { runId, revertRunId, installed, again, dir, progress } = revert
@@ -1977,9 +2048,16 @@ async function filesAndWordsBack(
     if (!found) return undefined
     // Each way, what the next revert puts back is what this one found.
     keepDictionary(dir, found.now, again ? 'before' : 'reverted')
-    return revert.keep && found.changed.length > 0
-      ? { put: found.keeping, kept: found.changed }
-      : { put: found.back, kept: [] }
+    const told =
+      revert.keep && found.changed.length > 0
+        ? { put: found.keeping, kept: found.changed }
+        : { put: found.back, kept: [] }
+    if (revert.asked === undefined) return told
+    // Story 1140: nobody was asked of what came since, so it stays whatever was answered.
+    const since = dictionaryUndo(found.now, revert.asked, told.put)
+    return since.changed.length === 0
+      ? told
+      : { put: since.keeping, kept: [...new Set([...told.kept, ...since.changed])] }
   })
   if (words)
     await progress.step('put words', async () => {
