@@ -197,10 +197,48 @@ const OTHERS = (s: SequenceSite, state: State) =>
   )
 
 /**
+ * Where one put in order in a workspace is once that is undone (1159): as many of Main's come before
+ * it as in Main. What the workspace put just before or after it may be on either side.
+ */
+function placeAmong(next: State, main: State, after: State, was: Item): number {
+  const mains = (item: Item) => main.get(item.key)?.parent === was.parent
+  const before = (state: State) => {
+    const all = children(state, was.parent)
+    const here = all.findIndex(({ key }) => key === was.key)
+    return { last: all[here - 1], mains: all.slice(0, Math.max(here, 0)).filter(mains).length }
+  }
+  const rest = children(next, was.parent).filter(({ key }) => key !== was.key)
+  const ahead = new Set(
+    children(main, was.parent)
+      .slice(
+        0,
+        children(main, was.parent).findIndex(({ key }) => key === was.key),
+      )
+      .map(({ key }) => key),
+  )
+  const count = rest.filter((item) => mains(item) && ahead.has(item.key)).length
+  const is = before(after)
+  let index = 0
+  for (let left = count; left > 0; index++) if (mains(rest[index] as Item)) left--
+  const follows = rest.findIndex(({ key }) => key === is.last?.key) + 1
+  if (is.mains === count && (follows > 0 || !is.last)) index = follows
+  const [low, high] = [rest[index - 1]?.at, rest[index]?.at]
+  if (low === undefined) return (high ?? 1) - 1
+  return high === undefined ? low + 1 : (low + high) / 2
+}
+
+/**
  * What an item of a workspace is once its change is undone there: as Main has it, or gone. What the
  * workspace made under it goes where it goes.
  */
-function undoneThere(s: SequenceSite, now: State, main: State, key: string, after: State): State {
+function undoneThere(
+  s: SequenceSite,
+  now: State,
+  main: State,
+  key: string,
+  after: State,
+  sorted: boolean,
+): State {
   const next = new Map(now)
   const was = main.get(key)
   if (s.madeThere.has(key) && !was) {
@@ -240,7 +278,8 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
   const binned = into ? into.binned : was.binned
   // What was binned in the workspace and moved out again is a draft, and so is what is below it.
   const above = into && s.movedThere.has(into.key) && !into.live && main.get(into.key)?.live
-  next.set(key, { ...was, binned, live: binned || above ? null : was.live })
+  const at = sorted && !binned ? placeAmong(now, main, after, was) : was.at
+  next.set(key, { ...was, at, binned, live: binned || above ? null : was.live })
   // What the workspace moved into it went to the bin with it, and comes back with it.
   if (is?.binned && !binned)
     for (const each of below(now, key)) {
@@ -365,8 +404,12 @@ export async function step(
       s.sortedThere.set(each.key, each.at)
   if (workspace && whole.done && operation === 'move') s.movedThere.add(key)
   if (workspace && whole.done && operation === 'publish') s.liveThere.add(key)
-  if (workspace && whole.done && operation === 'undo')
+  const sorted = s.sortedThere.has(key)
+  if (workspace && whole.done && operation === 'undo') {
     for (const own of [s.movedThere, s.liveThere, s.sortedThere]) own.delete(key)
+    for (const each of children(after, after.get(key)?.parent ?? null))
+      if (s.sortedThere.has(each.key)) s.sortedThere.set(each.key, each.at)
+  }
   const finish = async () => {
     if (workspace && whole.done && /^(undo|move)$/.test(operation)) s.removedThere.delete(key)
     if (!inWorkspace) noteBinned(s, now, after)
@@ -379,7 +422,7 @@ export async function step(
   if (operation === 'undo') {
     const should = undoes
       ? putBack(undoes.before, undoes.after, now, s.goneAs)
-      : undoneThere(s, now, main, key, after)
+      : undoneThere(s, now, main, key, after, sorted)
     if (whole.done) {
       const said = undoes
         ? ((await copy.json()) as UndoSaid)
