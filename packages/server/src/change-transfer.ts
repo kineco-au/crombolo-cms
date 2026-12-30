@@ -49,6 +49,7 @@ import {
   DictionaryRepository,
   DocumentRepository,
   type DocumentRepositoryOptions,
+  DRAFTS_NAMED,
   draftOver,
   fromDbBool,
   grouped,
@@ -535,9 +536,6 @@ function servedAs(state: ChangePageState, { served }: Pick<PageMarkers, 'served'
     state.live = cultures
   else delete state.live
 }
-
-/** Story 1075: how many drafts written since a page was published a change names, the newest. */
-const DRAFTS_NAMED = 20
 
 /** What a page served as a change found it; one before story 594 kept no languages. Pure. */
 const foundServed = (row: TransferChange): PageMarkers => ({
@@ -1985,6 +1983,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         const kept = gone?.live ?? (gone?.wasLive && { ...gone, ...gone.wasLive })
         if (kept) foundToo(page, stateOf(kept))
         else await leftBeside(page, page.before, foundServed(row), standingAt, reads)
+        for (const draft of gone?.drafts ?? [])
+          foundToo(page, stateOf({ ...gone, ...draft } as RemovedItem))
       }
       if (page.after && schedule) page.after.schedule = schedule
       if (isPublished(row.kind)) {

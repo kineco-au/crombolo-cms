@@ -505,7 +505,12 @@ export interface MergeField {
 export type RemovedItem = DocumentAggregate & {
   live?: DocumentAggregate
   wasLive?: Pick<DocumentAggregate, 'values' | 'variants'>
+  /** The drafts before its own that changes found or left since it was last published. */
+  drafts?: Array<Pick<DocumentAggregate, 'values' | 'variants'>>
 }
+
+/** Story 1075: how many drafts written since a page was last published are named, the newest. */
+export const DRAFTS_NAMED = 10
 
 /** A version as it is kept of an item deleted for good; the newest says no text, being the item's. */
 export interface KeptVersion {
@@ -9532,34 +9537,69 @@ export class DocumentRepository {
 
   async asRemoved(key: string): Promise<RemovedItem | undefined> {
     const doc = await this.byKey(key)
-    if (doc && !doc.published && (this.kind === 'document' || this.kind === 'element')) {
-      const wasLive = await this.#lastPublished(key)
-      return wasLive && draftOver(wasLive) !== draftOver(doc)
-        ? { ...doc, wasLive: { values: wasLive.values, variants: wasLive.variants } }
-        : doc
+    if (!doc || (this.kind !== 'document' && this.kind !== 'element')) return doc
+    if (doc.published && !hasNewerDraft(doc)) return doc
+    const says = ({ values, variants }: DocumentAggregate) => ({ values, variants })
+    const live = doc.published ? await this.byKeyLive(key) : undefined
+    const last = doc.published ? undefined : await this.#lastPublished(key)
+    const drafts = (await this.#draftsSince(key)).filter((d) => draftOver(d) !== draftOver(doc))
+    return {
+      ...doc,
+      ...(live ? { live } : {}),
+      ...(last && draftOver(last) !== draftOver(doc) ? { wasLive: says(last) } : {}),
+      ...(drafts.length > 0 ? { drafts: drafts.map(says) } : {}),
     }
-    if (!doc || !hasNewerDraft(doc)) return doc
-    const live = await this.byKeyLive(key)
-    return live ? { ...doc, live } : doc
+  }
+
+  /** The versions that changes found or left of an item since it was last published. */
+  async #draftsSince(key: string): Promise<DocumentAggregate[]> {
+    const node = await this.#nodes.byKey(key)
+    if (!node) return []
+    const events = await this.#read('id', 'versions-left', node.id, async (ids) =>
+      grouped(
+        await this.#db.q
+          .selectFrom('content_transfer_change as c')
+          .innerJoin('node as n', 'n.unique_id', 'c.node_key')
+          .select(['n.id as node_id', 'c.before_event_id', 'c.event_id'])
+          .where('n.id', 'in', ids)
+          .execute(),
+        (row) => Number(row.node_id),
+      ),
+    )
+    const published = (await this.#lastPublish(node.id)) ?? 0
+    const left = new Set(
+      (events ?? []).flatMap((row) => [row.before_event_id, row.event_id]).map(Number),
+    )
+    const out: DocumentAggregate[] = []
+    for (const event of [...left]
+      .filter((e) => e > published)
+      .sort((a, b) => a - b)
+      .slice(-DRAFTS_NAMED)) {
+      const found = await this.atVersion(String(event))
+      if (found) out.push(found.document)
+    }
+    return out
   }
 
   /** An item as it was last published, whether it is live now or not. */
   async #lastPublished(key: string): Promise<DocumentAggregate | undefined> {
     const node = await this.#nodes.byKey(key)
-    const last =
-      node &&
-      (await this.#read('id', 'last-published', node.id, async (ids) => {
-        const rows = await this.#db.q
-          .selectFrom('content_version')
-          .select((eb) => ['node_id', eb.fn.max('id').as('id')])
-          .where('node_id', 'in', ids)
-          .where('workspace_id', 'is', null)
-          .where('kind', '=', 'publish')
-          .groupBy('node_id')
-          .execute()
-        return new Map(rows.map((row) => [Number(row.node_id), Number(row.id)]))
-      }))
+    const last = node && (await this.#lastPublish(node.id))
     return last ? (await this.atVersion(String(last)))?.document : undefined
+  }
+
+  async #lastPublish(nodeId: number): Promise<number | undefined> {
+    return this.#read('id', 'last-published', nodeId, async (ids) => {
+      const rows = await this.#db.q
+        .selectFrom('content_version')
+        .select((eb) => ['node_id', eb.fn.max('id').as('id')])
+        .where('node_id', 'in', ids)
+        .where('workspace_id', 'is', null)
+        .where('kind', '=', 'publish')
+        .groupBy('node_id')
+        .execute()
+      return new Map(rows.map((row) => [Number(row.node_id), Number(row.id)]))
+    })
   }
 
   /**
