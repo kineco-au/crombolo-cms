@@ -38,6 +38,7 @@ import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goLiveOf, standIn, type WorkspaceGoLive, wentLiveOf } from './workspace-go-live.ts'
 import { placesIn, type WorkspacePlaces } from './workspace-places.ts'
 import { OPEN_REQUEST_STATES } from './workspace-requests.ts'
+import { type TakesDown, takesDownOf, untilOf, type WorkspaceUntil } from './workspace-until.ts'
 
 /** A change staged in a workspace (story 383), with the schedules its merge sets (story 395). */
 /** How lately a workspace changed a page for someone else opening it to be told. */
@@ -194,6 +195,10 @@ export interface Workspace {
   goLive?: WorkspaceGoLive
   /** Story 788: published at a time: the one it was scheduled for, and who set it. */
   wentLive?: { at: Date; by: string }
+  /** Story 1117: when the pages it puts up come down again. */
+  until?: WorkspaceUntil
+  /** Story 1117: what it takes down, which another put up until now. */
+  takesDown?: TakesDown
   /** Story 790: the release it is in, open or published. */
   release?: {
     id: number
@@ -1442,6 +1447,8 @@ export class WorkspaceRepository {
       colour?: string | null
       now_live?: string | null
       go_live_state?: string | null
+      go_live_token?: string | null
+      until_with?: string | null
       release_id?: number | null
       change_only?: unknown
     }>,
@@ -1487,7 +1494,11 @@ export class WorkspaceRepository {
         .filter((row) => !row.stands_in)
         .map((row) => [
           Number(row.workspace_id),
-          row.state === 'approved' ? (DbDate.fromDb(row.approved_at) ?? new Date(0)) : null,
+          {
+            key: String(row.key),
+            approved:
+              row.state === 'approved' ? (DbDate.fromDb(row.approved_at) ?? new Date(0)) : null,
+          },
         ]),
     )
     const inReleases = rows.flatMap((row) => (row.release_id ? [Number(row.release_id)] : []))
@@ -1526,7 +1537,8 @@ export class WorkspaceRepository {
       mergedBy: row.merged_by ? normaliseUuid(String(row.merged_by)) : null,
       createdAt: DbDate.fromDb(row.created_at) ?? new Date(0),
       updatedAt: DbDate.fromDb(row.updated_at) ?? new Date(0),
-      ...readOnlyOf(row, sent.get(Number(row.id)), goLiveOf(row)),
+      ...readOnlyOf(row, sent.get(Number(row.id))?.approved, goLiveOf(row)),
+      ...untilAnd(row, sent.get(Number(row.id))?.key),
       ...(row.state === 'merged' && wentLiveOf(row) ? { wentLive: wentLiveOf(row) } : {}),
       ...(row.release_id && releases.has(Number(row.release_id))
         ? { release: releases.get(Number(row.release_id)) as NonNullable<Workspace['release']> }
@@ -1652,6 +1664,16 @@ const readOnlyOf = (
     ...(sent ? { approvedAt: sent } : {}),
     ...(goLive ? { goLive } : {}),
   }
+}
+
+/** Story 1117: the time its pages come down, and what one made for such a time takes down. */
+const untilAnd = (
+  row: { state?: string | null },
+  request: string | undefined,
+): Pick<Workspace, 'until' | 'takesDown'> => {
+  const until = row.state === 'merged' ? undefined : untilOf(row, request)
+  const takesDown = takesDownOf(row)
+  return { ...(until ? { until } : {}), ...(takesDown ? { takesDown } : {}) }
 }
 
 const nameOf = (row: { name: string }) => String(row.name).trim().toLowerCase()

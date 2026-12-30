@@ -131,6 +131,7 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
       'AddCompositionOrder',
       'KeepValuesAsTheyAre',
       'AddChangesOnly',
+      'AddWorkspaceUntil',
     ])
     expect(await readState(db)).toBe(changesOnlyMigration.to)
     const given = {

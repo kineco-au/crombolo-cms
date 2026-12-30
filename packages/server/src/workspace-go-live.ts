@@ -41,6 +41,7 @@ import {
   WorkspaceReleaseRepository,
   WorkspaceRepository,
   WorkspaceRequestRepository,
+  type WorkspaceUntil,
   WriteRejectedError,
   workflowIdentity,
   workspaceHolds,
@@ -290,6 +291,8 @@ export interface GoLiveOptions {
   nudge(): void
   /** Story 790: the releases, which go live as their workspaces' time does. */
   releases?(): ReleaseTimer | undefined
+  /** Story 1117: makes the changes that take down what was published with a time to unpublish. */
+  untils(): Promise<void>
 }
 
 /** Story 790: a release's part in the timer's run, by its id. */
@@ -318,6 +321,10 @@ export interface GoLiveRun {
   failed: Array<{ key: string; reason: string }>
   checked: Array<{ key: string; reason: string | null }>
 }
+
+/** Story 1117: one that takes down what another put up passes over what is gone, or changed, since. Pure. */
+const passesOver = (workspace: Workspace): boolean =>
+  workspace.changeOnly && workspace.takesDown !== undefined
 
 /** Story 789: what it tries and publishes, it has checked against the others itself. */
 const quietly = <T>(work: () => Promise<T>): Promise<T> =>
@@ -512,14 +519,15 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     const holds = await workspaceHolds(db, workspace.id)
     if (approval?.holds && approval.holds !== holds)
       return { reason: GO_LIVE_REASONS.changedApproved }
-    if (goLive.holds !== holds) return { reason: GO_LIVE_REASONS.changed }
+    const passes = passesOver(workspace)
+    if (goLive.holds !== holds && !passes) return { reason: GO_LIVE_REASONS.changed }
     const answers = await times().answers(workspace.id)
-    if (goLive.main) {
+    if (goLive.main && !passes) {
       const moved = await mainSince(db, await touchesIn(db, workspace, answers), goLive.main)
       if (moved.length > 0) return { reason: GO_LIVE_REASONS.main(moved) }
     }
     const { before } = await othersOf(workspace, goLive.at, goLive.setAt)
-    const inFront = await reasonBefore(workspace, before, answers)
+    const inFront = passes ? undefined : await reasonBefore(workspace, before, answers)
     if (inFront) return inFront
     const accepted = approval ? approval.accepted : goLive.accepted
     const blocker = (await options.inItsWay(workspace, accepted))[0]
@@ -676,6 +684,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
           if (!(await times(tx).claimed(workspace.id, claim))) return GO_LIVE_REASONS.failed
           // Read again: a member group renamed since moves what it held with it (story 850).
           const now = await times(tx).locked(workspace.id)
+          if (passesOver(workspace))
+            return (await workflowsNow(tx)) === workflows ? undefined : AGAIN
           if ((await workspaceHolds(tx, workspace.id)) !== now.goLive?.holds)
             return GO_LIVE_REASONS.changed
           // Story 789: moved, deleted or taken down in Main between the check and here.
@@ -745,6 +755,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     await each('Finishing', 'requests', () =>
       requests.finishLeft(new Date(now.getTime() - 120_000)),
     )
+    await each('Making', 'what takes pages down', () => options.untils())
     const releases = options.releases?.()
     await each('Finishing', 'releases', async () => releases?.settle(stale))
     await each('Looking at', 'releases', async () => releases?.emptied())
@@ -773,6 +784,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         else if (done) run.failed.push({ key: workspace.key, reason: done.reason })
       })
     }
+    if (run.published.length > 0)
+      await each('Making', 'what takes pages down', () => options.untils())
     for (const id of await times().scheduled()) {
       const workspace = await workspaces.byId(id)
       if (!workspace?.goLive || workspace.goLive.at.getTime() <= now.getTime()) continue
@@ -914,6 +927,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         rehearse?: boolean
         /** Story 789: each conflict with one scheduled before it, by its id. */
         answers?: Readonly<Record<string, 'mine' | 'theirs'>>
+        /** Story 1117: when what it puts up comes down again; null for never, as it has it otherwise. */
+        until?: WorkspaceUntil | null | undefined
       },
     ): Promise<{ outcome: WorkspaceMergeOutcome | undefined; reopened?: true }> {
       if (workspace.state !== 'open') throw new ApprovalRefused(GO_LIVE_SAID.published, 409)
@@ -948,7 +963,9 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         if (refused.length > 0) throw new RequestRefused(GO_LIVE_SAID.notEvery, 403, refused)
       }
       // Story 789: what others scheduled change, before it and after.
-      const { before, after } = await othersOf(workspace, asked.at)
+      const others = await othersOf(workspace, asked.at)
+      const { after } = others
+      const before = passesOver(workspace) ? [] : others.before
       const kept = await times().answers(workspace.id)
       const clashes = await clashesBefore(workspace, before, kept)
       if (clashes.addresses.length > 0)
@@ -1019,6 +1036,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
           accepted: agreed,
           tried: asked.at.getTime() - now.getTime() <= TRIED_BEFORE_MS,
           main,
+          until: asked.until === undefined ? workspace.until : asked.until,
         })
         await times(tx).answer(workspace.id, answers)
         const notices = new ApprovalNoticeRepository(tx)

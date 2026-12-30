@@ -43,6 +43,7 @@ const upgrade = async (s: MediaLanguageSite) => {
     'AddCompositionOrder',
     'KeepValuesAsTheyAre',
     'AddChangesOnly',
+    'AddWorkspaceUntil',
   ])
   await s.h.server.poll()
 }

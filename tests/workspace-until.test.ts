@@ -41,6 +41,8 @@ interface Listed {
   goLive?: { at: string; state: string; reason: string | null; by: { name: string } }
 }
 const listed = async (who: Harness) => (await who.json<{ items: Listed[] }>(WORKSPACES)).items
+const viewOf = (s: Site, key: string, who: Harness = s.people.editor) =>
+  who.json<Listed>(`${WORKSPACES}/${key}`)
 const secondOf = async (s: Site, name = 'Offer') =>
   (await listed(s.admin)).find((w) => w.name === `${name}, until`)
 const theSecond = async (s: Site) => {
@@ -125,7 +127,7 @@ describe(`a workspace published with a time to unpublish (${dialectUnderTest})`,
     await s.ok(
       await s.merge(s.people.editor, key, { at: at.toISOString(), until: until.toISOString() }),
     )
-    expect((await s.viewOf(key)) as Listed).toMatchObject({ until: until.toISOString() })
+    expect(await viewOf(s, key)).toMatchObject({ until: until.toISOString() })
     expect(await secondOf(s)).toBeUndefined()
     expect((await run(s, after(at))).published).toEqual([key])
     const { key: second } = await theSecond(s)
@@ -206,7 +208,7 @@ describe(`the time to unpublish (${dialectUnderTest})`, () => {
       }),
     )
     await s.ok(await s.call(s.people.editor, 'POST', `${WORKSPACES}/${key}/unschedule`, {}))
-    expect(((await s.viewOf(key)) as Listed).until ?? null).toBeNull()
+    expect((await viewOf(s, key)).until ?? null).toBeNull()
     await s.ok(await s.merge(s.people.editor, key))
     expect(await live(s, page)).toBe(true)
     expect(await secondOf(s)).toBeUndefined()
@@ -219,10 +221,10 @@ describe(`the time to unpublish (${dialectUnderTest})`, () => {
     const merge = (body: object) => s.merge(s.people.editor, key, body)
     await s.ok(await merge({ at: inHours(2).toISOString(), until }))
     await s.ok(await merge({ at: inHours(3).toISOString() }))
-    expect(((await s.viewOf(key)) as Listed).until).toBe(until)
+    expect((await viewOf(s, key)).until).toBe(until)
     expect((await merge({ at: inHours(6).toISOString() })).status).toBe(400)
     await s.ok(await merge({ at: inHours(6).toISOString(), until: null }))
-    expect(((await s.viewOf(key)) as Listed).until ?? null).toBeNull()
+    expect((await viewOf(s, key)).until ?? null).toBeNull()
   })
 
   test('is not made of a workspace that was not published at its time', async () => {
@@ -259,7 +261,7 @@ describe(`the time to unpublish (${dialectUnderTest})`, () => {
       201,
     )
     const { key: summer } = (await release.json()) as { key: string }
-    expect(((await s.viewOf(key, s.admin)) as Listed).until ?? null).toBeNull()
+    expect((await viewOf(s, key, s.admin)).until ?? null).toBeNull()
     await s.ok(await s.call(s.admin, 'POST', `${API}/releases/${summer}/publish`, {}))
     expect(await secondOf(s)).toBeUndefined()
   })
@@ -300,11 +302,12 @@ describe(`the change that takes the pages down (${dialectUnderTest})`, () => {
     expect(deleted.status, await deleted.text()).toBe(200)
     await s.ok(await s.call(s.admin, 'PUT', `${V1}/document/${down}/unpublish`, { cultures: null }))
     const names = ['Binned', 'Down', 'Gone']
-    expect((await theSecond(s)).passedOver?.toSorted()).toEqual(names)
+    const waits = await viewOf(s, second.key)
+    expect(waits.passedOver?.toSorted()).toEqual(names)
     const ran = await run(s, after(until))
     expect(ran).toMatchObject({ published: [second.key], failed: [] })
     expect(await live(s, page)).toBe(false)
-    const over = (await s.viewOf(second.key)) as unknown as Listed
+    const over = await viewOf(s, second.key)
     expect(over.passedOver?.toSorted()).toEqual(names)
   })
 
@@ -361,7 +364,7 @@ describe(`the change that takes the pages down (${dialectUnderTest})`, () => {
     )
     const time = await s.db.q
       .selectFrom('workspace')
-      .select(['until_at', 'until_by', 'until_with'])
+      .select(['until_by', 'until_with'])
       .where('key', '=', key)
       .executeTakeFirstOrThrow()
     await run(s, after(inHours(2)))
@@ -370,7 +373,13 @@ describe(`the change that takes the pages down (${dialectUnderTest})`, () => {
     await repo.discard(((await repo.byKey(made)) as Workspace).id)
     await s.db.q
       .updateTable('workspace')
-      .set({ ...time, until_pages: null, until_made: null })
+      .set({
+        until_at: DbDate.toDb(until),
+        until_by: time.until_by,
+        until_with: time.until_with,
+        until_pages: null,
+        until_made: null,
+      })
       .where('key', '=', key)
       .execute()
     await run(s, after(until))
@@ -378,7 +387,7 @@ describe(`the change that takes the pages down (${dialectUnderTest})`, () => {
     const { items } = await s.people.editor.json<{
       items: Array<{ kind: string; reason?: string }>
     }>(`${API}/inbox`)
-    expect(items.filter((i) => i.kind === 'not-published')).toHaveLength(1)
+    expect(items.filter((i) => i.kind === 'cannot-publish')).toHaveLength(1)
     expect(await live(s, page)).toBe(true)
     expect(await secondOf(s)).toBeUndefined()
   })
@@ -395,7 +404,7 @@ describe(`a time to unpublish where a workflow covers the page (${dialectUnderTe
       until: until.toISOString(),
     })
     await s.approve(s.people.legal, key)
-    expect(((await s.viewOf(key)) as Listed).until).toBe(until.toISOString())
+    expect((await viewOf(s, key)).until).toBe(until.toISOString())
     await run(s, after(at))
     const second = await theSecond(s)
     expect(second.goLive).toMatchObject({ state: 'scheduled', reason: null })
@@ -421,7 +430,7 @@ describe(`a time to unpublish where a workflow covers the page (${dialectUnderTe
     const until = inHours(5)
     await s.send(key, { until: until.toISOString(), hold: true })
     await s.approve(s.people.legal, key)
-    const held = (await s.viewOf(key, s.admin)) as Listed
+    const held = await viewOf(s, key, s.admin)
     expect(held.until).toBe(until.toISOString())
     const earlier = await s.merge(s.admin, key, { until: inHours(3).toISOString() })
     expect(await said(earlier)).toEqual([

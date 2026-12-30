@@ -34,6 +34,7 @@ import {
   runWorkspaceMerge,
   SILENT,
   schedulesChanged,
+  systemActor,
   userActor,
   type WorkspaceFileMerging,
   type WorkspaceMergeOutcome,
@@ -47,12 +48,16 @@ import {
   type Db,
   DocumentRepository,
   Locks,
+  NodeRepository,
   type NodeSchemaState,
+  type PutUp,
   ReadAhead,
   RedirectRepository,
   readWorkflows,
   type ScheduledAnswer,
   type Workspace,
+  type WorkspaceUntil,
+  WorkspaceUntilRepository,
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
 import { convertValue } from '@crombolo/schema'
@@ -196,6 +201,8 @@ export interface WorkspaceMerging {
       scheduledFor?: Date
       /** Story 789: what each settled with others scheduled, by its id; as it holds them by default. */
       answers?: ReadonlyMap<number, readonly ScheduledAnswer[]>
+      /** Story 1117: when what it puts up comes down again, null for never; as it holds it by default. */
+      until?: WorkspaceUntil | null
       /** Story 790: the release these are published as. */
       release?: { id: number; name: string }
       /** Story 920: who is told why it is refused, `principal` by default; null where more than one reads it. */
@@ -211,6 +218,13 @@ export interface WorkspaceMerging {
   follow?(name: string, work: () => Promise<void>): Promise<boolean>
   /** Tries again what `follow` couldn't do. */
   finish?(): Promise<void>
+  /** Story 1117: takes these down in a workspace, on the transaction it is made in, as whoever this is. */
+  takeDown(
+    tx: Db,
+    workspace: Workspace,
+    pages: readonly PutUp[],
+    by: { id: string; name: string },
+  ): Promise<void>
   /**
    * What stands in the way of a merge by this person as things are, asked again as it runs:
    * a live media file a staged change's own would replace that they may not change (story 659).
@@ -888,6 +902,18 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         closing: async (tx, made) => {
           for (const w of list) await noteToPutLive(tx, options.mediaFiles.store, w)
           await tracker.keep(tx, before)
+          const untils = new WorkspaceUntilRepository(tx)
+          for (const w of list) {
+            const { up = [], down } = made.pages.get(w.id) ?? {}
+            if (!w.changeOnly || !w.takesDown)
+              await untils.published(w.id, up, list.length > 1 ? undefined : run.until)
+            else
+              await untils.passedOver(
+                w.id,
+                w.takesDown,
+                w.takesDown.pages.flatMap((p) => (down?.has(p.key) ? [] : [p.name])),
+              )
+          }
           await run.closing?.(tx, made)
         },
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
@@ -932,6 +958,23 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       return late
         ? { ...outcome, warnings: [...(outcome.warnings ?? []), PUBLISHED_NOT_FINISHED] }
         : outcome
+    },
+    async takeDown(tx, workspace, pages, by) {
+      const inIt = createWorkspaceOperations(
+        { db: tx, repository, refusalReason },
+        { id: workspace.id, name: workspace.name },
+      )
+      const main = new NodeRepository(tx)
+      for (const page of pages) {
+        const node = await main.byKey(page.key)
+        if (!node || node.trashed) continue
+        const done = await inIt.unpublish(
+          systemActor('publishing', { user: by }),
+          page.key,
+          page.cultures,
+        )
+        if (!done.ok) throw new Error(`"${page.name}" could not be taken down: ${done.reason}`)
+      }
     },
     follow,
     async finish() {
