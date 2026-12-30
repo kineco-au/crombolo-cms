@@ -429,6 +429,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `986` | A change sent to another site brings all of it (0.117.0) | should | S | done | — |
 | `1038` | A content file from before takes no language of a block away unsaid (0.117.0) | must | S | done | — |
 | `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | done | 836, 957 |
+| `1134` | Words kept by an undo stay where their nesting was changed (0.117.0) | must | S | done | 985 |
 
 ### Epic L — Routing
 
@@ -913,6 +914,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | done | 955 |
 | `1065` | What is below an item in the bin stays with it (0.117.0) | should | S | done | 1060 |
 | `1070` | An undo puts an item back in its order beside a copy made since (0.117.0) | should | S | done | 1059 |
+| `1132` | Emptying the media bin keeps what a workspace made there (0.117.0) | must | S | done | 961, 1021, 1050 |
+| `1133` | Undoing an order leaves what came there since in its place (0.117.0) | must | M | done | 947, 1059, 1070, 1071 |
 | `1049` | The random runs carry each change to a second site (0.117.0) | must | M | done | 938, 1043 |
 
 

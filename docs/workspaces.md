@@ -1596,6 +1596,8 @@ tree's lock:
   changed since, the workspace's replaces it. The publish page says so under *To know* and the publish dialog above its choices, a dry run and the
   publish itself in `warnings`, and the plan in `notes`. In a release or several together it names both: *In "B": once "A" is published, the order
   of what is at the top level was changed in Main since; the workspace's replaces it.*
+- **What came there in Main since keeps to its place** (story `1133`) unless the workspace gives that place to something: it then comes straight after it,
+  so no two items have one place after a publish. It is the same for an order given by an undo in a workspace.
 - **One after another** (story 564): a workspace published after another meets the first's
   publish as it meets a change made in Main directly, its pages having begun from a Main
   older than that publish. Fields each changed apart both go in; one both changed differently

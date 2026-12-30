@@ -59,7 +59,7 @@ import {
   withSharedFieldsNamed,
 } from '@crombolo/core'
 import { blocksVaryByLanguage, restoreBlockLanguage } from '../block-languages.ts'
-import { allPlaces, placeMade } from '../child-order.ts'
+import { allPlaces, asPlaced, placeMade } from '../child-order.ts'
 import { appendCacheInstruction, appendCacheInstructions } from '../cluster.ts'
 import { AnswerOutdatedError, shownAs } from '../conflict-shown.ts'
 import type { Db } from '../database.ts'
@@ -3112,6 +3112,14 @@ export class DocumentRepository {
       excludeKeys,
       this.#workspace,
     )
+  }
+
+  /** All of a parent's children, each with the number it has: in a workspace, as its publish leaves them. */
+  async placedChildren(parentKey: string | null): Promise<NodeRow[]> {
+    const { items } = await this.children(parentKey, 0, Number.MAX_SAFE_INTEGER)
+    const parentId = parentKey ? (await this.#nodes.byKey(parentKey))?.id : SystemNodes.Root
+    if (this.#workspace === undefined || parentId === undefined) return items
+    return asPlaced(this.#db, this.#workspace, parentId, this.objectType, items)
   }
 
   /** The recycle bin's tree: trashed documents, top level being what was trashed directly. */
