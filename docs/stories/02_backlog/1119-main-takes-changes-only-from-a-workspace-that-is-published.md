@@ -55,7 +55,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 **Decided by the maintainer, 2026-12-30:** a change with something no workspace holds (`cannotHold`, `change-undo.ts`: a member type, a workflow) keeps the undo at once, for administrators only, as today. It undoes the whole change in Main, its pages too, so the confirmation lists all that changes at once, and `crombolo revert` says it before it asks. Everyone else is refused, with why. No other undo is done at once.
 
-**To be decided:** a site with `CROMBOLO_WORKSPACES=false` (`1114` asks it too).
+A site with `CROMBOLO_WORKSPACES=false` doesn't start, since `1114`.
 
 **Tests,** the first failing first: `writers-to-main.test.ts` gets a column, refused or let through with why, checked against the table in the doc; `main-merge-only.test.ts` without its setting; `change-undo*.test.ts`; `every-change-has-a-place.test.ts`; both databases.
 

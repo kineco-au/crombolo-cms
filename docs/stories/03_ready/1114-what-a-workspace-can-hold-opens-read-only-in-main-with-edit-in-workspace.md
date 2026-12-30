@@ -35,7 +35,7 @@ What no workspace holds is changed in Main as now: users and groups, hostnames, 
 
 **Decided by the maintainer, 2026-12-30:** *Delete permanently* and *Empty* are done in Main at once, as today, with the rights they ask today (`1152`). No workspace takes a restore or an emptying today: `docs/workspaces.md`, “Which place takes what”, has the bin as Main's alone.
 
-**To be decided:** what a site with `CROMBOLO_WORKSPACES=false` does. Read only, with no workspaces, it could not be edited at all.
+**Decided by the maintainer, 2026-12-30:** workspaces are always on, and a site with `CROMBOLO_WORKSPACES=false` doesn't start until that is taken out (`config.ts`): *CROMBOLO_WORKSPACES=false is no longer supported, as Main is changed through workspaces. Remove it to start the site.* It stops before anything is migrated, so the site can go back to the release it was on. Set to `true`, or not at all, it starts, and the setting does nothing. `crombolo upgrade check` lists it first, as something to do before the upgrade.
 
 **Tests,** the first failing first: `main-read-only-model.test.ts`; `save-choices` for the order and the free name, on both databases; `every-change-has-a-place.test.ts` for what stays in Main; `backoffice-dialogs.test.ts`; then the browser test. `covered-save*.browser.ts`, `covered-prompt.browser.ts`, `publish-alone.browser.ts` and `publish-to-main.browser.ts` are rewritten or go.
 
@@ -45,6 +45,7 @@ What no workspace holds is changed in Main as now: users and groups, hostnames, 
 
 ## Acceptance criteria
 
+- [ ] A site with `CROMBOLO_WORKSPACES=false` doesn't start, says what to remove, and has migrated nothing. Without it, or with `true`, it starts. `crombolo upgrade check` finds it before the upgrade. The routes and screens that read the setting don't any more, and it is gone from `docs/configuration.md`.
 - [ ] In Main a page, a media item, a Library item, a type, a template or other code file, and a setting a workspace can hold (forms, actions, routes, middleware, SEO, synonyms and media access, and the dictionary, whose own screens `918` does) each open with their values as text and nothing to type in, and with no *Save*, *Save and publish*, *Publish* or *Schedule*. Languages are left as they are: `946` keeps them changed in Main.
 - [ ] *Edit in workspace* lists the workspaces the person may work in that can still be changed, those that already change the item first, then *New workspace*. A scheduled workspace is not offered. Choosing one opens the same item there, ready to edit.
 - [ ] *New workspace* makes one named after the item, with a number added where the name is taken, and opens the item in it.

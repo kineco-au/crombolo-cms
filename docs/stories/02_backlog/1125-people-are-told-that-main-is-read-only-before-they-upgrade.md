@@ -36,6 +36,7 @@ It takes things away, so it is said first and plainly. The words of guides and w
 
 ## Acceptance criteria
 
+- [ ] The release notes, under *Upgrading*, say first that a site with `CROMBOLO_WORKSPACES=false` won't start until it is removed (`1114`).
 - [ ] The release notes of 0.118.0 open with it: Main is read only and how a change is made now; where each person's drafts are; where a page's times went; where changes with no workspace are listed; the flags that are refused and what to write instead; what an API client must change.
 - [ ] Every guide, walkthrough and template that edits or publishes in Main does it in a workspace, and `bun run generate` is clean.
 - [ ] `docs/workspaces.md` opens with the rule, and no doc at the root of `docs/` describes a site that works in Main.
