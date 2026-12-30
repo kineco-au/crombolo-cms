@@ -131,7 +131,7 @@ describe.skipIf(dialectUnderTest !== 'postgres')('the databases of a run', () =>
     ['fails', 1],
     ['killed', 1],
   ] as const)(
-    'are gone once it %s',
+    'are gone, whichever way it ends: %s',
     async (how, code) => {
       const { child, output, databases } = run(how)
       const names = await databases()
