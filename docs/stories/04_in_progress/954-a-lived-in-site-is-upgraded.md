@@ -37,7 +37,8 @@ Crombolo, with the damage check, while a candidate waits.
 - [ ] What the release notes say an upgrade leaves for a person to do is tried, and is all there is. *Not all: the end of this page lists the lines tried and those held only by
       their own stories' tests.*
 - [x] People who host Crombolo are asked to run the damage check on their sites as the release is announced to them; the release skill says so.
-- [ ] Every fault found is fixed in 0.117.0, here or in a story of its own. *Four are fixed here; four wait for stories, below.*
+- [x] Every fault found is fixed in 0.117.0, here or in a story of its own. *Four are fixed here; the other four, below, are `1108`, in 0.117.0, and `1109` to `1111`, moved to
+      0.118.0 by the maintainer on 2026-12-30.*
 - [x] No new `crombolo` command: nothing a site does changes. `docs/testing.md` and `docs/packaging-and-upgrades.md` say so.
 
 ## Implementation
@@ -71,7 +72,7 @@ Each was reduced and confirmed. The first four are mended here, with `tests/live
 | On SQLite any command, one that only reads too, could stop at once with *database is locked* as another ended | the lock is waited for from the start |
 | `crombolo upgrade` said `schema   undefined +` where only the framework's migrations ran | `up to date` |
 
-For stories of their own, none of them new in 0.117.0:
+In stories of their own, none of them new in 0.117.0: `1108`, `1110`, `1111` and `1109`, in the order below.
 
 - **A site's own content files can't be applied to it once a photo was uploaded.** `crombolo media import`, `content export --all`, `site apply`: refused, *"pier.png" is
   already here and its umbracoFile differs from the bundle's*, for each item uploaded on the site. Nothing is lost. A file's address is made from the item's key
