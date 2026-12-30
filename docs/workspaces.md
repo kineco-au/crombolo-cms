@@ -739,7 +739,7 @@ still rolls back in Main as before.
   after it, a conflict at the publish (story 679).
 - **Where:** the Management API's `PostDocumentVersionByIdRollback` and
   `PostElementVersionByIdRollback` with the `Crombolo-Workspace` header (`WORKSPACE_OPERATIONS`),
-  which is how the back office's covered prompt replays one Main refused; and the History
+  which is how the back office sends one asked for in Main (story 1114); and the History
   routes (`<backoffice>/crombolo/api/history/…`), which take the header too, refusing a published
   workspace and a write to one sent or staged. In the back office the item's *Rollback*
   action, while the tab is in a workspace, opens the workspace's screen in place of Umbraco's
@@ -1567,19 +1567,9 @@ tree's lock:
   for its workspace's approval, but one that publishes or takes down a covered page no
   workflow let through where it was made is refused, naming the workflow (stories 669, 676);
   one opened to work in is sent.
-- **A covered change starts in a workspace** (story 669): Main refuses it, and the back
-  office's Save or Publish asks for a new workspace, named as the page to start with, saves
-  the change there and switches to it ([workflows](workflows.md#the-gate)). Story 716: a page
-  covered when it opens says so on its buttons instead: *Save* and *Save and preview* hold
-  *Save as new workspace* and *Save into workspace*, and an administrator's plain *Save* keeps
-  the draft in Main ([workflows](workflows.md#a-covered-pages-bottom-bar-story-716)). Story
-  720: media, Library items and the types, code and settings a workflow covers by kind say the
-  same; an administrator keeps a plain *Save* on a Library item, which has a draft, and has
-  *Save without approval*, with a reason, on the rest, whose save is live
-  ([workflows](workflows.md#an-item-of-a-kinds-save-story-720)). Story 777: where nothing covers
-  the item and Main can be changed, *Save* and *Save and preview* are as they were, with the same
-  two choices in a menu beside them
-  ([workflows](workflows.md#save-where-nothing-covers-the-item-story-777)).
+- **A covered change starts in a workspace** (story 669): Main refuses it
+  ([workflows](workflows.md#the-gate)), and the back office changes nothing a workspace holds in Main
+  ([Main in the back office](#main-in-the-back-office-story-1114)).
 - **What follows a Main write follows the publish, once:** each page's event goes
   through Main's event sink (webhooks, search, the outbox) and the published cache is
   rebuilt.
@@ -2181,12 +2171,9 @@ keeps the guarantee the retired setting gave, without the workspace of one's own
 changes only from a workspace. Every direct write to Main of a page, media, a Library item, a file
 of types and code or a settings value is refused, administrators included, from the back
 office, the Management API, the plugin's routes, the remote protocol, API clients and the
-command line: *Main takes changes only from a workspace: make this change in a workspace.* The back
-office's *Save* in Main holds *Save as new workspace* and *Save into workspace*, for an
-administrator too, on pages (story 716, [workflows](workflows.md#a-covered-pages-bottom-bar-story-716))
-and on media, Library items, types and code and settings (story 720),
-and a Publish offers story 669's prompt, opening a named workspace holding the change and
-switching to it; the command line takes `--workspace <name>` and an API client
+command line: *Main takes changes only from a workspace: make this change in a workspace.* In the
+back office nothing is saved in Main on any site ([Main in the back
+office](#main-in-the-back-office-story-1114)); the command line takes `--workspace <name>` and an API client
 the `Crombolo-Workspace` header. A workspace is published by whoever holds each change's
 permissions (story 650): directly where no workflow covers it, by approval where one does.
 Schedules set in a workspace take effect at its publish. Not affected: a site's first start,
@@ -2199,59 +2186,19 @@ is in [`workflows.md`](workflows.md#main-takes-changes-only-from-a-workspace).
 
 #### Publishing to Main in one step (story 703)
 
-On a page no workflow covers, which the person could publish directly, *Save and publish* in Main
-needs no prompt: the change goes to Main as a publish, by that person.
+From the command line: `crombolo content publish <page> --to-main`, `content unpublish <page>
+--to-main` (story 778) and `content update … --to-main`: a workspace named after the page, the change made
+there, published at once as whoever is signed in, as `site import
+--to-main` publishes an import. Since story 785 the command asks the publishing request below, which
+holds the sequence; `--dry-run` on all three asks its dry run. Refused, writing nothing, where a workflow covers the page (or a
+page below it, with `--descendants`), where the person may not make or publish the change (the
+workspace is discarded). On a site whose Main is not workspace-only `--to-main` is
+ignored, as for `site import --to-main`, and the change is made in Main. A conflict leaves the
+change in its workspace, naming it. `-o json` answers `published: { workspace, changeId }`, or
+`publishedToMain` from `content update`.
 
-- **The button** takes the place of Umbraco's *Save and publish* (`publish-to-main.js`, a
-  workspace action overwriting `Umb.WorkspaceAction.Document.SaveAndPublish` while its condition
-  holds, built as Umbraco's own split button), and reads *Publish to Main*.
-- **Its menu** (story 778): *Schedule publish*, *Publish with
-  descendants* and *Unpublish*, each through its usual dialog and to Main in the same one step.
-  *Unpublish* shows only to those who may. *Publish with
-  descendants* accepts that the pages go with the drafts they hold in Main (`publishes-shared-draft`),
-  as publishing them there would. The button holds only its own menu, never Umbraco's items.
-- **What it does** (story 785, `publishing-steps.js`, deciding by `publish-to-main-model.js`):
-  asks what Umbraco's own asks (the languages, the times, whether the unpublished pages below go
-  too, discarding unsaved changes before *Unpublish*) and checks the page as it does, then makes
-  the one publishing request below with what is typed, every language and upload included. The
-  request opens a workspace named after the page, as *Create workspace*'s field starts, makes the
-  save and publish there, publishes it at once and discards what it opened where nothing was kept;
-  the button then reloads the page and stays in Main, saying what Umbraco and the server's answers
-  said before. The workspace, the change, the audit log and `Crombolo.WorkspacePublished` are as the
-  steps the browser made before (`tests/publishing.test.ts` compares them). Nothing is sent for
-  approval (`send: false`): what a workflow covers, a page below with *Publish with descendants* or
-  one covered since it was opened, is kept in its workspace as a failed publish is, below.
-- **Whether it shows:** `GET /publish-to-main/{page}` answers `{ direct, unpublish, page }`: Main is
-  workspace-only, no workflow covers the page, the person may update and publish it where it stands,
-  and it is not CI. `GET /mine` answers `mainWorkspaceOnly`,
-  and only then is the button registered. A page not saved yet keeps Umbraco's button.
-- **Fallbacks keep 669's prompt:** *Save* alone (since story 716, *Save* holds *Save as new
-  workspace* and *Save into workspace* instead), a page a workflow covers, one the person may
-  not publish, a page not saved yet. The prompt is titled
-  *New workspace*, with an info box under the title giving the reason: "Main takes changes only
-  by a publish, so this change needs a new workspace.", or "<Workflow> covers this page, so this
-  change needs a new workspace." The workspace-only refusal names a covering workflow
-  (`covered.workflow`) for it. Inside a named workspace nothing changes.
-- **A failed publish** (a conflict, a refusal, a workflow covering part of it) leaves the change in its workspace and switches the
-  tab there, the page saying "Not published to Main: <reason> Your change is kept here."
-  (`publish-to-main-line.js`, in the screen banner). A publish refused once the page was saved
-  leaves it there too, and one Umbraco's checks stop is saved as typed in a workspace named after
-  the page (a `save-draft` request), the tab moving there, as Umbraco saves a page whose publish it
-  stops. Where nothing was saved, a cancelled dialog or a refused save, no workspace is left and
-  the page keeps what was typed. A publish refused as not the person's to make (`400`, `403`)
-  discards the workspace, as the command line's `--to-main` does, and says why. A request that gets
-  no answer says *Connection lost* as any save does, that it may have completed, and leaves what
-  was typed.
-- **From the command line:** `crombolo content publish <page> --to-main`, `content unpublish <page>
-  --to-main` (story 778) and `content update … --to-main`: a workspace named after the page, the change made
-  there, published at once as whoever is signed in, as `site import
-  --to-main` publishes an import. Since story 785 the command asks the publishing request below, which
-  holds the sequence; `--dry-run` on all three asks its dry run. Refused, writing nothing, where a workflow covers the page (or a
-  page below it, with `--descendants`), where the person may not make or publish the change (the
-  workspace is discarded). On a site whose Main is not workspace-only `--to-main` is
-  ignored, as for `site import --to-main`, and the change is made in Main. A conflict leaves the
-  change in its workspace, naming it. `-o json` answers `published: { workspace, changeId }`, or
-  `publishedToMain` from `content update`.
+The back office's *Publish to Main* did the same until story 1114. `GET /publish-to-main/{page}`,
+which it read, is answered for a tab opened before the upgrade, until story 1119.
 
 ### One request for each publishing action (story 785)
 
@@ -2297,10 +2244,7 @@ protocol CI is refused each but `workspace` (story `831`).
   (`tests/publishing-cli.test.ts`).
 - **Nothing gets round a rule:** `tests/publishing.test.ts` holds each, a person without the
   permission, a page a workflow covers and one below it, a conflict, a draft in Main, content
-  locked, and an administrator's and an editor's rights. *Publish to Main*, its menu and a page's
-  *Save as new workspace* make it too (`publishing-steps.js`); their tests watch that one request.
-  The *Save as new workspace* of media, Library items, types and code and settings (story 720) is
-  still each screen's own save, sent into the workspace it opens.
+  locked, and an administrator's and an editor's rights.
 
 An extension's routes and screens (story 459) are sent the tab's workspace too, and what
 they write through `api` lands there, in the person's rights; one naming none lands in
@@ -2512,6 +2456,41 @@ published is checked together by `changes check --since <change>` (story `406`,
   (`GET` says what it would do, story 833),
   and `PUT changes?check=true`, which says what applying a change would do and changes nothing.
 
+## Main in the back office (story 1114)
+
+What a workspace can hold is read only in Main: pages, blueprints, media, Library items, content,
+media and data types, templates, code files, forms, actions, routes, middleware, search and
+sharing, synonyms and media permissions. Main is changed by publishing a workspace.
+
+- **The screens.** `main-read-only-guard.js` puts a rule on the item's `readOnlyGuard` while the tab
+  is in Main, before the site has answered anything, so nothing is open to typing meanwhile. Fields
+  show as text. A type's *Template* and *Source* go by the same place (`filesInMain`, `type-tabs.js`),
+  and the plugin's own screens ask `howMainStands()` (`main-read-only.js`).
+- **The bar.** *Save* and *Save and preview* have the condition `Crombolo.Condition.InWorkspace`, and
+  *Save and publish*, *Schedule* and *Publish* are gone from both places. *Edit in workspace*
+  (`crombolo-edit-in-workspace`) lists the workspaces the person may work in that can still be
+  changed, those already changing the item first
+  ([workflows](workflows.md#the-workspaces-offered-for-an-item-stories-716-720-1114)), then *New
+  workspace*. The tab goes to the one chosen, at the same address.
+- **A new workspace** is named after the item, or *New page* and its like for one being made.
+  `POST /` with `free: true` adds a number where an open workspace has the name (`freeName`); without
+  it a name is taken as given, as before.
+- **The trees and lists.** Copying, moving, sorting, deleting, unpublishing, renaming a file, putting
+  back a version, and setting who may see a page ask the same before anything is sent
+  (`main-ask.js`), and the request goes to the workspace chosen. What is asked for together is asked
+  once. The tab follows once the last is answered; *Cancel* sends nothing, and a workspace made for
+  a change that was refused is discarded. Making an item asks before its screen opens. Which requests
+  these are is held to `WORKSPACE_OPERATIONS` by `tests/main-ask.test.ts`.
+- **Somebody who may not work in a workspace** sees the item with no button, and is told so where a
+  tree's own menu is used.
+- **Changed in Main as before:** what [Which place takes what](#which-place-takes-what-story-906)
+  gives Main alone, languages, the dictionary's own screens until story 918, turning middleware off
+  and on, and restoring, deleting for good and emptying in the recycle bin.
+- **A site that takes its content by change** keeps its own line, has no *Edit in workspace*, and
+  changes its settings in Main as it did.
+- **An extension's own screen** isn't closed by the rule. A write it sends through the back office's
+  client is asked about as the trees' are.
+
 ## In the back office (story 384)
 
 - **The strip under Content is what a workspace holds** (story 419): Pages, Components, Media,
@@ -2552,9 +2531,7 @@ published is checked together by `changes check --since <change>` (story `406`,
   and the rest of the person's own behind "2 more". Below it, who else changed it: one named
   with their workspace and *Open it there* where the person may open the workspace, else
   "Tom Reed changed this in a workspace"; several behind "3 others changed this in
-  workspaces" and *Who*. The workspace the tab is in is left out. *Save as new workspace*
-  shows the same line for the person's latest, with *Open it there* in a tab of its own, and
-  still saves.
+  workspaces" and *Who*. The workspace the tab is in is left out.
   - **One read.** `GET /touched/{item}` answers `items`, other people's as before with `at`,
     and `mine`, each workspace the person is in that changes the item, `{ workspace, owned,
     at }`. `at` is when it last changed the item: its latest version there, or the latest
@@ -2592,8 +2569,7 @@ published is checked together by `changes check --since <change>` (story `406`,
   section with a layout of its own (`workspaces-section.js`), open to whoever holds Content.
 - **A page's bar in a workspace** (story `793`, `workspace-bar.js`): *Save and preview*, then *Save*,
   the main button. A menu before them holds *Unpublish* on a page that will be live, *Bring back* on
-  one that will not; a page made there has none. *Save and publish* and
-  *Publish with descendants*, on the bar, in the tree and on a selection, are Main's alone. The top of
+  one that will not; a page made there has none. Nothing publishes one page alone (story `1114`). The top of
   the screen says *Not live*, and "Comes down when <workspace> is published" or "Goes live when
   <workspace> is published" (`workspace-live-line.js`).
 - **Publishing says what it does first** (stories `793`, `788`): "7 pages go live · About us comes down"

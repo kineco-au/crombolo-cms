@@ -21,6 +21,7 @@ import './callout.js'
 import { CANCELLED_HEADER } from './api.js'
 import { actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
+import { sharedMainAsk } from './main-ask.js'
 import { moveToSaved, quietly } from './saved-in.js'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
 
@@ -140,14 +141,22 @@ const thePrompt = () => {
  */
 export async function coveredFetch(input, init) {
   const prompt = thePrompt()
+  const asking = sharedMainAsk()
   let request
   try {
-    request = prompt.onRequest(new Request(input, init))
+    request = prompt.onRequest(await asking.onRequest(new Request(input, init)))
   } catch (error) {
     if (error?.name !== 'AbortError') throw error
     return new Response(null, { status: 409, headers: { [CANCELLED_HEADER]: 'true' } })
   }
-  return prompt.onResponse(await fetch(request), request)
+  try {
+    const response = await fetch(request)
+    asking.onResponse(response, request)
+    return prompt.onResponse(response, request)
+  } catch (error) {
+    asking.onError(error, undefined, request)
+    throw error
+  }
 }
 
 /** Installs the prompt on the Management API's client. */

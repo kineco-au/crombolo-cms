@@ -1,6 +1,6 @@
 /**
  * Story 1114: what a workspace can hold opens read only in Main. *Edit in workspace* takes a page to
- * a new workspace, where it is changed and Main keeps it.
+ * a new workspace, where it is changed and Main keeps it; a move from the tree asks where first.
  */
 import type { Page } from '@playwright/test'
 import {
@@ -9,6 +9,7 @@ import {
   expect,
   saveInWorkspace,
   settle,
+  showInTree,
   signIn,
   test,
   workspaceSwitch,
@@ -105,4 +106,44 @@ test('a page live in Main is read only there, and is changed in a workspace name
   const main = await read(page, key)
   expect(titleOf(main)).toBe('Before')
   expect(main.variants[0]?.state).toBe('Published')
+})
+
+test('deleting from Main’s tree asks where, Cancel leaves it, and a workspace takes it', async ({
+  page,
+  diagnostics,
+}) => {
+  // The client logs an action of its own that was cancelled.
+  diagnostics.allowed.push(...NOISE, 'UmbCancelError')
+  await signIn(page)
+  const name = unique('Old notice')
+  const key = await livePage(page, name)
+  const trash = async () => {
+    await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
+    await settle(page)
+    await showInTree(page, name)
+    const row = page.locator('umb-section-sidebar').getByRole('link', { name, exact: true })
+    await row.hover()
+    await page
+      .getByRole('button', { name: `View actions for '${name}'` })
+      .filter({ visible: true })
+      .first()
+      .click()
+    await page
+      .locator(
+        'uui-menu-item[data-mark="entity-action:Umb.EntityAction.Document.RecycleBin.Trash"]',
+      )
+      .filter({ visible: true })
+      .click()
+    await page.locator('uui-modal-dialog').last().getByRole('button', { name: /Trash/ }).click()
+    const asked = page.locator('dialog.crombolo-main-ask-dialog')
+    await expect(asked.getByRole('heading', { name: 'Edit in workspace' })).toBeVisible()
+    return asked
+  }
+  await (await trash()).getByRole('button', { name: 'Cancel' }).click()
+  expect((await read(page, key)).variants[0]?.state).toBe('Published')
+
+  await (await trash()).getByRole('menuitem', { name: 'New workspace' }).click()
+  await expect(workspaceSwitch(page)).toContainText(name, { timeout: 30_000 })
+  expect((await read(page, key)).variants[0]?.state).toBe('Published')
+  expect(await workspaceNamed(page, name)).toBeDefined()
 })

@@ -186,6 +186,9 @@ export const onInit = async (host, extensionRegistry) => {
   umbHttpClient.interceptors.request.use(onceKnown(asked))
   const mine = await asked
   tellMain(mine)
+  // Story 1114: a change asked for in Main's trees is asked where, before it is made.
+  const { installMainAsk } = await import('./main-ask.js')
+  installMainAsk(host, umbHttpClient)
   if (!mine?.enabled) return
   installWorkspaceGone()
   umbHttpClient.interceptors.response.use(watchRefusals)

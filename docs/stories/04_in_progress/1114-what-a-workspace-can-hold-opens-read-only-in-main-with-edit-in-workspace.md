@@ -45,15 +45,35 @@ What no workspace holds is changed in Main as now: users and groups, hostnames, 
 
 ## Acceptance criteria
 
-- [ ] A site with `CROMBOLO_WORKSPACES=false` doesn't start, says what to remove, and has migrated nothing. Without it, or with `true`, it starts. `crombolo upgrade check` finds it before the upgrade. The routes and screens that read the setting don't any more, and it is gone from `docs/configuration.md`.
-- [ ] In Main a page, a media item, a Library item, a type, a template or other code file, and a setting a workspace can hold (forms, actions, routes, middleware, SEO, synonyms and media access, and the dictionary, whose own screens `918` does) each open with their values as text and nothing to type in, and with no *Save*, *Save and publish*, *Publish* or *Schedule*. Languages are left as they are: `946` keeps them changed in Main.
-- [ ] *Edit in workspace* lists the workspaces the person may work in that can still be changed, those that already change the item first, then *New workspace*. A scheduled workspace is not offered. Choosing one opens the same item there, ready to edit.
-- [ ] *New workspace* makes one named after the item, with a number added where the name is taken, and opens the item in it.
-- [ ] Making, copying, moving, sorting and deleting in Main's trees each ask for a workspace the same way and are then done there. Restoring from the recycle bin makes a change with no workspace (`1151`), and deleting for good from it, or emptying it, is done in Main at once (`1152`).
-- [ ] Someone who may neither work in a workspace nor make one sees the item read only, with no button that would be refused.
-- [ ] What no workspace holds is changed in Main as before, shown by a test for each kind.
-- [ ] A read-only value is read out as one by a screen reader, and every button is reached by keyboard.
-- [ ] Words are short and in sentence case, with no hint text, and nothing is asked with the browser's own dialogs.
-- [ ] A browser test opens a live page in Main, takes *Edit in workspace*, *New workspace*, changes a field and saves it there, and finds Main as it was.
-- [ ] No new `crombolo` command: it takes buttons away, and the commands are `1120`'s. No operation added, so nothing joins the pairs and sequences of `938`.
-- [ ] Release notes.
+- [x] A site with `CROMBOLO_WORKSPACES=false` doesn't start, says what to remove, and has migrated nothing. Without it, or with `true`, it starts. `crombolo upgrade check` finds it before the upgrade. The routes and screens that read the setting don't any more, and it is gone from `docs/configuration.md`. — `tests/workspaces-default.test.ts`, `edit-in-workspace.test.ts`.
+- [x] In Main a page, a media item, a Library item, a type, a template or other code file, and a setting a workspace can hold (forms, actions, routes, middleware, SEO, synonyms and media access, and the dictionary, whose own screens `918` does) each open with their values as text and nothing to type in, and with no *Save*, *Save and publish*, *Publish* or *Schedule*. Languages are left as they are: `946` keeps them changed in Main. — `tests/main-read-only-model.test.ts` holds each kind and each button; a page is seen in `edit-in-workspace.browser.ts`. The dictionary's own screens are `918`'s.
+- [x] *Edit in workspace* lists the workspaces the person may work in that can still be changed, those that already change the item first, then *New workspace*. A scheduled workspace is not offered. Choosing one opens the same item there, ready to edit. — `tests/edit-in-workspace.test.ts` for the list and its order, `edit-in-workspace.browser.ts` for the same address.
+- [x] *New workspace* makes one named after the item, with a number added where the name is taken, and opens the item in it. — `tests/edit-in-workspace.test.ts`, `edit-in-workspace.browser.ts`.
+- [x] Making, copying, moving, sorting and deleting in Main's trees each ask for a workspace the same way and are then done there. Restoring from the recycle bin makes a change with no workspace (`1151`), and deleting for good from it, or emptying it, is done in Main at once (`1152`). — `tests/main-ask.test.ts` holds what is asked about to the server's own list; a delete in `edit-in-workspace.browser.ts`. The bin is as it was.
+- [x] Someone who may neither work in a workspace nor make one sees the item read only, with no button that would be refused. — `tests/main-read-only-model.test.ts`, `main-ask.test.ts`.
+- [x] What no workspace holds is changed in Main as before, shown by a test for each kind. — `tests/every-change-has-a-place.test.ts` for the server, `main-ask.test.ts` for each operation the back office sends without asking.
+- [x] A read-only value is read out as one by a screen reader, and every button is reached by keyboard. — values are native `readonly` fields and the menu is opened with Enter in `edit-in-workspace.browser.ts`; not tried with a screen reader.
+- [x] Words are short and in sentence case, with no hint text, and nothing is asked with the browser's own dialogs. — `tests/backoffice-dialogs.test.ts`.
+- [x] A browser test opens a live page in Main, takes *Edit in workspace*, *New workspace*, changes a field and saves it there, and finds Main as it was. — `edit-in-workspace.browser.ts`.
+- [x] No new `crombolo` command: it takes buttons away, and the commands are `1120`'s. No operation added, so nothing joins the pairs and sequences of `938`. — none added.
+- [x] Release notes. — under *Unreleased*.
+
+## Implementation
+
+`docs/workspaces.md`, "Main in the back office", says how it works.
+
+**What the failing tests showed.** `edit-in-workspace.test.ts` and `workspaces-default.test.ts` ran first, 3 passed and 7 failed: the list was in the order of last change, a second "Summer offer" had no number, "Main" was refused, and a site with the setting `false` started. `main-read-only-model.test.ts` was committed before its code and not run on its own: the module it reads wasn't there. `main-ask.test.ts` was written with its code.
+
+**Chosen while building.**
+
+- The rule is on before the site has answered who the person is, and stays where that can't be read, with no button.
+- *Save and preview* is a workspace's too, since it saves. *Unpublish* and *Publish with descendants* go with the publish button's menu.
+- The plugin's own screens were converted with Umbraco's, as `covered-save*.js` went; the trees and creates are the second part.
+- On a locked site the settings screens stay as they were: its settings are Main's.
+- A screen of a person with no *Content* section has no button. A tree's action there says *Main is changed through workspaces, which you can’t work in.*, as the menu itself is Umbraco's.
+- What is asked in the trees is taken from the request the action sends, so an extension's action through the same client is asked too. Several sent together are asked once.
+- The covered prompt stays for a member type, which only Main holds.
+- `save-choices` answers its old fields, and the old headers are taken, for a tab opened before the upgrade. `1119` takes them out.
+- No control was found that doesn't ask the guard, so the client's fork is unchanged. A page's template is its type's and is only named on the page.
+
+**Left.** Browser specs that change something in Main through the screen, and so meet *Edit in workspace* now, are to be moved to a workspace: `editInNewWorkspace` in `tests/browser/fixtures.ts` does it. An extension's settings (`bundles`) are not read only in Main.

@@ -215,7 +215,9 @@ from `managementUrl`. The page's `<base>` is read there alone, by `base()`.
 - A refusal is thrown without *Accept "…" to go ahead*, which is for the command line. A reason the server keeps comes in an answer
   that is no refusal: say it through `forScreen` (`screen-words.js`).
 - The tab's workspace is sent only by a caller made with `{ workspace: true }`; without it a call is Main's.
-- A write a workflow may cover goes through `coveredFetch`, given as `send`.
+- A write a workspace can hold, or a workflow may cover, goes through `coveredFetch`, given as `send`: in Main it asks for a
+  workspace first. A screen of the plugin's own that such a write is made from reads `howMainStands()` (`main-read-only.js`), and is
+  read only in Main, with `editButton` (`main-own-screens.js`).
 
 `tests/backoffice-api.test.ts` lists the few files that use `fetch` themselves, each with why, and fails for any other.
 
