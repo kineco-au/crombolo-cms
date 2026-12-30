@@ -29,6 +29,8 @@ A workspace still has one time of its own. The page it takes down isn't in Main 
 6. **Approval.** The second carries the first's request as its approval, and `comeToCover` accepts it for the take-downs alone. Nothing can be added to it while it has no workspace. Once *Edit in workspace* has made it one, it is sent for approval as usual.
 7. **Seen:** the part in `crombolo-scheduling`, the row in *Releases*, `--until`, and `workspace status`. The second is among the changes and not the workspaces, and `crombolo changes <id>` says its time.
 
+**Decided by the maintainer, 2026-12-30:** a workspace held once approved (`1116`) can carry a time to take its pages down. When somebody presses *Publish*, a time that has passed is refused, and they are asked for another or for none; changing it then asks for no new approval where it only moves later or is taken off.
+
 **Settled here.** Pages only, not Library items. A second time already past when a late first is published is still set, and takes the pages down at the next run of the timer, up to the hour a late one is allowed. After that it is *Not published*, and says so.
 
 **Tests,** the first failing first, on both databases: `workspace-until.test.ts` (a new page, one brought back, one language of two, an edit left alone, a page deleted, a stop between the two, two servers making it at once); `workspace-go-live-cli.test.ts`; the pairs, sequences and second site; the browser test.
@@ -39,6 +41,7 @@ A workspace still has one time of its own. The page it takes down isn't in Main 
 
 ## Acceptance criteria
 
+- [ ] A workspace sent with *Hold once approved* and a time to come down keeps that time through its approval. Published before it, the pages come down at it. Published after it, the publish is refused until the time is changed or taken off.
 - [ ] *Scheduling* has a part named *Unpublish* where the workspace puts at least one page up, new or brought back, and not otherwise. It offers *No time*, as it starts, or *At a time*.
 - [ ] The time to unpublish is after the time to publish, and after now. One that isn't is refused, saying so.
 - [ ] When the workspace is published, now or at its time, a second change is made, with no workspace (`1148`), named after the first with “, until” added. It takes down, in each language, the pages the first put up, and is scheduled for the second time by whoever set it.
