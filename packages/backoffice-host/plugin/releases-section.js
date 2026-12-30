@@ -1,6 +1,6 @@
 /**
- * The Releases tab (stories 790 and 791), a section with a layout of its own: what is coming up
- * and what was published, a release made in a view of its own, and one's page.
+ * The Releases tab (stories 790 and 791), a section with a layout of its own: the releases, what
+ * is scheduled and what was published, a release made in a view of its own, and one's page.
  */
 import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
@@ -12,8 +12,6 @@ import {
   Choosing,
   deleteRelease,
   memberLine,
-  publishRelease,
-  scheduleRelease,
   settleRelease,
   tagged,
   takeOut,
@@ -22,16 +20,18 @@ import {
 import { releasesApi } from './releases-client.js'
 import { RELEASES_CHANGED } from './releases-count.js'
 import {
-  comingAbout,
   comingActions,
-  comingGroups,
   comingTag,
   memberName,
   memberTag,
   publishedAbout,
+  releaseAbout,
   releaseActions,
   releaseLines,
+  releaseRows,
   releaseTag,
+  scheduledAbout,
+  scheduledRows,
   RELEASE_WORDS as WORDS,
 } from './releases-model.js'
 import {
@@ -42,8 +42,15 @@ import {
   watchReleases,
 } from './releases-state.js'
 import { WORKSPACES_CHANGED } from './workspace-client.js'
-import { goLiveAction, inWords } from './workspace-go-live.js'
-import { mergedAddress, workspaceAddress, workspacesChanged } from './workspaces-state.js'
+import { inWords, unschedule } from './workspace-go-live.js'
+import { dayMoment, longMoment } from './workspace-go-live-model.js'
+import './workspace-scheduling.js'
+import {
+  mergedAddress,
+  showWorkspace,
+  workspaceAddress,
+  workspacesChanged,
+} from './workspaces-state.js'
 
 const PAGE = 25
 
@@ -179,9 +186,6 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
 
   #act(action, release) {
     const does = {
-      publish: () => publishRelease(release),
-      schedule: () => scheduleRelease(release),
-      change: () => scheduleRelease(release),
       unschedule: () => unscheduleRelease(release),
       settle: () => settleRelease(release),
       addWorkspace: () => addWorkspaces(this, release),
@@ -210,10 +214,13 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
     return this._says ? html`<p class="wrong" role="alert">${this._says}</p>` : nothing
   }
 
+  /** Its time taken off here; the rest is done in *Scheduling*, on its own page. */
   #actOn(row, action) {
-    if (row.kind === 'release') return this.#act(action, row)
-    const does = action === 'change' ? 'change-time' : action
-    void this.#does(() => goLiveAction(does, row))
+    const release = row.kind === 'release'
+    if (action === 'unschedule')
+      return release ? this.#act(action, row) : void this.#does(() => unschedule(row))
+    if (release) showReleases({ key: row.key })
+    else showWorkspace(row.key, 'publish')
   }
 
   #named(row) {
@@ -224,36 +231,48 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
       : html`<strong>${memberName(row)}</strong>`
   }
 
-  #coming(row) {
-    return html`<li>
-      <span class="words">${this.#named(row)}<span class="about">${comingAbout(row)}</span></span>
-      ${row.goLive ? html`<span class="who">${personOf(row.goLive.by)}</span>` : nothing}
-      <span class="ends">
-        ${tagged(comingTag(row))}
-        ${comingActions(row).map(
-          ({ action, label }) => html`<button
-            type="button"
-            class="act"
-            aria-label=${`${label} ${memberName(row)}`}
-            ?disabled=${this._busy}
-            @click=${() => this.#actOn(row, action)}
-          >
-            ${label}
-          </button>`,
-        )}
-      </span>
-    </li>`
+  #ends(row) {
+    return html`<span class="ends">
+      ${tagged(comingTag(row))}
+      ${comingActions(row).map(
+        ({ action, label }) => html`<button
+          type="button"
+          class="act"
+          aria-label=${`${label} ${memberName(row)}`}
+          ?disabled=${this._busy}
+          @click=${() => this.#actOn(row, action)}
+        >
+          ${label}
+        </button>`,
+      )}
+    </span>`
   }
 
-  #comingUp() {
+  #notPublished() {
     if (!this._coming) return nothing
-    if (this._coming.length === 0) return html`<p class="none">${WORDS.none}</p>`
-    return comingGroups(this._coming).map(
-      ({ title, rows }) => html`<section aria-label=${title}>
-        <h2>${title}</h2>
-        <ul>${rows.map((row) => this.#coming(row))}</ul>
-      </section>`,
-    )
+    const rows = releaseRows(this._coming)
+    if (rows.length === 0) return html`<p class="none">${WORDS.noReleases}</p>`
+    return html`<ul>${rows.map(
+      (row) => html`<li>
+        <span class="words">${this.#named(row)}<span class="about">${releaseAbout(row)}</span></span>
+        ${row.goLive ? html`<span class="who">${personOf(row.goLive.by)}</span>` : nothing}
+        ${this.#ends(row)}
+      </li>`,
+    )}</ul>`
+  }
+
+  #scheduled() {
+    if (!this._coming) return nothing
+    const rows = scheduledRows(this._coming)
+    if (rows.length === 0) return html`<p class="none">${WORDS.none}</p>`
+    return html`<ul>${rows.map(
+      (row) => html`<li>
+        <time datetime=${row.goLive.at} title=${longMoment(row.goLive.at)}>${dayMoment(row.goLive.at)}</time>
+        <span class="words">${this.#named(row)}<span class="about">${scheduledAbout(row)}</span></span>
+        <span class="who">${personOf(row.goLive.by)}</span>
+        ${this.#ends(row)}
+      </li>`,
+    )}</ul>`
   }
 
   #wasPublished() {
@@ -283,7 +302,7 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
     }`
   }
 
-  #all(published) {
+  #all(view) {
     const tab = (to, words, chosen) => html`<a
       href=${releasesHref(to)}
       aria-current=${chosen ? 'page' : nothing}
@@ -294,11 +313,14 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
       <h1 class="unseen">${WORDS.releases}</h1>
       <div class="bar">
         <nav aria-label=${WORDS.releases}>
-          ${tab({}, WORDS.comingUp, !published)} ${tab({ published: 1 }, WORDS.published, published)}
+          ${tab({}, WORDS.releases, view === 'list')}
+          ${tab({ scheduled: true }, WORDS.scheduled, view === 'scheduled')}
+          ${tab({ published: 1 }, WORDS.published, view === 'published')}
         </nav>
         ${actionButton({ kind: 'primary', label: WORDS.new, onClick: () => showReleases({ making: true }) })}
       </div>
-      ${this.#wrong()} ${published ? this.#wasPublished() : this.#comingUp()}
+      ${this.#wrong()}
+      ${view === 'published' ? this.#wasPublished() : view === 'scheduled' ? this.#scheduled() : this.#notPublished()}
     </div>`
   }
 
@@ -344,7 +366,7 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
     if (!release) return this._missing ? back : nothing
     const open = release.state !== 'published'
     const about = releaseLines(release)
-    const says = [about.line, about.failed, about.by, ...about.warnings].some(Boolean)
+    const says = [about.line, ...about.warnings].some(Boolean)
     return html`${back}
       <article aria-label=${release.name}>
         <header>
@@ -378,9 +400,8 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
           says
             ? html`<div class="says">
                 ${about.line ? html`<div>${about.line}</div>` : nothing}
-                ${about.failed ? html`<div class="failed" role="status">${about.failed}</div>` : nothing}
                 ${about.warnings.map((line) => html`<div class="warning" role="status">${line}</div>`)}
-                ${about.by ? html`<div class="about by">${about.by.says} ${personOf(about.by.who)}</div>` : nothing}
+                ${about.by ? html`<div class="about by">Published by ${personOf(about.by)}</div>` : nothing}
               </div>`
             : nothing
         }
@@ -413,6 +434,7 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
               </ul>`
         }
       </article>
+      <crombolo-scheduling .release=${release} .done=${() => this.#read()}></crombolo-scheduling>
       ${
         open && !['scheduled', 'cannot-publish'].includes(release.state)
           ? html`<div class="actions">
@@ -434,7 +456,7 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
     const { view } = this._at ?? {}
     return html`<umb-section-main>
       <div class="page">
-        ${view === 'new' ? this.#new() : view === 'release' ? this.#one() : this.#all(view === 'published')}
+        ${view === 'new' ? this.#new() : view === 'release' ? this.#one() : this.#all(view)}
         ${view === 'new' || view === 'release' ? this.#wrong() : nothing}
       </div>
     </umb-section-main>`
@@ -526,6 +548,12 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
     }
     .card .words {
       flex: 1 1 260px;
+    }
+    time {
+      flex: 0 0 130px;
+    }
+    crombolo-scheduling {
+      margin-top: var(--uui-size-space-5);
     }
     .who {
       flex: 0 1 220px;
@@ -704,8 +732,7 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
       overflow: auto;
       overflow-wrap: anywhere;
     }
-    .warning,
-    .failed {
+    .warning {
       padding: var(--uui-size-space-3) var(--uui-size-space-4);
       border-radius: 8px;
       background: #fdf1d6;
@@ -713,10 +740,6 @@ export class CromboloReleasesSectionElement extends UmbLitElement {
     }
     fieldset .warning {
       margin-top: 10px;
-    }
-    .failed {
-      background: #fbe3e0;
-      color: #7a1f14;
     }
     .actions {
       display: flex;

@@ -26,7 +26,7 @@ import {
   WORKSPACES_CHANGED,
   workspacesApi,
 } from './workspace-client.js'
-import { goLiveAction } from './workspace-go-live.js'
+import { unschedule } from './workspace-go-live.js'
 import { goLiveButtons } from './workspace-go-live-model.js'
 import { requestOf, withdrawWorkspace } from './workspace-request.js'
 import { approvedButtons, barLabel, mainButtonFor } from './workspace-request-model.js'
@@ -690,10 +690,11 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
 
   async #main(main, current) {
     if (main.action === 'send') return showWorkspace(current.key, 'send')
+    if (['publish', 'settle', 'change-time'].includes(main.action))
+      return showWorkspace(current.key, 'publish')
     try {
       const view = this.#workspaces.find((w) => w.key === current.key) ?? current
-      if (['publish', 'change-time', 'unschedule'].includes(main.action))
-        await goLiveAction(main.action, view)
+      if (main.action === 'unschedule') await unschedule(view)
       else if (main.action === 'change') await changeApproved(this, current)
       else await withdrawWorkspace(this, current)
     } catch (error) {

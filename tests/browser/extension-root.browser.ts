@@ -7,13 +7,14 @@
  */
 import type { Page } from '@playwright/test'
 import {
-  confirmPublish,
   EXTENSION_ROOT_CHILD,
   EXTENSION_SITE_URL,
   EXTENSION_WEB_URL,
   expect,
   goToSection,
+  publishNow,
   saveInWorkspace,
+  scheduling,
   settle,
   signIn,
   test,
@@ -143,12 +144,8 @@ test("an extension's root: edited in a workspace and merged, its route written o
   await settle(page)
   await controlButton(page, 'Publish').click()
   await expect(page).toHaveURL(/content\/workspaces\?workspace=[0-9a-f-]+&view=publish/)
-  const place = page.locator('crombolo-workspaces-page')
-  await expect(place.locator('.merge details.item').first().locator('summary')).toContainText(
-    'shop',
-  )
-  await place.getByRole('button', { name: 'Publish', exact: true }).click()
-  await confirmPublish(page)
+  await expect(scheduling(page)).toContainText('1 page goes live')
+  await publishNow(page)
   await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
   await expect.poll(() => titleOf(page, key), { timeout: 10_000 }).toBe('Everything we sell')
 

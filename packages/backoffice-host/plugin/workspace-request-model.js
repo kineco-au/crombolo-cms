@@ -144,11 +144,9 @@ export function coversWords(items = []) {
     .join(' · ')
 }
 
-/** Story 671's words on the send view. */
+/** Story 671's words, where it is sent. */
 export const SKIP_LABEL = 'Skip this approval'
 export const SKIPPED_LABEL = 'Skipped'
-export const SEND = 'Send'
-export const PUBLISH = 'Publish'
 
 /**
  * Who is asked, a row for each covering workflow, from the check or its refusal: story 671,
@@ -166,11 +164,7 @@ export const whoIsAsked = (workflows = [], skipped = []) =>
     skipped: w.maySkip === true && skipped.includes(w.alias),
   }))
 
-/** Story 671: Send, or Merge once every workflow is skipped. */
-export const sendLabel = (asked = []) =>
-  asked.length > 0 && asked.every((row) => row.skipped) ? PUBLISH : SEND
-
-/** A refusal from the check, as the send view lists it: the reason, and each thing to settle. */
+/** A refusal from the check, as *Scheduling* lists it: the reason, and each thing to settle. */
 export const refusalOf = (error) => ({
   says: error?.message ?? '',
   items: Array.isArray(error?.body?.blockers) ? error.body.blockers : [],

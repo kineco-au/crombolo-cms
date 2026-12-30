@@ -5,10 +5,10 @@
  */
 import type { Page } from '@playwright/test'
 import {
-  confirmPublish,
   expect,
-  publishDialog,
+  publishNow,
   saveInWorkspace,
+  scheduling,
   settle,
   signIn,
   test,
@@ -120,11 +120,10 @@ test('a page is taken down and brought back from its bar, and the workspace says
   await page.goto(`/crombolo/section/content/workspaces?workspace=${key}&view=publish`)
   await settle(page)
   // Main's own draft of the page never published is asked about (story 782).
-  await page.locator('crombolo-workspaces-page').getByRole('checkbox').check()
-  await page.getByRole('button', { name: 'Publish', exact: true }).last().click()
-  const asked = publishDialog(page)
-  await expect(asked).toContainText(`2 pages go live · About ${word} comes down`)
-  await confirmPublish(page, `Publish ${name}?`)
+  await scheduling(page).getByRole('checkbox').check()
+  await expect(scheduling(page)).toContainText('2 pages go live, 1 comes down')
+  await expect(scheduling(page)).toContainText(`About ${word} comes down`)
+  await publishNow(page)
   const summary = page.locator('crombolo-workspaces-page .summary')
   await expect(summary.locator('.merged-badge')).toHaveText('Published', { timeout: 20_000 })
   await expect(summary.locator('summary', { hasText: 'Live' })).toContainText(`Offers ${word}`)

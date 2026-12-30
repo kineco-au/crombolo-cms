@@ -79,33 +79,7 @@ dialog.crombolo-new-form-dialog fieldset > div { display: grid; grid-template-co
 dialog.crombolo-new-form-dialog fieldset label { min-height: 32px; margin: 0; }
 dialog.crombolo-new-form-dialog input[type='checkbox'] { width: 18px; height: 18px; margin: 0; }
 dialog.crombolo-new-form-dialog .problem { margin: 0; color: var(--uui-color-danger-standalone, #d42054); }
-dialog.crombolo-go-live-dialog { width: min(30rem, calc(100vw - 2rem)); }
-dialog.crombolo-go-live-dialog fieldset { margin: 0; padding: 0; border: 0; }
-dialog.crombolo-go-live-dialog .to-accept { margin-bottom: var(--uui-size-space-5, 20px); }
-dialog.crombolo-go-live-dialog .to-accept input { width: 20px; height: 20px; margin: 0; accent-color: var(--uui-color-positive, #0b8152); }
-dialog.crombolo-go-live-dialog .to-accept crombolo-losing-pages { display: block; padding-left: 26px; }
-dialog.crombolo-go-live-dialog legend { padding: 0; font-weight: 700; }
-dialog.crombolo-go-live-dialog label { min-height: 44px; margin: 0; cursor: pointer; }
-dialog.crombolo-go-live-dialog input[type='radio'] { min-width: 0; width: 20px; height: 20px; margin: 0; accent-color: var(--uui-color-positive, #0b8152); }
-dialog.crombolo-go-live-dialog .when { display: flex; flex-wrap: wrap; align-items: center; gap: var(--uui-size-space-3, 12px); }
-dialog.crombolo-go-live-dialog fieldset .when { padding-left: 30px; }
-dialog.crombolo-go-live-dialog .when input { min-width: 0; min-height: 44px; box-sizing: border-box; }
-dialog.crombolo-go-live-dialog .when span { color: var(--uui-color-text-alt, #515054); }
-dialog.crombolo-go-live-dialog [role='alert'] { margin: var(--uui-size-space-3, 12px) 0 0; color: var(--uui-color-danger-standalone, #d42054); }
 dialog.crombolo-scheduled-dialog { width: min(30rem, calc(100vw - 2rem)); }
-dialog.crombolo-scheduled-dialog .row { display: flex; justify-content: space-between; gap: var(--uui-size-space-4, 16px); padding: 8px 0; border-bottom: 1px solid var(--uui-color-divider, #e9e9eb); }
-dialog.crombolo-scheduled-dialog .row span:last-child, dialog.crombolo-scheduled-dialog .when { color: var(--uui-color-text-alt, #515054); }
-dialog.crombolo-scheduled-dialog .warning { margin-top: var(--uui-size-space-3, 12px); padding: var(--uui-size-space-3, 12px) var(--uui-size-space-4, 14px); border-radius: 8px; background: #fdf1d6; color: #5c4600; }
-dialog.crombolo-scheduled-dialog fieldset { display: grid; gap: 10px; min-width: 0; margin: 0 0 var(--uui-size-space-5, 20px); padding: 0; border: 0; }
-dialog.crombolo-scheduled-dialog legend { padding: 0 0 10px; color: var(--uui-color-text-alt, #515054); }
-dialog.crombolo-scheduled-dialog legend strong { color: var(--uui-color-text, #060606); }
-dialog.crombolo-scheduled-dialog .choice { display: grid; gap: 4px; margin: 0; padding: 10px 14px; border: 1px solid var(--uui-color-border, #d8d7d9); border-radius: 8px; cursor: pointer; }
-dialog.crombolo-scheduled-dialog .choice:has(input:checked) { border-color: var(--uui-color-positive, #0b8152); box-shadow: inset 0 0 0 1px var(--uui-color-positive, #0b8152); }
-dialog.crombolo-scheduled-dialog .choice .name { display: flex; align-items: center; gap: 10px; min-height: 32px; }
-dialog.crombolo-scheduled-dialog .choice input { min-width: 0; width: 20px; height: 20px; margin: 0; accent-color: var(--uui-color-positive, #0b8152); }
-dialog.crombolo-scheduled-dialog .choice .when { font-size: 13px; }
-dialog.crombolo-scheduled-dialog .choice .value { overflow-wrap: anywhere; max-height: 12rem; overflow: auto; }
-dialog.crombolo-scheduled-dialog .choice pre { margin: 0; max-height: 12rem; overflow: auto; font-size: 12px; }
 dialog.crombolo-release-dialog { width: min(40rem, calc(100vw - 2rem)); }
 dialog.crombolo-release-dialog .tick, dialog.crombolo-release-dialog .into label { gap: 14px; min-height: 52px; margin: 0; cursor: pointer; }
 dialog.crombolo-release-dialog .tick .words { flex: 1; }

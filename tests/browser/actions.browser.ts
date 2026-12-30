@@ -8,8 +8,9 @@
  */
 import type { Page } from '@playwright/test'
 import {
-  confirmPublish,
   expect,
+  publishNow,
+  scheduling,
   settle,
   signIn,
   test,
@@ -278,29 +279,21 @@ test('a workspace’s changed action is listed first in its merge, and merged in
     await page.goto(`/crombolo/section/content/workspaces?workspace=${key}`)
     await settle(page)
     await expect(workspaceSwitch(page)).toContainText(name, { timeout: 20_000 })
-    const place = page.locator('crombolo-workspaces-page')
-    await expect(place.getByRole('button', { name: 'Publish', exact: true })).toBeEnabled({
+    await expect(
+      scheduling(page).getByRole('button', { name: 'Publish', exact: true }),
+    ).toBeEnabled({
       timeout: 20_000,
     })
     await expect(workspaceControl(page, 'Publish')).toBeEnabled({ timeout: 20_000 })
     await workspaceControl(page, 'Publish').click()
     await expect(page).toHaveURL(/view=publish/)
 
-    const merging = page.locator('crombolo-workspaces-page .merge')
-    const actions = merging.locator('.field.actions')
+    const section = scheduling(page)
+    const actions = section.locator('.field.actions')
     await expect(actions.locator('h3')).toHaveText('Actions')
     await expect(actions).toContainText('Anyone can send to these from the site.')
     await expect(actions.locator('li', { hasText: 'notes.archive' })).toContainText('Changed')
-    // Its actions are all it holds: listed first, with no empty heading and no "0 pages".
-    expect(await merging.locator('.field.wide h3').allTextContents()).toEqual(['Actions'])
-    await expect(merging.locator('.chip')).toHaveCount(0)
-    await expect(merging).not.toContainText('is not published')
-
-    await page
-      .locator('crombolo-workspaces-page')
-      .getByRole('button', { name: 'Publish', exact: true })
-      .click()
-    await confirmPublish(page)
+    await publishNow(page)
     await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
     expect(await read()).toBe(changed)
   } finally {

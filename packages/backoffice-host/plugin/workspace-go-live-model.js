@@ -6,16 +6,12 @@
 import { forScreen } from './screen-words.js'
 
 export const GO_LIVE_WORDS = {
-  legend: 'Go live',
-  now: 'Now',
-  atTime: 'At a scheduled time',
   date: 'Date',
   time: 'Time',
   publish: 'Publish',
   schedule: 'Schedule',
-  change: 'Change time',
+  change: 'Change times',
   unschedule: 'Unschedule',
-  save: 'Save',
   cancel: 'Cancel',
   past: 'Pick a time in the future.',
   readOnly: 'Scheduled, so it can’t be changed.',
@@ -48,6 +44,14 @@ export const longMoment = (iso, timeZone) =>
 export const shortMoment = (iso, timeZone) =>
   `${parts(iso, timeZone, { day: 'numeric', month: 'short', year: 'numeric' })}, ${clock(iso, timeZone)}`
 
+const FAR_MS = 330 * 86_400_000
+
+/** "4 Jan, 08:00", with its year where that is not the nearest one. */
+export const dayMoment = (iso, timeZone, now = Date.now()) =>
+  Math.abs(new Date(iso).getTime() - now) > FAR_MS
+    ? shortMoment(iso, timeZone)
+    : `${parts(iso, timeZone, { day: 'numeric', month: 'short' })}, ${clock(iso, timeZone)}`
+
 /** The person's own zone, by its city: "Sydney time". */
 export function zoneWords(timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   const city = String(timeZone ?? 'UTC')
@@ -79,26 +83,6 @@ export function pickedTime({ date = '', time = '' }) {
 const counted = (n) => `${n} change${n === 1 ? '' : 's'}`
 
 /**
- * A workspace with a time, as its screen says it.
- *
- * @param {{ at: string, state: string, by: { key: string, name: string }, reason: string | null }} goLive
- * @param {number} [changes]
- * @param {string} [timeZone]
- */
-export function goLiveModel(goLive, changes = 0, timeZone = undefined) {
-  const at = longMoment(goLive.at, timeZone)
-  return {
-    line: goLive.state === 'not-published' ? '' : `Goes live ${at}`,
-    warning:
-      goLive.state === 'cannot-publish' ? `Can’t be published: ${forScreen(goLive.reason)}` : '',
-    failed:
-      goLive.state === 'not-published' ? `Not published ${at}: ${forScreen(goLive.reason)}` : '',
-    by: goLive.by,
-    changes: counted(changes),
-  }
-}
-
-/**
  * What the reader may do about it: published by hand once its time has passed it by.
  *
  * @param {any} view
@@ -127,13 +111,6 @@ export const goLiveAbout = (goLive, changes, timeZone) =>
   [shortMoment(goLive.at, timeZone), changes === undefined ? '' : counted(changes)]
     .filter(Boolean)
     .join(' · ')
-
-/** What its history says of one published at its time, `published` being when it was. */
-export const publishedModel = (wentLive, published, timeZone) => ({
-  published: `published ${longMoment(published, timeZone)}`,
-  scheduled: `Scheduled for ${clock(wentLive.at, timeZone)} by`,
-  by: wentLive.by,
-})
 
 const WEEK_MS = 6 * 86_400_000
 

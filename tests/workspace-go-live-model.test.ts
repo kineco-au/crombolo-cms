@@ -15,11 +15,9 @@ import {
 import {
   GO_LIVE_WORDS,
   goLiveButtons,
-  goLiveModel,
   goLiveTag,
   inputsOf,
   pickedTime,
-  publishedModel,
   toldWords,
   zoneWords,
 } from '../packages/backoffice-host/plugin/workspace-go-live-model.js'
@@ -42,23 +40,7 @@ const goLive = (state: string, reason: string | null = null) => ({
 const MAIN = 'Main has changed Prices since'
 
 describe('a workspace with a time (story 788)', () => {
-  test('its screen: when, by whom, what is in its way, and that it was not published', () => {
-    expect(goLiveModel(goLive('scheduled'), 10, SYDNEY)).toEqual({
-      line: 'Goes live Monday 4 January 2027, 08:00',
-      warning: '',
-      failed: '',
-      by: { key: 's', name: 'Sam Okafor' },
-      changes: '10 changes',
-    })
-    expect(goLiveModel(goLive('cannot-publish', MAIN), 1, SYDNEY)).toMatchObject({
-      line: 'Goes live Monday 4 January 2027, 08:00',
-      warning: 'Can’t be published: Main has changed Prices since',
-      changes: '1 change',
-    })
-    expect(goLiveModel(goLive('not-published', 'the site was down'), 10, SYDNEY)).toMatchObject({
-      line: '',
-      failed: 'Not published Monday 4 January 2027, 08:00: the site was down',
-    })
+  test('its tag says how it stands', () => {
     expect(
       ['scheduled', 'cannot-publish', 'not-published'].map((s) => goLiveTag(goLive(s))?.says),
     ).toEqual(['Scheduled', 'Can’t be published', 'Not published'])
@@ -68,12 +50,12 @@ describe('a workspace with a time (story 788)', () => {
     const labels = (view: object) => goLiveButtons(view).map((b) => b.label)
     const failed = goLive('not-published', MAIN)
     expect(labels({ mayPublish: true, goLive: goLive('scheduled') })).toEqual([
-      'Change time',
+      'Change times',
       'Unschedule',
     ])
     expect(labels({ mayPublish: true, goLive: failed })).toEqual([
       'Publish',
-      'Change time',
+      'Change times',
       'Unschedule',
     ])
     // An administrator not in it; someone who only works in it; one with no time.
@@ -140,20 +122,6 @@ describe('a workspace with a time (story 788)', () => {
       'Scheduled, so it can’t be changed.',
     )
     expect(GO_LIVE_WORDS.past).toBe('Pick a time in the future.')
-  })
-
-  test('its history says when it was published, and for when by whom', () => {
-    expect(
-      publishedModel(
-        { at: AT, by: { key: 's', name: 'Sam Okafor' } },
-        '2027-01-03T21:20:00.000Z',
-        SYDNEY,
-      ),
-    ).toEqual({
-      published: 'published Monday 4 January 2027, 08:20',
-      scheduled: 'Scheduled for 08:00 by',
-      by: { key: 's', name: 'Sam Okafor' },
-    })
   })
 
   test('told in the Inbox', () => {

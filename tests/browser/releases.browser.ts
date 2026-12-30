@@ -6,7 +6,7 @@
  * Story 1027: so is what one of its workspaces does to another.
  */
 import type { Page } from '@playwright/test'
-import { expect, publishDialog, settle, signIn, test } from './fixtures.ts'
+import { expect, publishNow, scheduling, settle, signIn, test } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -102,10 +102,8 @@ test('a release is made, its conflict settled, and published', async ({ page, di
   await release.getByRole('button', { name: `Take out ${footer}` }).click()
   await expect(release).not.toContainText(footer, { timeout: 30_000 })
 
-  await release.getByRole('button', { name: 'Publish', exact: true }).click()
-  const dialog = publishDialog(page)
-  await expect(dialog).toContainText('2 workspaces')
-  await dialog.getByRole('button', { name: 'Publish', exact: true }).click()
+  await expect(scheduling(page)).toContainText('1 page goes live', { timeout: 30_000 })
+  await publishNow(page)
   await expect(release.getByText('Published', { exact: true })).toBeVisible({ timeout: 30_000 })
   const live = (await (await page.request.get(`${API}/document/${home}`)).json()) as {
     values: Array<{ alias: string; value: unknown }>
@@ -135,26 +133,41 @@ test('what is scheduled is listed, and changed from the list', async ({ page, di
     data: { at: '2090-03-01T09:00:00Z' },
   })
   expect(timed.ok(), await timed.text()).toBe(true)
-  const waiting = list.getByRole('region', { name: 'Not scheduled' })
-  await expect(waiting).toContainText(NAME, { timeout: 30_000 })
-  const day = list.getByRole('region', { name: /March 2090$/ })
-  await expect(day).toContainText(alone, { timeout: 30_000 })
+  const row = (name: string) => list.getByRole('listitem').filter({ hasText: name })
+  const tab = (name: string) => list.getByRole('link', { name, exact: true }).click()
+  await expect(row(NAME)).toContainText('Ready', { timeout: 30_000 })
+  await expect(row(alone)).toHaveCount(0)
+  await tab('Scheduled')
+  await expect(row(alone)).toContainText('1 Mar 2090, 09:00', { timeout: 30_000 })
+  await expect(row(alone)).toContainText('1 change')
+  await expect(row(NAME)).toHaveCount(0)
 
-  await waiting.getByRole('button', { name: `Schedule ${NAME}` }).click()
-  const dialog = page.getByRole('dialog', { name: `Schedule ${NAME}?` })
-  await dialog.getByLabel('Date').fill('2090-04-10')
-  await dialog.getByLabel('Time').fill('08:00')
-  await dialog.getByRole('button', { name: 'Schedule', exact: true }).click()
-  const april = list.getByRole('region', { name: 'Monday 10 April 2090' })
-  await expect(april).toContainText('08:00', { timeout: 30_000 })
-  await expect(april).toContainText(held)
+  await tab('Releases')
+  await list.getByRole('button', { name: `Publish ${NAME}` }).click()
+  const section = scheduling(page)
+  await section.getByLabel('At a time').check({ timeout: 30_000 })
+  await section.getByLabel('Publish, date').fill('2090-04-10')
+  await section.getByLabel('Publish, time').fill('08:00')
+  await section.getByRole('button', { name: 'Schedule', exact: true }).click()
+  await expect(section).toContainText('10 Apr 2090, 08:00', { timeout: 30_000 })
+  await expect(section.getByRole('button', { name: 'Change time' })).toBeVisible()
 
+  await page.goto('/crombolo/section/releases?scheduled=1')
+  await expect(row(NAME)).toContainText('Release of 1 workspace', { timeout: 30_000 })
+  const names = await list.getByRole('listitem').allTextContents()
+  const at = (name: string) => names.findIndex((text) => text.includes(name))
+  expect(at(alone)).toBeLessThan(at(NAME))
   await list.getByRole('button', { name: `Unschedule ${alone}` }).click()
-  await expect(list.getByText(alone)).toHaveCount(0, { timeout: 30_000 })
+  await expect(row(alone)).toHaveCount(0, { timeout: 30_000 })
   await list.getByRole('button', { name: `Unschedule ${NAME}` }).click()
-  await waiting.getByRole('button', { name: `Publish ${NAME}` }).click({ timeout: 30_000 })
-  await publishDialog(page).getByRole('button', { name: 'Publish', exact: true }).click()
-  await expect(list.getByText(NAME)).toHaveCount(0, { timeout: 30_000 })
+  await expect(row(NAME)).toHaveCount(0, { timeout: 30_000 })
+  await tab('Releases')
+  await list.getByRole('button', { name: `Publish ${NAME}` }).click()
+  await publishNow(page)
+  await expect(
+    list.getByRole('article', { name: NAME }).getByText('Published', { exact: true }),
+  ).toBeVisible({ timeout: 30_000 })
+  await page.goto('/crombolo/section/releases')
   await list.getByRole('link', { name: 'Published' }).click()
   await expect(list.getByRole('link', { name: NAME })).toBeVisible({ timeout: 30_000 })
 })
@@ -204,22 +217,25 @@ test('what a release takes away is ticked, and again where more goes', async ({
   await page.goto('/crombolo/section/releases')
   await settle(page)
   const list = page.locator('crombolo-releases-section')
-  const ask = list.getByRole('button', { name: `Publish ${NAME}` })
-  const dialog = publishDialog(page)
-  const publish = dialog.getByRole('button', { name: 'Publish', exact: true })
-  await ask.click()
-  await expect(dialog).toContainText('1 page goes with it')
+  await list.getByRole('button', { name: `Publish ${NAME}` }).click()
+  const section = scheduling(page)
+  const publish = section.getByRole('button', { name: 'Publish', exact: true })
+  await expect(section).toContainText('1 page goes with it', { timeout: 30_000 })
   await expect(publish).toBeDisabled()
   await below(`Second ${word}`)
-  await dialog.getByRole('checkbox').check()
+  await section.getByRole('checkbox').check()
   await publish.click()
-  await expect(list).toContainText('with the 2 pages below it', { timeout: 30_000 })
+  await expect(section.getByRole('alert')).toContainText('with the 2 pages below it', {
+    timeout: 30_000,
+  })
 
-  await ask.click()
-  await expect(dialog).toContainText('2 pages go with it')
-  await dialog.getByRole('checkbox').check()
+  await expect(section).toContainText('2 pages go with it', { timeout: 30_000 })
+  await expect(section.getByRole('checkbox')).not.toBeChecked()
+  await section.getByRole('checkbox').check()
   await publish.click()
-  await expect(list.getByText(NAME)).toHaveCount(0, { timeout: 30_000 })
+  await expect(
+    list.getByRole('article', { name: NAME }).getByText('Published', { exact: true }),
+  ).toBeVisible({ timeout: 30_000 })
 })
 
 test('what one workspace of a release does to another is ticked too', async ({
@@ -266,15 +282,19 @@ test('what one workspace of a release does to another is ticked too', async ({
   await page.goto('/crombolo/section/releases')
   await settle(page)
   const list = page.locator('crombolo-releases-section')
-  const dialog = publishDialog(page)
-  const publish = dialog.getByRole('button', { name: 'Publish', exact: true })
   await list.getByRole('button', { name: `Publish ${NAME}` }).click()
-  await expect(dialog).toContainText(`In "${clear}", once "${spring}" is published`)
-  const ticks = dialog.getByRole('checkbox')
+  const section = scheduling(page)
+  const publish = section.getByRole('button', { name: 'Publish', exact: true })
+  await expect(section).toContainText(`In "${clear}", once "${spring}" is published`, {
+    timeout: 30_000,
+  })
+  const ticks = section.getByRole('checkbox')
   await expect(ticks).toHaveCount(2)
   await ticks.first().check()
   await expect(publish).toBeDisabled()
   await ticks.last().check()
   await publish.click()
-  await expect(list.getByText(NAME)).toHaveCount(0, { timeout: 30_000 })
+  await expect(
+    list.getByRole('article', { name: NAME }).getByText('Published', { exact: true }),
+  ).toBeVisible({ timeout: 30_000 })
 })

@@ -1,6 +1,6 @@
 /**
  * What the screens about releases share (story 790): the workspaces to tick, the conflicts between
- * them with each value to pick, and the dialogs that add, settle, publish and give a time.
+ * them with each value to pick, and the dialogs that add and settle.
  */
 import { html, nothing, render } from '@umbraco-cms/backoffice/external/lit'
 import { ask } from './ask.js'
@@ -16,18 +16,13 @@ import {
   memberOwner,
   memberTag,
   picksFor,
-  plansTogether,
-  releaseHolds,
   takeOutAsks,
   timesAsk,
   RELEASE_WORDS as WORDS,
 } from './releases-model.js'
 import { releasesChanged, showReleases } from './releases-state.js'
-import { lostContent } from './route-changes.js'
-import { lostRoutes } from './routes-model.js'
-import { inRelease, workspacesApi } from './workspace-client.js'
-import { askPublish, askTime, inWords, planOf, timeInputs, toTick } from './workspace-go-live.js'
-import { inputsOf } from './workspace-go-live-model.js'
+import { inRelease } from './workspace-client.js'
+import { inWords } from './workspace-go-live.js'
 import { workspacesChanged } from './workspaces-state.js'
 
 export const tagged = (tag) =>
@@ -310,24 +305,6 @@ export function settleRelease(release) {
   })
 }
 
-/** What all of its workspaces do, as one publish does it, and the addresses that go. */
-async function together(release) {
-  const keys = release.workspaces.flatMap((member) => (member.key ? [member.key] : []))
-  const [plans, diffs, tried] = await Promise.all([
-    Promise.all(keys.map(planOf)),
-    Promise.all(keys.map((key) => workspacesApi.diff(key).catch(() => ({})))),
-    releasesApi.tryOut(release.key),
-  ])
-  const routes = diffs.flatMap((diff) => diff.routes ?? [])
-  return {
-    plan: plansTogether(plans),
-    files: diffs.flatMap((diff) => diff.files ?? []),
-    routes,
-    asks: toTick([...plans, tried], routes),
-    says: tried.warnings ?? [],
-  }
-}
-
 const worded = async (write) => {
   try {
     await write
@@ -335,40 +312,6 @@ const worded = async (write) => {
     throw inWords(error)
   }
   changed()
-}
-
-export async function publishRelease(release) {
-  const { plan, files, routes, asks, says } = await together(release)
-  const holds = counted(release.workspaces.length, 'workspace')
-  const chosen = await askPublish(release.name, plan, files, routes, { holds, asks, says })
-  if (!chosen) return
-  await worded(
-    chosen.at
-      ? releasesApi.schedule(release.key, chosen.at, chosen.accept)
-      : releasesApi.publish(release.key, chosen.accept),
-  )
-}
-
-/** Gives it a time, or another one. */
-export async function scheduleRelease(release) {
-  const again = release.state !== 'ready'
-  const timed = ['scheduled', 'cannot-publish'].includes(release.state)
-  const { routes, asks } = await together(release)
-  const lost = timed ? [] : lostRoutes(routes)
-  const chosen = await askTime(
-    again ? WORDS.change : `${WORDS.schedule} ${release.name}?`,
-    again && release.goLive ? inputsOf(release.goLive.at) : { date: '', time: '' },
-    (picked, change) =>
-      html`${again ? nothing : html`<p>${releaseHolds(release)}</p>`}${lostContent(lost)}${asks.content(change)}${timeInputs(picked, change)}`,
-    () => ({ label: again ? 'Save' : WORDS.schedule, timed: true, waits: asks.waits() }),
-  )
-  if (!chosen?.at) return
-  await worded(
-    releasesApi.schedule(release.key, chosen.at, [
-      ...lost.map((route) => route.accept),
-      ...asks.accept(),
-    ]),
-  )
 }
 
 export const unscheduleRelease = (release) => worded(releasesApi.unschedule(release.key))

@@ -7,10 +7,11 @@
  */
 import type { Page } from '@playwright/test'
 import {
-  confirmPublish,
   expect,
   goToSection,
+  publishNow,
   saveInWorkspace,
+  scheduling,
   settle,
   signIn,
   test,
@@ -110,13 +111,12 @@ async function mergeView(page: Page) {
   await settle(page)
   await workspaceControl(page, 'Publish').click()
   await expect(page).toHaveURL(/view=publish/)
-  return page.locator('crombolo-workspaces-page')
+  await expect(scheduling(page)).toBeVisible({ timeout: 30_000 })
+  return scheduling(page)
 }
 
 async function mergeIt(page: Page) {
-  const place = page.locator('crombolo-workspaces-page')
-  await place.getByRole('button', { name: 'Publish', exact: true }).click()
-  await confirmPublish(page)
+  await publishNow(page)
   await expect(page).toHaveURL(/view=published&change=[0-9a-f-]+/, { timeout: 15_000 })
 }
 
@@ -133,7 +133,6 @@ test('a page renamed in one language merges with nothing to settle', async ({
   expect(await sharedNames(page, key)).toEqual({ 'en-US': `Home ${id}`, 'da-DK': `Hjem ${id}` })
 
   const place = await mergeView(page)
-  await expect(place.locator('.chip.warn')).toHaveCount(0)
   await expect(place.locator('.conflict-card')).toHaveCount(0)
   await mergeIt(page)
   await expect

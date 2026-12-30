@@ -13,6 +13,7 @@ import {
   workspaceHeaders,
 } from './api.js'
 import { unreachable } from './connection-guard-model.js'
+import { aheadWith } from './scheduled-prompt-model.js'
 import { forScreen, publishingForScreen } from './screen-words.js'
 import { currentSide } from './sides.js'
 import { CHOSEN_KEY, readStored, writeStored } from './workspace-contract.js'
@@ -150,8 +151,6 @@ export function mergeRows(workspaces) {
         colour: colourOf(w.key),
         status,
         merge,
-        // Read only as it is, so it is published from here with nothing to settle.
-        ...(w.approvedAt || w.goLive ? { ready: true } : {}),
       }
     })
 }
@@ -809,16 +808,6 @@ export const toAccept = (plan) =>
     ...(plan.files?.items ?? []).filter((item) => item.accept),
   ]
 
-/** What is sent for those ticked: each as it was shown, so that it is asked again once more goes with it. Pure. */
-export const agreedOf = (plan, accepted) =>
-  toAccept(plan).flatMap((f) => (accepted.has(f.id) ? [f.accept ?? f.id] : []))
-
-/** Those ticked that a plan read again still asks for as they were. Pure. */
-export const stillTicked = (was, plan) => {
-  const agreed = new Set(was ? agreedOf(was.plan, was.accepted) : [])
-  return new Set(toAccept(plan).flatMap((f) => (agreed.has(f.accept ?? f.id) ? [f.id] : [])))
-}
-
 const ask = callerOf('workspaces')
 const changing = new Set()
 
@@ -909,10 +898,12 @@ export const workspacesApi = {
             against: { [conflict.field]: conflict.against },
           },
         }),
-  merge: (key, accept) => call(`/${key}/publish`, { method: 'POST', body: { accept } }),
-  /** Story 788: given a time to go live at, an ISO one, or another; and the time taken off. */
-  schedule: (key, at, accept = []) =>
-    call(`/${key}/publish`, { method: 'POST', body: { at, accept } }),
+  /**
+   * Published now, or story 788, given a time to go live at, an ISO one, or another; `answers`
+   * and `ahead` as `aheadWith` has them. And the time taken off.
+   */
+  publish: (key, { at, accept = [], answers, ahead } = {}) =>
+    call(`/${key}/publish`, { method: 'POST', ...aheadWith({ at, accept, answers }, ahead) }),
   unschedule: (key) => call(`/${key}/unschedule`, { method: 'POST' }),
   view: (key) => call(`/${key}`),
   /** Story 703: whether Save and publish of a page in Main goes there in one step, `{ direct, page }`. */
@@ -987,7 +978,7 @@ export const workspacesApi = {
   address: (key, path = '/') => call(`/${key}/open`, { method: 'POST', body: { path } }),
   touched: (page) => call(`/touched/${page}`),
   /** Story 668: sent for approval, `{ note, at, skip, hold }`; with `check`, only asked. */
-  send: (key, body) => call(`/${key}/send`, { method: 'POST', body }),
+  send: (key, body, ahead) => call(`/${key}/send`, { method: 'POST', ...aheadWith(body, ahead) }),
   withdraw: (key) => call(`/${key}/withdraw`, { method: 'POST' }),
   /** Story 787: an approved one opened to change, its approvals taken away. */
   reopen: (key) => call(`/${key}/reopen`, { method: 'POST' }),

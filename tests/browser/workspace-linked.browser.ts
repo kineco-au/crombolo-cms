@@ -1,6 +1,6 @@
 /**
  * Story 730: a workspace linked to its copy on another site says so on its page, with what each
- * side has that the other lacks; and what both changed differently is settled in its merge view,
+ * side has that the other lacks; and what both changed differently is settled in *Scheduling*,
  * named for the other site. The other site is played by a second workspace of this one.
  */
 import { expect, signIn, test } from './fixtures.ts'
@@ -96,11 +96,11 @@ test('a linked workspace says where its other half is, and settles what both cha
   })
   await expect(fact).toContainText('1 to send')
   await banner.getByRole('button', { name: 'Settle' }).click()
-  await expect(detail).toContainText('changed here and on staging.harbourstone.example')
+  await expect(detail).toContainText('Conflicts with staging.harbourstone.example')
   const card = detail.locator('.conflict-card', { hasText: `Register ${id}` })
   await expect(card).toContainText('Sign up here')
   await expect(card).toContainText('Join us')
-  await expect(detail.locator('uui-button', { hasText: 'Publish' })).toHaveAttribute('disabled', '')
+  await expect(detail.getByRole('button', { name: 'Publish', exact: true })).toBeDisabled()
   await card.getByRole('button', { name: "Keep staging.harbourstone.example's" }).click()
   await expect(detail.locator('.card.settled')).toContainText(
     "Settled: kept staging.harbourstone.example's.",

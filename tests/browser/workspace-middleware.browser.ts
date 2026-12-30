@@ -2,7 +2,7 @@
  * Story 771: Middleware with a workspace chosen. One off live is turned on for the workspace, its
  * own is moved, and its merge view lists the one it adds and the one that stays off.
  */
-import { confirmPublish, expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
+import { expect, publishNow, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
 const FILES = '/crombolo/management/api/v1/partial-view'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
@@ -83,8 +83,7 @@ export const mark = defineRequestMiddleware(
     await expect(added).toContainText('Request')
     await expect(added).toContainText('Runs on every page')
     await expect(section.locator('li').filter({ hasText: 'Stays off' })).toContainText(shop)
-    await page.getByRole('button', { name: 'Publish' }).last().click()
-    await confirmPublish(page)
+    await publishNow(page)
     await expect.poll(says, { timeout: 20_000 }).toBe(region)
   } finally {
     // Publishing leaves the workspace, which loads the page again.

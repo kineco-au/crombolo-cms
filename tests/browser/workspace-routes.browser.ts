@@ -3,7 +3,7 @@
  * file that may still call it, and asked about; the live site answers as merged at once. A route
  * deleted in Main is asked about the same way.
  */
-import { confirmPublish, expect, publishDialog, settle, signIn, test, treeRow } from './fixtures.ts'
+import { expect, publishNow, scheduling, settle, signIn, test, treeRow } from './fixtures.ts'
 
 const FILES = '/crombolo/management/api/v1/partial-view'
 const SCRIPTS = '/crombolo/management/api/v1/script'
@@ -54,13 +54,13 @@ test('a merge lists an address taken away, names its caller and asks', async ({ 
     await expect(list.locator('li').nth(1)).toContainText('Added')
     await expect(list.locator('li').nth(1)).toContainText('Takes posts from other sites')
 
-    await page.getByRole('button', { name: 'Publish' }).last().click()
-    const dialog = page.locator('umb-confirm-modal')
-    await expect(publishDialog(page)).toContainText(`Nothing will answer /${word}/old/:id.`)
-    await publishDialog(page).getByRole('button', { name: 'Cancel' }).click()
+    const publish = scheduling(page).getByRole('button', { name: 'Publish', exact: true })
+    await expect(publish).toBeDisabled()
     expect((await page.request.post(`/${word}/new`)).status()).toBe(404)
-    await page.getByRole('button', { name: 'Publish' }).last().click()
-    await confirmPublish(page, `Publish ${name}?`)
+    await scheduling(page)
+      .getByRole('checkbox', { name: `Nothing will answer /${word}/old/:id` })
+      .check()
+    await publishNow(page)
     await expect
       .poll(async () => (await page.request.post(`/${word}/new`)).status(), { timeout: 20_000 })
       .toBe(200)
@@ -77,6 +77,7 @@ test('a merge lists an address taken away, names its caller and asks', async ({ 
     await row.hover()
     await row.getByRole('button', { name: `Actions for ${word}.ts` }).click()
     await page.locator('crombolo-routes-tree').getByText('Delete', { exact: true }).click()
+    const dialog = page.locator('umb-confirm-modal')
     await expect(dialog).toContainText(`Nothing will answer /${word}/new.`)
     await dialog.getByRole('button', { name: 'Delete' }).click()
     await expect
