@@ -387,4 +387,162 @@ export const CARRIED: readonly Carried[] = [
       },
     ],
   },
+  {
+    // What was in the bin before it was deleted comes out of it, as that deletion is undone.
+    story: 1078,
+    fault: /^carried: .*: bin is “out of the bin”, not “in the bin”/,
+    after: [/ in a workspace: bin/, / in a workspace: delete/, / in Main: undo/],
+    kept: [
+      {
+        name: 'carried: binned by a workspace, deleted by another, and that undone',
+        trees: ['pages'],
+        steps: [
+          'another: bin Below',
+          'another: go live',
+          'one workspace: delete Below',
+          'one workspace: go live',
+          'Main: undo step 4',
+        ],
+      },
+    ],
+  },
+  {
+    // Deleted out of a binned branch, it is there again once the branch is restored.
+    story: 1078,
+    fault: /^carried: .* is there, out of the bin/,
+    after: [/ in Main: bin/, / in a workspace: delete/, / in Main: restore/],
+    kept: [
+      {
+        name: 'carried: deleted by a workspace out of a binned branch, then that restored',
+        trees: ['media'],
+        steps: [
+          'Main: bin Above',
+          'another: delete Below',
+          'another: go live',
+          'Main: restore Above',
+        ],
+      },
+    ],
+  },
+  {
+    // The same where the branch is moved out, the deletion taken while open.
+    story: 1078,
+    fault: /^carried: .* is there, out of the bin/,
+    after: [/ in Main: bin/, / in a workspace: delete, taken while open/, / in Main: move/],
+    kept: [
+      {
+        name: 'carried: deleted by a workspace taken while open, what it was in binned, then moved out',
+        trees: ['media'],
+        ahead: true,
+        steps: [
+          'one workspace: delete Deep',
+          'Main: bin Below',
+          'one workspace: go live',
+          'Main: move Below',
+        ],
+      },
+    ],
+  },
+  {
+    // A name given in one language by a workspace that bins the page too arrives with its restore.
+    story: 1078,
+    fault: /^carried: it has a conflict, .*: @name was changed here since/,
+    follows: ITS,
+    after: [/^mixed in a workspace: renameDanish/, / in a workspace: bin/, / in Main: restore/],
+    kept: [
+      {
+        name: 'carried: renamed in one language and binned by a workspace, restored, and renamed by another',
+        trees: ['mixed'],
+        steps: [
+          'another: renameDanish Rare',
+          'one workspace: bin Rare',
+          'one workspace: renameDanish Rare',
+          'one workspace: go live',
+          'Main: restore Rare',
+        ],
+      },
+    ],
+  },
+  {
+    // A time set on a page in the bin isn't sent.
+    story: 1122,
+    fault: /^carried: .*: time in .* is nothing, not “/,
+    after: [/ in Main: bin/, / in Main: time/],
+    kept: [
+      {
+        name: 'carried: given a time in the bin',
+        trees: ['mixed'],
+        steps: ['Main: bin About', 'Main: time About'],
+      },
+    ],
+  },
+  {
+    // A page brought back by an undo has no times, and keeps them on the other site.
+    story: 1122,
+    fault: /^carried: .*: time in .* is “.*”, not nothing/,
+    after: [/ in Main: time/, / in Main: delete/, / in Main: undo/],
+    kept: [
+      {
+        name: 'carried: given a time, deleted, and that undone',
+        trees: ['mixed'],
+        steps: ['Main: time Old', 'Main: delete Old', 'Main: undo step 2'],
+      },
+    ],
+  },
+  {
+    // One site alone shows it: an order given inside what is binned stays after the undo. It was 1113.
+    story: 1150,
+    fault: /^undone: in .* the order is /,
+    after: [/^pages in Main: bin/, / in Main: sort/, / in Main: undo/],
+    kept: [
+      {
+        name: 'put in order inside what is binned, and the bin undone',
+        trees: ['pages'],
+        steps: ['Main: bin Item', 'Main: sort Newer', 'Main: undo step 1'],
+      },
+    ],
+  },
+  {
+    // A copy of a page with a draft the other site was never sent asks for that draft.
+    story: 1145,
+    fault: /^carried: it has a conflict, .* needs ".*", which this site does not have/,
+    follows: ITS,
+    after: [/^pages in Main: change/, / in a workspace: copy/, / in Main: unpublish/],
+    kept: [
+      {
+        name: 'carried: a draft in Main, copied and moved by a workspace, taken down in Main',
+        trees: ['pages'],
+        steps: [
+          'Main: change Within',
+          'one workspace: copy Within',
+          'Main: unpublish Within',
+          'one workspace: move Within',
+        ],
+      },
+    ],
+  },
+  {
+    // The same page binned, then changed in a workspace taken while open.
+    story: 1145,
+    fault: /^carried: it has a conflict, .* was changed here since/,
+    follows: ITS,
+    after: [
+      /^pages in Main: change/,
+      / in a workspace: bin, taken while open/,
+      / in a workspace: change, taken while open/,
+    ],
+    kept: [
+      {
+        name: 'carried: a draft in Main, binned by a workspace, then changed in one taken while open',
+        trees: ['pages'],
+        ahead: true,
+        steps: [
+          'Main: change Item',
+          'one workspace: bin Item',
+          'one workspace: go live',
+          'one workspace: change Item',
+        ],
+      },
+    ],
+  },
 ]
