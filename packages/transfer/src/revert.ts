@@ -124,6 +124,11 @@ export function revertResolutionsFor(code: string): readonly string[] {
         '--resolve dictionary=discard to put it back anyway, losing those words',
         '--resolve dictionary=skip to leave those items as they are now',
       ]
+    case 'media-file-changed-since':
+      return [
+        '--resolve <key>=discard to put the earlier file back, losing the one there now',
+        '--resolve <key>=skip to leave the item and its file as they are now',
+      ]
     case 'later-run':
       return ['revert the later run first', '--force to revert this one regardless']
     case 'access-page-used':

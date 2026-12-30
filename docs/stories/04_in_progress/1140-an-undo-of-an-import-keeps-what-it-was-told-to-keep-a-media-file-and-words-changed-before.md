@@ -37,11 +37,28 @@ Found on 2026-12-30 by a review of what 0.117.0 changed. Not tried: read from th
 
 **Size:** S.
 
+## Implementation
+
+- **`media.json`** in the run's folder has the item and the hash of each file the import replaced (`notePut`, `packages/server/src/bundle-media-files.ts`), and each undo writes what it put there in its turn.
+- **`mediaBack`** tells what an undo puts back, whose it is and whether it came since. `revertAsks` (`bundle-install.ts`) asks about those, and answers what the undo goes by: the dictionary and the hash of each file as they were when it asked, and which files stay.
+- **`revert-asked.ts`** keeps that in the import's folder as `asked-<id>.json`, which the undo's note names. `revertMedia` and `filesAndWordsBack` leave what differs from it. What stays and what goes is told once and noted with the undo's progress, as a file already put back differs too.
+
+**Chosen on the way**
+
+- **What came after the question stays in an undo that wasn't cut short, too.** The window is there as well, and shorter.
+- **Undoing an undo that left a file** leaves it again: the undo has nothing in the folder for that one.
+- **`--force` on a hosted site** puts back a file that came since, as it does words, and an uninstall leaves one, as it does words. Neither can be asked.
+- **`site revert` names what stayed** where it finishes an undo that was cut short, which it did not for words either.
+- **The files of `1139`** (templates, types) are that story's: it isn't built, so nothing here compares them.
+- **"Asks about the dictionary as it is then"** is met as the maintainer decided on 2026-12-30: the undo that goes on asks nobody. It goes by the dictionary as it is then, keeps what differs and names it.
+
+**The red run** showed seven failures: the old file under an item told to stay, a file put there since replaced without a question, and the words and the file changed after the question gone, both where the undo was cut short and where it wasn't. The test of an earlier release's run could only fail, having no `media.json` to take away.
+
 ## Acceptance criteria
 
-- [ ] An undo stopped partway and gone on with keeps a word or a file changed since its questions were answered, whatever the answer was, and its result names each.
-- [ ] A test shows each first, on SQLite and Postgres.
-- [ ] A media item answered `skip` keeps its file as well as its fields, and bytes changed since are asked about.
-- [ ] An undo taken up again asks about the dictionary as it is then, not as it was when the undo began.
-- [ ] No new `crombolo` command, and no operation added.
-- [ ] Release notes.
+- [x] An undo stopped partway and gone on with keeps a word or a file changed since its questions were answered, whatever the answer was, and its result names each. — *what changes after it asked stays, and is named, where it is cut short and finished later*, and `undo-keeps-words-cli` for the command. A media file and words; `1139`'s files are its own.
+- [x] A test shows each first, on SQLite and Postgres. — `tests/undo-keeps-media.test.ts` on both, committed failing. The command's test opens its site's SQLite file.
+- [x] A media item answered `skip` keeps its file as well as its fields, and bytes changed since are asked about. — The first two tests there.
+- [x] An undo taken up again asks about the dictionary as it is then, not as it was when the undo began. — As decided: it goes by the dictionary as it is then, and keeps and names what differs.
+- [x] No new `crombolo` command, and no operation added. — None of either.
+- [x] Release notes. — *Content files and imports*.

@@ -8,17 +8,18 @@ import { join } from 'node:path'
 import { currentSchemaState, type Db } from '@crombolo/data'
 import { type RevertOptions, type RevertResult, revertRun } from '@crombolo/transfer'
 import {
-  askOfRevert,
   type DictionaryAnswer,
   KEEPING_WORDS,
   keepsWords,
   type RevertedSections,
+  revertAsks,
   sectionsAfter,
   sectionsOf,
 } from './bundle-install.ts'
 import { RUN_BACKUP_DIR } from './bundle-sections.ts'
 import type { CromboloConfig } from './config.ts'
 import { logger } from './logging.ts'
+import { askedOf, forgetAsked, keepAsked } from './revert-asked.ts'
 import { noteRevert, type RevertToFinish, revertsToFinish } from './revert-progress.ts'
 import { FilesHeldBackError, filesHeldBack } from './schema-follow.ts'
 import { stillAtWork, workMark } from './work-mark.ts'
@@ -36,13 +37,16 @@ export async function revertImport(
   const { installed } = await sectionsOf(db, runId)
   const held = filesHeldBack(config)
   if (held) throw new FilesHeldBackError(held, await currentSchemaState(db))
-  const asked = await askOfRevert(db, config, runId, answer)
+  const { options: asks, asked } = await revertAsks(db, config, runId, answer)
+  const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
+  const kept = keepAsked(dir, asked)
   const note: Omit<RevertToFinish, 'run'> = {
     of: runId,
     at: new Date().toISOString(),
     by: workMark(),
     keepWords: keepsWords(answer),
-    folder: existsSync(join(config.siteDir, RUN_BACKUP_DIR, installed)),
+    folder: existsSync(dir),
+    ...(kept ? { asked: kept } : {}),
     ...(config.schemaStore ? { schemaDir: config.schemaDir } : {}),
   }
   let result: RevertResult | undefined
@@ -50,17 +54,19 @@ export async function revertImport(
   const undo = async () => {
     result = await revertRun(db, runId, {
       ...options,
-      ...asked,
+      ...asks,
       noting: (tx, run) => noteRevert(tx, { ...note, run }),
     })
     return result.runId ? { run: result.runId } : undefined
   }
-  const files = await sectionsAfter(db, config, runId, undo, answer).catch(
+  const files = await sectionsAfter(db, config, runId, undo, answer, asked).catch(
     async (error: unknown) => {
       if (result?.runId) await leaveRevert(db, { ...note, run: result.runId })
+      else forgetAsked(dir, kept)
       throw error
     },
   )
+  forgetAsked(dir, kept)
   return { ...(result as RevertResult), ...(files ? { files } : {}) }
 }
 
@@ -85,7 +91,8 @@ export async function finishReverts(db: Db, config: CromboloConfig): Promise<Fin
     const { run, of, folder, keepWords, schemaDir } = note
     if (note.by && stillAtWork(note.by)) continue
     const { installed } = await sectionsOf(db, of)
-    if (folder && !existsSync(join(config.siteDir, RUN_BACKUP_DIR, installed))) {
+    const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
+    if (folder && !existsSync(dir)) {
       log.error(
         'The revert of {of} was cut short, and what it puts back isn’t on this server: .crombolo/transfer/{installed} is missing.',
         { of, installed },
@@ -105,12 +112,17 @@ export async function finishReverts(db: Db, config: CromboloConfig): Promise<Fin
       of,
       find,
       keepWords ? KEEPING_WORDS : {},
+      askedOf(dir, note.asked),
     ).catch(async (error: unknown) => {
       await leaveRevert(db, note)
       throw error
     })
     if (!files) continue
+    forgetAsked(dir, note.asked)
     log.warning('The revert of {of}, which was cut short, is finished.', { of })
+    const stays = [...(files.wordsKept ?? []), ...(files.mediaKept ?? [])]
+    if (stays.length > 0)
+      log.warning('It left what was changed since as it is: {stays}.', { stays: stays.join(', ') })
     finished.push({ run, of, files })
   }
   return finished

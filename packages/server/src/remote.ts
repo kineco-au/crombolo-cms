@@ -1918,8 +1918,11 @@ export function createRemote(options: RemoteOptions): Remote {
         title: "Reverting that run changes this site's structure",
         detail: 'It needs CROMBOLO_REMOTE_ACCESS=all and Crombolo.Remote.ApplyTypes.',
       })
-    // The words changed since are lost where it is told to go over what was changed.
-    const words = body.force === true ? { resolutions: { dictionary: 'discard' as const } } : {}
+    // The words and files changed since are lost where it is told to go over what was changed.
+    const words =
+      body.force === true
+        ? { resolutions: { dictionary: 'discard' as const }, changedFiles: 'discard' as const }
+        : {}
     const cutShort = (await finishReverts(db, config)).find(({ of }) => of === runId)
     if (cutShort) {
       await audit(principal, request, 'RemoteBundleReverted', `${runId} as run ${cutShort.run}`)
