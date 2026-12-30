@@ -28,6 +28,9 @@ const TYPE = (
 export const ${alias} = pageType({
   name: '${name}',
   allowAtRoot: true,
+  get allowChildren() {
+    return [${alias}]
+  },
   properties: { body: { type: textstring, name: 'Body' } },
 })
 `
@@ -151,7 +154,8 @@ describe('a change with no workspace at the command line (story 1148)', () => {
 
   test('is sent for approval, withdrawn, and published once approved', async () => {
     await change('Terms', '/Terms', 'policy')
-    refused(['changes', 'publish', 'Terms', '--yes'], 'refused', 'approv')
+    expect(run('changes', 'publish', 'Terms', '--yes').out).toContain('send it for approval')
+    expect(names('open')).toContain('Terms')
     ok('changes', 'send', 'Terms', '--note', 'Please look')
     refused(['changes', 'edit', 'Terms'], 'conflict', 'withdraw its request first')
     ok('changes', 'withdraw', 'Terms')

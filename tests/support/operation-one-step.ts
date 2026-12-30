@@ -68,8 +68,10 @@ export async function triedOnce(tree: Tree, operation: string, then: (typeof THE
     else {
       const seen = async () =>
         (
-          await s.h.json<{ items: Array<{ key: string; changeOnly?: boolean }> }>(WORKSPACES)
-        ).items.find((w) => w.key === change.key)?.changeOnly
+          await s.h.json<{ items: Array<{ key: string; state: string; changeOnly?: boolean }> }>(
+            WORKSPACES,
+          )
+        ).items.find((w) => w.key === change.key && w.state === 'open')?.changeOnly
       if ((await seen()) !== true) fault('it is not marked as only a change')
       const [on, its] =
         tree === 'library' ? [s.keys.deep, 'element' as const] : [s.keys.spare, kind]

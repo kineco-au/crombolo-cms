@@ -3,11 +3,11 @@
  * published, scheduled, sent and discarded as one, and made a workspace when asked. docs/changes.md.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { DocumentRepository, UserGroupRepository, WorkspaceRepository } from '@crombolo/data'
+import { UserGroupRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { CHANGE_READ_ONLY, NOT_A_WORKSPACE } from '../packages/server/src/workspaces.ts'
 import { inOne, type Pages, staged } from './support/change-only.ts'
 import { dialectUnderTest } from './support/db.ts'
-import type { Harness } from './support/harness.ts'
+import { type Harness, V1 } from './support/harness.ts'
 import {
   API,
   closeSites,
@@ -166,14 +166,13 @@ describe(`a change made here in one step (${dialectUnderTest})`, () => {
 
   test('is one of a caller’s transaction, and goes with it', async () => {
     const s = await site()
-    const note = await s.page('note', 'Note')
     const owner = { key: await s.keyOf(s.people.editor), name: 'Editor' }
     await expect(
       s.db.transaction(async (tx) => {
         const { change } = await s.admin.server.inOneStep(
           { name: 'Spring', owner },
           async (workspace) => {
-            await new DocumentRepository(tx).inWorkspace(workspace.id).unpublish(note, null)
+            await new WorkspaceFileRepository(tx).write(workspace.id, 'css/site.css', 'main {}')
           },
           { within: tx },
         )
@@ -231,6 +230,55 @@ describe(`a change made here in one step (${dialectUnderTest})`, () => {
     expect((await s.inMain(policy)).body).toBe('Policy again')
   })
 
+  test('its time missed, or its page gone, says so and can still be discarded', async () => {
+    const s = await site()
+    const { editor } = s.people
+    const [late, gone] = [await s.page('note', 'Late'), await s.page('note', 'Gone')]
+    const at = new Date(Date.now() + 3_600_000)
+    const [one, two] = [
+      await inOne(s, 'Late', [[late, 'Late again']]),
+      await inOne(s, 'Gone', [[gone, 'Gone again']]),
+    ]
+    for (const key of [one, two]) await s.ok(await s.merge(editor, key, { at: at.toISOString() }))
+    await s.ok(await s.call(s.admin, 'PUT', `${V1}/document/${gone}/move-to-recycle-bin`, {}))
+    await s.ok(await s.call(s.admin, 'DELETE', `${V1}/recycle-bin/document/${gone}`))
+    const done = await s.admin.server.runScheduledWorkspaces(new Date(at.getTime() + 2 * 3_600_000))
+    expect(done.published).toEqual([])
+    const states = await editor.json<{ items: Array<{ workspaceKey: string; state: string }> }>(
+      `${API}/changes?state=not-published`,
+    )
+    expect(states.items).toHaveLength(2)
+    for (const key of [one, two]) {
+      expect((await s.viewOf(key)) as unknown as { goLive: object }).toMatchObject({
+        goLive: { state: 'not-published', reason: expect.any(String) },
+      })
+      await s.ok(await s.call(editor, 'POST', on(key, 'unschedule'), {}))
+      await s.ok(await s.call(editor, 'DELETE', `${WORKSPACES}/${key}`), 204)
+    }
+    expect(await listed(editor)).toEqual([])
+  })
+
+  test('is handed over when whoever made it leaves', async () => {
+    const s = await site()
+    const { editor, other } = s.people
+    const note = await s.page('note', 'Note')
+    const key = await inOne(s, 'Spring', [[note, 'Note again']])
+    const disable = (headers: Record<string, string> = {}) =>
+      s.keyOf(editor).then((id) =>
+        s.admin.call(`${V1}/user/disable`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', ...headers },
+          body: JSON.stringify({ userIds: [{ id }] }),
+        }),
+      )
+    const asked = await disable()
+    expect([asked.status, await asked.text()]).toEqual([409, expect.stringContaining(key)])
+    await s.ok(await disable({ 'crombolo-new-owner': await s.keyOf(other) }))
+    expect(await s.viewOf(key)).toMatchObject({ ownerKey: await s.keyOf(other), changeOnly: true })
+    await s.ok(await s.merge(other, key))
+    expect((await s.inMain(note)).body).toBe('Note again')
+  })
+
   test('is held by a release, which has to let it go before it is edited', async () => {
     const s = await site()
     const { admin } = s
@@ -268,7 +316,7 @@ describe(`a change made here in one step (${dialectUnderTest})`, () => {
       409,
       'It is a workspace to work in already.',
     ])
-    await s.ok(await s.call(editor, 'DELETE', on(key, `changes/${note}`)), 200)
+    await s.ok(await s.call(editor, 'DELETE', on(key, `changes/${note}`)), 204)
     expect((await listed(editor)).find((w) => w.key === key)?.changeOnly).toBe(false)
   })
 })
@@ -280,6 +328,8 @@ describe(`who may act on a change with no workspace (${dialectUnderTest})`, () =
       const key = await make()
       if (first) await s.ok(await s.merge(s.people.editor, key, { at: TOMORROW() }))
       out[name] = (await run(key)).status
+      await s.call(s.admin, 'POST', on(key, 'unschedule'), {})
+      await s.call(s.admin, 'DELETE', `${WORKSPACES}/${key}`)
     }
     await each('publish', (key) => s.merge(who, key))
     await each('schedule', (key) => s.merge(who, key, { at: TOMORROW() }))
@@ -324,6 +374,8 @@ describe(`who may act on a change with no workspace (${dialectUnderTest})`, () =
       read: 404,
     })
     expect(await listed(writer)).toEqual([])
+    await s.ok(await s.merge(s.people.editor, await make(), { at: TOMORROW() }))
+    await make()
     const { changes, items, mine } = await writer.json<{
       changes: Array<Record<string, unknown>>
       items: unknown[]
@@ -336,7 +388,7 @@ describe(`who may act on a change with no workspace (${dialectUnderTest})`, () =
       )
       expect(one).toMatchObject({ mine: false, does: ['change', 'publish'] })
     }
-    expect(changes.filter((one) => one.goLive)).toHaveLength(1)
+    expect(changes.map((one) => one.goLive !== undefined).sort()).toEqual([false, true])
     const waiting = await writer.json<{ items: unknown[] }>(`${API}/changes?state=open`)
     expect(waiting.items).toEqual([])
   })

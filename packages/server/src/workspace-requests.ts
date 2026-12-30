@@ -2328,11 +2328,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     if (workspace.goLive) throw new ApprovalRefused(SAID.scheduled, 409)
     if (open)
       throw new ApprovalRefused(open.state === 'approved' ? SAID.approved : SAID.waiting, 409)
-    if (workspace.stagedReadOnly) {
-      const refused =
-        workspace.stagedChanges && options.mayStage
-          ? await options.mayStage(principal, workspace)
-          : SAID.staged
+    if (workspace.stagedAsCame) {
+      const refused = options.mayStage ? await options.mayStage(principal, workspace) : SAID.staged
       if (refused) throw new ApprovalRefused(refused, refused === SAID.staged ? 409 : 403)
     }
     const at = asked.at ?? null
