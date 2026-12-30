@@ -1,7 +1,7 @@
-# 1122 — A page has no times of its own, and each one waiting becomes a scheduled workspace
+# 1122 — A page has no times of its own, and each one waiting becomes a scheduled change
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1116, 1117, 1121
+**Depends on:** 1116, 1117, 1121, 1148
 
 ## Story
 
@@ -13,7 +13,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 Design board, approved by the maintainer 2026-12-30: <https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW>, artboards 10 to 12.
 
-**Decided by the maintainer, 2026-12-30:** both *publish at* and *unpublish at* go from pages. At the upgrade each time waiting becomes a workspace scheduled for that time.
+**Decided by the maintainer, 2026-12-30:** both *publish at* and *unpublish at* go from pages. At the upgrade each time waiting becomes a workspace scheduled for that time. Since `1148` that is a change with no workspace, as nobody works in it: below, “workspace” is the row that holds it.
 
 A page has times in Main and in a workspace today (the `workspace_schedule` table), with a job that keeps them. A fault of theirs between two sites goes with them, found by the random sequences on 2026-12-30 and left unfixed in 0.117.0 by the maintainer's decision that day, its release notes saying so:
 
@@ -24,11 +24,11 @@ A page has times in Main and in a workspace today (the `workspace_schedule` tabl
 
 **What is so today.** Times are rows of `content_schedule`, for pages **and Library items**, read by `runScheduledPublishing` every minute (`packages/server/src/jobs.ts`). This story is of both. No row says who set it: only a change that carried it, or the audit log, does. Setting one in a workspace has been refused since `788`, so only times set there before that remain. A workspace's own time is the `go_live_*` columns, and its timer (`workspace-go-live.ts`) has the rule of the hour.
 
-1. **In `settleMain` (`1121`), before the drafts,** each item in a transaction of its own: its times are read and deleted, and a workspace is made, *About*, with a free name.
+1. **In `settleMain` (`1121`), before the drafts,** each item in a transaction of its own: its times are read and deleted, and a change with no workspace is made, *About*, by `1148`'s helper.
    - *Publish at:* it holds the draft, or brings the item back where it is down. *Unpublish at:* it takes the item down. Languages with different times get a workspace for each.
    - *Both,* on an item that is down: one workspace with `1117`'s second time. On one that is live, `1117` has no second time, as nothing is put up: two workspaces, the second taking it down.
    - It is scheduled by writing the time, the person, `holds` and `main` as `goLive.schedule` does, without its refusals. What is wrong is then found by the check that runs every few minutes, and told as for any other: a person who may no longer publish, or another scheduled workspace that changes the same page.
-   - A page a workflow covers goes live without approval, as its time does today, as long as the workspace is as the upgrade made it. Changed, it is sent like any other.
+   - A page a workflow covers goes live without approval, as its time does today, as long as it is as the upgrade made it. Once *Edit in workspace* has made it a workspace, it is sent like any other.
 2. **Past times:** the timer's rule as it is. Up to an hour late it is published; later it is *Not published*, and says so.
 3. **Taken out:** `setSchedule` and what calls it, `runScheduledPublishing`, `SCHEDULE_THE_WORKSPACE`, the times in `workspace-merge*.ts`, `change-transfer.ts`, `language-removal.ts`, `kept-limits.ts` and `later-runs.ts`, the `schedule` action of `publishing.ts`, the fields and `publishSchedules` with a time. The API answers 409: *A page has no time of its own. Schedule the workspace.* An export holds no times.
 4. **The two tables stay,** empty, until a later release: dropping them is a contract, and a 0.117.0 server beside this one reads them. What it writes there is moved once it is gone.
@@ -43,19 +43,19 @@ A page has times in Main and in a workspace today (the `workspace_schedule` tabl
 
 **What may break.** The server must be running at the time, as today. Two servers: the older one may meet a time in the minute before the move, under the same lock, and then there is nothing to move.
 
-**Order and size.** L, not M. After `1117` and `1121`; `1117`'s second time must be kept for a Library item too, though its screen offers it for pages alone.
+**Order and size.** L, not M. After `1117`, `1121` and `1148`; `1117`'s second time must be kept for a Library item too, though its screen offers it for pages alone.
 
 ## Acceptance criteria
 
 - [ ] No page has a time: the fields are gone from the back office in Main and in a workspace, the API refuses them saying where a time is set now, and the job that kept them is gone.
 - [ ] `crombolo content unschedule` is gone, and says to use `crombolo workspace unschedule`.
-- [ ] The upgrade makes, for each time waiting on a page or a Library item, a workspace scheduled for that time, named after it, once however often it is stopped and run again.
-- [ ] A time to publish takes the page's draft with it. A time to unpublish takes the page down. A page with both gets one workspace with a time to unpublish (`1117`), or, where it is live already, a second workspace that takes it down.
-- [ ] Each is scheduled by whoever set the time where that is recorded, and otherwise by whoever saved the page last. Where that person may no longer publish, the workspace says so and can be taken over (`1116`).
+- [ ] The upgrade makes, for each time waiting on a page or a Library item, a change with no workspace (`1148`) scheduled for that time, named after it, once however often it is stopped and run again.
+- [ ] A time to publish takes the page's draft with it. A time to unpublish takes the page down. A page with both gets one change with a time to unpublish (`1117`), or, where it is live already, a second change that takes it down.
+- [ ] Each is scheduled by whoever set the time where that is recorded, and otherwise by whoever saved the page last. Where that person may no longer publish, the change says so on its page and can be taken over (`1116`, `1149`).
 - [ ] A time already past when the upgrade runs is kept to the rule of a scheduled workspace: up to an hour late it is published, later it is not and says so.
-- [ ] A time set on a page in a workspace becomes a workspace of its own the same way, and the release notes say so.
+- [ ] A time set on a page in a workspace becomes a change of its own the same way, and the release notes say so.
 - [ ] Each person who had times is told once, with their drafts (`1121`).
-- [ ] `crombolo upgrade check` says how many times become workspaces.
+- [ ] `crombolo upgrade check` says how many times become scheduled changes.
 - [ ] The trial of an upgraded site (`954`) has a page with each kind of time, and one with both.
 - [ ] No operation added: setting and clearing a page's time are taken out of the pairs and sequences of `938`, with the kept sequences that used them.
 - [ ] Release notes, heading *Upgrading*: where a page's times went, and that a site passing changes to another sees a scheduled page go live there once the change is carried over, not at the same minute. `bun run generate`.

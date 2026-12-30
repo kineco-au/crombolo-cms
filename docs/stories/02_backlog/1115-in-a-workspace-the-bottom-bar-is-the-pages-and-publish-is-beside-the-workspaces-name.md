@@ -29,7 +29,7 @@ Today a page in a workspace has *Save* and *More* at the bottom (`workspace-bar-
 
 **What may break.** Umbraco's own message is hidden by `quietly`: check that a save that fails still says so. The strip is narrow on a small screen, where the count goes first.
 
-**Order and size.** M. After `1114` and `1116`. It shares `workspace-switch.js` with `1138`, which comes after.
+**Order and size.** M. After `1114` and `1116`. The button is a workspace's: a change with no workspace (`1148`) has its own page (`1149`). It shares `workspace-switch.js` with `1138`, which comes after.
 
 ## Acceptance criteria
 

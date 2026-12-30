@@ -1,7 +1,7 @@
 # 1138 — Someone who may not publish a workspace asks for it with Request to publish
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1116, 1117
+**Depends on:** 1116, 1117, 1148, 1149
 
 ## Story
 
@@ -41,6 +41,7 @@ Today someone who may save and not publish leaves a draft in Main, and whoever m
 5. **Publishing.** The publish route ends the request and publishes or schedules, on one transaction, as the person pressing it, with their own rights checked then. *Send back* takes a note. Both tell the person who asked.
 6. **The screens:** *Notifications* in `workspace-notifications.js` under `crombolo-scheduling`; the kind *Request to publish* in the inbox.
 7. **Commands:** `workspace request`, and `workspace send-back <name> --note`.
+8. **A change with no workspace** (`1148`), such as an import by someone who may not publish it, is asked for the same way: *Notifications* is on its page (`1149`), and the inbox leads there. Its commands are `changes request`, `changes withdraw` and `changes send-back <change> --note`. `changes send-back` exists, for a change from another site, and wants `--out`: it keeps that meaning there, and a change from another site can't be requested, so the two don't meet. The route `workspaces/<key>/send-back` is that one's, so this one's has another name.
 
 **Settled here.** Someone who may publish only by two groups together isn't found by a list of groups, and may still publish it. If no group may publish all of it, the section says so and there is no button. Someone in two told groups gets one row. A person who joins a told group while it waits gets it too, and one who leaves loses it.
 
@@ -48,7 +49,7 @@ Today someone who may save and not publish leaves a draft in Main, and whoever m
 
 **What may break.** A server of 0.117.0 beside one of 0.118.0 shows a request as waiting for approval with nobody asked. It doesn't publish it or end it, and its sender can withdraw it.
 
-**Order and size.** L, not M. After `1116` and `1117`, whose times it carries, and after `1115`, whose button it changes.
+**Order and size.** L, not M. After `1116` and `1117`, whose times it carries, after `1149`, whose page it adds to, and after `1115`, whose button it changes.
 
 ## Acceptance criteria
 
@@ -60,5 +61,6 @@ Today someone who may save and not publish leaves a draft in Main, and whoever m
 - [ ] A change in the workspace's rights while it waits is kept to: someone who no longer may publish all of it can't, and the request says so in place of *Publish*.
 - [ ] Where a workflow covers anything in the workspace the button is *Send for approval*, and nothing of this shows.
 - [ ] From the command line: `crombolo workspace request <name>` with `--notify <group>` any number of times and `--note`, `workspace withdraw`, and the publisher's `workspace publish` and `workspace send-back <name> --note`, each saying what the screen says. With no `--notify` it takes the person's remembered groups.
+- [ ] A change with no workspace is requested, withdrawn, sent back and published the same way, from its page and with `crombolo changes request`, `withdraw`, `send-back --note` and `publish`. `changes send-back --out` does what it did.
 - [ ] Requesting, withdrawing and sending back join the pairs and sequences of operations (`938`), beside publish, delete and a second request.
 - [ ] `docs/workspaces.md` and `docs/permissions.md` say it, a walkthrough covers it (its text approved first), and the release notes.

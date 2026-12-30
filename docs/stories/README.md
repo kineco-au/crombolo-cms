@@ -382,21 +382,24 @@ it.
 | `1114` | What a workspace can hold opens read only in Main, with Edit in workspace (0.118.0) | must | L | ready | — |
 | `1115` | In a workspace the bottom bar is the page’s, and Publish is beside the workspace’s name (0.118.0) | must | M | backlog | 1114, 1116 |
 | `1116` | A workspace is published or given a time in Scheduling, on its own screen (0.118.0) | must | L | ready | — |
-| `1117` | A workspace that puts a page up can be given a time to take it down (0.118.0) | must | L | backlog | 1116 |
-| `1118` | Publish… and Unpublish… on a page in Main open a workspace made for it (0.118.0) | must | M | backlog | 1114, 1116, 1117 |
+| `1117` | A workspace that puts a page up can be given a time to take it down (0.118.0) | must | L | backlog | 1116, 1148 |
+| `1118` | Publish… and Unpublish… on a page in Main make a change with no workspace (0.118.0) | must | M | backlog | 1114, 1116, 1117, 1149 |
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126 |
-| `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | ready | — |
+| `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | ready | 1148 (its step 5 only) |
 | `1121` | At the upgrade each person’s drafts in Main move into a workspace of their own (0.118.0) | must | L | backlog | 1114 |
-| `1122` | A page has no times of its own, and each one waiting becomes a scheduled workspace (0.118.0) | must | L | backlog | 1116, 1117, 1121 |
+| `1122` | A page has no times of its own, and each one waiting becomes a scheduled change (0.118.0) | must | L | backlog | 1116, 1117, 1121, 1148 |
 | `1123` | The rules for a draft in Main are taken out (0.118.0) | must | L | backlog | 1119, 1121, 1122 |
-| `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126 |
-| `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | backlog | 1118, 1119, 1123 |
-| `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | backlog | 1116, 1117 |
+| `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | L | backlog | 1119, 1120, 1126, 1148 |
+| `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | backlog | 1118, 1119, 1123, 1149 |
+| `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | backlog | 1116, 1117, 1148, 1149 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | ready | — |
 | `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | ready | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | backlog | 1133 |
+| `1147` | A change is there from when it is begun, and says how it stands (0.118.0) | must | M | ready | — |
+| `1148` | What is done in one step makes a change with no workspace (0.118.0) | must | L | backlog | 1114, 1147 |
+| `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | backlog | 1116, 1147, 1148 |
 
 ### Epic T — Types and templates
 

@@ -58,6 +58,8 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 **What may break.** Every API client, extension and script that writes to Main gets a 409 in words. A 0.117.0 server beside this one takes direct changes until it is replaced: they go live as it says, and drafts and times it saves are moved after (`1121`, `1122`). An operator replaces all servers soon, and the notes say so. No step is a contract, so the `beside` jobs run.
 
+**To be decided:** whether an undo makes a change with no workspace (`1148`), since it is one step, in place of the workspace *Undo <name>* recorded above.
+
 **Order and size.** L. After the five it depends on, and released only with them. In two commits: the refusal, then the setting's removal.
 
 ## Acceptance criteria

@@ -1,7 +1,7 @@
 # 1120 — From the command line a change names a workspace and never publishes
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** —
+**Depends on:** 1148 (its step 5 only)
 
 ## Story
 
@@ -31,8 +31,8 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 2. **`--new`** on every command that changes something. `workspaceAsked` opens only where it is asked to, and the remote routes take the same option, so an older command line is refused for an unknown name and not surprised by a workspace.
 3. **The flags that go.** `goneFlags` in `support/flags.ts`: `--publish`, `--to-main`, and a page's `--at` and other times are still parsed, hidden from help, and refused with what to write instead. `merge-at-once.ts` goes, with `--skip-workflows` on an import, whose way is `workspace publish --without-approval`.
 4. **`content publish`** does what `content bring-back` does: a page that is down goes live with the workspace. For one that is live already, or made there, it says so and succeeds. `content unpublish` takes down there.
-5. **`site import`, `site apply`, `site deploy`:** into the workspace named or, with none, one made and named after the import, as under the setting today. They end by giving the `workspace publish` line. Their `--publish` goes too: a page the file has live goes live with the workspace already, and one that is down here stays down and is named, with the `content bring-back` line. `toMain` in `Crombolo-Options` and in `importStager` is refused by the server. `start --bundle` on a site that has content does the same and needs `--owner`, as it does under the setting today; a new site's first content is written as now.
-6. **The `workspace` commands:** the name is optional in `workspaceArg` and falls back to the environment, but not in `discard`.
+5. **`site import`, `site apply`, `site deploy`:** into the workspace named or, with none, a change with no workspace named after the import (`1148`). They end by saying which, with the line that publishes it: `workspace publish <name>`, or `changes publish <id>`. An import that needs an edit first is given a workspace by `changes edit`. Their `--publish` goes too: a page the file has live goes live with the workspace already, and one that is down here stays down and is named, with the `content bring-back` line. `toMain` in `Crombolo-Options` and in `importStager` is refused by the server. `start --bundle` on a site that has content does the same and needs `--owner`, as it does under the setting today; a new site's first content is written as now.
+6. **The `workspace` commands:** the name is optional in `workspaceArg` and falls back to the environment, but not in `discard`. The `changes` commands of `1148` always want the change written. `--workspace` with the name of a change that has no workspace is refused, with the `changes edit` line.
 7. **Words:** `packages/mcp/src/tools.ts`, `docs/`, the demo sites, scaffolds and seeds. About 20 files outside the command line name a flag. `tests/old-publish-flags.test.ts` reads them all; `docs/stories`, `docs/proposals` and the release notes' older entries are left out.
 
 **To be decided:** whether a command that writes a file in a developer's own folder (`types new`, `components new`, `assets new`, `forms new`) needs a workspace there too. As written below, it does.
@@ -43,7 +43,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 **What may break.** Every script that publishes by a flag stops with a sentence and writes nothing. A new command line against a 0.117.0 site: `--new` opens the workspace by its own request first, and an unknown name is looked up before anything is sent, as that site would open it.
 
-**Order and size.** L. After `1126`'s helper. It can be built beside `1121`, and before `1119`: until then the server still takes what older command lines send to Main.
+**Order and size.** L. After `1126`'s helper. Only step 5 waits for `1148`: the rest can be built before it. It can be built beside `1121`, and before `1119`: until then the server still takes what older command lines send to Main.
 
 ## Acceptance criteria
 
@@ -53,7 +53,7 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 - [ ] Commands that read go by the same rule, so a script reads back what it wrote: `--workspace`, else `CROMBOLO_WORKSPACE`, else Main. A read from a workspace taken from the environment says so, on the error stream where the output is JSON.
 - [ ] `--publish` and `--to-main` are refused wherever they were taken, with a sentence that says what to write instead, not as a flag nobody knows.
 - [ ] `crombolo content publish` and `content unpublish` change the page in the workspace named, and Main when it is published.
-- [ ] `crombolo site import` lands in a workspace, named or made for it, and is published by `crombolo workspace publish`.
+- [ ] `crombolo site import` lands in the workspace named and is published by `crombolo workspace publish`. With none named, by flag or environment, it makes a change with no workspace, says its id, and is published by `crombolo changes publish <id>`. `site apply` and `site deploy` do the same.
 - [ ] A workspace named that doesn't exist is refused, saying how to make it, unless the command is given `--new`, which makes it.
 - [ ] `crombolo workspace publish <name>` publishes it, as now.
 - [ ] The guides, the templates, the demo sites' own scripts and the seeds of the test sites use the new forms, and none of them holds either flag. A test fails for one that does.

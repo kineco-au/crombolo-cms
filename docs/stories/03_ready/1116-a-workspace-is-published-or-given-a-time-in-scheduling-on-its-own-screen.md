@@ -26,7 +26,9 @@ Today a workspace is published through a dialog, “Publish <name>?”, with *Go
 5. **Everything that opened the dialog** goes to the section: the list's *Publish*, the switcher, an approved request. `askPublish`, `askTime`, `changeTime` and `publishReady` go.
 6. **Releases, *Scheduled*** (`comingGroups`, `releases-model.js`) says what each does and who set it.
 
-**Settled here.** A change from another copy of the site keeps *Apply* and *Reject*. A workspace in a release says so in place of the section, as it is refused a time of its own today. The board gives “The site was down” as the cause of a late one. Nothing records the cause, so only the two times are said.
+7. **A change with no workspace** (`1148`) has the same section on its own page (`1149`), so `crombolo-scheduling` is given what it is about, and takes nothing from the page it stands on.
+
+**Settled here.** A change from another copy of the site keeps *Apply* and *Reject*, here until `1149` gives it a page. A workspace in a release says so in place of the section, as it is refused a time of its own today. The board gives “The site was down” as the cause of a late one. Nothing records the cause, so only the two times are said.
 
 **To be decided:** whether *Hold once approved* stays, as the board doesn't draw it.
 
@@ -36,7 +38,7 @@ Today a workspace is published through a dialog, “Publish <name>?”, with *Go
 
 **What may break.** Nothing at an upgrade: a time set in 0.117.0 is read as it is. Two people on one workspace: the server's refusals stay, and the section reads the workspace again after one.
 
-**Order and size.** L, not M: it takes in two views and the release's dialog. First, beside `1114`. `1115`, `1117`, `1118` and `1138` stand on it.
+**Order and size.** L, not M: it takes in two views and the release's dialog. First, beside `1114`. `1115`, `1117`, `1118`, `1138` and `1149` stand on it.
 
 ## Acceptance criteria
 
