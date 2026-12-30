@@ -22,7 +22,6 @@ import {
   type Db,
   LanguageRepository,
   looksLikeKey,
-  mediaTypesHere,
   NodeRepository,
   resolveNodeRef,
   typeShowsForm,
@@ -52,6 +51,7 @@ import { type DictionaryEntry, keyedEntries, writeDictionaryUdt } from '../dicti
 import { formsToPick, pickOf } from '../form-picks.ts'
 import { SEED_NAMESPACE, seedKey, uuidV5 } from './keys.ts'
 import { groupMediaLanguages } from './media-files.ts'
+import { mediaItemTypes } from './media-item-types.ts'
 import {
   DICTIONARY_FILE,
   kindDir,
@@ -152,23 +152,12 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
     lookup.typeOf(repo === mediaTypes ? 'media' : 'document', alias)
   const editorsOf = (repo: ContentTypeRepository, type: ContentTypeAggregate) =>
     lookup.editorsOf(repo === mediaTypes ? 'media' : 'document', type)
-  const typeOfMedia = async (item: SeedItem) => {
-    const alias =
-      typeof item.data.type === 'string' ? item.data.type : item.folder ? 'Folder' : undefined
-    if (alias) return typeOf(mediaTypes, alias)
-    const choices = await port.typesForExtension(extname(item.path))
-    const choice = choices.find((c) => c.matched) ?? choices[0]
-    return choice ? mediaTypes.byKey(choice.key) : undefined
-  }
+  const { typeOf: typeOfMedia, here: mediaHere, varies } = mediaItemTypes(db, lookup)
 
   // Story 581: a language's file is its item's, where the type varies.
-  const mediaHere = mediaTypesHere(db)
   const grouped = await groupMediaLanguages(tree.items, {
     languages,
-    varies: async (item) => {
-      const type = await typeOfMedia(item)
-      return type !== undefined && (await mediaHere(type))?.varies === true
-    },
+    varies,
   })
   tree.items = grouped.items
   findings.push(...grouped.findings)

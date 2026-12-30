@@ -39,7 +39,7 @@ const DIR = { document: 'pages', media: 'media', element: 'library' } as const
 
 /** In each tree: Harbour, with Boats in it and Oars in that, and News beside it. */
 async function site() {
-  const s = await workspaceSite()
+  const s = await workspaceSite({}, { onDisk: true })
   const { h } = s
   const { config, db } = h.server
   const root = config.siteDir
@@ -176,7 +176,7 @@ const renamed = async (s: Site, kind: Kind, key: string, name: string) => {
 describe(`an export over content files (story 1110, ${dialectUnderTest})`, () => {
   for (const kind of ['document', 'media', 'element'] as const) {
     const leaf = kind === 'media' ? 'oars.png.ts' : 'oars.ts'
-    const was = `content/${DIR[kind]}/${kind === 'media' ? 'Harbour/Boats/Oars.png' : 'harbour/boats/oars.ts'}`
+    const was = `content/${DIR[kind]}/${kind === 'media' ? 'Harbour/Boats/oars.png' : 'harbour/boats/oars.ts'}`
 
     test(`a ${kind} moved, then renamed, leaves one file for it and each below it`, async () => {
       const s = await site()
@@ -186,7 +186,8 @@ describe(`an export over content files (story 1110, ${dialectUnderTest})`, () =>
       const { removed, left } = await oneEach(s)
       expect(removed).toContain(was)
       expect(left).toEqual([])
-      expect(s.listed().filter((path) => path.toLowerCase().endsWith(leaf))).toHaveLength(1)
+      const own = s.listed().filter((path) => path.startsWith(DIR[kind]) && path.endsWith(leaf))
+      expect(own).toHaveLength(1)
       await renamed(s, kind, within, 'Ships')
       expect((await oneEach(s)).left).toEqual([])
       expect((await oneEach(s)).removed).toEqual([])
@@ -280,11 +281,11 @@ describe(`an export over content files (story 1110, ${dialectUnderTest})`, () =>
     const { removed, left } = await s.exported(s.root, { files })
     expect(removed).toEqual([])
     expect(left.map(({ file }) => file).sort()).toEqual([
-      'content/media/Harbour/Boats/Oars.png',
-      'content/media/Harbour/Boats/Oars.png.ts',
+      'content/media/Harbour/Boats/oars.png',
+      'content/media/Harbour/Boats/oars.png.ts',
     ])
-    expect(s.has('media/Harbour/Boats/Oars.png')).toBe(true)
-    expect(s.has('media/News/Oars.png.ts')).toBe(false)
+    expect(s.has('media/Harbour/Boats/oars.png')).toBe(true)
+    expect(s.has('media/News/oars.png.ts')).toBe(false)
   })
 
   test('a name that changes in its letters’ case alone keeps its file, under the new name', async () => {
@@ -292,7 +293,7 @@ describe(`an export over content files (story 1110, ${dialectUnderTest})`, () =>
     await s.exported()
     await renamed(s, 'media', s.keys.media.top, 'HARBOUR')
     await oneEach(s)
-    expect(s.listed()).toContain('media/HARBOUR/Boats/Oars.png')
+    expect(s.listed()).toContain('media/HARBOUR/Boats/oars.png')
     expect(s.listed().filter((path) => path.startsWith('media/Harbour'))).toEqual([])
   })
 
@@ -337,17 +338,18 @@ describe('content export', () => {
           },
         })
         expect(ran.code, `${args.join(' ')}\n${ran.out}${ran.err}`).toBe(0)
-        return ran.out
+        return ran
       }
       run('content', 'export', '--all')
       s.put('pages/notes.md', 'Mine\n')
       const { within, news, top } = s.keys.document
       await s.ok('PUT', `${V1}/document/${within}/move`, { target: { id: news } })
-      const said = run('content', 'export', '--all')
+      const { out, err } = run('content', 'export', '--all')
+      const said = `${out}${err}`
       expect(said).toContain('removed  content/pages/harbour/boats.ts')
       expect(said).toContain('left     content/pages/notes.md')
       await s.ok('PUT', `${V1}/document/${within}/move`, { target: { id: top } })
-      expect(JSON.parse(run('content', 'export', '--all', '-o', 'json'))).toMatchObject({
+      expect(JSON.parse(run('content', 'export', '--all', '-o', 'json').out)).toMatchObject({
         removed: expect.arrayContaining(['content/pages/news/boats.ts']),
         left: [{ file: 'content/pages/notes.md', why: expect.any(String) }],
       })

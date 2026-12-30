@@ -37,8 +37,8 @@ const site = async (type: BrochureType = { varies: true }, languages?: never) =>
     expect([result.problems, result.check.outstanding]).toEqual([[], []])
     return result
   }
-  const writeOut = async (dir = s.root) => {
-    rmSync(join(dir, 'content'), { recursive: true, force: true })
+  const writeOut = async (dir = s.root, over = false) => {
+    if (!over) rmSync(join(dir, 'content'), { recursive: true, force: true })
     await exportSeed(s.db, dir, {
       pages: [],
       media: true,
@@ -75,6 +75,24 @@ const names = (n: BundleNode) =>
   Object.fromEntries(n.variants.map((v) => [v.culture ?? 'all', v.name]))
 
 describe(`media in languages as content files (${dialectUnderTest})`, () => {
+  test('written out again once it was renamed, its files in each language are under the new name alone', async () => {
+    const s = await site()
+    const key: string = await s.create({ [EN]: 'Hours', [DE]: 'Zeiten' }, [
+      await s.file(EN, 'bottle.png', { body: picture(16, 8) }),
+      await s.file(DE, 'flasche.png', { body: picture(8, 16) }),
+    ])
+    await s.writeOut()
+    // What an earlier export wrote, under another name.
+    for (const path of ['bottle.de-DE.png', 'bottle.png']) {
+      s.put({ [path.replace('bottle', 'old')]: readFileSync(join(s.media, path)) })
+      rmSync(join(s.media, path))
+    }
+    rmSync(join(s.media, 'bottle.png.ts'))
+    s.put({ 'old.png.ts': sidecar(`{ key: '${key}' }`) })
+    const now = ['bottle.de-DE.png', 'bottle.png', 'bottle.png.ts'].sort()
+    expect(await s.writeOut(s.root, true)).toEqual(now)
+  })
+
   test('written out and applied to another site, each language is as it was, and again unchanged', async () => {
     const [from, to] = [await site(), await site()]
     const key: string = await from.create({ [EN]: 'Hours', [DE]: 'Zeiten' }, [

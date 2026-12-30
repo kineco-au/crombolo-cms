@@ -42,6 +42,8 @@ export async function exportContentFiles(
   leftOut: string[]
   unsaid: Array<{ file: string; what: string[] }>
   withheld: number
+  removed: string[]
+  left: Array<{ file: string; why: string }>
 }> {
   if (refs.length === 0 && !all)
     throw new CliError('usage', 'Name the pages to write with --root, or pass --all.')
@@ -78,12 +80,15 @@ export async function exportContentFiles(
     const result = await exportSeed(db, config.siteDir, {
       ...(typescript ? { typescript } : {}),
       pages,
+      everyPage: all,
       opens: reachOf(db, signedInPerson()).holds,
       library: all,
       media: all,
       files: all ? new MediaFileStore(await mediaStoreFor(config)) : undefined,
     })
     for (const file of result.written) io.say(`  wrote    ${file}`)
+    for (const file of result.removed) io.say(`  removed  ${file}`)
+    for (const { file, why } of result.left) io.say(`  left     ${file}: ${why}`)
     for (const file of result.leftOut) io.say(`  left out the edits not yet published of ${file}`)
     for (const { file, what } of result.unsaid) io.say(`  not in ${file}: ${what.join(', ')}`)
     if (result.withheld > 0)
