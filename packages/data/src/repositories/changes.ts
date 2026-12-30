@@ -128,6 +128,8 @@ export interface PagePlace {
   binnedFrom?: string | null | undefined
   /** Story 935: what came out of the recycle bin with it, below it, by key. */
   along?: string[]
+  /** Story 1162: the languages the change took it down in, after it; absent before 0.118.0. */
+  down?: string[]
 }
 
 /** Story 425: where a change keeps the order a page it made or moved stood in: `siblings/<parent>` or `siblings/root`. */
@@ -1020,11 +1022,25 @@ export class ChangeRepository {
     before: PagePlace,
     after: PagePlace,
     stood: PageMarkers,
+    /** The languages this took it down in. */
+    down: readonly string[] = [],
     now = new Date(),
   ): Promise<boolean> {
     const id = await this.#openEdit(madeBy, now, { page: page.key })
     if (!(await this.#recordPage(id, page, stood))) return false
-    await this.#keepItem(id, `${PLACE_PREFIX}${normaliseUuid(page.key)}`, before, after)
+    const path = `${PLACE_PREFIX}${normaliseUuid(page.key)}`
+    const held = await this.#db.q
+      .selectFrom('change_item')
+      .select('after_hash')
+      .where('run_id', '=', id)
+      .where('path', '=', path)
+      .executeTakeFirst()
+    const text = held && (await textsOf(this.#db, [held.after_hash])).get(String(held.after_hash))
+    const earlier = text ? (JSON.parse(text) as PagePlace).down : []
+    await this.#keepItem(id, path, before, {
+      ...after,
+      ...(earlier ? { down: [...new Set([...earlier, ...down])] } : {}),
+    })
     await this.#touch(id, now)
     return true
   }

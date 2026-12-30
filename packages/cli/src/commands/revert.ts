@@ -15,6 +15,8 @@ interface Preview {
     name: string
     becomes: keyof typeof BECOMES | 'empty'
     below?: number
+    /** The languages it is live in again; none named for one with no languages. */
+    live?: string[]
   }>
   covered: Array<{ workflow: string; items: string[] }>
   inWorkspace: boolean
@@ -42,6 +44,9 @@ const BECOMES = {
   removed: 'removed',
   unpublished: 'unpublished, and stays as a draft',
 }
+
+const liveAgain = ({ live }: Pick<Preview['items'][number], 'live'>): string =>
+  live ? `, live again${live.length > 0 ? ` in ${live.join(' and ')}` : ''}` : ''
 
 const LEFT = {
   draft: 'the draft it had is in its history, not in the workspace',
@@ -204,7 +209,7 @@ export default class Revert extends BaseCommand {
     for (const item of preview.items)
       if (item.becomes !== 'empty')
         this.say(
-          `  ${item.name}  ${BECOMES[item.becomes] ?? item.becomes}${item.below ? `, with ${item.below} below it` : ''}`,
+          `  ${item.name}  ${BECOMES[item.becomes] ?? item.becomes}${item.below ? `, with ${item.below} below it` : ''}${liveAgain(item)}`,
         )
     // One that can't be undone says so once.
     this.#left(

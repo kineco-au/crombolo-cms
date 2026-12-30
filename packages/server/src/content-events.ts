@@ -234,7 +234,9 @@ async function placeInChange(
       const doc = await docs.byKey(event.key)
       if (!doc) return undefined
       const at = { parentKey: doc.parentKey, published: doc.published }
-      if (!(await changes.placed(userKey, page(event.key), { ...at, published: true }, at, stood)))
+      const before = { ...at, published: true }
+      const down = event.cultures ?? []
+      if (!(await changes.placed(userKey, page(event.key), before, at, stood, down)))
         return undefined
       return { key: event.key, says: { kind: 'unpublish' } }
     }

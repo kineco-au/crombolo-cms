@@ -47,7 +47,7 @@ export const REMOVED_PAGE_PREFIX = 'pages/'
 export const placeItem = (
   key: string,
   before: PagePlace,
-  after: { parentKey: string | null; published: boolean; trashed?: boolean },
+  after: { parentKey: string | null; published: boolean; trashed?: boolean; down?: string[] },
 ): ChangeItemInput => ({
   path: `${PLACE_PREFIX}${normaliseUuid(key)}`,
   kind: 'page',

@@ -1890,16 +1890,21 @@ async function apply(
     refused[action]
       ? refused[action].get(normaliseUuid(key))
       : options.publishRefusal?.(key, action)
+  /** What it took down, each with the languages; none for a page as a whole. */
+  const takenDown = new Map<string, string[]>()
   /** Story 1043: one for each page, from where it stood before the first thing done to it. */
   const keepPlace = (...[key, before, after]: Parameters<typeof placeItem>) => {
     const { path } = placeItem(key, before, after)
     const held = out.removed.findIndex((i) => i.path === path)
     const first = held < 0 ? {} : JSON.parse(out.removed[held]?.before ?? '{}')
-    const item = placeItem(key, { ...before, ...first }, after)
+    const item = placeItem(
+      key,
+      { ...before, ...first },
+      { ...after, down: takenDown.get(normaliseUuid(key)) ?? [] },
+    )
     if (held < 0) out.removed.push(item)
     else out.removed[held] = item
   }
-  const takenDown: string[] = []
   // Nothing moves until every page is written, so where each is and its type are read once.
   await sharedAll.writingTogether(keys, async (writer) => {
     for (const pagePlan of plan.pages) {
@@ -1979,7 +1984,7 @@ async function apply(
           await out.later({ type: 'unpublished', key: page.key, cultures })
           say('unpublished', cultures)
           unpublished = true
-          takenDown.push(page.key)
+          takenDown.set(normaliseUuid(page.key), cultures ?? [])
         }
       }
       out.merged.push({
@@ -2020,7 +2025,7 @@ async function apply(
     if (head !== undefined) page.eventId = head
   }
   for (const { page } of plan.pages) {
-    if (!takenDown.includes(page.key)) continue
+    if (!takenDown.has(normaliseUuid(page.key))) continue
     // Story 411: its change says it was taken down, as the page read back cannot.
     const now = await end.ofKind(page.kind).byKey(page.key)
     if (now)

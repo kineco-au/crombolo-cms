@@ -339,7 +339,8 @@ export async function checkRevert(
   }
 
   const changes = await runs.changes(runId)
-  const untouched = untouchedIn(run.changeKind, changes, items)
+  const left = await leavingDown(db, { id: runId, kind: run.changeKind }, changes, items, pagesOf)
+  const untouched = untouchedIn(run.changeKind, changes, items, left.again)
   // Reverting while a later run stands would quietly undo its work too.
   if (!options.force) {
     const inTheWay = new Set<string>()
@@ -788,10 +789,7 @@ export async function checkRevert(
     : { ...options, beside: { moved: new Map(moves.map(({ key, to }) => [key, to])) } }
   const without = await accessLeft(db, runId, changes, plan, options)
   if (without) findings.push(runFinding('blocking', without.code, without.says))
-  else {
-    const back = await leavingDown(db, { id: runId, kind: run.changeKind }, changes, items, pagesOf)
-    findings.push(...(await openedSince(db, runId, back, plan, placed)))
-  }
+  else findings.push(...(await openedSince(db, runId, left.rows, plan, placed)))
 
   return {
     runId,
@@ -1250,6 +1248,8 @@ export function leftAsTheyWere(
   changeKind: string | null | undefined,
   rows: readonly TransferChange[],
   items: ReadonlyArray<Pick<ChangeItem, 'path' | 'after'>>,
+  /** Those it took down in a language, as `leavingDown` says (story 1162). */
+  again: ReadonlySet<string>,
 ): Set<string> {
   // Only a publish says where it took one down: nothing else tells that from doing nothing.
   if (changeKind !== 'merge') return new Set()
@@ -1267,6 +1267,7 @@ export function leftAsTheyWere(
       const key = normaliseUuid(row.nodeKey)
       const served = row.servedBefore ?? []
       const same =
+        !again.has(key) &&
         row.action === 'update' &&
         row.eventId !== null &&
         row.eventId === row.beforeEventId &&
@@ -1286,6 +1287,7 @@ export function untouchedIn(
   changeKind: string | null | undefined,
   rows: readonly TransferChange[],
   items: ReadonlyArray<Pick<ChangeItem, 'path' | 'before' | 'after'>>,
+  again: ReadonlySet<string>,
 ): Set<string> {
   const placeOf = (text: string | null) => (text === null ? null : (JSON.parse(text) as PagePlace))
   const stays = ({ path, before, after }: (typeof items)[number]) => {
@@ -1297,7 +1299,7 @@ export function untouchedIn(
   const said = new Set(
     items.flatMap((item) => (stays(item) ? [] : [item.path.slice(item.path.indexOf('/') + 1)])),
   )
-  const alike = leftAsTheyWere(changeKind, rows, items)
+  const alike = leftAsTheyWere(changeKind, rows, items, again)
   return new Set([...alike].filter((key) => !said.has(key)))
 }
 
@@ -1673,18 +1675,15 @@ export async function revertRun(
       const changesOf = new ChangeRepository(tx)
       const wasAt = await changesOf.itemsOf(runId, { pages: true })
       const keptOf = keptWhole(wasAt)
-      const asTheyWere = leftAsTheyWere(
-        (await new TransferRunRepository(tx).byId(runId))?.changeKind,
+      const stand = await leavingDown(
+        tx,
+        { id: runId, kind: original.changeKind },
         todo,
         wasAt,
+        (kind) => (isBundleFolder(kind as never) ? undefined : repo(kind)),
       )
-      const served = new Map(
-        (
-          await leavingDown(tx, { id: runId, kind: original.changeKind }, todo, wasAt, (kind) =>
-            isBundleFolder(kind as never) ? undefined : repo(kind),
-          )
-        ).map((change) => [change.nodeKey, change]),
-      )
+      const served = new Map(stand.rows.map((change) => [change.nodeKey, change]))
+      const asTheyWere = leftAsTheyWere(original.changeKind, todo, wasAt, stand.again)
       const stays = (change: TransferChange) =>
         change.action === 'create' && options.drafts?.has(normaliseUuid(change.nodeKey)) === true
 

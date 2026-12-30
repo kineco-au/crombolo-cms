@@ -131,6 +131,8 @@ export interface UndoItem {
   becomes: Becomes
   /** How many come back below it (story 931). */
   below?: number
+  /** The languages it is live in again, by name; none named for one with no languages (story 1162). */
+  live?: string[]
 }
 
 /** Something changed again since, and the change that did it; `by` is null where it has no name. */
@@ -524,7 +526,7 @@ export async function readUndo(
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db, { nodeState })
   const access = new PublicAccessRepository(db)
-  const rows = await leavingDown(db, change, found, all, (kind) =>
+  const { rows, again } = await leavingDown(db, change, found, all, (kind) =>
     KINDS.has(kind) ? documents.ofKind(kind as ContentKind) : undefined,
   )
   /** Where one in the bin goes back to: where the change found it, or else where the bin took it from. */
@@ -534,7 +536,7 @@ export async function readUndo(
   }
   let pages: UndoPage[] = []
   const left: Left[] = []
-  const asTheyWere = leftAsTheyWere(change.kind, found, all)
+  const asTheyWere = leftAsTheyWere(change.kind, found, all, again)
   const keptThere = new Set([...kept.keys(), ...belowIn(all).keys()])
   for (const row of rows) {
     if (!KINDS.has(row.kind) || row.action === 'skip') continue
@@ -744,7 +746,7 @@ export async function readUndo(
       .map((i) => i.path.slice(LANGUAGE_ADDED_PREFIX.length)),
     pages: pages.sort((a, b) => level(a) - level(b)),
     folders,
-    untouched: untouchedIn(change.kind, found, all),
+    untouched: untouchedIn(change.kind, found, all, again),
     remadeFolders: new Set(
       rows.flatMap((row) =>
         row.kind === 'blueprint-folder' && row.action === 'recycle'
@@ -771,7 +773,14 @@ export async function readUndo(
 }
 
 /** What becomes of each thing in it, pages first. */
-export function undoItems(undo: ChangeUndo): UndoItem[] {
+export function undoItems(undo: ChangeUndo, languages: ReadonlyMap<string, string>): UndoItem[] {
+  const liveAgain = (page: UndoPage): string[] | undefined => {
+    if (page.row.action !== 'update' || page.node?.trashed || !isChanged(page)) return undefined
+    const now = new Set(liveOf(page.now).map((each) => each.languageId))
+    const back = liveOf(page.before).filter((each) => !now.has(each.languageId))
+    if (back.length === 0) return undefined
+    return back.flatMap(({ culture }) => (culture ? [languages.get(culture) ?? culture] : []))
+  }
   const counts = countsOf(undo.pages.flatMap((page) => page.wentWith?.top ?? []))
   return [
     ...undo.folders.map(
@@ -790,22 +799,16 @@ export function undoItems(undo: ChangeUndo): UndoItem[] {
       // Story 931: counted with the item it was below.
       if (page.wentWith?.top) return []
       const below = counts.get(key)
-      return [
-        {
-          kind,
-          key,
-          name,
-          ...(below ? { below } : {}),
-          becomes:
-            page.staysDraft || backAsDraft(page)
-              ? 'unpublished'
-              : goes
-                ? kind === 'blueprint' || page.forGood
-                  ? 'removed'
-                  : 'bin'
-                : 'back',
-        },
-      ]
+      const becomes =
+        page.staysDraft || backAsDraft(page)
+          ? 'unpublished'
+          : goes
+            ? kind === 'blueprint' || page.forGood
+              ? 'removed'
+              : 'bin'
+            : 'back'
+      const live = becomes === 'back' ? liveAgain(page) : undefined
+      return [{ kind, key, name, ...(below ? { below } : {}), becomes, ...(live ? { live } : {}) }]
     }),
     ...undo.files.map(
       (file): UndoItem => ({
