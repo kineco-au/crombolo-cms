@@ -94,6 +94,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
 | `941` | A release is tried by others before it is out | must | M | backlog | — |
 | `954` | A lived-in site is upgraded (0.117.0) | must | M | in progress | 940 |
+| `1111` | A command isn’t counted as a server still running (0.117.0) | should | S | ready | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -189,6 +190,8 @@ requests, only server-side and build-time front ends can call it.
 | `1090` | An import and a change from another site place items by the same rules (0.118.0) | should | L | backlog | 1088 |
 | `1094` | What each way of importing decides for itself is listed (0.118.0) | should | S | backlog | 1090 |
 | `1095` | An import is planned once (0.118.0) | should | L | backlog | 1094 |
+| `1108` | A site’s own content files are applied to it after a picture was uploaded (0.117.0) | must | M | ready | — |
+| `1110` | An export after a page was moved leaves one file for it (0.117.0) | should | S | ready | — |
 
 ### Epic L — Routing
 
@@ -411,6 +414,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | in progress | — |
 | `1047` | A site converts a field’s values its own way (0.118.0) | should | M | ready | 975 |
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
+| `1109` | A server that waits for a restart after types are published says so (0.117.0) | should | S | ready | — |
 
 ### Epic U — The Components tab
 
