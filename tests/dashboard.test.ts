@@ -94,7 +94,6 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'entityUserPermission:Crombolo.UserPermission.Media.Read',
       'entityUserPermission:Crombolo.UserPermission.Media.Update',
       'backofficeEntryPoint:Crombolo.EntryPoint.MediaPermissions',
-      'backofficeEntryPoint:Crombolo.EntryPoint.PublishAlone',
       'backofficeEntryPoint:Crombolo.EntryPoint.PageSharing',
       'backofficeEntryPoint:Crombolo.EntryPoint.PreviewMember',
       'backofficeEntryPoint:Crombolo.EntryPoint.DeveloperTools',

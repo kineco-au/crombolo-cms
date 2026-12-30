@@ -39,7 +39,7 @@ export const contentPage = pageType({
 
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
-async function site(workspaces = true) {
+async function site() {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspaces-api-'))
   dirs.push(root)
@@ -52,7 +52,6 @@ async function site(workspaces = true) {
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
-      workspaces,
     },
   })
   open.push(h)
@@ -402,28 +401,5 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
     expect((await h.call(`${V1}/document/${copied}`)).status).toBe(404)
     // A save without the header is Main's, as ever.
     expect((await save(h, home, 'Hello')).status).toBe(200)
-  })
-
-  test('with workspaces off, their routes and the header are refused, and nothing else changes', async () => {
-    const { h, send, page, save, titleOf } = await site(false)
-    const home = await page('Home', 'Welcome')
-    expect((await send(h, 'POST', WORKSPACES, { name: 'Sale' })).status).toBe(404)
-    expect((await h.call(WORKSPACES)).status).toBe(404)
-    // What the back office asks at every sign-in says no, rather than refusing (story 380).
-    expect(await h.json<unknown>(`${WORKSPACES}/mine`)).toEqual({
-      contentLocked: false,
-      editedAt: null,
-      enabled: expect.any(Boolean),
-      mainWorkspaceOnly: false,
-    })
-    expect(
-      (
-        await h.call(`${V1}/document/${home}`, {
-          headers: { 'crombolo-workspace': crypto.randomUUID() },
-        })
-      ).status,
-    ).toBe(400)
-    expect((await save(h, home, 'Hello')).status).toBe(200)
-    expect(await titleOf(h, home)).toBe('Hello')
   })
 })
