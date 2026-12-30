@@ -708,21 +708,35 @@ export async function holdingItems<T>(
   /** Whether items are written with it whatever these say. */
   written = false,
 ): Promise<T> {
-  const named = (a: { key?: string | undefined; alias: string }, key: string, alias: string) =>
-    a.key?.toLowerCase() === key.toLowerCase() || a.alias.toLowerCase() === alias.toLowerCase()
+  type Changing = (typeof changing)[number]
   const types = await db.q
     .selectFrom('content_type as ct')
     .innerJoin('node as n', 'n.id', 'ct.node_id')
     .select(['n.unique_id', 'n.node_object_type', 'ct.alias', 'ct.variations'])
     .where('ct.workspace_id', 'is', null)
     .execute()
-  const starts = types.some((row) =>
-    changing.some(
-      ({ type }) =>
-        type.variesByCulture &&
-        !variesByCulture(Number(row.variations)) &&
-        named(type, String(row.unique_id), String(row.alias)),
-    ),
+  const low = (value: unknown) => String(value).toLowerCase()
+  const typesBy = new Map<string, Set<Changing>>()
+  const propertiesBy = new Map<string, Set<Changing['properties'][number]>>()
+  const put = <T>(by: Map<string, Set<T>>, name: string, one: T) => {
+    const there = by.get(name)
+    if (there) there.add(one)
+    else by.set(name, new Set([one]))
+  }
+  for (const one of changing) {
+    if (one.type.key) put(typesBy, `key ${low(one.type.key)}`, one)
+    put(typesBy, `alias ${low(one.type.alias)}`, one)
+    for (const p of one.properties) if (p.key) put(propertiesBy, low(p.key), p)
+  }
+  /** Those changing that a stored type is, by its key or its alias. */
+  const named = (key: unknown, alias: unknown) => [
+    ...(typesBy.get(`key ${low(key)}`) ?? []),
+    ...(typesBy.get(`alias ${low(alias)}`) ?? []),
+  ]
+  const starts = types.some(
+    (row) =>
+      !variesByCulture(Number(row.variations)) &&
+      named(row.unique_id, row.alias).some(({ type }) => type.variesByCulture),
   )
   const changes = (
     await db.q
@@ -733,18 +747,17 @@ export async function holdingItems<T>(
       .select(['p.unique_id', 'p.alias', 'p.variations'])
       .where('ct.workspace_id', 'is', null)
       .execute()
-  ).some((row) =>
-    changing.some(({ type, properties }) =>
+  ).some((row) => {
+    const varies = variesByCulture(Number(row.variations))
+    const [key, alias] = [low(row.unique_id), low(row.alias)]
+    // By its key alone too: one moved from another type (story 928).
+    for (const p of propertiesBy.get(key) ?? []) if (p.variesByCulture !== varies) return true
+    return named(row.type_key, row.type_alias).some(({ properties }) =>
       properties.some(
-        (p) =>
-          // By its key alone too: one moved from another type (story 928).
-          (p.key?.toLowerCase() === String(row.unique_id).toLowerCase() ||
-            (named(type, String(row.type_key), String(row.type_alias)) &&
-              named(p, String(row.unique_id), String(row.alias)))) &&
-          p.variesByCulture !== variesByCulture(Number(row.variations)),
+        (p) => p.variesByCulture !== varies && (low(p.key ?? '') === key || low(p.alias) === alias),
       ),
-    ),
-  )
+    )
+  })
   if (written) return holdingEveryItem(db, fn)
   if (!starts && !changes) return fn()
   const items = () => db.locks.withLock(Locks.ContentTree, fn)
@@ -752,7 +765,7 @@ export async function holdingItems<T>(
   const media = types.some(
     (row) =>
       normaliseUuid(String(row.node_object_type)) === ObjectTypes.MediaType &&
-      changing.some(({ type }) => named(type, String(row.unique_id), String(row.alias))),
+      named(row.unique_id, row.alias).length > 0,
   )
   return media ? db.locks.withLock(Locks.MediaTree, items) : items()
 }

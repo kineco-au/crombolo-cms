@@ -53,6 +53,10 @@ actors and sources as the table below. The router leaves them out too
 `Copy` against the original, `Move`, `Trash`). The router leaves them out
 (`ELEMENT_WRITE_OPERATIONS`).
 
+**What was moved from where** (story 1067): a `Move` entry ends in the key of what the item was in, which only the pages edited since a time are
+judged by (`movedFrom` on the entry, `withFrom` in `packages/data/src/repositories/binned-from.ts`). Nobody who reads the log is given it, as they may
+not open what it names: `AuditLog` takes it off, and so does whatever else reads `detail` from the table.
+
 **Times** (story 911): a page or Library item set to go live is a `Publish` entry, as before. Clearing its times,
 or setting only one to come down, publishes nothing and is a `Schedule` entry, with *Schedule cleared* or
 *Unpublishing scheduled* as its detail.

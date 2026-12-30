@@ -249,6 +249,13 @@ function undoneThere(s: SequenceSite, now: State, main: State, key: string, afte
       if (moved && main.has(each) && !below(main, key).includes(each))
         next.set(each, { ...own, binned: false, live: after.get(each)?.live ?? null })
     }
+  // Back in Main's bin, it takes what the workspace moved into it (1084), as it did when Main binned it.
+  if (is && !is.binned && binned)
+    for (const each of below(now, key)) {
+      const moved = chain(now, each).some((i) => s.movedThere.has(i.key) && i.key !== key)
+      if (moved && main.has(each) && !below(main, key).includes(each))
+        next.set(each, { ...(now.get(each) as Item), binned: true, live: null })
+    }
   if (!is || is.binned !== binned || (was.live && !is.live))
     for (const each of below(main, key)) {
       const between = chain(main, each).slice(0, -chain(main, key).length)

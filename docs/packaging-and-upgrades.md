@@ -1131,6 +1131,37 @@ bun run docker:release:beside --against newest
 bun run docker:release:beside --version 0.99.3   # beside a release named
 ```
 
+### A lived-in site upgraded
+
+Story `954`. The `beside` jobs upgrade a new site. On a release commit, four `lived in` jobs upgrade one that has been worked in: from
+each of the last two releases, on SQLite and on Postgres.
+
+1. **The earlier release is lived in.** It is installed from npm, and `scripts/lived-in-site.ts` works in a new site with that release's own command line: changes by
+   hand, imports and publishes; things in each recycle bin; types changed since their pages were written; people limited to a branch and a language; and
+   workspaces open, waiting for approval, approved, scheduled, and due while the upgrade runs. It notes what the site held before each change.
+2. **The candidate is installed over it** from its packed packages, in the same folder and on the same database, and `crombolo upgrade` is run.
+3. **What it must keep:** `crombolo content check` finds nothing, the site holds what it held, what waits still waits, what was due is live, and people keep their limits.
+4. **What was open is finished:** each workspace is published, or says why not. On a copy of the upgraded site each earlier change is undone, newest first, or
+   names what it can't bring back. The damage check is run after each.
+5. **Files from before the upgrade are used after it:** the site's users file, its content files and its whole-site file, each written by the
+   earlier release, are applied to another copy, which then holds what it held. Its content files must be taken, uploads and all: a refusal of what the
+   site itself wrote is a fault (story `1108`). One question is let through, of the earlier release's files alone: 0.116 and before wrote no key for a media
+   folder (story `983`), so a folder made on the site is asked about.
+
+What each release's notes say under *Upgrading* is tried by hand when the story is built, as most of it is true of one release. What an answer or a
+refusal says is in the job's log.
+
+Every fault is listed at the end, and any fails the job. A release that should keep something else needs a line in `lived-in-site.ts`, written with what
+the last two releases' commands offer. Nothing here is a `crombolo` command: it changes nothing a site does.
+
+Locally, after `bun run generate:types` and with the back office built:
+
+```sh
+bun run docker:release:lived-in --from newest
+bun run docker:release:lived-in --from one-before --sqlite
+bun run docker:release:lived-in --version 0.115.0    # from a release named
+```
+
 ### Continuous integration
 
 `ci.yml` runs on every push to `main` and on pull requests, and a release publishes
@@ -1151,6 +1182,7 @@ only a commit it passed on `main`:
 | `load`    | the load tests and benchmarks — on a release commit only |
 | `sequences` | 20 minutes of operations one after another, chosen by a seed, on each database (story 938) — on a release commit only |
 | `beside`  | the release tried beside the ones before it — on a release commit only (see below) |
+| `lived-in` | a site worked in on each of the last two releases, upgraded to this one on each database (story 954) — on a release commit only (above) |
 
 The browser suite is the one job that does not run every time. It takes ~7 minutes
 at one worker and is the most sensitive to a busy runner, so on `main` it runs only

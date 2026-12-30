@@ -1,6 +1,6 @@
 /** Story 947: the order a bundle gives siblings, by the one rule its check and its import go by. */
 import { normaliseUuid } from '@crombolo/core'
-import type { DocumentRepository, NodeRow } from '@crombolo/data'
+import { type DocumentRepository, givingWay, type NodeRow } from '@crombolo/data'
 
 /** Rows in the order they are shown. Pure. */
 export const asShown = (rows: readonly NodeRow[]): NodeRow[] =>
@@ -57,27 +57,6 @@ export function inTheirPlaces(
     return last
   })
   return wanted.map((row, index) => ({ key: row.key, sortOrder: places[index] as number }))
-}
-
-/**
- * `items` with those going back, `at` their numbers, each at its own among the rest: what has taken
- * that number since comes after it (story 1059). Undefined where nothing has. Pure.
- */
-export function givingWay<T extends { key: string; sortOrder: number }>(
-  items: readonly T[],
-  at: ReadonlyMap<string, number>,
-): Array<{ item: T; sortOrder: number }> | undefined {
-  const back = (item: T) => at.has(normaliseUuid(item.key))
-  const taken = new Set(at.values())
-  if (!items.some((item) => !back(item) && taken.has(item.sortOrder))) return undefined
-  const place = (item: T) => at.get(normaliseUuid(item.key)) ?? item.sortOrder
-  let last = Number.NEGATIVE_INFINITY
-  return [...items]
-    .sort((a, b) => place(a) - place(b) || Number(back(b)) - Number(back(a)))
-    .map((item) => {
-      last = Math.max(place(item), last + 1)
-      return { item, sortOrder: last }
-    })
 }
 
 /** Puts what a revert brings back at its own numbers beneath a parent, the rest giving way to it. */

@@ -12,7 +12,7 @@ import { fromDbBool } from '../dialect.ts'
 import { fieldIn } from '../kept-bases.ts'
 import { inChunks } from '../read-ahead.ts'
 import { WORKSPACE_DICTIONARY, WorkspaceFileRepository } from './workspace-files.ts'
-import { type StagedChange, stagedOf, WorkspaceRepository } from './workspaces.ts'
+import { draftOver, type StagedChange, stagedOf, WorkspaceRepository } from './workspaces.ts'
 
 const PAGES: readonly string[] = [
   ObjectTypes.Document,
@@ -343,6 +343,23 @@ export const entriesWithout = <T extends { culture: string | null }>(
   iso: string,
 ) => entries.filter((entry) => !sameIso(entry.culture, iso))
 
+/** What `draftOver` said of an item, as it says it once a language is gone. Pure. */
+function overWithout(over: string, iso: string): string {
+  const [values, names] = JSON.parse(over) as [
+    Array<[string, string | null, string | null, string | null, unknown]>,
+    Array<[string | null, string]>,
+  ]
+  const kept = (culture: string | null) => culture === null || !sameIso(culture, iso)
+  return draftOver({
+    values: values.flatMap(([alias, culture, segment, environment, value]) =>
+      kept(culture)
+        ? [{ alias, culture, segment, environment, value: withoutBlockLanguage(value, iso) }]
+        : [],
+    ),
+    variants: names.flatMap(([culture, name]) => (kept(culture) ? [{ culture, name }] : [])),
+  })
+}
+
 /** What a change staged from another site keeps beside its items, without one language. Pure. */
 export function stagedWithout(change: StagedChange, iso: string): StagedChange {
   return {
@@ -352,6 +369,20 @@ export function stagedWithout(change: StagedChange, iso: string): StagedChange {
           schedules: change.schedules.map((page) => ({
             ...page,
             entries: entriesWithout(page.entries, iso),
+          })),
+        }
+      : {}),
+    ...(change.drafts
+      ? {
+          drafts: change.drafts.map((draft) => ({
+            ...draft,
+            over: overWithout(draft.over, iso),
+            values: draft.values.flatMap((v) =>
+              v.culture !== null && sameIso(v.culture, iso)
+                ? []
+                : [{ ...v, value: withoutBlockLanguage(v.value, iso) }],
+            ),
+            variants: draft.variants.filter((v) => v.culture === null || !sameIso(v.culture, iso)),
           })),
         }
       : {}),

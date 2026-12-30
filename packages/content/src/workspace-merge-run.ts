@@ -17,11 +17,14 @@ import {
   ContentAppliedRepository,
   type ContentKind,
   ContentTypeRepository,
+  type ConvertValue,
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
+  draftOver,
   FolderRepository,
   filesOfNodes,
+  givingWay,
   goesWith,
   isOrdered,
   type KeptValue,
@@ -32,6 +35,7 @@ import {
   type Named,
   type NameTaken,
   type NodeRow,
+  NotKeptInMain,
   nameTakenWords,
   newerDrafts,
   noteFilesToDelete,
@@ -68,6 +72,7 @@ import {
   accessPageGone,
   findingsFor,
   mayOpenPage,
+  mayOpenParent,
   ofAccessPages,
 } from './access-pages.ts'
 import type { Actor } from './actor.ts'
@@ -81,15 +86,19 @@ import {
   type LossCounts,
   livenessSettled,
   lossAccepted,
+  lossVersion,
   type MergeBlocker,
   type MergeConflict,
   type MergeFinding,
+  type MergeNote,
   type MergePlan,
   mergeBlockers,
   mergeBlockersOf,
+  mergedField,
   type PageMergePlan,
   planWorkspaceMerge,
   type SettledFor,
+  SHARED_DRAFT,
   settledBy,
   settlePlan,
 } from './workspace-merge.ts'
@@ -105,6 +114,8 @@ export { REMOVED_PAGE_PREFIX }
 export interface WorkspaceMergeOptions {
   db: Db
   repository?: DocumentRepositoryOptions
+  /** The site's own converters before the built-in ones (story 1131). */
+  convert?: ConvertValue
   events: EventSink
   actor: Actor
   /** The user's id, for the events a merge writes; the user's key, for the workspace's record. */
@@ -306,8 +317,24 @@ export type WorkspaceMergeOutcome =
       named?: NameTaken[]
       /** What `named` says to a person. */
       warnings?: string[]
+      /** Story 1027: what was accepted that comes of those published before it. */
+      inTurn?: AskedInTurn[]
     }
-  | { ok: false; blockers: string[]; plan: MergePlan }
+  | { ok: false; blockers: string[]; plan: MergePlan; inTurn?: AskedInTurn[] }
+
+/**
+ * Story 1027: what a workspace is asked about only once those before it are published, accepted or
+ * not. A rehearsal gathers all of it.
+ */
+export interface AskedInTurn {
+  workspace: Workspace
+  /** Those it comes of, as a sentence begins: `"Spring" is published`. */
+  once: string
+  /** Its plan after them, with these findings alone. */
+  plan: MergePlan
+  files: Array<{ id: string; kind: string; says: string; counts?: LossCounts }>
+  schedules: Array<{ key: string; name: string }>
+}
 
 /** A page whose schedule a workspace set, as its merge carries it (story 414). */
 interface ScheduledPage {
@@ -547,6 +574,7 @@ async function planFor(
     if (page.trashed && !page.made && settled(page.key, '@deleted')?.take === 'mine')
       if (!pending.some((p) => p.nodeId === page.nodeId)) pending.push(await backFromBin(db, page))
   const where = new Map<number, InMain>()
+  const given: GivenPlace[] = []
   const reads = new ReadAhead()
   reads.expect(
     'id',
@@ -570,6 +598,7 @@ async function planFor(
       node.trashed &&
       !leaves &&
       (p.kind === 'move' || (p.kind === 'sort' && places.of(node).binned))
+    if (p.kind === 'sort' && !node.trashed) given.push({ pending: p, node })
     where.set(p.nodeId, {
       parentId: leaves && node.trashed ? (p.baseParentId as number) : node.parentId,
       head: await reader.ofKind(kind).sharedHeadEvent(node.id),
@@ -587,12 +616,70 @@ async function planFor(
     where,
   )
   plan.findings.push(...changedInBin(plan))
-  plan.findings.push(...(await sharedNoLongerFits(reader, db, workspace, plan)))
+  plan.findings.push(...(await sharedNoLongerFits(reader, db, workspace, plan, places)))
   plan.findings.push(...(await stillBeside(shared, workspace, plan)))
   plan.findings.push(...(await accessFindings(db, workspace.id, plan)))
+  const orders = await ordersReplaced(reader, given)
+  if (orders.length > 0) plan.notes = orders
   const linked = await linkedConflicts(shared, db, workspace, plan)
   if (linked.length > 0) plan.linked = linked
   return plan
+}
+
+/** An item of Main's that a workspace gave a place in an order, and where Main has it. */
+interface GivenPlace {
+  pending: WorkspacePending
+  node: NodeRow
+}
+
+const orderReplaced = (where: string) =>
+  `The order of what is ${where} was changed in Main since; the workspace's replaces it.`
+
+/** What a plan says it does, naming nothing its reader may not open. */
+export const notesTold = (
+  notes: readonly MergeNote[],
+  mayOpen: (key: string) => Promise<boolean>,
+): Promise<MergeNote[]> =>
+  Promise.all(
+    notes.map(async (note) =>
+      note.key === null || (await mayOpen(note.key))
+        ? note
+        : { key: null, name: '', says: orderReplaced('in an item you may not open') },
+    ),
+  )
+
+/** Story 1027: the orders a workspace gives over one Main was given since it was opened. */
+async function ordersReplaced(
+  reader: DocumentRepository,
+  given: readonly GivenPlace[],
+): Promise<MergeNote[]> {
+  const out: MergeNote[] = []
+  // One Main has moved since is no part of the order (1071).
+  const stayed = given.filter(
+    ({ pending: p, node }) =>
+      p.sortOrder !== null &&
+      p.baseSortOrder !== null &&
+      (p.baseParentId === null || p.baseParentId === node.parentId),
+  )
+  const beneath = Map.groupBy(
+    stayed,
+    ({ pending, node }) => `${pending.objectKind}:${node.parentId}`,
+  )
+  for (const places of beneath.values()) {
+    const inOrder = (place: (one: GivenPlace) => number | null) =>
+      [...places]
+        .sort((a, b) => Number(place(a)) - Number(place(b)) || a.node.id - b.node.id)
+        .map(({ node }) => node.id)
+        .join()
+    const now = inOrder(({ node }) => node.sortOrder)
+    if (now === inOrder(({ pending }) => pending.baseSortOrder)) continue
+    if (now === inOrder(({ pending }) => pending.sortOrder)) continue
+    const { node } = places[0] as GivenPlace
+    const parent = node.parentId > 0 ? await reader.nodes.byId(node.parentId) : undefined
+    const says = parent ? orderReplaced(`in "${parent.text}"`) : orderReplaced('at the top level')
+    out.push({ key: parent?.key ?? null, name: parent?.text ?? '', says })
+  }
+  return out
 }
 
 /** Story 926: the newer drafts that go for good with each item deleted, as one mark of them all. */
@@ -779,6 +866,7 @@ async function sharedNoLongerFits(
   db: Db,
   workspace: Workspace,
   plan: MergePlan,
+  places: Awaited<ReturnType<typeof placesIn>>,
 ): Promise<MergeFinding[]> {
   const out: MergeFinding[] = []
   const types = new ContentTypeRepository(db)
@@ -788,7 +876,8 @@ async function sharedNoLongerFits(
   for (const { page, name, take } of plan.pages) {
     if (page.made && page.parentKey) {
       const parent = await shared.nodes.byKey(page.parentKey)
-      if (parent?.trashed && !comesOut(parent))
+      // Deleted in the workspace, it takes with it what was made in it (story 1086).
+      if (parent?.trashed && !comesOut(parent) && !places.of(parent).gone)
         out.push({
           id: `parent-in-bin:${page.key}`,
           key: page.key,
@@ -873,7 +962,7 @@ function betweenThem(
   plans: ReadonlyArray<{ workspace: Workspace; plan: MergePlan }>,
   settled: (workspace: Workspace) => SettledFor,
 ): string[] {
-  const taken = new Map<string, { workspace: string; value: unknown; name: string }>()
+  const taken = new Map<string, { workspace: string; value: unknown }>()
   const out: string[] = []
   for (const { workspace, plan } of plans)
     for (const page of plan.pages)
@@ -881,9 +970,17 @@ function betweenThem(
         const id = `${page.page.key}|${field.field}`
         const before = taken.get(id)
         if (before && settled(workspace)(page.page.key, field.field)) continue
-        if (!before)
-          taken.set(id, { workspace: workspace.name, value: field.mine, name: page.name })
-        else if (JSON.stringify(before.value ?? null) !== JSON.stringify(field.mine ?? null))
+        if (!before) {
+          taken.set(id, { workspace: workspace.name, value: field.mine })
+          continue
+        }
+        if (JSON.stringify(before.value ?? null) === JSON.stringify(field.mine ?? null)) continue
+        // Blocks changed in other languages are merged as one goes after the other.
+        const both = field.value
+          ? mergedField(field.value.culture, field.base, field.mine, before.value)
+          : undefined
+        if (both !== undefined) taken.set(id, { workspace: workspace.name, value: both })
+        else
           out.push(
             `"${page.name}": ${fieldWords(field.field)} is changed differently in "${before.workspace}" and "${workspace.name}"; settle it in one of them.`,
           )
@@ -908,6 +1005,14 @@ const settledAsDeleted = (finding: MergeFinding, before: MergePlan, settled: Set
     ({ page }) =>
       finding.id === `gone:${page.nodeId}` && settled(page.key, '@deleted') !== undefined,
   )
+
+/** A finding as it is accepted: how much goes with it, or which draft of Main's it publishes. */
+const askedAs = (plan: MergePlan, { id, key, counts }: MergeFinding): string => {
+  const draft = id.startsWith(`${SHARED_DRAFT}:`)
+    ? plan.pages.find((p) => p.page.key === key)?.page.sharedHead
+    : undefined
+  return `${id}@${counts ? lossVersion(counts) : (draft ?? '')}`
+}
 
 /** Which of the workspaces published before it changed what one is refused for: all of them, where it can't be told. Pure. */
 function madeBy(
@@ -1005,6 +1110,11 @@ export async function runWorkspaceMerge(
             plan: { ...plan, findings: [...plan.findings, ...more] },
           })
         }
+        /** Story 1027: a rehearsal of several goes on past what can be accepted, to find all of it. */
+        const goesOn = options.rehearse === true && list.length > 1
+        const inTurn: AskedInTurn[] = []
+        const fileAsks: AskedInTurn['files'][] = []
+        const hardFiles: string[] = []
         const filePlans: unknown[] = []
         const fileSays: string[] = []
         const fileBlockers: string[] = []
@@ -1021,24 +1131,30 @@ export async function runWorkspaceMerge(
           ]
           const said = saidOf(planned)
           // Those not there without the ones before it come of them.
-          const alone =
-            files && n > 0 && said.length > 0
-              ? saidOf(await files.plan(workspace.id, tx, []))
-              : said
+          const apart =
+            files && n > 0 && planned.conflicts.length + planned.findings.length > 0
+              ? await files.plan(workspace.id, tx, [])
+              : planned
+          const alone = new Set([...apart.conflicts, ...apart.findings.map((f) => f.says)])
+          fileAsks.push(planned.findings.filter((f) => !alone.has(f.says)))
           const once = madeBy({ says: '', key: null }, first.slice(0, n))
-          for (const c of said)
-            fileBlockers.push(
+          for (const c of said) {
+            const words =
               list.length === 1
                 ? c
-                : `In "${workspace.name}": ${alone.includes(c) ? '' : `once ${once}, `}${c}`,
-            )
+                : `In "${workspace.name}": ${alone.has(c) ? '' : `once ${once}, `}${c}`
+            fileBlockers.push(words)
+            if (planned.conflicts.includes(c)) hardFiles.push(words)
+          }
         }
         // Story 414: the schedules each workspace set, and any Main changed since.
         const schedulesOf = async (workspace: Workspace) => {
           const planned: ScheduledPage[] = []
           const blockers: MergeBlocker[] = []
+          const changedSince: AskedInTurn['schedules'] = []
           for (const row of await workspaces.scheduled(workspace.id)) {
             const { entries, changed } = await scheduleAgainst(shared, workspace.id, row)
+            if (changed) changedSince.push({ key: row.key, name: row.name })
             if (changed && !(options.accepted ?? []).includes(SCHEDULE_CHANGED))
               blockers.push({
                 key: row.key,
@@ -1046,13 +1162,15 @@ export async function runWorkspaceMerge(
               })
             planned.push({ nodeId: row.nodeId, key: row.key, name: row.name, entries })
           }
-          return { planned, blockers }
+          return { planned, blockers, changedSince }
         }
         const schedules: ScheduledPage[][] = []
+        const changedAlone: Array<Set<string>> = []
         const scheduleBlockers: string[] = []
         for (const workspace of list) {
-          const { planned, blockers } = await schedulesOf(workspace)
+          const { planned, blockers, changedSince } = await schedulesOf(workspace)
           schedules.push(planned)
+          changedAlone.push(new Set(changedSince.map((s) => s.key)))
           scheduleBlockers.push(...blockers.map((b) => b.says))
         }
         // Story 816: those of a workspace merged after another are asked once that one is in Main.
@@ -1080,22 +1198,32 @@ export async function runWorkspaceMerge(
                 : 'This workspace was published already.',
             )
         const stopped = mergedAlready.length === 0 ? await options.still?.(tx) : undefined
-        const blockers = [
+        const firstBlockers = (which: (f: MergeFinding) => boolean) =>
+          first.flatMap(({ workspace, plan }) =>
+            mergeBlockers(
+              { ...plan, findings: plan.findings.filter((f) => !ofAccessPages(f) && which(f)) },
+              options.accepted ?? [],
+            ).map((b) => (list.length > 1 ? `In "${workspace.name}": ${b}` : b)),
+          )
+        const never = [
           ...mergedAlready,
           ...(stopped ? [stopped] : []),
           ...(options.rehearse ? [] : await inAnotherRelease(tx, list, options.release?.id)),
           ...accessNow,
+          ...betweenThem(first, (w) => settledBy(options.answers?.get(w.id) ?? [])),
+        ]
+        const blockers = [
+          ...never,
           ...scheduleBlockers,
           ...fileBlockers,
-          ...betweenThem(first, (w) => settledBy(options.answers?.get(w.id) ?? [])),
-          ...first.flatMap(({ workspace, plan }) =>
-            mergeBlockers(
-              { ...plan, findings: plan.findings.filter((f) => !ofAccessPages(f)) },
-              options.accepted ?? [],
-            ).map((b) => (list.length > 1 ? `In "${workspace.name}": ${b}` : b)),
-          ),
+          ...firstBlockers(() => true),
         ]
-        if (blockers.length > 0) {
+        const hard =
+          never.length + hardFiles.length + firstBlockers((f) => f.blocking === true).length > 0
+        /** What is still to be accepted, where a rehearsal goes on past it. */
+        const unagreed: string[] = []
+        if (blockers.length > 0 && goesOn && !hard) unagreed.push(...blockers)
+        else if (blockers.length > 0) {
           outcome = { ok: false, blockers, plan: first[0]?.plan as MergePlan }
           return
         }
@@ -1119,6 +1247,8 @@ export async function runWorkspaceMerge(
         }
         const merged: Done['merged'] = []
         const refusals: string[] = []
+        /** Story 1027: what it does that nobody is asked to accept. */
+        const noted: string[] = []
         /** What stops the workspace being written, naming it, and those published before it. */
         let inIts = (blocker: MergeBlocker) => blocker.says
         const refuse = (says: string) => void refusals.push(inIts({ says, key: null }))
@@ -1226,23 +1356,54 @@ export async function runWorkspaceMerge(
             n === 0
               ? (first[0] as { plan: MergePlan }).plan
               : await planFor(shared, workspaces, workspace, tx, options.answers?.get(workspace.id))
+          for (const { says } of await notesTold(
+            plan.notes ?? [],
+            mayOpenParent(tx, options.actor),
+          ))
+            noted.push(
+              inIts({
+                says: list.length > 1 ? `${says[0]?.toLowerCase()}${says.slice(1)}` : says,
+                key: null,
+              }),
+            )
           if (n > 0) {
             const settled = settledBy(options.answers?.get(workspace.id) ?? [])
             const before = first[n] as { plan: MergePlan }
+            const findings = plan.findings.filter(
+              (f) => !ofAccessPages(f) && !settledAsDeleted(f, before.plan, settled),
+            )
+            const times = await schedulesOf(workspace)
+            const asksItself = new Set(before.plan.findings.map((f) => askedAs(before.plan, f)))
+            const turn: AskedInTurn = {
+              workspace,
+              once: madeBy({ says: '', key: null }, earlier),
+              plan: {
+                ...plan,
+                conflicts: [],
+                findings: findings.filter((f) => !f.blocking && !asksItself.has(askedAs(plan, f))),
+              },
+              files: fileAsks[n] ?? [],
+              schedules: times.changedSince.filter((s) => !changedAlone[n]?.has(s.key)),
+            }
+            if (turn.plan.findings.length + turn.files.length + turn.schedules.length > 0)
+              inTurn.push(turn)
+            const accepted = options.accepted ?? []
             const found = [
               ...(await accessBlockers(plan.findings)).map((says) => ({ says, key: null })),
               ...mergeBlockersOf(
-                {
-                  ...plan,
-                  findings: plan.findings.filter(
-                    (f) => !ofAccessPages(f) && !settledAsDeleted(f, before.plan, settled),
-                  ),
-                },
-                options.accepted ?? [],
+                { ...plan, findings: goesOn ? findings.filter((f) => f.blocking) : findings },
+                accepted,
               ),
-              ...(await schedulesOf(workspace)).blockers,
+              ...(goesOn ? [] : times.blockers),
             ]
             refusals.push(...found.map(inIts))
+            if (goesOn)
+              unagreed.push(
+                ...[
+                  ...mergeBlockersOf({ ...turn.plan, pending: [], linked: [] }, accepted),
+                  ...times.blockers.filter((b) => turn.schedules.some((s) => s.key === b.key)),
+                ].map(inIts),
+              )
           }
           if (refusals.length > 0) break
           const writer = shared.reading({
@@ -1267,11 +1428,33 @@ export async function runWorkspaceMerge(
             refuse,
             misplacedAccepted: () =>
               Boolean(workspace.stagedChanges?.length) &&
-              (options.accepted ?? []).includes(MISPLACED_PAGES),
+              (goesOn || (options.accepted ?? []).includes(MISPLACED_PAGES)),
           })
           for (const change of workspace.stagedChanges ?? [])
             if (applying.has(change.key))
               folders.push(...(await fileInFolders(shared, tx, change.filed ?? [])))
+          // Story 1076: a draft it leaves beside what went live, unless that is no longer what it goes beside.
+          for (const change of workspace.stagedChanges ?? [])
+            for (const draft of applying.has(change.key) ? (change.drafts ?? []) : []) {
+              const page = pages.find((p) => normaliseUuid(p.key) === normaliseUuid(draft.key))
+              const repo = shared.ofKind(draft.kind as ContentKind)
+              const now = page && (await repo.byKey(draft.key))
+              if (!page || !now?.published || now.isTrashed || draftOver(now) !== draft.over)
+                continue
+              await repo.update(
+                {
+                  key: now.key,
+                  contentTypeKey: now.contentTypeKey,
+                  parentKey: now.parentKey,
+                  values: draft.values,
+                  variants: draft.variants,
+                  keepNames: true,
+                } as SaveDocumentInput,
+                { answer: false },
+              )
+              await record({ type: 'saved', key: now.key })
+              page.eventId = (await repo.eventMarkers(now.key))?.head ?? page.eventId
+            }
           // Story 544: settings name media the workspace made, so they follow its pages.
           await afterPages?.()
           // Story 425: each page it made or moved, with its parent's children in order now.
@@ -1340,8 +1523,13 @@ export async function runWorkspaceMerge(
           )
         }
         // What Main's definitions refuse of what was written: named, and all of it undone.
-        if (refusals.length > 0) {
-          outcome = { ok: false, blockers: refusals, plan: first[0]?.plan as MergePlan }
+        if (refusals.length + unagreed.length > 0) {
+          outcome = {
+            ok: false,
+            blockers: [...refusals, ...unagreed],
+            plan: first[0]?.plan as MergePlan,
+            ...(inTurn.length > 0 ? { inTurn } : {}),
+          }
           throw new Undone()
         }
         // Story 381: the merge is a change, its files and pages each with before and after.
@@ -1383,9 +1571,10 @@ export async function runWorkspaceMerge(
             ? { nothingToDo: true as const }
             : {}),
           ...(named.length > 0 ? { named } : {}),
-          ...(named.length + fileSays.length > 0
-            ? { warnings: [...named.map(nameTakenWords), ...fileSays] }
+          ...(named.length + fileSays.length + noted.length > 0
+            ? { warnings: [...named.map(nameTakenWords), ...fileSays, ...noted] }
             : {}),
+          ...(inTurn.length > 0 ? { inTurn } : {}),
         }
         if (options.rehearse) {
           await lookAtCheckpoint()
@@ -1729,6 +1918,20 @@ async function apply(
       if (page.made || names || pagePlan.take.some((f) => f.field !== '@access')) {
         const save: SaveDocumentInput = { ...saveOf(pagePlan, options.userId), keepNames: true }
         if (names) save.variants = names.map((name) => ({ ...name, segment: null }))
+        try {
+          save.values = await shared.asMainKeeps(
+            save,
+            out.workspace,
+            new Set(pagePlan.take.map((f) => f.field)),
+            options.convert,
+          )
+        } catch (error) {
+          if (!(error instanceof NotKeptInMain)) throw error
+          out.refuse(
+            `"${pagePlan.name}": "${error.field}" has another editor in Main now, and what the workspace has in it ${error.message}. Change it in the workspace first.`,
+          )
+          continue
+        }
         // Story 456: blocks the merged definitions no longer offer where the workspace put them.
         const taken = new Set(pagePlan.take.flatMap((f) => (f.value ? [f.value.alias] : [])))
         for (const error of await shared.validate(save, null, 'blocks'))
@@ -1872,6 +2075,17 @@ async function apply(
     string | null,
     { kind: ContentKind; parentKey: string | null; before: string[] }
   >()
+  /** The places the workspace gives below each parent, which what came there in Main since gives way to. */
+  const ordered = new Map<
+    string,
+    { kind: ContentKind; parentKey: string | null; at: Map<string, number> }
+  >()
+  const place = (kind: ContentKind, parentKey: string | null, key: string, sortOrder: number) => {
+    const slot = `${kind}:${parentKey ?? ''}`
+    const held = ordered.get(slot) ?? { kind, parentKey, at: new Map<string, number>() }
+    ordered.set(slot, held)
+    held.at.set(normaliseUuid(key), sortOrder)
+  }
   let madeAndBinned = false
   /** What is directly below one, in order: in the bin where that is in the bin (story 1011). */
   const childKeys = async (kind: ContentKind, parentKey: string | null) => {
@@ -1901,8 +2115,14 @@ async function apply(
     }
     const beneath = new Map<string, Beneath>()
     const parentOf = new Map<string, string | null>()
-    for (const { key, nodeId, sortOrder, objectKind } of sorts) {
+    const elsewhere = new Set<number>()
+    for (const { key, nodeId, sortOrder, objectKind, baseParentId } of sorts) {
       const node = await reader.nodes.byId(nodeId)
+      // One Main has moved since keeps its place there: the order given was of what it was in (1071).
+      if (node && baseParentId !== null && node.parentId !== baseParentId) {
+        elsewhere.add(nodeId)
+        continue
+      }
       const parent =
         node && node.parentId !== SystemNodes.Root
           ? await reader.nodes.byId(node.parentId)
@@ -1915,6 +2135,7 @@ async function apply(
       const held: Beneath = beneath.get(slot) ?? { parentKey, kind, places: [] }
       beneath.set(slot, held)
       held.places.push({ key: key as string, sortOrder: sortOrder as number })
+      place(kind, parentKey, key as string, sortOrder as number)
     }
     for (const { parentKey, kind, places } of beneath.values()) {
       const shared = sharedAll.ofKind(kind)
@@ -1926,6 +2147,7 @@ async function apply(
         for (const place of places) await shared.sort(parentKey, [place])
     }
     for (const pending of sorts) {
+      if (elsewhere.has(pending.nodeId)) continue
       const key = pending.key as string
       await out.later({ type: 'sorted', parentKey: parentOf.get(key) ?? null })
       out.done.push({ key, name: pending.name, kind: pending.kind })
@@ -1990,7 +2212,10 @@ async function apply(
         await nameWhere(key)
         await record({ type: 'moved', key, from })
       }
-      if (pending.sortOrder !== null) await shared.sort(to, [{ key, sortOrder: pending.sortOrder }])
+      if (pending.sortOrder !== null) {
+        await shared.sort(to, [{ key, sortOrder: pending.sortOrder }])
+        place(pending.objectKind ?? 'document', to, key, pending.sortOrder)
+      }
       if ((pending.objectKind ?? 'document') === 'document') await misplaced(key, pending.name)
       const published = (await shared.byKey(key))?.published ?? false
       keepPlace(
@@ -2077,6 +2302,26 @@ async function apply(
     keep(out.pages, (p) => p.key)
     keep(out.said, (o) => o.key)
     keep(out.removed, (i) => i.path.slice(i.path.lastIndexOf('/') + 1))
+  }
+  // Story 1133: no two are left at one place, whatever Main put there since the workspace began.
+  const created = new Set(
+    out.pages.flatMap((p) => (p.action === 'create' ? [normaliseUuid(p.key)] : [])),
+  )
+  for (const { kind, parentKey, at } of ordered.values()) {
+    if (!isOrdered(kind)) continue
+    const { items } = await sharedAll.ofKind(kind).children(parentKey, 0, Number.MAX_SAFE_INTEGER)
+    const given = new Map(
+      items.flatMap(({ key, sortOrder }) => {
+        const own = normaliseUuid(key)
+        return at.has(own) || created.has(own) ? [[own, sortOrder] as const] : []
+      }),
+    )
+    const order = givingWay(items, given)
+    if (order)
+      await sharedAll.ofKind(kind).sort(
+        parentKey,
+        order.map(({ item, sortOrder }) => ({ key: item.key, sortOrder })),
+      )
   }
   for (const [under, { kind, parentKey, before }] of orders) {
     const after = await childKeys(kind, parentKey)

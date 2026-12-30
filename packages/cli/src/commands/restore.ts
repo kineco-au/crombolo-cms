@@ -49,6 +49,12 @@ export default class Restore extends BaseCommand {
         description: 'the servers still running as it was put back',
       },
       { name: 'before', type: 'string', description: 'the backup of the site as it was' },
+      {
+        name: 'partly',
+        type: 'string',
+        nullable: true,
+        description: 'where an earlier restore was stopped, the backup of what it left',
+      },
       { name: 'files', type: 'integer' },
       { name: 'media', type: 'string', enum: ['copied', 'elsewhere'] },
       { name: 'mediaFiles', type: 'integer' },
@@ -108,7 +114,11 @@ export default class Restore extends BaseCommand {
       inUse: servers.length > 0,
     })
     this.say(`  backup   ${here(result.before.path)}  (the site as it was)`)
-    for (const name of result.before.pruned) this.say(`  removed  ${name}`)
+    const partly = result.partly === 'damaged' ? undefined : result.partly
+    if (partly) this.say(`  backup   ${here(partly.path)}  (as the stopped restore left it)`)
+    if (result.partly === 'damaged')
+      this.warning('  The stopped restore left the database damaged: no backup was taken of that.')
+    for (const name of (partly ?? result.before).pruned) this.say(`  removed  ${name}`)
     this.say(
       `  database ${config.dialect === 'sqlite' ? 'SQLite' : 'Postgres'}, users and settings`,
     )
@@ -120,11 +130,20 @@ export default class Restore extends BaseCommand {
       this.warning(
         '  The secret key in .env is not the one this backup was taken with: put that one back, or sealed settings will not read.',
       )
-    this.say(`Restored ${backup.name}. \`crombolo restore --last\` undoes it.`)
+    this.say(
+      result.partly
+        ? `Restored ${backup.name}.${
+            result.before.name === backup.name
+              ? ''
+              : ` \`crombolo restore ${result.before.name}\` has the site as it was.`
+          }`
+        : `Restored ${backup.name}. \`crombolo restore --last\` undoes it.`,
+    )
     return {
       restored: result.restored,
       servers: servers.map(({ nodeId }) => nodeId),
       before: result.before.name,
+      partly: partly?.name ?? null,
       files: result.files,
       media: result.media,
       mediaFiles: result.mediaFiles,

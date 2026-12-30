@@ -110,6 +110,7 @@ export {
   type LostField,
   lostOf,
   madeAgainApart,
+  NotKeptInMain,
   type RecastOptions,
   recastAhead,
   recastFields,

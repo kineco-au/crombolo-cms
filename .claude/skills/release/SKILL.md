@@ -8,7 +8,7 @@ description: Cut a crombolo release, push main with --release, tag once main's C
 **"Cut a new release" means the whole job, not just the tag.** Push it, then
 watch two things, fixing and re-releasing as below, until both are green and
 the packages are on npm: CI on `main`, which runs the unit suite on SQLite and
-Postgres (story 085), and on a release commit the browser suite, the load tests and the sequences of operations (story 938),
+Postgres (story 085), and on a release commit the browser suite, the load tests and the upgrade trials,
 and the Release pipeline the tag starts, which checks that run and publishes. Stop to ask only when a blocker needs
 the maintainer's input: a credential, a decision, or a failure with no safe fix.
 
@@ -62,6 +62,7 @@ pushed. A failed release is fixed by a **new** patch version.
    The two `beside` jobs run then too: the release upgrades a database under an older
    release still running (story 601), and no switch skips them. A failure there names the
    step: the migration is wrong, so fix it, never the check.
+   So do the four `lived in` jobs: a site worked in on each of the last two releases is upgraded to this one (story 954). Each lists its faults at the end.
    Postgres runs in CI on every push to `main`. **Only when the maintainer asks** to
    skip the load tests, the message says `--skip-load-tests` beside `--release`; to skip
    the browser suite, `--skip-browser-tests`. The random sequences of operations run each
@@ -78,7 +79,7 @@ pushed. A failed release is fixed by a **new** patch version.
 
 ## Watch it
 
-**CI** starts from the push of `main`, with the `load` and `sequences` jobs when the commit says
+**CI** starts from the push of `main`, with the browser, `load`, `beside` and `lived in` jobs when the commit says
 `--release`; **Release** from the push of the tag, which checks that run, then
 publishes. Check progress once a
 minute, not continuously.
@@ -102,12 +103,10 @@ A browser failure leaves `browser-report` as an artifact. Each failure's
 2. **Before the tag** (CI on `main`): fix it with a new commit, verify it
    locally (a Postgres failure with `docker compose run --rm cms-test bun run test <file>`), and
    push `main` again with `--release`: the tag needs the browser suite, the load
-   tests and the sequences to have passed on the commit it goes on. The version is not spent, so it does
+   tests and the `beside` jobs to have passed on the commit it goes on. The version is not spent, so it does
    not change. A load test that failed on a flaky runner can be rerun on the same run
    (`gh run rerun <run-id> --failed`); the tag is judged by that run's result.
-   **A `sequences` job that failed** found a fault, and a rerun tries the same seeds. It prints
-   the seed and the fewest steps: keep them as a test and fix the fault, as `docs/testing.md` says
-   under "Operations one after another".
+   The nightly random sequences are not part of this: a fault they find stops no release (`docs/testing.md`, “Each night”).
 3. **After the tag** (the Release pipeline): bump the **patch** version (0.14.1
    → 0.14.2), add its section to `docs/release-notes.md` (the fix, in a line),
    and cut it again as in "Cut it". Never reuse a pushed tag. If publish failed
@@ -120,6 +119,9 @@ A browser failure leaves `browser-report` as an artifact. Each failure's
 - `gh run list --limit 4` shows CI `success` for the tagged commit and Release
   `success` for the tag, and `npm view @crombolo/<pkg> version` shows the
   version for server, cli, core, crombolo, transfer, data and backoffice-dist.
+- **Ask the people who host Crombolo to run the damage check,** in the message that announces the release: `crombolo content check` on each
+  site, once it is upgraded, and to send back what it lists. It changes nothing. Upgrades are tried on sites made for it; what earlier
+  releases left on real ones shows only there (story 954). Give the maintainer the words to send; send nothing yourself.
 - `git stash pop` if anything was stashed. Then check
   `git diff --stat`, and resolve any version-line conflicts in favour of the
   released version.

@@ -22,6 +22,7 @@
 | `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; CI on a release commit only (`--release` in the last commit's message), and the tag publishes only a commit whose run had it; `--skip-load-tests` beside `--release` skips it |
 | `bun run test:sequences` / `docker:test:sequences` | operations one after another, chosen by a seed (story 938, below), for ten minutes or `--minutes <n>`; `--seed <n>` runs one seed again. Each night on both databases, not in CI (story 1033, “Each night”) |
 | `bun run test:stops` / `docker:test:stops` | a server killed at moments chosen by a seed (story 952, “A server stopped at a point”), for ten minutes or `--minutes <n>`; `--seed <n>` does one again. Each night, after the sequences |
+| `bun run release:lived-in` / `docker:release:lived-in` | a site worked in with an earlier release's command line, upgraded to this commit's release and then finished (story 954): `--from newest` or `one-before`, or `--version <release>`; `--sqlite` for SQLite, else Postgres. CI on a release commit only. [`packaging-and-upgrades.md`](packaging-and-upgrades.md#a-lived-in-site-upgraded) |
 | `bun run docker:test:load:memory` | a site on the image a release publishes, held inside a 512 MB container (story 698): part of `docker:test:load`, and of `test:load` wherever docker answers |
 | `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
 | `bun run test:live` / `docker:test:live` | against real outside services, on demand only: a page sent through DeepL and back (story 600). Needs `DEEPL_API_KEY` in `.env`, and spends characters from its allowance; Plausible's Stats API asked for a page's figures and the top pages, and a wrong key refused (story 602), with `PLAUSIBLE_API_KEY` in `.env` and `PLAUSIBLE_SITE` there or given with `-e` (`docker compose run --rm -e PLAUSIBLE_SITE=… cms-test-sqlite bun run test:live`), skipped without them; Google's Analytics Data API asked the same, with a wrong key and a property the account can't read refused, saying what each cost in tokens (story 625), with `GOOGLE_ANALYTICS_KEY`, `GOOGLE_ANALYTICS_PROPERTY_ID` and `GOOGLE_ANALYTICS_MEASUREMENT_ID` in `.env`, skipped without them; no CI run |
@@ -540,6 +541,8 @@ of three and a page of thirty cost and expects the same number.
 - `tests/load/language-setting.bench.ts`, in `test:bench`: a property made to vary by language
   and back, then its type, on 10,000 pages in three languages (`CROMBOLO_BENCH_PAGES`). It prints the times,
   which [`data-model.md`](data-model.md) holds, and has no budget.
+- `tests/load/type-saves.bench.ts`, in `test:bench`: one type saved, staged and published on sites of 10, 50 and 200 types (story 1101). Its figures and budgets are in
+  [performance](performance.md#saving-and-publishing-a-type).
 - `tests/load/content-check.bench.ts`, in `test:bench`: `crombolo content check` over 2,000 items (story 940), its time, the memory it takes
   and how long a save beside it waits. `CROMBOLO_BENCH_CHECK_ITEMS` sets another number.
 - `tests/load/affected-items.bench.ts`, in `test:bench`: what a publish's plan takes from pages (story 832), counted on

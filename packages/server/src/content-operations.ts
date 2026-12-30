@@ -16,6 +16,7 @@ import {
   type AuditEntryInput,
   currentSchemaState,
   type Db,
+  followingState,
   type Workspace,
   WorkspaceRepository,
 } from '@crombolo/data'
@@ -29,7 +30,11 @@ import { createContentNotifier } from './content-notifications.ts'
 import { emailReady } from './email.ts'
 import { siteEmail } from './email-settings.ts'
 import { MediaFileStore, mediaStoreFor } from './media-files.ts'
-import { createNodeOperations, type UnopenedOperations } from './node-operations.ts'
+import {
+  createNodeOperations,
+  type TriedOperations,
+  type UnopenedOperations,
+} from './node-operations.ts'
 import { createWebhookService } from './webhooks.ts'
 import { tellApprovers } from './without-approval.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
@@ -79,8 +84,7 @@ export async function siteDocumentOperations(
     workspace?: Workspace
   } = {},
 ): Promise<SiteOperations> {
-  const state = await currentSchemaState(db)
-  const nodeState = { version: state.version, revision: state.revision }
+  const nodeState = await followingState(db)
   const email = await siteEmail(db, config)
   const notifier = createContentNotifier(db, { canSend: () => emailReady(email) })
   const webhooks = createWebhookService({
@@ -132,7 +136,6 @@ export async function siteMediaOperations(
     asked?: boolean
   } = {},
 ): Promise<MediaOperations> {
-  const state = await currentSchemaState(db)
   const files = new MediaFileStore(await mediaStoreFor(config))
   const webhooks = createWebhookService({
     db,
@@ -142,7 +145,7 @@ export async function siteMediaOperations(
   const made = createNodeOperations({
     db,
     config,
-    nodeState: { version: state.version, revision: state.revision },
+    nodeState: await followingState(db),
     nodeId: config.nodeId,
     mediaFiles: files,
     webhooks,
@@ -158,6 +161,22 @@ export async function siteUnopenedOperations(
   config: CromboloConfig,
   name: string,
 ): Promise<UnopenedOperations> {
+  return createNodeOperations({
+    db,
+    config,
+    nodeState: await followingState(db),
+    nodeId: config.nodeId,
+    instructedBy: `cli:${config.nodeId}`,
+    mediaFiles: new MediaFileStore(await mediaStoreFor(config)),
+  }).unopened(name)
+}
+
+/** Story 1019: what a dry run asks, in Main or a workspace. */
+export async function siteTriedOperations(
+  db: Db,
+  config: CromboloConfig,
+  workspace?: Workspace,
+): Promise<TriedOperations> {
   const state = await currentSchemaState(db)
   return createNodeOperations({
     db,
@@ -166,7 +185,7 @@ export async function siteUnopenedOperations(
     nodeId: config.nodeId,
     instructedBy: `cli:${config.nodeId}`,
     mediaFiles: new MediaFileStore(await mediaStoreFor(config)),
-  }).unopened(name)
+  }).tried(config.workspaces ? workspace : undefined)
 }
 
 /**
@@ -182,11 +201,10 @@ export async function siteElementOperations(
     workspace?: Workspace
   } = {},
 ): Promise<ElementOperations> {
-  const state = await currentSchemaState(db)
   const made = createNodeOperations({
     db,
     config,
-    nodeState: { version: state.version, revision: state.revision },
+    nodeState: await followingState(db),
     nodeId: config.nodeId,
     instructedBy: `cli:${config.nodeId}`,
     mediaFiles: new MediaFileStore(await mediaStoreFor(config)),

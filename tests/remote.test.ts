@@ -251,6 +251,10 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'media-changes',
         'dictionary',
         'recycle-bin-empty',
+        // Story 944: the Library's items too.
+        'recycle-bin-empty-library',
+        // Story 943: deleted media files gone at once.
+        'recycle-bin-permanently',
         'content-inspect',
         'search-indexes',
         'content-history',

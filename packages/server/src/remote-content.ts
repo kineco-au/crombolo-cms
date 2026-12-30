@@ -289,6 +289,7 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
               )
           },
           unopened: async (name) => operations.unopened(name),
+          tried: async (w) => operations.tried(w),
           documents: async (w) => (w ? operations.documentsIn(w) : operations.documents),
           media: async (w) => (w ? operations.mediaIn(w) : operations.media),
           library: async (w) => (w ? operations.elementsIn(w) : operations.elements),

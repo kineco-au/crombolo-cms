@@ -1,6 +1,7 @@
 /** Driver-agnostic database handle. */
 
 import { Database as BunSqlite } from 'bun:sqlite'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync } from 'node:fs'
 import { doAfter } from './after-commit.ts'
 import { type AmbientTransaction, ambient, ambientFor, cutOffs, untilCutOff } from './ambient.ts'
@@ -293,6 +294,64 @@ interface SqlTag {
   reserve(options?: { signal?: AbortSignal }): Promise<SqlTag & { release(): void }>
 }
 
+/**
+ * Postgres refuses a statement it prepared before a table of its was made again or changed, as a
+ * restore or an upgrade beside a running server does (story 1073), or before a type of its
+ * parameters was. It says so before the statement runs, so nothing of it was done.
+ */
+const isStale = (error: unknown): boolean => {
+  const { routine, message } = (error ?? {}) as { routine?: unknown; message?: unknown }
+  return (
+    routine === 'RevalidateCachedQuery' ||
+    /^(cached plan must not change result type|cache lookup failed for type \d+|type with OID \d+ does not exist)$/.test(
+      String(message),
+    )
+  )
+}
+
+/** How often what was refused so is asked again: a restore may still be making tables. */
+const STALE_TRIES = 5
+
+/** Every statement of a pool, written another way once one was stale, so each is prepared again. */
+class Prepared {
+  #times = 0
+
+  written(sql: string): string {
+    return this.#times === 0 ? sql : `${sql}\n/* ${this.#times} */`
+  }
+
+  /** Runs `ask` again, on fresh statements, while it is refused as stale and `may` be. */
+  async fresh<T>(ask: () => Promise<T>, may: () => boolean = () => true): Promise<T> {
+    for (let tries = 1; ; tries++) {
+      const from = this.#times
+      try {
+        return await ask()
+      } catch (error) {
+        if (!isStale(error)) throw error
+        if (this.#times === from) this.#times += 1
+        if (tries === STALE_TRIES || !may()) throw error
+      }
+    }
+  }
+}
+
+/** Whether what the async chain runs has only read, for a transaction and each it is in. */
+interface Reading {
+  only: boolean
+  within?: Reading
+}
+const reading = new AsyncLocalStorage<Reading>()
+
+/** A statement that may write; one that locks rows counts as one. */
+const mayWrite = (sql: string): boolean =>
+  !/^\s*(select|with|show|set)\b/i.test(sql) || /\b(insert|update|delete|merge|share)\b/i.test(sql)
+
+function noted(sql: string): void {
+  // Where the innermost has written, those it is in are marked too.
+  if (!reading.getStore()?.only || !mayWrite(sql)) return
+  for (let at = reading.getStore(); at; at = at.within) at.only = false
+}
+
 class PostgresDb implements Db {
   readonly dialect = dialectFor('postgres')
   readonly locks: LockManager
@@ -309,6 +368,7 @@ class PostgresDb implements Db {
   #borrowed: boolean
   /** How long to wait for a pooled connection before answering busy, as for a content lock. */
   #waitMs: number
+  #prepared: Prepared
 
   constructor(
     sql: SqlTag,
@@ -317,8 +377,10 @@ class PostgresDb implements Db {
     lockTimeoutMs?: number,
     readOnly = false,
     prelude: readonly string[] = [],
+    prepared = new Prepared(),
   ) {
     this.#sql = sql
+    this.#prepared = prepared
     this.#waitMs = lockTimeoutMs ?? DEFAULT_LOCK_TIMEOUT_MS
     this.locks = locks ?? createLockManager(this, { timeoutMs: lockTimeoutMs })
     this.#inTransaction = inTransaction
@@ -358,30 +420,42 @@ class PostgresDb implements Db {
     }
   }
 
+  /** One statement; outside a transaction, asked again where it was stale. */
+  async #asked(sql: string, params: unknown[]): Promise<unknown> {
+    noted(sql)
+    const rendered = this.dialect.render(sql)
+    const ask = () => this.#connected((c) => c.unsafe(this.#prepared.written(rendered), params))
+    return this.#inTransaction ? ask() : this.#prepared.fresh(ask)
+  }
+
   async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
     if (this.#wraps) return this.transaction((tx) => tx.query<T>(sql, params))
-    return this.#connected(async (c) => (await c.unsafe(this.dialect.render(sql), params)) as T[])
+    return (await this.#asked(sql, params)) as T[]
   }
 
   async exec(sql: string, params: unknown[] = []): Promise<void> {
     if (this.#wraps) return this.transaction((tx) => tx.exec(sql, params))
-    await this.#connected((c) => c.unsafe(this.dialect.render(sql), params))
+    await this.#asked(sql, params)
   }
 
   async run(sql: string, params: unknown[] = []): Promise<number> {
     if (this.#wraps) return this.transaction((tx) => tx.run(sql, params))
-    const result = (await this.#connected((c) => c.unsafe(this.dialect.render(sql), params))) as {
-      count?: number
-    }
+    const result = (await this.#asked(sql, params)) as { count?: number }
     return Number(result.count ?? 0)
   }
 
   confine(role: string, schema: string): Db {
     const q = (id: string) => this.dialect.quote(id)
-    return new PostgresDb(this.#sql, this.locks, false, this.#waitMs, this.#readOnly, [
-      `SET LOCAL ROLE ${q(role)}`,
-      `SET LOCAL search_path TO ${q(schema)}`,
-    ])
+    const prelude = [`SET LOCAL ROLE ${q(role)}`, `SET LOCAL search_path TO ${q(schema)}`]
+    return new PostgresDb(
+      this.#sql,
+      this.locks,
+      false,
+      this.#waitMs,
+      this.#readOnly,
+      prelude,
+      this.#prepared,
+    )
   }
 
   /**
@@ -404,12 +478,35 @@ class PostgresDb implements Db {
     return this.#begun(settings, true, fn)
   }
 
-  async #begun<T>(
+  /**
+   * A transaction with a stale statement in it is over, and what it did is taken back. Where it and
+   * all it ran only read, it is run again; a lock's own is not, as what ran under it may have committed.
+   */
+  #begun<T>(
     settings: Readonly<Record<string, string>>,
     lockOnly: boolean,
     fn: (tx: Db) => Promise<T>,
   ): Promise<T> {
     if (this.#inTransaction) return fn(this)
+    return this.#again(!lockOnly, () => this.#beginOnce(settings, lockOnly, fn))
+  }
+
+  #again<T>(may: boolean, begin: () => Promise<T>): Promise<T> {
+    let ran: Reading = { only: true }
+    return this.#prepared.fresh(
+      () => {
+        ran = { only: true, within: reading.getStore() }
+        return reading.run(ran, begin)
+      },
+      () => may && ran.only,
+    )
+  }
+
+  async #beginOnce<T>(
+    settings: Readonly<Record<string, string>>,
+    lockOnly: boolean,
+    fn: (tx: Db) => Promise<T>,
+  ): Promise<T> {
     const signal = cutOffs.getStore()
     if (signal?.aborted) throw signal.reason
     let committed = () => {}
@@ -419,7 +516,7 @@ class PostgresDb implements Db {
         if (this.#readOnly) await sql.unsafe('SET TRANSACTION READ ONLY')
         await sql.unsafe(setLocal({ ...POSTGRES_TRANSACTION_LIMITS, ...settings }))
         for (const statement of this.#prelude) await sql.unsafe(statement)
-        const tx = new PostgresDb(sql, this.locks, true, undefined, this.#readOnly)
+        const tx = this.#within(sql, this.#readOnly)
         // A confined one sees an owner's tables alone, and writes nothing of Main's.
         const store: AmbientTransaction<unknown> = {
           owner: this,
@@ -447,14 +544,21 @@ class PostgresDb implements Db {
   /** A `REPEATABLE READ, READ ONLY` transaction: one snapshot for every statement in it. */
   async readSnapshot<T>(fn: (reader: Db) => Promise<T>): Promise<T> {
     if (this.#inTransaction) return fn(this)
-    return this.#connected((connection) =>
-      connection.begin(async (sql) => {
-        await sql.unsafe('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-        await sql.unsafe(setLocal(POSTGRES_TRANSACTION_LIMITS))
-        for (const statement of this.#prelude) await sql.unsafe(statement)
-        return fn(new PostgresDb(sql, this.locks, true))
-      }),
+    return this.#again(true, () =>
+      this.#connected((connection) =>
+        connection.begin(async (sql) => {
+          await sql.unsafe('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
+          await sql.unsafe(setLocal(POSTGRES_TRANSACTION_LIMITS))
+          for (const statement of this.#prelude) await sql.unsafe(statement)
+          return fn(this.#within(sql, false))
+        }),
+      ),
     )
+  }
+
+  /** The handle of a transaction on `sql`. */
+  #within(sql: SqlTag, readOnly: boolean): PostgresDb {
+    return new PostgresDb(sql, this.locks, true, undefined, readOnly, [], this.#prepared)
   }
 
   async close(): Promise<void> {
@@ -504,11 +608,12 @@ export async function connect(options: ConnectOptions = {}): Promise<Db> {
     options.image && inMemory
       ? BunSqlite.deserialize(options.image)
       : new BunSqlite(options.file ?? ':memory:', { create: true })
+  // A write waits for the lock as long as a content lock is waited for on Postgres (15s by
+  // default), so a command run beside a busy server waits for it rather than failing. Said first,
+  // as the last connection to close holds the file while another opens it.
+  sqlite.exec(`PRAGMA busy_timeout = ${resolveLockTimeoutMs(options)}`)
   sqlite.exec('PRAGMA journal_mode = WAL')
   sqlite.exec('PRAGMA foreign_keys = ON')
-  // A write waits for the lock as long as a content lock is waited for on Postgres (15s by
-  // default), so a command run beside a busy server waits for it rather than failing.
-  sqlite.exec(`PRAGMA busy_timeout = ${resolveLockTimeoutMs(options)}`)
   return new SqliteDb(
     sqlite,
     undefined,

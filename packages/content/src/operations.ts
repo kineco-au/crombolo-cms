@@ -314,8 +314,9 @@ export interface DocumentOperationsOptions {
   /**
    * Story 726: every check a write makes, and nothing written: a write a wrapped action makes
    * off the live site is checked as the real one is, then kept in the scratch store instead.
+   * `undone` (story 1019): the write is made and undone, so that it is refused as the write is.
    */
-  checkOnly?: boolean
+  checkOnly?: boolean | 'undone'
   /**
    * Story 793: these write a page as published in the workspace: the publishing request's own,
    * merged at once. Any other workspace's publish is refused, its pages going live with it.
@@ -547,7 +548,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     /** The pages it writes, read first: what they served cannot be read after (story 594). */
     writes: readonly string[] = [],
   ): Promise<T> => {
-    if (options.checkOnly) throw new CheckedOnly()
+    if (options.checkOnly === true) throw new CheckedOnly()
     const recorded: DocumentEvent[] = []
     const result = await repo.atomically(async (tx, txDb) => {
       await assertNodeMayWrite(txDb, options.repository?.nodeState ?? BASELINE_NODE_STATE)
@@ -558,6 +559,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           if (markers) stood.set(normaliseUuid(key), markers)
         }
       const written = await write(tx, txDb)
+      if (options.checkOnly) throw new CheckedOnly()
       for (const said of announce(written)) {
         const before = 'key' in said ? stood.get(normaliseUuid(said.key)) : undefined
         const event = before ? { ...said, stood: before } : said
@@ -1249,6 +1251,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   }
 
   return {
+    /** Whether the actor may do this at a page, or make one under it. */
+    permits,
     /** Story 887: `languagesRefused`, asked before anything else is done for an act. */
     languagesRefused,
 
@@ -1396,11 +1400,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         if (refusal) return needsApproval(refusal)
       }
       // Story 726: checked only, it stands for a page made and then published, refused as that is.
-      if (options.checkOnly) {
+      if (options.checkOnly === true) {
         const blocked = await repo.publishBlocked(input, cultures)
         if (blocked) return refusalFrom(blocked)
       }
-      const errors = options.checkOnly ? [] : await repo.validate(input, cultures)
+      const errors = options.checkOnly === true ? [] : await repo.validate(input, cultures)
       if (errors.length > 0) return validationRefusal(errors)
       try {
         const userId = await userIdOf(actor)
@@ -1461,12 +1465,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const refusal = await options.approvals?.publishRefusal(gate.who, key, 'publish')
         if (refusal) return needsApproval(refusal)
       }
-      if (options.checkOnly) {
+      if (options.checkOnly === true) {
         const blocked = await repo.publishBlocked(
           { contentTypeKey: existing.contentTypeKey, values: input.values },
           cultures,
         )
         if (blocked) return refusalFrom(blocked)
+      } else if (options.checkOnly) {
+        const errors = await repo.validate({ ...write, key }, cultures)
+        if (errors.length > 0) return validationRefusal(errors)
       }
       try {
         const userId = await userIdOf(actor)
@@ -2442,7 +2449,7 @@ export function createWorkspaceOperations(
     checkItem: options.checkItem,
     protectedPage: options.protectedPage,
     ...(options.approvedHere ? { approvedHere: options.approvedHere } : {}),
-    ...(options.checkOnly ? { checkOnly: true } : {}),
+    ...(options.checkOnly ? { checkOnly: options.checkOnly } : {}),
     ...(options.publishesHere ? { publishesHere: true } : {}),
   })
 }

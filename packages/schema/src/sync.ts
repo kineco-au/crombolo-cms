@@ -5,6 +5,7 @@
  */
 import {
   type ContentTypeAggregate,
+  type DataTypeModel,
   derivedKey,
   IdInUse,
   isRecast,
@@ -167,6 +168,8 @@ export interface SyncReport {
   state?: { id: number; version: string; revision: string }
   created: { types: number; properties: number; dataTypes: number; languages: number }
   updated: { types: number; dataTypes: number; languages: number }
+  /** Fields kept under another alias: `article.summary to intro` (story 977). */
+  renamed: string[]
   retired: string[]
   retiredTypes: string[]
   /** Data types whose file is gone (story 903), out of every list until a purge. */
@@ -207,6 +210,7 @@ export const emptySyncReport = (
   problems: [],
   created: { types: 0, properties: 0, dataTypes: 0, languages: 0 },
   updated: { types: 0, dataTypes: 0, languages: 0 },
+  renamed: [],
   retired: [],
   retiredTypes: [],
   retiredDataTypes: [],
@@ -404,10 +408,17 @@ async function syncOnce(
             ObjectTypes.DataTypeContainer,
             ObjectTypes.DataType,
           )
-          const folderKey = (repo: FolderRepository, folder: string | undefined) =>
-            folder && !workspace
-              ? repo.ensurePath(folder.split('/').filter(Boolean))
-              : Promise.resolve(null)
+          const foldersThere = new Map<FolderRepository, Map<string, string>>()
+          const folderKey = async (repo: FolderRepository, folder: string | undefined) => {
+            const names = (folder ?? '').split('/').filter(Boolean)
+            if (names.length === 0 || workspace) return null
+            const there = foldersThere.get(repo) ?? (await repo.byPath())
+            foldersThere.set(repo, there)
+            const path = names.join('/')
+            const key = there.get(path) ?? (await repo.ensurePath(names))
+            if (key) there.set(path, key)
+            return key
+          }
           const types = new ContentTypeRepository(tx, workspace ? { workspace } : {})
           const languages = new LanguageRepository(tx)
 
@@ -457,13 +468,11 @@ async function syncOnce(
             const fileTypeKeys = new Set(
               kind.types.flatMap((t) => (t.key ? [t.key.toLowerCase()] : [])),
             )
-            const byAlias = new Map<string, string>()
-            for (const t of kind.types)
-              byAlias.set(
-                t.alias,
-                (await resolveTypeKey(kind.repo, kind.name, t, fileTypeKeys)).key,
-              )
-            settledTypeKeys.set(kind.name, byAlias)
+            const resolved = await resolveTypeKeys(kind.repo, kind.name, kind.types, fileTypeKeys)
+            settledTypeKeys.set(
+              kind.name,
+              new Map(kind.types.map((t) => [t.alias, resolved(t).key])),
+            )
           }
 
           // A type named in a data type's config, by alias: one this change
@@ -485,8 +494,22 @@ async function syncOnce(
           }
 
           // ---- data types: built-ins are seeded; files add or override by alias
+          const dataTypesThere = await dataTypes.byAliases(
+            set.dataTypes.map((d) => d.alias),
+            { includeRetired: true },
+          )
+          const dataTypesToSave: DataTypeModel[] = []
+          const settled = new Set<string>()
+          const saveDataTypes = () =>
+            dataTypes.saveAll(dataTypesToSave.splice(0), (model, save) =>
+              keptOwnId(model.alias as string, save),
+            )
           for (const d of set.dataTypes) {
-            const found = await dataTypes.byAlias(d.alias, { includeRetired: true })
+            const there = dataTypesThere.get(d.alias)
+            // One this change gives another alias frees this one, for a deleted one that had it.
+            const freed = there !== undefined && settled.has(there.key)
+            if (freed) await saveDataTypes()
+            const found = freed ? await dataTypes.byAlias(d.alias, { includeRetired: true }) : there
             // A site's own `email`, by the key it had before one shipped (story 740), is
             // made in place of the built-in one while nothing uses that.
             const gives =
@@ -558,32 +581,28 @@ async function syncOnce(
               if (!(await dataTypes.byAlias(d.alias))) await dataTypes.save(existing)
               continue
             }
-            await keptOwnId(d.alias, () =>
-              dataTypes.save({
-                key,
-                alias: d.alias,
-                name: d.name,
-                editorAlias: d.editor,
-                editorUiAlias:
-                  d.editorUi ??
-                  (builtin?.editor === d.editor ? builtin.editorUi : undefined) ??
-                  null,
-                dbType,
-                values: Object.entries(config).map(([alias, value]) => ({ alias, value })),
-                parentKey,
-              }),
-            )
+            settled.add(key.toLowerCase())
+            dataTypesToSave.push({
+              key,
+              alias: d.alias,
+              name: d.name,
+              editorAlias: d.editor,
+              editorUiAlias:
+                d.editorUi ?? (builtin?.editor === d.editor ? builtin.editorUi : undefined) ?? null,
+              dbType,
+              values: Object.entries(config).map(([alias, value]) => ({ alias, value })),
+              parentKey,
+            })
             if (existing) report.updated.dataTypes += 1
             else report.created.dataTypes += 1
           }
+          await saveDataTypes()
           const dataTypeKeyByAlias = new Map<string, string>()
-          for (const alias of new Set([
+          for (const [alias, { key }] of await dataTypes.byAliases([
             ...BUILTIN_DATA_TYPES.map((b) => b.alias),
             ...set.dataTypes.map((d) => d.alias),
-          ])) {
-            const found = await dataTypes.byAlias(alias)
-            if (found) dataTypeKeyByAlias.set(alias, found.key)
-          }
+          ]))
+            dataTypeKeyByAlias.set(alias, key)
 
           // ---- languages: the site's, never a workspace's
           if (set.languages.length > 0 && !workspace) {
@@ -707,7 +726,7 @@ async function syncOnce(
           for (const kind of kinds) {
             // A workspace holds no member type (story 540): it reads Main's.
             if (workspace && kind.name === 'member') continue
-            // ---- types: resolve keys, then save in composition order, twice
+            // ---- types: resolve keys, then save in composition order, those that changed twice
             // (allowed children may reference types created later in the order)
             const typeKeyByAlias = new Map<string, string>(
               kind.name === 'media'
@@ -724,9 +743,13 @@ async function syncOnce(
             const fileTypeKeys = new Set(
               kind.types.flatMap((t) => (t.key ? [t.key.toLowerCase()] : [])),
             )
+            const resolvedOf = await resolveTypeKeys(kind.repo, kind.name, kind.types, fileTypeKeys)
+            const retiredOf = await kind.repo.retiredPropertiesOf(
+              kind.types.flatMap((t) => resolvedOf(t).existing?.key ?? []),
+            )
             for (const t of inCompositionOrder(kind.types)) {
               const file = loaded.files.get(typeFileKey(kind.name, t.alias)) ?? ''
-              const resolved = await resolveTypeKey(kind.repo, kind.name, t, fileTypeKeys)
+              const resolved = resolvedOf(t)
               const existing = resolved.existing
               const rekeyed = resolved.rekeyed
               const expected = typeKeyFor(kind.name, t.alias)
@@ -735,12 +758,16 @@ async function syncOnce(
                 report.assignedKeys.push({ file, typeAlias: t.alias, key, revived: false })
               typeKeyByAlias.set(t.alias, key)
               const typeKey = key
-              const retired = existing ? await kind.repo.retiredProperties(existing.key) : []
+              const retired = (existing && retiredOf.get(existing.key.toLowerCase())) ?? []
               const liveByAlias = new Map((existing?.properties ?? []).map((p) => [p.alias, p]))
               const liveByKey = new Map(
                 (existing?.properties ?? []).map((p) => [p.key.toLowerCase(), p]),
               )
               const shippedProperties = shippedPropertyKeys(kind.name, t.alias)
+              // Another field of the file's has them, renamed.
+              const named = new Set(allProperties(t).flatMap((p) => p.key?.toLowerCase() ?? []))
+              const free = <T extends { key: string }>(one: T | undefined): T | undefined =>
+                one && !named.has(one.key.toLowerCase()) ? one : undefined
 
               const containers: ContentTypeAggregate['containers'] = []
               const properties: PropertyTypeModel[] = []
@@ -752,8 +779,8 @@ async function syncOnce(
                 let key = p.key
                 let revived = false
                 if (!key) {
-                  const live = liveByAlias.get(p.alias)
-                  const back = retired.find((r) => r.alias === p.alias)
+                  const live = free(liveByAlias.get(p.alias))
+                  const back = free(retired.find((r) => r.alias === p.alias))
                   const expectedKey = propertyKeyFor(typeKey, p.alias, shippedProperties)
                   key = live?.key ?? back?.key ?? expectedKey
                   revived = !live && back !== undefined
@@ -777,7 +804,8 @@ async function syncOnce(
                 // Under a prepared state an existing property keeps its editor: the old
                 // nodes still edit it, and the converted values wait for the cut-over.
                 let dataTypeKey = dataTypeKeyByAlias.get(p.type) ?? ''
-                const liveProperty = liveByKey.get(key.toLowerCase()) ?? liveByAlias.get(p.alias)
+                const liveProperty =
+                  liveByKey.get(key.toLowerCase()) ?? free(liveByAlias.get(p.alias))
                 const had =
                   liveProperty ?? retired.find((r) => r.key.toLowerCase() === key.toLowerCase())
                 if (status === 'prepared' && had && had.dataTypeKey !== dataTypeKey) {
@@ -924,20 +952,34 @@ async function syncOnce(
                       : (existing?.parentKey ?? null),
                 },
               })
-              const before = existing
-                ? new Set(existing.properties.map((p) => p.alias))
-                : new Set<string>()
+              const before = existing?.properties ?? []
               if (existing) report.updated.types += 1
               else report.created.types += 1
-              report.created.properties += properties.filter((p) => !before.has(p.alias)).length
-              for (const alias of before) {
-                if (allProperties(t).some((p) => p.alias === alias)) continue
+              const nowAt = new Map(properties.map((p) => [p.key.toLowerCase(), p.alias]))
+              const stays = new Set<string>()
+              const renamed = new Map<string, string>()
+              for (const { key, alias } of before) {
+                const now = nowAt.get(key.toLowerCase())
+                if (now === undefined || now === alias) stays.add(alias)
+                else renamed.set(alias, now)
+              }
+              const beforeKeys = new Set(before.map((p) => p.key.toLowerCase()))
+              report.created.properties += properties.filter(
+                (p) => !beforeKeys.has(p.key.toLowerCase()) && !stays.has(p.alias),
+              ).length
+              for (const live of before) {
+                const { alias } = live
+                const now = renamed.get(alias)
+                const taken = allProperties(t).some((p) => p.alias === alias)
+                if (now === undefined && taken) continue
                 if (status === 'prepared') {
-                  // Old nodes keep editing it until the cut-over retires it.
-                  const live = existing?.properties.find((p) => p.alias === alias)
-                  if (live) properties.push({ ...live, sortOrder: sortOrder++ })
-                  report.deferred.push(`${t.alias}.${alias} (retire)`)
-                } else report.retired.push(`${t.alias}.${alias}`)
+                  // Old nodes keep editing it until the cut-over renames or retires it.
+                  if (!taken) properties.push({ ...live, sortOrder: sortOrder++ })
+                  report.deferred.push(
+                    `${t.alias}.${alias} (${now === undefined ? 'retire' : `rename to ${now}`})`,
+                  )
+                } else if (now === undefined) report.retired.push(`${t.alias}.${alias}`)
+                else report.renamed.push(`${t.alias}.${alias} to ${now}`)
               }
             }
             for (const { type, aggregate } of aggregates)
@@ -950,21 +992,17 @@ async function syncOnce(
                   )
                 claimed.set(key.toLowerCase(), `${type.alias}.${alias}`)
               }
-            for (const { aggregate } of aggregates)
-              await keptOwnId(aggregate.alias, () => kind.repo.save(aggregate, saving))
-            for (const { type, aggregate } of aggregates) {
-              if (type.allowChildren.length === 0) continue
-              await kind.repo.save(
-                {
-                  ...aggregate,
-                  allowedContentTypes: type.allowChildren.map((alias, sortOrder) => ({
-                    contentTypeKey: typeKeyByAlias.get(alias) ?? '',
-                    sortOrder,
-                  })),
-                },
-                saving,
-              )
-            }
+            await kind.repo.saveAll(
+              aggregates.map(({ type, aggregate }) => ({
+                ...aggregate,
+                allowedContentTypes: type.allowChildren.map((alias, sortOrder) => ({
+                  contentTypeKey: typeKeyByAlias.get(alias) ?? '',
+                  sortOrder,
+                })),
+              })),
+              saving,
+              ({ alias }, save) => keptOwnId(alias, save),
+            )
 
             // ---- types in the database but not in files: retire, unless they have content
             const inFiles = new Set(typeKeyByAlias.values())
@@ -1176,30 +1214,42 @@ async function itemsStaying(
 }
 
 /**
- * A type's key (story 161): the file's, else the row that has its alias, else
+ * Each type's key (story 161): the file's, else the row that has its alias, else
  * the shipped or derived one. A key this site has never had, for an alias it
  * has and no other file claims, is that type: the row keeps its key, and the
  * file is given it (story 105).
  */
-async function resolveTypeKey(
+async function resolveTypeKeys(
   repo: ContentTypeRepository,
   kind: 'document' | 'media' | 'member',
-  t: SchemaContentType,
+  types: readonly SchemaContentType[],
   fileTypeKeys: ReadonlySet<string>,
-): Promise<{ existing: ContentTypeAggregate | undefined; key: string; rekeyed: boolean }> {
-  let existing = t.key
-    ? await repo.byKey(t.key)
-    : await repo.byAlias(t.alias, { includeRetired: true })
-  let rekeyed = false
-  if (!existing && t.key) {
-    const sameAlias = await repo.byAlias(t.alias, { includeRetired: true })
-    if (sameAlias && !fileTypeKeys.has(sameAlias.key.toLowerCase())) {
-      existing = sameAlias
+): Promise<
+  (t: SchemaContentType) => {
+    existing: ContentTypeAggregate | undefined
+    key: string
+    rekeyed: boolean
+  }
+> {
+  const byKey = new Map(
+    (await repo.byKeys(types.flatMap((t) => t.key ?? []))).map((type) => [
+      type.key.toLowerCase(),
+      type,
+    ]),
+  )
+  const keyed = (t: SchemaContentType) => (t.key ? byKey.get(t.key.toLowerCase()) : undefined)
+  const byAlias = await repo.byAliases(types.filter((t) => !keyed(t)).map((t) => t.alias))
+  return (t) => {
+    const named = byAlias.get(t.alias)
+    let existing = t.key ? keyed(t) : named
+    let rekeyed = false
+    if (!existing && named && !fileTypeKeys.has(named.key.toLowerCase())) {
+      existing = named
       rekeyed = true
     }
+    const key = (rekeyed ? existing?.key : t.key) ?? existing?.key ?? typeKeyFor(kind, t.alias)
+    return { existing, key, rekeyed }
   }
-  const key = (rekeyed ? existing?.key : t.key) ?? existing?.key ?? typeKeyFor(kind, t.alias)
-  return { existing, key, rekeyed }
 }
 
 /** A field of a form's type as it is stored; null for one that says nothing more, or any other type's. */

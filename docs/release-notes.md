@@ -6,6 +6,56 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+## v0.117.0 — 2026-12-30
+
+Tried beside 0.116.0.
+
+- **What a workspace typed in a field it gave another editor is published (1130).** Where Main’s field was given the same editor first, in Main or by another workspace, the workspace showed Main’s value again and its publish left out what was typed, with nothing said. Two workspaces published together could lose it the same way.
+  It now stays in the workspace and is published. No migration and no new command. `docs/schema-as-code.md`, “A field given another editor”.
+
+- **Saving or publishing a type is quick on a site with many of them (1101).** It took longer with each type a site gained: 10 to 15 seconds was reported from a hosted site of some 60 types and data types. Each save read every type one by one, and each publish, and each
+  change received from another site, wrote every type again. The more types, and the further the database is from the server, the longer it took: one change staged on a site of 200 types sent 23,000 statements to the database, and now
+  sends some 300. In the benchmark on Postgres, at 200 types, a save went from 2.6 s to 0.15 s and a publish from 2.5 s to 0.5 s. A publish still reads and checks all the types, so it is a little slower with more of them. **Affected:** sites that change types while running, most of all those with many types or a database on
+  another machine. No migration and no new command. `docs/performance.md`, "Saving and publishing a type".
+
+  *Upgrading:* nothing to do. A longer time-out set on a proxy for this can go back to what it was.
+
+- **A site's own content files are applied to it after a picture was uploaded (1108).** Once a picture or a file had been uploaded, by hand, through the Management API or with `crombolo media import`, what `crombolo content export --all` wrote was refused by
+  `crombolo site apply` on the same site: *its umbracoFile differs from the bundle's*, for each upload. Nothing was lost, and nothing was applied. A file that is the same as the one the site has is now taken as it is and stays at its
+  address. One that differs is still refused, naming it. **Affected:** sites that keep their content in files and take uploads. No migration and no new command. `docs/bundles.md`, "Media".
+
+- **A publish leaves alone a field that Main gave another editor (1131).** A workspace whose copy of the type still had the old editor could empty the field in Main, or save it in the old editor’s form, on any page it changed, without having touched the field.
+  The field now stays as Main has it. What the workspace did type in it is converted as it is published, and the publish is refused, naming the item and why, where Main’s field can’t hold it. No migration and no new command. `docs/schema-as-code.md`, “A field given another editor”.
+
+  *Upgrading:* nothing to do.
+
+- **A restore that was stopped loses nothing when it is run again, and no server starts meanwhile (1136).** `crombolo restore` run again after it was stopped took no backup, so what was saved to the site in between was in none. It now takes one, listed as “partly restored”,
+  and still names the first as the site as it was. A server also started on a half-restored site where the restore had been stopped in another container less than an hour before, or was still running. None starts now until the restore is done, and `crombolo health` names it.
+  `crombolo restore -o json` has a new `partly`, the backup of what the stopped restore left. No migration and no new command. `docs/operations.md`, “Backup and restore”.
+
+  *Upgrading:* nothing to do. A process manager that starts the site while a restore runs has to try again until it is done.
+
+- **Undoing an import puts back who may see the pages made from a blueprint (1137).** An import that changed the rule a blueprint keeps for its pages didn't note it, so the undo left the import's. A file that leaves out members' usernames also dropped those the blueprint had here.
+  An import into a workspace was stopped by a conflict where a blueprint had such a rule. No migration and no new command. `docs/content-transfer.md`, “Pages' rules”.
+
+  *Upgrading:* nothing to do. An import made before this release still leaves the blueprint's rule when it is undone: delete the blueprint and make it again from its page.
+
+- **Emptying the media bin keeps what a workspace made there (1132).** Where a workspace had taken a folder out of Main’s recycle bin and uploaded pictures into it, `crombolo recycle-bin empty --media` in Main deleted the pictures for good, with their files. So did emptying a bin of more than 5,000 items.
+  They now go to the workspace’s top level, marked as having lost their place, as pages do. No migration and no new command. `docs/data-model.md`, “Emptying the media bin”.
+
+  *Upgrading:* nothing to do.
+
+- **Undoing a change of order leaves what came there since in its place (1133).** A page put first after the change lost that place when the change was undone, so another page could become the home page. Undoing that undo was then refused, though nobody had changed anything.
+  Publishing a workspace that puts items in order could also leave two of them at one place, where one had come there in Main since. No migration and no new command. `docs/changes.md`, “Reverting”, and `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do. If an undo has left pages in the wrong order, put them in order again.
+
+- **Words kept as an import is undone are all kept (1134).** `crombolo site revert --resolve dictionary=skip` deleted dictionary items where one changed since had been moved into another that was going back into it. Both now stay, with all that is in them. No migration and no new command. `docs/content-transfer.md`, “The revert”.
+
+  *Upgrading:* nothing to do. The run’s folder has the dictionary as it was before such an undo, and undoing the undo puts it back.
+
+  *Upgrading:* nothing to do. An apply that was refused for this goes through as it is, without `--resolve`.
+
 - **A branch written as content files stays where it is when it is applied again (1085).** Files written with `crombolo content export --root` for a branch lower down the site don't say what it was under. `crombolo site apply --resolve-all=take-bundle` could move it to the top level, with new addresses, and was refused where its type isn't allowed there.
   It now stays under the page it is under here, unless that page is one of the files too. No migration and no new command. `docs/bundles.md`.
 
@@ -40,6 +90,102 @@ point at `docs/stories/`.
   `docs/changes.md`, “Main checked since a change”, and `docs/writing-components.md`, “The development loop”.
 
   *Upgrading:* nothing to do.
+
+- **A workspace that deleted something with what it had made in it can be published (1086).** Where Main had moved the same thing to its recycle bin, publishing asked for an item to be moved that the workspace no longer showed.
+
+  *Upgrading:* nothing to do.
+
+- **An undo says when a page can’t be live again, and deleting out of the recycle bin leaves the rest whole (1084).**
+  Undoing a change that took a page down, while what the page is in is in the recycle bin, didn’t put it back live and didn’t say so. The undo, and its preview, now name the page: publish it once it is out of the bin.
+  Deleting one item for good out of a page or folder in the recycle bin left other pages there marked as published in their languages. `crombolo content check` called that damage. Visitors never saw them. No migration and no new command. `docs/changes.md`, “Below what went to the recycle bin”.
+
+  *Upgrading:* if `crombolo content check` says that something in the recycle bin is “marked as published in this language, and isn’t published”, restore or delete what it is in and the finding goes.
+
+- **Work reopened by an undo is shared with who had it (1072).**
+  Undoing a change with its work reopened gave the new workspace to whoever undid it, and to nobody else. It is now shared with the owner, members and groups of the workspace that was published, and every editor may look at it if they might look at that one. Whoever undid it still owns it.
+  Undone by an API client, it belongs to the owner of the one that was published, who can share it. If they have gone, it belongs to somebody else who had it.
+  Several workspaces published together are reopened as one, so only somebody who was in every one of them is given it.
+  The undo’s answer and `crombolo revert --to-workspace` say whom it is shared with (`shared`), and the audit log has it. No migration and no new command. `docs/changes.md`, “Who has reopened work”.
+
+  *Upgrading:* nothing to do. Workspaces reopened before are as they were: share those by hand.
+
+- **A release asks about what its workspaces do to each other (1027).**
+  Two workspaces with different times for one page, or one deleting a page the other adds to, were refused in a release with nothing on the screen to agree to. What comes of the others is now in the release’s list to accept, naming both workspaces, and holds if you agree to it as you schedule the release.
+  A dry run of a release, or of several workspaces together, says everything there is to accept at once; it used to stop at the first.
+  Blocks changed in different languages of one field are published together, as they were one after the other. They are no longer a conflict in a release.
+  Where a workspace’s order of pages or media replaces one Main was given since, that is said before it is published: on the screen, in a dry run and in the answer’s `warnings`. No migration and no new command. `docs/workspaces.md`, “Releases”.
+
+  *Upgrading:* nothing to do. A release that waits because of blocks changed in different languages is ready once it is looked at again.
+
+- **The docs say who may publish a change to a protected field (992).**
+  A field with a permission of its own, or one every language shares, is asked about as it is saved, and not again when the workspace is published. That is how it was; the docs said otherwise. Where a second person must agree to a value, use a workflow. `docs/permissions.md`.
+
+  *Upgrading:* nothing to do. If you relied on what the docs said, cover those pages with a workflow.
+
+- **Smaller faults in what a person is told and given (1019).**
+  Publishing, scheduling, taking down or saving a page that somebody may not open is answered as for a page that isn’t there. So is making one under such a page.
+  With a workspace open, a media or Library item is checked before it is saved against the type as the workspace has it, and what is above it is named as it is there.
+  `crombolo content new`, `content update` and the block commands say with `--dry-run` whatever would refuse the command itself: a permission, a workflow, a required field.
+  An extension’s preview can publish a page twice for somebody who may publish and not change pages.
+  An extension downloaded by somebody without *Members* leaves out the names of the members a page is for, and the Created view says for how many pages. A page it brings to a site that has no rule for it stays closed until members or groups are chosen there. No migration and no new command. `docs/permissions.md`, `docs/bundles.md` and `docs/content-transfer.md`.
+
+  *Upgrading:* **a script that runs one of those commands with `--dry-run` now fails where the command would,** with the same words and exit code; it used to succeed. An extension somebody without *Members* downloaded earlier may name members: look before you pass it on.
+
+- **Media and Library items moved by hand are taken from a site only by who may open them where they were (1067).** *Pull* gives someone limited to a folder what was edited since a time only where they may open it now and where it stood then. A move by hand of a media item, a Library item or a Library folder was not counted, so it was judged by where it is now. It is now judged by both, with what is in a moved folder. No migration and no new command. `docs/permissions.md`, “Recorded changes”.
+
+  *Upgrading:* nothing to do. For a move made before the upgrade, or a time that the audit log no longer goes back to, nothing says where the item was: someone limited to a folder is then refused, and somebody who may open all media, or the whole Library, can take it.
+
+- **Publishing a workspace that put items in order leaves one alone that has moved since (1071).** Where a page or media item had been moved in Main after a workspace put it in order with its neighbours, the publish gave it that number where it now was, so it could go first among pages the workspace never touched. It stays where it was moved to. No migration and no new command. `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do. An order that an earlier publish changed stays as it is; sort those items again where it matters.
+
+- **A site that has been in use is upgraded before each release (954).** Until now an upgrade was tried on a new site. Before a release goes out, a site worked in on each of the last two releases is now upgraded to it: with workspaces open, waiting, approved and scheduled, changes to undo, things in the recycle bins, and people limited to
+  part of the site. What it found is mended:
+  - On a site in production whose types are changed on the site itself, `crombolo types … --workspace` was refused, *the definitions changed without a new version*, though publishing the workspace gives them one. It is now done. Where types change only with a deploy it says so.
+  - Where several types had a problem, `crombolo types update` was refused for each because of the others. With `--no-apply` they are now changed one after the other.
+  - A command on SQLite could stop at once with *database is locked*, reading too, as another command ended. It now waits.
+  - `crombolo upgrade` said `schema   undefined +` where it had changed no types. It says that they are up to date.
+
+  No migration and no new command. `docs/packaging-and-upgrades.md`, “A lived-in site upgraded”.
+
+  *Upgrading:* nothing to do.
+
+- **A site on Postgres goes on without an error once its database is put back (1073).** For some seconds after `crombolo restore`, or a restore with Postgres’s own tools, visitors could get an error page: each connection still had statements made for the tables before. Reads are now asked again, and visitors get their pages.
+  The same holds beside an upgrade that changes a table. A save caught at that moment may still fail; nothing of it is left, and it goes through when tried again. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* nothing to do.
+
+- **A long import of media goes on though a type is saved beside it (1074).** Each file after the save was refused with *This server is at schema 1.0.0+0 but the database is at 2.0.0+0; writes are refused until it is upgraded*, here and with `--profile`. They now go in, as the types are by then.
+  Where the media type that files of one kind were made as is changed or removed meanwhile, the import stops at the next of them and names the file and the type. What went in stays, and running it again goes on. A site’s script that makes many changes, linking members, and the import of products had the same fault. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* nothing to do.
+
+- **The check of types finds a field that varies by language however far down, and a renamed field is said once (977).** A type that doesn’t vary by language could be composed of a composition whose own composition has such a field, and nothing refused it. The check, a save and an import of types now do, with the way to the field: *"intro" has a field that varies by language, "Opening words" (hero -> intro), so this type must vary by language too*.
+  A field renamed in its file was said to be both added and *retired*, as if it had been removed. The sync now says *renamed article.summary to intro*, and counts it neither as added nor as retired. No migration and no new command. `docs/schema-as-code.md`.
+
+  *Upgrading:* **a site with such a type doesn’t start until the type is changed.** `crombolo types check` from this release names each. Add `variesByCulture: true` to the type’s file, or take the composition off it with `crombolo types update <alias> --decompose <composition>`. Where it names several, add `--no-apply` to all but the last.
+
+- **An open workspace is taken whole (1083).** A page or Library item made or copied in a workspace that is sent to another site before it is published here stayed a draft when it was published there. It now goes live there, as it does here. A Library folder that a package brings into the
+  workspace goes with its items; they landed at the top level. The same workspace ends the same whether it is sent open or once published, and so does one linked to another site's. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade the site that the workspace is sent **from**. **A page made in a workspace now goes live on the other site when that publishes it,** where it was left for somebody to publish. In a workspace sent before the upgrade it still arrives as a draft, and the answer says so: send it again, or publish the page there.
+
+- **An edit published in Main arrives on the other site (1075).** On a page in languages, what was saved as a draft and then published never reached a site that takes changes from this one, and nothing said so. It now goes live there, in each language published
+  and for what they share. The same edit no longer gets in the way of what is done to the page next:
+  - A page with a draft that both sites have can be changed in a workspace without a conflict.
+  - A page with a draft that the other site was never sent can be moved to the recycle bin, deleted, and changed again.
+  - A page brought back by an undo, live with a newer draft, is live there with its draft; it was a draft alone.
+
+  A draft that somebody wrote on the other site is still a conflict, and is never replaced unasked. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade the site that changes are taken **from** for edits to arrive, and the one that **takes** them for there to be no conflict. **An edit missed before the upgrade isn't sent by itself:** take the change that published it again if it wasn't applied,
+  or publish the page once more on the first site. To find them, compare pages in more than one language on both sites.
+
+- **What is taken down on one site stays down on the other (1076).** Three things went live again, or stayed live, on a site that takes changes from another copy of the site:
+  a language taken down, with the next change to the page; a page whose publish was undone; and a page taken down, put back by an undo, and taken down again by undoing that. Each is now as it is where the change was made.
+  An undo that puts an earlier version live also brings the draft it leaves beside it. Whoever publishes that needs the right to edit the page, in each language the draft changes. What is down on the other site alone still stays down. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade the site that changes are taken **from**; the draft beside what is live needs the other one upgraded too. A page that went live by mistake before the upgrade is not taken down for you: look for pages and languages that are down on the first site and live on the second.
 
 - **Undoing an undo puts an item back in its place in the order (1070).** Where a page or media item had been copied or moved there since, the one put back went after it. It now goes before it, as it stood. No migration and no new command. `docs/changes.md`, “Reverting”.
 
@@ -76,6 +222,9 @@ point at `docs/stories/`.
 
   *Upgrading:* upgrade both sites, the one that receives first. **Then look for a page left public, or something that came back out of the bin,** on each site that takes changes from another: export the site the changes come from with `crombolo site export`, and on the other run
   `crombolo changes stage <file> --into check --source <name> --base now --prune --dry-run`. It names every item that differs, and those the first site no longer has, and writes nothing. Take down, move or delete what it names, or run it without `--dry-run` to do so in a workspace.
+
+- **An item edited on the site that takes a deletion isn’t deleted there without a word (1129).** Where a page, media item or Library item had been edited on that site, and a change taken from the other site had written it since, a deletion taken next put it in the recycle bin and said nothing of the edit.
+  It is a conflict again, *was changed here since*, as in 0.116.0. No release had this fault. No migration and no new command. `docs/changes.md`, “Between sites”.
 
 - **What is named in several languages is compared by those names (1048).** A change that deleted or edited a page, media item or Library item in several languages could be refused on another site, *“…” was changed here since*, though nobody had touched it there, and every retry said the same.
   The two sites had taken its name from different languages. Its name in each language is compared now, and what is said of an item names it in the site’s default language. No migration and no new command. `docs/changes.md`, “Between sites”.
@@ -425,7 +574,7 @@ point at `docs/stories/`.
   failed on any request, unless it says it is about that. Nothing changes on a site. No migration. `docs/testing.md`, "Refusals and server errors".
 
 - **What people do in several steps is tried (938).** Crombolo's own tests now do every operation on pages, media, the Library and types after every other, in Main, in a
-  workspace and across the two, and, before each release, thousands of longer sequences chosen at random. What they found is fixed under the stories' own numbers. Nothing
+  workspace and across the two, and, each night, thousands of longer sequences chosen at random. What they found is fixed under the stories' own numbers. Nothing
   changes on a site. No migration. `docs/testing.md`, "Operations one after another".
 
 - **What people do on one site is carried to a second (1049).** The longer sequences of 938 now take each change to another site, by the requests a site makes, and compare the
@@ -528,7 +677,56 @@ point at `docs/stories/`.
   *Upgrading:* content files exported before this release may hold an environment's value as the shared one. Export them again, or check each field that varies by environment before you apply them. The first import after upgrading may ask about such a field, as what was remembered
   of it doesn't say which environment it was for.
 
+### Known faults, not fixed in this release
+
+Each is meant for 0.118.0, under its story's number. Those marked “read” were found by reading the code and haven't been seen on a site.
+
+**A change carried to another site.** Before you carry one of these, know what to look for there. `crombolo changes` on each site lists what it took.
+
+- **What a change deletes can stay on the other site (1078).** A page or media item moved into one that the same change deletes stays live there at its old place. A Library folder deleted in Main isn't sent. An undo that puts something back in the recycle bin is refused or leaves it out of the bin,
+  and an item deleted for good out of something in the bin can be there again once that is restored. After carrying a deletion, or the undo or restore of one, look for each item on the other site and delete by hand what should be gone. A page renamed in one language and deleted by the same change can also bring a conflict over its name later: keep the name you want.
+- **The order can differ (1079).** This happens to items put in order in a workspace fetched while it is open, to several moved into one place by one change, and to what an undo puts back. An order given in the same change that makes an item there is refused. Put them in order on the other site by hand, or publish the new item and carry it before you put it in order.
+- **Taking something out of use and deleting it in one change is refused there (1080),** as still in use. Publish and carry the change that stops using it first, then delete it in another.
+- **A copy, or an item moved, can be refused over its name (1081),** beside one of the same name. Rename it before you carry it.
+- **The undo of an import can't always be carried (1082).** It is refused, or leaves the import's Library folder behind. Undo the import on the other site too, with `crombolo site revert`. Something imported again after it was deleted for good stays in the other site's recycle bin: restore it there.
+- **A page's time to publish or unpublish can differ (1122).** One set on a page in the recycle bin isn't sent. A page that had one, was deleted and was brought back by an undo has none here and still has it on the other site, where it would go live or come down alone. Look at the page's times there, and set them,
+  or clear them with `crombolo content unschedule <page>`.
+- **A page that a change takes out of the other site's recycle bin can go live there in a language it is down in (1143, read).** Look at its languages there, and unpublish what should be down.
+- **A page with a draft in Main that was never published can't always be changed there (1145).** A copy of it, or a later change to it from a workspace, is refused as needing a change that site doesn't have, or is in conflict over the name and fields. Publish or discard the draft before you copy or change the page. In a conflict, choose the change's own values.
+
+**On one site.**
+
+- **Undoing an import puts back whole folders of files (1139, read).** `crombolo site revert`, and removing an extension with its content, can take templates, types, forms, workflows, styles, scripts and public files saved since back to before the import, and take away ones made since. `package.json`, `bun.lock` and code can be written over too. Commit or copy the site's files first.
+  What was taken out is kept in the import's own folder, under `reverted/` (`docs/content-transfer.md`, "The revert").
+- **Undoing an import puts back a media file you said to keep (1140, read).** With `--resolve <media key>=skip` the item keeps its fields and gets the old file. Upload the newer file again afterwards. If the server stops during an undo, look at the dictionary once it is back: words changed meanwhile may be as they were before.
+- **Publishing a workspace can lose a place (1141, read).** An item that the workspace and Main moved to the same place goes last there: put it in order again. A page of Main's moved under a new one stays behind when the new one is moved to another workspace: move it again there. A workspace that put items in order is refused if Main has since put one of them in the recycle bin: restore
+  it, or undo the order in the workspace.
+- **A field given another editor can keep a value in the old form (1142, read).** It can happen where one package was imported into both Main and a workspace, to blocks in a field that only a workspace has, and to a value that `crombolo upgrade --force` left as it was. Look at such a field in the workspace before publishing it. After a forced change, empty the fields it named or fill them in again.
+- **Undoing one item put in another order in a workspace can publish the wrong order (1159, read).** Another item keeps the place the one undone goes back to, so it can come second there instead of first. Look at the order once the workspace is published, and put the items in order again.
+- **Two items in one place in the order (1146).** Earlier releases could leave this, and `crombolo content check` doesn't say so. If items show in a different order from one time to the next, put them in order again.
+- **An order given inside something in the recycle bin stays after its deletion is undone (1150).** Put what is in it in order again.
+- **After types are published from the command line, a running server says *Try again shortly* until it is restarted (1109).** Restart it.
+- **`crombolo content export --all` leaves the old file of a page that was moved (1110),** and the next `crombolo site apply` stops at the same page in two files. Delete the one in the old folder.
+- **`crombolo upgrade` and `crombolo status` name a command as a server still running (1111),** for a minute after it ends. Wait a minute and look again.
+
+**What was tried, and what wasn't.** Operations chosen at random now run each night `main` has changed, on both databases, and stop no release, so a night may find more after this one is out. The upgrade was tried on sites worked in on the two releases before (954). Not tried on an upgraded site, only by the tests of their own stories: changes carried
+between two sites, a host's own code that listens for events, a deploy with other code or an upgrade that is killed, and who may see and do what. If your site has one of these, try the upgrade on a copy first.
+
 ### Security
+
+- **Who may see a page goes with it to the other site (1077).** Four changes left a members-only page open to everybody, or could not be taken, on a site that took them from another copy of the site:
+  - A members-only page copied, on its own or with those above it, was open there. A copy is now for the same members.
+  - A page made members-only and moved to the recycle bin by the same change was open there once it was taken out of the bin. Its rule is now on it.
+  - A members-only page that had been deleted for good there was open when a later change made it again. It is members-only.
+  - A workspace that made a page members-only and deleted what the page was in could not be taken while it was open, and nothing said why. It is taken.
+
+  Where the rule can't be put on the page, because its sign-in or no-access page isn't there, the change is refused, naming the page and why. **Affected:** sites that take changes from another copy of the site,
+  and have members-only pages. No migration and no new command. `docs/changes.md`.
+
+  *Upgrading:* **upgrade both sites, and send no new pages between them until both are.** A page that isn't on the site yet is not made from a change that doesn't say who may see it, which an earlier release leaves out: the change is refused, naming the page. Take it again once the site it comes from is upgraded.
+  The site a change is taken from has to say who may see the page, and the site that takes it has to keep the rule of what goes to the bin. A change published before
+  the upgrade says it too once it is taken again, but one already taken isn't put right. To find a page already open: for each copy of a members-only page, and each page in or out of the recycle bin that
+  was made members-only, run `crombolo content access show <page>` on both sites and compare. Close one with `crombolo content access set <page>`.
 
 - **A limit to part of a site holds however an id is written (988).** On PostgreSQL, someone signed in to the back office who is limited by a start folder, or by the
   permissions of single pages, could get past the limit through the Management API. They could read what is outside it: drafts and published pages, their history,
@@ -623,6 +821,12 @@ point at `docs/stories/`.
   *Upgrading:* copies already made stay as they are. To find them, look in the audit log for *Copy*, which names each page that was copied, and where one of those, or a page below it, is for members only, look for other pages of its
   name (a copy beside it has a number after its name) and check who may see them. Do the same in open workspaces before you publish them. Blueprints made of members-only pages before upgrading don't know that they were:
   delete them and make them again, and check the pages made from them. A script that starts pages from a blueprint through the Management API must send its key in the header `Crombolo-Blueprint`, or the page is open.
+
+- **A page started from a members-only blueprint keeps its limit however it is saved (1135).** *Save as new workspace* on a page not saved before, and an extension's own button that saves or publishes one, left out which blueprint the page was started from. So the page was
+  open to everyone once published, where *Save* and *Save into workspace* kept the limit. A blueprint deleted meanwhile wasn't noticed either. **Affected:** sites with blueprints made of members-only pages. All of them now keep the limit, and are refused where the blueprint is gone.
+  No migration and no new command. `docs/permissions.md`, "Who may see a copy".
+
+  *Upgrading:* check who may see the pages made from such blueprints, in open workspaces too. A script that sends a new page to the publishing request names its blueprint in the values, `blueprint: { id }`.
 
 ## v0.116.0 — 2026-12-27
 

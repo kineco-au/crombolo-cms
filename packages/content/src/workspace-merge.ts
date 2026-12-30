@@ -99,6 +99,15 @@ export interface MergePlan {
   /** Story 730: conflicts with its copy on another site; absent where it is linked to none. */
   linked?: LinkedMergeConflict[]
   findings: MergeFinding[]
+  /** Story 1027: what a publish does that nobody is asked to accept, said before it. */
+  notes?: MergeNote[]
+}
+
+/** Something a publish says it does, about what is in an item, or at the top level. */
+export interface MergeNote {
+  key: string | null
+  name: string
+  says: string
 }
 
 /** A page's name: its own, or for a page in languages its name in the first (story 475). */

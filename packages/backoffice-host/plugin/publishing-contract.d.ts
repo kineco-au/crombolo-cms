@@ -80,6 +80,8 @@ export interface PageValues {
   documentType?: { id: string }
   template?: { id: string } | null
   parent?: { id: string } | null
+  /** The blueprint a new page is started from: the page is for those who may see what that was made from. */
+  blueprint?: { id: string }
   values: Array<{ alias: string; culture: string | null; segment: string | null; value: unknown }>
   variants: Array<{ culture: string | null; segment: string | null; name: string }>
 }

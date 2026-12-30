@@ -54,7 +54,7 @@ export async function orderPlace(
   return kind && { kind, parentKey: key }
 }
 
-/** The places a workspace gave Main's items below a parent, by their nodes. */
+/** The places a workspace gave Main's items below a parent, by their nodes: not those moved there since. */
 async function placesGiven(
   db: Db,
   workspace: number,
@@ -69,6 +69,9 @@ async function placesGiven(
     .where('p.kind', '=', 'sort')
     .where('p.sort_order', 'is not', null)
     .where('n.parent_id', '=', parentId)
+    .where((eb) =>
+      eb.or([eb('p.base_parent_id', 'is', null), eb('p.base_parent_id', '=', parentId)]),
+    )
     .where('n.node_object_type', '=', objectType)
     .execute()
   return new Map(rows.map((row) => [Number(row.node_id), Number(row.sort_order)]))
@@ -91,6 +94,39 @@ async function movedAway(
     .where('n.node_object_type', '=', objectType)
     .execute()
   return new Set(rows.map((row) => Number(row.node_id)))
+}
+
+/**
+ * What will be below a parent once a workspace is published, each at the place it gives it: `rows`
+ * are those there now. One it moves there with no place of its own goes last, and is left out.
+ */
+export async function asPlaced(
+  db: Db,
+  workspace: number,
+  parentId: number,
+  objectType: string,
+  rows: readonly NodeRow[],
+): Promise<NodeRow[]> {
+  const given = await placesGiven(db, workspace, parentId, objectType)
+  const away = await movedAway(db, workspace, parentId, objectType)
+  const moves = await db.q
+    .selectFrom('workspace_pending as p')
+    .innerJoin('node as n', 'n.id', 'p.node_id')
+    .select(['p.node_id', 'p.sort_order'])
+    .where('p.workspace_id', '=', workspace)
+    .where('p.kind', '=', 'move')
+    .where('p.target_parent_id', '=', parentId)
+    .where('p.sort_order', 'is not', null)
+    .where('n.node_object_type', '=', objectType)
+    .execute()
+  const into = new Map(moves.map((row) => [Number(row.node_id), Number(row.sort_order)]))
+  const coming = await new NodeRepository(db).byIds([...into.keys()])
+  return [
+    ...rows
+      .filter((row) => !away.has(row.id))
+      .map((row) => ({ ...row, sortOrder: given.get(row.id) ?? row.sortOrder })),
+    ...coming.map((row) => ({ ...row, sortOrder: into.get(row.id) ?? row.sortOrder })),
+  ]
 }
 
 /**
@@ -160,4 +196,25 @@ export async function allPlaces(
     .filter((node) => at.has(node.key) || !away.has(node.id))
     .sort((a, b) => placeOf(a) - placeOf(b) || a.id - b.id)
     .map(({ key }, sortOrder) => ({ key, sortOrder }))
+}
+
+/**
+ * `items` with those going back, `at` their numbers, each at its own among the rest: what has taken
+ * that number since comes after it (story 1059). Undefined where nothing has. Pure.
+ */
+export function givingWay<T extends { key: string; sortOrder: number }>(
+  items: readonly T[],
+  at: ReadonlyMap<string, number>,
+): Array<{ item: T; sortOrder: number }> | undefined {
+  const back = (item: T) => at.has(normaliseUuid(item.key))
+  const taken = new Set(at.values())
+  if (!items.some((item) => !back(item) && taken.has(item.sortOrder))) return undefined
+  const place = (item: T) => at.get(normaliseUuid(item.key)) ?? item.sortOrder
+  let last = Number.NEGATIVE_INFINITY
+  return [...items]
+    .sort((a, b) => place(a) - place(b) || Number(back(b)) - Number(back(a)))
+    .map((item) => {
+      last = Math.max(place(item), last + 1)
+      return { item, sortOrder: last }
+    })
 }

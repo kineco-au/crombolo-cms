@@ -115,8 +115,6 @@ test('a page goes out, comes back, is merged and then served in its new language
 
   run('workspace', 'publish', job.workspace?.key as string, '--yes')
   expect(run('translation', 'status', '/Plan')).toContain('up to date')
-  expect(await titles('fr-FR')).toEqual([])
-  run('content', 'publish', '/Plan', '--culture', 'fr-FR')
   const deadline = Date.now() + 30_000
   while ((await titles('fr-FR')).length === 0 && Date.now() < deadline) await Bun.sleep(500)
   expect(await titles('fr-FR')).toEqual(['FR Harbour'])

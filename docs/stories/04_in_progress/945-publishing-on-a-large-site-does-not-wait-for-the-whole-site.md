@@ -70,3 +70,6 @@ Not ruled out: `rowsAsTypesAre` (story 599), run for each page since, which leav
 The peak counts memory not collected yet, so it moves with when that happens. The old figures also left out the snapshot already held, so the new ones are higher, by about one snapshot.
 
 Tests: `tests/publish-reads-no-addresses.test.ts`, and one each in `tests/commerce-catalogue.test.ts` and `tests/file-items.test.ts`. `tests/redirects.test.ts` is unchanged.
+
+**What is left, 2026-12-30.** The rise in the peak has no explanation yet, so that criterion is open, though *cache memory* now measures something. Medium and Large have not been run since the change: at Large SQLite takes about 160 minutes and Postgres 70 in the weekly workflow (`bench-large.yml`), which measures it on the first
+Sunday after `main` is pushed, or when started by hand. Its figures then go in `docs/performance.md`.

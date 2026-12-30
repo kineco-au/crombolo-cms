@@ -498,8 +498,10 @@ in the response is a derived filename rather than a real path.
 - Templates, partial views, stylesheets, scripts and workflows in it need *Code*, as do the forms in a site bundle. User groups, those a workflow brings included, need *Users*.
 - Something it refers to and does not hold is listed as *An item you may not open* where that is so.
 - A page or Library item never published goes as it stands in draft, with `published: false` in its file. How many there are is in the download's `crombolo-drafts` header, and the Created view says it.
+- Who may see a page goes with it. The members it names by user name go only for somebody with *Members* (story `1019`). For anyone else they are left out; how many pages that is so for is in the `crombolo-members-left-out` header, and the Created view says it.
+  An import that finds no names keeps those the page has on the site it comes to; a page new there is open to none until some are chosen.
 
-An administrator may download any. `crombolo extension build` runs on the site's own server and builds any, saying how many drafts are in it.
+An administrator may download any. `crombolo extension build` runs on the site's own server and builds any, names included, saying how many drafts are in it.
 
 ## The nine operations
 
@@ -1569,7 +1571,8 @@ A file under `content/media/` becomes a media item:
   types (story 180).
 - **The bytes** travel in the bundle. The file is stored as an import stores
   it, at `/media/<the first 8 hex of its key>/<file>`, with its width, height,
-  size and extension.
+  size and extension. Where the item's file here is the same one, byte for byte, it stays at the address it
+  has, as an upload's is another (story 1108). A file that differs is a finding, naming the item.
 - **In each language** (story 581), where the item's type varies: `photo.de-DE.jpg` beside
   `photo.jpg` is its German file, of any extension the type takes. The one with no language in its
   name is the default language's, and the one sidecar, `photo.jpg.ts`, has every language: `name`,

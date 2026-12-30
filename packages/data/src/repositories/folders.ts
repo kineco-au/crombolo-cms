@@ -270,6 +270,29 @@ export class FolderRepository {
     return key
   }
 
+  /** Every folder's key by its path, `A/B/C`. */
+  async byPath(): Promise<Map<string, string>> {
+    const rows = await this.#db.q
+      .selectFrom('node')
+      .select(['id', 'parent_id', 'text', 'unique_id'])
+      .where('node_object_type', '=', this.#objectType)
+      .orderBy('id', 'desc')
+      .execute()
+    const byId = new Map(rows.map((row) => [Number(row.id), row]))
+    const out = new Map<string, string>()
+    for (const row of rows) {
+      const names: string[] = []
+      let at: typeof row | undefined = row
+      for (let parent = Number(row.id); at; at = byId.get(parent)) {
+        names.unshift(at.text ?? '')
+        parent = Number(at.parent_id)
+        if (parent === SystemNodes.Root)
+          out.set(names.join('/'), normaliseUuid(String(row.unique_id)))
+      }
+    }
+    return out
+  }
+
   /** Whether there is a folder at `A/B/C`. */
   async hasPath(names: readonly string[]): Promise<boolean> {
     return (await this.#at(names)) !== undefined
@@ -327,6 +350,30 @@ export class FolderRepository {
   async pathOf(nodeKey: string): Promise<string[]> {
     const ancestors = await this.#nodes.ancestors(nodeKey)
     return ancestors.filter((a) => a.objectType === this.#objectType).map((a) => a.text ?? '')
+  }
+
+  /** `pathOf` each that is in a folder, by its key, read together. */
+  async pathsOf(nodeKeys: readonly string[]): Promise<Map<string, string[]>> {
+    const nodes = await this.#nodes.byKeys(nodeKeys)
+    const above = ({ id, path }: NodeRow) =>
+      path
+        .split(',')
+        .map(Number)
+        .filter((one) => one > 0 && one !== id)
+    const folders = new Map(
+      (await this.#nodes.byIds([...new Set(nodes.flatMap(above))]))
+        .filter((node) => node.objectType === this.#objectType)
+        .map((node) => [node.id, node]),
+    )
+    return new Map(
+      nodes.flatMap((node) => {
+        const names = above(node)
+          .flatMap((id) => folders.get(id) ?? [])
+          .sort((a, b) => a.level - b.level)
+          .map((folder) => folder.text ?? '')
+        return names.length > 0 ? [[node.key, names] as const] : []
+      }),
+    )
   }
 
   children(parentKey: string | null, skip: number, take: number): Promise<Page<NodeRow>> {

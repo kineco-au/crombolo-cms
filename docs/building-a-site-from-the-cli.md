@@ -212,6 +212,9 @@ Homepage sign off covers "Home": make the change in a workspace.
 Add --workspace <name> to make the change in a workspace, opened if there is none.
 ```
 
+With `--dry-run`, `content new`, `content update` and the `blocks` commands are refused as they would be without it, in the
+same words, and write nothing: for a permission you lack, a workflow, or a required field with `--publish` (story 1019).
+
 The change is made in a workspace, which is sent for approval and published on
 its approval:
 

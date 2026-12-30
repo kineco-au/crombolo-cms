@@ -32,6 +32,7 @@ import {
   typeKeyFor,
   writeKeysBack,
 } from '@crombolo/schema'
+import { describeSync } from '../packages/cli/src/support/describe.ts'
 import { canConnect, dialectUnderTest, migratedDb } from './support/db.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 
@@ -410,6 +411,146 @@ export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
     expect(type?.properties.find((p) => p.alias === 'summary')?.dataTypeKey).toBe(dataType?.key)
   })
 
+  test('two data types that take each other’s alias keep what each is', async () => {
+    const db = await prepared()
+    const [first, second] = [crypto.randomUUID(), crypto.randomUUID()]
+    const file = (alias: string, key: string, maxChars: number, editor = 'Umbraco.TextArea') =>
+      `import { dataType } from '@crombolo/crombolo/schema'
+
+export const ${alias} = dataType({
+  name: 'Text of ${maxChars}',
+  key: '${key}',
+  editor: '${editor}',
+  config: { maxChars: ${maxChars} },
+})
+`
+    const [big, small] = [BIG_TEXT_FILE, 'components/data-types/smallText.type.ts']
+    await sync(
+      db,
+      schemaDir('1.0.0', {
+        [big]: file('bigText', first, 500),
+        [small]: file('smallText', second, 50, 'Umbraco.TextBox'),
+      }),
+    )
+    const swapped = schemaDir('1.1.0', {
+      [big]: file('bigText', second, 50, 'Umbraco.TextBox'),
+      [small]: file('smallText', first, 500),
+    })
+    expect((await sync(db, swapped)).action).toBe('applied')
+    const repo = new DataTypeRepository(db)
+    const now = async (key: string) => {
+      const type = await repo.byKey(key)
+      return [type?.alias, type?.name, type?.editorAlias, type?.values]
+    }
+    const chars = (value: number) => [{ alias: 'maxChars', value }]
+    expect(await now(first)).toEqual(['smallText', 'Text of 500', 'Umbraco.TextArea', chars(500)])
+    expect(await now(second)).toEqual(['bigText', 'Text of 50', 'Umbraco.TextBox', chars(50)])
+    expect(await repo.byAlias('bigText')).toMatchObject({ key: second })
+  })
+
+  test('an alias that changes only in case is the same type and data type, and keeps its storage', async () => {
+    const db = await prepared()
+    const big = (alias: string, editor: string) =>
+      BIG_TEXT.replace('bigText', alias).replace('Umbraco.TextArea', editor)
+    const lower = 'components/data-types/bigtext.type.ts'
+    const at = (version: string, alias: string, file: string, editor: string, type: string) =>
+      schemaDir(version, {
+        [file]: big(alias, editor),
+        [`components/content-types/${type}.type.ts`]: articleFile({
+          alias: type,
+          imports: [`import { ${alias} } from '../data-types/${alias}.type.ts'`],
+          titleType: 'textstring',
+          more: [`  // ${alias}`],
+        }).replace(
+          'mandatory: true },',
+          `mandatory: true },\n        summary: { type: ${alias}, name: 'Summary' },`,
+        ),
+      })
+    await sync(db, at('1.0.0', 'bigtext', lower, 'Umbraco.TextArea', 'newsitem'))
+    // As a text box that was a text area is: still in the long column.
+    await sync(db, at('1.1.0', 'bigtext', lower, 'Umbraco.TextBox', 'newsitem'))
+    const [dataTypes, types] = [new DataTypeRepository(db), new ContentTypeRepository(db)]
+    const was = [await dataTypes.byAlias('bigtext'), await types.byAlias('newsitem')]
+    expect(was[0]).toMatchObject({ dbType: 'Ntext' })
+    const report = await sync(
+      db,
+      at('1.2.0', 'bigText', BIG_TEXT_FILE, 'Umbraco.TextBox', 'newsItem'),
+    )
+    expect(report.action).toBe('applied')
+    expect(report.created).toMatchObject({ types: 0, dataTypes: 0 })
+    expect(report.updated).toMatchObject({ types: 1, dataTypes: 1 })
+    expect((await dataTypes.all()).filter((d) => /^bigtext$/i.test(d.alias ?? ''))).toEqual([
+      expect.objectContaining({ key: was[0]?.key, alias: 'bigText', dbType: 'Ntext' }),
+    ])
+    expect((await types.all()).filter((t) => /^newsitem$/i.test(t.alias))).toEqual([
+      expect.objectContaining({ key: was[1]?.key, alias: 'newsItem' }),
+    ])
+  })
+
+  test('a prepared release that changes only the case of an alias still defers what it changes', async () => {
+    const db = await prepared()
+    const own = crypto.randomUUID()
+    const at = (version: string, alias: string, editor: string, key = '') =>
+      schemaDir(version, {
+        [`components/data-types/${alias}.type.ts`]: BIG_TEXT.replace('bigText', alias)
+          .replace('Umbraco.TextArea', editor)
+          .replace("  name: 'Big text',", `  name: 'Big text',${key && `\n  key: '${key}',`}`),
+        [ARTICLE_FILE]: articleFile({
+          imports: [`import { ${alias} } from '../data-types/${alias}.type.ts'`],
+        }).replace(
+          'mandatory: true },',
+          `mandatory: true },\n        summary: { type: ${alias}, name: 'Summary' },`,
+        ),
+      })
+    // A key that isn't the derived one, which the next file doesn't say.
+    await sync(db, at('1.0.0', 'bigtext', 'Umbraco.TextArea', own))
+    const report = await syncSchema(
+      db,
+      loadSchemaDirectory(at('1.1.0', 'bigText', 'Umbraco.Integer')),
+      { ...NODE, version: '1.1.0' },
+      { ...prod, status: 'prepared' },
+    )
+    expect(report.action, report.reason).toBe('applied')
+    expect(report.deferred).toEqual(['bigText (editor)'])
+    expect(await new DataTypeRepository(db).byAlias('bigtext')).toMatchObject({
+      key: own,
+      editorAlias: 'Umbraco.TextArea',
+    })
+    const article = await new ContentTypeRepository(db).byAlias('article')
+    expect(article?.properties.find((p) => p.alias === 'summary')?.dataTypeKey).toBe(own)
+  })
+
+  test('an alias freed by a rename is that of the deleted data type that had it before', async () => {
+    const db = await prepared()
+    const [renamed, deleted] = [crypto.randomUUID(), crypto.randomUUID()]
+    const file = (alias: string, key?: string) =>
+      BIG_TEXT.replace('bigText', alias).replace(
+        "  name: 'Big text',",
+        `  name: 'Big text',${key ? `\n  key: '${key}',` : ''}`,
+      )
+    const at = (version: string, files: Record<string, string | undefined>) =>
+      schemaDir(
+        version,
+        Object.fromEntries(
+          Object.entries(files).map(([alias, key]) => [
+            `components/data-types/${alias}.type.ts`,
+            file(alias, key),
+          ]),
+        ),
+      )
+    await sync(db, at('1.0.0', { note: deleted, other: renamed }))
+    await sync(db, at('1.1.0', { other: renamed }))
+    const repo = new DataTypeRepository(db)
+    expect(await repo.byKey(deleted)).toBeUndefined()
+    await sync(db, at('1.2.0', { note: renamed }))
+    expect(await repo.byAlias('note')).toMatchObject({ key: renamed })
+    expect((await sync(db, at('1.3.0', { aside: renamed, note: undefined }))).action).toBe(
+      'applied',
+    )
+    expect(await repo.byAlias('aside')).toMatchObject({ key: renamed })
+    expect(await repo.byAlias('note')).toMatchObject({ key: deleted })
+  })
+
   test('compositions and allowed children resolve across files in any order', async () => {
     const db = await prepared()
     const dir = schemaDir('1.0.0', {
@@ -520,6 +661,67 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
       typeKeyFor('document', 'story'),
     )
     expect(await new ContentTypeRepository(db).byAlias('article')).toBeUndefined()
+  })
+
+  /** The article's summary under another alias, in a file that keeps its key. */
+  const renamedSummary = (alias: string) =>
+    articleFile({ summary: 'textarea', keyed: true, summaryKeyed: true }).replace(
+      'summary: {',
+      `${alias}: {`,
+    )
+
+  test('a renamed field is reported once, as renamed (story 977)', async () => {
+    const db = await prepared()
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: renamedSummary('summary') }))
+    const renamed = schemaDir('1.0.1', { [ARTICLE_FILE]: renamedSummary('intro') })
+    const report = await sync(db, renamed, { ...NODE, version: '1.0.1' })
+    expect(report.action).toBe('applied')
+    expect(report.retired).toEqual([])
+    expect(report.created.properties).toBe(0)
+    expect(report.renamed).toEqual(['article.summary to intro'])
+    expect(describeSync(report)).toContain('; renamed article.summary to intro')
+    const type = await new ContentTypeRepository(db).byAlias('article')
+    expect(type?.properties.map((p) => [p.alias, p.key])).toEqual([
+      ['title', KEYS.title],
+      ['intro', KEYS.summary],
+    ])
+  })
+
+  test('a renamed field and a new one with its old alias are one of each (story 977)', async () => {
+    const db = await prepared()
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: renamedSummary('summary') }))
+    const both = renamedSummary('intro').replace(
+      '        intro: {',
+      "        summary: { type: textarea, name: 'Another' },\n        intro: {",
+    )
+    const report = await sync(db, schemaDir('1.0.1', { [ARTICLE_FILE]: both }), {
+      ...NODE,
+      version: '1.0.1',
+    })
+    expect(report.action).toBe('applied')
+    expect([report.renamed, report.retired]).toEqual([['article.summary to intro'], []])
+    expect(report.created.properties).toBe(1)
+    const type = await new ContentTypeRepository(db).byAlias('article')
+    const keys = new Map(type?.properties.map((p) => [p.alias, p.key]))
+    expect([...keys.keys()]).toEqual(['title', 'summary', 'intro'])
+    expect([keys.get('title'), keys.get('intro')]).toEqual([KEYS.title, KEYS.summary])
+    expect(keys.get('summary')).not.toBe(KEYS.summary)
+  })
+
+  test('a prepared sync leaves a renamed field for the cut-over, named once (story 977)', async () => {
+    const db = await prepared()
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: renamedSummary('summary') }))
+    const dir = schemaDir('1.0.1', { [ARTICLE_FILE]: renamedSummary('intro') })
+    const at = { ...NODE, version: '1.0.1' }
+    const report = await sync(db, dir, at, { ...prod, status: 'prepared' })
+    expect(report.deferred).toEqual(['article.summary (rename to intro)'])
+    expect(report.created.properties).toBe(0)
+    const aliases = async () =>
+      (await new ContentTypeRepository(db).byAlias('article'))?.properties.map((p) => p.alias)
+    expect(await aliases()).toEqual(['title', 'summary'])
+    const cutOver = await sync(db, dir, at, prod)
+    expect([cutOver.renamed, cutOver.retired]).toEqual([['article.summary to intro'], []])
+    expect(await aliases()).toEqual(['title', 'intro'])
   })
 
   test('export round-trips what sync applied, and generate names every property', async () => {

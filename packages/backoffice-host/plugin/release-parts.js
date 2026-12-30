@@ -313,16 +313,18 @@ export function settleRelease(release) {
 /** What all of its workspaces do, as one publish does it, and the addresses that go. */
 async function together(release) {
   const keys = release.workspaces.flatMap((member) => (member.key ? [member.key] : []))
-  const [plans, diffs] = await Promise.all([
+  const [plans, diffs, tried] = await Promise.all([
     Promise.all(keys.map(planOf)),
     Promise.all(keys.map((key) => workspacesApi.diff(key).catch(() => ({})))),
+    releasesApi.tryOut(release.key),
   ])
   const routes = diffs.flatMap((diff) => diff.routes ?? [])
   return {
     plan: plansTogether(plans),
     files: diffs.flatMap((diff) => diff.files ?? []),
     routes,
-    asks: toTick(plans, routes),
+    asks: toTick([...plans, tried], routes),
+    says: tried.warnings ?? [],
   }
 }
 
@@ -336,9 +338,9 @@ const worded = async (write) => {
 }
 
 export async function publishRelease(release) {
-  const { plan, files, routes, asks } = await together(release)
+  const { plan, files, routes, asks, says } = await together(release)
   const holds = counted(release.workspaces.length, 'workspace')
-  const chosen = await askPublish(release.name, plan, files, routes, { holds, asks })
+  const chosen = await askPublish(release.name, plan, files, routes, { holds, asks, says })
   if (!chosen) return
   await worded(
     chosen.at

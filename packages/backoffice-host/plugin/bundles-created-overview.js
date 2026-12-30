@@ -16,7 +16,7 @@ import { umbConfirmModal } from '@umbraco-cms/backoffice/modal'
 import { UmbPackageRepository } from '@umbraco-cms/backoffice/package'
 import {
   createdDownloadUrl,
-  draftsSaid,
+  downloadSaid,
   readCreatedPackage,
   saveCreatedPackage,
 } from './bundles-client.js'
@@ -169,7 +169,11 @@ export default class CromboloBundlesCreatedOverviewElement extends UmbLitElement
         createdDownloadUrl(item.unique, query),
         pkg ? `${pkg.name}-${pkg.version}.tgz` : 'bundle.tgz',
       )
-      this._said = draftsSaid(Number(response.headers.get('crombolo-drafts') ?? 0))
+      const counted = (name) => Number(response.headers.get(name) ?? 0)
+      this._said = downloadSaid({
+        drafts: counted('crombolo-drafts'),
+        membersLeftOut: counted('crombolo-members-left-out'),
+      })
       if (!this._said) this._downloading = ''
     } catch (error) {
       this._problem = error.message
