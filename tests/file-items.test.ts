@@ -4,6 +4,7 @@
  * the generated files, routes and pages; it is cached, protected, previewed,
  * held in a workspace and in the Delivery API as content is.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -47,6 +48,7 @@ import {
 } from '../packages/backoffice-host/plugin/view-parts.js'
 import { carriedFilesIn } from '../packages/server/src/change-transfer.ts'
 import { fileLinksIn } from '../packages/server/src/file-items.ts'
+import { aboutMain } from './support/about-main.ts'
 import { componentRoutes } from './support/component-routes.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
@@ -85,6 +87,7 @@ async function site(
   write('components/content-types/contentPage.tsx', 'export default () => <h1>The page</h1>\n')
   write('public/humans.txt', 'from public\n')
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -713,6 +716,7 @@ describe('a File never answered', () => {
 
 describe('as content', () => {
   test('is cached as a page: an ETag, a 304, and the new body once published', async () => {
+    aboutMain('1123')
     const { make, save, publish, visit } = await site()
     const made = await make('llms.txt', 'first')
     const served = await visit('/llms.txt')
@@ -746,6 +750,7 @@ describe('as content', () => {
   })
 
   test("previews a Markdown File's source, or rendered as HTML, sandboxed, as its editor chooses", async () => {
+    aboutMain('1123')
     const { make, save, h } = await site()
     const made = await make('guide.md', 'published')
     await save(made.key, 'guide.md', '# Draft\n\nWith *emphasis*.')

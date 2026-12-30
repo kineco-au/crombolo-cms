@@ -42,6 +42,7 @@ import {
   summarise,
   WRITE_MODES,
 } from '../packages/backoffice-host/plugin/media-access-rules.js'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, undoMediaAccess } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
@@ -342,6 +343,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
   )
   const mediaDir = join(root, 'media')
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -600,6 +602,7 @@ describe(`protected media (${dialectUnderTest})`, () => {
   })
 
   test('a folder’s explicit default for new files is still given to each', async () => {
+    aboutMain('1119')
     const s = await site()
     const observers = await s.group('Observers')
     await s.member('obi', [observers])
@@ -735,6 +738,7 @@ describe(`protected media (${dialectUnderTest})`, () => {
   })
 
   test('a folder sets who may see and change files added later, stamped on each, and the creator is recorded', async () => {
+    aboutMain('1119')
     const s = await site()
     await s.group('Observers')
     const uploads = await s.folder('Uploads')

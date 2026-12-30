@@ -45,6 +45,7 @@ async function site() {
     writeFileSync(join(root, path), content)
   const mediaDir = join(root, 'media')
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), mediaDir },
   })
   open.push(h)

@@ -58,6 +58,7 @@ async function site() {
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   writeFileSync(join(root, 'components', 'content-types', 'quote.type.ts'), QUOTE)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

@@ -7,6 +7,7 @@
  * the tree that mixes folders with elements, and what the create dialog reads to
  * decide which types it may offer.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +15,7 @@ import { SYSTEM_CONTENT_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { PublishedCache } from '@crombolo/render'
 import { generateTypes, loadSchemaDirectory, validateSchemaSet } from '@crombolo/schema'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { notShipped } from './support/shipped.ts'
@@ -50,6 +52,7 @@ async function site(extraTypes: Record<string, string> = {}) {
   for (const [alias, text] of Object.entries(extraTypes))
     writeFiles(root, { [`components/content-types/${alias}.type.ts`]: text })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -176,6 +179,7 @@ describe('the Library tree', () => {
 
 describe('the element editor', () => {
   test('creates, reads back, saves and reports its configuration', async () => {
+    aboutMain('1123')
     const { h, create, body } = await site()
     expect(await h.json<Record<string, boolean>>(`${V1}/element/configuration`)).toEqual({
       disableDeleteWhenReferenced: false,
@@ -203,6 +207,7 @@ describe('the element editor', () => {
   })
 
   test('a draft may leave a mandatory property empty; publishing may not', async () => {
+    aboutMain('1123')
     const { h, typeKey } = await site()
     const empty = {
       documentType: { id: typeKey },
@@ -230,6 +235,7 @@ describe('the element editor', () => {
   })
 
   test('publishes, reports the published values apart from the draft, and unpublishes', async () => {
+    aboutMain('1123')
     const { h, create, body, state } = await site()
     const key = await create('Quote', 'v1')
     expect(await state(key)).toBe('Draft')
@@ -253,6 +259,7 @@ describe('the element editor', () => {
   })
 
   test('save-and-publish in one call, and create-and-publish refusing before it creates', async () => {
+    aboutMain('1123')
     const { h, typeKey, create, body, state, tree } = await site()
     const bad = await h.post(`${V1}/element/create-and-publish`, {
       documentType: { id: typeKey },
@@ -315,6 +322,7 @@ export const banner = blockType({
   }
 
   test('publishing one culture of two publishes only that culture', async () => {
+    aboutMain('1123')
     const { h } = await multilingual()
     const banner = (await new ContentTypeRepository(h.server.db).byAlias('banner'))?.key as string
     const created = await h.post(`${V1}/element`, {
@@ -349,6 +357,7 @@ export const banner = blockType({
   })
 
   test('a schedule is kept rather than published, reported, and run by the job', async () => {
+    aboutMain('1122')
     const { h, create, state } = await site()
     const key = await create('Quote', 'later')
     const inAnHour = new Date(Date.now() + 3_600_000)
@@ -395,6 +404,7 @@ export const banner = blockType({
   })
 
   test('clearing a schedule, a publish time already past, and a date that does not parse', async () => {
+    aboutMain('1122')
     const { h, create, state } = await site()
     const key = await create('Quote', 'soon')
     const later = new Date(Date.now() + 3_600_000).toISOString()
@@ -609,6 +619,7 @@ export const contentPage = pageType({
       'components/data-types/heroPicker.type.ts': HERO,
     })
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: join(root, 'schema'),
         componentsDir: join(root, 'components'),
@@ -662,6 +673,7 @@ export const contentPage = pageType({
   })
 
   test('a picked element gives its name, as it was published (story 287)', async () => {
+    aboutMain('1123')
     const { h, element, page, render } = await pickerSite()
     const key = await element('Whisky', 'Body')
     await page([key])
@@ -743,6 +755,7 @@ export const contentPage = pageType({
   })
 
   test('a trashed element is dropped too, and an edit reaches the page on publish only', async () => {
+    aboutMain('1123')
     const { h, element, page, render } = await pickerSite()
     const key = await element('Hero', 'First')
     await page([key])

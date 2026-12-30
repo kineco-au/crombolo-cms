@@ -110,6 +110,7 @@ async function site(store: MediaStore) {
     'components/content-types/article.tsx': VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
