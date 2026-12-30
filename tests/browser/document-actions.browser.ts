@@ -252,9 +252,13 @@ test('the page action menu: unpublish, public access, and the recycle bin', asyn
     .toBe(404)
 
   // Emptying the bin removes whatever is left in it
+  const other = await inMain(page, (headers) => createPage(page, 'Other', headers))
   await inMain(page, async (headers) => {
-    const other = await createPage(page, 'Other', headers)
-    await page.request.put(`${API}/document/${other}/move-to-recycle-bin`, { headers, data: {} })
+    const binned = await page.request.put(`${API}/document/${other}/move-to-recycle-bin`, {
+      headers,
+      data: {},
+    })
+    expect(binned.ok(), await binned.text()).toBe(true)
   })
   await page.reload()
   await openAction(page, 'Recycle Bin', 'RecycleBin.Empty')
