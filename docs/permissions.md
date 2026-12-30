@@ -368,6 +368,14 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
   button and the publish preview follow it, and the preview lists the same refusals a
   publish would (`refusals`).
 
+### A change with no workspace (story 1148)
+
+- **Whoever made it,** an administrator, and **anyone who may do everything it does** may see it, publish it, give it a time or take that off, send it, discard it and edit it in a workspace. That is the right to publish each item it
+  holds, as it stands when they act (`mayAct`, `packages/server/src/workspaces.ts`). One from another site needs *Apply changes* as well.
+- **A workflow** is asked as for whoever made it.
+- **Anyone else who may open an item it changes** is told whose it is, what it does to that item, and its time if it has one. They aren't told its name or what else it holds.
+- **Made a workspace,** it has a workspace's rules.
+
 ### Undoing a change (story 833)
 
 - **Whoever may publish everything in a change may undo it,** on the rights they hold now: each page,

@@ -31,6 +31,8 @@ export interface ListedWorkspace {
   owner: string
   ownerKey: string
   changes: number
+  /** Story 1148: a change with no workspace. */
+  changeOnly?: true
 }
 
 export interface ListedRow {
@@ -43,6 +45,8 @@ export interface ListedRow {
   ownerKey?: string
   state: ReleaseView['state']
   changes: number
+  /** Story 1148: a change with no workspace. */
+  changeOnly?: true
   /** A release's. */
   workspaces?: ListedWorkspace[]
   /** How many of its workspaces a release waits for. */
@@ -75,7 +79,7 @@ export interface ReleasesListOptions {
   /** Whether this person may publish and schedule releases at all. */
   mayManage(principal: Principal): boolean
   /** Whether this person may publish it at all, by who works in it alone. */
-  mayPublish(workspace: Workspace, principal: Principal): boolean
+  mayPublish(workspace: Workspace, principal: Principal): Promise<boolean>
   /** The same, with their rights to each thing it changes. */
   mayPut(workspace: Workspace, principal: Principal): Promise<boolean>
   covered(workspace: Workspace): Promise<boolean>
@@ -110,12 +114,8 @@ export function createReleasesList(options: ReleasesListOptions) {
     reader: Principal,
     release: WorkspaceRelease,
   ): Promise<boolean> => {
-    if (
-      members.length === 0 ||
-      !options.mayManage(reader) ||
-      !members.every((one) => options.mayPublish(one, reader))
-    )
-      return false
+    if (members.length === 0 || !options.mayManage(reader)) return false
+    for (const one of members) if (!(await options.mayPublish(one, reader))) return false
     if (reader.isAdmin) return true
     const key =
       release.goLive?.state === 'scheduled'
@@ -139,7 +139,7 @@ export function createReleasesList(options: ReleasesListOptions) {
 
   /** A workflow that came to cover one leaves it to be sent for approval; its reason says so. */
   const mayAlone = async (workspace: Workspace, reader: Principal): Promise<boolean> =>
-    options.mayPublish(workspace, reader) &&
+    (await options.mayPublish(workspace, reader)) &&
     (!isStuck(workspace.goLive) || !!workspace.approvedAt || !(await options.covered(workspace)))
 
   const membersOf = async (list: readonly WorkspaceRelease[]) => {
@@ -187,6 +187,7 @@ export function createReleasesList(options: ReleasesListOptions) {
         owner: people.get(one.ownerKey) ?? 'Its owner',
         ownerKey: one.ownerKey,
         changes: counts.get(one.id) ?? 0,
+        ...(one.changeOnly ? { changeOnly: true as const } : {}),
       })
       const timeOf = (goLive: Timed & { by: string }, reason: string | null) => ({
         at: goLive.at.toISOString(),
@@ -243,7 +244,7 @@ export function createReleasesList(options: ReleasesListOptions) {
           // What is in its way names what it changes.
           goLive: timeOf(goLive, known.key ? await options.workspaceReason(one, reader) : null),
           mayPublish: await mayAlone(one, reader),
-          mayUnschedule: reader.isAdmin || options.mayPublish(one, reader),
+          mayUnschedule: reader.isAdmin || (await options.mayPublish(one, reader)),
         }
       }
 
@@ -256,7 +257,9 @@ export function createReleasesList(options: ReleasesListOptions) {
     /** How many can't be, or were not, published, of those this person may do something about. */
     async stuck(reader: Principal): Promise<{ total: number }> {
       const alone = await workspaces.timed({ stuck: true })
-      let total = alone.filter((one) => reader.isAdmin || options.mayPublish(one, reader)).length
+      let total = 0
+      for (const one of alone)
+        if (reader.isAdmin || (await options.mayPublish(one, reader))) total += 1
       const open = (await releases.list('open')).filter((one) => isStuck(one.goLive))
       const members = await membersOf(open)
       for (const one of open)

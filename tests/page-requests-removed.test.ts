@@ -6,6 +6,7 @@ import { afterEach, describe, expect, test } from 'bun:test'
 import { ObjectTypes, type SchemaWorkflow, SystemNodes } from '@crombolo/core'
 import {
   ApprovalRepository,
+  changesOnlyMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -140,7 +141,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
     // Back to before 152, as a site on the release before has it.
     await undoPageRequestsRemoved(db)
     await db.exec(
-      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'UPDATE key_value SET value = ? WHERE value IN (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       [
         webhooksInDatabaseMigration.to,
         pageRequestsRemovedMigration.to,
@@ -161,6 +162,7 @@ describe(`migration 152, before and after (${dialectUnderTest})`, () => {
         userHandlesMigration.to,
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
+        changesOnlyMigration.to,
       ],
     )
     return { db, requests, page, part, step }

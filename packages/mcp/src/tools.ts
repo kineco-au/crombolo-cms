@@ -65,6 +65,8 @@ export const CONTENT_TOPICS: ReadonlySet<string> = new Set([
 export const CONTENT_COMMANDS: ReadonlySet<string> = new Set([
   'workspace send',
   'workspace withdraw',
+  'changes send',
+  'changes withdraw',
 ])
 
 /**

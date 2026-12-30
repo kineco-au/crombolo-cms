@@ -41,6 +41,7 @@ import {
   whoSees,
   workspaceFacts,
   workspacesApi,
+  workspacesOnly,
 } from './workspace-client.js'
 import {
   audienceEditor,
@@ -242,7 +243,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   async #list() {
-    this.#workspaces = (await workspacesApi.list().catch(() => ({ items: [] }))).items ?? []
+    this.#workspaces = (await workspacesApi.every().catch(() => ({ items: [] }))).items ?? []
   }
 
   #view() {
@@ -703,7 +704,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   }
 
   #grid() {
-    const rows = mergeRows(this.#workspaces)
+    const rows = mergeRows(workspacesOnly(this.#workspaces))
     if (rows.length === 0) return html`<p class="hint">No workspaces are open.</p>`
     return html`<uui-table aria-label="Workspaces">
       <uui-table-head>

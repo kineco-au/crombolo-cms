@@ -836,6 +836,9 @@ export async function workspaceCallsDone(settleMs = 2000) {
   await new Promise((resolve) => setTimeout(resolve, settleMs))
 }
 
+/** Story 1148: those there is work in, without the changes that have no workspace. Pure. */
+export const workspacesOnly = (items) => items.filter((w) => !w.changeOnly)
+
 export const workspacesApi = {
   mine: () => call('/mine'),
   /** Story 841: whether the tab may go on in a workspace, `{ state }`. */
@@ -843,12 +846,15 @@ export const workspacesApi = {
   /** Story 841: whether the workspace the browser's preview shows has gone, `{ state, key, name }`. */
   previewed: () => call('/standing?preview=true'),
   // Main is listed first for tools (story 447); the back office shows only workspaces.
-  list: () =>
+  // Story 1148: `every` holds the changes with no workspace too, for one opened by its address.
+  every: () =>
     call('').then((body) => {
       const items = (body.items ?? []).filter((w) => !w.main)
       rememberColours(items)
       return { ...body, items }
     }),
+  list: () =>
+    workspacesApi.every().then((body) => ({ ...body, items: workspacesOnly(body.items) })),
   /** Its colour, `#rrggbb`, or null for the one it is given. */
   colour: (key, colour) => call(`/${key}`, { method: 'PATCH', body: { colour } }),
   open: (name, more = {}) => call('', { method: 'POST', body: { name, ...more } }),

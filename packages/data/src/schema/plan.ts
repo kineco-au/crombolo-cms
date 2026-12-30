@@ -36,6 +36,7 @@ import { changeReportMigration } from './change-report.ts'
 import { changeSourcesMigration } from './change-sources.ts'
 import { changeTransferMigration } from './change-transfer.ts'
 import { changesMigration } from './changes.ts'
+import { changesOnlyMigration } from './changes-only.ts'
 import { cliTokensMigration } from './cli-tokens.ts'
 import { clientIdPrefixMigration } from './client-id-prefix.ts'
 import { commerceCustomerSignInsMigration } from './commerce-customer-sign-ins.ts'
@@ -377,4 +378,5 @@ export const cromboloPlan = new MigrationPlan([
   foldersInBinMigration,
   compositionOrderMigration,
   valuesAsTheyAreMigration,
+  changesOnlyMigration,
 ])

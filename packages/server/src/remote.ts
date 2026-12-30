@@ -211,7 +211,7 @@ import {
 import { LIBRARY_RECYCLE_BIN } from './undo.ts'
 import type { UserPorts } from './user-admin.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
-import { lockedRefusal, mayUse, STAGED_WHOLE, sentReadOnly } from './workspaces.ts'
+import { lockedRefusal, mayUse, sentReadOnly, takenWhole } from './workspaces.ts'
 
 export const REMOTE_PROTOCOL_VERSION = '1'
 export { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH }
@@ -716,7 +716,7 @@ export function createRemote(options: RemoteOptions): Remote {
     if (request.method !== 'GET' && found.sent)
       return problem(409, { code: 'conflict', title: sentReadOnly(found) })
     if (request.method !== 'GET' && found.stagedReadOnly)
-      return problem(409, { code: 'conflict', title: STAGED_WHOLE })
+      return problem(409, { code: 'conflict', title: takenWhole(found) })
     return found
   }
 

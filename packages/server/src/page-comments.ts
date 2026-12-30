@@ -46,7 +46,7 @@ import { COMMENT_MENTION, COMMENT_REPLY } from './page-comment-actions.ts'
 import { principalOf } from './principal.ts'
 import { LOSS_MARK, lossKey } from './workspace-acceptance.ts'
 import { approverIn, tookPart } from './workspace-approvers.ts'
-import { mayUse } from './workspaces.ts'
+import { mayUse, NOT_A_WORKSPACE } from './workspaces.ts'
 
 const MAX_TEXT = 4000
 const MAX_PEOPLE = 10
@@ -836,6 +836,7 @@ export function createPageComments({ db, repository, canSend, itemsIn }: PageCom
       said: { text?: unknown; property?: unknown; culture?: unknown; mentions?: unknown },
     ): Promise<ThreadView> {
       const place = await placeOf(principal, ref, workspace)
+      if (place.workspace?.changeOnly) throw new CommentRefused(409, NOT_A_WORKSPACE)
       const words = textOf(said.text)
       let property: string | null = null
       let languageId: number | null = null

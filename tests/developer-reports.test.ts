@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
+  changesOnlyMigration,
   cromboloPlan,
   type Db,
   DEVELOPER_REPORT_LASTS_MS,
@@ -13,7 +14,6 @@ import {
   keepDeveloperReport,
   migrate,
   sweepDeveloperReports,
-  valuesAsTheyAreMigration,
   workspaceReleasesMigration,
 } from '@crombolo/data'
 import {
@@ -60,7 +60,7 @@ describe(`migration 169 (${dialectUnderTest})`, () => {
       await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       workspaceReleasesMigration.to,
-      valuesAsTheyAreMigration.to,
+      changesOnlyMigration.to,
     ])
     await migrate(db, cromboloPlan, { by: 'test' })
     expect(await db.query('SELECT * FROM developer_report')).toEqual([])

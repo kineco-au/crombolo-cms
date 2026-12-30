@@ -9892,6 +9892,7 @@ crombolo workspace list --page /Home/Visit
 - `items` (array of object)
 - `mine` (array of object)
 - `others` (array of object)
+- `changes` (array of object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
 
@@ -11107,6 +11108,71 @@ crombolo changes check --all
 
 **Outcomes:** `problems_found`.
 
+### `crombolo changes discard`
+
+Discard a change with no workspace, or reject one from another site. Each run acts again.
+
+```
+crombolo changes discard <change> [--profile <profile>] [--env <env>] [--include-private] [--yes]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `change` | string | One change, by its id, or by its name where only one has it. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--yes` | boolean | Discard it, rather than only saying what would go. |
+
+For example:
+
+```
+crombolo changes discard "Spring offer" --yes
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `change` (object)
+  - `id` (string)
+  - `name` (string)
+- `discarded` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
+
+### `crombolo changes edit`
+
+Make a change with no workspace a workspace, to go on with it there. Each run acts again.
+
+```
+crombolo changes edit <change> [--profile <profile>] [--env <env>] [--include-private]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `change` | string | One change, by its id, or by its name where only one has it. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+For example:
+
+```
+crombolo changes edit "Spring offer"
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `change` (object)
+  - `id` (string)
+  - `name` (string)
+- `workspace` (object)
+  - `key` (string)
+  - `name` (string)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`.
+
 ### `crombolo changes expect`
 
 Before restarting onto a bundle’s files, record them with the import of it to come. Safe to run again: a second run changes nothing more.
@@ -11137,6 +11203,156 @@ crombolo changes expect --cancel
 - `cancelled` (string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
+
+### `crombolo changes publish`
+
+Publish a change with no workspace: a dry run says what it would do and runs the checks. Each run acts again.
+
+```
+crombolo changes publish <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--at <at>] [--accept-lossy <accept-lossy>] [--settle <settle>] [--without-approval] [--reason <reason>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `change` | string | One change, by its id, or by its name where only one has it. Required. |
+| `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--dry-run` | boolean | Say what it would do, changing nothing. |
+| `--yes` | boolean | Publish, rather than only saying what would. |
+| `--at` | string | Schedule it for this time instead, as an ISO date and time. |
+| `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
+| `--settle` | string[] | With --at: settle a conflict with one scheduled before it, by its id, or all=mine\|theirs; repeatable. |
+| `--without-approval` | boolean | An administrator publishes it without the approval it waits for; needs --reason. |
+| `--reason` | string | Why it is published without approval; recorded, and told to its approvers. |
+
+For example:
+
+```
+crombolo changes publish 6f1c… --dry-run
+crombolo changes publish "Spring offer" --yes
+crombolo changes publish "Spring offer" --at 2027-03-01T09:00:00Z --yes
+crombolo changes publish "Recall notice" --without-approval --reason "Product recall" --yes
+```
+
+**Output** (single, with `-o json`):
+
+- `change` (object)
+  - `id` (string)
+  - `name` (string)
+- `where` (string)
+- `published` (boolean)
+- `blockers` (array of string)
+- `changeId` (string)
+- `goesLiveAt` (string)
+- `goesLive` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `comesDown` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `staysDown` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `scheduled` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `cultures` (array of string)
+- `inTheWay` (array of object)
+- `scheduledConflicts` (array of object)
+- `toAccept` (array of object)
+  - `id` (string)
+  - `kind` (string)
+  - `says` (string)
+  - `title` (string)
+  - `loses` (string)
+  - `accept` (string)
+  - `does` (object)
+  - `losing` (object)
+  - `pages` (integer)
+  - `livePages` (integer)
+  - `media` (integer)
+  - `members` (integer)
+  - `libraryItems` (integer)
+  - `liveLibraryItems` (integer)
+- `routes` (array of object)
+- `middleware` (array of object)
+- `actions` (array of object)
+- `warnings` (array of string)
+- `nothingToDo` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
+
+**Outcomes:** `conflicts_found`, `lossy_unaccepted`.
+
+### `crombolo changes send`
+
+Send a change with no workspace for approval: the last approval publishes it, unless it is held. Each run acts again.
+
+```
+crombolo changes send <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--note <note>] [--at <at>] [--hold] [--dry-run] [--without-approval <without-approval>] [--accept-lossy <accept-lossy>]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `change` | string | One change, by its id, or by its name where only one has it. Required. |
+| `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--note` | string | What you say to the approvers. |
+| `--at` | string | When it goes live once approved, as an ISO date and time. |
+| `--hold` | boolean | Hold it once approved, rather than publish it. |
+| `--dry-run` | boolean | Make the checks sending makes, sending nothing. |
+| `--without-approval` | string[] | A workflow to skip, by its name or alias, where it lets you; repeatable. |
+| `--accept-lossy` | string[] | A change that loses data, removes or renames, by its id or kind; repeatable. |
+
+For example:
+
+```
+crombolo changes send "Spring offer" --note "Ready for launch"
+crombolo changes send "Spring offer" --at 2027-03-01T09:00:00Z
+crombolo changes send "Spring offer" --dry-run
+```
+
+**Output** (single, with `-o json`):
+
+- `change` (object)
+  - `id` (string)
+  - `name` (string)
+- `where` (string)
+- `key` (string)
+- `workspace` (object)
+- `state` (string)
+- `sentBy` (object)
+- `sentAt` (string)
+- `publishAt` (string)
+- `outcome` (string)
+- `heldBy` (object)
+- `approvedAt` (string)
+- `passedAt` (string)
+- `workflows` (array of object)
+- `toAccept` (array of object)
+  - `id` (string)
+  - `kind` (string)
+  - `says` (string)
+  - `title` (string)
+  - `loses` (string)
+  - `accept` (string)
+  - `does` (object)
+  - `losing` (object)
+  - `pages` (integer)
+  - `livePages` (integer)
+  - `media` (integer)
+  - `members` (integer)
+  - `libraryItems` (integer)
+  - `liveLibraryItems` (integer)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
 ### `crombolo changes send-back`
 
@@ -11216,6 +11432,82 @@ crombolo changes stage site.tgz --into "CI" --source ci/main --keep-edits
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
 
 **Outcomes:** `conflicts_found`.
+
+### `crombolo changes unschedule`
+
+Take the time off a scheduled change with no workspace, so it does not go live. Each run acts again.
+
+```
+crombolo changes unschedule <change> [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `change` | string | One change, by its id, or by its name where only one has it. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--dry-run` | boolean | Say what it would do, changing nothing. |
+| `--yes` | boolean | Take it off, rather than only saying what would happen. |
+
+For example:
+
+```
+crombolo changes unschedule "Spring offer" --yes
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `change` (object)
+  - `id` (string)
+  - `name` (string)
+- `wasAt` (string)
+- `unscheduled` (boolean)
+- `approved` (boolean)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `confirmation_required`.
+
+### `crombolo changes withdraw`
+
+Take back a change with no workspace you sent for approval. Each run acts again.
+
+```
+crombolo changes withdraw <change> [--profile <profile>] [--env <env>] [--include-private]
+```
+
+| Argument | Type | What it is |
+| --- | --- | --- |
+| `change` | string | One change, by its id, or by its name where only one has it. Required. |
+| `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
+| `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+
+For example:
+
+```
+crombolo changes withdraw "Spring offer"
+```
+
+**Output** (single, with `-o json`):
+
+- `where` (string)
+- `change` (object)
+  - `id` (string)
+  - `name` (string)
+- `key` (string)
+- `workspace` (object)
+- `state` (string)
+- `sentBy` (object)
+- `sentAt` (string)
+- `publishAt` (string)
+- `outcome` (string)
+- `heldBy` (object)
+- `approvedAt` (string)
+- `passedAt` (string)
+- `workflows` (array of object)
+
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `refused`, `unavailable`.
 
 ### `crombolo revert`
 

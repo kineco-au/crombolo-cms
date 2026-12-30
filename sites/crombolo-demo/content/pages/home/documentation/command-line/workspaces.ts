@@ -305,6 +305,18 @@ crombolo changes 6f1c… --profile riverside --env production</code></pre>
 <p>For example:</p>
 <pre><code>crombolo changes check --since 6f1c… --profile riverside --env staging
 crombolo changes check --all</code></pre>
+<h2 id="changes-discard"><code>crombolo changes discard</code></h2>
+<p>Discard a change with no workspace, or reject one from another site. Each run acts again.</p>
+<pre><code>crombolo changes discard &lt;change&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--yes</code></td><td>Discard it, rather than only saying what would go.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes discard &quot;Spring offer&quot; --yes</code></pre>
+<h2 id="changes-edit"><code>crombolo changes edit</code></h2>
+<p>Make a change with no workspace a workspace, to go on with it there. Each run acts again.</p>
+<pre><code>crombolo changes edit &lt;change&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes edit &quot;Spring offer&quot;</code></pre>
 <h2 id="changes-expect"><code>crombolo changes expect</code></h2>
 <p>Before restarting onto a bundle’s files, record them with the import of it to come. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo changes expect [&lt;bundle&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--cancel]</code></pre>
@@ -313,6 +325,23 @@ crombolo changes check --all</code></pre>
 <pre><code>crombolo changes expect site.tgz
 crombolo changes expect site.tgz --profile riverside --env production
 crombolo changes expect --cancel</code></pre>
+<h2 id="changes-publish"><code>crombolo changes publish</code></h2>
+<p>Publish a change with no workspace: a dry run says what it would do and runs the checks. Each run acts again.</p>
+<pre><code>crombolo changes publish &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes] [--at &lt;at&gt;] [--accept-lossy &lt;accept-lossy&gt;] [--settle &lt;settle&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Publish, rather than only saying what would.</td></tr><tr><td><code>--at</code></td><td>Schedule it for this time instead, as an ISO date and time.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr><tr><td><code>--settle</code></td><td>With --at: settle a conflict with one scheduled before it, by its id, or all=mine|theirs; repeatable.</td></tr><tr><td><code>--without-approval</code></td><td>An administrator publishes it without the approval it waits for; needs --reason.</td></tr><tr><td><code>--reason</code></td><td>Why it is published without approval; recorded, and told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes publish 6f1c… --dry-run
+crombolo changes publish &quot;Spring offer&quot; --yes
+crombolo changes publish &quot;Spring offer&quot; --at 2027-03-01T09:00:00Z --yes
+crombolo changes publish &quot;Recall notice&quot; --without-approval --reason &quot;Product recall&quot; --yes</code></pre>
+<h2 id="changes-send"><code>crombolo changes send</code></h2>
+<p>Send a change with no workspace for approval: the last approval publishes it, unless it is held. Each run acts again.</p>
+<pre><code>crombolo changes send &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--note &lt;note&gt;] [--at &lt;at&gt;] [--hold] [--dry-run] [--without-approval &lt;without-approval&gt;] [--accept-lossy &lt;accept-lossy&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--note</code></td><td>What you say to the approvers.</td></tr><tr><td><code>--at</code></td><td>When it goes live once approved, as an ISO date and time.</td></tr><tr><td><code>--hold</code></td><td>Hold it once approved, rather than publish it.</td></tr><tr><td><code>--dry-run</code></td><td>Make the checks sending makes, sending nothing.</td></tr><tr><td><code>--without-approval</code></td><td>A workflow to skip, by its name or alias, where it lets you; repeatable.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes send &quot;Spring offer&quot; --note &quot;Ready for launch&quot;
+crombolo changes send &quot;Spring offer&quot; --at 2027-03-01T09:00:00Z
+crombolo changes send &quot;Spring offer&quot; --dry-run</code></pre>
 <h2 id="changes-send-back"><code>crombolo changes send-back</code></h2>
 <p>Reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made. Each run acts again.</p>
 <pre><code>crombolo changes send-back &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] --out &lt;out&gt;</code></pre>
@@ -327,6 +356,18 @@ crombolo changes expect --cancel</code></pre>
 <pre><code>crombolo changes stage ./site --into &quot;CI&quot; --source ci/main --base now --profile riverside --env staging
 crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --dry-run
 crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --keep-edits</code></pre>
+<h2 id="changes-unschedule"><code>crombolo changes unschedule</code></h2>
+<p>Take the time off a scheduled change with no workspace, so it does not go live. Each run acts again.</p>
+<pre><code>crombolo changes unschedule &lt;change&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Take it off, rather than only saying what would happen.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes unschedule &quot;Spring offer&quot; --yes</code></pre>
+<h2 id="changes-withdraw"><code>crombolo changes withdraw</code></h2>
+<p>Take back a change with no workspace you sent for approval. Each run acts again.</p>
+<pre><code>crombolo changes withdraw &lt;change&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes withdraw &quot;Spring offer&quot;</code></pre>
 <h2 id="revert"><code>crombolo revert</code></h2>
 <p>Undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with. Each run acts again.</p>
 <pre><code>crombolo revert &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--in-workspace] [--to-workspace &lt;to-workspace&gt;] [--yes]</code></pre>
@@ -633,6 +674,18 @@ crombolo changes 6f1c… --profile riverside --env production</code></pre>
 <p>For example:</p>
 <pre><code>crombolo changes check --since 6f1c… --profile riverside --env staging
 crombolo changes check --all</code></pre>
+<h2 id="changes-discard"><code>crombolo changes discard</code></h2>
+<p>Discard a change with no workspace, or reject one from another site. Each run acts again.</p>
+<pre><code>crombolo changes discard &lt;change&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--yes</code></td><td>Discard it, rather than only saying what would go.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes discard &quot;Spring offer&quot; --yes</code></pre>
+<h2 id="changes-edit"><code>crombolo changes edit</code></h2>
+<p>Make a change with no workspace a workspace, to go on with it there. Each run acts again.</p>
+<pre><code>crombolo changes edit &lt;change&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes edit &quot;Spring offer&quot;</code></pre>
 <h2 id="changes-expect"><code>crombolo changes expect</code></h2>
 <p>Before restarting onto a bundle’s files, record them with the import of it to come. Safe to run again: a second run changes nothing more.</p>
 <pre><code>crombolo changes expect [&lt;bundle&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--cancel]</code></pre>
@@ -641,6 +694,23 @@ crombolo changes check --all</code></pre>
 <pre><code>crombolo changes expect site.tgz
 crombolo changes expect site.tgz --profile riverside --env production
 crombolo changes expect --cancel</code></pre>
+<h2 id="changes-publish"><code>crombolo changes publish</code></h2>
+<p>Publish a change with no workspace: a dry run says what it would do and runs the checks. Each run acts again.</p>
+<pre><code>crombolo changes publish &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes] [--at &lt;at&gt;] [--accept-lossy &lt;accept-lossy&gt;] [--settle &lt;settle&gt;] [--without-approval] [--reason &lt;reason&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Publish, rather than only saying what would.</td></tr><tr><td><code>--at</code></td><td>Schedule it for this time instead, as an ISO date and time.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr><tr><td><code>--settle</code></td><td>With --at: settle a conflict with one scheduled before it, by its id, or all=mine|theirs; repeatable.</td></tr><tr><td><code>--without-approval</code></td><td>An administrator publishes it without the approval it waits for; needs --reason.</td></tr><tr><td><code>--reason</code></td><td>Why it is published without approval; recorded, and told to its approvers.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes publish 6f1c… --dry-run
+crombolo changes publish &quot;Spring offer&quot; --yes
+crombolo changes publish &quot;Spring offer&quot; --at 2027-03-01T09:00:00Z --yes
+crombolo changes publish &quot;Recall notice&quot; --without-approval --reason &quot;Product recall&quot; --yes</code></pre>
+<h2 id="changes-send"><code>crombolo changes send</code></h2>
+<p>Send a change with no workspace for approval: the last approval publishes it, unless it is held. Each run acts again.</p>
+<pre><code>crombolo changes send &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--note &lt;note&gt;] [--at &lt;at&gt;] [--hold] [--dry-run] [--without-approval &lt;without-approval&gt;] [--accept-lossy &lt;accept-lossy&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--accept</code></td><td>Scheduled: go ahead with a change in the way of a scheduled workspace. One of <code>scheduled</code>.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--note</code></td><td>What you say to the approvers.</td></tr><tr><td><code>--at</code></td><td>When it goes live once approved, as an ISO date and time.</td></tr><tr><td><code>--hold</code></td><td>Hold it once approved, rather than publish it.</td></tr><tr><td><code>--dry-run</code></td><td>Make the checks sending makes, sending nothing.</td></tr><tr><td><code>--without-approval</code></td><td>A workflow to skip, by its name or alias, where it lets you; repeatable.</td></tr><tr><td><code>--accept-lossy</code></td><td>A change that loses data, removes or renames, by its id or kind; repeatable.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes send &quot;Spring offer&quot; --note &quot;Ready for launch&quot;
+crombolo changes send &quot;Spring offer&quot; --at 2027-03-01T09:00:00Z
+crombolo changes send &quot;Spring offer&quot; --dry-run</code></pre>
 <h2 id="changes-send-back"><code>crombolo changes send-back</code></h2>
 <p>Reject a staged workspace and write this site's changes behind its conflicts, as one change to send back to where it was made. Each run acts again.</p>
 <pre><code>crombolo changes send-back &lt;workspace&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] --out &lt;out&gt;</code></pre>
@@ -655,6 +725,18 @@ crombolo changes expect --cancel</code></pre>
 <pre><code>crombolo changes stage ./site --into &quot;CI&quot; --source ci/main --base now --profile riverside --env staging
 crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --dry-run
 crombolo changes stage site.tgz --into &quot;CI&quot; --source ci/main --keep-edits</code></pre>
+<h2 id="changes-unschedule"><code>crombolo changes unschedule</code></h2>
+<p>Take the time off a scheduled change with no workspace, so it does not go live. Each run acts again.</p>
+<pre><code>crombolo changes unschedule &lt;change&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--dry-run] [--yes]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--dry-run</code></td><td>Say what it would do, changing nothing.</td></tr><tr><td><code>--yes</code></td><td>Take it off, rather than only saying what would happen.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes unschedule &quot;Spring offer&quot; --yes</code></pre>
+<h2 id="changes-withdraw"><code>crombolo changes withdraw</code></h2>
+<p>Take back a change with no workspace you sent for approval. Each run acts again.</p>
+<pre><code>crombolo changes withdraw &lt;change&gt; [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id, or by its name where only one has it. Required.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr></tbody></table>
+<p>For example:</p>
+<pre><code>crombolo changes withdraw &quot;Spring offer&quot;</code></pre>
 <h2 id="revert"><code>crombolo revert</code></h2>
 <p>Undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with. Each run acts again.</p>
 <pre><code>crombolo revert &lt;change&gt; [--accept &lt;accept&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--in-workspace] [--to-workspace &lt;to-workspace&gt;] [--yes]</code></pre>

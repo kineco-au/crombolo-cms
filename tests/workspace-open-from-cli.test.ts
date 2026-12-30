@@ -72,6 +72,14 @@ const opened = (site: string) =>
   json<{ items: Listed[] }>(site, 'workspace', 'list').items.filter(
     (w) => w.state === 'open' && w.key !== 'main',
   )
+/** The changes there with no workspace (story 1148), by the workspace each is stored as. */
+const changes = (site: string) =>
+  json<{ items: Array<{ name: string; changeOnly?: boolean; workspaceKey?: string }> }>(
+    site,
+    'changes',
+    '--state',
+    'open',
+  ).items.filter((c) => c.changeOnly)
 const names = (site: string) =>
   opened(site)
     .map((w) => w.name)
@@ -224,7 +232,8 @@ describe('a workspace started from another site (story 732)', () => {
     expect(copy.out).toContain(
       'not linked: this is a second site, and "Spring" stays linked to "Spring" on shared.example',
     )
-    expect(names('second')).toEqual(['Spring'])
+    expect(names('second')).toEqual([])
+    expect(changes('second').map((c) => c.name)).toEqual(['Spring'])
     expect(opened('local')[0]?.linked).toMatchObject({ site: 'shared.example' })
   }, 180_000)
 
@@ -245,11 +254,11 @@ describe('a workspace started from another site (story 732)', () => {
     expect(said).toMatchObject({ key: null, linked: false, partner: null })
     expect(said.applied).toHaveLength(1)
     expect(said.conflicts).toHaveLength(1)
-    const holding = opened('local').find((w) => w.key === said.workspace)
-    expect(holding?.name).toBe('Four')
+    expect(said.workspace).toEqual(expect.any(String))
+    expect(changes('local').map((c) => c.name)).toEqual(['Four'])
     expect(value('local', 'intro')).toBe('Three')
     expect(names('shared')).toEqual(['Spring', 'Summer'])
-    expect(names('local')).toEqual(['Four', 'Spring', 'Summer'])
+    expect(names('local')).toEqual(['Spring', 'Summer'])
 
     ok('local', 'workspace', 'discard', 'Four', '--yes')
     const again = cli('local', from('Autumn', '--yes'))

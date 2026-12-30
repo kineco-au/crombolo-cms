@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
+  changesOnlyMigration,
   cromboloPlan,
   type Db,
   giveHandles,
@@ -13,7 +14,6 @@ import {
   readState,
   UserRepository,
   userHandlesMigration,
-  valuesAsTheyAreMigration,
 } from '@crombolo/data'
 import { handleGiver } from '../packages/data/src/handles.ts'
 import { dialectUnderTest, freshDb, USER_HANDLES_REWIND } from './support/db.ts'
@@ -121,7 +121,7 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
     for (const statement of USER_HANDLES_REWIND) await db.exec(statement)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       userHandlesMigration.from,
-      valuesAsTheyAreMigration.to,
+      changesOnlyMigration.to,
     ])
     expect((await migrate(db, cromboloPlan, { by: 'test' })).applied).toEqual([
       'AddUserHandles',
@@ -130,8 +130,9 @@ describe(`everyone's handle (${dialectUnderTest})`, () => {
       'AddFoldersInBin',
       'AddCompositionOrder',
       'KeepValuesAsTheyAre',
+      'AddChangesOnly',
     ])
-    expect(await readState(db)).toBe(valuesAsTheyAreMigration.to)
+    expect(await readState(db)).toBe(changesOnlyMigration.to)
     const given = {
       'ada@example.com': 'adalovelace',
       'ada.two@example.com': 'adalovelaceb',

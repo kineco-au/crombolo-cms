@@ -11,6 +11,7 @@ import {
   ChangeSourceRepository,
   ContentAppliedRepository,
   type Db,
+  isStagedInto,
   isWorkspaceMember,
   NodeRepository,
   type Workspace,
@@ -230,13 +231,13 @@ export function createImportStaging(options: ImportStagingOptions) {
       return named
     }
     const yours = (await workspaces.forUser(principal.id, principal.groupKeys)).filter(
-      (w) => w.state === 'open' && w.name === asked,
+      (w) => isStagedInto(w) && w.name === asked,
     )
     const sources = new ChangeSourceRepository(options.db)
     for (const one of yours)
       if ((await sources.stagedIn(one.id))?.source.startsWith(IMPORT_SOURCE)) return one
     if (yours[0]) return yours[0]
-    if ((await workspaces.allNamed(asked)).some((w) => w.state === 'open' && w.name === asked))
+    if ((await workspaces.allNamed(asked)).some((w) => isStagedInto(w) && w.name === asked))
       refuse(`"${asked}" is somebody else's workspace.`)
     return undefined
   }
@@ -245,7 +246,7 @@ export function createImportStaging(options: ImportStagingOptions) {
   async function unusedName(principal: Principal, name: string): Promise<string> {
     const taken = new Set(
       (await workspaces.forUser(principal.id, principal.groupKeys)).flatMap((w) =>
-        w.state === 'open' ? [w.name] : [],
+        isStagedInto(w) ? [w.name] : [],
       ),
     )
     let free = name
@@ -281,7 +282,7 @@ export function createImportStaging(options: ImportStagingOptions) {
       const named = /^[0-9a-f-]{36}$/i.test(asked)
         ? await workspaces.byKey(asked)
         : (await workspaces.forUser(principal.id, principal.groupKeys)).find(
-            (w) => w.state === 'open' && w.name === asked,
+            (w) => isStagedInto(w) && w.name === asked,
           )
       if (named) {
         const yours = named.ownerKey === normaliseUuid(principal.id)
@@ -408,8 +409,9 @@ export function createImportStaging(options: ImportStagingOptions) {
     if (updated) return { workspace: where, request: null, notStaged, ...said, ...edits }
     const editable = async () => {
       if (!input.editable) return
-      await workspaces.setStaged(workspace.id, workspace.stagedChanges, false)
+      await workspaces.makeWorkspace(workspace, principal.id)
       workspace = (await workspaces.byId(workspace.id)) ?? workspace
+      where.name = workspace.name
     }
     if (staged.conflicts.length > 0) {
       await editable()

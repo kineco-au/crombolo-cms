@@ -802,6 +802,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         'changes-named',
         // Story 1147: changes not published yet are listed by their state.
         'change-states',
+        // Story 1148: a change with no workspace is told from a workspace, and made one.
+        'change-actions',
         // Story 834: a site staged again with `keep-edits` keeps what its workspace was edited to.
         'staging-keeps-edits',
         // Story 837: a bundle applied here deletes the files named with it.

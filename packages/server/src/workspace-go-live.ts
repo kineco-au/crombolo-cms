@@ -228,7 +228,7 @@ export interface GoLiveOptions {
     keys: readonly string[],
   ): Promise<ReadonlySet<string>>
   /** Whether this person may publish it at all: works in it, or is an administrator. */
-  mayPublish(workspace: Workspace, principal: Principal): boolean
+  mayPublish(workspace: Workspace, principal: Principal): Promise<boolean>
   /** What of it they may not change; `approval` is what lets them past a workflow's own pages. */
   refusals(
     workspace: Workspace,
@@ -498,7 +498,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     const name = await nameOf(goLive.by)
     const setter = await requests.senderOf(goLive.by)
     if (!setter) return { reason: GO_LIVE_REASONS.signIn(name) }
-    if (!options.mayPublish(workspace, setter)) return { reason: GO_LIVE_REASONS.rights(name) }
+    if (!(await options.mayPublish(workspace, setter)))
+      return { reason: GO_LIVE_REASONS.rights(name) }
     const approval = await requests.approvalOf(workspace)
     const refused = await options.refusals(workspace, setter, approval)
     if (refused[0]) return { reason: saidOf(name, refused[0]) }
@@ -879,7 +880,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
   /** Whether this person may take its time off: an administrator, or whoever may publish it. */
   const mayTakeOff = async (principal: Principal, workspace: Workspace): Promise<boolean> =>
     principal.isAdmin ||
-    (options.mayPublish(workspace, principal) &&
+    ((await options.mayPublish(workspace, principal)) &&
       (await options.rightsRefusals(workspace, principal)).length === 0)
 
   return {
@@ -920,7 +921,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       const now = new Date()
       if (Number.isNaN(asked.at.getTime()) || asked.at.getTime() <= now.getTime())
         throw new ApprovalRefused(GO_LIVE_SAID.past, 400)
-      if (!options.mayPublish(workspace, principal))
+      if (!(await options.mayPublish(workspace, principal)))
         throw new ApprovalRefused(GO_LIVE_SAID.mayNot, 403)
       // As it is published: as the person their account makes them, not as this session is.
       const setter = principal.ci ? undefined : await requests.senderOf(principal.id)
