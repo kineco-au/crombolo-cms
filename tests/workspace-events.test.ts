@@ -56,6 +56,7 @@ async function site() {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -126,7 +127,9 @@ async function site() {
         .orderBy('occurred_at')
         .execute()
     ).map((e) => (JSON.parse(String(e.facts)) as { webhook: Raised }).webhook)
-  const of = async (alias: string) => (await raised()).filter((e) => e.alias === alias)
+  // Apart from the workspaces its pages are made in.
+  const of = async (alias: string) =>
+    (await raised()).filter((e) => e.alias === alias && e.workspace?.name !== 'Set up')
   return { h, db, typeKey, send, page, save, opened, raised, of, inside }
 }
 

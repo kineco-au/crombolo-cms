@@ -103,6 +103,7 @@ async function services(
   const carts = new Map()
   const connector = sampleCommerce({ carts })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

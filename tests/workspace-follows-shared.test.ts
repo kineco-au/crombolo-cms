@@ -56,6 +56,7 @@ async function site() {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

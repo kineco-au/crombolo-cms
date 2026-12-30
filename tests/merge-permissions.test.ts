@@ -61,6 +61,7 @@ async function site() {
     'components/content-types/promo.type.ts': PROMO,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

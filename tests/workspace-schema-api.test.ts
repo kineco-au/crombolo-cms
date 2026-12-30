@@ -5,6 +5,7 @@
  * Main, three ways, before its pages; "update from Main" brings Main's
  * later changes in; and every type and data-type operation is classified.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,6 +18,7 @@ import { listOperations, loadSpec } from '@crombolo/contracts'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -60,6 +62,7 @@ async function site(options: { writable?: boolean; remote?: boolean } = {}) {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir,
       componentsDir: join(root, 'components'),
@@ -423,6 +426,7 @@ describe(`a workspace's types over HTTP (${dialectUnderTest})`, () => {
 
 describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
   test('a property removed is accepted by name first, and its values are kept to come back', async () => {
+    aboutMain('1123')
     const { db, send, opened, readType, aliases, typeKey, page, valuesOf } = await site()
     const home = await page('Home', { title: 'Welcome', summary: 'Hello' })
     const sale = await opened('Spring sale')
@@ -501,6 +505,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
   })
 
   test('a type removed with its pages counts those the change deletes', async () => {
+    aboutMain('1123')
     const { send, opened, typeKey, page } = await site()
     const home = await page('Home', { title: 'Welcome' })
     const sale = await opened('Spring sale')
@@ -594,6 +599,7 @@ describe(`a merge that removes or loses (${dialectUnderTest})`, () => {
 
 describe(`a Main delete of a type a workspace changed (${dialectUnderTest})`, () => {
   test('is refused, naming no workspace; forced, the workspace must settle it at merge', async () => {
+    aboutMain('1123')
     const { send, opened, readType, withProperty, typeKey } = await site()
     const sale = await opened('Spring sale')
     const own = (await readType(typeKey, sale.key)) as TypeModel
@@ -653,6 +659,7 @@ describe(`a Main delete of a type a workspace changed (${dialectUnderTest})`, ()
   })
 
   test('a data type a workspace changed is refused, naming no workspace', async () => {
+    aboutMain('1123')
     const { h, send, opened } = await site({ remote: true })
     const made = await send('POST', `${V1}/data-type`, {
       name: 'Big Text',

@@ -81,6 +81,7 @@ async function site(options: { store?: boolean; files?: Record<string, string> }
   const held = options.store ? storeAt(join(root, 'remote')) : undefined
   const server = async (keepDatabase = false) => {
     const h = await signedInServer({
+      eachPublished: true,
       ...(keepDatabase ? { keepDatabase } : {}),
       config: {
         sqliteFile: join(root, 'site.sqlite'),

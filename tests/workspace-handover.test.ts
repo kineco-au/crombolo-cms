@@ -75,6 +75,7 @@ async function site() {
     'components/workflows/legalReview.ts': LEGAL,
   })
   const admin = await signedInServer({
+    eachPublished: true,
     // Its pages are made in Main, as a site an upgrade finds has them (story 669).
     server: { asBefore669: true },
     config: {

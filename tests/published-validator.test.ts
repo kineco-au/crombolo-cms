@@ -7,6 +7,7 @@
  * Two servers share one database, a file on SQLite and the schema on Postgres,
  * because a publish on one must change what the other answers.
  */
+
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,6 +19,7 @@ import {
   resolveCacheSettings,
   validatorFor,
 } from '@crombolo/render'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -71,6 +73,7 @@ async function boot(
 ) {
   const nodeId = options.nodeId ?? 'one'
   const h = await signedInServer({
+    eachPublished: true,
     keepDatabase: options.first === false,
     config: {
       siteDir: root,
@@ -113,6 +116,7 @@ const counted = (h: Harness) => spyOn(h.server.renderer, 'render')
 
 describe('a page answered from what was published', () => {
   test('a check is a 304 without a render, repeating the lifetime and tags, until a publish', async () => {
+    aboutMain('1123')
     const h = await boot(site(), { validator: 'published' })
     const home = await page(h, 'contentPage', 'Home')
     const first = await visit(h, '/')
@@ -224,6 +228,7 @@ describe('a page answered from what was published', () => {
   }, 30_000)
 
   test('a publish on one server changes the ETag the other answers with', async () => {
+    aboutMain('1123')
     const root = site()
     const one = await boot(root, { validator: 'published' }, { nodeId: 'one' })
     const home = await page(one, 'contentPage', 'Home')
@@ -240,6 +245,7 @@ describe('a page answered from what was published', () => {
 
 describe('a Delivery API answer from what was published', () => {
   test('items and queries take the validator, with the query string in it', async () => {
+    aboutMain('1123')
     const h = await boot(site(), { validator: 'published' })
     const home = await page(h, 'contentPage', 'Home')
     const api = (path: string, headers: Record<string, string> = {}) =>

@@ -5,11 +5,13 @@
  * owner and members only, and refuses what a workspace cannot hold yet. A
  * workspace's change is audited, and announced nowhere else.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -49,6 +51,7 @@ async function site(workspaces = true) {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -405,6 +408,7 @@ describe(`workspaces over HTTP (${dialectUnderTest})`, () => {
   })
 
   test('with workspaces off, their routes and the header are refused, and nothing else changes', async () => {
+    aboutMain('1119')
     const { h, send, page, save, titleOf } = await site(false)
     const home = await page('Home', 'Welcome')
     expect((await send(h, 'POST', WORKSPACES, { name: 'Sale' })).status).toBe(404)

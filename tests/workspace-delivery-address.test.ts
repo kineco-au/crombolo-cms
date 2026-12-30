@@ -61,6 +61,7 @@ async function site(host: string | null = '{workspace}.preview.test') {
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   writeFiles(root, FILES)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

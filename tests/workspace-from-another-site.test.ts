@@ -3,11 +3,13 @@
  * live here only as it was live there. A page that was not is staged down and named, never
  * dropped, a whole site moved through a workspace included.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { exportSite } from '../packages/server/src/site-file.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { timeHeldInWorkspace } from './support/page-times.ts'
@@ -72,6 +74,7 @@ async function site() {
     'components/content-types/languagePage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -247,6 +250,7 @@ const STAGE = '?source=live&into=Restore&base=now'
 describe(`a whole site through a workspace (${dialectUnderTest}, story 793)`, () => {
   for (const prune of [false, true])
     test(`each page arrives as it was, none dropped, in each language${prune ? ', in place of the site here' : ''}`, async () => {
+      aboutMain('1123')
       const source = await site()
       const { keys, publishTime } = await filled(source)
       const bytes = await source.whole()
@@ -279,6 +283,7 @@ describe(`a whole site through a workspace (${dialectUnderTest}, story 793)`, ()
     }, 90_000)
 
   test('a file of drafts carries what is live beside them, and never puts a draft live', async () => {
+    aboutMain('1123')
     const source = await site()
     const { keys } = await filled(source)
     const bytes = await source.whole(true)
@@ -292,6 +297,7 @@ describe(`a whole site through a workspace (${dialectUnderTest}, story 793)`, ()
 
 describe(`a change from another site (${dialectUnderTest}, story 793)`, () => {
   test('a page made and not live there arrives down and named, live once brought back', async () => {
+    aboutMain('1123')
     const source = await site()
     const draft = await source.page('Easter offers', [])
     const bytes = await source.change()

@@ -71,6 +71,7 @@ async function site(options: { components?: number } = {}) {
   writeFileSync(join(root, 'css', 'site.css'), 'body { color: black; }\n')
   writeFileSync(join(root, 'package.json'), '{ "name": "site" }\n')
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

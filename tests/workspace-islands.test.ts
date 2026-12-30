@@ -103,6 +103,7 @@ async function site(options: { memory?: boolean; config?: Partial<CromboloConfig
   })
   const componentsCacheDir = join(root, '.cache', 'components')
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

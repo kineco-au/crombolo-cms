@@ -75,6 +75,7 @@ async function site() {
     'components/content-types/localised.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -183,7 +184,9 @@ async function site() {
         .where('kind', '=', 'workspace-merged')
         .orderBy('id')
         .execute()
-    ).map((e) => (JSON.parse(String(e.facts)) as { webhook: Raised }).webhook)
+    )
+      .map((e) => (JSON.parse(String(e.facts)) as { webhook: Raised }).webhook)
+      .filter(({ change }) => change?.name !== 'Set up')
   return { h, db, send, page, save, schedule, opened, merge, merged }
 }
 
