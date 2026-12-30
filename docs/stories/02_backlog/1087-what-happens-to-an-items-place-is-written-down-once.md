@@ -15,7 +15,7 @@ This story writes the rules and changes nothing in the product. `tests/support/o
 
 Not to be started before 0.117.0 is out.
 
-**Open decision, for the maintainer, before `1088` starts.** Where a workspace and Main have both changed an item's place and no answer is plainly right:
+**The decision, answered 2026-12-30: asked (see the plan).** Where a workspace and Main have both changed an item's place and no answer is plainly right:
 
 | | Asked | Worked out, as today |
 |---|---|---|
@@ -40,7 +40,9 @@ Not to be started before 0.117.0 is out.
 3. Second table: a row for each pair of place changes that can meet on one item, or on an item and what it is in. Take the answers from the two docs, then the model, then the code. Where they disagree, that is the list of the fourth criterion.
 4. Name the test or kept sequence in each row. Put `1141`'s answers in.
 
-**To be decided:** where two workspaces moved one item to different places, or one took away what the other moved or changed, is the publish refused with a sentence as now, or does it ask which to keep? Recommended: ask, with the same two answers a field has. Everything else stays as it is, two orders among them. `1087` can be written before the answer; `1088` can't be finished without it. Asking shows a place among a workspace's conflicts: draw that row on a design board first.
+**Decided by the maintainer, 2026-12-30: ask.** Where two workspaces moved one item to different places, or one binned or deleted what the other moved or changed, the publish asks which to keep, with the same two answers a field has. Everything else stays as it is, two orders among them. `1088` builds it. A place then shows among a workspace's conflicts: that row is drawn on a design board and approved first.
+
+On the command line it is a conflict like any other, with no new command: `workspace conflicts` lists it as `<key>#@place` or `<key>#@deleted`, with both places by name, `workspace resolve` answers it with `--mine` or `--theirs`, and `workspace publish` without an answer publishes nothing and exits with the code for conflicts. `publish --at` keeps `--settle`.
 
 **Tests.** `tests/places-doc.test.ts`, failing first: each name in `OPERATIONS` has a row, each row of the second table ends in one of the three answers, and each test or sequence named exists. It reads no source and no database.
 
@@ -55,6 +57,6 @@ Not to be started before 0.117.0 is out.
 - [ ] Each row names the test or kept sequence that holds it. A row that none holds is given one, or is listed as not yet held.
 - [ ] Where the product does otherwise than a row, that is listed, and each is settled as a fault with a story of its own or as a row to change. Nothing in `packages/` changes in this story.
 - [ ] A pair that can't be said plainly is listed with what could be done about it (refuse the second operation, or ask), each a decision for the maintainer.
-- [ ] The decision above is recorded here with the maintainer's answer.
+- [x] The decision above is recorded here with the maintainer's answer.
 - [ ] A test reads the tables and fails for an operation of `tests/support/operations.ts` that has no row.
 - [ ] No new `crombolo` command and no operation added, so nothing joins the pairs and sequences of `938`: it adds a doc and a test.

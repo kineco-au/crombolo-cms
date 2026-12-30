@@ -33,7 +33,7 @@ How sure: the design is firm, the list of answers is `1087`'s. The one that coul
 3. `planPending`, `settlePlan` and the `binned` of `planFor` (`workspace-merge-run.ts`) ask `merge`. The words stay in `workspace-merge.ts`.
 4. The apply loop, `moveTo` and `reorder` write the place they are given. `documents.ts` asks for its view, and for what `#recordPending` and `#removeInWorkspace` keep.
 5. The other readers, a package at a time.
-6. If `1087` decides on asking: *mine* or *theirs* for a place in `workspace conflicts` and `workspace resolve`, and in the back office as its board has it.
+6. Asking, as decided in `1087`: *mine* or *theirs* for a place in `workspace conflicts` and `workspace resolve`, and in the back office as its board has it.
 
 Steps 1 to 4 can land without 5. If the release is short, 5 becomes a story of its own and the list in the test names what is left.
 
