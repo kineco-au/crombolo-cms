@@ -108,7 +108,7 @@ import { putOwnMediaLimits } from './limits-opened.ts'
 import { fileOwners, recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
-import { readInWorkspace } from './recast-fields.ts'
+import { type ConvertValue, keptInMain, NotKeptInMain, readInWorkspace } from './recast-fields.ts'
 import { mediaLimitsOfCopy, pageRuleOfCopy } from './rule-of-copy.ts'
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
 import { workedIn } from './workspace-activity.ts'
@@ -124,7 +124,7 @@ import {
 import { placeInMain, placesIn, type WorkspacePlace } from './workspace-places.ts'
 import { WorkspaceRefusedError } from './workspace-refused.ts'
 import { intoMains, settleTwins } from './workspace-twins.ts'
-import { WorkspaceRepository } from './workspaces.ts'
+import { draftOver, WorkspaceRepository } from './workspaces.ts'
 
 export type EventKind = 'save' | 'publish' | 'rollback' | 'migrate'
 
@@ -498,8 +498,19 @@ export interface MergeField {
   property?: MergeProperty
 }
 
-/** A page as it stood when it was deleted: `live` is what visitors had, where its draft was newer. */
-export type RemovedItem = DocumentAggregate & { live?: DocumentAggregate }
+/**
+ * A page as it stood when it was deleted: `live` is what visitors had, where its draft was newer,
+ * and `wasLive` what they had last of one that was down, where that differs (story 1075).
+ */
+export type RemovedItem = DocumentAggregate & {
+  live?: DocumentAggregate
+  wasLive?: Pick<DocumentAggregate, 'values' | 'variants'>
+  /** The drafts before its own that changes found or left since it was last published. */
+  drafts?: Array<Pick<DocumentAggregate, 'values' | 'variants'>>
+}
+
+/** Story 1075: how many drafts written since a page was last published are named, the newest. */
+export const DRAFTS_NAMED = 10
 
 /** A version as it is kept of an item deleted for good; the newest says no text, being the item's. */
 export interface KeptVersion {
@@ -2324,7 +2335,8 @@ export class DocumentRepository {
       const map: Read = new Map()
       // A field's id names its environment only when it has one: shared ids are as before.
       const read = (on: readonly PropertyTypeRow[], apart?: MergeProperty) => {
-        for (const v of this.#valuesFromRows(rows, on, languages)) {
+        // One the workspace reads empty is what Main has, so a newer one of Main's is seen as newer.
+        for (const v of this.#valuesFromRows(rows, on, languages, { unread: true })) {
           const property = apart ?? properties.get(v.alias)
           const environment = apart
             ? `|${v.environment ?? ''}|${apart.id}`
@@ -2729,6 +2741,52 @@ export class DocumentRepository {
       .where('workspace_id', '=', this.#workspace)
       .where('node_id', '=', node.id)
       .execute()
+  }
+
+  /**
+   * Story 1131: the values a publish of a workspace saves in an item of Main's, where the two keep a
+   * field by different editors: those of `taken` as Main's editor keeps them, and the rest as Main
+   * has them, not as the workspace read them. Throws `NotKeptInMain` for one Main's can't hold.
+   */
+  async asMainKeeps(
+    { key, values }: Pick<SaveDocumentInput, 'key' | 'values'>,
+    workspace: number,
+    taken: ReadonlySet<string>,
+    convert?: ConvertValue,
+  ): Promise<DocumentValue[]> {
+    const kept = await this.#settled(`kept-in-main:${workspace}`, () =>
+      keptInMain(this.#db, workspace, convert),
+    )
+    const node = kept && (await this.nodes.byKey(key))
+    const contentTypeNodeId = node && (await this.#contentTypeNodeId(node.id))
+    if (!kept || !contentTypeNodeId) return [...values]
+    const types = new Map(
+      (await this.#propertyTypes(contentTypeNodeId, { retired: true })).flatMap((p) => {
+        const field = { id: p.id, editor: p.editorAlias }
+        return kept.touches(field) ? [[p.alias, { ...field, name: p.name, row: p }] as const] : []
+      }),
+    )
+    if (types.size === 0) return [...values]
+    const fieldOf = (v: DocumentValue) =>
+      `${v.alias}|${v.culture ?? ''}|${v.segment ?? ''}${v.environment ? `|${v.environment}` : ''}`
+    const out = values.flatMap((v) => {
+      const field = types.get(v.alias)
+      if (!field) return [v]
+      if (!taken.has(fieldOf(v))) return []
+      const at = { documentKey: normaliseUuid(key), culture: v.culture, segment: v.segment }
+      try {
+        return [{ ...v, value: kept.value(field, v.value, at) }]
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error)
+        throw new NotKeptInMain(why, field.name)
+      }
+    })
+    const now = this.#valuesFromRows(
+      await this.#currentValueRows(node.id),
+      [...types.values()].map(({ row }) => row),
+      await this.#languages(),
+    )
+    return [...out, ...now.filter((v) => !taken.has(fieldOf(v)))]
   }
 
   /** Main's latest event for a page, which a pending change is checked against (story 380). */
@@ -8849,7 +8907,8 @@ export class DocumentRepository {
     stored: readonly ValueRow[],
     propertyTypes: readonly PropertyTypeRow[],
     languages: readonly LanguageRow[],
-    options: { defaultOnly?: boolean } = {},
+    /** `unread`: with Main's values that this workspace can't read, as Main has them. */
+    options: { defaultOnly?: boolean; unread?: boolean } = {},
   ): DocumentValue[] {
     const byId = new Map(propertyTypes.map((p) => [p.id, p]))
     const isoById = new Map(languages.map((l) => [l.id, l.isoCode]))
@@ -8864,18 +8923,22 @@ export class DocumentRepository {
       if (!propertyType || (row.environment && !propertyType.variesByEnvironment)) continue
       const raw = (row.raw as Record<string, unknown>)[STORAGE_COLUMN[propertyType.storage]]
       const value = this.#fromStorage(raw, propertyType.storage)
-      if (value === null) continue
+      const unread = (row.raw as Record<string, unknown>).unread
+      if (value === null && (!options.unread || unread === undefined)) continue
       values.push({
         alias: propertyType.alias,
         culture: row.languageId === null ? null : (isoById.get(row.languageId) ?? null),
         segment: row.segment,
         ...(row.environment ? { environment: row.environment } : {}),
         // Story 973: under the keys its grid's areas have now.
-        value: withAreasSettled(
-          propertyType.editorAlias,
-          toEditorValue(propertyType.editorAlias, value),
-          propertyType.config,
-        ),
+        value:
+          value === null
+            ? unread
+            : withAreasSettled(
+                propertyType.editorAlias,
+                toEditorValue(propertyType.editorAlias, value),
+                propertyType.config,
+              ),
         editorAlias: propertyType.editorAlias,
         config: propertyType.config,
       })
@@ -9567,9 +9630,74 @@ export class DocumentRepository {
 
   async asRemoved(key: string): Promise<RemovedItem | undefined> {
     const doc = await this.byKey(key)
-    if (!doc || !hasNewerDraft(doc)) return doc
-    const live = await this.byKeyLive(key)
-    return live ? { ...doc, live } : doc
+    if (!doc || (this.kind !== 'document' && this.kind !== 'element')) return doc
+    if (doc.published && !hasNewerDraft(doc)) return doc
+    const says = ({ values, variants }: DocumentAggregate) => ({ values, variants })
+    const live = doc.published ? await this.byKeyLive(key) : undefined
+    const last = doc.published ? undefined : await this.#lastPublished(key)
+    const drafts = (await this.#draftsSince(key)).filter((d) => draftOver(d) !== draftOver(doc))
+    return {
+      ...doc,
+      ...(live ? { live } : {}),
+      ...(last && draftOver(last) !== draftOver(doc) ? { wasLive: says(last) } : {}),
+      ...(drafts.length > 0 ? { drafts: drafts.map(says) } : {}),
+    }
+  }
+
+  /** The versions that changes found or left of an item since it was last published. */
+  async #draftsSince(key: string): Promise<DocumentAggregate[]> {
+    const node = await this.#nodes.byKey(key)
+    if (!node) return []
+    const events = await this.#read('id', 'versions-left', node.id, async (ids) => {
+      const nodes = await this.#db.q
+        .selectFrom('node')
+        .select(['id', 'unique_id'])
+        .where('id', 'in', ids)
+        .execute()
+      const idOf = new Map(nodes.map((n) => [normaliseUuid(String(n.unique_id)), Number(n.id)]))
+      return grouped(
+        await this.#db.q
+          .selectFrom('content_transfer_change')
+          .select(['node_key', 'before_event_id', 'event_id'])
+          .where('node_key', 'in', [...idOf.keys()])
+          .execute(),
+        (row) => idOf.get(normaliseUuid(String(row.node_key))) as number,
+      )
+    })
+    const published = (await this.#lastPublish(node.id)) ?? 0
+    const left = new Set(
+      (events ?? []).flatMap((row) => [row.before_event_id, row.event_id]).map(Number),
+    )
+    const out: DocumentAggregate[] = []
+    for (const event of [...left]
+      .filter((e) => e > published)
+      .sort((a, b) => a - b)
+      .slice(-DRAFTS_NAMED)) {
+      const found = await this.atVersion(String(event))
+      if (found) out.push(found.document)
+    }
+    return out
+  }
+
+  /** An item as it was last published, whether it is live now or not. */
+  async #lastPublished(key: string): Promise<DocumentAggregate | undefined> {
+    const node = await this.#nodes.byKey(key)
+    const last = node && (await this.#lastPublish(node.id))
+    return last ? (await this.atVersion(String(last)))?.document : undefined
+  }
+
+  async #lastPublish(nodeId: number): Promise<number | undefined> {
+    return this.#read('id', 'last-published', nodeId, async (ids) => {
+      const rows = await this.#db.q
+        .selectFrom('content_version')
+        .select((eb) => ['node_id', eb.fn.max('id').as('id')])
+        .where('node_id', 'in', ids)
+        .where('workspace_id', 'is', null)
+        .where('kind', '=', 'publish')
+        .groupBy('node_id')
+        .execute()
+      return new Map(rows.map((row) => [Number(row.node_id), Number(row.id)]))
+    })
   }
 
   /**

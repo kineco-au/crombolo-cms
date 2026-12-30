@@ -9,6 +9,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -28,10 +29,12 @@ import {
   writeBackup,
 } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { workMark } from '../packages/server/src/work-mark.ts'
 import { ROOT } from '../scripts/packages.ts'
 import { ok, postgresTools, removeSites, site, tempDir } from './support/backup-site.ts'
 import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
+import { createServer } from './support/harness.ts'
 
 const GIF = Buffer.from('R0lGODlhAQABAIAAAP///wAAACH5BAAAAAAALAAAAAABAAEAAAICRAEAOw==', 'base64')
 
@@ -286,6 +289,80 @@ describe('backups', () => {
     expect(restoreCutShort(config)?.backup).toBe(entry.name)
     await restoreBackup(config, entry, { inUse: true })
     expect(restoreCutShort(config)).toBeUndefined()
+  })
+
+  /** A restore that failed once the database was in, and what was saved to the site since. */
+  const partlyRestored = async () => {
+    const { config, entry } = await changedSince()
+    let steps = 0
+    const goOn = atStopPoints((at) => {
+      if (at === 'restore:step' && ++steps === 2) throw new Error('No room is left.')
+    })
+    try {
+      await expect(restoreBackup(config, entry)).rejects.toThrow('No room')
+    } finally {
+      goOn()
+    }
+    const [first] = await listBackups(config.backupsDir)
+    const db = new Database(config.sqliteFile)
+    db.run("UPDATE kept SET value = 'since'")
+    db.close()
+    return { config, entry, first: first as NonNullable<typeof first> }
+  }
+  const note = (config: CromboloConfig) => join(config.backupsDir, '.restoring.json')
+  /** The note as a restore on another machine leaves it, or this process at one now. */
+  const leftBy = (config: CromboloConfig, by: object) =>
+    writeFileSync(
+      note(config),
+      JSON.stringify({ ...JSON.parse(readFileSync(note(config), 'utf8')), by }),
+    )
+  const elsewhere = () => ({ host: 'another-container', pid: 7, since: 0, at: Date.now() })
+
+  test.each([
+    ['stopped', undefined],
+    ['stopped in another container a moment ago', elsewhere()],
+  ])(
+    'a restore run again backs up what was saved since the first, and still names the site as it was: %s (story 1136)',
+    async (_, by) => {
+      const { config, entry, first } = await partlyRestored()
+      if (by) leftBy(config, by)
+      const again = await restoreBackup(config, entry, { keep: 1 })
+      expect(valueIn(config)).toBe('first')
+      expect(again.before.name).toBe(first.name)
+      const listed = await listBackups(config.backupsDir)
+      expect(listed.map((b) => b.name)).toContain(first.name)
+      const partly = listed.find((b) => b.note.startsWith('partly restored'))
+      expect(partly?.note).toContain(entry.name.replace(/\.tgz$/, ''))
+      await restoreBackup(config, partly as NonNullable<typeof partly>)
+      expect(valueIn(config)).toBe('since')
+      await restoreBackup(config, first)
+      expect(valueIn(config)).toBe('later')
+    },
+  )
+
+  test('a database the stopped restore left damaged is no reason not to run it again (story 1136)', async () => {
+    const { config, entry, first } = await partlyRestored()
+    writeFileSync(config.sqliteFile, 'half a database, and no more of it'.repeat(100))
+    const again = await restoreBackup(config, entry)
+    expect(valueIn(config)).toBe('first')
+    expect(again.before.name).toBe(first.name)
+  })
+
+  test.each([
+    ['cut short in another container', elsewhere()],
+    ['still running here', workMark()],
+  ])('no server starts while a restore’s note is there: %s (story 1136)', async (_, by) => {
+    const { config, entry, first } = await partlyRestored()
+    leftBy(config, by)
+    const said = await createServer(
+      loadConfig({ backupsDir: config.backupsDir }, config.siteDir),
+    ).then(
+      () => 'It started.',
+      (error: unknown) => String(error),
+    )
+    expect(said).toContain('may still be running')
+    expect(said).toContain(`crombolo restore ${entry.name}`)
+    expect(said).toContain(`crombolo restore ${first.name}`)
   })
 
   test('a backup of one database is refused on the other', async () => {

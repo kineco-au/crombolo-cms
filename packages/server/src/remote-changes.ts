@@ -322,6 +322,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
         ...(done.link ? { link: done.link } : {}),
         ...(done.refused ? { refused: true } : {}),
         ...(done.nameTaken ? { nameTaken: done.nameTaken } : {}),
+        ...(done.rules ? { rules: done.rules } : {}),
         ...(done.notes ? { notes: done.notes } : {}),
         ...(done.waiting ? { waiting: done.waiting } : {}),
       },
@@ -692,6 +693,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             files: received.change.files.map((f) => ({ path: f.path, class: f.class })),
             // Story 645: its action modules apart, each action an endpoint anyone can post to.
             actions: changedActions(received.change.files),
+            // Story 1077: who may see what it deletes.
+            ...(outcome.rules ? { rules: outcome.rules } : {}),
             // Story 460: what it stages as it comes but should be known.
             ...(outcome.notes ? { notes: outcome.notes } : {}),
             // Story 462: staged, it would wait for this site to upgrade an extension.
@@ -737,6 +740,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               // Story 462: refused before anything was staged, as the check says.
               ...(outcome.refused ? { refused: true } : {}),
               ...(outcome.nameTaken ? { nameTaken: outcome.nameTaken } : {}),
+              ...(outcome.rules ? { rules: outcome.rules } : {}),
               ...(outcome.notes ? { notes: outcome.notes } : {}),
               ...(outcome.waiting ? { waiting: outcome.waiting } : {}),
             },

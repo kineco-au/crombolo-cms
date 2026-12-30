@@ -24,6 +24,8 @@ export interface SchemaStateRow {
 export interface NodeSchemaState {
   version: string
   revision: string
+  /** Moved on to where the database is as each write begins: `followingState`. */
+  readonly follows?: true
 }
 
 /** The state a node runs at until schema-as-code supplies one: the install baseline. */
@@ -100,6 +102,21 @@ export async function currentSchemaState(db: Db, lock = false): Promise<SchemaSt
 }
 
 /**
+ * The state of what has no definitions of its own, such as a command: the database's, wherever a
+ * type saved meanwhile takes it (story 1074). A server's own is where its files are.
+ */
+export async function followingState(db: Db): Promise<NodeSchemaState> {
+  const { version, revision } = await currentSchemaState(db)
+  return { version, revision, follows: true }
+}
+
+function follow(node: NodeSchemaState, current: NodeSchemaState | undefined): void {
+  if (!node.follows || !current) return
+  node.version = current.version
+  node.revision = current.revision
+}
+
+/**
  * The current state, held as it is until the transaction ends (story 1046). Read again once it is
  * locked, as the lock may have waited for a later one.
  */
@@ -141,6 +158,7 @@ export async function assertNodeMayWrite(
   { lock = true }: { lock?: boolean } = {},
 ): Promise<SchemaStateRow> {
   const current = await currentSchemaState(db, lock)
+  follow(node, current)
   if (compareStates(node, current) < 0) throw refused(new WriteRejectedError(node, current))
   const pausedRow = await db.q
     .selectFrom('key_value')
@@ -262,6 +280,10 @@ export async function visibleStateIdFor(
   node: NodeSchemaState,
 ): Promise<number | undefined> {
   const states = await allSchemaStates(db)
+  follow(
+    node,
+    states.findLast((s) => s.status === 'current'),
+  )
   if (states.every((s) => compareStates(s, node) <= 0)) return undefined
   const visible = states.filter((s) => compareStates(s, node) <= 0)
   return visible.at(-1)?.id ?? 0

@@ -167,6 +167,8 @@ export interface SyncReport {
   state?: { id: number; version: string; revision: string }
   created: { types: number; properties: number; dataTypes: number; languages: number }
   updated: { types: number; dataTypes: number; languages: number }
+  /** Fields kept under another alias: `article.summary to intro` (story 977). */
+  renamed: string[]
   retired: string[]
   retiredTypes: string[]
   /** Data types whose file is gone (story 903), out of every list until a purge. */
@@ -207,6 +209,7 @@ export const emptySyncReport = (
   problems: [],
   created: { types: 0, properties: 0, dataTypes: 0, languages: 0 },
   updated: { types: 0, dataTypes: 0, languages: 0 },
+  renamed: [],
   retired: [],
   retiredTypes: [],
   retiredDataTypes: [],
@@ -741,6 +744,10 @@ async function syncOnce(
                 (existing?.properties ?? []).map((p) => [p.key.toLowerCase(), p]),
               )
               const shippedProperties = shippedPropertyKeys(kind.name, t.alias)
+              // Another field of the file's has them, renamed.
+              const named = new Set(allProperties(t).flatMap((p) => p.key?.toLowerCase() ?? []))
+              const free = <T extends { key: string }>(one: T | undefined): T | undefined =>
+                one && !named.has(one.key.toLowerCase()) ? one : undefined
 
               const containers: ContentTypeAggregate['containers'] = []
               const properties: PropertyTypeModel[] = []
@@ -752,8 +759,8 @@ async function syncOnce(
                 let key = p.key
                 let revived = false
                 if (!key) {
-                  const live = liveByAlias.get(p.alias)
-                  const back = retired.find((r) => r.alias === p.alias)
+                  const live = free(liveByAlias.get(p.alias))
+                  const back = free(retired.find((r) => r.alias === p.alias))
                   const expectedKey = propertyKeyFor(typeKey, p.alias, shippedProperties)
                   key = live?.key ?? back?.key ?? expectedKey
                   revived = !live && back !== undefined
@@ -777,7 +784,8 @@ async function syncOnce(
                 // Under a prepared state an existing property keeps its editor: the old
                 // nodes still edit it, and the converted values wait for the cut-over.
                 let dataTypeKey = dataTypeKeyByAlias.get(p.type) ?? ''
-                const liveProperty = liveByKey.get(key.toLowerCase()) ?? liveByAlias.get(p.alias)
+                const liveProperty =
+                  liveByKey.get(key.toLowerCase()) ?? free(liveByAlias.get(p.alias))
                 const had =
                   liveProperty ?? retired.find((r) => r.key.toLowerCase() === key.toLowerCase())
                 if (status === 'prepared' && had && had.dataTypeKey !== dataTypeKey) {
@@ -924,20 +932,34 @@ async function syncOnce(
                       : (existing?.parentKey ?? null),
                 },
               })
-              const before = existing
-                ? new Set(existing.properties.map((p) => p.alias))
-                : new Set<string>()
+              const before = existing?.properties ?? []
               if (existing) report.updated.types += 1
               else report.created.types += 1
-              report.created.properties += properties.filter((p) => !before.has(p.alias)).length
-              for (const alias of before) {
-                if (allProperties(t).some((p) => p.alias === alias)) continue
+              const nowAt = new Map(properties.map((p) => [p.key.toLowerCase(), p.alias]))
+              const stays = new Set<string>()
+              const renamed = new Map<string, string>()
+              for (const { key, alias } of before) {
+                const now = nowAt.get(key.toLowerCase())
+                if (now === undefined || now === alias) stays.add(alias)
+                else renamed.set(alias, now)
+              }
+              const beforeKeys = new Set(before.map((p) => p.key.toLowerCase()))
+              report.created.properties += properties.filter(
+                (p) => !beforeKeys.has(p.key.toLowerCase()) && !stays.has(p.alias),
+              ).length
+              for (const live of before) {
+                const { alias } = live
+                const now = renamed.get(alias)
+                const taken = allProperties(t).some((p) => p.alias === alias)
+                if (now === undefined && taken) continue
                 if (status === 'prepared') {
-                  // Old nodes keep editing it until the cut-over retires it.
-                  const live = existing?.properties.find((p) => p.alias === alias)
-                  if (live) properties.push({ ...live, sortOrder: sortOrder++ })
-                  report.deferred.push(`${t.alias}.${alias} (retire)`)
-                } else report.retired.push(`${t.alias}.${alias}`)
+                  // Old nodes keep editing it until the cut-over renames or retires it.
+                  if (!taken) properties.push({ ...live, sortOrder: sortOrder++ })
+                  report.deferred.push(
+                    `${t.alias}.${alias} (${now === undefined ? 'retire' : `rename to ${now}`})`,
+                  )
+                } else if (now === undefined) report.retired.push(`${t.alias}.${alias}`)
+                else report.renamed.push(`${t.alias}.${alias} to ${now}`)
               }
             }
             for (const { type, aggregate } of aggregates)

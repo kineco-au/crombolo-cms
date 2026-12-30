@@ -702,7 +702,8 @@ async function applyBundle(
             redirects: undefined,
           }
         : each
-      const ruleBefore = node.kind === 'document' ? await access.ruleOf(node.key) : null
+      const ruled = node.kind === 'document' || node.kind === 'blueprint'
+      const ruleBefore = ruled ? await access.ruleOf(node.key) : null
       if (node.access) {
         const saved = await access.save({
           nodeKey: node.key,
@@ -715,7 +716,7 @@ async function applyBundle(
         if (saved) rules.access += 1
       }
       // Story 604: who may see it, as its change carries it, changed by the import or not.
-      if (node.kind === 'document') {
+      if (ruled) {
         const rule = await access.ruleOf(node.key)
         if (ruleBefore || rule)
           await keep(`${ACCESS_PREFIX}${normaliseUuid(node.key)}`, ruleBefore, rule)

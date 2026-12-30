@@ -1164,7 +1164,9 @@ async function accessLeft(
   options: RevertOptions,
 ): Promise<{ code: string; says: string } | undefined> {
   const pages = new Set(
-    changes.filter((c) => c.kind === 'document').map((c) => normaliseUuid(c.nodeKey)),
+    changes
+      .filter((c) => c.kind === 'document' || c.kind === 'blueprint')
+      .map((c) => normaliseUuid(c.nodeKey)),
   )
   const nodes = new NodeRepository(db)
   const fates = new Map<number, PageFate>()

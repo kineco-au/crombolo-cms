@@ -6,12 +6,13 @@
  * serving, which together *are* the previously-live state.
  */
 
+import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { sql } from '../query.ts'
 import { inChunks } from '../read-ahead.ts'
 import { ChangeRepository } from './changes.ts'
-import { keepServed, keptServed, type ServedLanguage } from './served-before.ts'
+import { keepServed, keptServed, type PageMarkers, type ServedLanguage } from './served-before.ts'
 
 export type TransferDirection = 'import' | 'revert'
 export type TransferRunStatus = 'applied' | 'reverted' | 'failed' | 'expected'
@@ -293,13 +294,113 @@ export class TransferRunRepository {
     return { total: Number(row?.n ?? 0), items: rows.map(mapRun) }
   }
 
+  /**
+   * Story 1076: how each page stood once a change was done with it: as the next change to it found
+   * it. Absent where nothing has changed it since, or what did kept no more than its event.
+   */
+  async standingAfter(changes: readonly TransferChange[]): Promise<Map<number, PageMarkers>> {
+    const next = new Map<number, TransferChange>()
+    for (const some of inChunks(changes)) {
+      const rows = await this.#db.q
+        .selectFrom('content_transfer_change')
+        .selectAll()
+        .where(
+          'node_key',
+          'in',
+          some.map((change) => change.nodeKey),
+        )
+        .where('id', '>', Math.min(...some.map((change) => change.id)))
+        .orderBy('id')
+        .execute()
+      const of = Map.groupBy(rows.map(mapChange), (change) => change.nodeKey)
+      for (const change of some) {
+        const found = of.get(change.nodeKey)?.find((each) => each.id > change.id)
+        if (found) next.set(change.id, found)
+      }
+    }
+    const kept = await keptServed(
+      this.#db,
+      [...next.values()].map((change) => change.id),
+    )
+    const out = new Map<number, PageMarkers>()
+    for (const [id, found] of next) {
+      const served = kept.get(found.id)
+      if (served)
+        out.set(id, {
+          head: found.beforeEventId ?? undefined,
+          published: found.beforePublishedEventId ?? undefined,
+          served,
+        })
+    }
+    return out
+  }
+
+  /** Story 1075: the versions the changes to each of these pages found and left. */
+  async versionsLeft(keys: readonly string[]): Promise<Map<string, number[]>> {
+    const out = new Map<string, Set<number>>()
+    for (const some of inChunks(new Set(keys))) {
+      const rows = await this.#db.q
+        .selectFrom('content_transfer_change')
+        .select(['node_key', 'before_event_id', 'event_id'])
+        .where('node_key', 'in', some)
+        .execute()
+      for (const row of rows) {
+        const key = normaliseUuid(String(row.node_key))
+        const own = out.get(key) ?? new Set()
+        for (const event of [row.before_event_id, row.event_id])
+          if (event !== null) own.add(Number(event))
+        out.set(key, own)
+      }
+    }
+    return new Map([...out].map(([key, events]) => [key, [...events].sort((x, y) => x - y)]))
+  }
+
+  /** Story 1075: how the last change to put each page in the bin found it, at or before a version. */
+  async binnedAt(
+    found: ReadonlyArray<{ key: string; event: number }>,
+  ): Promise<Map<string, PageMarkers>> {
+    const last = new Map<string, TransferChange>()
+    const eventOf = new Map(found.map(({ key, event }) => [key, event]))
+    for (const keys of inChunks(eventOf.keys())) {
+      const rows = await this.#db.q
+        .selectFrom('content_transfer_change')
+        .selectAll()
+        .where('node_key', 'in', keys)
+        .where('action', '=', 'recycle')
+        .where('before_event_id', 'is not', null)
+        .orderBy('id')
+        .execute()
+      for (const row of rows.map(mapChange))
+        if ((row.beforeEventId ?? 0) <= (eventOf.get(row.nodeKey) ?? 0)) last.set(row.nodeKey, row)
+    }
+    const kept = await keptServed(
+      this.#db,
+      [...last.values()].map(({ id }) => id),
+    )
+    return new Map(
+      [...last].map(([key, row]) => [
+        key,
+        {
+          head: row.beforeEventId ?? undefined,
+          published: row.beforePublishedEventId ?? undefined,
+          served: kept.get(row.id) ?? [],
+        },
+      ]),
+    )
+  }
+
   async changes(runId: string): Promise<TransferChange[]> {
-    const rows = await this.#db.q
-      .selectFrom('content_transfer_change')
-      .selectAll()
-      .where('run_id', '=', runId)
-      .orderBy('id')
-      .execute()
+    return this.#withServed(
+      await this.#db.q
+        .selectFrom('content_transfer_change')
+        .selectAll()
+        .where('run_id', '=', runId)
+        .orderBy('id')
+        .execute(),
+    )
+  }
+
+  async #withServed(rows: ReadonlyArray<Record<string, unknown>>): Promise<TransferChange[]> {
     const changes = rows.map(mapChange)
     const kept = await keptServed(
       this.#db,

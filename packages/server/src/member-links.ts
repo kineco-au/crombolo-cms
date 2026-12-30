@@ -8,10 +8,10 @@ import { normaliseUuid } from '@crombolo/core'
 import {
   AuditLog,
   type AuditSource,
-  currentSchemaState,
   type Db,
   ExternalLoginRepository,
   externalLoginProvider,
+  followingState,
   MemberRepository,
 } from '@crombolo/data'
 
@@ -51,9 +51,8 @@ export async function linkMembersByProperty(
     user?: { key: string; name: string }
   },
 ): Promise<MemberLinkOutcome> {
-  const state = await currentSchemaState(db)
   const members = new MemberRepository(db, {
-    nodeState: { version: state.version, revision: state.revision },
+    nodeState: await followingState(db),
   })
   const logins = new ExternalLoginRepository(db)
   const loginProvider = externalLoginProvider('member', options.provider)

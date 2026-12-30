@@ -3,10 +3,12 @@ import { describe, expect, test } from 'bun:test'
 import {
   besideLine,
   besideVersions,
+  lastReleases,
   notedBeside,
   type Published,
   withBesideLine,
 } from '../scripts/beside-versions.ts'
+import { words } from '../scripts/lived-in-site.ts'
 
 const all = (versions: string[], over: Record<string, string | undefined> = {}): Published =>
   new Map(versions.map((v) => [v, v in over ? over[v] : 'compatible']))
@@ -86,4 +88,20 @@ describe('what a release says of it', () => {
     expect(withBesideLine('## Unreleased\n', '1.0.1', 'x')).toBeUndefined()
     expect(notedBeside('## v1.0.10 — x\n\nTried beside 1.0.9.\n', '1.0.1')).toBeUndefined()
   })
+})
+
+test('a lived-in site is upgraded from the two newest releases below the candidate', () => {
+  const published = all(['0.99.3', '0.100.0', '0.101.0-rc.1', '0.101.0', '0.100.1'])
+  expect(lastReleases('0.101.0', published)).toEqual(['0.100.1', '0.100.0'])
+  expect(lastReleases('0.99.3', published)).toEqual([])
+})
+
+test('its commands are read as they are typed', () => {
+  expect(words('content update "/Events/Spring fair" --set "title=Ten to four"')).toEqual([
+    'content',
+    'update',
+    '/Events/Spring fair',
+    '--set',
+    'title=Ten to four',
+  ])
 })

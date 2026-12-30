@@ -17,9 +17,11 @@ import {
   ContentAppliedRepository,
   type ContentKind,
   ContentTypeRepository,
+  type ConvertValue,
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
+  draftOver,
   FolderRepository,
   filesOfNodes,
   givingWay,
@@ -33,6 +35,7 @@ import {
   type Named,
   type NameTaken,
   type NodeRow,
+  NotKeptInMain,
   nameTakenWords,
   newerDrafts,
   noteFilesToDelete,
@@ -111,6 +114,8 @@ export { REMOVED_PAGE_PREFIX }
 export interface WorkspaceMergeOptions {
   db: Db
   repository?: DocumentRepositoryOptions
+  /** The site's own converters before the built-in ones (story 1131). */
+  convert?: ConvertValue
   events: EventSink
   actor: Actor
   /** The user's id, for the events a merge writes; the user's key, for the workspace's record. */
@@ -1428,6 +1433,28 @@ export async function runWorkspaceMerge(
           for (const change of workspace.stagedChanges ?? [])
             if (applying.has(change.key))
               folders.push(...(await fileInFolders(shared, tx, change.filed ?? [])))
+          // Story 1076: a draft it leaves beside what went live, unless that is no longer what it goes beside.
+          for (const change of workspace.stagedChanges ?? [])
+            for (const draft of applying.has(change.key) ? (change.drafts ?? []) : []) {
+              const page = pages.find((p) => normaliseUuid(p.key) === normaliseUuid(draft.key))
+              const repo = shared.ofKind(draft.kind as ContentKind)
+              const now = page && (await repo.byKey(draft.key))
+              if (!page || !now?.published || now.isTrashed || draftOver(now) !== draft.over)
+                continue
+              await repo.update(
+                {
+                  key: now.key,
+                  contentTypeKey: now.contentTypeKey,
+                  parentKey: now.parentKey,
+                  values: draft.values,
+                  variants: draft.variants,
+                  keepNames: true,
+                } as SaveDocumentInput,
+                { answer: false },
+              )
+              await record({ type: 'saved', key: now.key })
+              page.eventId = (await repo.eventMarkers(now.key))?.head ?? page.eventId
+            }
           // Story 544: settings name media the workspace made, so they follow its pages.
           await afterPages?.()
           // Story 425: each page it made or moved, with its parent's children in order now.
@@ -1891,6 +1918,20 @@ async function apply(
       if (page.made || names || pagePlan.take.some((f) => f.field !== '@access')) {
         const save: SaveDocumentInput = { ...saveOf(pagePlan, options.userId), keepNames: true }
         if (names) save.variants = names.map((name) => ({ ...name, segment: null }))
+        try {
+          save.values = await shared.asMainKeeps(
+            save,
+            out.workspace,
+            new Set(pagePlan.take.map((f) => f.field)),
+            options.convert,
+          )
+        } catch (error) {
+          if (!(error instanceof NotKeptInMain)) throw error
+          out.refuse(
+            `"${pagePlan.name}": "${error.field}" has another editor in Main now, and what the workspace has in it ${error.message}. Change it in the workspace first.`,
+          )
+          continue
+        }
         // Story 456: blocks the merged definitions no longer offer where the workspace put them.
         const taken = new Set(pagePlan.take.flatMap((f) => (f.value ? [f.value.alias] : [])))
         for (const error of await shared.validate(save, null, 'blocks'))

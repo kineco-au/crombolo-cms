@@ -1536,6 +1536,11 @@ differ is reported and left. `--dry-run` says what it would create. `crombolo
 media export [<folder>] --out <dir>` writes the files back out as folders, and
 run again fetches only what is missing or differs.
 
+Types may be saved while an import runs (story 1074): the files after it go in as the types are by then. Where the media type
+that files of one ending were made as is changed or removed, so that the next would be made as another or not at all, the import
+stops at that file and names it, with the type. What went in stays: run it again to go on. A script that writes through
+`siteDocumentOperations`, `siteElementOperations` and the member operations goes on the same way.
+
 Both take `--profile` for a hosted site (story 845), as the person signed in to it:
 
 - **An import** asks about each file by its hash and sends only those the site has not got, one at a time. A file over
@@ -1767,7 +1772,8 @@ workspaces included, which a whole-site file (`site export`) does not.
   says of itself in the database every few seconds; looking takes seven seconds where one was seen in
   the last five minutes. `--yes` goes on with them running, and `-o json` lists them as `servers`.
   Each serves what was put back within a minute, whether `crombolo restore` or the host's own
-  Postgres tools put it back: a server sees that the last change it read is gone. What is saved
+  Postgres tools put it back: a server sees that the last change it read is gone. Visitors get their
+  pages meanwhile (story 1073): on Postgres a read that fails as its table was made again is asked again. What is saved
   while the restore runs may be lost, so stop them, or pause editing, where that matters.
   - The files are put back in this folder alone. A server with a disk of its own keeps the types,
     templates and code it has: deploy it again where the backup's are others.
@@ -1776,9 +1782,13 @@ workspaces included, which a whole-site file (`site export`) does not.
     runs: SQLite may damage a file replaced beneath it. Stop the server first to copy one.
 - **A backup is there whole or not at all** (story 952): it is written beside the others under a name that isn't listed, and named once it is done.
 - **A restore stopped partway leaves a site that is part one and part the other,** so `crombolo start` refuses to serve it, and says what to run:
-  the same restore again, or one of the backup it took first, to have the site as it was. Run again, it keeps that first backup and takes no other.
-  `crombolo health` says so too, under “Work cut short”.
+  the same restore again, or one of the backup it took first, to have the site as it was. `crombolo health` says so too, under “Work cut short”.
   A server that was running all along goes on, and serves what the database holds by then.
+- **No server starts from the site's folder while a restore writes to it** (story 1136). The restore keeps a note beside the backups, `.restoring.json`, from when it has taken its backup until it is done. One stopped in another
+  container can't be told from one still running for an hour, so the message then says that it may still be running and when it began. If it was stopped, run it again at once: nothing waits for the hour.
+  A server with a disk and a backups folder of its own doesn't see the note.
+- **Run again, it backs up what is there first,** as a server that ran on may have saved work since. That backup is listed as “partly restored, before restore of …” (`partly` with `-o json`), and `before` still names the first,
+  the site as it was, which is never pruned for it. Where the stopped restore left a SQLite file that can't be read, it says so and goes on without.
 - **A restore that fails before it has written anything changes nothing,** and the site starts as before. On SQLite it first waits for whoever is writing to the
   database, 15 seconds unless `CROMBOLO_LOCK_TIMEOUT_SECONDS` says otherwise, and is refused where they go on, so a busy server never has its file replaced beneath it.
 - **Postgres tools:** `pg_dump` and `pg_restore` from the `PATH` when they are as new as the
