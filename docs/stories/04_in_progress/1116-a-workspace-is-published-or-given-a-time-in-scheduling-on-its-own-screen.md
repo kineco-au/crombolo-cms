@@ -71,7 +71,7 @@ Today a workspace is published through a dialog, “Publish <name>?”, with *Go
 | Said by | What | Now |
 | --- | --- | --- |
 | `askPublish` | what goes live, comes down, stays down or waits for its own time, and what else is changed | under *Publish* in the section |
-| `askPublish` | a page under one that isn't live, as `LIVE_WORDS.arrives` | a callout at the head of the section |
+| `askPublish` | pages that arrive not live (`LIVE_WORDS.arrives`) | a callout at the head of the section |
 | `askPublish` | an address nothing will answer | *To accept*, now ticked. It was said, and accepted by pressing *Publish* |
 | `askPublish`, a release | what each workspace takes away, and what they do to each other | *To accept*, ticked |
 | `askPublish`, a release | how many workspaces and changes | the list of workspaces above the section |
