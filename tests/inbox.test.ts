@@ -3,6 +3,7 @@
  * read it: workspaces at a stage they may decide and form entries they may review, newest
  * first, nothing of either to anyone else; and every change told to each node's back offices.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,6 +24,7 @@ import {
   sectionCount,
 } from '../packages/backoffice-host/plugin/inbox-count.js'
 import { type EntryForm, saysOf } from '../packages/server/src/entry-forms.ts'
+import { aboutMain } from './support/about-main.ts'
 import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -102,6 +104,7 @@ async function site() {
     ...formFile('news', NEWS, false),
   })
   const admin = await signedInServer({
+    eachPublished: true,
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
     server: { asBefore669: true },
     config: {
@@ -190,6 +193,7 @@ const told = async (db: Db) =>
 
 describe(`what waits on a person (${dialectUnderTest}, story 595)`, () => {
   test('each sees only what waits on them, newest first, and no answer an entry holds', async () => {
+    aboutMain('1123')
     const s = await site()
     const request = await s.send('Privacy')
     await Bun.sleep(5)
@@ -249,6 +253,7 @@ describe(`what waits on a person (${dialectUnderTest}, story 595)`, () => {
   }, 30_000)
 
   test('over the remote protocol, as the person signed in', async () => {
+    aboutMain('1123')
     const s = await site()
     await s.send('Privacy')
     const discovery = (await (
@@ -273,6 +278,7 @@ describe(`what waits on a person (${dialectUnderTest}, story 595)`, () => {
   }, 30_000)
 
   test('every change is told to each node, and empties no cache', async () => {
+    aboutMain('1123')
     const s = await site()
     const checkpoint = await latestCheckpoint(s.db)
     const steps = async (work: () => Promise<unknown>) => {
@@ -309,6 +315,7 @@ interface Listed {
 
 describe(`the Inbox narrowed (${dialectUnderTest}, story 632)`, () => {
   test('each pill counts what it lists, for you, everything and done', async () => {
+    aboutMain('1123')
     const s = await site()
     const request = await s.send('Privacy')
     const first = await s.enter(VISITS)
@@ -366,6 +373,7 @@ describe(`the Inbox narrowed (${dialectUnderTest}, story 632)`, () => {
   }, 60_000)
 
   test('pages run through every kind, newest first, with nothing twice or left out', async () => {
+    aboutMain('1123')
     const s = await site()
     for (let i = 0; i < 4; i++) {
       await s.enter(i % 2 ? VISITS : NEWS)

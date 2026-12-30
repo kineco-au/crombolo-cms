@@ -4,6 +4,7 @@
  * other; the change, the request and the audit log record it; each workflow's approvers are
  * told once; a site setting turns it off; CI and API clients never.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +15,7 @@ import {
   UserGroupRepository,
 } from '@crombolo/data'
 import { toldWords, WITHOUT_APPROVAL_WORDS, withoutApprovalRefusal } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -100,6 +102,7 @@ async function site(config: Record<string, unknown> = {}) {
   )
   writeFiles(root, files)
   const admin = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -402,6 +405,7 @@ describe(`publishing without approval in Main (${dialectUnderTest}, story 672)`,
   })
 
   test('offered to an administrator where the publisher’s skip is not; saved, published, recorded and told once', async () => {
+    aboutMain('1123')
     const s = await site()
     const plain = await s.call(
       s.admin,
@@ -462,6 +466,7 @@ describe(`publishing without approval in Main (${dialectUnderTest}, story 672)`,
   })
 
   test('refused to anyone else, and without a reason', async () => {
+    aboutMain('1123')
     const s = await site()
     const asked = async (who: Harness, headers: Record<string, string>) => {
       const answer = await s.call(
@@ -482,6 +487,7 @@ describe(`publishing without approval in Main (${dialectUnderTest}, story 672)`,
 
 describe(`a site that turns it off (${dialectUnderTest}, story 672)`, () => {
   test('not offered, and refused, on a workspace and in Main', async () => {
+    aboutMain('1123')
     const s = await site({ publishWithoutApproval: false })
     const { key } = await s.workspace('Recall notice', 'Recall')
     await s.send(key)
