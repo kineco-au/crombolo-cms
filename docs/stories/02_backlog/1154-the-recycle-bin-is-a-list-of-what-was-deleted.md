@@ -1,7 +1,7 @@
 # 1154 — The recycle bin is a list of what was deleted
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1036, 1114, 1149, 1151, 1152
+**Depends on:** 1114, 1149, 1151, 1152
 
 ## Story
 
@@ -23,13 +23,13 @@ As an editor, I want the recycle bin to show what was deleted, by whom, when, an
 - A row: name, kind, where it was, who deleted it and when, how many went with it, when it goes. One whose place is gone, one a change already restores, and one whose type is gone.
 - An item opened from the list, read only, with what went with it below.
 - *Restore*: where it goes, another place, who will see it.
-- The ordinary delete and *Empty*, and *Delete permanently* with each (`1036`), with their words.
+- *Delete* and *Empty*, each with a plain confirmation. Decided by the maintainer, 2026-12-30: no *Delete permanently* box (`1036` is the command line's).
 
 **To build:**
 
 1. **What it reads:** a route of the plugin’s own under `/umbraco/crombolo/api`, from `binItems`, with pages, a search by name, `goesAt`, the number below and the change that restores it. It gives a person what the bin gives them today, and no more.
 2. **The list,** `recycle-bin-list.js` with a pure `-model.js`, in place of the client’s collection at the bin’s root in the three sections. The tree keeps one *Recycle bin* entry that no longer opens out.
-3. **An item opened** is the client’s own editor, read only by the rule of `1114`, with *Restore* and *Delete* in its bar. *Delete* and *Empty* ask with the box *Delete permanently* (`1036`), unticked.
+3. **An item opened** is the client’s own editor, read only by the rule of `1114`, with *Restore* and *Delete* in its bar. *Delete* and *Empty* ask with a plain confirmation, with no box.
 4. **The client’s actions** on an item in the bin are replaced by the plugin’s: they call the same routes. What only the fork can change is one commit there, pushed to its branch first.
 5. **What leads there:** a deleted row in a change’s page and in a workspace’s summary, whose links exist (`workspace-client.js`), open the item in the list.
 

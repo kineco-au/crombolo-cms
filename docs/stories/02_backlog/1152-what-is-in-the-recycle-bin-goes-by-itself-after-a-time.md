@@ -36,6 +36,8 @@ As someone who runs a site, I want what was deleted long ago to go without anyon
 
 **Decided by the maintainer, 2026-12-30:** *Delete permanently* and *Empty* are done in Main at once, as today, with the rights they ask today, a confirmation and a line in the audit log.
 
+**Decided by the maintainer, 2026-12-30, last of that day's on this:** the back office has no *Delete permanently*. The bin's *Delete* and *Empty* ask with a plain confirmation and are the ordinary delete: what the change kept stays, and its undo still brings the item back. Deleting permanently is `--permanently` on `crombolo content delete` and `crombolo recycle-bin empty`, here and with `--profile`, with the rights the bin's delete and empty ask. What is kept is erased by itself after a time in `1158` (0.119.0). In this story the bin's two actions are *Delete* and *Empty*, whatever a line below calls them.
+
 **Decided by the maintainer, 2026-12-30:** `1036` is in 0.118.0, and *Delete permanently* means what it says there: nothing is kept anywhere. The ordinary delete from the bin, and what goes by itself, are kept by the change that deleted them, as today, and are never called permanent. Where this story says *Delete permanently* for the action there is today, it is the ordinary one.
 
 **Settled here.** The files of media that goes by itself are kept their `CROMBOLO_DELETED_MEDIA_DAYS` from that day, as when the bin is emptied. Webhooks hear what they hear when one item is deleted from the bin, and not *recycle bin emptied*.
@@ -53,7 +55,7 @@ As someone who runs a site, I want what was deleted long ago to go without anyon
 - [ ] Undoing the change that deleted it, in *Changes*, brings it back afterwards as it does after the bin is emptied today, and media with its file while that is kept.
 - [ ] What an open change restores doesn’t go while it is open.
 - [ ] The audit log says what went and why, and the bin’s list says when each will.
-- [ ] *Delete permanently* and *Empty* are done in Main at once, with the rights they ask today, and are in the audit log.
+- [ ] *Delete* and *Empty* are done in Main at once, with the rights they ask today, and are in the audit log.
 - [ ] `crombolo recycle-bin list` says when each goes, and `crombolo recycle-bin empty` answers as before. No new command: nobody starts it.
 - [ ] The passing of the days joins the sequences of `938` as a step of the clock, on one site and with the second site of `1049`.
 - [ ] Tested on SQLite and Postgres. `docs/configuration.md`, `docs/changes.md` and `docs/operations.md` say it. Release notes, heading *Upgrading*, and `bun run generate`.

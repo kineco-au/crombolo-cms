@@ -1,6 +1,6 @@
 # 1036 — Something can be deleted permanently
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
 **Depends on:** 943, 1097, 1148, 1152
 
 ## Story
@@ -15,7 +15,7 @@ The other thing missing, that an undone deletion loses the item’s earlier vers
 
 It covers what a person deletes, not what a publish, an undo or an import does.
 
-**Decided:** it is a choice as something is deleted for good. Where the item is deleted from the recycle bin, or the bin is emptied, the confirmation has a box, unticked: **Delete permanently**, and beneath it *This can’t be undone.* It is there for whoever may delete from the bin. The command’s flag is `--permanently`. `943` uses the same words for media.
+**Decided by the maintainer, 2026-12-30, last of that day's on this:** the back office has no *Delete permanently*. The bin's *Delete* and *Empty* ask with a plain confirmation and are the ordinary delete: what the change kept stays, and its undo still brings the item back. Deleting permanently is `--permanently` on `crombolo content delete` and `crombolo recycle-bin empty`, here and with `--profile`, with the rights the bin's delete and empty ask. What is kept is erased by itself after a time in `1158` (0.119.0). The lines below that speak of a box are from before it: there is none. The flag's question says *This can’t be undone* and *Its name stays in Changes and the audit log*, and `--yes` answers it. `943` uses the same word for media.
 
 Backups made before still hold what was deleted, which the guide says.
 
@@ -55,7 +55,7 @@ Backups made before still hold what was deleted, which the guide says.
 2. **The one function of `1152`** takes `permanently`. It deletes without giving the text to a change, and calls step 1 in the same transaction, a part at a time for a large bin. The media flag becomes this one.
 3. **After the commit,** a kind of work in `1097`’s journal, `erased`, that bears being done twice: the unnamed texts, the files, the searches outside, and a second look for what was being written meanwhile. **Its note holds keys and hashes, never a text.**
 4. **Undo, export and staging** read `erased`: *Not back, as it was deleted permanently*. Where nothing else would come back, the undo is refused with that sentence.
-5. **The routes, the protocol and the commands,** then the box, on `1154`’s board and screens.
+5. **The routes, the protocol and the commands.** No screen.
 
 **Settled here**
 
@@ -81,9 +81,9 @@ Backups made before still hold what was deleted, which the guide says.
 - [ ] A page, a Library item or a media item deleted permanently, alone or with the bin, leaves nothing of what it or what was below it held: no change, version, workspace or file has it, nor any table, shown by looking for a word of it in all of them. Its name stays, and the confirmation says so. What can’t be reached, such as another site or a backup, is named before it is confirmed.
 - [ ] Every row of the plan’s first table is tried, with a text that another item shares, which that item keeps.
 - [ ] *Changes* still says that something was deleted, by whom and when, and not what it held. Its undo says that it was deleted permanently, and brings back the rest of that change. An export of any change that named it goes through and says it is left out.
-- [ ] Someone who may not delete from the bin isn’t offered the box and is refused, by the back office, the Management API, the command and the protocol alike.
+- [ ] Someone who may not delete from the bin is refused `--permanently`, by the Management API, the command and the protocol alike. The back office offers it to nobody.
 - [ ] A server stopped partway leaves an item that is whole or one that the next server finishes erasing, on both databases. Nothing of it is in the journal or the log.
-- [ ] Something deleted with the box unticked, or that left the bin by itself, can be deleted permanently afterwards by its key on the command line. The other items of that change are still brought back by its undo. No screen offers it but the bin's own confirmations.
+- [ ] Something deleted from the bin, or that left it by itself, can be deleted permanently afterwards by its key on the command line. The other items of that change are still brought back by its undo. No screen offers it.
 - [ ] `crombolo content delete` and `crombolo recycle-bin empty` take `--permanently`, for pages, media and the Library, and ask first unless given `--yes`, here and with `--profile`. A site too old to erase refuses it, and says why.
 - [ ] Both ways of deleting are in the pairs and sequences of `938`, and in the round trips of `950`.
 - [ ] Tests on SQLite and Postgres, the docs, the guide and release notes, and `bun run generate`.
