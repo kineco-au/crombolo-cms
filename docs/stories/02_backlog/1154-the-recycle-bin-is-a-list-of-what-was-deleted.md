@@ -1,7 +1,7 @@
 # 1154 — The recycle bin is a list of what was deleted
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1114, 1149, 1151, 1152
+**Depends on:** 1036, 1114, 1149, 1151, 1152
 
 ## Story
 
@@ -23,7 +23,7 @@ As an editor, I want the recycle bin to show what was deleted, by whom, when, an
 - A row: name, kind, where it was, who deleted it and when, how many went with it, when it goes. One whose place is gone, one a change already restores, and one whose type is gone.
 - An item opened from the list, read only, with what went with it below.
 - *Restore*: where it goes, another place, who will see it.
-- *Delete permanently* and *Empty*, with their words.
+- The ordinary delete and *Empty*, and *Delete permanently* with each (`1036`), with their words.
 
 **To build:**
 

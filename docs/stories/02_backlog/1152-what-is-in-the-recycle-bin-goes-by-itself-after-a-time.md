@@ -36,7 +36,7 @@ As someone who runs a site, I want what was deleted long ago to go without anyon
 
 **Decided by the maintainer, 2026-12-30:** *Delete permanently* and *Empty* are done in Main at once, as today, with the rights they ask today, a confirmation and a line in the audit log.
 
-**To be decided:** what *Delete permanently* promises. In `1036` those words mean that nothing is kept anywhere. Until that is built, the change that deleted a page keeps what it held, with no limit of time.
+**Decided by the maintainer, 2026-12-30:** `1036` is in 0.118.0, and *Delete permanently* means what it says there: nothing is kept anywhere. The ordinary delete from the bin, and what goes by itself, are kept by the change that deleted them, as today, and are never called permanent. Where this story says *Delete permanently* for the action there is today, it is the ordinary one.
 
 **Settled here.** The files of media that goes by itself are kept their `CROMBOLO_DELETED_MEDIA_DAYS` from that day, as when the bin is emptied. Webhooks hear what they hear when one item is deleted from the bin, and not *recycle bin emptied*.
 

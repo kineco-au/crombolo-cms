@@ -1,7 +1,7 @@
 # 1036 — Something can be deleted permanently
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L
-**Depends on:** 943
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Depends on:** 943, 1152
 
 ## Story
 
@@ -19,6 +19,8 @@ It covers what a person deletes, not what a publish, an undo or an import does.
 **Decided:** it is a choice as something is deleted for good. Where the item is deleted from the recycle bin, or the bin is emptied, the confirmation has a box, unticked: **Delete permanently**, and beneath it *This can’t be undone.* It is there only for those with the right. The command’s flag is `--permanently`. `943` uses the same words for media.
 
 Backups made before still hold what was deleted, which the guide says.
+
+**Into 0.118.0 by the maintainer, 2026-12-30,** with the recycle bin as a list (`1150` to `1155`), so that *Delete permanently* means it from the start, beside an ordinary delete.
 
 **To look at when it is planned:** what else holds the content, such as earlier changes of the same item, open workspaces, the search index, and sites the changes were carried to; and what somebody does who left the box unticked.
 
