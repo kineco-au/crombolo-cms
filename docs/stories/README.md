@@ -185,7 +185,7 @@ requests, only server-side and build-time front ends can call it.
 | `1094` | What each way of importing decides for itself is listed (0.119.0) | should | S | backlog | 1090, 1119, 1120, 1123 |
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094 |
 | `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | M | ready | — |
-| `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | backlog | 1074 |
+| `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | ready | 1074 |
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | ready | — |
 | `1140` | An undo of an import keeps what it was told to keep: a media file, and words changed before it finished (0.118.0) | should | S | ready | — |
 
@@ -300,7 +300,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1104` | What each operation records is listed (0.119.0) | should | S | backlog | 1093 |
 | `1105` | An operation says once what it did, and every record is written from that (0.119.0) | should | L | backlog | 1104 |
 | `1106` | A dry run is the thing itself, not written (0.119.0) | should | M | backlog | 1088 |
-| `1144` | A restore keeps servers and other restores off for all of the time it runs (0.118.0) | should | S | backlog | 1136 |
+| `1144` | A restore keeps servers and other restores off for all of the time it runs (0.118.0) | should | S | ready | 1136 |
 
 ### Epic S — Workspaces and changes
 
@@ -381,10 +381,8 @@ it.
 | `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | ready | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1159` | Undoing a sort in a workspace puts every item back where it was (0.118.0) | should | S | ready | — |
-| `1160` | A test run leaves no database behind (0.118.0) | should | S | in progress | — |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
-| `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | backlog | 1133 |
-| `1147` | A change is there from when it is begun, and says how it stands (0.118.0) | must | M | in progress | — |
+| `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
 | `1148` | What is done in one step makes a change with no workspace (0.118.0) | must | L | backlog | 1114, 1147 |
 | `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | backlog | 1116, 1147, 1148 |
 | `1150` | What is in the recycle bin stays as it was deleted (0.118.0) | must | M | backlog | 1126 |
@@ -428,8 +426,8 @@ locked where the code is locked. The stories record decisions to settle before e
 | `1047` | A site converts a field’s values its own way (0.119.0) | should | M | ready | 975 |
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 | `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | backlog | 1111 |
-| `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | backlog | 977 |
-| `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | backlog | 1130, 1131 |
+| `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | ready | 977 |
+| `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | ready | 1130, 1131 |
 
 ### Epic U — The Components tab
 
