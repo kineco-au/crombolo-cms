@@ -21,11 +21,20 @@ A release build runs them for ten minutes on each database. Asked of the plan fo
 
 ## Acceptance criteria
 
-- [ ] A scheduled workflow runs the sequences on SQLite and Postgres, from a new seed each night, for an hour on each.
-- [ ] A failure opens an issue in the repository with the seed and the commit, adds to it while it lasts and closes it when a night passes, as `951` does for the benchmark.
-- [ ] It runs only when `main` has changed since the last night it passed.
-- [ ] Neither the issue nor the log says what the steps were.
-- [ ] The random stops of `952` run in it too, for ten minutes on each database.
-- [ ] CI no longer runs either on a release commit, `release:verify-ci` doesn't ask for them, and `--skip-sequences` is gone from the workflows and the docs.
-- [ ] `docs/testing.md` says how to run a night’s seed again.
-- [ ] No `crombolo` command: it adds a workflow only.
+- [x] A scheduled workflow runs the sequences on SQLite and Postgres, from a new seed each night, for an hour on each.
+- [x] A failure opens an issue in the repository with the seed and the commit, adds to it while it lasts and closes it when a night passes, as `951` does for the benchmark.
+- [x] It runs only when `main` has changed since the last night it passed.
+- [x] Neither the issue nor the log says what the steps were.
+- [x] The random stops of `952` run in it too, for ten minutes on each database.
+- [x] CI no longer runs either on a release commit, `release:verify-ci` doesn't ask for them, and `--skip-sequences` is gone from the workflows and the docs.
+- [x] `docs/testing.md` says how to run a night’s seed again.
+- [x] No `crombolo` command: it adds a workflow only.
+- [ ] It has run once in GitHub Actions, started by hand, with what it does to the issue looked at. It can't before `main` is pushed.
+
+## Implementation
+
+- **The workflow** is `.github/workflows/sequences.yml`, at 01:30 UTC. `scripts/sequences-issue.ts` says beforehand whether there is anything to run, and keeps the issue afterwards.
+- **An issue's seeds are run again first,** each night. A night of new seeds that finds nothing doesn't show that an old fault is gone, so the issue is closed only by a night in which those pass too.
+- **Only an issue these runs opened is theirs:** one of the same title by somebody else is left alone, and nothing but seeds is read from its text.
+- **`CROMBOLO_SEQUENCES=seeds`** (`tests/support/seeds-found.ts`) keeps the steps out of the log. Tried on 2026-12-30 with three seeds known to fail: the log and the file of what was found have the seed alone.
+- **Tests:** `tests/sequences-issue.test.ts`, and `tests/test-shard.test.ts` holds CI to having neither run.

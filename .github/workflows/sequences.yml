@@ -1,0 +1,161 @@
+# Story 1033: sequences of operations and stops chosen by a seed (stories 938 and 952), an
+# hour and ten minutes on each database, each night that `main` has changed since one
+# passed. Not in CI: a new seed may find an old fault, which says nothing of the push or
+# the release it would stop. A fault is told in an issue (scripts/sequences-issue.ts).
+name: Random operations
+
+on:
+    schedule:
+        # Each night at 01:30 UTC.
+        - cron: "30 1 * * *"
+    workflow_dispatch:
+
+concurrency:
+    group: sequences
+
+permissions:
+    contents: read
+
+env:
+    BUN_VERSION: "1.4.4"
+    DIST_PATH: packages/backoffice-dist/dist
+
+jobs:
+    before:
+        name: anything to run
+        if: github.ref == 'refs/heads/main'
+        runs-on: ubuntu-latest
+        permissions:
+            actions: read
+            contents: read
+            issues: read
+        outputs:
+            run: ${{ steps.before.outputs.run }}
+            sqlite: ${{ steps.before.outputs.sqlite }}
+            postgres: ${{ steps.before.outputs.postgres }}
+        steps:
+            - uses: actions/checkout@v5
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: ${{ env.BUN_VERSION }}
+            - id: before
+              env:
+                  GITHUB_TOKEN: ${{ github.token }}
+              run: bun run scripts/sequences-issue.ts before
+
+    sequences:
+        name: sequences (${{ matrix.dialect }})
+        needs: before
+        if: needs.before.outputs.run == 'true'
+        runs-on: ubuntu-latest
+        timeout-minutes: 120
+        strategy:
+            fail-fast: false
+            matrix:
+                dialect: [sqlite, postgres]
+        # One for each database, so that neither writes over the other's.
+        outputs:
+            sqlite: ${{ steps.found.outputs.sqlite }}
+            postgres: ${{ steps.found.outputs.postgres }}
+        services:
+            db:
+                image: postgres:18-alpine
+                env:
+                    POSTGRES_USER: crombolo
+                    POSTGRES_PASSWORD: crombolo
+                    POSTGRES_DB: crombolo_test
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U crombolo -d crombolo_test"
+                    --health-interval 2s
+                    --health-timeout 3s
+                    --health-retries 30
+        env:
+            CROMBOLO_DB: ${{ matrix.dialect }}
+            CROMBOLO_POSTGRES_URL: postgres://crombolo:crombolo@localhost:5432/crombolo_test
+            CROMBOLO_SEQUENCES_SEED: ${{ github.run_id }}
+            CROMBOLO_TEST_SHARDS: '2'
+            # What is public says the seed and not the steps (docs/testing.md, "Each night").
+            CROMBOLO_SEQUENCES: seeds
+            CROMBOLO_SEQUENCES_FOUND: ${{ github.workspace }}/sequences-found.txt
+        steps:
+            - uses: actions/checkout@v5
+            # Throwaway data: no durability to pay for. All three take a reload, so
+            # the service container needs no command line of its own.
+            - name: Tune Postgres for tests
+              if: matrix.dialect == 'postgres'
+              env:
+                  PGPASSWORD: crombolo
+              run: |
+                  # The health check can pass while the image still initialises on
+                  # a socket only, so wait for TCP before tuning.
+                  for _ in $(seq 1 30); do
+                    pg_isready -h localhost -U crombolo -d crombolo_test && break
+                    sleep 1
+                  done
+                  psql -h localhost -U crombolo -d crombolo_test -v ON_ERROR_STOP=1 \
+                    -c "ALTER SYSTEM SET fsync = off" \
+                    -c "ALTER SYSTEM SET synchronous_commit = off" \
+                    -c "ALTER SYSTEM SET full_page_writes = off" \
+                    -c "SELECT pg_reload_conf()"
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: ${{ env.BUN_VERSION }}
+            - run: bun install --frozen-lockfile
+            - run: bun run generate:types
+            - uses: actions/setup-node@v5
+              with:
+                  node-version: '24'
+            - uses: actions/cache@v6
+              id: dist
+              with:
+                  path: ${{ env.DIST_PATH }}
+                  key: >-
+                      backoffice-dist-${{ hashFiles('bun.lock', 'scripts/vendor-backoffice.ts',
+                      'packages/backoffice-dist/upstream-static/**',
+                      'packages/backoffice-dist/UMBRACO_CLIENT', 'scripts/fork.ts') }}
+            - if: steps.dist.outputs.cache-hit != 'true'
+              run: bun run vendor:backoffice
+            # First, as an issue is closed only once the seeds it names find nothing.
+            - name: The open issue's seeds again
+              env:
+                  SEEDS: ${{ needs.before.outputs[matrix.dialect] }}
+              shell: bash
+              run: |
+                  failed=0
+                  while read -r kind seed; do
+                    [ -z "$kind" ] || bun run "test:$kind" --seed "$seed" < /dev/null || failed=1
+                  done <<< "${SEEDS//, /$'\n'}"
+                  exit $failed
+            - if: ${{ !cancelled() }}
+              run: bun run test:sequences --minutes 60
+            - if: ${{ !cancelled() }}
+              run: bun run test:stops --minutes 10
+            - id: found
+              if: always()
+              env:
+                  DIALECT: ${{ matrix.dialect }}
+              run: |
+                  touch "$CROMBOLO_SEQUENCES_FOUND"
+                  echo "$DIALECT=$(sort -u "$CROMBOLO_SEQUENCES_FOUND" | paste -sd, -)" >> "$GITHUB_OUTPUT"
+
+    after:
+        name: the issue
+        needs: sequences
+        if: always() && (needs.sequences.result == 'failure' || needs.sequences.result == 'success')
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            issues: write
+        steps:
+            - uses: actions/checkout@v5
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: ${{ env.BUN_VERSION }}
+            - env:
+                  GITHUB_TOKEN: ${{ github.token }}
+                  CROMBOLO_SEQUENCES_RESULT: ${{ needs.sequences.result }}
+                  FOUND_SQLITE: ${{ needs.sequences.outputs.sqlite }}
+                  FOUND_POSTGRES: ${{ needs.sequences.outputs.postgres }}
+              run: bun run scripts/sequences-issue.ts after

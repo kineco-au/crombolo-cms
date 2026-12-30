@@ -299,7 +299,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | in progress | 952 |
 | `1092` | What pages, media and the Library do differently is listed (0.118.0) | should | S | ready | — |
 | `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.118.0) | should | L | backlog | 1092 |
-| `1096` | What writes the database and files together is listed (0.118.0) | must | S | backlog | 952, 1064 |
+| `1096` | What writes the database and files together is listed (0.118.0) | must | S | ready | 952, 1064 |
 | `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | backlog | 1096 |
 | `1098` | A publish writes its files after it commits (0.118.0) | must | M | backlog | 1097 |
 | `1099` | Every note of work cut short is in the journal (0.118.0) | should | L | backlog | 1097 |

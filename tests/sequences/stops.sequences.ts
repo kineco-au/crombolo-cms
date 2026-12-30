@@ -16,6 +16,7 @@ import { BACKOFFICE, type Harness, V1 } from '../support/harness.ts'
 import { mediaMaker } from '../support/media-commands.ts'
 import type { Cleanup } from '../support/one-language-sites.ts'
 import { otherSite, siteOf } from '../support/replaced-site.ts'
+import { foundAt, SEEDS_ONLY } from '../support/seeds-found.ts'
 import { stoppable } from '../support/stops.ts'
 import { BULLETIN, bulletinLive } from '../support/two-languages.ts'
 
@@ -318,7 +319,10 @@ test(`servers stopped at any moment (${dialectUnderTest}, story 952)`, async () 
         await (name === 'a restore' ? restored : replaced)(afterMs)
       }
     } catch (error) {
-      const said = `seed ${seed}, ${name} killed after ${ms} ms: ${(error as Error).message}`
+      foundAt('stops', seed)
+      const said = SEEDS_ONLY
+        ? `seed ${seed}`
+        : `seed ${seed}, ${name} killed after ${ms} ms: ${(error as Error).message}`
       console.log(`FOUND ${said}\n`)
       faults.push(said)
       // What comes next begins on a site that is whole.
@@ -331,4 +335,4 @@ test(`servers stopped at any moment (${dialectUnderTest}, story 952)`, async () 
   while (on && on.cleanup.length > 0) await on.cleanup.pop()?.()
   console.log(`${tried} stops from seed ${FIRST}${STEP === 1 ? '' : `, every ${STEP}`}`)
   expect(faults.join('\n\n')).toBe('')
-}, 2_000_000)
+}, 5_400_000)
