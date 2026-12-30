@@ -52,6 +52,7 @@ Tests in `tests/change-who-may-see.test.ts`, committed failing, showed four more
 
 - **A page deleted for good on the other site** was made again there without its rule, by an ordinary edit or by an open workspace. Each page a change leaves standing now says it, as `rule`, which changes nothing where the page is there.
 - **One that doesn't say isn't made,** and is named. This replaces what is said above of an older change: a page it only edits is taken as it was; one it would have to make is refused. The site it comes from is upgraded first.
+  New ordinary pages from an older release are refused too: decided by the maintainer, 2026-12-30. The other choices were to take them with a warning, or silently.
 - **A rule in `rules` is taken only with its page's deletion.** Where that was a conflict, or the change deletes no such page, the rule there stays. The stage and its preview list each, in `rules` and `notes`.
 - **Edits since a time** gave a page copied and then changed the rule it was copied with. They give the one it has.
 - **A page the person may not open** was named in a conflict or a note. It is *A page you may not open* now, unless the change itself names it.
