@@ -32,7 +32,9 @@ async function letters(kind: Kind) {
   const id = (await new WorkspaceRepository(s.db).byKey(workspace))?.id as number
   const sort = async (order: string) => {
     const sorting = [...order].map((name, sortOrder) => ({ key: keyOf(name), sortOrder }))
-    const pages = new DocumentRepository(s.db).ofKind(kind).inWorkspace(id)
+    const pages = new DocumentRepository(s.db, { nodeState: s.h.server.schema.nodeState })
+      .ofKind(kind)
+      .inWorkspace(id)
     expect(await pages.sort(parent, sorting)).toBe('sorted')
   }
   const away = {

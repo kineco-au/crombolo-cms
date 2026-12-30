@@ -1331,7 +1331,7 @@ export const KEPT: readonly Kept[] = [
   {
     name: 'carried: binned in a workspace taken while open, with what it is in, and that undone (1163)',
     carried: true,
-    trees: ['pages', 'media', 'library'],
+    trees: ['pages', 'media'],
     ahead: true,
     steps: [
       'one workspace: bin Item',

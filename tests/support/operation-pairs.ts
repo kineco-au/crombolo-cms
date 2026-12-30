@@ -393,7 +393,9 @@ export async function step(
   await closeChanges(s)
   say(whole.done ? 'done' : `refused: ${whole.reason}`)
 
-  if (workspace && whole.done && /^(bin|delete)$/.test(operation)) s.removedThere.add(key)
+  // What is in the bin already is not binned by itself (1163).
+  const removes = operation === 'delete' || (operation === 'bin' && !now.get(key)?.binned)
+  if (workspace && whole.done && removes) s.removedThere.add(key)
   if (workspace && whole.done && operation === 'delete')
     s.wentThere.set(
       key,

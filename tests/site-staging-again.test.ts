@@ -805,6 +805,9 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
     await s.make(guides, 'Guides')
     await s.make(guide, 'Guide')
     await s.rebase()
+    // Measured from what the source published last, not from Main as it is.
+    await s.merge(await s.first(s.bundle((c) => c.value(HOME, 'body', 'Published'))))
+    await s.rebase()
     const workspace = await s.first(
       s.bundle((c) => {
         c.node(guide).parent = guides
@@ -814,6 +817,9 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
     await s.ok(await s.send('PUT', `${V1}/document/${guide}/move-to-recycle-bin`))
     const answered = await s.again(s.bundle())
     expect(answered.status, JSON.stringify(answered.body)).toBe(200)
+    expect(await s.workspaces.pending(await s.idOf(workspace))).toMatchObject([
+      { key: made, kind: 'orphaned' },
+    ])
     const page = await (await s.inside(workspace)).byKey(made)
     expect(page).toMatchObject({ parentKey: null, trashed: false })
     expect(await s.field(made, 'body', workspace)).toBe('Made body')

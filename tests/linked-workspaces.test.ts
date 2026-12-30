@@ -822,13 +822,15 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
       await here.send('PUT', `${V1}/document/${guide}/move`, { target: { id: guides } }, mine),
     )
     expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
-    expect(await there.parentOf(theirs, guide)).toBe(guides)
+    const id = (await there.workspaces.byKey(theirs))?.id as number
+    const moved = (await there.workspaces.pending(id)).map(({ key, kind }) => ({ key, kind }))
+    expect(moved).toEqual([{ key: guide, kind: 'move' }])
     await there.make(made, 'Made', { title: 'Made there' }, theirs, guide)
     await there.ok(await there.send('PUT', `${V1}/document/${guide}/move-to-recycle-bin`))
 
     await here.ok(await here.send('DELETE', `${WORKSPACES}/${mine}/changes/${guide}`), 204)
     expect(await exchange(here, mine, there)).toMatchObject({ status: 200, conflicts: [] })
-    const id = (await there.workspaces.byKey(theirs))?.id as number
+    expect(await there.workspaces.pending(id)).toMatchObject([{ key: made, kind: 'orphaned' }])
     const page = await new DocumentRepository(there.db, { workspace: id }).byKey(made)
     expect(page).toMatchObject({ parentKey: null, trashed: false })
   }, 120_000)
