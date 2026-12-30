@@ -1590,6 +1590,40 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     return [...out.values()]
   }
 
+  /**
+   * Story 1083: the folders above what an open workspace makes or changes, those its publish will
+   * make among them, with each item in the one it will be put in: nothing on the site has them yet.
+   */
+  async function foldersFiled(
+    workspace: Workspace,
+    pages: readonly ChangeBundlePage[],
+  ): Promise<ChangeFolder[]> {
+    const { nodes } = repo('document')
+    const made = new Map<string, ChangeFolder>()
+    for (const item of (workspace.stagedChanges ?? []).flatMap((c) => c.filed ?? [])) {
+      const page = pages.find((p) => p.key === normaliseUuid(item.key))
+      if (!page?.after || !same(page.parentKey, item.from)) continue
+      let into: string | null = null
+      for (const folder of item.folders) {
+        const key = normaliseUuid(folder.key)
+        const here = await nodes.byKey(key)
+        if (folder.here && (!here || here.trashed)) continue
+        if (here?.trashed) break
+        if (!here && !made.has(key))
+          made.set(key, { key, kind: item.kind, name: folder.name, parentKey: into })
+        into = key
+      }
+      if (into !== null) page.parentKey = into
+    }
+    const above = await foldersAbove([
+      ...pages,
+      ...[...made.values()].map(
+        ({ kind, parentKey }) => ({ kind, parentKey, action: 'update' }) as ChangeBundlePage,
+      ),
+    ])
+    return [...above, ...made.values()]
+  }
+
   function bundleOf(input: {
     key: string
     name: string | null
@@ -2074,6 +2108,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
       // Story 793: live or not as its merge would leave it, and when its own schedule says.
       const publish = goesLive.get(page.key)
+      // Story 1083: one it made, which nothing serves yet, as its publish leaves it.
+      if (out.after && page.made && publish) {
+        out.after.published = true
+        const live = publish.cultures
+        if (live && live.length < Object.keys(out.after.names ?? {}).length) out.after.live = live
+        else delete out.after.live
+      }
       if (out.after?.published && publish) out.publishes = publish
       if (!linked && out.before && publish && !page.made)
         await fromLive(out, page.baseEvent, publish.cultures, reads)
@@ -2121,6 +2162,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const before = (await repo(kind, undefined, reads).byKey(pending.key)) ?? null
       if (before) pages.push(pageOf(pending.key, kind, 'delete', before, before, null, null))
     }
+    const folders = await foldersFiled(workspace, pages)
     const bundle = bundleOf({
       key: workspace.key,
       name: workspace.name,
@@ -2132,7 +2174,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       pages,
       extensions: await namedFor({ pages, files }),
       openPages: (workspace.stagedChanges ?? []).flatMap((c) => c.openPages ?? []),
-      folders: await foldersAbove(pages),
+      folders,
       rules: rulesOfGone(pages, rules),
     })
     return {

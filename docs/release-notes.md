@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **An open workspace is taken whole (1083).** A page or Library item made or copied in a workspace that is sent to another site before it is published here stayed a draft when it was published there. It now goes live there, as it does here. A Library folder that a package brings into the
+  workspace goes with its items; they landed at the top level. The same workspace ends the same whether it is sent open or once published, and so does one linked to another site's. No migration and no new command. `docs/changes.md`, “Between sites”.
+
+  *Upgrading:* upgrade the site that the workspace is sent **from**. **A page made in a workspace now goes live on the other site when that publishes it,** where it was left for somebody to publish. In a workspace sent before the upgrade it still arrives as a draft, and the answer says so: send it again, or publish the page there.
+
 - **An edit published in Main arrives on the other site (1075).** On a page in languages, what was saved as a draft and then published never reached a site that takes changes from this one, and nothing said so. It now goes live there, in each language published
   and for what they share. The same edit no longer gets in the way of what is done to the page next:
   - A page with a draft that both sites have can be changed in a workspace without a conflict.

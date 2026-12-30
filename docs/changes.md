@@ -874,6 +874,8 @@ Management API's (above, "Moving a change without the remote").
   when it is taken from a site on 0.117.0.
 - **What is live is told as the change left it** (story `1076`), not as it is when the change is taken: from what each language served when the next change to the page found it. So a change says that it publishes only the languages it
   published, one taken down stays down through what is done to the page next, and a change taken after a later one still says what it did itself. Something nobody recorded since, on a page the change published, is left out of it.
+- **An open workspace goes as its publish will leave it** (story `1083`): a page or Library item it made is sent as live, in each language its publish makes live, and is live on the other site once published there. The folders that its publish will make, for what a package
+  imported into it put in them, go with it, each item in its own. A workspace makes no other Library folder, and renames, moves and bins none: those are Main's.
 - **What a publish makes live goes whole** (story `1075`), though an earlier change saved it. `before` and `after` are the page as it was live before and after, each language as it was served, and what languages share as last published. A draft that isn't live
   is left where it was written, as before (story `793`).
 - **What the other site may have instead** goes as `foundAs`: the draft that stood beside `before`, or what was live where `before` is the draft, as in a deletion; and for an item in the bin, how it was when it was put there. A field there that is as any of them has it was left so by an earlier change, so it

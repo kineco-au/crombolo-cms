@@ -74,9 +74,9 @@ export function linkedStateOf(change: Pick<ChangeBundle, 'files' | 'pages'>): Li
     const after = pageFields(page.after)
     if (page.action === 'delete') fields[DELETED] = true
     else if (page.action === 'create') {
+      // Live with its publish at either end, so that is nothing to agree on (story 1083).
       fields[MADE] = true
       fields[PLACE] = page.parentKey ? normaliseUuid(page.parentKey) : null
-      if (page.after?.published) fields[PUBLISHED] = true
       for (const [field, value] of after) if (!sameValue(value, null)) fields[field] = value
     } else {
       for (const field of new Set([...before.keys(), ...after.keys()]))
