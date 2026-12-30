@@ -1,0 +1,39 @@
+/**
+ * Story 1101: saving, staging or publishing one type asks the database no more on a site of many
+ * types than on one of few. docs/performance.md, "Saving and publishing a type".
+ */
+import { afterAll, afterEach, expect, test } from 'bun:test'
+import { dropBesides } from './support/beside.ts'
+import { dialectUnderTest } from './support/db.ts'
+import { closeManyTypes, manyTypesSite, type Taken, typeWork, WAITS } from './support/many-types.ts'
+
+afterEach(closeManyTypes, 60_000)
+afterAll(dropBesides, 60_000)
+
+/** What a site's own rows may add, as a list read in two parts. */
+const ROOM = 10
+
+const sent = ({ count }: Taken) => count.reads + count.writes
+
+async function worked(types: number) {
+  const [here, there] = [await manyTypesSite(types), await manyTypesSite(types)]
+  await typeWork(here, there, 0)
+  const done = await typeWork(here, there, 1)
+  await closeManyTypes()
+  return done
+}
+
+test(`one type takes as many statements on a site of 40 types as on one of 8 (${dialectUnderTest})`, async () => {
+  const [few, many] = [await worked(8), await worked(40)]
+  const grown = WAITS.flatMap((wait) => {
+    const more = sent(many[wait]) - sent(few[wait])
+    if (more <= ROOM) return []
+    const askers = [...many[wait].count.callers]
+      .map(([caller, n]) => [caller, n - (few[wait].count.callers.get(caller) ?? 0)] as const)
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, 8)
+      .map(([caller, n]) => `  +${n} ${caller}`)
+    return [`${wait}: ${sent(few[wait])} statements, then ${sent(many[wait])}`, ...askers]
+  })
+  expect(grown.join('\n')).toBe('')
+}, 240_000)
