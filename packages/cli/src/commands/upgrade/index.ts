@@ -4,7 +4,7 @@ import { describeOlderServer } from '@crombolo/server'
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import * as ops from '../../operations/commands.ts'
-import { findingsOf } from '../../support/describe.ts'
+import { findingsOf, upgradedSchema } from '../../support/describe.ts'
 import { backupTaken, many } from '../../support/flags.ts'
 import { siteConfig } from '../../support/site.ts'
 import { parseSet } from '../../support/types.ts'
@@ -190,9 +190,7 @@ export default class Upgrade extends BaseCommand {
     for (const message of result.blockMinimums) this.say(`  check    ${message}`)
     for (const held of result.groupsLosing) this.say(`  group    ${groupLosingSays(held)}`)
     for (const message of result.forcedOver) this.say(`  forced   ${message}`)
-    this.say(
-      `  schema   ${result.schema?.action} ${result.schema?.version ?? ''}+${result.schema?.revision ?? ''}`,
-    )
+    this.say(`  schema   ${upgradedSchema(result.schema)}`)
     return {
       action: result.action,
       changed: true,

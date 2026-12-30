@@ -12,7 +12,7 @@ import { commandBeside, type Ran } from './command.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './harness.ts'
 import { mediaLanguageSite } from './media-languages.ts'
 
-const TYPES = {
+export const MEDIA_TRANSFER_TYPES = {
   'components/data-types/guideFile.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
 
 export const guideFile = dataType({
@@ -61,7 +61,10 @@ export async function hostedMedia(
   const s = await mediaLanguageSite({
     type: { varies: false },
     whole: true,
-    files: { ...TYPES, ...(options.covered ? { 'components/workflows/brand.ts': REVIEW } : {}) },
+    files: {
+      ...MEDIA_TRANSFER_TYPES,
+      ...(options.covered ? { 'components/workflows/brand.ts': REVIEW } : {}),
+    },
     config: {
       ...options.config,
       remote: {
@@ -76,15 +79,20 @@ export async function hostedMedia(
     },
   })
   const asked: string[] = []
-  const state: { instead?: (request: Request, asked: string) => Response | undefined } = {}
+  const state: {
+    instead?: (
+      request: Request,
+      asked: string,
+    ) => Response | undefined | Promise<Response | undefined>
+  } = {}
   const listening = Bun.serve({
     port: 0,
     // As the site's own listener answers what no route caught.
     error: () => new Response('Internal server error', { status: 500 }),
-    fetch(request) {
+    async fetch(request) {
       const what = `${request.method} ${new URL(request.url).pathname.replace(/^.*\/environments\/production\//, '')}`
       asked.push(what)
-      return state.instead?.(request, what) ?? s.h.server.fetch(request)
+      return (await state.instead?.(request, what)) ?? s.h.server.fetch(request)
     },
   })
   const dir = mkdtempSync(join(process.cwd(), 'output', 'media-transfer-'))

@@ -1536,6 +1536,11 @@ differ is reported and left. `--dry-run` says what it would create. `crombolo
 media export [<folder>] --out <dir>` writes the files back out as folders, and
 run again fetches only what is missing or differs.
 
+Types may be saved while an import runs (story 1074): the files after it go in as the types are by then. Where the media type
+that files of one ending were made as is changed or removed, so that the next would be made as another or not at all, the import
+stops at that file and names it, with the type. What went in stays: run it again to go on. A script that writes through
+`siteDocumentOperations`, `siteElementOperations` and the member operations goes on the same way.
+
 Both take `--profile` for a hosted site (story 845), as the person signed in to it:
 
 - **An import** asks about each file by its hash and sends only those the site has not got, one at a time. A file over
@@ -1767,7 +1772,8 @@ workspaces included, which a whole-site file (`site export`) does not.
   says of itself in the database every few seconds; looking takes seven seconds where one was seen in
   the last five minutes. `--yes` goes on with them running, and `-o json` lists them as `servers`.
   Each serves what was put back within a minute, whether `crombolo restore` or the host's own
-  Postgres tools put it back: a server sees that the last change it read is gone. What is saved
+  Postgres tools put it back: a server sees that the last change it read is gone. Visitors get their
+  pages meanwhile (story 1073): on Postgres a read that fails as its table was made again is asked again. What is saved
   while the restore runs may be lost, so stop them, or pause editing, where that matters.
   - The files are put back in this folder alone. A server with a disk of its own keeps the types,
     templates and code it has: deploy it again where the backup's are others.

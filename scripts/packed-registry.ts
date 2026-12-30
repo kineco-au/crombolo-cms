@@ -90,10 +90,14 @@ export function packedRegistry(): { url: string; stop(): void } {
 }
 
 /**
- * A client of the running site signed in as its administrator, as the back office signs
- * in: the login, then the authorization code exchanged, its cookies kept between calls.
+ * A client of the running site signed in as its administrator, or as somebody else, as the back
+ * office signs in: the login, then the authorization code exchanged, its cookies kept between calls.
  */
-export async function administrator(origin: string, password: string) {
+export async function administrator(
+  origin: string,
+  password: string,
+  username = 'admin@crombolo.local',
+) {
   const cookies = new Map<string, string>()
   const call = async (path: string, init: RequestInit = {}) => {
     const headers = new Headers(init.headers)
@@ -112,7 +116,7 @@ export async function administrator(origin: string, password: string) {
   const login = await call(`${SECURITY}/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: 'admin@crombolo.local', password }),
+    body: JSON.stringify({ username, password }),
   })
   await answered(login, 200)
   const redirectUri = `${origin}${DEFAULT_BACKOFFICE_PATH}/oauth_complete`

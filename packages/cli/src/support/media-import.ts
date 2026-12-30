@@ -12,6 +12,7 @@ import {
   type ImportFile,
   type ImportInto,
   type ImportStart,
+  lastingMediaTypes,
   MEDIA_ITEM_HEADER,
   MediaFileStore,
   MediaLibraryError,
@@ -116,6 +117,7 @@ async function hostedImport(site: HostedSite, flags: KindFlags): Promise<ImportS
       throw error
     }
   }
+  const lasting = lastingMediaTypes()
   return {
     hosted: true,
     ...(held ? { workspace: held } : {}),
@@ -131,6 +133,10 @@ async function hostedImport(site: HostedSite, flags: KindFlags): Promise<ImportS
         sha256: await sha256File(path),
       }
       const wanted = await send<FileImported>('media-import/file', item)
+      const { action, type: name, typeKey: key } = wanted
+      // A site of an earlier release doesn't say which type it is.
+      if (action === 'unsupported' || (action === 'created' && key && name))
+        lasting(asked, key && name ? { key, name } : undefined)
       if (!wanted.send) return wanted
       const file = Bun.file(path)
       const response = await ask('media-import/file', {
