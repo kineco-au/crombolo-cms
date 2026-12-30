@@ -30,7 +30,7 @@ A change can hold several workspaces published together. Sharing what is reopene
 - [x] It is the same from the back office, `crombolo revert` with its work reopened, here and with `--profile`.
 - [x] Tried undone by its owner, by an administrator and by an API client, with groups, and with a member deleted since.
 - [x] No operation is added, so nothing joins the pairs and sequences of 938.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 

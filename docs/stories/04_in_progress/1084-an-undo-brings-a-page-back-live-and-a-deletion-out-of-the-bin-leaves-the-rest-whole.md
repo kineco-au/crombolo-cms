@@ -28,7 +28,7 @@ These are on one site alone.
 - [x] Each sequence kept for these passes and is off the list, and stays as a test.
 - [x] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
 - [x] No operation is added; the pairs and sequences of 938 already carry these to a second site.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 

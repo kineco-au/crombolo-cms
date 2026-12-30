@@ -25,7 +25,7 @@ Found while `993`, `994` and `1009` were built, 2026-12-29. The first was tried 
 - [x] A dry run says what the command itself would say, permissions included.
 - [x] A preview publishes a page again for somebody who may publish it, and writes nothing they may not.
 - [x] A downloaded extension names members only for somebody with *Members*, says when it left them out, and never opens a page to more people for it.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 

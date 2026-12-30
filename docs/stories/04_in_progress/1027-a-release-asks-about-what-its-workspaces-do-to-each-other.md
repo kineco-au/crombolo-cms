@@ -24,11 +24,11 @@ Since `967` a workspace in a release is held to everything it would be asked if 
 - [x] Agreed to as a release is scheduled, it holds at its time, as `969` has it.
 - [x] Blocks changed in different languages of one field are published together as they are one after the other.
 - [x] An order replaced by another workspace’s is said before it is published, together and one after the other.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
-**All three hold.** `tests/release-asks-about-each-other.test.ts` failed in five of its seven tests before anything was changed; the two that passed are the controls.
+**All three hold.** `tests/release-asks-about-each-other.test.ts` failed in five of its seven tests before anything was changed; the two that passed are the controls. An eighth, for workspaces approved before the release, was written with the fix.
 
 **The list to accept.** `runWorkspaceMerge` stopped at the first workspace with something unaccepted. Trying out several together, it now goes on past what can be accepted, and gathers what a workspace is asked only because of those before it (`inTurn`): findings, times and files that are not in its plan alone, or that take more than they do alone. What can’t be accepted still stops it. A real publish stops where it did.
 `releases.ts` turns that into the same rows as a workspace’s own (`lossesOf`), titled *In "Sale", once "Spring" is published: …*, and answers them as `toAccept`. They go only to someone who may open every workspace in the release, as each title names two.

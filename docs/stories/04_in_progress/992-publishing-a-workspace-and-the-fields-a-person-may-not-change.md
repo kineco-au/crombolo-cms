@@ -19,7 +19,7 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 
 - [x] `docs/permissions.md` says it at the rule and in the table of what a publish asks, and so does the guide on workspaces if it speaks of who may publish.
 - [x] A test holds it: somebody without the field’s permission publishes a workspace in which somebody with it changed the field, and is refused the same change made by themselves, for a protected field and a shared one.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
 
 ## Implementation
 
