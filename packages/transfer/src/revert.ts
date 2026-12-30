@@ -44,6 +44,7 @@ import {
   type LimitsBack,
   Locks,
   laterRuns,
+  leavingDown,
   limitsBack,
   MEDIA_ACCESS_PREFIX,
   type Named,
@@ -787,7 +788,10 @@ export async function checkRevert(
     : { ...options, beside: { moved: new Map(moves.map(({ key, to }) => [key, to])) } }
   const without = await accessLeft(db, runId, changes, plan, options)
   if (without) findings.push(runFinding('blocking', without.code, without.says))
-  else findings.push(...(await openedSince(db, runId, changes, plan, placed)))
+  else {
+    const back = await leavingDown(db, { id: runId, kind: run.changeKind }, changes, items, pagesOf)
+    findings.push(...(await openedSince(db, runId, back, plan, placed)))
+  }
 
   return {
     runId,
@@ -1674,6 +1678,13 @@ export async function revertRun(
         todo,
         wasAt,
       )
+      const served = new Map(
+        (
+          await leavingDown(tx, { id: runId, kind: original.changeKind }, todo, wasAt, (kind) =>
+            isBundleFolder(kind as never) ? undefined : repo(kind),
+          )
+        ).map((change) => [change.nodeKey, change]),
+      )
       const stays = (change: TransferChange) =>
         change.action === 'create' && options.drafts?.has(normaliseUuid(change.nodeKey)) === true
 
@@ -1793,7 +1804,8 @@ export async function revertRun(
 
       // Then the published state, parents before children: a published node
       // under an unpublished one is unreachable, so the repository refuses it.
-      for (const change of inTreeOrder(todo)) {
+      for (const found of inTreeOrder(todo)) {
+        const change = served.get(found.nodeKey) ?? found
         if (change.action === 'create' || change.action === 'unrecycle' || change.kind === 'media')
           continue
         if (remade.has(change.nodeKey) || asTheyWere.has(normaliseUuid(change.nodeKey))) continue

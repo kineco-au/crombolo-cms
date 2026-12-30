@@ -1311,5 +1311,11 @@ export const KEPT: readonly Kept[] = [
       'one workspace: change Item',
     ],
   },
+  {
+    name: 'carried: changed, binned with what it is in and restored, then the first undone (1161)',
+    carried: true,
+    trees: ['pages'],
+    steps: ['Main: change Below', 'Main: bin Item', 'Main: restore Item', 'Main: undo step 1'],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]
