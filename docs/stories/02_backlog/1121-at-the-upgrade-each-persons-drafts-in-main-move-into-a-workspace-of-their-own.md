@@ -1,6 +1,6 @@
 # 1121 — At the upgrade each person’s drafts in Main move into a workspace of their own
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
 **Depends on:** 1114
 
 ## Story
@@ -17,16 +17,40 @@ Design board, approved by the maintainer 2026-12-30: <https://claude.ai/artifact
 
 A draft here is a newer version saved over a live page, or over any other item that has one. A page that is not live, never published or taken down, has one version and stays in Main as it is.
 
+## Plan
+
+**What is so today.** A draft is a language that is live and whose name, own values or shared values are newer than what it published: `#pendingIn` in `packages/data/src/repositories/documents.ts` answers it, and tells it from a language that is only *behind*. Library items have drafts too; media and blueprints have none. `content_version.user_id` stays when a person is deleted, pointing at nobody. The audit log keeps the name.
+
+**A migration can't move them.** A workspace needs the copy of the site's types taken as it opens (`openWorkspaceFor`, `packages/server/src/content-operations.ts`), which only the server package can make, and a migration run years later would call code that has moved on. So the migration only makes room, and the move is a step after it.
+
+1. **Migration 182,** `release: '0.118.0'`, `expand`: a nullable `workspace.moved_from_main`, saying whose the work was, whether drafts or a time (`1122`), and who has been told.
+2. **`settleMain`,** `packages/server/src/main-settled.ts`: for each item with a draft, in a transaction of its own under the content lock, looked at again inside:
+   - read the draft; write a version in Main with what is live, in the languages that are live, dated as the live one was, and point `published_event_id` at it. No check of the page, no webhook, no redirect: nothing live changes. Main's history keeps the earlier saves.
+   - save the draft into the person's workspace, found by `moved_from_main` or opened: *Priya Nair's drafts, 5 Jan 2027*, with a free name (`1114`).
+   - an open workspace that began from that draft (`workspace_document.base_event_id`) is moved onto the new version. One scheduled or approved that had agreed to publish the draft (`go_live_accepted`, or the request's) takes the draft's values itself, and its `holds` is written again, so what was agreed still happens.
+3. **When it runs:** at the end of `crombolo upgrade`; and on the jobs timer of any server that owns writes, until a run finds nothing, no older server is seen (`olderServers`) and the site has settled. Stopped partway, the next run goes on: each item is moved whole or not at all, and two servers can't move one twice.
+4. **Who has it.** The last to save the whole item, though others wrote in it before. Someone deleted or disabled, an API client, or the site itself: one workspace of the administrator who has been there longest, shared with *Administrators*, named *Drafts of people who have left*, each item listing whose it was.
+5. **Told once:** `GET` and `POST workspaces/moved`, and the message of artboard 12 at the next sign-in, naming each workspace with *Open*.
+6. **`crombolo upgrade check`** and `--plan` say how many drafts and how many workspaces. There is no `--dry-run`.
+
+**Tests,** the first failing first, on both databases: `tests/main-settled.test.ts` (one language of two, shared values, *behind*, a page down, the bin, a Library item, a field now required, two people, someone deleted, an open, an approved and a scheduled workspace over the draft, stopped after one item, two servers at once, three thousand drafts with the time it took); the migration's undo and lists (`tests/support/db.ts`, `migrations.test.ts`, `upgrade-from-release.test.ts` and the integration one); `954`'s site.
+
+**What may break.** A server of 0.117.0 beside this one can save a draft in Main until it is replaced: the timer moves it afterwards. Content first brought in from an old file can hold a draft, so the seed calls `settleMain` too. A page's own request still open is refused by `upgrade check` already, to be settled on the release before.
+
+**Order and size.** L, not M. After the free name of `1114`. `1122` puts its times into the same function, before the drafts. `1119` must not be released without it.
+
 ## Acceptance criteria
 
-- [ ] A migration with `release: '0.118.0'` moves every draft in Main into a workspace of whoever saved it last, one workspace for each person, named for what it is. It is undone wherever the tests rewind one.
+- [ ] The upgrade moves every draft in Main into a workspace of whoever saved it last, one workspace for each person, named for what it is. The migration it needs has `release: '0.118.0'`, and is undone wherever the tests rewind one.
+- [ ] Stopped at any point and run again, or run by two servers at once, it moves each draft once and loses none. A draft an older server saves meanwhile is moved once that server is gone.
+- [ ] A workspace that was open, approved or scheduled over a draft has no conflict because of the move, and one that had agreed to publish the draft still does.
 - [ ] After it Main holds no draft, on SQLite and Postgres, and what is live is what was live.
 - [ ] Each item in such a workspace compares to Main as the draft did, in each language, and publishing the workspace gives what publishing the draft would have.
 - [ ] The drafts of someone no longer on the site go into one workspace of an administrator's, which says whose they were.
 - [ ] A draft a time waits on goes with its time (`1122`), not here.
 - [ ] A site with no drafts gets no workspace.
 - [ ] Each person who had drafts is told once, as they next sign in, where they are, and can open the workspace from there.
-- [ ] `crombolo upgrade --dry-run` says how many drafts move and into how many workspaces.
+- [ ] `crombolo upgrade check` says how many drafts move and into how many workspaces.
 - [ ] The trial of an upgraded site (`954`) has drafts of two people and of one who left.
 - [ ] No new `crombolo` command: `crombolo upgrade` does it, and `crombolo workspace list` shows them. No operation added, so nothing joins the pairs and sequences of `938`.
 - [ ] Release notes, heading *Upgrading*, and the migration listed.

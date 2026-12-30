@@ -94,11 +94,21 @@ today works in workspaces after the upgrade.
 
 ## The design
 
-Drawn on a design board and approved by the maintainer, 2026-12-30: <https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW>. Twelve artboards:
+Drawn on a design board and approved by the maintainer, 2026-12-30: <https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW>. Sixteen artboards:
 a page in Main, live and down; a page in a workspace, and just after a save; *Scheduling* on a
 workspace, as it starts, with both times and once scheduled; the same for a workspace that
 takes a page down; the list of what is scheduled; a time missed or that can't be kept; and
-what each person is told after the upgrade.
+what each person is told after the upgrade; and, added and approved later the same day, *Request to
+publish*: the workspace of someone who may not publish it, once requested, in a publisher's
+inbox, and opened there.
+
+**Someone who may not publish** asks with *Request to publish* (`1138`): on the workspace's
+screen a section *Notifications*, below *Scheduling*, lists every group that may publish it,
+all ticked, and the person takes out those not to be told. What they took out is remembered.
+Each person in a chosen group gets it in their inbox and publishes it or sends it back.
+
+**An administrator's undo** goes through a workspace too (`1119`): *Undo <name>*, opened at
+*Scheduling*.
 
 ## What goes
 
@@ -161,5 +171,7 @@ of the sequences, is still the last story of the release.
 | `1123` | The rules for a draft in Main are taken out |
 | `1124` | The pairs and sequences of operations do their work in workspaces |
 | `1125` | People are told that Main is read only before they upgrade |
+| `1126` | The tests set a site up the way a site is changed |
+| `1138` | Someone who may not publish a workspace asks for it with *Request to publish* |
 
-`1114`, `1116` and `1120` can be started together. `1087` waits for `1123`.
+`1126`, `1114`, `1116` and `1120` can be started together. `1087` waits for `1123`.

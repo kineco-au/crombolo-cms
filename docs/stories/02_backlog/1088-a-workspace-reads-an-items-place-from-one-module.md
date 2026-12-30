@@ -1,7 +1,7 @@
 # 1088 — A workspace reads an item’s place from one module
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1087
+**Depends on:** 1087, 1141
 
 ## Story
 
@@ -9,13 +9,43 @@ As a developer, I want a workspace's view of the tree and its publish to ask one
 
 ## Context
 
-Part 1 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-place-for-each-rule.md). What a workspace did to an item's place is kept as rows of four kinds (move, order, bin, delete), and twelve files read those kinds: `workspace-merge-run.ts` in nineteen places, `documents.ts` in nine. `workspace-places.ts`, `child-order.ts` and `binned-from.ts` are a start on one module, made one fault at a time.
+Part 1 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-place-for-each-rule.md). What a workspace did to an item's place is kept as rows of six kinds (move, order, bin, delete, lost its place, gone from Main), and about 32 files read those kinds: `workspace-merge-run.ts` in nineteen places, `documents.ts` in nine. `workspace-places.ts`, `child-order.ts` and `binned-from.ts` are a start on one module, made one fault at a time.
 
 The module gives the place after an operation, and `merge(before, mine, theirs)`, which gives a place or a question. It implements the tables of `1087` and nothing else. The rows a workspace keeps stay as they are, so a workspace open across the upgrade needs nothing done to it.
 
 Moving, ordering, binning and deleting are still written three times, for pages, media and the Library (`1093` makes them one). The module is told the kind and asked by all three.
 
 The tests' own model (`operation-rules.ts`) stays apart from it, so that each is held against the other.
+
+## Plan
+
+How sure: the design is firm, the list of answers is `1087`'s. The one that could change the work is its decision.
+
+**In the code today**
+
+- Six kinds of row, read by about 32 files in `data`, `content`, `server` and `cli`, among them the requests, copying to another workspace, twins, linked sites and `packages/cli/src/support/forms.ts` in SQL of its own.
+- `placesIn` (`workspace-places.ts`) follows moves, bins and deletes. `nodePlaces` (`node-places.ts`) follows moves again by itself. `child-order.ts` has order. `planPending`, `goingBy` and `inOrder` each hold rules of the publish.
+
+**What is changed, in order**
+
+**Since `1150` to `1155`** (decided by the maintainer, 2026-12-30: the recycle bin is a list, not a place), the module has no place within the bin to work out: an item is in it, by itself or with what it was deleted with, and leaves only by a restore. A row that moved something within the bin, or out of it, in a workspace opened on 0.117.0 is still read.
+
+1. `packages/data/src/places/`: `rows.ts`, the only reader of a row's kind, giving what a workspace did as named facts; `place.ts`, the place after an operation; `merge.ts`, `merge(before, mine, theirs)`. The last two are pure and read no database.
+2. `placesIn`, `nodePlaces` and `child-order.ts` move there and become one reading. Their callers keep the functions they call.
+3. `planPending`, `settlePlan` and the `binned` of `planFor` (`workspace-merge-run.ts`) ask `merge`. The words stay in `workspace-merge.ts`.
+4. The apply loop, `moveTo` and `reorder` write the place they are given. `documents.ts` asks for its view, and for what `#recordPending` and `#removeInWorkspace` keep.
+5. The other readers, a package at a time.
+6. Asking, as decided in `1087`: *mine* or *theirs* for a place in `workspace conflicts` and `workspace resolve`, and in the back office as its board has it.
+
+Steps 1 to 4 can land without 5. If the release is short, 5 becomes a story of its own and the list in the test names what is left.
+
+**Tests.** `tests/places.test.ts` first: a case for each row, by the row's name. `tests/places-one-reader.test.ts`: files that may read a kind are `places/`, the schema and its migrations. Then the pairs, sequences and lived-in site, on both databases.
+
+**What may break.** The publish's order of writing (`inOrder`), which is what lets a move out of a deleted branch work: move it as it is. Speed, as the view is read on every tree request: read a workspace's rows once for a request, as `placesIn` does. Rows are as they were, so an older server beside reads and writes the same.
+
+**Shares** `workspace-merge-run.ts` and `documents.ts` with `1119`, `1121`, `1123` and `1141`: all go first. `1106` waits for it.
+
+**Size:** L.
 
 ## Acceptance criteria
 

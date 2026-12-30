@@ -1,6 +1,6 @@
 # 881 — A workspace is approved or rejected in Slack
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.119.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.120.0
 **Depends on:** 879, 880
 
 ## Story

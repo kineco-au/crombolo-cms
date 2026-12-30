@@ -1,6 +1,6 @@
 # 1110 — An export after a page was moved leaves one file for it
 
-**Epic:** K — Moving content · **Priority:** should · **Size:** S · **Release:** 0.118.0
+**Epic:** K — Moving content · **Priority:** should · **Size:** M · **Release:** 0.118.0
 **Depends on:** —
 
 ## Story
@@ -14,6 +14,28 @@ Found on 2026-12-30 by the trial of `954`, which upgrades a site that has been l
 `crombolo content export --all` after a page was moved writes the page's file in its new folder and leaves the one in the old. The next `site apply` stops on the repeated key (`packages/server/src/seed/export.ts`). `1085` is the other half: a branch written as files stays in its place.
 
 **Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
+
+## Plan
+
+**In the code today.** `exportSeed` (`packages/server/src/seed/export.ts`) works out a path for each item and writes there. It never reads what is in the folder. An item's file holds its key only where its path wouldn't give it.
+
+**What is changed, in order**
+
+1. Before writing, `exportSeed` reads which item each file in `content/pages`, `library` and `media` names: the key in it, else the one its path gives (`seedKey`). A media item's files, one for each language, and the `.ts` beside them are one item's; so is a folder with its `.folder.ts`.
+2. After writing, a file it didn't write goes where its key is known here: an item elsewhere now, in the recycle bin, or one that a change says was deleted. A folder left empty by that goes too.
+3. A file whose key is not known here stays and is named (`left`, beside a new `removed`, in the command's answer).
+4. With `--root`, only files in the folder of a page named are looked at. An item written now that has a file elsewhere keeps that one, which is named: the next `site apply` would stop on the two.
+5. An item whose file couldn't be read from the store, or that whoever asks may not open, keeps what it has.
+
+Files are compared by what they are on disk, not by name, so that a change from `A.jpg` to `a.jpg` doesn't remove the new one on a Mac or Windows. A file that can't be read as a content file is left and named. An export writes over files already, so removing one asks nothing more.
+
+**Tests,** failing first: `tests/content-export-moved.test.ts`, each of moved, renamed, binned and deleted for pages, media and Library items with those beneath them, each followed by `site apply` that changes nothing; a file of the developer's own; `--root`. SQLite is enough for the files, and Postgres for the reading of deleted keys.
+
+**What may break.** Someone who keeps two sites' content in one folder: the other's files name nothing here, so they stay.
+
+**Shares** nothing with the other stories of 0.118.0 but `1108`, which reads the same folder.
+
+**Size:** M, not S.
 
 ## Acceptance criteria
 

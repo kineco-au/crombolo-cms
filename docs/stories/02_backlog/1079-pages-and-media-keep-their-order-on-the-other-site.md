@@ -1,0 +1,57 @@
+# 1079 — Pages and media keep their order on the other site
+
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
+**Depends on:** 1049, 1078, 1119, 1124
+
+## Story
+
+As an editor, I want pages in the same order on every copy of the site, so that menus read the same.
+
+## Context
+
+Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced by the sequences kept for it on SQLite and Postgres.
+
+- **Put in order while another is made there** by the same change: refused.
+- **Put in order in a workspace that is taken while open:** the order isn't in the change at all, unsaid.
+- **Put in order, then taken out of Main's bin**, taken while open: refused.
+- **What an undo puts back** goes last there.
+- **Two items moved into one place** by one change arrive in another order.
+
+`tests/support/operation-second-waiting.ts` holds each fault with its fewest steps, under this story's number. The code is `packages/server/src/change-transfer.ts` unless said otherwise. Where the cause is given it was read in the code, not proven.
+
+**Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
+
+## Plan
+
+**In the code today** (`packages/server/src/change-transfer.ts`, read and not run)
+
+- **With one made there.** The order's `before` is read after the publish made the page, and `placeAmong` has put it in its last place already. So `stageOrder` finds another order than `before`, and calls it a conflict.
+- **Taken while open.** `exportWorkspace` sends no `orders`, and no `siblings` for what it made or moved.
+- **In order, then out of the bin.** An item only put in order is staged before the page above it that comes out, so it is refused as in the bin.
+- **After an undo.** Undone in Main, nothing records the order. After `1119` an undo is a publish, which records it, so this mends itself.
+- **Two moved into one place.** An item of Main's that waits to be moved isn't among the children `placeAmong` orders, so it does nothing.
+
+**What is changed, in order**
+
+1. `stageOrder` leaves out of its comparison what this change made, moved in or took out of the bin.
+2. `exportWorkspace` gives each parent with a waiting order its `before`, as Main has it, and its `keys`, as `orderShown` (`staging-again.ts`) has them, and `siblings` for what was made or moved. A linked workspace goes on as it does.
+3. `stagePage` doesn't refuse an item whose parent the same change takes out of the bin.
+4. Once all pages are staged, each parent is put in order once from `siblings`, with a waiting move given its `sortOrder`, as `backInPlace` does in `change-undo.ts`. It takes the place of the call for each page.
+
+**Tests.** The kept sequences, off the list, failing first; `tests/change-order-carried.test.ts` for an order changed there since, still a conflict. The Library has no order: it is listed by name, so its criterion is that names are the same. Both databases.
+
+**What may break.** An undo made before the upgrade has no order recorded, so what it put back still goes last there; the docs say so. A 0.117.0 site sends an open workspace without its order, as now. No migration.
+
+**Goes after** `1078`, which stages orders before deletions, and `1119`. `1141` changes the neighbouring rule at the publish; either may go first. Before `1088` and `1090`.
+
+**Size:** M.
+
+## Acceptance criteria
+
+- [ ] A test shows each fault first, committed failing.
+- [ ] After each of these the order is the same on both sites, for pages, media and Library items.
+- [ ] An order changed on the other site since is still a conflict, as now.
+- [ ] Each sequence kept for these passes and is off the list, and stays as a test.
+- [ ] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
+- [ ] No operation is added; the pairs and sequences of 938 already carry these to a second site.
+- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.

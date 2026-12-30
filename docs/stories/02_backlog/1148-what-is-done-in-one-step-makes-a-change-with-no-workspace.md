@@ -1,0 +1,50 @@
+# 1148 — What is done in one step makes a change with no workspace
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Depends on:** 1114, 1147
+
+## Story
+
+As an editor, I want taking a page down, or bringing in a file, not to leave a workspace behind, so that the list of workspaces is the work people are doing and nothing else.
+
+## Context
+
+**Decided by the maintainer, 2026-12-30:** what is done in one step makes a change with no workspace. It isn't in the list of workspaces or the switcher. It is listed with the changes, as waiting or scheduled (`1149`). Storage stays: it is a row of `workspace` that says it is only a change. The words are `1147`'s.
+
+What makes one: *Publish…* and *Unpublish…* on a page in Main (`1118`), an import that names no workspace (`1120`), the time to unpublish (`1117`), a page's times at the upgrade (`1122`), restoring from the recycle bin (`1151`), an undo (`1119`), and a change staged from another site.
+
+## Plan
+
+**What is so today.** One kind exists: a change staged from another site is a workspace that can't be edited until *Open to work in* (`stagedAsCame`, `workspaces.ts` in the data package). That mark also means it needs *Apply changes*, is asked of no workflow and can't be sent for approval. The others need the opposite, so they can't use it.
+
+1. **Kept.** A migration of `0.118.0` adds `change_only` to `workspace`, false to start. `changeOnly` is true for one so marked, and for one staged as it came that isn't linked: a link belongs to a workspace. Rows already staged, and those an older server stages, are read right with nothing rewritten.
+2. **Made** by one helper, on the pattern of `throughWorkspace` (`publishing.ts`): open the row, do the work, mark it last. Refused, or with nothing in it, it is discarded. Names may repeat: it is known by its id, and takes no name from a workspace.
+3. **Read only** (`scope`, `workspaces.ts`), with a sentence of its own. No colour, members or comments.
+4. **Published, scheduled, sent, discarded** by the routes there are. A workflow covers it as it does a workspace; one from another site is as today. A release can hold one, as it can a staged one now. Missed, or with its page gone, it says so and can be discarded.
+5. **_Edit in workspace_** makes it a workspace: the mark comes off, it gets a free name (`1114`), and whoever pressed it is a member. It widens *Open to work in* (`workspaces/<key>/editable`). Refused while scheduled, sent or in a release. Emptied after that, it is an empty workspace like any other.
+6. **Left out** of the back office's lists, the switcher, *Edit in workspace*'s list, `workspace list` and `--workspace`. `GET workspaces` still answers them, marked `changeOnly`, as an older command line looks names up there. Approvals, *Releases*, the handover when someone leaves, conflicts and the checks before a type or language goes still see them.
+7. **Commands,** each with its MCP tool: `changes publish` (`--at`, `--until`, `--accept`, `--without-approval`), `unschedule`, `discard`, `edit`, `send`, `withdraw`. Each takes an id, or a name only one has. For a workspace's change it gives the `workspace` command. `workspace publish <name>` still takes a staged change by name, so `changes stage --into` scripts work on.
+
+**Decided by the maintainer, 2026-12-30:** beside the person who made it and administrators, anyone who may do everything it does may see it and act on it: publish it, give it a time or take that off, discard it, and *Edit in workspace*. For one that covers several items that is the right to each of them, as it stands when they act; for one from another site it is *Apply changes* too; for a restore it is the *Restore* right (`1151`). A workflow is asked as for whoever made it. Anyone else who may open an item it changes is told whose it is, what it does to that item and its time, and not its name. Once it is a workspace, a workspace's rules hold.
+
+**Tests,** the first failing first, on both databases: `change-only.test.ts` (made, refused and empty, stopped partway, each route, *Edit in workspace* and when it is refused, an owner who leaves); a test that goes through every reader of open workspaces and says which leave it out; `changes-cli.test.ts`; `upgrade-from-release.test.ts` with a staged change waiting; the pairs and sequences.
+
+**What may break.** A server of 0.117.0 beside this one shows them as ordinary workspaces and lets their owner edit one that isn't scheduled; what it holds is still published as it stands. Someone who looks for a staged change among the workspaces finds it under changes: the release notes say so.
+
+**Order and size.** L. After `1147` and `1114`'s free name. Before `1117`, `1118`, `1122`, `1149` and step 5 of `1120`.
+
+## Acceptance criteria
+
+- [ ] A change with no workspace isn't in the back office's list of workspaces, the switcher, the list under *Edit in workspace*, or `crombolo workspace list`. A test names every place that reads open workspaces, and which kind each is.
+- [ ] It is published, scheduled, unscheduled, sent for approval and discarded by the rules of a workspace, and can't be edited.
+- [ ] *Edit in workspace* makes it a workspace with the same change in it. While it is scheduled, sent or in a release that is refused, saying what to do first.
+- [ ] Someone who didn't make it, and may do everything it does, publishes, schedules, unschedules, discards and edits it. Someone who may do only part of it can do none of these, and is told only what the page itself says. It is the same from the back office, the API and the command line.
+- [ ] A step that is refused, or changes nothing, leaves no change behind.
+- [ ] A change staged from another site is one, with *Apply* and *Reject* and the rights it needs today. One that waited through the upgrade from 0.117.0 is listed and applied the same way.
+- [ ] A change with no workspace whose maker leaves the site is handed over as a workspace is.
+- [ ] `crombolo changes publish`, with `--at`, and `changes unschedule`, `discard`, `edit`, `send` and `withdraw` do each of these, and a name two changes have is refused with their ids.
+- [ ] The command line of 0.117.0 still publishes a staged change by name with `workspace publish`.
+- [ ] The migration has `release: '0.118.0'`, and is undone wherever the tests rewind one.
+- [ ] Making, publishing, scheduling and discarding one, and *Edit in workspace*, join the pairs and sequences of `938`, on one site and with the second site of `1049`.
+- [ ] Tested on SQLite and Postgres.
+- [ ] `docs/workspaces.md`, `docs/changes.md` and `docs/permissions.md` say it. Release notes, with the migration, and `bun run generate`.

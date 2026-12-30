@@ -1,6 +1,6 @@
 # 1082 — An import, and the undo of one, can be taken to the other site
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
 **Depends on:** 1049
 
 ## Story
@@ -19,6 +19,30 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 An import made before the files of changes were kept can't be carried whole; it still says so.
 
 **Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
+
+## Plan
+
+**In the code today** (read and not run)
+
+- **`bundle-before-files` is the test's, not the site's.** `crombolo site revert` ends by filing the site's files under its run (`filesAndWordsBack` in `bundle-install.ts`), and its change is then given. The harness undoes an import by `revertRun` alone (`reverted` in `tests/support/operation-site.ts`), which does only the content.
+- **The Library folder.** The undo bins the folder and records it, and `exportChange` skips folders. It is the fault of a binned folder in `1078`.
+- **Imported again after it was deleted for good.** The cause is not found by reading. The import records the item as made, and `stagePage` takes a made item out of the bin. Look first at whether the change has a row for it.
+- After `1120` an import lands in a workspace, and its undo is that of any change (`crombolo revert`). `site revert` is left for a new site's first content, an extension's, and imports from before the upgrade.
+
+**What is changed, in order**
+
+1. `reverted` in the harness calls `revertImport`, as the command does. Run the sequences: what still fails is the product's.
+2. The folder goes with `1078`'s step for Library folders, taken out and binned.
+3. The third, once its test shows where it stops.
+4. An undo still being finished has no files under its run yet. The refusal says that, and not that it is from before files were recorded.
+
+**Tests.** The three kept sequences, off the list, failing first. `tests/import-undone-carried.test.ts`: a real `site revert` of an import with files, taken by a second site, files and all; and one of an import from before files were recorded, still refused. Both databases.
+
+**What may break.** The harness's undo of an import does more than before, so other sequences may show faults of `1139`. Those go there.
+
+**Goes after** `1078` and `1124`. Step 1 can go at once, and `1139` needs it.
+
+**Size:** S, not M, if the third is as small as it looks.
 
 ## Acceptance criteria
 

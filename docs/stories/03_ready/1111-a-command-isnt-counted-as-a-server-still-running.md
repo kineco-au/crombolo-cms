@@ -15,6 +15,22 @@ A `crombolo` command that opens the database is counted as a server for a minute
 
 **Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
 
+## Plan
+
+**What is so today.** `bootSchema` (`packages/server/src/schema.ts`) puts a row in `server`, and so does each poll of `CacheInstructionPoller`. Commands reach it in two ways: `media add` calls `bootSchema`, and those that make a site of their own to work with go through `createServer` with `besideSite` (`import-stager.ts`, `work-site.ts`, `people.ts`, `site-to-try.ts`). Nothing removes a row, and the lists read those seen in the last minute.
+
+**In order**
+
+1. **Only a server records itself.** `bootSchema` takes `{ listed }`, false for `media add`, and for `createCore` where `besideSite` is set. The poller takes the same, for its poll and for `#touchHolding`. `crombolo start` and a worker are listed as before.
+2. **What reads the list is checked,** one by one: `liveNodes` (status, upgrade, health, the back office's servers, the worker's watch), `serversRunning` in `backup.ts`, and `besideOlder` in `kept-texts.ts`. The last asks whether an older release is writing. A command of this release is never the older one, so nothing is lost now; a comment there says that a later release can't count on seeing a command.
+3. **What protects the site is shown not to rest on it:** the write gate reads `schema_state`, an upgrade's pause and announcement are rows of their own, and a restore tries the database's lock.
+
+**What may break.** A long command, such as an import, is no longer named by `crombolo upgrade` while it runs. It was only ever named, and is held by the pause as before. A command of 0.117.0 still leaves its row for a minute, and nothing here can tell it from a server.
+
+**Tests, failing first:** `tests/upgrade-holding.test.ts` or beside it: a command and then the upgrade, which waits for nothing; a command writing during an upgrade and during a restore, still held; `crombolo status` during and after a command that makes its own site. Both databases.
+
+First of this group: `1109` needs it. It touches `backup.ts` only in reading, so it may go beside `1144`.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first.

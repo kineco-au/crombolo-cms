@@ -1,7 +1,7 @@
 # 1124 — The pairs and sequences of operations do their work in workspaces
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
-**Depends on:** 1119, 1120
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
+**Depends on:** 1119, 1120, 1126, 1148
 
 ## Story
 
@@ -13,12 +13,31 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 The pairs and sequences of `938`, with the second site of `1049`, do many of their operations straight in Main (`Main: bin About`, `Main: sort Newer`). After `1119` Main refuses them.
 
+## Plan
+
+**What is so today.** The pairs are tried in four places (`PLACES`, `tests/support/operation-pairs.ts`): in Main, in a workspace, and across the two both ways. The sequences have three (`SEQUENCE_PLACES`): *Main*, *one workspace*, *another*. The kept ones are words, as `Main: bin Below`: 158 lines name Main in `operation-sequences-kept.ts` and 46 in `operation-second-waiting.ts`.
+
+1. **A step in Main becomes one published at once.** The player opens a workspace, does the operation there by the same request, and publishes it, as two people working apart would. The place is called *published*: `published: bin Below`. Kept sequences are rewritten by that one word, and the meant state of each operation in `operations.ts` stays, but for step 3.
+2. **The places of the pairs** become: *in one workspace*; *published, then published*; *in a workspace, then published by another*; *published by another, then in a workspace*. The fourth is the case of Main changing under an open workspace, so nothing tried goes untried.
+3. **What stays a step in Main:** deleting for good from the bin and emptying it (`1152`), and the Library's folders, as no workspace takes them. Restoring is a change with no workspace (`1151`), made and published by its own request, and any other step on something in the bin is refused (`1150`), so a kept sequence with one is a refusal or is dropped. `1155` counts them. *undo* is `changes/<id>/undo`, which makes a change with no workspace (`1119`), then published. *import* is staged, then published. Taking a page down or bringing one back from Main, and an import that names no workspace, are made and published as a change with no workspace (`1148`), by its own requests.
+4. **What can't happen any more,** and is dropped: a draft saved in Main and left; an item made in Main and never published, which now comes only from another site or an old file and is tried in the carried pairs; a page's times (`1122`). `NOT_RECORDED` for media by hand goes too, as each is now a change that can be undone, and those pairs are tried.
+5. **The generator** (`sequenceOf`, `mixedSteps`) draws from the new places. The same seed then does other steps, so `operation-seeds.test.ts` and the seeds named in stories are of before.
+6. **Files:** `operation-pairs-*-main` are renamed `-published`; `operation-type-pairs.ts` has the same four places.
+7. **Five kept sequences** are shown failing by taking their fixes out one at a time, and named here.
+
+**Tests:** these are tests. A rule broken on purpose is still found (`operation-rules.test.ts`). Both databases.
+
+**What may break.** Time: a publish for each step in place of a request. Measure the pairs before and after; if CI is longer by more than a quarter, the pairs that differ only by who publishes are left to the night, said in `docs/testing.md`.
+
+**Order and size.** L, not M. With `1119`, which it must be merged with: Main refuses the old steps from that commit on. `1148` adds its own operations as it lands: here they take the new places. The ten-minute runs and `1100` after `1123`. `949` and `1087` read its places.
+
 ## Acceptance criteria
 
 - [ ] Each operation that was done in Main is done in a workspace that is then published, by the same commands and requests a person would use.
+- [ ] What a person does in one step is done as a change with no workspace (`1148`), and is tried against a workspace that changes the same thing, both ways round and with the second site.
 - [ ] Two workspaces that change the same thing and are published one after the other take the place of Main and a workspace changing it, so that nothing that was tried goes untried. The story says what, if anything, can no longer happen and is dropped.
 - [ ] Each kept sequence in `tests/support/operation-sequences-kept.ts` is rewritten the same way and still fails without its fix, shown for five of them, or is dropped with why.
 - [ ] The number of pairs and of sequences tried is said before and after, in `docs/testing.md`.
 - [ ] A random run of ten minutes on SQLite and five on Postgres, with the second site, finds nothing or each thing found is in a story.
-- [ ] `1100` is run on these.
+- [ ] The nightly run (`1033`) and `1100` use these, with no sequence of the old places left.
 - [ ] No new `crombolo` command and no operation added: it moves those there are.

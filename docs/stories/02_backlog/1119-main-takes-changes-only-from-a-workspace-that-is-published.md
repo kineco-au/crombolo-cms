@@ -1,7 +1,7 @@
 # 1119 — Main takes changes only from a workspace that is published
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1114, 1120, 1121, 1122
+**Depends on:** 1114, 1120, 1121, 1122, 1126, 1149, 1151
 
 ## Story
 
@@ -13,11 +13,65 @@ Part of [`docs/proposals/no-drafts-in-main.md`](../../proposals/no-drafts-in-mai
 
 `mainWorkspaceOnly` (`CROMBOLO_MAIN_WORKSPACE_ONLY`) is this rule as a setting today, read in `workspaces.ts`, `command-place.ts`, `node-operations.ts`, `bundle-install.ts`, `import-staging.ts` and `server.ts`. It becomes how every site works, and the setting goes.
 
+**Decided by the maintainer, 2026-12-30:** an administrator's undo of a published change goes through a workspace as everyone's does. Today theirs is done in Main at once (`docs/changes.md`, “Reverted in a workspace”, story 833). *Undo* makes *Undo <name>* and opens its *Scheduling*; where a workflow covers it, an administrator publishes it without approval, with a reason. **The same day, once `1148` was decided:** what everyone's *Undo* makes is a change with no workspace, on its own page (`1149`). To adjust it first, *Edit in workspace*. Reopening the work to carry on with still makes a workspace.
+
 **To be listed before anything is changed:** everything the setting lets through to Main today that is not a workspace being published, such as the undo of a published change, a restore, an upgrade's own steps, a bundle installed and a change taken from another site. Each stays as it is there. One that looks wrong is put to the maintainer, not changed here.
+
+## Plan
+
+**What is so today.** The setting is asked in `coveredBy` and `kindGate` (`node-operations.ts`), in `gateFiles` and the Management API's gate (`server.ts`), and in the files the context names, with `publishing.ts`, `type-files.ts`, `changes-api.ts`, `workspace-requests.ts` and the command line's `kinds.ts`. They ask of a person or an operator, never of the site itself (`systemActor`). **It doesn't ask of blueprints,** though `docs/workspaces.md` says so: no operation of theirs is in `kindOfOperation` and `createBlueprintPort` has no gate. Nor of the dictionary (`918`).
+
+**What may write to Main in 0.118.0,** as the setting has it today unless said:
+
+| What | In 0.118.0 |
+|---|---|
+| A workspace published | The one way |
+| Folders of the Library, blueprints, types and files; a type moved in its tree | Stays: no workspace holds them |
+| Member types, by any act; *Settings → Schema*, *Import* | Stays, with a workflow's reason as now |
+| Hostnames, notifications, webhooks, workflows, page addresses, users and groups | Stays |
+| Languages | Stays (`946`) |
+| Restoring from the recycle bin | Goes, since `1151`: a change with no workspace, published |
+| *Delete permanently* and *Empty* | Stay, at once (`1152`) |
+| What goes from the recycle bin by itself (`1152`) | Stays, as `systemActor` |
+| A new site's first content; the site's own files, synced from disk or pushed as code | Stays |
+| `site import`, `site apply`, `site deploy`, `start --bundle` on a site that has content | Into a workspace, as the setting has it |
+| A change applied on a site whose content is locked | Stays: applying it is the publish |
+| An extension installed, upgraded or removed | Stays |
+| The site acting by itself: jobs, a shop's pages, translations | Stays, as `systemActor` |
+| `crombolo site revert` of an import | Stays |
+| An administrator's undo | Goes: a change with no workspace (`1148`) |
+| An administrator's undo of a change with something no workspace holds | Stays, at once |
+| An administrator's draft of a page a workflow covers (`draftInMain`) | Goes |
+| Publishing without approval, in Main | Goes, but for member types: it is done to a workspace |
+| A page's draft, publish, take-down and time in Main (`publishing.ts`) | Goes |
+| Blueprints made, changed or deleted | Refused, as pages are |
+
+1. **The gate.** `workspaceOnly` is no longer an option but the rule. `coveredBy` and `kindCoveredInMain` refuse first and look for a workflow only for a member type. The sentence stays `MAIN_MERGE_ONLY_WORDS`.
+2. **Blueprints** get the gate in the Management API and in `remote-content.ts`.
+3. **`publishing.ts`:** `inMain`, `intoMain`, `draftsTaken` and `save-draft` without a workspace go. Only what is asked in a workspace is left.
+4. **Undo:** `placed` in `changes-api.ts` always holds it in a change with no workspace, by `1148`'s helper; `inWorkspace` is ignored from an older client.
+5. **The setting** goes from `config.ts`, `settings.ts` and the docs into `retiredSettings`, logged once at the start. `mainMergeOnly` and `CROMBOLO_WORKSPACES_REQUIRED`, which today send people to it, say the same; a site with them starts. `GET workspaces/mine` goes on answering `mainWorkspaceOnly: true`, which older command lines read.
+6. `asBefore669` and the tests' `writesMain` (`1126`) go.
+
+**Decided by the maintainer, 2026-12-30:** a change with something no workspace holds (`cannotHold`, `change-undo.ts`: a member type, a workflow) keeps the undo at once, for administrators only, as today. It undoes the whole change in Main, its pages too, so the confirmation lists all that changes at once, and `crombolo revert` says it before it asks. Everyone else is refused, with why. No other undo is done at once.
+
+A site with `CROMBOLO_WORKSPACES=false` doesn't start, since `1114`.
+
+**To be decided by the maintainer** (found 2026-12-31, read in the code): what `crombolo push` with content, `pull` over a folder that has some, and the content of an extension do on a site that has content. All three call `installBundleContent` with no way into a workspace, so under this rule they would be refused as they stand. The table says an extension stays and names neither of the others.
+
+- **A.** `push` and an extension's content go into a workspace, as `site import` does. `pull` over a folder still replaces it: it is the person's own copy.
+- **B.** All three write to Main at once, as today, recorded as a change.
+
+**Tests,** the first failing first: `writers-to-main.test.ts` gets a column, refused or let through with why, checked against the table in the doc; `main-merge-only.test.ts` without its setting; `change-undo*.test.ts`; `every-change-has-a-place.test.ts`; both databases.
+
+**What may break.** Every API client, extension and script that writes to Main gets a 409 in words. A 0.117.0 server beside this one takes direct changes until it is replaced: they go live as it says, and drafts and times it saves are moved after (`1121`, `1122`). An operator replaces all servers soon, and the notes say so. No step is a contract, so the `beside` jobs run.
+
+**Order and size.** L. After the six it depends on, and released only with them. In two commits: the refusal, then the setting's removal.
 
 ## Acceptance criteria
 
 - [ ] A table in `docs/workspaces.md` says what may write to Main: a workspace published, and each thing listed above, with why.
+- [ ] Anyone's undo makes the change *Undo <name>*, with no workspace, and changes nothing in Main until it is published, from the back office and from `crombolo revert`. The undo at once is gone, with `inWorkspace`, but for a change with something no workspace holds: an administrator's is done at once, after listing all that it changes, and anyone else's is refused with why.
 - [ ] Every other write to Main of what a workspace can hold is refused by the server, from the back office's API, the management API and an extension, with a sentence that says to make the change in a workspace. It is not a 500.
 - [ ] `tests/writers-to-main.test.ts` holds the code to that table, and fails for a writer that isn't in it.
 - [ ] `mainWorkspaceOnly` and `CROMBOLO_MAIN_WORKSPACE_ONLY` are gone from the code and the settings reference. A site that still sets it starts, and says once in its log that the setting does nothing now.

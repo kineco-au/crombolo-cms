@@ -44,4 +44,6 @@ until a proposal is accepted.
 | [Debugging: breakpoints in a site's own code, on the developer's machine](debugging-a-site-locally.md) | parked, before its trial | 2026-12-24 |
 | [Slack: approve, release and comment without leaving it](slack.md) | accepted, stories `878`–`885`: notifications and approvals; the rest proposed | 2026-12-26 |
 | [Stability: one place for each rule about where content is](one-place-for-each-rule.md) | accepted, stories `1087`–`1099`, and `1102`–`1107` after it | 2026-12-30 |
+| [Less to keep in step: more simplifications for 0.119.0](less-to-keep-in-step.md) | proposed | 2026-12-31 |
 | [Main is read only: it changes when a workspace is published](no-drafts-in-main.md) | accepted for 0.118.0, design approved; stories `1114` to `1125` | 2026-12-30 |
+| [A workspace holds only the types it changes](workspace-types-as-changes.md) | proposed, a trial first | 2026-12-30 |
