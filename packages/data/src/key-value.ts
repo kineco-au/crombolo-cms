@@ -11,6 +11,24 @@ export async function putKeyValue(db: Db, key: string, value: string): Promise<v
     .execute()
 }
 
+/** Writes several settings, each named once, in one statement. */
+export async function putKeyValues(
+  db: Db,
+  entries: ReadonlyArray<{ key: string; value: string }>,
+): Promise<void> {
+  if (entries.length === 0) return
+  await db.q
+    .insertInto('key_value')
+    .values(entries.map((entry) => ({ ...entry, update_date: now(db) })))
+    .onConflict((oc) =>
+      oc.column('key').doUpdateSet((eb) => ({
+        value: eb.ref('excluded.value'),
+        update_date: eb.ref('excluded.update_date'),
+      })),
+    )
+    .execute()
+}
+
 /** Writes a setting that is missing or empty, and leaves one that says something. */
 export async function putMissingKeyValue(db: Db, key: string, value: string): Promise<void> {
   await db.q

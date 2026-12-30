@@ -12,7 +12,7 @@ import {
   filesKept,
   filesNotNeeded,
   forgetFiles,
-  keepFile,
+  keepFiles,
   keptNoMore,
   Locks,
   type RemovedWith,
@@ -40,7 +40,7 @@ export function deletedMedia(db: Db, files: MediaFileStore, days: number) {
   }
   const gone = async ({ src, place }: FileKept) => {
     await files.removeKept(src, place)
-    await keptNoMore(db, src)
+    await keptNoMore(db, [src])
   }
 
   /** Takes away those of these files that nothing names any more. */
@@ -49,17 +49,21 @@ export function deletedMedia(db: Db, files: MediaFileStore, days: number) {
       await locked(async () => {
         const going = await filesNotNeeded(db, some)
         const kept = await filesKept(db, going)
-        for (const src of going) {
-          if (days <= 0) {
-            await files.remove(src)
-            continue
-          }
-          const place = kept.get(src)?.place ?? crypto.randomUUID()
+        if (days <= 0) for (const src of going) await files.remove(src)
+        else {
           const until = new Date(now + days * DAY).toISOString()
+          const keeping = going.map((src) => ({
+            src,
+            place: kept.get(src)?.place ?? crypto.randomUUID(),
+            until,
+          }))
           // Said first, so a server that stops here leaves nothing that is kept for ever.
-          await keepFile(db, { src, place, until })
-          if (!(await files.keep(src, place)) && !(await files.holdsKept(src, place)))
-            await keptNoMore(db, src)
+          await keepFiles(db, keeping)
+          const missing: string[] = []
+          for (const { src, place } of keeping)
+            if (!(await files.keep(src, place)) && !(await files.holdsKept(src, place)))
+              missing.push(src)
+          await keptNoMore(db, missing)
         }
         await forgetFiles(db, going)
       })
@@ -71,10 +75,11 @@ export function deletedMedia(db: Db, files: MediaFileStore, days: number) {
       await locked(async () => {
         const kept = await filesKept(db, some)
         const going = new Set(await filesNotNeeded(db, some))
-        for (const [src, { back: _, ...file }] of kept) {
-          if (going.has(src)) await files.keep(src, file.place)
-          await keepFile(db, file)
-        }
+        for (const [src, { place }] of kept) if (going.has(src)) await files.keep(src, place)
+        await keepFiles(
+          db,
+          [...kept.values()].map(({ back: _, ...file }) => file),
+        )
       })
   }
 
@@ -97,11 +102,13 @@ export function deletedMedia(db: Db, files: MediaFileStore, days: number) {
      * this is asked in.
      */
     async bringBack(srcs: Iterable<string>, on: Db = db): Promise<void> {
-      for (const file of (await filesKept(on, srcs)).values()) {
-        // Said first: one an undo then has no use for is taken away again.
-        if (!file.back) await keepFile(on, { ...file, back: true })
-        await files.bringBack(file.src, file.place)
-      }
+      const kept = [...(await filesKept(on, srcs)).values()]
+      // Said first: one an undo then has no use for is taken away again.
+      await keepFiles(
+        on,
+        kept.filter((file) => !file.back).map((file) => ({ ...file, back: true })),
+      )
+      for (const file of kept) await files.bringBack(file.src, file.place)
     },
 
     /** Deletes those whose time is up; `now` null: all of them. Answers how many. */
