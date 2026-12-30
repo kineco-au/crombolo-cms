@@ -3,6 +3,7 @@
  * `/sitemap.xml` and `/robots.txt`, the site-wide settings and their
  * precedence, the editor's preview, the not-found page and `umbracoRedirect`.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,6 +11,7 @@ import { SEO_FIELDS_PROPERTIES, SYSTEM_CONTENT_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository, ensureSystemContentTypes } from '@crombolo/data'
 import { exportSchemaSet, loadSchemaDirectory, validateSchemaSet } from '@crombolo/schema'
 import type { CromboloConfig } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -65,6 +67,7 @@ async function site(config: Partial<CromboloConfig> = {}, pageType = PAGE) {
     'components/content-types/plain.tsx': VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir, componentsDir: join(root, 'components'), ...config },
   })
   open.push(h)
@@ -213,6 +216,7 @@ export const shared = composition({
 
 describe('the sitemap and robots file', () => {
   test('list the published pages a visitor may see', async () => {
+    aboutMain('1123')
     const { h, page, create, visit } = await site()
     const home = await page('Home')
     await page('About', { parent: home })
@@ -335,6 +339,7 @@ describe('the editor preview', () => {
   })
 
   test('says when a type has no Search & sharing fields', async () => {
+    aboutMain('1123')
     const { h, create, seoApi } = await site()
     const plain = await create('Plain', { type: 'plain' })
     const preview = await h.json<{ hasSeoFields: boolean; published: boolean }>(

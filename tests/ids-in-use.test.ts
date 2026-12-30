@@ -43,6 +43,7 @@ async function site() {
     'components/content-types/note.type.ts': `import { blockType } ${S}\nexport const note = blockType({ name: 'Note', allowInLibrary: true })\n`,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

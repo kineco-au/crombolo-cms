@@ -30,7 +30,7 @@ afterEach(async () => {
 })
 
 const site = async (config: Record<string, unknown> = {}) => {
-  const h = await signedInServer({ config })
+  const h = await signedInServer({ eachPublished: true, config })
   open.push(h)
   return h
 }

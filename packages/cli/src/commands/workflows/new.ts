@@ -13,7 +13,13 @@ import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { describeDefinition, describeSync, here } from '../../support/describe.ts'
 import { siteConfig } from '../../support/site.ts'
-import { applySchema, loadTypes, needSchemaDir, refuseOwnProblems } from '../../support/types.ts'
+import {
+  applySchema,
+  loadTypes,
+  needSchemaDir,
+  refuseOwnProblems,
+  serversField,
+} from '../../support/types.ts'
 import { refuseWorkflowChange, workflowWorkspaceFlag } from '../../support/workflows.ts'
 
 export default class WorkflowsNew extends BaseCommand {
@@ -52,6 +58,7 @@ export default class WorkflowsNew extends BaseCommand {
     outputFields: [
       { name: 'created', type: 'array', items: { type: 'string' } },
       { name: 'schema', type: 'string' },
+      serversField,
     ],
     errors: ['not_found', 'conflict', 'refused'],
   } as const
@@ -96,6 +103,6 @@ export default class WorkflowsNew extends BaseCommand {
       `  added    ${describeDefinition({ kind: 'workflow', alias: args.alias, name: workflow.name })}`,
     )
     const report = await applySchema(this, config)
-    return { created: [here(file)], schema: describeSync(report) }
+    return { created: [here(file)], schema: describeSync(report), servers: report.servers }
   }
 }

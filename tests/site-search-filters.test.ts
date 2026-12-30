@@ -3,6 +3,7 @@
  * Delivery API and its client; types and properties left out from the type editor;
  * and `crombolo search` and `crombolo index clear`, here and on a hosted site.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,6 +24,7 @@ import {
 } from '@crombolo/data'
 import { createDeliveryClient, DeliveryError } from '@crombolo/delivery-client'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { aboutMain } from './support/about-main.ts'
 import { commandBeside } from './support/command.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite, serveSite } from './support/local-site.ts'
@@ -118,6 +120,7 @@ async function site(config: Record<string, unknown> = {}) {
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...FILES })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -271,6 +274,7 @@ describe(`filters on a site (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
   })
 
   test('the date is when each language was last published', async () => {
+    aboutMain('1123')
     const { h, page, index, api } = await site()
     const key = await page('Again', 'article', {}, '2026-01-10T12:00:00Z')
     await index()
@@ -393,7 +397,7 @@ describe('from the command line', () => {
     cleanup.push(() => rmSync(here.dir, { recursive: true, force: true }))
     writeFiles(here.dir, FILES)
     expect(cli(here, ['types', 'sync']).code).toBe(0)
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       const page = pages(h)
       await page('Ferry', 'news', { topics: ['Ferries'] }, '2026-01-10T12:00:00Z')

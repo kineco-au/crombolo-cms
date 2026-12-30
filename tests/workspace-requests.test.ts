@@ -5,6 +5,7 @@
  * and merges it as its sender, now or with what it publishes scheduled for a time.
  * Story 665: its approval stands in for its sender's Publish on the pages it covers.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -24,6 +25,7 @@ import {
   REMOTE_API_PATH,
   workspaceCoverage,
 } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -143,6 +145,7 @@ async function site(files: Record<string, string> = {}, extraGroups: string[] = 
     ...files,
   })
   const admin = await signedInServer({
+    eachPublished: true,
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
     server: { asBefore669: true },
     config: {
@@ -755,6 +758,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
   }
 
   test('a writer without Publish sends a page a workflow covers: it merges and publishes on approval', async () => {
+    aboutMain('1123')
     const s = await site()
     const privacy = await s.page('policy', 'Privacy')
     const w = await writer(s, 'savers', WRITES)
@@ -791,6 +795,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
   })
 
   test('a page no workflow covers still needs Publish; a change they may not make is named', async () => {
+    aboutMain('1123')
     const s = await site()
     const privacy = await s.page('policy', 'Privacy')
     const memo = await s.page('note', 'Memo')
@@ -847,6 +852,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
   })
 
   test('a take-down needs Unpublish unless its workflow covers take-downs', async () => {
+    aboutMain('1123')
     const s = await site()
     const privacy = await s.page('policy', 'Privacy')
     const terms = await s.page('policy', 'Terms')
@@ -897,6 +903,7 @@ describe(`approval stands in for Publish when a workspace is sent (${dialectUnde
   })
 
   test('a workspace holding only a schedule on a covered page is sent, and set on approval', async () => {
+    aboutMain('1122')
     const s = await site()
     const privacy = await s.page('policy', 'Privacy')
     const w = await writer(s, 'savers', WRITES)
@@ -1590,7 +1597,8 @@ describe(`who a request is shown to (${dialectUnderTest}, story 854)`, () => {
       // The Inbox's everything has the ended ones beside those waiting.
       for (const name of listed) expect(names(items)).toContain(name)
     } else expect(listed).toEqual(names(items))
-    return names(items)
+    // Apart from the one the site's page was made in.
+    return names(items).filter((name) => name !== 'Set up')
   }
   const sections = async (who: Harness) =>
     (await who.json<{ allowedSections: string[] }>(`${V1}/user/current`)).allowedSections

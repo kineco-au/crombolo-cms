@@ -2,6 +2,7 @@
  * Story 789: scheduled workspaces held against each other, and against what is written to Main:
  * settled as one is scheduled, and warned of before anything is written.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { createMediaOperations, systemActor } from '@crombolo/content'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
@@ -13,6 +14,7 @@ import {
   UserGroupRepository,
 } from '@crombolo/data'
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, ORIGIN, V1 } from './support/harness.ts'
 import { API, closeSites, type Site, site, WORKSPACES } from './support/waiting-workspaces.ts'
@@ -253,6 +255,7 @@ describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
   })
 
   test('the first not published at its time, the later one is asked again', async () => {
+    aboutMain('1119')
     const s = await site()
     const page = await home(s)
     const one = await workspace(s, 'One', [[page, { body: 'one', more: 'one' }]])
@@ -316,6 +319,7 @@ describe(`two scheduled workspaces (${dialectUnderTest}, story 789)`, () => {
   })
 
   test('someone who may not open the other learns who and when, not its name or value', async () => {
+    aboutMain('1119')
     const s = await site()
     const page = await home(s)
     const one = await workspace(s, 'Secret sale', [[page, { body: 'hidden words', more: 'first' }]])
@@ -357,6 +361,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   }
 
   test('a draft is asked about (story 817); publishing it is refused, then allowed, and the scheduler told at once', async () => {
+    aboutMain('1119')
     const s = await site()
     const { page, key, at } = await sale(s)
     const [drafted] = await inTheWay(
@@ -390,6 +395,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   })
 
   test('its publish time, an unpublish, a move and a delete are refused, then allowed', async () => {
+    aboutMain('1119')
     const s = await site()
     const { page, key } = await sale(s)
     const parent = await s.page('note', 'Parent')
@@ -603,6 +609,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   })
 
   test('a page of Main’s going live at its own time is let through, and the scheduler told', async () => {
+    aboutMain('1119')
     const s = await site()
     const { page, key } = await sale(s)
     await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin, GO))
@@ -623,6 +630,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   })
 
   test('made as the scheduled one is being published, neither order loses a value unsaid', async () => {
+    aboutMain('1119')
     const s = await site()
     const { page, key, at } = await sale(s)
     // The write asked for first, and Main's lock got by the scheduled one.
@@ -684,6 +692,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   })
 
   test('with nothing scheduled, a write reads only whether anything is', async () => {
+    aboutMain('1119')
     const s = await site()
     const page = await home(s)
     const seen = async (work: () => Promise<unknown>) => {
@@ -713,6 +722,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   })
 
   test('a page at the address of one it makes is in its way; under another name it is not', async () => {
+    aboutMain('1119')
     const s = await site()
     const types = new ContentTypeRepository(s.db)
     const made = (name: string) => ({
@@ -798,6 +808,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
   })
 
   test('one scheduled before it that Main has moved on from is still settled with', async () => {
+    aboutMain('1119')
     const s = await site()
     const { page, key } = await sale(s)
     await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.people.editor, GO))

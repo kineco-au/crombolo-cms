@@ -185,6 +185,7 @@ async function shopSite(
     'components/shared/ProductJsonLd.tsx': kit.get('components/shared/ProductJsonLd.tsx') as string,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

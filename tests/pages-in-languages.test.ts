@@ -2,9 +2,11 @@
  * Pages in several languages, beyond `variants.test.ts` (story 628): one language changed,
  * published, taken down, copied, restored or merged, and the other left as it was.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { previewWorkspaceMerge } from '@crombolo/content'
 import { entriesFor } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
@@ -29,6 +31,7 @@ async function bilingual() {
 
 describe(`publishing one language (${dialectUnderTest})`, () => {
   test('a change in both, published in one, is live in that one', async () => {
+    aboutMain('1123')
     const s = await bilingual()
     await s.save(s.home, { [EN]: 'Start', [DA]: 'Forside' }, { [EN]: 'Hello', [DA]: 'Hej' })
     await s.publish(s.home, [DA])
@@ -41,6 +44,7 @@ describe(`publishing one language (${dialectUnderTest})`, () => {
   })
 
   test('a value every language shares goes live with the first one published', async () => {
+    aboutMain('1123')
     const s = await bilingual()
     await s.save(
       s.home,
@@ -72,6 +76,7 @@ describe(`publishing one language (${dialectUnderTest})`, () => {
   })
 
   test('a language added to a live page later is a draft until it is published', async () => {
+    aboutMain('1123')
     const s = await languageSite({ varies: true })
     open.push(s)
     const home = await s.create({ [EN]: 'Home' }, { [EN]: 'Welcome' })
@@ -106,6 +111,7 @@ describe(`addresses in each language (${dialectUnderTest})`, () => {
   })
 
   test('renamed in one, its address changes once published, and the other’s stays', async () => {
+    aboutMain('1123')
     const s = await withAbout()
     await s.save(s.about, { [EN]: 'Our story', [DA]: 'Om os' }, { [EN]: 'About', [DA]: 'Om' })
     expect(await s.visit(EN, '/about-us')).toEqual(['About us', 'About', 'Footer'])

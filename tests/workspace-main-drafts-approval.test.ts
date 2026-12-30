@@ -2,8 +2,10 @@
  * Story 926: a draft saved in Main after a workspace was sent for approval, and after it was
  * approved. A scheduled publish is story 817's, in scheduled-drafts.test.ts.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import type { ShownRequestInFull } from '../packages/cli/src/support/workspace-requests.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { closeSites, site, sitesUndamaged, type, WORKSPACES } from './support/waiting-workspaces.ts'
@@ -14,7 +16,7 @@ afterEach(() => sitesUndamaged().finally(closeSites))
 describe(`a draft saved in Main once a workspace is with its approvers (${dialectUnderTest}, story 926)`, () => {
   /** Terms, live, with its body changed in a workspace, and drafts of Main's saved by its owner. */
   const sent = async (body: Record<string, unknown>) => {
-    const s = await site()
+    const s = await site({ writesMain: '1123' })
     const page = await s.page('policy', 'Terms')
     const key = await s.workspace('Spring', [[page, 'Terms there']])
     await s.send(key, body)
@@ -80,7 +82,9 @@ describe(`a draft saved in Main once a workspace is with its approvers (${dialec
   })
 
   test('deleted for good there: the approver is told the drafts below go too, and asked again when one is edited', async () => {
+    aboutMain('1123')
     const s = await site({
+      writesMain: '1123',
       files: {
         'components/content-types/policy.type.ts': type('policy', 'Policy').replace(
           'allowAtRoot: true,',

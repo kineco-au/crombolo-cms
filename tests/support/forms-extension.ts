@@ -6,10 +6,11 @@
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ACTION_STEP_FIELD } from '@crombolo/common'
-import { ContentTypeRepository, FormEntryRepository, JobRepository } from '@crombolo/data'
+import { FormEntryRepository, JobRepository } from '@crombolo/data'
 import type { CromboloConfig, EmailMessage } from '@crombolo/server'
 import { type FixturePackage, siteDeclaring } from './bundles.ts'
-import { type Harness, ORIGIN, signedInServer, V1 } from './harness.ts'
+import { type Harness, ORIGIN, signedInServer } from './harness.ts'
+import { pagesInMain } from './in-main.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
 export const FORMS_EXTENSION = 'acme-forms'
@@ -206,21 +207,10 @@ export async function formsSite(
       : granted,
     ...options.config,
   }
-  const h: Harness = await signedInServer({ config })
+  const h: Harness = await signedInServer({ eachPublished: true, config })
   h.server.jobs.stop()
   const { db } = h.server
-  const typeKey = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
-  const created = await h.post(`${V1}/document`, {
-    documentType: { id: typeKey },
-    parent: null,
-    values: [],
-    variants: [{ culture: null, segment: null, name: 'Home' }],
-  })
-  const key = created.headers.get('umb-generated-resource') as string
-  const published = await h.put(`${V1}/document/${key}/publish`, {
-    publishSchedules: [{ culture: null }],
-  })
-  if (published.status !== 200) throw new Error(await published.text())
+  await pagesInMain(h, [{ type: 'contentPage', name: 'Home' }])
   await h.server.jobs.runEvents()
   const under = (dir: string) =>
     existsSync(join(root, dir))

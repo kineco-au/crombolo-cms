@@ -3,6 +3,7 @@
  * was staged into, measured from what it staged there last: what was edited there is kept, what
  * the source no longer changes goes back to Main's, and one conflict refuses it whole.
  */
+
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -36,6 +37,7 @@ import { fileSystemMediaStore } from '../packages/server/src/media-store.ts'
 import { exportSite } from '../packages/server/src/site-file.ts'
 import { openStaged, stagedKeys } from '../packages/server/src/staged-media.ts'
 import { writeNpmTarball } from '../packages/server/src/tar.ts'
+import { aboutMain } from './support/about-main.ts'
 import { expectServerError } from './support/answers.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -119,6 +121,7 @@ async function site() {
   dirs.push(root)
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, [TYPE]: typeText(), [VIEW]: view() })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -1437,6 +1440,7 @@ describe(`a source staged again where nobody has opened its workspace (story 843
   }, 120_000)
 
   test('a staging that cannot be made leaves the one before it there', async () => {
+    aboutMain('1119')
     const s = await site()
     const workspace = (await s.stage(s.bundle((c) => c.value(HOME, 'body', 'From CI')))).body
       .workspace as string

@@ -1775,6 +1775,8 @@ workspaces included, which a whole-site file (`site export`) does not.
   Postgres tools put it back: a server sees that the last change it read is gone. Visitors get their
   pages meanwhile (story 1073): on Postgres a read that fails as its table was made again is asked again. What is saved
   while the restore runs may be lost, so stop them, or pause editing, where that matters.
+  - A `crombolo` command still at work isn't named, as it is no server (story 1111). It loses nothing beneath it either: on SQLite, a
+    file that anything has open is put back in place rather than replaced.
   - The files are put back in this folder alone. A server with a disk of its own keeps the types,
     templates and code it has: deploy it again where the backup's are others.
   - On Postgres a save that a running server makes as its tables are made anew may fail. Nothing of it is left: try it again.
@@ -2405,6 +2407,11 @@ Story 1066: a type or field published, saved, imported or undone on one server i
 the new fields, takes saves, and brings its own copy of the type files to what was published. What a **deployment** brings is not: a server that hasn't
 been deployed yet leaves its fields out and takes no saves until it is.
 
+A server that has to be restarted says so (story `1109`). A refused save answers *This server has to be restarted to take the types that were published, so nothing was changed*, `/health` has `restart: true`, and
+`crombolo status` and the *Servers* health check name it. A server that is only catching up says to try again shortly. `crombolo types sync`, `crombolo upgrade` and every other command that applies the site's definitions
+end with *Restart these servers: …*, and with `servers` in `-o json`. They wait up to seven seconds for each server seen in the last minute to say where it is, as one in development takes the files by itself. In a deploy that
+syncs first and then replaces its servers, those are the ones about to be replaced.
+
 - **A template is a file of the site's code.** On servers that share a folder a published one is there for all. A server with a disk of its own gets it with a deploy.
 - **A server that logs *Changed by hand on this server*** has a type file that nobody published. It serves the site and takes content, but types can't be changed from it.
 - **Every server has to be on the same release.** One on an earlier release than the server that published stays behind until it is upgraded.
@@ -2419,7 +2426,9 @@ replaced. A release with a step they cannot follow (a contract) is handled by
 `crombolo upgrade` itself, with no restart by hand:
 
 1. Run `crombolo upgrade` from the new release, as for one server. It names
-   every server seen in the last minute that runs an older release.
+   every server seen in the last minute that runs an older release, and no
+   `crombolo` command, which is no server (story 1111). One of 0.117.0 or
+   earlier is still named for a minute after it ends.
 2. Before the first contract it tells them, and each older server collects its
    holding page (below), stops its background jobs, says so, and from then on
    answers every request with that page: status 503 with `Retry-After`, nothing

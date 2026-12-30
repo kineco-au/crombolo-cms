@@ -113,6 +113,7 @@ async function site(members?: Record<string, unknown>, recorder = TYPE, logsDir?
     }),
   ]
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -377,9 +378,9 @@ describe('groups the config lists', () => {
   })
 
   test('an actAs that is no API user stops the start, named', async () => {
-    await expect(bootServer({ config: { members: { actAs: 'nobody' } } })).rejects.toThrow(
-      'members.actAs names "nobody"',
-    )
+    await expect(
+      bootServer({ eachPublished: true, config: { members: { actAs: 'nobody' } } }),
+    ).rejects.toThrow('members.actAs names "nobody"')
   })
 
   test('self-service for the member, managed for others, the rest for nobody', async () => {

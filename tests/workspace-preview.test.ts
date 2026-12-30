@@ -5,10 +5,12 @@
  * preview of it, and once it is merged or discarded its preview is of a page that is gone.
  * A preview link made in a workspace shows its draft too.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { AuditLog, ContentTypeRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -71,6 +73,7 @@ async function site(options: { host?: string | null } = {}) {
     'package.json': '{ "name": "site" }\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -355,6 +358,7 @@ describe(`whether a tab may go on in its workspace, and the browser's preview (s
 
 describe(`a preview link made in a workspace (${dialectUnderTest})`, () => {
   test("shows the workspace's draft at the site's own address, and its site elsewhere", async () => {
+    aboutMain('1123')
     const { h, db, home, sale, visit } = await site()
     const key = await sale()
     const asked = await h.post(LINKS, { document: home, workspace: key })

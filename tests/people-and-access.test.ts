@@ -99,7 +99,7 @@ describe('in a site folder', () => {
       expect(made.code, made.err).toBe(0)
     }
     await (await bootstrapDatabase(here.config)).db.close()
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       await signInAsGroup(h, 'keepers', 'keeper@example.com')
     } finally {

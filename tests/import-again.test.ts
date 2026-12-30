@@ -3,6 +3,7 @@
  * compared with what that import staged and measured from Main as it is now; what it no longer
  * brings goes back to Main's, and one conflict refuses it whole. Each import's file has its own id.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
   ChangeSourceRepository,
@@ -16,6 +17,7 @@ import {
 import type { ChangeBundlePage, ContentSet } from '@crombolo/transfer'
 import type { ChangeTransferOptions } from '../packages/server/src/change-transfer.ts'
 import { importStaged, importsJoined } from '../packages/server/src/staging-again.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   type Applied,
@@ -554,6 +556,7 @@ describe(`an import staged again, keeping edits (story 877, ${dialectUnderTest})
   }, 120_000)
 
   test('unasked, an opened workspace is refused as it was', async () => {
+    aboutMain('1123')
     const s = await site({ mainWorkspaceOnly: true })
     const home = await s.make('Home').catch(() => undefined)
     expect(home).toBeUndefined()

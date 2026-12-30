@@ -8,7 +8,8 @@ import { join } from 'node:path'
 import { runWorkspaceMerge, SILENT, systemActor } from '@crombolo/content'
 import { ContentTypeRepository, DocumentRepository, WorkspaceRepository } from '@crombolo/data'
 import { syncSchemaDirectory } from '@crombolo/server'
-import { signedInServer, V1 } from './harness.ts'
+import { type Harness, signedInServer, V1 } from './harness.ts'
+import { inMain } from './in-main.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
 export const EN = 'en-US'
@@ -55,6 +56,7 @@ export async function languageSite(options: {
   varies: boolean
   workspaces?: boolean
   remote?: boolean
+  writesMain?: string
 }) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'languages-'))
@@ -65,6 +67,7 @@ export async function languageSite(options: {
     'components/content-types/hours.type.ts': BLOCK_TS,
   })
   const h = await signedInServer({
+    ...(options.writesMain ? { writesMain: options.writesMain } : { eachPublished: true }),
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -111,18 +114,8 @@ export async function languageSite(options: {
   const repo = () => new DocumentRepository(db, { nodeState: h.server.schema.nodeState })
 
   /** A type saved in the back office, varying by language or not. */
-  const vary = async (type: boolean, title = type, key = typeKey) => {
-    const now = await h.json<{ properties: Array<{ alias: string }> }>(`${V1}/document-type/${key}`)
-    await done(
-      await h.put(`${V1}/document-type/${key}`, {
-        ...now,
-        variesByCulture: type,
-        properties: now.properties.map((p) =>
-          p.alias === 'title' ? { ...p, variesByCulture: title } : p,
-        ),
-      }),
-    )
-  }
+  const vary = (type: boolean, title = type, key = typeKey) =>
+    inMain(h, (main) => writes(main).vary(type, title, key), { accept: 'all' })
   /** The same from the type's file, synced as a deploy does. */
   const varyByFile = async (varies: boolean) => {
     writeFiles(root, { 'components/content-types/contentPage.type.ts': typeTs(varies) })
@@ -147,25 +140,46 @@ export async function languageSite(options: {
     ],
     variants: entries(names).map(([culture, name]) => ({ culture, segment: null, name })),
   })
-  const create = async (names: Words, titles: Words, parent: string | null = null) => {
-    const made = await h.post(`${V1}/document`, {
-      documentType: { id: typeKey },
-      parent: parent ? { id: parent } : null,
-      ...body(names, titles),
-    })
-    await done(made, 201)
-    return made.headers.get('umb-generated-resource') as string
+  /** What is written through `on`: `inMain`'s client, or `h` where a test is about Main itself. */
+  const writes = (on: Harness) => {
+    const vary = async (type: boolean, title = type, key = typeKey) => {
+      const now = await on.json<{ properties: Array<{ alias: string }> }>(
+        `${V1}/document-type/${key}`,
+      )
+      await done(
+        await on.put(`${V1}/document-type/${key}`, {
+          ...now,
+          variesByCulture: type,
+          properties: now.properties.map((p) =>
+            p.alias === 'title' ? { ...p, variesByCulture: title } : p,
+          ),
+        }),
+      )
+    }
+    const create = async (names: Words, titles: Words, parent: string | null = null) => {
+      const made = await on.post(`${V1}/document`, {
+        documentType: { id: typeKey },
+        parent: parent ? { id: parent } : null,
+        ...body(names, titles),
+      })
+      await done(made, 201)
+      return made.headers.get('umb-generated-resource') as string
+    }
+    const save = async (key: string, names: Words, titles: Words, footer?: string) =>
+      done(await on.put(`${V1}/document/${key}`, body(names, titles, footer)))
+    const publish = async (key: string, cultures: Array<string | null> = [null]) =>
+      done(
+        await on.put(`${V1}/document/${key}/publish`, {
+          publishSchedules: cultures.map((culture) => ({ culture })),
+        }),
+      )
+    const unpublish = async (key: string, cultures: string[] | null = null) =>
+      done(await on.put(`${V1}/document/${key}/unpublish`, { cultures }))
+    return { vary, create, save, publish, unpublish }
   }
-  const save = async (key: string, names: Words, titles: Words, footer?: string) =>
-    done(await h.put(`${V1}/document/${key}`, body(names, titles, footer)))
-  const publish = async (key: string, cultures: Array<string | null> = [null]) =>
-    done(
-      await h.put(`${V1}/document/${key}/publish`, {
-        publishSchedules: cultures.map((culture) => ({ culture })),
-      }),
-    )
-  const unpublish = async (key: string, cultures: string[] | null = null) =>
-    done(await h.put(`${V1}/document/${key}/unpublish`, { cultures }))
+  /** A page made, live in the languages it is named in. */
+  const page = (names: Words, titles: Words, parent: string | null = null) =>
+    inMain(h, (main) => writes(main).create(names, titles, parent))
   /** The page at the root, or its hostnames' paths, in each language. */
   const hosts = async (key: string) =>
     done(
@@ -242,12 +256,11 @@ export async function languageSite(options: {
     db,
     typeKey,
     repo,
+    ...writes(h),
+    writes,
     vary,
     varyByFile,
-    create,
-    save,
-    publish,
-    unpublish,
+    page,
     hosts,
     visit,
     languages,

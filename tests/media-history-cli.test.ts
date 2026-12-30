@@ -139,7 +139,7 @@ describe('in a site folder', () => {
       'components/media-types/brochure.type.ts': brochureTs({ varies: true }),
     })
     await (await bootstrapDatabase(here.config)).db.close()
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       const made = await h.post(`${V1}/language`, {
         isoCode: DE,

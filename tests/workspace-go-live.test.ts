@@ -2,6 +2,7 @@
  * Story 788: a workspace is given a time, takes no change while it waits, says what comes in its
  * way, and is published whole at that time as whoever set it, once.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -21,6 +22,7 @@ import {
   listedShort,
   saidOf,
 } from '../packages/server/src/workspace-go-live.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import {
@@ -255,7 +257,8 @@ describe(`a scheduled workspace (${dialectUnderTest}, story 788)`, () => {
     const said = audits.map((a) => JSON.stringify(a)).filter((a) => a.includes('Sale'))
     expect(said.join()).toContain('scheduled for')
     expect(said.join()).toContain('20 minutes late')
-    const events = await raised(s)
+    // After those of the workspace the site's pages were made in.
+    const events = (await raised(s)).slice(-3)
     expect(events.map((e) => e.kind)).toEqual([
       expect.stringContaining('opened'),
       'workspace-scheduled',
@@ -630,6 +633,7 @@ describe(`a server on 0.110.0 beside this one (${dialectUnderTest}, story 788)`,
       .selectFrom('approval_request')
       .select('id')
       .where('workflow_key', '!=', 'crombolo:timed')
+      .where('state', '=', 'waiting')
       .execute()
     await s.db.q
       .updateTable('approval_request')
@@ -674,6 +678,7 @@ describe(`a server on 0.110.0 beside this one (${dialectUnderTest}, story 788)`,
 
 describe(`a page in a workspace has no time of its own (${dialectUnderTest}, story 788)`, () => {
   test('refused by the API and the publishing request, saying what to use', async () => {
+    aboutMain('1122')
     const s = await site()
     const memo = await s.page('note', 'Memo')
     const key = await s.workspace('Sale', [[memo, 'Memo new']])

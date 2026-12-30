@@ -2,6 +2,7 @@
  * Story 508: the public package writes a whole site in TypeScript, each definition
  * where the others import it from, and a new site is scaffolded the same way.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -16,6 +17,7 @@ import {
   convertedSet,
   HOME,
 } from './fixtures/consumers/converter.ts'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
 
@@ -89,6 +91,7 @@ describe('a site written through the public package (story 508)', () => {
   })
 
   test('loads with no problems, its templates pass the type check, and its bundle applies', async () => {
+    aboutMain('1119')
     const local = converted()
     const loaded = loadSchemaDirectory(local.config.schemaDir, {
       componentsDir: local.config.componentsDir,
@@ -105,6 +108,7 @@ describe('a site written through the public package (story 508)', () => {
     expect(checked.code, checked.out + checked.err).toBe(0)
 
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: local.dir,
         schemaDir: local.config.schemaDir,

@@ -12238,6 +12238,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [
@@ -13341,6 +13349,14 @@
         {
           "name": "schema",
           "type": "string"
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [
@@ -13449,6 +13465,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -13543,6 +13567,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "hosted",
@@ -17220,6 +17252,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "serving",
           "type": "object",
           "description": "in an empty folder: where the new site answers"
@@ -17405,6 +17445,14 @@
           "name": "media",
           "type": "object",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "confirmation_bypass_arg": "--auto-approve",
@@ -19398,6 +19446,14 @@
           "type": "string"
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -19758,6 +19814,14 @@
           "type": "array",
           "items": {
             "type": "object"
+          }
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
           }
         }
       ],
@@ -20446,6 +20510,14 @@
         {
           "name": "code",
           "type": "integer"
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "findings",
@@ -21758,6 +21830,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -22219,6 +22299,10 @@
               },
               {
                 "name": "older",
+                "type": "boolean"
+              },
+              {
+                "name": "restart",
                 "type": "boolean"
               }
             ]
@@ -25170,6 +25254,14 @@
           "type": "string"
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -25491,6 +25583,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -25714,6 +25814,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -25852,6 +25960,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -25973,6 +26089,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "renamed",
@@ -26104,6 +26228,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "hosted",
@@ -26415,6 +26547,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -26535,6 +26675,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "renamed",
@@ -26688,6 +26836,14 @@
           "items": {
             "type": "object"
           }
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [
@@ -26728,6 +26884,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "hosted",
@@ -26863,6 +27027,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -26996,6 +27168,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -27122,6 +27302,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "hosted",
@@ -27251,6 +27439,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "hosted",
@@ -27702,6 +27898,14 @@
                 "nullable": true
               }
             ]
+          }
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
           }
         }
       ],
@@ -29261,6 +29465,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -29359,6 +29571,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "hosted",
@@ -29646,6 +29866,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -29765,6 +29993,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "hosted",
@@ -31600,6 +31836,14 @@
         {
           "name": "schema",
           "type": "string"
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         }
       ],
       "args": [
@@ -31783,6 +32027,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -31862,6 +32114,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "hosted",
@@ -31966,6 +32226,14 @@
           "nullable": true
         },
         {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "hosted",
           "type": "object",
           "nullable": true,
@@ -32035,6 +32303,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "hosted",
@@ -32141,6 +32417,14 @@
           "name": "schema",
           "type": "string",
           "nullable": true
+        },
+        {
+          "name": "servers",
+          "type": "array",
+          "description": "the running servers that take the change only once they are restarted",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "hosted",

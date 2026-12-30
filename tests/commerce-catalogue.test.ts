@@ -109,6 +109,7 @@ async function catalogueSite() {
   writeFiles(root, FILES)
   const shop = renamingShop()
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

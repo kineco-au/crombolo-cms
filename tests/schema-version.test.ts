@@ -5,11 +5,13 @@
  * other nodes learn they are behind, and a production sync refuses a changed hash
  * at an unchanged version. A major means content had to be converted to get here.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, DataTypeRepository } from '@crombolo/data'
 import { nextSchemaVersion } from '@crombolo/schema'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -78,7 +80,10 @@ async function site() {
   writeFileSync(join(schemaDir, 'schema.ts'), SCHEMA_TS)
   // Its own components/, where a page type's file is written.
   const componentsDir = join(root, 'components')
-  const h = await signedInServer({ config: { schemaDir, componentsDir, schemaWritable: true } })
+  const h = await signedInServer({
+    eachPublished: true,
+    config: { schemaDir, componentsDir, schemaWritable: true },
+  })
   open.push(h)
   return { h, schemaDir }
 }
@@ -139,6 +144,7 @@ describe('a change made through the backoffice', () => {
   })
 
   test('the same change with no content is only a minor', async () => {
+    aboutMain('1119')
     const { h, schemaDir } = await site()
     const dataTypes = new DataTypeRepository(h.server.db)
     const textstring = await dataTypes.byAlias('textstring')

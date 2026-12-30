@@ -33,10 +33,24 @@ First of this group: `1109` needs it. It touches `backup.ts` only in reading, so
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first.
-- [ ] `crombolo status`, `crombolo upgrade` and `crombolo restore` name the servers that are running, and no command, ended or not.
-- [ ] A command that writes while an upgrade or a restore is under way is still held or refused as now: what protects the site doesn't rest on the list of servers.
-- [ ] An upgrade that waits for servers to stop waits for no command that has ended, shown by a test that runs a command and then the upgrade.
+- [x] A test shows each fault first.
+- [x] `crombolo status`, `crombolo upgrade` and `crombolo restore` name the servers that are running, and no command, ended or not.
+- [x] A command that writes while an upgrade or a restore is under way is still held or refused as now: what protects the site doesn't rest on the list of servers.
+- [x] An upgrade that waits for servers to stop waits for no command that has ended, shown by a test that runs a command and then the upgrade.
 - [ ] A server of 0.116.0 beside one of 0.117.0 is still named, shown by the `beside` jobs.
-- [ ] No new `crombolo` command: it mends ones there are. No operation added, so nothing joins the pairs and sequences of `938`.
-- [ ] Release notes.
+- [x] No new `crombolo` command: it mends ones there are. No operation added, so nothing joins the pairs and sequences of `938`.
+- [x] Release notes.
+
+## Implementation
+
+**The failing test first,** `tests/commands-not-servers.test.ts`: a site made as a command makes its own was listed, `crombolo status` named `workspace list` after it had ended, and `media add` left a row. It also showed one more: a restore on SQLite copied the backup over the file while a site
+a command had made still had it open. That site went on reading the old file, and what it wrote was lost.
+
+- `bootSchema` takes `{ listed }` and the poller `listed`: false for a site made with `besideSite`, and for `mediaAdd`. `crombolo start` and a worker are listed as before.
+- What reads the list: `liveNodes` (status, upgrade, health, the back office's servers, the worker's watch, `cache rebuild`, and which servers' memory and lost work are shown), the report of workspaces' processes, `serversRunning`, and `besideOlder`. Each asks after servers, so none needed a change. `besideOlder` has the comment planned.
+- **What protected the site did rest on the list, in one place:** `restoreBackup` put a SQLite database back in place only where a server had been seen, and replaced the file otherwise. It now asks SQLite as well whether anything has the file open (`openElsewhere`), so a command at work is safe without being listed.
+  It also covers a server too busy to say it is there. The write gate reads `schema_state` and the pause, and the announcement of an upgrade is a row of its own, as the plan says.
+
+Not in the pairs and sequences of `938`: no operation is added or changed.
+
+Tried on SQLite and Postgres. The `beside` jobs run in CI for a release, so their criterion is left open here.

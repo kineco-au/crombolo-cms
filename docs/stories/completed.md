@@ -941,6 +941,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1160` | A test run leaves no database behind (0.118.0) | should | S | done | — |
 | `1150` | What is in the recycle bin stays as it was deleted (0.118.0) | must | M | done | 1126 |
 | `1116` | A workspace is published or given a time in Scheduling, on its own screen (0.118.0) | must | L | done | — |
+| `1115` | In a workspace the bottom bar is the page’s, and Publish is beside the workspace’s name (0.118.0) | must | M | done | 1114, 1116 |
 
 
 ### Epic T — Types and templates
@@ -989,6 +990,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1131` | A publish leaves a field Main gave another editor as Main has it (0.117.0) | must | M | done | 975 |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | done | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | done | — |
+| `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | done | 1111 |
 
 
 ### Epic U — The Components tab

@@ -6,9 +6,11 @@
  * while the published tree is empty, so a missing path on a live site keeps the
  * plain answer a crawler and a monitor expect.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
+import { aboutMain } from './support/about-main.ts'
 import { signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -48,6 +50,7 @@ describe('a site with nothing published', () => {
       'components/content-types/contentPage.tsx': VIEW,
     })
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         siteName: 'Fresh Site',
         schemaDir: join(root, 'schema'),
@@ -101,6 +104,7 @@ describe('a site with nothing published', () => {
   })
 
   test('and stops once a page is published, leaving a missing path a plain 404', async () => {
+    aboutMain('1123')
     const h = await site()
     const created = await h.post(`${V1}/document`, {
       documentType: { id: '0f74e1c2-5a16-4d9c-9c70-9a2a6c3a1f10' },

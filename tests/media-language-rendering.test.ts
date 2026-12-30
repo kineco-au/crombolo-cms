@@ -1,7 +1,9 @@
 /**
  * Story 581: what a visitor sees in each language, in every place a page shows media.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import {
@@ -164,6 +166,7 @@ export const home = pageType({
   })
 
   test('a kept page is one language’s, and a new file for it is shown at once', async () => {
+    aboutMain('1123')
     const s = await site()
     const key = await item(s, { [EN]: 'Hours', [DE]: 'Zeiten' })
     await s.page(await s.everywhere([key]))

@@ -39,6 +39,7 @@ async function site(locked: boolean) {
   writeFileSync(join(root, 'css', 'site.css'), 'body { margin: 0 }\n')
   writeFileSync(join(root, 'scripts', 'site.js'), 'console.log(1)\n')
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

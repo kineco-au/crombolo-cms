@@ -62,7 +62,7 @@ function site(version: string, extra: string) {
 
 describe(`changes dashboard (${dialectUnderTest})`, () => {
   test('the framework package is in the manifests and its modules are served', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     const manifests = await h.json<
       Array<{
@@ -355,6 +355,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
   test('the report endpoint needs a session, and a development boot fills it with what the schema needs', async () => {
     const s = site('1.0.0', '')
     const first = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: s.schemaDir,
         componentsDir: s.componentsDir,
@@ -421,6 +422,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       'schema/schema.ts': schemaTs('1.1.0'),
     })
     const second = await signedInServer({
+      eachPublished: true,
       keepDatabase: true,
       config: {
         schemaDir: s.schemaDir,
@@ -475,7 +477,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
       schemaWritable: false,
       nodeId: 'prod',
     }
-    const live = await signedInServer({ config })
+    const live = await signedInServer({ eachPublished: true, config })
     open.push(live)
     const typeKey = (await new ContentTypeRepository(live.server.db).byAlias('article'))
       ?.key as string
@@ -513,7 +515,7 @@ describe(`changes dashboard (${dialectUnderTest})`, () => {
         REQUIRED_SUMMARY.replace('      mandatory: true,\n', ''),
       ),
     })
-    const rolled = await signedInServer({ keepDatabase: true, config })
+    const rolled = await signedInServer({ eachPublished: true, keepDatabase: true, config })
     open.push(rolled)
     expect(rolled.server.schema.report?.action).toBe('applied')
     // Rolled out at boot: no upgrade step of its own.

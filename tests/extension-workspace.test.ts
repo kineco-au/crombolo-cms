@@ -157,14 +157,14 @@ async function site() {
       shop: { grant: ['content.read', 'routes.public', 'data.tables'] },
     },
   }
-  const first = await signedInServer({ config })
+  const first = await signedInServer({ eachPublished: true, config })
   const granted = await first.post(`${BACKOFFICE}/crombolo/api/bundles/grant`, {
     id: 'writer',
     grant: [USER_DELEGATE],
   })
   expect(granted.status, await granted.clone().text()).toBe(200)
   await first.db.close()
-  const h = await signedInServer({ config, keepDatabase: true })
+  const h = await signedInServer({ eachPublished: true, config, keepDatabase: true })
   open.push(h)
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
     ?.key as string

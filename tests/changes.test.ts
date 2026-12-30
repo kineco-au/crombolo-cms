@@ -6,6 +6,7 @@
  * with it now; and a revert is a change of its own, refused where something later
  * touched the same file, and able to reopen the work as a workspace.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -25,6 +26,7 @@ import {
   siteFileDifferences,
   siteFileSourceFor,
 } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, schemaTs } from './support/schema-files.ts'
@@ -74,6 +76,7 @@ async function site(options: { components?: number } = {}) {
   writeFileSync(join(root, 'css', 'site.css'), 'body { color: black; }\n')
   writeFileSync(join(root, 'package.json'), '{ "name": "site" }\n')
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -198,6 +201,7 @@ describe(`changes (${dialectUnderTest})`, () => {
   })
 
   test('a type, data type and file edited straight in Main are a change by their author', async () => {
+    aboutMain('1119')
     const { h, send, typeKey, home } = await site()
     const me = (await h.json<{ id: string }>(`${V1}/user/current`)).id
     const type = (await (await send('GET', `${V1}/document-type/${typeKey}`)).json()) as Record<
@@ -271,6 +275,7 @@ describe(`changes (${dialectUnderTest})`, () => {
   })
 
   test('a file’s versions are the changes that touched it, compared with it now', async () => {
+    aboutMain('1119')
     const { h, send, opened, saveView } = await site()
     const sale = await opened('Spring sale')
     await saveView('/parts/heading.tsx', 'export default () => <h1>Sale on</h1>\n', sale.key)
@@ -562,6 +567,7 @@ describe(`story 493: the site's files are listed by hash (${dialectUnderTest})`,
     writeFileSync(join(root, 'css', 'site.css'), 'body { color: black; }\n')
     const boot = async (keepDatabase: boolean) => {
       const h = await signedInServer({
+        eachPublished: true,
         keepDatabase,
         config: {
           siteDir: root,

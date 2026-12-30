@@ -4,6 +4,7 @@
  * covers may skip that workflow alone, on the send or in Main's prompt, and each skip is
  * recorded on the change and in the audit log.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -34,6 +35,7 @@ import {
   unstatedSkipLine,
   unstatedSkips,
 } from '../packages/cli/src/support/upgrade-skips.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -131,6 +133,7 @@ async function site() {
   files['components/workflows/unsaid.ts'] = workflow('unsaid', 'Unsaid', 'memo', '')
   writeFiles(root, files)
   const admin = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -482,6 +485,7 @@ describe(`Publish without approval in Main (${dialectUnderTest}, story 671)`, ()
   const SKIP = { 'crombolo-without-approval': 'true' }
 
   test('the refusal says who may skip it; with the header it saves and publishes, recorded', async () => {
+    aboutMain('1123')
     const s = await site()
     const refused = await s.call(
       s.people.editor,
@@ -523,6 +527,7 @@ describe(`Publish without approval in Main (${dialectUnderTest}, story 671)`, ()
   })
 
   test('refused, naming why, where the skip is not allowed', async () => {
+    aboutMain('1123')
     const s = await site()
     const plain = await s.call(
       s.people.editor,

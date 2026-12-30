@@ -172,6 +172,7 @@ export const listingPage = pageType({
     'components/content-types/searchPage.tsx': SEARCH_TEMPLATE,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

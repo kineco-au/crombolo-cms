@@ -3,6 +3,7 @@
  * office asks: its area, the start folder and Read. One that may not be opened is answered as one
  * that isn't there. Every route is here, walked or with why it isn't, so a new one fails until it is.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import {
@@ -13,6 +14,7 @@ import {
 import { DocumentRepository, UserGroupRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { listRoutes } from '../packages/server/src/route-table.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -135,6 +137,7 @@ describe(`an item's id asks what opening it asks (${dialectUnderTest})`, () => {
   }
 
   beforeAll(async () => {
+    aboutMain('1119')
     site = await hostedContent()
     const { h, db } = site
     theirs = await itemsCalled(site, 'Theirs')

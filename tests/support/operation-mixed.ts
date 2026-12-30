@@ -548,6 +548,7 @@ async function filled(s: OperationsSite) {
 export const startOn = (dialect?: DialectName) =>
   savedStart(`mixed on ${dialect}`, async () => {
     const s = await operationsSite({
+      writesMain: '1124',
       config: CONFIG,
       files: FILES,
       ...(dialect ? { dialect } : {}),
@@ -686,7 +687,7 @@ export async function playedMixed(
 ): Promise<{ steps: string[]; faults: Fault[] }> {
   const { saved, more } = await startOn(between?.[0])
   const on = between ? { dialect: between[0] } : {}
-  const s = await operationsSite({ from: saved, config: CONFIG, ...on })
+  const s = await operationsSite({ writesMain: '1124', from: saved, config: CONFIG, ...on })
   const labels = new Map([...more.keys].map(([name, key]) => [key, name]))
   const writes = writesOf(s)
   const second = alone ? undefined : await beside(s, more.keys, more.writes, labels, between?.[1])

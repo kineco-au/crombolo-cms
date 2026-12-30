@@ -116,7 +116,7 @@ describe('in a site folder', () => {
     here = localSite('media-cli')
     writeArticleSchema(here.config.schemaDir, here.config.componentsDir)
     await (await bootstrapDatabase(here.config)).db.close()
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       const make = mediaMaker(h)
       const gallery = await make.folder('Gallery')
@@ -247,7 +247,7 @@ describe('in a site folder', () => {
     expect(after.file).toEndWith('dawn.png')
     expect(after.focal).toEqual({ left: 0.4, top: 0.6 })
 
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       const page = articleAddresses(await (await h.call('/')).text())
       expect(page.hero?.split('?')[0]).toBe(after.file as string)

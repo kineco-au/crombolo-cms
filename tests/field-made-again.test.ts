@@ -623,6 +623,7 @@ export const contentPage = pageType({
       [TYPE, 'schema/schema.ts'].map((path) => readFileSync(join(root, path), 'utf8'))
     const started = async () => {
       const h = await signedInServer({
+        eachPublished: true,
         config: {
           siteDir: root,
           schemaDir: join(root, 'schema'),

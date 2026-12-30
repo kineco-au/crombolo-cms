@@ -2,6 +2,7 @@
  * Story 903: a type or data type that is deleted is gone, from Main and from a workspace opened
  * after: from every list, by its key and for anything new. What kept values still need is retired.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,6 +14,7 @@ import {
   NodeRepository,
 } from '@crombolo/data'
 import { syncSchemaDirectory } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import {
@@ -241,6 +243,7 @@ const wordsOf = async (item: string) =>
 describe(`deleted in Main (${dialectUnderTest})`, () => {
   for (const what of EVERY)
     test(`a ${what} type is gone, and back when the delete is undone`, async () => {
+      aboutMain('1119')
       const name = s.fresh('Spare')
       const key = await makeOne(what, name)
       await later()
@@ -270,6 +273,7 @@ describe(`deleted in Main (${dialectUnderTest})`, () => {
   })
 
   test('and is back when the delete is undone', async () => {
+    aboutMain('1119')
     const { key, name } = await left()
     await later()
     await s.ok('DELETE', `/data-type/${key}`)
@@ -438,6 +442,7 @@ describe(`its file gone at a sync (${dialectUnderTest})`, () => {
   })
 
   test('a built-in data type deleted while kept values need it is back when the site starts', async () => {
+    aboutMain('1119')
     const { items } = await s.read<{ items: Array<{ id: string; name: string }> }>(
       `/filter/data-type?${PAGED}`,
     )
@@ -477,6 +482,7 @@ describe(`a data type retired with its settings (${dialectUnderTest})`, () => {
     }
 
     test(`by ${by}: kept whatever else is deleted, and gone at a purge once old enough`, async () => {
+      aboutMain('1119')
       const { key } = await retired()
       const other = await makeData(s, undefined, s.fresh('Other'))
       await s.ok('DELETE', `/data-type/${other}`)

@@ -173,6 +173,7 @@ async function site(
     ...(options.workflow ? { 'components/workflows/codeReview.ts': CODE_REVIEW } : {}),
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

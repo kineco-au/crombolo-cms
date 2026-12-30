@@ -132,6 +132,7 @@ async function site() {
   writeFileSync(join(root, 'components', 'content-types', 'download.type.ts'), TYPE)
   writeFileSync(join(root, 'components', 'content-types', 'download.tsx'), VIEW)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

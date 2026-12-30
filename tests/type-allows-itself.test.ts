@@ -67,6 +67,7 @@ async function site() {
   made.push(root)
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
   const admin = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

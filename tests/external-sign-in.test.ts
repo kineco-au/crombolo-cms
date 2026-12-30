@@ -192,6 +192,7 @@ async function memberSite(
     ...options,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -546,6 +547,7 @@ describe(`backoffice users signing in through a provider (${process.env.CROMBOLO
     // Nobody can sign in with a password here, so the checks below go through a pipeline's client.
     const pipeline = { id: 'crombolo-back-office-pipeline', secret: 'a-pipeline-secret-1' }
     const server = await bootServer({
+      eachPublished: true,
       config: {
         allowLocalLogin: false,
         apiClient: pipeline,

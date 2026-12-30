@@ -3,6 +3,7 @@
  * the component that made it, and what a visitor there is sent: in a preview's report, a
  * workspace's, and as the command prints it. What did not run is never said to have.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,6 +17,7 @@ import {
 import { resolveCacheSettings } from '@crombolo/render'
 import { PARTS } from '../packages/cli/src/support/inspect.ts'
 import { type PageSharing, sentAfter, visitorOf } from '../packages/server/src/developer-route.ts'
+import { aboutMain } from './support/about-main.ts'
 import { commandBeside } from './support/command.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -258,7 +260,9 @@ export default async () => {
       ran.push(name)
       return next()
     }
+    aboutMain('1123')
     h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),

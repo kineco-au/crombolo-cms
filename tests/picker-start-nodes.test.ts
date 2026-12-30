@@ -41,6 +41,7 @@ async function site() {
     'components/content-types/contentPage.type.ts': PAGE,
   })
   const admin = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(admin)

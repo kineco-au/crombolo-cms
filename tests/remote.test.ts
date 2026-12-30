@@ -79,6 +79,7 @@ async function remoteSite(
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -187,7 +188,7 @@ type Job = {
 
 describe(`discovery (${dialectUnderTest})`, () => {
   test('is not there unless the remote is enabled', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     const response = await h.server.fetch(new Request(`${ORIGIN}${REMOTE_DISCOVERY_PATH}`))
     expect(response.status).toBe(404)

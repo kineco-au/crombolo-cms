@@ -107,6 +107,7 @@ export async function replaceSite(config: Partial<CromboloConfig> = {}) {
   for (const dir of ['css', 'scripts', 'media']) mkdirSync(join(root, dir), { recursive: true })
   writeFiles(root, FILES)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

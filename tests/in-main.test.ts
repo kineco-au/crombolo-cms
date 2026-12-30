@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
-import { inMain } from './support/in-main.ts'
+import { inMain, libraryInMain, mediaInMain, pagesInMain, typesInMain } from './support/in-main.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
 const open: Harness[] = []
@@ -132,4 +132,49 @@ test('a loss is refused until it is accepted', async () => {
   await inMain(s.h, without, { accept: 'all' })
   const now = await s.h.json<{ properties: Array<{ alias: string }> }>(`${V1}/document-type/${id}`)
   expect(now.properties.map((p) => p.alias)).toEqual(['body'])
+})
+
+test('one set-up inside another is made in its workspace, and both are published once', async () => {
+  const s = await site()
+  const keys = await inMain(s.h, async (main) => [
+    await s.page(main, 'note', 'First'),
+    ...(await pagesInMain(s.h, [{ type: 'note', name: 'Second' }])),
+  ])
+  expect(await Promise.all(keys.map(s.stateOf))).toEqual(['Published', 'Published'])
+  expect(await s.workspaces()).toHaveLength(1)
+})
+
+test('the short forms make pages, Library items, media and types, live or taken down', async () => {
+  const s = await site()
+  const blank = await s.h.json<object>(`${V1}/document-type/${await s.keyOf('note')}`)
+  const [quote] = await typesInMain(s.h, [
+    {
+      kind: 'document-type',
+      body: {
+        ...blank,
+        id: undefined,
+        alias: 'quote',
+        name: 'Quote',
+        isElement: true,
+        allowedAsRoot: false,
+        allowedInLibrary: true,
+        allowedTemplates: [],
+        defaultTemplate: null,
+        properties: [],
+        containers: [],
+      },
+    },
+  ])
+  expect(await s.keyOf('quote')).toBe(quote as string)
+  const id = crypto.randomUUID()
+  const pages = await pagesInMain(s.h, [
+    { type: 'note', name: 'Up', id, values: { more: 'Said' } },
+    { type: 'note', name: 'Down', down: true },
+  ])
+  expect(pages[0]).toBe(id)
+  expect(await Promise.all(pages.map(s.stateOf))).toEqual(['Published', 'Draft'])
+  const [item] = await libraryInMain(s.h, [{ type: 'quote', name: 'A quote' }])
+  expect((await s.h.call(`${V1}/element/${item}`)).status).toBe(200)
+  const [folder] = await mediaInMain(s.h, [{ name: 'Pictures' }])
+  expect((await s.h.call(`${V1}/media/${folder}`)).status).toBe(200)
 })

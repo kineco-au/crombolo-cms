@@ -117,7 +117,7 @@ async function site(rule: InterceptRule) {
     content: { actAs: CLIENT.id },
     interceptIn: rule,
   }
-  const h = await signedInServer({ config: config as never })
+  const h = await signedInServer({ eachPublished: true, config: config as never })
   open.push(h)
   h.server.jobs.stop()
   const send = (method: string, path: string, body?: unknown, workspace?: string) =>

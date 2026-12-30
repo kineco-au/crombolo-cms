@@ -522,7 +522,12 @@ import { PublicFiles } from './site-public.ts'
 import type { TablesSource } from './site-tables.ts'
 import { signerTrusted } from './site-trust.ts'
 import { finishPuttingLive, openStaged } from './staged-media.ts'
-import { assertMayStage, mayNotWriteResponse, StagingUnavailable } from './staging-unavailable.ts'
+import {
+  assertMayStage,
+  mayNotWriteResponse,
+  restartField,
+  StagingUnavailable,
+} from './staging-unavailable.ts'
 import { createSynonyms, SYNONYMS } from './synonyms.ts'
 import { SiteTailwind, TAILWIND_PATH, tailwindClassesResponse, tailwindPlace } from './tailwind.ts'
 import {
@@ -1015,7 +1020,7 @@ export interface ServerOptions {
   watchSiteFiles?: boolean
   /**
    * A command's server, in a folder whose site may be running: it leaves the site its views,
-   * and logs to stderr, as stdout is the command's answer.
+   * isn't counted among the site's servers, and logs to stderr, as stdout is the command's answer.
    */
   besideSite?: boolean
   /** Shorter waits on a host that installs (story 824), for a test. */
@@ -3403,6 +3408,8 @@ export async function createServer(
       // so, and restarting the node clears it.
       ok: serving,
       readOnly,
+      // Story 1109: it takes no writes until it is restarted.
+      ...restartField(schema.compatibilityMode || poller.restart),
       holding: poller.holding,
       paused: paused ?? null,
       version: schema.nodeState.version,
@@ -4113,7 +4120,7 @@ export async function createServer(
           if (inTheWay) return inTheWay
           if (error instanceof StagingUnavailable)
             return Response.json(
-              { code: error.code, message: error.message },
+              { code: error.code, message: error.message, ...restartField(error.restart) },
               { status: error.status },
             )
           const busy = busyResponse(error)

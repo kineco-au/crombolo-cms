@@ -2,8 +2,10 @@
  * Story 842: what a workspace takes away is accepted by an approver, at any stage and once, by
  * the number of pages it is of as they are then; by its sender where nobody else is asked.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
 import { make, releaseCall } from './support/releases.ts'
@@ -180,6 +182,7 @@ describe(`what a workspace takes away (${dialectUnderTest}, story 842)`, () => {
   })
 
   test('the pages it is of are listed, those the workspace changes first', async () => {
+    aboutMain('1123')
     const s = await site()
     const { key } = await tidy(s)
     const never = await s.call(s.admin, 'POST', `${V1}/document`, {

@@ -23,8 +23,17 @@ import { logger } from './logging.ts'
 import type { MediaFileStore } from './media-files.ts'
 
 const DAY = 86_400_000
-/** How many files are moved at a time, under the lock every media write takes. */
-const BATCH = 20
+/** How many files are dealt with at a time, under the lock every media write takes. */
+const BATCH = 200
+/** How many of those the store moves at once, so a batch in a bucket takes a second or two. */
+const AT_ONCE = 10
+
+/** Does this for each, `AT_ONCE` together. One that fails stops the rest, once those begun have ended. */
+async function each<T>(all: readonly T[], work: (one: T) => Promise<unknown>): Promise<void> {
+  for (let n = 0; n < all.length; n += AT_ONCE)
+    for (const done of await Promise.allSettled(all.slice(n, n + AT_ONCE).map(work)))
+      if (done.status === 'rejected') throw done.reason
+}
 
 export type DeletedMedia = ReturnType<typeof deletedMedia>
 
@@ -38,18 +47,13 @@ export function deletedMedia(db: Db, files: MediaFileStore, days: number) {
       all.slice(n * BATCH, (n + 1) * BATCH),
     )
   }
-  const gone = async ({ src, place }: FileKept) => {
-    await files.removeKept(src, place)
-    await keptNoMore(db, [src])
-  }
-
   /** Takes away those of these files that nothing names any more. */
   const hold = async (srcs: readonly string[], now = Date.now()): Promise<void> => {
     for (const some of batches(srcs))
       await locked(async () => {
         const going = await filesNotNeeded(db, some)
         const kept = await filesKept(db, going)
-        if (days <= 0) for (const src of going) await files.remove(src)
+        if (days <= 0) await each(going, (src) => files.remove(src))
         else {
           const until = new Date(now + days * DAY).toISOString()
           const keeping = going.map((src) => ({
@@ -60,9 +64,10 @@ export function deletedMedia(db: Db, files: MediaFileStore, days: number) {
           // Said first, so a server that stops here leaves nothing that is kept for ever.
           await keepFiles(db, keeping)
           const missing: string[] = []
-          for (const { src, place } of keeping)
+          await each(keeping, async ({ src, place }) => {
             if (!(await files.keep(src, place)) && !(await files.holdsKept(src, place)))
               missing.push(src)
+          })
           await keptNoMore(db, missing)
         }
         await forgetFiles(db, going)
@@ -75,7 +80,9 @@ export function deletedMedia(db: Db, files: MediaFileStore, days: number) {
       await locked(async () => {
         const kept = await filesKept(db, some)
         const going = new Set(await filesNotNeeded(db, some))
-        for (const [src, { place }] of kept) if (going.has(src)) await files.keep(src, place)
+        await each([...kept.values()], async ({ src, place }) => {
+          if (going.has(src)) await files.keep(src, place)
+        })
         await keepFiles(
           db,
           [...kept.values()].map(({ back: _, ...file }) => file),
@@ -118,11 +125,13 @@ export function deletedMedia(db: Db, files: MediaFileStore, days: number) {
       for (const some of batches((await allFilesKept(db)).filter(over).map(({ src }) => src)))
         await locked(async () => {
           // Asked again under the lock: one deleted again since has a time of its own.
-          for (const file of (await filesKept(db, some)).values())
-            if (over(file)) {
-              await gone(file)
-              cleared += 1
-            }
+          const going = [...(await filesKept(db, some)).values()].filter(over)
+          await each(going, ({ src, place }) => files.removeKept(src, place))
+          await keptNoMore(
+            db,
+            going.map(({ src }) => src),
+          )
+          cleared += going.length
         })
       return cleared
     },

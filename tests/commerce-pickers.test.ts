@@ -3,6 +3,7 @@
  * pickers' API over the site's shop, the stored references through saving,
  * validation, versions, workspaces, templates, the Delivery API and transfer.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -26,6 +27,7 @@ import {
   references,
   statusLabel,
 } from '../packages/backoffice-host/plugin/commerce/picker-model.js'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -104,6 +106,7 @@ async function site(commerce: CommerceConnector | null = sampleCommerce(), works
     'components/content-types/shopPage.tsx': TEMPLATE,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -256,6 +259,7 @@ describe(`a page's references (${dialectUnderTest})`, () => {
   })
 
   test('are held to the data type: fewest, most, twice, and a collection’s settings', async () => {
+    aboutMain('1123')
     const s = await site()
     const messages = async (values: Record<string, unknown>) => {
       const response = await s.h.post(`${V1}/document/validate`, {

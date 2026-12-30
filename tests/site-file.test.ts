@@ -194,6 +194,7 @@ async function site() {
     'scripts/site.js': 'console.log("hi")\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

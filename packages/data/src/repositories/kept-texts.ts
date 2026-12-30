@@ -44,7 +44,10 @@ const namedByNothing = sql<boolean>`${sql.join(
   sql` AND `,
 )}`
 
-/** Whether a server is running that stores and collects texts as releases before 0.116.0 did. */
+/**
+ * Whether a server is running that stores and collects texts as releases before 0.116.0 did. A
+ * command of 0.118.0 or later isn't seen here, so a later change can't rest on this to know of one.
+ */
 async function besideOlder(db: Db): Promise<boolean> {
   const rows = await db.q
     .selectFrom('server')

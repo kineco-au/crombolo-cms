@@ -2,12 +2,14 @@
  * Story 1066: what a publish, a save, an upload or an undo makes of Main's definitions on one
  * server is taken up by every other on its database, with no restart; a deployment's isn't.
  */
+
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { currentSchemaState } from '@crombolo/data'
 import { type CromboloConfig, type ServerHandle, syncSchemaDirectory } from '@crombolo/server'
 import { writeZip } from '../packages/server/src/zip.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, resumed, V1 } from './support/harness.ts'
 import { writeFiles } from './support/schema-files.ts'
@@ -126,12 +128,11 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
   }
   const healthOf = async (server: ServerHandle) =>
     (await (await server.fetch(new Request(`${ORIGIN}/health`))).json()) as Record<string, unknown>
-  const caughtUp = async (server: ServerHandle) =>
-    expect(await healthOf(server)).toMatchObject({
-      ok: true,
-      readOnly: false,
-      content: { behind: false },
-    })
+  const caughtUp = async (server: ServerHandle) => {
+    const health = await healthOf(server)
+    expect(health).toMatchObject({ ok: true, readOnly: false, content: { behind: false } })
+    expect(health).not.toHaveProperty('restart')
+  }
   /** It shows the field, takes a save of a page and a publish of types, and keeps what is there. */
   const followed = async ({ server, h }: { server: ServerHandle; h: Harness }) => {
     await server.poll()
@@ -181,6 +182,7 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
   })
 
   test('a file changed by hand there is neither taken in nor written over', async () => {
+    aboutMain('1119')
     const disk = copied()
     const other = await joined({ ...placed(disk), development: false, schemaWritable: true })
     const own = `${readFileSync(join(disk, TYPE_FILE), 'utf8')}// half finished\n`
@@ -324,6 +326,7 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
   })
 
   test('a deployment with newer files: the field stays pending there, and the server behind', async () => {
+    aboutMain('1119')
     const disk = copied()
     const other = await joined()
     writeFiles(disk, {
@@ -349,6 +352,10 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
     expect(type.properties.map((p) => p.name)).toEqual(['Title', expect.stringContaining('9.0.0')])
     const save = await send(other.h, 'POST', `${V1}/document`, s.body('document', 'Late'))
     expect(save.status).toBe(409)
+    const RESTART =
+      'This server has to be restarted to take the types that were published, so nothing was changed.'
+    expect(await save.json()).toMatchObject({ detail: RESTART })
+    expect(await healthOf(other.server)).toMatchObject({ restart: true })
     // The first server's database is past it for good; what closes it looks for damage alone.
     expect(existsSync(join(s.root, TYPE_FILE))).toBe(true)
   })

@@ -47,6 +47,7 @@ async function remote(protectedEnvironment = false, config: Record<string, unkno
     mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -300,7 +301,7 @@ describe(`the remote conformance suite (${dialectUnderTest})`, () => {
   }, 60_000)
 
   test('fails a server that is not a remote', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     const report = await runConformance({ url: ORIGIN, token: 'nothing', fetch: fetchFrom(h) })
     expect(report.passed).toBe(false)

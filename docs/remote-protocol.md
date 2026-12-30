@@ -2049,7 +2049,7 @@ restarted.
 | 413 | `too-large` | over the remote's upload limit |
 | 502 | `restart-failed` | the new server did not start; the old one is serving |
 | 503 | `approvals-unavailable` | the remote cannot hold a push for approval |
-| 503 | `server-behind` | the site is being upgraded, so nothing was changed: try again shortly (story 860) |
+| 503 | `server-behind` | the site is being upgraded, so nothing was changed: try again shortly (story 860). With `restart: true`, the server that answered takes nothing until it is restarted (story 1109) |
 | 503 | `editing-paused` | editing is paused, so nothing was changed; the pause's reason in `detail` (story 860) |
 
 ## The reference server

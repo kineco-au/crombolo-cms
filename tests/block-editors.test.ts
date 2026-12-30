@@ -216,6 +216,7 @@ async function site(extraLanguage = false) {
     writeFileSync(join(root, path), content)
   }
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

@@ -1,9 +1,11 @@
 /** Story 1001: two servers, each with its own disk, publish types at once: neither loses the other's. */
+
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { cpSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import type { ServerHandle } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, resumed, V1 } from './support/harness.ts'
 import { secondServer } from './support/second-server.ts'
@@ -118,6 +120,7 @@ describe(`types from two servers at once (${dialectUnderTest}, story 1001)`, () 
   }, 120_000)
 
   test('a type saved in Main from each', async () => {
+    aboutMain('1119')
     await deployed()
     const [first, other] = await Promise.all([
       send(s.h, `${V1}/document-type`, typeCalled('savedFirst')),

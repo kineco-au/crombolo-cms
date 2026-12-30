@@ -283,6 +283,7 @@ describe(`every route a locked site serves (${dialectUnderTest})`, () => {
   const LOCKED = { contentEditing: 'locked', contentEditedAt: 'https://edit.example.test/crombolo' }
   const server = async (extra: Record<string, unknown> = {}) => {
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         remote: {
           enabled: true,

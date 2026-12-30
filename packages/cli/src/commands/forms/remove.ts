@@ -7,7 +7,7 @@ import { formOf, formUsage, withFilesWhere } from '../../support/forms.ts'
 import { kindFlags } from '../../support/kinds.ts'
 import { siteConfig } from '../../support/site.ts'
 import { commitFileEdits, localOnly } from '../../support/type-edit.ts'
-import { needSchemaDir } from '../../support/types.ts'
+import { needSchemaDir, serversField } from '../../support/types.ts'
 
 /** A form removed (story 251); refused while anything shows it. */
 export default class FormsRemove extends BaseCommand {
@@ -34,6 +34,7 @@ export default class FormsRemove extends BaseCommand {
       { name: 'applied', type: 'boolean' },
       { name: 'findings', type: 'array', items: { type: 'string' } },
       { name: 'schema', type: 'string', nullable: true },
+      serversField,
     ],
     errors: ['not_found', 'usage', 'refused'],
   } as const

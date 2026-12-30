@@ -177,6 +177,7 @@ describe('an app’s page in the preview window', () => {
     root = mkdtempSync(join(process.cwd(), 'output', 'app-page-report-'))
     writeFiles(root, { ...files, 'package.json': '{ "name": "site", "type": "module" }\n' })
     h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),

@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS, typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { type Harness, V1 } from './harness.ts'
+import { inMain } from './in-main.ts'
 import { writeFiles } from './schema-files.ts'
 
 const ARTICLE = `import { imageMediaPicker, multiUrlPicker, pageType, richtext } from '@crombolo/crombolo/schema'
@@ -70,12 +71,14 @@ export function mediaMaker(h: Harness) {
     return id
   }
   const create = async (type: string, name: string, parent: string | null, values: unknown[]) => {
-    const response = await h.post(`${V1}/media`, {
-      mediaType: { id: type },
-      parent: parent ? { id: parent } : null,
-      values,
-      variants: [{ culture: null, segment: null, name }],
-    })
+    const response = await inMain(h, (main) =>
+      main.post(`${V1}/media`, {
+        mediaType: { id: type },
+        parent: parent ? { id: parent } : null,
+        values,
+        variants: [{ culture: null, segment: null, name }],
+      }),
+    )
     if (response.status !== 201)
       throw new Error(`create ${name}: ${response.status} ${await response.text()}`)
     return response.headers.get('umb-generated-resource') as string
@@ -143,23 +146,23 @@ export function mediaMaker(h: Harness) {
           blocks: null,
         },
       }
-      const response = await h.post(`${V1}/document`, {
-        documentType: { id: typeKey },
-        template: { id: componentKey },
-        parent: null,
-        values: Object.entries(values).map(([alias, value]) => ({
-          alias,
-          culture: null,
-          segment: null,
-          value,
-        })),
-        variants: [{ culture: null, segment: null, name }],
-      })
+      const response = await inMain(h, (main) =>
+        main.post(`${V1}/document`, {
+          documentType: { id: typeKey },
+          template: { id: componentKey },
+          parent: null,
+          values: Object.entries(values).map(([alias, value]) => ({
+            alias,
+            culture: null,
+            segment: null,
+            value,
+          })),
+          variants: [{ culture: null, segment: null, name }],
+        }),
+      )
       if (response.status !== 201)
         throw new Error(`create ${name}: ${response.status} ${await response.text()}`)
-      const key = response.headers.get('umb-generated-resource') as string
-      await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })
-      return key
+      return response.headers.get('umb-generated-resource') as string
     },
   }
 }

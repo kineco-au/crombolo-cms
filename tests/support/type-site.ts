@@ -57,6 +57,7 @@ export async function typeSite(
     'schema/member-types/blocked': '',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

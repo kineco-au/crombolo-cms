@@ -1596,7 +1596,7 @@ shown by all of them within seconds. A deployment is the opposite case, as its v
 - **A deployment says nothing:** a start whose files are newer, `crombolo types sync` and `crombolo upgrade`. A start whose files differ from the database in their version alone is the exception, as they
   bring nothing new: a type saved in Main raises its file's version, and the database's follows at the next start.
 - **A server goes on over each version raised so,** in turn, and stops at the first that wasn't (`followRaised`, `packages/data/src/schema-state.ts`). From there `since` holds, the field is pending and the server is
-  behind, until it is deployed again. It stops as well at one raised by a release later than its own, which may hold what it can't read.
+  behind, until it is deployed again. `whyBehind`, beside it, tells the two apart for whatever says so (story 1109). It stops as well at one raised by a release later than its own, which may hold what it can't read.
 
 **What it does then** (`packages/server/src/schema-follow.ts`):
 

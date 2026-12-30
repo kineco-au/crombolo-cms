@@ -75,6 +75,7 @@ async function site(config: Record<string, unknown> = {}) {
     [STYLESHEET]: 'body { color: black; }\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

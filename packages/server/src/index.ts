@@ -373,6 +373,7 @@ export {
 } from './seo-changes.ts'
 export * from './server.ts'
 export * from './server-events.ts'
+export { serversToRestart } from './servers-to-restart.ts'
 export {
   OLD_SECRET_STOPS,
   type OldSecretStops,

@@ -3,6 +3,7 @@ import { describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { createDocumentOperations, createMediaOperations, systemActor } from '@crombolo/content'
 import type { Db } from '@crombolo/data'
 import { createContentEventSink } from '../packages/server/src/content-events.ts'
+import { aboutMain } from './support/about-main.ts'
 import { beforeLock } from './support/before-lock.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
@@ -369,6 +370,7 @@ for (const kind of KINDS)
 for (const kind of ['document', 'media', 'folder'] as const)
   describe(`${kind} deleted with what it was in (${dialectUnderTest}, story 1150)`, () => {
     test('is not restored or deleted by itself, and what it went with is', async () => {
+      aboutMain('1119')
       const s = await site(kind)
       await s.bin()
       const before = await kept(s.h.server.db)
@@ -500,6 +502,7 @@ describe(`binned between the asking and the lock (${dialectUnderTest}, story 115
 })
 
 test(`a Library item in a folder in the bin goes and comes with the folder (${dialectUnderTest}, story 1150)`, async () => {
+  aboutMain('1119')
   const s = await site('folder')
   const item = await inMain(s.h, async (main) => {
     const answer = await main.post(`${V1}/element`, s.body('Item', s.within))

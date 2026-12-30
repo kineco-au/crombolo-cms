@@ -355,6 +355,7 @@ describe('on a real site', () => {
       componentsDir: join(root, 'components'),
     }
     h = await signedInServer({
+      eachPublished: true,
       config: { ...config, liveReload: true, errors: { showDetails: true } },
     })
     typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key as string
@@ -430,6 +431,7 @@ export const note = pageType({ name: 'Note' })
 
   test('with live reload off, pages carry nothing and the stream is not there', async () => {
     const off = await bootServer({
+      eachPublished: true,
       keepDatabase: true,
       config: { ...config, liveReload: false, errors: { showDetails: false } },
     })

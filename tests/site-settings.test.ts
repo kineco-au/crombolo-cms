@@ -78,6 +78,7 @@ function files(entries: Record<string, string> = FILES): string {
 async function site() {
   const root = join(files(), '..')
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -268,6 +269,7 @@ describe('v2/dictionary', () => {
     const root = mkdtempSync(join(process.cwd(), 'output', 'site-settings-'))
     dirs.push(root)
     const h = await signedInServer({
+      eachPublished: true,
       config: { deliveryApi: { enabled: true, publicAccess: false, apiKey: 'secret' } },
     })
     open.push(h)

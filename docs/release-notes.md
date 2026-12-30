@@ -68,6 +68,22 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A time already set is kept.
 
+### Hosting and upgrades
+
+- **A command isn't counted as a server still running (1111).** A `crombolo` command that opened the site was listed as a server until a minute after it ended. So `crombolo status`, `crombolo upgrade`, `crombolo restore`, `crombolo cache rebuild` and the *Servers* health check could name one that had already ended.
+  They now name servers only. A command that is still running is held by an upgrade or a pause of editing as before. On SQLite, `crombolo restore` no longer replaces the database file beneath a command that has it open: it is put back in place, as it is under a running server. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* a command of 0.117.0 or earlier run just before the upgrade is still named for a minute after it ends.
+
+- **A server that waits for a restart after types are published says so (1109).** After `crombolo types sync` or an upgrade beside a running server, that server takes no writes until it is restarted. That is meant, but it said *Try again shortly*, and the command said nothing.
+  - A refused save now says *This server has to be restarted to take the types that were published, so nothing was changed.* The API answers `restart: true` beside it, and the codes are as they were.
+  - `/health` has `restart: true`, and `crombolo status` and the *Servers* health check name the server.
+  - `crombolo types sync`, `crombolo upgrade` and each other command that applies the site's definitions end with *Restart these servers: …*, and list them as `servers` with `-o json`.
+
+  A server that takes the types up by itself is not named, and still says to try again shortly. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* a command that applies definitions beside a running server may take up to seven seconds longer. `crombolo status` exits with 20 while a server waits for a restart.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
@@ -764,6 +780,7 @@ Each is meant for 0.118.0, under its story's number. Those marked “read” wer
 - **Publishing a workspace can lose a place (1141, read).** An item that the workspace and Main moved to the same place goes last there: put it in order again. A page of Main's moved under a new one stays behind when the new one is moved to another workspace: move it again there. A workspace that put items in order is refused if Main has since put one of them in the recycle bin: restore
   it, or undo the order in the workspace.
 - **A field given another editor can keep a value in the old form (1142, read).** It can happen where one package was imported into both Main and a workspace, to blocks in a field that only a workspace has, and to a value that `crombolo upgrade --force` left as it was. Look at such a field in the workspace before publishing it. After a forced change, empty the fields it named or fill them in again.
+- **Undoing an edit can make a page live that should be down (1161).** This happens where the page, or one it is in, was deleted and restored after the edit: undoing the edit then brings it back live. Look at the page after such an undo, and unpublish it.
 - **Undoing one item put in another order in a workspace can publish the wrong order (1159).** Another item keeps the place the one undone goes back to, so it can come second there instead of first. Look at the order once the workspace is published, and put the items in order again.
 - **Two items in one place in the order (1146).** Earlier releases could leave this, and `crombolo content check` doesn't say so. If items show in a different order from one time to the next, put them in order again.
 - **An order given inside something in the recycle bin stays after its deletion is undone (1150).** Put what is in it in order again.

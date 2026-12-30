@@ -3,11 +3,13 @@
  * event, facts only, is `approvals-per-workspace.test.ts`'s since story 692 sends a page only
  * in a workspace.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { readWebhookFile } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
@@ -75,6 +77,7 @@ async function site() {
     'components/workflows/signOff.ts': WORKFLOW,
   })
   const admin = await signedInServer({
+    eachPublished: true,
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
     server: { asBefore669: true },
     config: {
@@ -140,6 +143,7 @@ async function site() {
 
 describe(`approval webhooks (${dialectUnderTest})`, () => {
   test('narrowed to a workflow, or a page type, it hears only those', async () => {
+    aboutMain('1123')
     const other = receiver()
     const mine = receiver()
     const typed = receiver()

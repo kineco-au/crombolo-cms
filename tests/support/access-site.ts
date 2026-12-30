@@ -5,6 +5,7 @@ import { SystemNodes } from '@crombolo/core'
 import { ContentTypeRepository, NodeRepository } from '@crombolo/data'
 import type { CromboloConfig } from '@crombolo/server'
 import { type Harness, signedInServer, signIn, V1 } from './harness.ts'
+import { inMain } from './in-main.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
 export const ACCESS_FILES = {
@@ -33,6 +34,7 @@ export async function accessSite(config: Partial<CromboloConfig> = {}) {
   writeFiles(root, ACCESS_FILES)
   for (const dir of ['css', 'scripts', 'media']) mkdirSync(join(root, dir), { recursive: true })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -54,7 +56,12 @@ export async function accessSite(config: Partial<CromboloConfig> = {}) {
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
-  const page = async (name: string, parent: string | null = null, workspace?: string) => {
+  const page = async (
+    name: string,
+    parent: string | null = null,
+    workspace?: string,
+  ): Promise<string> => {
+    if (!workspace) return inMain(h, (main) => page(name, parent, main.workspace))
     const made = await send(
       'POST',
       `${V1}/document`,
@@ -67,17 +74,13 @@ export async function accessSite(config: Partial<CromboloConfig> = {}) {
       workspace,
     )
     if (made.status !== 201) throw new Error(`create ${name}: ${await made.text()}`)
-    const key = made.headers.get('umb-generated-resource') as string
-    if (!workspace)
-      await send('PUT', `${V1}/document/${key}/publish`, { publishSchedules: [{ culture: null }] })
-    return key
+    return made.headers.get('umb-generated-resource') as string
   }
   const grouped = await send('POST', `${V1}/member-group`, { name: 'Subscribers' })
   if (grouped.status !== 201) throw new Error(await grouped.text())
-  await page('Home')
-  const login = await page('Login')
-  const denied = await page('Denied')
-  const members = await page('Members')
+  let login = ''
+  let denied = ''
+  let members = ''
   const rule = (to: { login?: string; denied?: string } = {}) => ({
     memberUserNames: [],
     memberGroupNames: ['Subscribers'],
@@ -89,11 +92,26 @@ export async function accessSite(config: Partial<CromboloConfig> = {}) {
     to: { login?: string; denied?: string } = {},
     workspace?: string,
     method = 'POST',
-  ) => {
+  ): Promise<void> => {
+    if (!workspace) return inMain(h, (main) => restrict(key, to, main.workspace, method))
     const set = await send(method, `${V1}/document/${key}/public-access`, rule(to), workspace)
     if (set.status >= 300) throw new Error(`restrict: ${set.status} ${await set.text()}`)
   }
-  await restrict(members)
+  await inMain(h, async () => {
+    await page('Home')
+    login = await page('Login')
+    denied = await page('Denied')
+    members = await page('Members')
+    await restrict(members)
+  })
+  const trash = (key: string, workspace?: string): Promise<Response> =>
+    workspace
+      ? send('PUT', `${V1}/document/${key}/move-to-recycle-bin`, {}, workspace)
+      : inMain(h, (main) => trash(key, main.workspace), { accept: 'all' })
+  const del = (key: string, workspace?: string): Promise<Response> =>
+    workspace
+      ? send('DELETE', `${V1}/document/${key}`, undefined, workspace)
+      : inMain(h, (main) => del(key, main.workspace), { accept: 'all' })
   const nodes = new NodeRepository(db)
   return {
     h,
@@ -107,10 +125,8 @@ export async function accessSite(config: Partial<CromboloConfig> = {}) {
     send,
     page,
     put: (path: string, body: unknown) => h.put(path, body),
-    trash: (key: string, workspace?: string) =>
-      send('PUT', `${V1}/document/${key}/move-to-recycle-bin`, {}, workspace),
-    del: (key: string, workspace?: string) =>
-      send('DELETE', `${V1}/document/${key}`, undefined, workspace),
+    trash,
+    del,
     delFromBin: (key: string) => h.del(`${V1}/recycle-bin/document/${key}`),
     emptyBin: () => h.del(`${V1}/recycle-bin/document`),
     restore: (key: string) => h.put(`${V1}/recycle-bin/document/${key}/restore`, { target: null }),

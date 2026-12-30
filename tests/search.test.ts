@@ -83,6 +83,7 @@ async function site() {
     'schema/member-types/customer.type.ts': CUSTOMER,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)

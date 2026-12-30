@@ -5,6 +5,7 @@
  * overlay (a bundle that omits a property must not clear it), idempotence, and
  * atomicity. The rest is ordinary CRUD through the repository.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,6 +17,7 @@ import {
   TransferRunRepository,
 } from '@crombolo/data'
 import { type BundleNode, type ContentSet, exportBundle, importBundle } from '@crombolo/transfer'
+import { aboutMain } from './support/about-main.ts'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -63,6 +65,7 @@ async function site(): Promise<{ h: Harness; typeKey: string }> {
     'components/content-types/contentPage.tsx': VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -353,6 +356,7 @@ describe(`importing a bundle (${dialectUnderTest})`, () => {
   })
 
   test('--publish publishes what was live at the source, parents first', async () => {
+    aboutMain('1123')
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const source = await site()
     const root = await make(source.h, source.typeKey, 'Campaigns', null, [

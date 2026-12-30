@@ -428,7 +428,7 @@ async function pageWithBlock(s: OperationsSite, block: string): Promise<void> {
 
 export async function typeSite(of: Of): Promise<TypeSite> {
   const saved = await savedStart(`type ${of}`, async () => {
-    const s = await operationsSite()
+    const s = await operationsSite({ writesMain: '1124' })
     const kind = TYPES[of]
     const composed = of === 'composition'
     const type = await makeType(s, kind, undefined, {
@@ -449,7 +449,7 @@ export async function typeSite(of: Of): Promise<TypeSite> {
     await closeChanges(s)
     return { s, more: { type, made, items, other } }
   })
-  const s = await operationsSite({ from: saved.saved })
+  const s = await operationsSite({ writesMain: '1124', from: saved.saved })
   return {
     s,
     of,

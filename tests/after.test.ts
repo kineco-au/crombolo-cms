@@ -462,6 +462,7 @@ async function aSite(config: Record<string, unknown> = {}) {
     'package.json': '{ "name": "site", "type": "module" }\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

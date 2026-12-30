@@ -12,7 +12,7 @@ import { describeBytes } from '../../support/describe.ts'
 import { findingFields, writeSeedPackage } from '../../support/seed.ts'
 import { signBuilt } from '../../support/signing.ts'
 import { cwd, siteConfig } from '../../support/site.ts'
-import { raiseVersionIfChanged } from '../../support/types.ts'
+import { raiseVersionIfChanged, serversField } from '../../support/types.ts'
 import { listTemplates } from '../../templates.ts'
 
 export default class SiteBuild extends BaseCommand {
@@ -74,6 +74,7 @@ export default class SiteBuild extends BaseCommand {
       { name: 'out', type: 'string' },
       { name: 'nodes', type: 'integer' },
       { name: 'code', type: 'integer' },
+      serversField,
       ...findingFields,
       {
         name: 'counts',
@@ -102,10 +103,11 @@ export default class SiteBuild extends BaseCommand {
       source = join(found.dir, 'files')
     }
     // This site, built to ship: a new version when its definitions changed under this one
+    let servers: string[] = []
     if (!flags.check && !flags.template && source === resolve(cwd())) {
       const config = await siteConfig()
       if (resolve(config.schemaDir) === join(source, 'schema'))
-        await raiseVersionIfChanged(this, config)
+        servers = (await raiseVersionIfChanged(this, config))?.servers ?? []
     }
     const built = await buildBundleFromDirectory(source, {
       name: flags.name,
@@ -143,6 +145,7 @@ export default class SiteBuild extends BaseCommand {
         out: '',
         nodes: built.seed.set?.nodes.length ?? 0,
         code: built.code?.length ?? 0,
+        servers,
         findings,
         counts,
       }
@@ -184,6 +187,6 @@ export default class SiteBuild extends BaseCommand {
     this.say(
       `\n  \`crombolo start --bundle ${relative(process.cwd(), out) || '.'} --publish\` installs it into a site.`,
     )
-    return { id, name: built.name, out, nodes, code: built.code?.length ?? 0 }
+    return { id, name: built.name, out, nodes, code: built.code?.length ?? 0, servers }
   }
 }

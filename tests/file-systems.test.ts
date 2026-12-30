@@ -4,9 +4,11 @@
  * items, create, read, update, rename, delete, folders — and served on the
  * front end. Partial views are TSX, and the snippets are TSX components.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -28,6 +30,7 @@ async function site() {
   mkdirSync(join(root, 'components'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -67,6 +70,7 @@ const AREAS = [
 
 describe.each(AREAS)('$route files', (area) => {
   test('folders and files: create, read, update, rename, the tree and items, delete', async () => {
+    aboutMain('1119')
     const { h, root } = await site()
     const base = `${V1}/${area.route}`
     const enc = encodeURIComponent

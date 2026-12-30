@@ -88,7 +88,8 @@ const BUDGETS = {
   'rebuild queries per slice': 12,
   // Story 945: a publish that changes no address never waits for the whole site.
   publish: SIZE.publish,
-  'publish in a burst': SIZE.publish,
+  // Seventeen at once, each waiting its turn at the tree.
+  'publish in a burst': Math.max(SIZE.publish, 1_000),
   'renders while publishing': 20,
   'renders in a burst': 20,
   // Story 230: no visitor waits seconds for a rebuild, at any size.

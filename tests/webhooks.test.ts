@@ -4,6 +4,7 @@
  * cluster — and a bundle's handlers on the same queue. Story 708: each one is the
  * environment's own, in its database, whatever its headers.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -22,6 +23,7 @@ import {
   webhookKeyFor,
   webhookProblems,
 } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { siteDeclaring } from './support/bundles.ts'
 import {
   createPage,
@@ -416,6 +418,7 @@ describe('delivery', () => {
   })
 
   test('a scheduled publish raises the same event as one by hand', async () => {
+    aboutMain('1122')
     const remote = receiver()
     const s = await site()
     await create(s, { url: remote.url })
@@ -588,7 +591,10 @@ describe('a bundle handles the events', () => {
         },
       }),
     )
-    const s = await treeSite({ root, config: { siteDir: root, bundles: [bundle] } })
+    const s = await treeSite({
+      root,
+      config: { siteDir: root, bundles: [bundle] },
+    })
     sites.push(s)
     const page = await createPage(s, 'Home')
     await treeOps(s).publish(page)

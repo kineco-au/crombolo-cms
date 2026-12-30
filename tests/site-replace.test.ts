@@ -132,6 +132,7 @@ async function site(options: {
       [`components/content-types/${alias}.tsx`]: 'export default () => <main />\n',
     })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -931,6 +932,7 @@ describe(`a replace and the schema's version (${dialectUnderTest}, story 424)`, 
     for (const dir of ['schema', 'components', 'css', 'scripts', 'media'])
       mkdirSync(join(root, dir), { recursive: true })
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),
@@ -1161,6 +1163,7 @@ describe(`story 651: a replace moves a page where the file's types allow it (${d
         [`components/content-types/${alias}.tsx`]: 'export default () => <main />\n',
       })
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),
@@ -1366,6 +1369,7 @@ describe(`the round trip (${dialectUnderTest})`, () => {
       mkdirSync(join(root, dir), { recursive: true })
     writeFiles(root, { 'schema/schema.ts': SCHEMA_TS })
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),

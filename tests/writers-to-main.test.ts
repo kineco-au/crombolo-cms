@@ -170,7 +170,7 @@ const JS = 'export const speed = 1\n'
 const VIEW = 'export default () => <p>One</p>\n'
 
 async function held() {
-  const s = await site()
+  const s = await site({ writesMain: '1119' })
   const { admin } = s
   const send = (method: string, path: string, body?: unknown, headers: object = {}) =>
     admin.call(path.startsWith('/') ? path : `${V1}/${path}`, {
@@ -382,7 +382,7 @@ describe(`what writes to Main (${dialectUnderTest}, story 789)`, () => {
   })
 
   test('every content route of the back office and the remote protocol is named with what holds it', async () => {
-    const s = await site()
+    const s = await site({ writesMain: '1119' })
     const paths = (table: unknown, lock: string) => [
       ...new Set(
         listRoutes(table as never)

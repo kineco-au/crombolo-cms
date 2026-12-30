@@ -110,6 +110,7 @@ async function started({ workspaceOnly = false }: { workspaceOnly?: boolean }) {
   writeFiles(root, TYPES)
   mkdirSync(join(root, 'media'))
   const h = await signedInServer({
+    eachPublished: true,
     ...(workspaceOnly ? { server: { asBefore669: true } } : {}),
     config: {
       siteDir: root,

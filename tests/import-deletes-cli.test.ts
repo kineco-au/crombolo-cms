@@ -3,10 +3,10 @@
  * site's own folder, with `--profile` and as an agent's tool, in words and in JSON; what they
  * refuse, with its exit code; and an older site, told apart before anything is sent.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository } from '@crombolo/data'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { ERROR_KINDS, OUTCOMES } from '../packages/cli/src/errors.ts'
@@ -21,7 +21,8 @@ import {
   PAGE_VIEW,
   sha256,
 } from './support/deploying-site.ts'
-import { BACKOFFICE, giveAdminsInstallCode, type Harness, V1 } from './support/harness.ts'
+import { BACKOFFICE, giveAdminsInstallCode, type Harness } from './support/harness.ts'
+import { pagesInMain } from './support/in-main.ts'
 import { type LocalSite, localSite, serveSite } from './support/local-site.ts'
 
 const { usage, refused } = ERROR_KINDS
@@ -39,20 +40,25 @@ describe('files an import deletes, from the command line (story 837)', () => {
   beforeAll(async () => {
     here = localSite('import-deletes-cli')
     deployedFolder({}, here.dir)
-    h = await serveSite(here, {
-      workspaces: true,
-      schemaWritable: true,
-      runtimeInstalls: true,
-      cliTokens: true,
-      remote: {
-        enabled: true,
-        environment: 'production',
-        protected: false,
-        approvals: false,
-        maxUploadBytes: 1024 ** 3,
-        access: 'all',
+    h = await serveSite(
+      here,
+      {
+        workspaces: true,
+        schemaWritable: true,
+        runtimeInstalls: true,
+        cliTokens: true,
+        remote: {
+          enabled: true,
+          environment: 'production',
+          protected: false,
+          approvals: false,
+          maxUploadBytes: 1024 ** 3,
+          access: 'all',
+        },
       },
-    })
+      {},
+      { eachPublished: true },
+    )
     await giveAdminsInstallCode(h)
     listening = Bun.serve({ port: 0, fetch: (request) => h.server.fetch(request) })
     mkdirSync(join(here.dir, 'elsewhere'))
@@ -65,26 +71,10 @@ describe('files an import deletes, from the command line (story 837)', () => {
         token: string
       }
     ).token
-    const type = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
-      ?.key as string
-    for (const live of [true, false]) {
-      const made = await h.post(`${V1}/document`, {
-        documentType: { id: type },
-        template: null,
-        parent: null,
-        values: [],
-        variants: [{ culture: null, segment: null, name: live ? 'Live' : 'Draft' }],
-      })
-      expect(made.status, await made.clone().text()).toBe(201)
-      if (live)
-        expect(
-          (
-            await h.put(`${V1}/document/${made.headers.get('umb-generated-resource')}/publish`, {
-              publishSchedules: [{ culture: null }],
-            })
-          ).status,
-        ).toBe(200)
-    }
+    await pagesInMain(h, [
+      { type: 'contentPage', name: 'Live' },
+      { type: 'contentPage', name: 'Draft', down: true },
+    ])
     file = join(here.dir, 'deploy.tgz')
     writeFileSync(
       file,

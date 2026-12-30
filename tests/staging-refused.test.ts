@@ -76,6 +76,7 @@ async function site() {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -247,10 +248,12 @@ const REFUSALS = [
     answer: {
       status: 503,
       code: 'server-behind',
-      title: 'This site is being updated, so nothing was changed. Try again shortly.',
+      title:
+        'This server has to be restarted to take the types that were published, so nothing was changed.',
+      restart: true,
     },
     error: (node: NodeSchemaState) =>
-      new WriteRejectedError(node, { version: '999.0.0', revision: '0' }),
+      new WriteRejectedError(node, { version: '999.0.0', revision: '0' }, 'restart'),
   },
   {
     why: 'whose editing is paused',

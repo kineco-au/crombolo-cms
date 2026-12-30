@@ -3,8 +3,10 @@
  * is saved, and what copying, moving, deleting, a type's change, an update, a conflict, an undo and
  * a discard make of it. The draft is never published unasked, and never lost unsaid.
  */
+
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
 import { ChangeRepository, DocumentRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { makeType, PAGE, property } from './support/workspace-definition-tries.ts'
@@ -144,6 +146,7 @@ for (const kind of ['document', 'element'] as const) {
 
     for (const when of WHEN) {
       test(`saved ${when}: asked about, and live with the change only once accepted`, async () => {
+        aboutMain('1123')
         const key = await live(kind, BEGAN)
         const draft = { name: named.drafted, intro: 'Drafted' }
         const here = await tried(when, key, draft, (at) => save(kind, key, { title: 'There' }, at))
@@ -155,6 +158,7 @@ for (const kind of ['document', 'element'] as const) {
       })
 
       test(`saved ${when}, never published or taken down: kept as a draft with the change, unasked`, async () => {
+        aboutMain('1123')
         for (const once of [false, true]) {
           const began = { ...BEGAN, name: `${BEGAN.name} ${once}` }
           const key = await make(kind, began)
@@ -198,6 +202,7 @@ for (const kind of ['document', 'element'] as const) {
       })
 
       test(`saved ${when}, saved there with nothing changed: left as Main has it`, async () => {
+        aboutMain('1123')
         const key = await live(kind, BEGAN)
         const here = await tried(when, key, { title: 'Drafted' }, (at) => save(kind, key, {}, at))
         expect(await asks(here)).toEqual([])
@@ -208,6 +213,7 @@ for (const kind of ['document', 'element'] as const) {
     }
 
     test('saved after the publish was looked at: refused, and asked about', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       const here = await s.opened()
       await save(kind, key, { title: 'There' }, here)
@@ -218,6 +224,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('accepted as it was looked at, then edited: refused until it is accepted as it is', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       await save(kind, key, { intro: 'Drafted' })
       const here = await s.opened()
@@ -232,6 +239,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('the same words in both: asked about, and live', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       const here = await s.opened()
       await save(kind, key, { title: 'The same' }, here)
@@ -242,6 +250,7 @@ for (const kind of ['document', 'element'] as const) {
 
     for (const keep of ['mine', 'theirs'] as const)
       test(`a conflict with the draft, answered ${keep}: what was answered goes live, the rest asked about`, async () => {
+        aboutMain('1123')
         const key = await live(kind, BEGAN)
         const here = await s.opened()
         await save(kind, key, { title: 'There', name: named.there }, here)
@@ -262,6 +271,7 @@ for (const kind of ['document', 'element'] as const) {
       })
 
     test('a conflict answered with the draft, nothing else changed: the draft is not published unasked', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       const here = await s.opened()
       await save(kind, key, { title: 'There' }, here)
@@ -278,6 +288,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('Update from Main brings the draft in, and the publish still asks about it', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       const here = await s.opened()
       await save(kind, key, { title: 'There' }, here)
@@ -292,6 +303,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('undoing a publish that took a draft puts back what was live, and the draft', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       const draft = { ...BEGAN, intro: 'Drafted' }
       await save(kind, key, draft)
@@ -304,6 +316,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('undoing one that put it in the recycle bin brings back what was live, and the draft', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       const draft = { ...BEGAN, intro: 'Drafted' }
       await save(kind, key, draft)
@@ -318,6 +331,7 @@ for (const kind of ['document', 'element'] as const) {
     // A Library item deleted straight in Main is not in the list of changes to undo.
     if (kind === 'document')
       test('undoing one deleted straight in Main brings back what was live, and the draft', async () => {
+        aboutMain('1123')
         const key = await live(kind, BEGAN)
         const draft = { ...BEGAN, intro: 'Drafted' }
         await save(kind, key, draft)
@@ -328,6 +342,7 @@ for (const kind of ['document', 'element'] as const) {
       })
 
     test('undoing one recorded before what was live was kept brings it back as a draft, and says so', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       const draft = { ...BEGAN, intro: 'Drafted' }
       await save(kind, key, draft)
@@ -350,6 +365,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('undone in a workspace, one deleted is live there as it was, its draft said not to be back', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       await save(kind, key, { intro: 'Drafted' })
       const here = await s.opened()
@@ -369,6 +385,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('undoing one that deleted it brings back what was live, and the draft', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       const draft = { ...BEGAN, intro: 'Drafted' }
       await save(kind, key, draft)
@@ -383,6 +400,7 @@ for (const kind of ['document', 'element'] as const) {
 
     for (const act of ['binned', 'deleted'] as const)
       test(`${act} there, a draft saved since stops the publish; one there before is said to go`, async () => {
+        aboutMain('1123')
         const key = await live(kind, BEGAN)
         await save(kind, key, { intro: 'Drafted' })
         const here = await s.opened()
@@ -411,6 +429,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('discarding the workspace leaves the draft and what is live', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       const draft = { ...BEGAN, intro: 'Drafted' }
       await save(kind, key, draft)
@@ -422,6 +441,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('copied to another workspace, the change goes and the draft is asked about there too', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       const draft = { ...BEGAN, intro: 'Drafted' }
       const from = await s.opened()
@@ -460,6 +480,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('rolled back there to what is live: the draft is replaced only once accepted', async () => {
+      aboutMain('1123')
       const key = await live(kind, BEGAN)
       await save(kind, key, { intro: 'Drafted' })
       const here = await s.opened()
@@ -505,6 +526,7 @@ for (const kind of ['document', 'element'] as const) {
     }
 
     test('a field removed: what only the draft has is counted, and back with the field', async () => {
+      aboutMain('1123')
       const { type, key, here } = await typed()
       await alter(type, here, () => undefined)
       const counted = (await plan(here)).toAccept[0]
@@ -519,6 +541,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('a field renamed: the draft keeps its value, and is not published', async () => {
+      aboutMain('1123')
       const { type, key, here } = await typed()
       await alter(type, here, (p) => ({ ...p, alias: 'opening', name: 'Opening' }))
       await s.publishing(here, ['property-renamed'])
@@ -528,6 +551,7 @@ for (const kind of ['document', 'element'] as const) {
     })
 
     test('a field made to vary by language: the draft keeps its value, and is not published', async () => {
+      aboutMain('1123')
       const { type, key, here } = await typed()
       await alter(type, here, (p) => ({ ...p, variesByCulture: true }), { variesByCulture: true })
       await s.publishing(here)
@@ -559,6 +583,7 @@ describe(`pages below, copies and links, with a draft in Main (${dialectUnderTes
   }
 
   test('moved and put in order, page and the one below keep their drafts, unasked', async () => {
+    aboutMain('1123')
     const { top, below, drafted, here } = await branch()
     const [to, beside] = [await s.make('document', 'To'), await s.make('document', 'Beside', top)]
     await goLive('document', to)
@@ -580,6 +605,7 @@ describe(`pages below, copies and links, with a draft in Main (${dialectUnderTes
   })
 
   test('deleted from above, the drafts below are said to go with it', async () => {
+    aboutMain('1123')
     const { top, below, here } = await branch()
     // Only the one below has a draft.
     await goLive('document', top)
@@ -591,6 +617,7 @@ describe(`pages below, copies and links, with a draft in Main (${dialectUnderTes
   })
 
   test('deleted from above, accepted, and a draft saved below since: asked again', async () => {
+    aboutMain('1123')
     const { top, below, here } = await branch()
     await goLive('document', top)
     await goLive('document', below)
@@ -605,6 +632,7 @@ describe(`pages below, copies and links, with a draft in Main (${dialectUnderTes
   })
 
   test('changed there above one with a draft: only the page changed is asked about', async () => {
+    aboutMain('1123')
     const { top, below, here } = await branch()
     const there = s.fresh('Top there')
     await s.change('document', top, there, here)
@@ -624,6 +652,7 @@ describe(`pages below, copies and links, with a draft in Main (${dialectUnderTes
   })
 
   test('copied there with what is below: the copies hold the drafts’ words, live; Main’s stay', async () => {
+    aboutMain('1123')
     const { top, below, drafted, here } = await branch()
     const copy = s.keyOf(
       await s.ok(

@@ -3,9 +3,11 @@
  * taken from the side that changed it, conflicts on its own, and goes live or stays down on its
  * own (story 793).
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { previewWorkspaceMerge } from '@crombolo/content'
 import { WorkspaceRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
 
@@ -217,6 +219,7 @@ describe(`languages both sides changed (${dialectUnderTest})`, () => {
     ['theirs', 'Hej'],
   ] as const)
     test(`answered with ${answer === 'mine' ? 'the workspace’s' : 'the site’s'}, the other language’s change is still merged`, async () => {
+      aboutMain('1123')
       const s = await site()
       await s.spring.docs.update(s.input(s.home, NAMES, { [EN]: 'Spring', [DA]: 'Forår' }))
       await s.save(s.home, NAMES, { ...TITLES, [DA]: 'Hej' })

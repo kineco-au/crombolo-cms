@@ -4,6 +4,7 @@
  * hosted site with --profile; a person without the Content section refused at
  * sign-in, CI refused on each remote route, and a site too old for them.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -18,6 +19,7 @@ import {
 } from '@crombolo/server'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { aboutMain } from './support/about-main.ts'
 import { commandBeside } from './support/command.ts'
 import {
   createPage,
@@ -215,7 +217,7 @@ describe('in a site folder', () => {
   }, 120_000)
 
   test('a media branch restored, with what was below it', async () => {
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       const photos = await folder(h, 'Photos')
       await folder(h, 'Summer', photos)
@@ -235,7 +237,7 @@ describe('in a site folder', () => {
     const other = localSite('undo-cli-sign-in')
     cleanup.push(() => rmSync(other.dir, { recursive: true, force: true }))
     await (await bootstrapDatabase(other.config)).db.close()
-    const h = await serveSite(other)
+    const h = await serveSite(other, {}, {}, { eachPublished: true })
     try {
       // Sensitive data holds no section: Translators hold Content beside Translation (story 419).
       await signInAsGroup(h, 'sensitiveData', 'outsider@example.com')
@@ -418,6 +420,7 @@ describe('on a hosted site, with --profile', () => {
   }, 120_000)
 
   test('history, show, keep and rollback, then the bin listed and restored, media included', async () => {
+    aboutMain('1123')
     const { site, run } = await hosted()
     const ops = treeOps(site)
     const home = await createPage(site, 'Home')

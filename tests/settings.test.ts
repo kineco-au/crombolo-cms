@@ -43,6 +43,7 @@ async function site(files: Record<string, string> = {}) {
   })
   mkdirSync(join(root, 'components'), { recursive: true })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)

@@ -112,7 +112,7 @@ const SHARED_DRAFT =
 
 describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUnderTest}, story 817)`, () => {
   test('is warned of as it is saved, and saved anyway stops the workspace, its scheduler told', async () => {
-    const s = await site()
+    const s = await site({ writesMain: '1123' })
     const { page, key, at } = await springSale(s)
     await s.ok(await schedule(s, key, at))
     // A field the workspace never touches.
@@ -132,7 +132,7 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
   })
 
   test('is told once for a page, not at every save; someone else is told too', async () => {
-    const s = await site()
+    const s = await site({ writesMain: '1123' })
     const { page, key, at } = await springSale(s)
     await s.ok(await schedule(s, key, at))
     await s.ok(await save(page, { body: 'first', more: 'one' }, s.admin, GO))
@@ -141,7 +141,7 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
   })
 
   test('a page the workspace does not publish, or nothing scheduled, is not warned of', async () => {
-    const s = await site()
+    const s = await site({ writesMain: '1123' })
     const { page, key, at } = await springSale(s)
     await s.ok(await save(page, { body: 'first', more: 'unscheduled' }, s.admin))
     await s.ok(await publish(page, s.admin))
@@ -151,7 +151,7 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
   })
 
   test('saved and published in one go leaves no draft, and is not asked about one', async () => {
-    const s = await site()
+    const s = await site({ writesMain: '1123' })
     const { page, key, at } = await springSale(s)
     await s.ok(await schedule(s, key, at))
     const done = await s.admin.call(`${V1}/document/${page}/update-and-publish`, {
@@ -172,7 +172,7 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
   })
 
   test('saved before it was scheduled is asked about as it is scheduled; agreed and left alone, it goes live', async () => {
-    const s = await site()
+    const s = await site({ writesMain: '1123' })
     const { page, key, at } = await springSale(s, { body: 'first', more: 'draft' })
     expect((await schedule(s, key, at)).status).toBe(409)
     expect(await goLive(s, key)).toBeUndefined()
@@ -184,7 +184,7 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
   })
 
   test('agreed to and then edited, it stops the workspace, its scheduler told', async () => {
-    const s = await site()
+    const s = await site({ writesMain: '1123' })
     const { page, key, at } = await springSale(s, { body: 'first', more: 'draft' })
     await s.ok(await schedule(s, key, at, { accept: [`${DRAFT}:${page}`] }))
     const [warned] = await inTheWay(await save(page, { body: 'first', more: 'half' }, s.admin))
@@ -196,7 +196,7 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
   })
 
   test('an agreement made before the upgrade stands for the draft as it was then', async () => {
-    const s = await site()
+    const s = await site({ writesMain: '1123' })
     const { page, key, at } = await springSale(s, { body: 'first', more: 'draft' })
     await s.ok(await schedule(s, key, at, { accept: [DRAFT] }))
     // As a release before this one kept it: by kind, naming no draft.
@@ -211,7 +211,7 @@ describe(`a draft in Main of a page a scheduled workspace publishes (${dialectUn
   })
 
   test('the site’s own code is let through, and the scheduler told', async () => {
-    const s = await site()
+    const s = await site({ writesMain: '1123' })
     const { page, key, at } = await springSale(s)
     await s.ok(await schedule(s, key, at))
     const { asSiteCode, DocumentRepository } = await import('@crombolo/data')
@@ -236,7 +236,7 @@ describe(`a draft in a language the workspace does not publish (${dialectUnderTe
   const TITLES = { [EN]: 'Welcome', [DA]: 'Velkommen' }
 
   async function languages() {
-    const s = await languageSite({ varies: true, workspaces: true })
+    const s = await languageSite({ writesMain: '1123', varies: true, workspaces: true })
     open.push(s)
     const home = await s.create(NAMES, TITLES)
     await s.publish(home, [EN, DA])

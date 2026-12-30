@@ -2,12 +2,14 @@
  * Story 931: undoing a deletion for good brings back all that was below what was deleted, as each
  * was: by a publish, straight in Main, and from the recycle bin; and says what it leaves.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { createMediaOperations, systemActor } from '@crombolo/content'
 import { DocumentPermissions } from '@crombolo/core'
 import { ChangeRepository, DocumentRepository, UserGroupRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
@@ -163,6 +165,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
   for (const [how, { kinds, go }] of Object.entries(WAYS))
     for (const where of WHERE) {
       test(`${how}, ${where}: every page below comes back, as it was`, async () => {
+        aboutMain('1123')
         const branch = await pages()
         const before = await standing('document', branch.top)
         expect(before.map((p) => p.key)).toEqual([
@@ -227,6 +230,7 @@ describe(`undoing a deletion for good (${dialectUnderTest}, story 931)`, () => {
   })
 
   test('a page below has its rule and hostname back as the one at the top has, and no schedule', async () => {
+    aboutMain('1122')
     const top = await s.make('document', s.fresh('Top'))
     await live(top)
     const below = await s.make('document', s.fresh('Below'), top)

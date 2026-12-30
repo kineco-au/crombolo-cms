@@ -117,6 +117,7 @@ describe(`a site whose search is down (${dialectUnderTest})`, () => {
     })
     const memory = memorySearch()
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: join(root, 'schema'),
         componentsDir: join(root, 'components'),

@@ -36,6 +36,7 @@ import {
   needSchemaDir,
   parseSet,
   refuseOwnProblems,
+  serversField,
 } from '../../support/types.ts'
 import { inMain, TypesCommand, type TypesConfig } from '../../support/workspace-types.ts'
 
@@ -153,6 +154,7 @@ export default class TypesNew extends TypesCommand {
     outputFields: [
       { name: 'created', type: 'array', items: { type: 'string' } },
       { name: 'schema', type: 'string' },
+      serversField,
       {
         name: 'hosted',
         type: 'object',
@@ -373,7 +375,7 @@ function heldNew(
   const created = files.map((file) => here(inMain(config, file)))
   for (const file of created) io.say(`  added    ${file}`)
   io.say(heldIn(workspace))
-  return { created, schema: `in the workspace "${workspace.name}"`, hosted: null }
+  return { created, schema: `in the workspace "${workspace.name}"`, servers: [], hosted: null }
 }
 
 /** With --to, the new definition checked on that site before its file is written. */
@@ -397,10 +399,14 @@ async function applyBoth(
   io: Io,
   config: TypesConfig,
   hosted: HostedChange | undefined,
-): Promise<{ schema: string; hosted: HostedOutcome | null }> {
-  let schema = describeSync(await applySchema(io, config))
-  if (!hosted) return { schema, hosted: null }
+): Promise<{ schema: string; servers: string[]; hosted: HostedOutcome | null }> {
+  const applied = await applySchema(io, config)
+  if (!hosted) return { schema: describeSync(applied), servers: applied.servers, hosted: null }
   const { raised, ...there } = await hosted.apply(io, config)
-  if (raised) schema = describeSync(await applySchema(io, config))
-  return { schema, hosted: there }
+  const again = raised ? await applySchema(io, config) : applied
+  return {
+    schema: describeSync(again),
+    servers: [...new Set([...applied.servers, ...again.servers])],
+    hosted: there,
+  }
 }

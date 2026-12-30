@@ -4,11 +4,13 @@
  * versions and the workspace's own listed together, what it rolls back shown with the fields
  * Main changed since; Main is untouched until a merge, where Main's later change is a conflict.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { SYSTEM_CONTENT_TYPE_KEYS } from '@crombolo/core'
 import { ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -106,6 +108,7 @@ async function site() {
     'components/content-types/note.tsx': 'export default () => <main />\n',
   })
   const admin = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -240,6 +243,7 @@ async function site() {
 
 describe(`a covered item is rolled back through a workspace (${dialectUnderTest}, story 691)`, () => {
   test('Main refuses a covered page’s rollback; the same rollback in a workspace holds it, Main untouched', async () => {
+    aboutMain('1123')
     const s = await site()
     const key = await s.page('policy', 'Terms', 'first words')
     await s.save(key, 'Terms', 'second words')
@@ -266,6 +270,7 @@ describe(`a covered item is rolled back through a workspace (${dialectUnderTest}
   })
 
   test('in a workspace both histories are listed, what rolls back is shown, and a rollback is its newest version', async () => {
+    aboutMain('1123')
     const s = await site()
     const key = await s.page('policy', 'Terms', 'one')
     const space = await s.opened('Terms')
@@ -316,6 +321,7 @@ describe(`a covered item is rolled back through a workspace (${dialectUnderTest}
   })
 
   test('Main changing the page after the workspace’s rollback is a conflict at its merge', async () => {
+    aboutMain('1123')
     const s = await site()
     const key = await s.page('policy', 'Terms', 'one')
     await s.save(key, 'Terms', 'two')
@@ -343,6 +349,7 @@ describe(`a covered item is rolled back through a workspace (${dialectUnderTest}
   })
 
   test('a covered Library item rolls back the same way', async () => {
+    aboutMain('1123')
     const s = await site()
     const menu = { documentType: { id: SYSTEM_CONTENT_TYPE_KEYS.Menu } }
     const made = await s.ok(
@@ -403,6 +410,7 @@ describe(`a covered item is rolled back through a workspace (${dialectUnderTest}
   })
 
   test('a page no workflow covers rolls back in Main as before', async () => {
+    aboutMain('1123')
     const s = await site()
     const key = await s.page('note', 'Note', 'one')
     await s.save(key, 'Note', 'two')

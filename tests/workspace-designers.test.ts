@@ -3,6 +3,7 @@
  * read and write its copy of `components/` (story 527); Main's files and its workflows are left
  * alone until the merge brings them in.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { workspaceHeaders } from '../packages/backoffice-host/plugin/workspace-client.js'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -87,6 +89,7 @@ async function site(extra: Record<string, unknown> = {}) {
     'components/workflows/signOff.ts': SIGN_OFF,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -347,6 +350,7 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
   }, 20_000)
 
   test('a language with values is accepted first; one without merges as it is', async () => {
+    aboutMain('1123')
     const { h, send, opened } = await site()
     for (const [isoCode, name] of [
       ['da-DK', 'Danish'],
@@ -445,6 +449,7 @@ describe(`removing what the site's data holds (${dialectUnderTest})`, () => {
 
 describe(`a page that varies by language, saved in a workspace (${dialectUnderTest})`, () => {
   test('is saved there again and again, one Main has and one made there', async () => {
+    aboutMain('1123')
     const { h, send, opened } = await site()
     expect(
       (

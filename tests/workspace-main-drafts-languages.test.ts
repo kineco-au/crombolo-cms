@@ -33,7 +33,7 @@ const words = (en: string, da: string, footer = 'Footer') => ({
 })
 
 async function site(varies: boolean) {
-  const s = await languageSite({ varies, workspaces: true })
+  const s = await languageSite({ writesMain: '1123', varies, workspaces: true })
   open.push(s)
   const send = (method: string, path: string, body?: unknown, workspace?: string) =>
     s.h.call(path, {

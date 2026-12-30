@@ -11,6 +11,7 @@ import {
 } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './harness.ts'
+import { inMain } from './in-main.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
 const open: Harness[] = []
@@ -68,6 +69,7 @@ export async function workspaceSite(files: Record<string, string> = {}) {
     ...files,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -114,7 +116,8 @@ export async function workspaceSite(files: Record<string, string> = {}) {
     parent: string | null,
     workspace?: string,
     id?: string,
-  ) => {
+  ): Promise<string> => {
+    if (!workspace) return inMain(h, (main) => make(kind, name, parent, main.workspace, id))
     const made = await send(
       h,
       'POST',

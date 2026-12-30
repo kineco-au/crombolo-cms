@@ -138,6 +138,7 @@ async function waitingPush(requestedBy = colleagueId): Promise<string> {
 
 beforeAll(async () => {
   h = await signedInServer({
+    eachPublished: true,
     config: {
       secretKey: SECRET,
       cliTokens: true,

@@ -3,6 +3,7 @@
  * Somebody without it may preview a page only while it is in an open translation job shared with
  * them or a group of theirs. Asked as one of the Translators of a new site.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,6 +15,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import type { JobDetail, Sent } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -67,6 +69,7 @@ async function site() {
   dirs.push(root)
   writeFiles(root, FILES)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -213,6 +216,7 @@ describe(`previewing without Pages (${dialectUnderTest})`, () => {
   })
 
   test('a link stops once the job is cancelled', async () => {
+    aboutMain('1123')
     const { h, pages, link, used, send, ok } = await site()
     const id = await send()
     const preview = await used(await link(pages.shared))
@@ -223,6 +227,7 @@ describe(`previewing without Pages (${dialectUnderTest})`, () => {
   })
 
   test('a link stops once the job is no longer shared with them', async () => {
+    aboutMain('1123')
     const { db, pages, link, used, send } = await site()
     const id = await send()
     const preview = await used(await link(pages.shared))

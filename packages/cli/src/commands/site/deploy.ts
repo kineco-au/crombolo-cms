@@ -112,9 +112,14 @@ export default class SiteDeploy extends BaseCommand {
           ? await raiseVersionIfChanged(this, config)
           : undefined
       if (raised)
-        throw new CliError('refused', `The definitions are now at ${raised}, not yet committed.`, {
-          hint: 'Commit that, then deploy again.',
-        })
+        throw new CliError(
+          'refused',
+          `The definitions are now at ${raised.version}, not yet committed.`,
+          {
+            hint: 'Commit that, then deploy again.',
+            ...(raised.servers.length > 0 ? { details: { servers: raised.servers } } : {}),
+          },
+        )
     }
 
     const remote = hostedSite(chooseSite(flags, { mayDefault: true }))

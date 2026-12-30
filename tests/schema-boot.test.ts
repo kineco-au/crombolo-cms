@@ -85,6 +85,7 @@ async function boot(
   } = {},
 ): Promise<Harness> {
   const h = await signedInServer({
+    eachPublished: true,
     keepDatabase: options.keepDatabase,
     config: {
       schemaDir: s.schemaDir,

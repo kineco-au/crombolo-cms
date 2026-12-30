@@ -54,7 +54,7 @@ const definition = (over: Record<string, unknown> = {}) => ({
 const TEXTSTRING = '0cc0eba1-9960-42c9-bf9b-60e150b429ae'
 
 async function site() {
-  const h = await signedInServer()
+  const h = await signedInServer({ eachPublished: true })
   open.push(h)
   const create = async (over: Record<string, unknown> = {}) => {
     const response = await h.post(`${PACKAGES}/created`, definition(over))
@@ -624,6 +624,7 @@ export const homePage = pageType({ name: 'Home Page', allowAtRoot: true })
 `,
     })
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: join(root, 'schema'),
         componentsDir: join(root, 'components'),

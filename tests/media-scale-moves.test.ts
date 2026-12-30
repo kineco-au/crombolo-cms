@@ -4,6 +4,7 @@
  * deleted for good, each in a number of statements that does not grow with the
  * folder. Timings are printed, not asserted: `docs/testing.md`, "Media at scale".
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,6 +18,7 @@ import {
 import { ObjectTypes, SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
 import { type Db, queryFor } from '@crombolo/data'
 import { createMediaEventSink } from '../packages/server/src/content-events.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { type GeneratedLibrary, generateMediaLibrary } from './support/media-library.ts'
@@ -90,6 +92,7 @@ beforeAll(async () => {
   mkdirSync(join(root, 'schema'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), mediaDir: join(root, 'media') },
   })
   library = await generateMediaLibrary(h.server.db, ITEMS, { nodeState: h.server.schema.nodeState })
@@ -266,6 +269,7 @@ describe(`a large branch is written by a background job (${dialectUnderTest})`, 
   })
 
   test('through the API: the request answers at once, and the job empties the bin', async () => {
+    aboutMain('1119')
     const big = await generateMediaLibrary(h.server.db, 6_000, {
       nodeState: h.server.schema.nodeState,
       name: 'Imports',

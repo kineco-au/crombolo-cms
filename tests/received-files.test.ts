@@ -127,6 +127,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
   })
   const mediaDir = join(root, 'media')
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

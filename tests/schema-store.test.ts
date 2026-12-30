@@ -210,6 +210,7 @@ describe('a node backed by a store', () => {
     writeFileSync(join(remote, 'user-groups', 'reviewers.ts'), HOME)
 
     const h = await signedInServer({
+      eachPublished: true,
       config: { schemaStore: storeIn(remote), schemaCacheDir: temp('cache') },
     })
     open.push(h)
@@ -225,7 +226,7 @@ describe('a node backed by a store', () => {
     const remote = temp('store')
     writeFileSync(join(remote, 'schema.ts'), SCHEMA_TS)
     const config = { schemaStore: storeIn(remote), schemaCacheDir: temp('cache') }
-    const h = await signedInServer({ config })
+    const h = await signedInServer({ eachPublished: true, config })
     open.push(h)
     const before = await storeIn(remote).list()
     const created = await h.post(`${V1}/webhook`, {
@@ -250,7 +251,10 @@ describe('a node backed by a store', () => {
     writeFileSync(join(schemaDir, 'schema.ts'), SCHEMA_TS)
     writeFileSync(join(schemaDir, 'user-groups', 'reviewers.ts'), HOME)
 
-    const h = await signedInServer({ config: { schemaDir, schemaWritable: false } })
+    const h = await signedInServer({
+      eachPublished: true,
+      config: { schemaDir, schemaWritable: false },
+    })
     open.push(h)
     const refused = await h.post(`${V1}/document-type`, DOCUMENT_TYPE)
     // The database write is refused before it happens, naming the file to change.

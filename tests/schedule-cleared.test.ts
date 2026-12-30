@@ -33,7 +33,7 @@ const KINDS: Array<{ kind: string; path: 'document' | 'element' }> = [
 ]
 
 async function site(path: 'document' | 'element', varies: boolean) {
-  const s = await languageSite({ varies })
+  const s = await languageSite({ writesMain: '1122', varies })
   closing.push(s.close)
   if (path === 'element' && varies) await s.vary(true, true, s.elementKey)
   const body = (title: string) => ({

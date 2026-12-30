@@ -30,6 +30,8 @@ export interface ProblemDetails {
   }
   /** Story 789: the scheduled changes a write to Main is in the way of, and when each goes live. */
   scheduled?: readonly unknown[]
+  /** Story 1109: this server takes no writes until it is restarted. */
+  restart?: true
   /** The refusal in one sentence, for a client that reads only that. */
   message?: string
 }

@@ -208,6 +208,7 @@ async function site() {
   }
   const carts = new Map<string, SampleCart>()
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

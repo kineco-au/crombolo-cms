@@ -3,6 +3,7 @@
  * drafts or published, and what people did, each narrowed to the pages the
  * signed-in user may see; and the words the dashboard puts on them.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,6 +14,7 @@ import {
   codeSettingOf,
   firstName,
 } from '../packages/backoffice-host/plugin/overview-format.js'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -78,7 +80,9 @@ beforeAll(async () => {
     'schema/schema.ts': SCHEMA_TS,
     'components/content-types/contentPage.type.ts': PAGE,
   })
+  aboutMain('1123')
   h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key as string

@@ -228,6 +228,7 @@ async function site(
     if (!mail.isOk() || !told.isOk()) throw new Error('One of them was refused.')
   }
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

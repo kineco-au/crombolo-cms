@@ -83,6 +83,7 @@ async function site(host: FakeHost, config: Partial<CromboloConfig> = {}, moves 
   dirs.push(dir)
   if (moves) movesFiles(host, registry.url, dir)
   const h = await signedInServer({
+    eachPublished: true,
     config: { ...hostConfig(dir, registry.url, host), ...config },
     server: { hostTimes: TIMES },
   })
@@ -549,6 +550,7 @@ export const contentPage = pageType({
     const root = hostSite()
     dirs.push(root)
     const source = await signedInServer({
+      eachPublished: true,
       config: { siteDir: root, sqliteFile: join(root, 'source.sqlite'), ...typed(root) },
     })
     const { db } = source.server
@@ -591,6 +593,7 @@ export const contentPage = pageType({
     dirs.push(dir)
     movesFiles(host, own.url, dir)
     const h = await signedInServer({
+      eachPublished: true,
       config: { ...hostConfig(dir, own.url, host), ...typed(dir) },
       server: { hostTimes: TIMES },
     })
@@ -624,6 +627,7 @@ export const contentPage = pageType({
       dirs.push(dir)
       movesFiles(host, own.url, dir)
       const h = await signedInServer({
+        eachPublished: true,
         config: { ...hostConfig(dir, own.url, host), ...typed(dir) },
         server: { hostTimes: TIMES },
       })
@@ -832,6 +836,7 @@ describe(`two servers with a host (${dialectUnderTest})`, () => {
     const late = hostSite()
     dirs.push(late)
     const b = await bootServer({
+      eachPublished: true,
       keepDatabase: true,
       config: {
         ...hostConfig(late, registry.url, host),
