@@ -27,6 +27,20 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. An import made before this release still leaves the blueprint's rule when it is undone: delete the blueprint and make it again from its page.
 
+- **Emptying the media bin keeps what a workspace made there (1132).** Where a workspace had taken a folder out of Main’s recycle bin and uploaded pictures into it, `crombolo recycle-bin empty --media` in Main deleted the pictures for good, with their files. So did emptying a bin of more than 5,000 items.
+  They now go to the workspace’s top level, marked as having lost their place, as pages do. No migration and no new command. `docs/data-model.md`, “Emptying the media bin”.
+
+  *Upgrading:* nothing to do.
+
+- **Undoing a change of order leaves what came there since in its place (1133).** A page put first after the change lost that place when the change was undone, so another page could become the home page. Undoing that undo was then refused, though nobody had changed anything.
+  Publishing a workspace that puts items in order could also leave two of them at one place, where one had come there in Main since. No migration and no new command. `docs/changes.md`, “Reverting”, and `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do. If an undo has left pages in the wrong order, put them in order again.
+
+- **Words kept as an import is undone are all kept (1134).** `crombolo site revert --resolve dictionary=skip` deleted dictionary items where one changed since had been moved into another that was going back into it. Both now stay, with all that is in them. No migration and no new command. `docs/content-transfer.md`, “The revert”.
+
+  *Upgrading:* nothing to do. The run’s folder has the dictionary as it was before such an undo, and undoing the undo puts it back.
+
 - **A branch written as content files stays where it is when it is applied again (1085).** Files written with `crombolo content export --root` for a branch lower down the site don't say what it was under. `crombolo site apply --resolve-all=take-bundle` could move it to the top level, with new addresses, and was refused where its type isn't allowed there.
   It now stays under the page it is under here, unless that page is one of the files too. No migration and no new command. `docs/bundles.md`.
 

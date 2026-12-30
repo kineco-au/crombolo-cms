@@ -886,6 +886,7 @@ multi-node import ask for a decision about nothing.
 dictionary as the import left it (`dictionary-left.udt`), to tell what was changed since. A run of a release before 0.117.0 kept
 none: every item that differs from what goes back is then asked about. On a hosted site `--force` puts them back, as it takes no
 other answer. Uninstalling an extension asks nothing, and leaves the words changed since.
+Where words are kept, one changed since stays in what it is in now. If that would go back into the one kept, it stays where it is too, so neither is lost (story `1134`).
 
 ### Cut short
 

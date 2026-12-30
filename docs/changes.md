@@ -450,9 +450,10 @@ It also puts back where a page was, the order of the pages beside it, and a page
 to the recycle bin that has since been deleted for good, made again under its own key (story 833).
 A page it moved or deleted goes back to its own place among those beside it; one changed
 before 0.113.0 goes last, as its place was not kept.
-Its place is its number among them. Where they were sorted since, it goes back at that number, and what has taken the number comes after it (`givingWay` in `@crombolo/transfer`, story `1059`): the third is
+Its place is its number among them. Where they were sorted since, it goes back at that number, and what has taken the number comes after it (`givingWay` in `@crombolo/data`, story `1059`): the third is
 the third again, whatever is beside it now. It is the same for pages and media, in Main, in a workspace and by `crombolo site revert`; in a workspace the others are given a place only where they have to give way. The Library is listed by name.
 An undo keeps the number an item had where it takes it from, so undoing the undo puts it back before what was put there since (story `1070`). One made before 0.117.0 kept none, and the item goes last.
+Items the change put in order take back the order they had in the places they hold now (`inTheirPlaces`, story `1133`), so what was put first or among them since stays there: C, A, B with D put first is D, A, B, C again.
 It is refused, 409, where one of its pages was moved, deleted or restored since, what one goes back under is inside it now,
 or the pages beside it were sorted since. A move the undo needs and can't make stops it, naming the page, in Main and in a workspace (story `1039`).
 

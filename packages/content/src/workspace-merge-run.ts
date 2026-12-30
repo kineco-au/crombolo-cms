@@ -24,6 +24,7 @@ import {
   draftOver,
   FolderRepository,
   filesOfNodes,
+  givingWay,
   goesWith,
   isOrdered,
   type KeptValue,
@@ -2074,6 +2075,17 @@ async function apply(
     string | null,
     { kind: ContentKind; parentKey: string | null; before: string[] }
   >()
+  /** The places the workspace gives below each parent, which what came there in Main since gives way to. */
+  const ordered = new Map<
+    string,
+    { kind: ContentKind; parentKey: string | null; at: Map<string, number> }
+  >()
+  const place = (kind: ContentKind, parentKey: string | null, key: string, sortOrder: number) => {
+    const slot = `${kind}:${parentKey ?? ''}`
+    const held = ordered.get(slot) ?? { kind, parentKey, at: new Map<string, number>() }
+    ordered.set(slot, held)
+    held.at.set(normaliseUuid(key), sortOrder)
+  }
   let madeAndBinned = false
   /** What is directly below one, in order: in the bin where that is in the bin (story 1011). */
   const childKeys = async (kind: ContentKind, parentKey: string | null) => {
@@ -2123,6 +2135,7 @@ async function apply(
       const held: Beneath = beneath.get(slot) ?? { parentKey, kind, places: [] }
       beneath.set(slot, held)
       held.places.push({ key: key as string, sortOrder: sortOrder as number })
+      place(kind, parentKey, key as string, sortOrder as number)
     }
     for (const { parentKey, kind, places } of beneath.values()) {
       const shared = sharedAll.ofKind(kind)
@@ -2199,7 +2212,10 @@ async function apply(
         await nameWhere(key)
         await record({ type: 'moved', key, from })
       }
-      if (pending.sortOrder !== null) await shared.sort(to, [{ key, sortOrder: pending.sortOrder }])
+      if (pending.sortOrder !== null) {
+        await shared.sort(to, [{ key, sortOrder: pending.sortOrder }])
+        place(pending.objectKind ?? 'document', to, key, pending.sortOrder)
+      }
       if ((pending.objectKind ?? 'document') === 'document') await misplaced(key, pending.name)
       const published = (await shared.byKey(key))?.published ?? false
       keepPlace(
@@ -2286,6 +2302,26 @@ async function apply(
     keep(out.pages, (p) => p.key)
     keep(out.said, (o) => o.key)
     keep(out.removed, (i) => i.path.slice(i.path.lastIndexOf('/') + 1))
+  }
+  // Story 1133: no two are left at one place, whatever Main put there since the workspace began.
+  const created = new Set(
+    out.pages.flatMap((p) => (p.action === 'create' ? [normaliseUuid(p.key)] : [])),
+  )
+  for (const { kind, parentKey, at } of ordered.values()) {
+    if (!isOrdered(kind)) continue
+    const { items } = await sharedAll.ofKind(kind).children(parentKey, 0, Number.MAX_SAFE_INTEGER)
+    const given = new Map(
+      items.flatMap(({ key, sortOrder }) => {
+        const own = normaliseUuid(key)
+        return at.has(own) || created.has(own) ? [[own, sortOrder] as const] : []
+      }),
+    )
+    const order = givingWay(items, given)
+    if (order)
+      await sharedAll.ofKind(kind).sort(
+        parentKey,
+        order.map(({ item, sortOrder }) => ({ key: item.key, sortOrder })),
+      )
   }
   for (const [under, { kind, parentKey, before }] of orders) {
     const after = await childKeys(kind, parentKey)
