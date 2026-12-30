@@ -15,6 +15,7 @@ import {
   recastValue,
   STORAGE_COLUMN,
   storageTypeFor,
+  toEditorValue,
   ValueNotKept,
   type ValueStorageTypeName,
 } from '@crombolo/core'
@@ -152,7 +153,8 @@ export async function fieldForms(db: Db, workspaceId?: number): Promise<FieldFor
   )
 }
 
-const differ = (was: FieldForm, is: FieldForm) =>
+type Kept = Pick<FieldForm, 'editor' | 'storage'>
+const differ = (was: Kept, is: Kept) =>
   was.storage !== is.storage || isRecast(was.editor, is.editor)
 
 /** The fields whose values are kept otherwise after than before. */
@@ -351,11 +353,16 @@ class Plan {
   }
 }
 
+/** Throws where a value is longer than the column it goes in. */
+function fits(value: unknown, storage: ValueStorageTypeName): void {
+  if (storage === 'Nvarchar' && String(toStorage(value, storage) ?? '').length > SHORT_TEXT)
+    throw new ValueNotKept(`is longer than ${SHORT_TEXT} characters`)
+}
+
 async function tried(storage: ValueStorageTypeName, convert: () => unknown): Promise<Recast> {
   try {
     const value = convert()
-    if (storage === 'Nvarchar' && String(toStorage(value, storage) ?? '').length > SHORT_TEXT)
-      throw new ValueNotKept(`is longer than ${SHORT_TEXT} characters`)
+    fits(value, storage)
     return { value, storage }
   } catch (error) {
     return { why: reasonOf(error) }
@@ -411,7 +418,36 @@ export async function recastFields(
       .execute()
     nodes.add(row.node_id)
   })
+  await copiesToMains(tx, changes)
   if (nodes.size > 0) await queueForSearch(tx, [...nodes])
+}
+
+/**
+ * Story 1130: what workspaces hold under their own copy of a field that was kept otherwise than
+ * Main's, and is now kept as Main's is: it is Main's field they read and write from here.
+ */
+async function copiesToMains(tx: Db, changes: ReadonlyMap<number, FieldChange>): Promise<void> {
+  const copies = await tx.q
+    .selectFrom('property_type as mp')
+    .innerJoin('property_type as p', 'p.origin_key', 'mp.unique_id')
+    .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+    .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
+    .select(['p.id', 'mp.id as main_id', 'ct.workspace_id', 'd.editor_alias', 'd.db_type'])
+    .where('mp.id', 'in', [...changes.keys()])
+    .where('ct.workspace_id', 'is not', null)
+    .execute()
+  for (const copy of copies) {
+    const mainId = Number(copy.main_id)
+    const { was, is } = changes.get(mainId) as FieldChange
+    const own = { editor: String(copy.editor_alias), storage: copy.db_type as ValueStorageTypeName }
+    if (!differ(was, own) || differ(is, own)) continue
+    await tx.q
+      .updateTable('property_value')
+      .set({ property_type_id: mainId })
+      .where('property_type_id', '=', Number(copy.id))
+      .where('workspace_id', '=', Number(copy.workspace_id))
+      .execute()
+  }
 }
 
 /**
@@ -554,15 +590,8 @@ export async function recastInWorkspace(
   if (shared.size > 0) await refuseLost(tx, await recastsBy(tx, shared, main, how))
 }
 
-/**
- * Main's rows as a workspace that has given some of their fields another editor reads them, or
- * undefined where it has given none. One that can't be converted reads empty there.
- */
-export async function readInWorkspace(
-  db: Db,
-  workspaceId: number,
-  convert: typeof recastValue = recastValue,
-): Promise<((row: Record<string, unknown>) => Record<string, unknown>) | undefined> {
+/** The fields a workspace keeps otherwise than Main, or undefined where it has none. */
+async function anyApart(db: Db, workspaceId: number) {
   const given = await db.q
     .selectFrom('content_type as ct')
     .innerJoin('property_type as p', 'p.content_type_id', 'ct.node_id')
@@ -580,8 +609,85 @@ export async function readInWorkspace(
     .limit(1)
     .executeTakeFirst()
   if (!given) return undefined
-  const { main, own, apart } = await fieldsApart(db, workspaceId)
-  if (apart.size === 0) return undefined
+  const found = await fieldsApart(db, workspaceId)
+  return found.apart.size === 0 ? undefined : found
+}
+
+/** A value a workspace has that Main's field, which has another editor, can't hold; `message` is why. */
+export class NotKeptInMain extends ValueNotKept {
+  constructor(
+    message: string,
+    /** The field's name, or that of the one whose blocks hold it. */
+    readonly field: string,
+  ) {
+    super(message)
+  }
+}
+
+/** How Main keeps the fields a workspace has with another editor. */
+export interface KeptInMain {
+  /** Whether a field of Main's may hold what the workspace has another way. */
+  touches(field: { id: number; editor: string }): boolean
+  /** What the workspace has in it, as Main's editor keeps it. Throws `ValueNotKept` with why not. */
+  value(
+    field: { id: number; editor: string },
+    value: unknown,
+    at: Parameters<ConvertValue>[3],
+  ): unknown
+}
+
+/** Story 1131: a workspace's values as Main keeps them, or undefined where both keep all alike. */
+export async function keptInMain(
+  db: Db,
+  workspaceId: number,
+  convert: ConvertValue = recastValue,
+): Promise<KeptInMain | undefined> {
+  const apart = (await anyApart(db, workspaceId))?.apart
+  if (!apart) return undefined
+  const back = [...apart.values()].map(({ was, is }) => ({
+    was: is,
+    is: { ...was, alias: is.alias },
+  }))
+  const inBlocks = await blockChanges(db, back)
+  return {
+    touches: ({ id, editor }) => apart.has(id) || (inBlocks !== undefined && holdsBlocks(editor)),
+    value({ id, editor }, value, at) {
+      const converted: typeof recastValue = (from, to, held) => convert(from, to, held, at)
+      const field = apart.get(id)
+      if (field) {
+        const { storage } = field.is
+        const stored = fromStorage(toStorage(value, storage), storage)
+        const kept = converted(field.is, field.was, stored) ?? null
+        fits(kept, field.was.storage)
+        return kept === null ? null : toEditorValue(field.was.editor, kept)
+      }
+      if (!inBlocks) return value
+      return recastBlocks(
+        editor,
+        value,
+        (typeKey, alias) => {
+          const found = inBlocks.of(typeKey, alias)
+          return found && { from: found.was, to: found.is }
+        },
+        converted,
+      )
+    },
+  }
+}
+
+/**
+ * Main's rows as a workspace that has given some of their fields another editor reads them, or
+ * undefined where it has given none. One that can't be converted reads empty there, with what it
+ * is as `unread`.
+ */
+export async function readInWorkspace(
+  db: Db,
+  workspaceId: number,
+  convert: typeof recastValue = recastValue,
+): Promise<((row: Record<string, unknown>) => Record<string, unknown>) | undefined> {
+  const found = await anyApart(db, workspaceId)
+  if (!found) return undefined
+  const { main, own, apart } = found
   const inBlocks = await blockChanges(db, [...apart.values()])
   return (row) => {
     const id = Number(row.property_type_id)
@@ -607,7 +713,9 @@ export async function readInWorkspace(
       )
       return next === value ? row : { ...row, ...written(next, at.storage) }
     } catch {
-      return field ? { ...row, ...NO_VALUE, property_type_id: field.id } : row
+      if (!field) return row
+      const unread = toEditorValue(field.was.editor, value)
+      return { ...row, ...NO_VALUE, property_type_id: field.id, unread }
     }
   }
 }

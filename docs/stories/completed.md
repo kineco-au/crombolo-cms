@@ -966,6 +966,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | done | — |
 | `1062` | A start refused for a removed type and a lost value can be forced (0.117.0) | should | S | done | 975 |
 | `1063` | A block type in use isn't removed without a word (0.117.0) | must | M | done | 1026 |
+| `1130` | What is typed in a field given another editor is kept once Main has that editor too (0.117.0) | must | S | done | 975 |
+| `1131` | A publish leaves a field Main gave another editor as Main has it (0.117.0) | must | M | done | 975 |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | done | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | done | — |
 
