@@ -9,7 +9,7 @@
 import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { dirname, isAbsolute, join, relative } from 'node:path'
+import { basename, dirname, isAbsolute, join, relative } from 'node:path'
 import { ObjectTypes } from '@crombolo/core'
 import { connect, resolveNodeRef } from '@crombolo/data'
 import {
@@ -277,7 +277,10 @@ export async function commitFileEdits(
   const before = await Promise.all(
     edits.map(async ({ file }) => (existsSync(file) ? await readFile(file, 'utf8') : null)),
   )
-  const findings = await checkAgainstCopy(config, edits, flags.retire === true)
+  const findings = await checkAgainstCopy(config, edits, {
+    retire: flags.retire === true,
+    apply: !flags['no-apply'],
+  })
   const hosted = await HostedChange.prepare(
     io,
     config,
@@ -430,8 +433,15 @@ export function commitDataTypeEdit(
 async function checkAgainstCopy(
   config: TypesConfig,
   edits: readonly FileEdit[],
-  retire: boolean,
+  { retire, apply }: { retire: boolean; apply: boolean },
 ): Promise<string[]> {
+  // As the back office refuses it: published, they would be ahead of the files every server reads.
+  if (config.main && !config.main.schemaWritable)
+    throw new CliError(
+      'refused',
+      "Types are kept with this site's files, so they can't be changed in a workspace here.",
+      { hint: "Change them in the site's code and deploy it." },
+    )
   const copy = mkdtempSync(join(tmpdir(), 'crombolo-type-edit-'))
   try {
     const schemaCopy = join(copy, 'schema')
@@ -463,16 +473,28 @@ async function checkAgainstCopy(
     }
     const overlay = { ...config, schemaDir: schemaCopy, componentsDir: componentsCopy }
     // What the workspace had already changed is not this change's to answer for (story 923).
-    const already = new Set(config.main ? problemsIn(config).map(problemKey) : [])
-    const problems = problemsIn(overlay).filter((p) => !already.has(problemKey(p)))
+    const already = new Set(problemsIn(config).map(problemKey))
+    const left = problemsIn(overlay)
+    const made = left.filter((p) => !already.has(problemKey(p)))
+    const problems = config.main ? made : left
+    // Several types with a problem each are mended one after the other, and applied with the last.
+    if (!config.main && !apply && made.length === 0 && left.length > 0)
+      return [
+        `${left.length === 1 ? '1 problem is' : `${left.length} problems are`} left before the types can be applied: see \`crombolo types check\``,
+      ]
     if (problems.length > 0)
       throw new CliError('refused', 'Nothing was changed: the site would not accept it.', {
+        hint:
+          made.length === 0
+            ? 'It has these without this change too. To mend them one at a time, add --no-apply to all but the last.'
+            : undefined,
         details: problemsOf(problems, overlay.schemaDir),
       })
     const { db } = await bootstrapDatabase(config.main ?? config)
     try {
       const reportOf = (of: CromboloConfig) =>
-        checkSchemaDirectory(db, of, {
+        // Publishing a workspace gives its types their version, so none is asked for here.
+        checkSchemaDirectory(db, config.main ? { ...of, development: true } : of, {
           nodeId: config.nodeId,
           revision: config.schemaRevision,
         })
@@ -505,7 +527,9 @@ const problemsIn = (config: CromboloConfig) => {
   const loaded = loadTypes(config)
   return [...loaded.problems, ...validateSchemaSet(loaded.set)]
 }
-const problemKey = (p: { path: string; message: string }) => `${p.path}\n${p.message}`
+/** The same problem of the same file, whichever copy of the definitions it was read from. */
+const problemKey = (p: { file: string; path: string; message: string }) =>
+  [basename(p.file), p.path, p.message].join('\n')
 const findingKey = (f: { code: string; message: string }) => `${f.code}\n${f.message}`
 
 const withoutRaised = ({ raised: _, ...outcome }: HostedOutcome & { raised: boolean }) => outcome

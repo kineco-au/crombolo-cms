@@ -108,7 +108,7 @@ import { putOwnMediaLimits } from './limits-opened.ts'
 import { fileOwners, recordFiles, recordNodeFiles } from './media-access.ts'
 import { NodeRepository, type NodeRow } from './nodes.ts'
 import { type PageAccess, PublicAccessRepository, storedAccess } from './public-access.ts'
-import { readInWorkspace } from './recast-fields.ts'
+import { type ConvertValue, keptInMain, NotKeptInMain, readInWorkspace } from './recast-fields.ts'
 import { mediaLimitsOfCopy, pageRuleOfCopy } from './rule-of-copy.ts'
 import type { PageMarkers, ServedLanguage } from './served-before.ts'
 import { workedIn } from './workspace-activity.ts'
@@ -2324,7 +2324,8 @@ export class DocumentRepository {
       const map: Read = new Map()
       // A field's id names its environment only when it has one: shared ids are as before.
       const read = (on: readonly PropertyTypeRow[], apart?: MergeProperty) => {
-        for (const v of this.#valuesFromRows(rows, on, languages)) {
+        // One the workspace reads empty is what Main has, so a newer one of Main's is seen as newer.
+        for (const v of this.#valuesFromRows(rows, on, languages, { unread: true })) {
           const property = apart ?? properties.get(v.alias)
           const environment = apart
             ? `|${v.environment ?? ''}|${apart.id}`
@@ -2729,6 +2730,52 @@ export class DocumentRepository {
       .where('workspace_id', '=', this.#workspace)
       .where('node_id', '=', node.id)
       .execute()
+  }
+
+  /**
+   * Story 1131: the values a publish of a workspace saves in an item of Main's, where the two keep a
+   * field by different editors: those of `taken` as Main's editor keeps them, and the rest as Main
+   * has them, not as the workspace read them. Throws `NotKeptInMain` for one Main's can't hold.
+   */
+  async asMainKeeps(
+    { key, values }: Pick<SaveDocumentInput, 'key' | 'values'>,
+    workspace: number,
+    taken: ReadonlySet<string>,
+    convert?: ConvertValue,
+  ): Promise<DocumentValue[]> {
+    const kept = await this.#settled(`kept-in-main:${workspace}`, () =>
+      keptInMain(this.#db, workspace, convert),
+    )
+    const node = kept && (await this.nodes.byKey(key))
+    const contentTypeNodeId = node && (await this.#contentTypeNodeId(node.id))
+    if (!kept || !contentTypeNodeId) return [...values]
+    const types = new Map(
+      (await this.#propertyTypes(contentTypeNodeId, { retired: true })).flatMap((p) => {
+        const field = { id: p.id, editor: p.editorAlias }
+        return kept.touches(field) ? [[p.alias, { ...field, name: p.name, row: p }] as const] : []
+      }),
+    )
+    if (types.size === 0) return [...values]
+    const fieldOf = (v: DocumentValue) =>
+      `${v.alias}|${v.culture ?? ''}|${v.segment ?? ''}${v.environment ? `|${v.environment}` : ''}`
+    const out = values.flatMap((v) => {
+      const field = types.get(v.alias)
+      if (!field) return [v]
+      if (!taken.has(fieldOf(v))) return []
+      const at = { documentKey: normaliseUuid(key), culture: v.culture, segment: v.segment }
+      try {
+        return [{ ...v, value: kept.value(field, v.value, at) }]
+      } catch (error) {
+        const why = error instanceof Error ? error.message : String(error)
+        throw new NotKeptInMain(why, field.name)
+      }
+    })
+    const now = this.#valuesFromRows(
+      await this.#currentValueRows(node.id),
+      [...types.values()].map(({ row }) => row),
+      await this.#languages(),
+    )
+    return [...out, ...now.filter((v) => !taken.has(fieldOf(v)))]
   }
 
   /** Main's latest event for a page, which a pending change is checked against (story 380). */
@@ -8841,7 +8888,8 @@ export class DocumentRepository {
     stored: readonly ValueRow[],
     propertyTypes: readonly PropertyTypeRow[],
     languages: readonly LanguageRow[],
-    options: { defaultOnly?: boolean } = {},
+    /** `unread`: with Main's values that this workspace can't read, as Main has them. */
+    options: { defaultOnly?: boolean; unread?: boolean } = {},
   ): DocumentValue[] {
     const byId = new Map(propertyTypes.map((p) => [p.id, p]))
     const isoById = new Map(languages.map((l) => [l.id, l.isoCode]))
@@ -8856,18 +8904,22 @@ export class DocumentRepository {
       if (!propertyType || (row.environment && !propertyType.variesByEnvironment)) continue
       const raw = (row.raw as Record<string, unknown>)[STORAGE_COLUMN[propertyType.storage]]
       const value = this.#fromStorage(raw, propertyType.storage)
-      if (value === null) continue
+      const unread = (row.raw as Record<string, unknown>).unread
+      if (value === null && (!options.unread || unread === undefined)) continue
       values.push({
         alias: propertyType.alias,
         culture: row.languageId === null ? null : (isoById.get(row.languageId) ?? null),
         segment: row.segment,
         ...(row.environment ? { environment: row.environment } : {}),
         // Story 973: under the keys its grid's areas have now.
-        value: withAreasSettled(
-          propertyType.editorAlias,
-          toEditorValue(propertyType.editorAlias, value),
-          propertyType.config,
-        ),
+        value:
+          value === null
+            ? unread
+            : withAreasSettled(
+                propertyType.editorAlias,
+                toEditorValue(propertyType.editorAlias, value),
+                propertyType.config,
+              ),
         editorAlias: propertyType.editorAlias,
         config: propertyType.config,
       })

@@ -918,7 +918,9 @@ of its own. A save over the API, a file or `crombolo types … --compose` may na
 refuse (story 923, `refusedCompositions` in `packages/server/src/adapters/schema-files.ts`): such a composition for a type
 that doesn't vary, and page and block types for a form's type. The back office sends `variesByCulture` and `isForm` with its
 request, as the type is being edited (`type-compositions.js`); a request without them goes by the type as it was saved, and for a
-new type leaves nothing out. What a type is already composed of stays listed. A refused save names the field.
+new type leaves nothing out. What a type is already composed of stays listed. A refused save names the field. A composition's
+own compositions count too, however far down (story 977): the check then says the way to the field, *"intro" has a field that
+varies by language, "Opening words" (hero -> intro)*.
 
 **A type imported from a `.udt` file** (story 923) is refused where a composition it names isn't on the site, saying which: import
 that first. Umbraco makes the type without it and says nothing. A type allowed beneath it that isn't on the site is left out, as
@@ -1296,6 +1298,11 @@ change is refused before anything is written, naming the first items and why:
 - **A field removed and made again, stored another way,** is refused by none of this: what the old one held is kept as it was
   stored, and a publish asks about it (story `922`). So for one a workspace took away and made again while Main's was live:
   the publish asks once, by `property-editor-changed`, then converts what fits and keeps the rest as it was.
+- **What a workspace typed by an editor of its own stays** once Main's field is given that editor too, in Main or by another
+  workspace's publish, and is published (story `1130`).
+- **A workspace that still has the old editor** (story `1131`) reads Main's values as that one's, and as empty where they can't be. Its
+  publish leaves the field as Main has it, unless something was typed in it there. That is converted, or the publish is refused
+  with the item, the field and why. A newer value in Main is asked about even where the workspace reads it as empty.
 - **History that can't be converted** stays as it was written, and doesn't stop the change.
 - **`crombolo upgrade check` finds each** before a sync does, for every kind of item, and `--fix` converts them ahead of the
   upgrade ([packaging and upgrades](packaging-and-upgrades.md#as-built)). A workspace's own values can't be converted
@@ -1340,6 +1347,9 @@ Removing a property from a file does **not** delete anything:
   values, in every version of every document, stay exactly where they are.
 - A retired property is invisible: not in the editor, not validated, not
   rendered, not in the Delivery API — the pending treatment, plus not editable.
+- **A field given another alias with its `key` kept is renamed, not removed** (story 977). The sync names it
+  once, as `renamed article.summary to intro`, and keeps its values. Prepared ahead of a cut-over, it is
+  `article.summary (rename to intro)` among what waits.
 - **Reintroducing the property revives it.** By `key` when the file still has
   one. When a hand-edited file re-adds the alias *without* a key, the sync
   matches a retired property of that alias on the same type and revives it,
@@ -1667,6 +1677,12 @@ together, through the remote protocol's `schema-files` and `schema-edit`
      version is written to `schema.ts` when it is later than the files', so the
      files are never older than the site and the next deploy is not skipped as an
      older schema.
+- **Several types with a problem each are changed one after the other** (story `954`): a change is
+  refused while the definitions have any problem, also one it didn't make, unless it is given
+  `--no-apply`. Then only a problem it adds refuses it, and the last change, without the flag, applies them all.
+- **With `--workspace`** a type is changed in the workspace's copy, in production too: publishing raises
+  the version, so none is asked for. Where types change only with a deploy (`schemaWritable` false) it is
+  refused, as in the back office: published, they would be ahead of the files every server reads.
 - **When the site refuses at the last step,** the files stay changed and the
   command says so, with `types export --from` as the way back. Files and a site
   can't change together atomically; the order keeps the files, which are the

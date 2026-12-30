@@ -153,6 +153,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1068` | An upgrade refused at its last step says so (0.117.0) | must | S | done | 1062 |
 | `1069` | An import isn't refused for a type saved beside it (0.117.0) | should | S | done | 1046 |
 | `1085` | A branch written as content files stays in its place (0.117.0) | must | S | done | 984 |
+| `1067` | Media moved by hand is judged by where it was, too (0.117.0) | should | S | done | 908 |
+| `1086` | What a workspace made in something it deleted doesn't stop its publish (0.117.0) | should | S | done | 1054 |
 
 ### Epic E — Cross-cutting
 
@@ -353,6 +355,8 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `995` | A search total counts only what the caller may open (0.117.0) | could | S | done | — |
 | `1010` | A copy of a members-only page isn’t opened to everyone (0.117.0) | must | S | done | — |
 | `1135` | A page started from a members-only blueprint keeps its rule however it is saved (0.117.0) | must | S | done | 1010 |
+| `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | done | 991 |
+| `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | done | 993, 994, 995 |
 
 ### Epic J — Forms
 
@@ -917,6 +921,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1065` | What is below an item in the bin stays with it (0.117.0) | should | S | done | 1060 |
 | `1070` | An undo puts an item back in its order beside a copy made since (0.117.0) | should | S | done | 1059 |
 | `1049` | The random runs carry each change to a second site (0.117.0) | must | M | done | 938, 1043 |
+| `1071` | An import undone in a workspace, and an undo in Main beside a workspace that went live (0.117.0) | must | S | done | 1070 |
+| `1072` | Work reopened by an undo is shared with who had it (0.117.0) | should | S | done | — |
+| `1084` | An undo brings a page back live, and a deletion out of the bin leaves the rest whole (0.117.0) | should | S | done | 1049 |
 
 
 ### Epic T — Types and templates
@@ -960,6 +967,9 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1026` | A type renamed in a workspace is published with its items (0.117.0) | must | S | done | — |
 | `1062` | A start refused for a removed type and a lost value can be forced (0.117.0) | should | S | done | 975 |
 | `1063` | A block type in use isn't removed without a word (0.117.0) | must | M | done | 1026 |
+| `1130` | What is typed in a field given another editor is kept once Main has that editor too (0.117.0) | must | S | done | 975 |
+| `1131` | A publish leaves a field Main gave another editor as Main has it (0.117.0) | must | M | done | 975 |
+| `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | done | — |
 
 
 ### Epic U — The Components tab

@@ -55,6 +55,7 @@ import {
   type Workspace,
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
+import { convertValue } from '@crombolo/schema'
 import { createElementPort } from './adapters/elements.ts'
 import { noteChange } from './answer-wait.ts'
 import { type Approvals, approvalsGate, createApprovals, describeTime } from './approvals.ts'
@@ -871,6 +872,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         ...(findings.size > 0 ? { findings } : {}),
         db,
         repository,
+        convert: convertValue,
         events: contentEvents,
         actor: userActor(principal, {
           via: `publishing ${run.release ? `the release "${run.release.name}"` : `${list.length > 1 ? 'the workspaces' : 'the workspace'} ${names}`}${run.scheduledFor ? `, scheduled for ${describeTime(run.scheduledFor)}` : ''}`,
