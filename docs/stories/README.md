@@ -187,8 +187,8 @@ requests, only server-side and build-time front ends can call it.
 | `100` | Clone an environment, anonymised | should | L | ready | 108 |
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
 | `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | in progress | 984, 1016 |
-| `1090` | An import and a change from another site place items by the same rules (0.118.0) | should | L | backlog | 1088 |
-| `1094` | What each way of importing decides for itself is listed (0.118.0) | should | S | backlog | 1090 |
+| `1090` | An import and a change from another site place items by the same rules (0.118.0) | should | M | backlog | 1078, 1079, 1080, 1081, 1082, 1088, 1119, 1120 |
+| `1094` | What each way of importing decides for itself is listed (0.118.0) | should | S | backlog | 1090, 1119, 1120, 1123 |
 | `1095` | An import is planned once (0.118.0) | should | L | backlog | 1094 |
 | `1108` | A site’s own content files are applied to it after a picture was uploaded (0.117.0) | must | M | in progress | — |
 | `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | S | ready | — |
@@ -299,7 +299,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1035` | What changed is read through before each release | should | S | ready | — |
 | `1037` | The database refuses what the damage check looks for | should | L | ready | 940 |
 | `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | in progress | 952 |
-| `1092` | What pages, media and the Library do differently is listed (0.118.0) | should | S | ready | — |
+| `1092` | What pages, media and the Library do differently is listed (0.118.0) | should | S | backlog | 1119 |
 | `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.118.0) | should | L | backlog | 1092 |
 | `1096` | What writes the database and files together is listed (0.118.0) | must | S | ready | 952, 1064 |
 | `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | backlog | 1096 |
@@ -372,26 +372,26 @@ it.
 | `1082` | An import, and the undo of one, can be taken to the other site (0.118.0) | should | M | ready | 1049 |
 | `1083` | An open workspace is taken whole (0.117.0) | should | S | in progress | 1049 |
 | `1084` | An undo brings a page back live, and a deletion out of the bin leaves the rest whole (0.117.0) | should | S | in progress | 1049 |
-| `1087` | What happens to an item’s place is written down once (0.118.0) | must | S | backlog | 1123 |
-| `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087 |
-| `1089` | An undo puts an item back by the same rules (0.118.0) | should | M | backlog | 1088 |
+| `1087` | What happens to an item’s place is written down once (0.118.0) | must | M | backlog | 1123, 1124 |
+| `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087, 1141 |
+| `1089` | An undo puts an item back by the same rules (0.118.0) | should | M | backlog | 1088, 1113, 1119 |
 | `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | ready | — |
 | `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 | `1113` | An undo of a bin puts back the order inside what was binned (0.118.0) | should | S | ready | — |
 | `1114` | What a workspace can hold opens read only in Main, with Edit in workspace (0.118.0) | must | L | ready | — |
 | `1115` | In a workspace the bottom bar is the page’s, and Publish is beside the workspace’s name (0.118.0) | must | M | backlog | 1114, 1116 |
-| `1116` | A workspace is published or given a time in Scheduling, on its own screen (0.118.0) | must | M | ready | — |
-| `1117` | A workspace that puts a page up can be given a time to take it down (0.118.0) | must | M | backlog | 1116 |
-| `1118` | Publish… and Unpublish… on a page in Main open a workspace made for it (0.118.0) | must | S | backlog | 1114, 1116, 1117 |
+| `1116` | A workspace is published or given a time in Scheduling, on its own screen (0.118.0) | must | L | ready | — |
+| `1117` | A workspace that puts a page up can be given a time to take it down (0.118.0) | must | L | backlog | 1116 |
+| `1118` | Publish… and Unpublish… on a page in Main open a workspace made for it (0.118.0) | must | M | backlog | 1114, 1116, 1117 |
 | `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122, 1126 |
 | `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | ready | — |
 | `1121` | At the upgrade each person’s drafts in Main move into a workspace of their own (0.118.0) | must | M | backlog | 1114 |
 | `1122` | A page has no times of its own, and each one waiting becomes a scheduled workspace (0.118.0) | must | M | backlog | 1116, 1117, 1121 |
 | `1123` | The rules for a draft in Main are taken out (0.118.0) | must | M | backlog | 1119, 1121, 1122 |
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | M | backlog | 1119, 1120, 1126 |
-| `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | S | backlog | 1118, 1119, 1123 |
-| `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | M | backlog | 1116 |
+| `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | backlog | 1118, 1119, 1123 |
+| `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | backlog | 1116, 1117 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | ready | — |
 | `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | ready | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076 |

@@ -1,7 +1,7 @@
 # 1092 — What pages, media and the Library do differently is listed
 
 **Epic:** R — Architecture and reliability · **Priority:** should · **Size:** S · **Release:** 0.118.0
-**Depends on:** —
+**Depends on:** 1119
 
 ## Story
 
@@ -16,6 +16,31 @@ A fix lands in one and not the others. `1067` put what an item was moved from in
 Some differences are meant: media moved by hand is not recorded under *Changes*, and the Library's folders are items of another kind. Nobody has read the three side by side, so the size of `1093` is a guess until this is done.
 
 Not to be started before 0.117.0 is out.
+
+## Plan
+
+**In the code today**
+
+- True that they are three, and that the database layer (`DocumentRepository`) is one. The files are 2,472, 1,604 and 763 lines now.
+- `1119` changes what is listed. Moving, ordering and binning by hand are refused in Main then, and what a publish writes is one code for all kinds already (`workspace-merge-run.ts`). Restoring, deleting from the bin and emptying it stay Main's, unless `1119`'s own list says otherwise. So list the three **after `1119`**: before it, half the table is about code that is going.
+
+**What is done**
+
+1. `docs/tree-operations.md`: a table for each operation, a row for each step (asked of the person, written, event, log, *Changes*, in a workspace), a column for each of the four kinds. Read them in `operations.ts`, `media-operations.ts`, `element-operations.ts` and `adapters/elements.ts`, `content-events.ts` for the events and the log, and `NOT_RECORDED` in `tests/support/operations.ts`.
+2. Mark each difference, and size `1093`.
+
+**Seen while planning, which is not the list**
+
+- *Likely meant:* a page's redirects and its protection as a sign-in page; a large branch of media binned in the background; media's files kept thirty days; no copying of media or folders; no order in the Library.
+- *Likely accidents:* pages and media are moved and binned several at a time and tried first with a dry run, Library items one at a time without; deleting several from the bin is all or nothing for pages, and passes over what is gone for the others; a page deleted from the bin raises an event that doesn't say it was in it, though emptying the bin does; the media and page events name what an item was moved from differently; an order of media doesn't say what it was before.
+
+None of the likely accidents needs the maintainer before the table exists. Deleting several from the bin is the one people could notice.
+
+**Tests.** None: it adds a doc. Each row names the function it was read in.
+
+**Risk and upgrade.** None.
+
+**Size:** S.
 
 ## Acceptance criteria
 

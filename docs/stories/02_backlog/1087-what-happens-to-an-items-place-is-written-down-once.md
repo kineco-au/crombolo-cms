@@ -1,7 +1,7 @@
 # 1087 — What happens to an item’s place is written down once
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.118.0
-**Depends on:** 1123
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Depends on:** 1123, 1124
 
 ## Story
 
@@ -9,7 +9,7 @@ As a developer, I want one table that says where an item is after anything is do
 
 ## Context
 
-Part 1 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-place-for-each-rule.md), accepted by the maintainer 2026-12-30. Of the 124 stories of 0.117.0 that fix a fault, 73 are about where an item is and what state it is in after two things have happened to it. Twelve files read what a workspace did to an item's place, each with conditions of its own, and the rule itself was several times found to be wrong in the tests.
+Part 1 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-place-for-each-rule.md), accepted by the maintainer 2026-12-30. Of the 124 stories of 0.117.0 that fix a fault, 73 are about where an item is and what state it is in after two things have happened to it. About 32 files read what a workspace did to an item's place, each with conditions of its own, and the rule itself was several times found to be wrong in the tests.
 
 This story writes the rules and changes nothing in the product. `tests/support/operation-rules.ts`, `operation-pairs.ts` and `operations.ts` already say most of it, and 123 sequences are kept by name against them.
 
@@ -24,6 +24,29 @@ Not to be started before 0.117.0 is out.
 | Risk | More questions than people want | An answer nobody expected, as in `1021`, `1054` and `1086` |
 
 **After Main is made read only.** `1114` to `1125` are built first ([`no-drafts-in-main.md`](../../proposals/no-drafts-in-main.md)), so the table is written without a draft in Main, a state that is going.
+
+## Plan
+
+**In the code today**
+
+- A workspace keeps what it did to a place as rows of **six** kinds, not four: `move`, `sort`, `trash`, `delete`, `orphaned` (what it was in is lost) and `gone` (Main deleted it). About 32 files read them, not twelve.
+- The rules are partly written down: `docs/workspaces.md` for a workspace and Main, `docs/changes.md` for an undo, `tests/support/operation-rules.ts` (`asPublished`, `reordered`, `putBack`, `asUndone`) and the `meant` of each of the twelve in `operations.ts`. 131 sequences are kept by name.
+- The decision above says that today's answer is worked out and people see nothing. For a place it is mostly a refusal: `planPending` (`packages/content/src/workspace-merge.ts`) stops the publish with *was moved in Main since* or *was changed in Main since*, and there is no choice to make. Only a workspace set for a time is asked, with *mine* or *theirs* for `@place` and `@deleted` (`settlePlan`). Two orders are worked out: the workspace's stands, with a note (`1027`).
+
+**What is done**
+
+1. After `1123` **and `1124`**, which rewrites the pairs and sequences the rows name. The second table is then of two workspaces published in turn.
+2. `docs/places.md`, first table: a row for each of the twelve operations, a column for each fact, and a note where a tree differs.
+3. Second table: a row for each pair of place changes that can meet on one item, or on an item and what it is in. Take the answers from the two docs, then the model, then the code. Where they disagree, that is the list of the fourth criterion.
+4. Name the test or kept sequence in each row. Put `1141`'s answers in.
+
+**To be decided:** where two workspaces moved one item to different places, or one took away what the other moved or changed, is the publish refused with a sentence as now, or does it ask which to keep? Recommended: ask, with the same two answers a field has. Everything else stays as it is, two orders among them. `1087` can be written before the answer; `1088` can't be finished without it. Asking shows a place among a workspace's conflicts: draw that row on a design board first.
+
+**Tests.** `tests/places-doc.test.ts`, failing first: each name in `OPERATIONS` has a row, each row of the second table ends in one of the three answers, and each test or sequence named exists. It reads no source and no database.
+
+**Risk and upgrade.** None: a doc and a test.
+
+**Size:** M, not S. Twelve operations for three trees, and each row has to be matched to a test.
 
 ## Acceptance criteria
 

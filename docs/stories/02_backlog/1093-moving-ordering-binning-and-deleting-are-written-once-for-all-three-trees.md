@@ -15,6 +15,31 @@ Each kind keeps what is its own: a page its addresses and redirects, whether it 
 
 It can be built before or after `1088`. After it, the one set of operations asks the module of `1088` for an item's place, in one place and not three.
 
+## Plan
+
+How sure: the shape is, the size isn't, until `1092`'s table exists.
+
+**In the code today**
+
+- The three files hold `move`, `moveMany`, `sort`, `trash`, `trashMany`, `restore`, `deleteFromBin`, `emptyBin` and `copy`, or some of them, over one repository told its kind by `ofKind`. The Library goes through `ElementStore` (`packages/server/src/adapters/elements.ts`) and has a second set for folders.
+- Three types of event (`DocumentEvent`, `MediaEvent`, `ElementEvent`) and three log functions.
+- After `1119` most of these are reached in a workspace only, and what differs in Main (redirects, *Changes*, webhooks) is written by the publish, which is one code.
+
+**What is changed, in order**
+
+1. `packages/content/src/tree-operations.ts`: `createTreeOperations(kind, own)`. `own` is what a kind does for itself, as few functions as `1092`'s table asks for: what is asked of the person, what is refused, what is done after (redirects, files), and the words.
+2. The Library first, as the smallest, then media, then pages, each a commit that passes alone. The three files keep their exported operations and hand these on, so no handler or command changes.
+3. One tree event, turned into the supported names and shapes where webhooks and extensions are told; one log function.
+4. The accidents, each in a commit of its own with its test.
+
+**Tests.** First, for each accident, a test that fails. `tests/tree-operations.test.ts` runs each operation for each kind through one table of cases. `tests/tree-operations-once.test.ts` is the rule over the source. The pairs, the sequences and the commands' tests, unchanged, on both databases.
+
+**What may break.** The order of asking and writing: a refusal must still come before anything is written. A webhook's payload: hold each with its present test before step 3. The database is not touched, so an upgrade, open workspaces and several servers are not affected.
+
+**Goes after** `1092` and `1119`. Better after `1088`, which leaves less to move. `1104` (0.119.0) waits for it.
+
+**Size:** L until `1092` says; probably M after `1119`.
+
 ## Acceptance criteria
 
 - [ ] Moving, ordering, binning, restoring, deleting, deleting from the bin, emptying the bin and copying are one set of operations that is told the kind. A test fails where `operations.ts`, `media-operations.ts` or `element-operations.ts` writes one of them itself.
