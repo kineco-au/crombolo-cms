@@ -799,6 +799,26 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
     expect(says(moved)).toEqual(['"D": where it is was changed in both the workspace and ci.'])
   }, 120_000)
 
+  test('a move no longer brought, of what Main has in the bin since: what was made in it is not in there (story 1163)', async () => {
+    const s = await site()
+    const [guides, guide, made] = [key(), key(), key()]
+    await s.make(guides, 'Guides')
+    await s.make(guide, 'Guide')
+    await s.rebase()
+    const workspace = await s.first(
+      s.bundle((c) => {
+        c.node(guide).parent = guides
+      }),
+    )
+    await s.make(made, 'Made', workspace, guide)
+    await s.ok(await s.send('PUT', `${V1}/document/${guide}/move-to-recycle-bin`))
+    const answered = await s.again(s.bundle())
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200)
+    const page = await (await s.inside(workspace)).byKey(made)
+    expect(page).toMatchObject({ parentKey: null, trashed: false })
+    expect(await s.field(made, 'body', workspace)).toBe('Made body')
+  }, 120_000)
+
   test('whether a page is live, and when, is compared as its fields are', async () => {
     const s = await site()
     const [news, tip] = [key(), key()]
