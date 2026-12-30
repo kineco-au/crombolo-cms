@@ -863,12 +863,15 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     actor: MediaActor,
     roots: readonly NodeRow[],
     progress: (done: number, total: number) => Promise<void>,
-    { permanently = false, whole = true }: { permanently?: boolean; whole?: boolean } = {},
+    {
+      permanently = false,
+      whole = true,
+      deleted = [],
+    }: { permanently?: boolean; whole?: boolean; deleted?: string[] } = {},
   ): Promise<string[]> => {
     const total = await branchSize(roots)
     const keys: string[] = []
     let done = 0
-    const deleted: string[] = []
     let recorded = false
     for (const root of roots) {
       let keeps = false
@@ -1375,20 +1378,23 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       actor: MediaActor,
       keys: readonly string[],
       { permanently = false }: { permanently?: boolean } = {},
-    ): Promise<Result<{ deleted: string[] }>> {
+    ): Promise<Result<{ deleted: string[] }> | (Refusal & { deleted: string[] })> {
       if (!(await permits(actor, 'bin'))) return forbidden()
       await finishDeleting()
       const found = (await nodes.byKeys([...new Set(keys.map(normaliseUuid))])).filter(
         (node) => isMedia(node) && node.trashed,
       )
+      // Each is deleted for good as it goes: one refused says which went before it.
+      const deleted: string[] = []
       try {
-        const deleted = await emptyInChunks(actor, found, async () => {}, {
-          permanently,
-          whole: false,
-        })
+        await emptyInChunks(actor, found, async () => {}, { permanently, whole: false, deleted })
         return { ok: true, deleted }
       } catch (error) {
-        return refusalFrom(error, options.refusalReason)
+        const refusal: Refusal & { deleted: string[] } = {
+          ...refusalFrom(error, options.refusalReason),
+          deleted,
+        }
+        return refusal
       }
     },
 
