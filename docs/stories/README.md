@@ -169,7 +169,7 @@ requests, only server-side and build-time front ends can call it.
 | `992` | Publishing a workspace and the fields a person may not change (0.117.0) | should | S | in progress | 991 |
 | `1019` | Smaller faults in what a person is told and given (0.117.0) | should | S | in progress | 993, 994, 995 |
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
-| `1034` | Every route is tried as every kind of person | must | L | backlog | 1091 |
+| `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
 
 ### Epic J — Forms

@@ -1,6 +1,6 @@
 # 1034 — Every route is tried as every kind of person
 
-**Epic:** I — Hardening · **Priority:** must · **Size:** L
+**Epic:** I — Hardening · **Priority:** must · **Size:** L · **Release:** 0.118.0
 **Depends on:** 1091
 
 ## Story
@@ -9,7 +9,7 @@ As a site’s owner, I want nobody to read or change what their rights don’t c
 
 ## Context
 
-Asked for by the maintainer, 2026-12-29, after the stability release 0.117.0: most of its faults were found by reading the code or by people who host Crombolo, and not by a test. No release is set for it yet.
+Asked for by the maintainer, 2026-12-29, after the stability release 0.117.0: most of its faults were found by reading the code or by people who host Crombolo, and not by a test. In 0.118.0, by the maintainer's decision of 2026-12-30.
 
 Every fault of access in 0.117.0 was found by reading: `989` to `995`, `1003`, `1010`. `tests/ids-ask-what-opening-asks.test.ts` covers reading an item by its id; nothing covers the rest.
 
@@ -17,7 +17,7 @@ Every fault of access in 0.117.0 was found by reading: `989` to `995`, `1003`, `
 
 **After `1091`.** That story has each route say what it asks, which nothing checks but for reading by id. This one checks it, so the two are worth little apart.
 
-**To be decided:** whether it is in 0.118.0 with `1091`.
+**Decided by the maintainer, 2026-12-30:** it is in 0.118.0, straight after `1091`.
 
 **What is so today.** `tests/ids-ask-what-opening-asks.test.ts` walks every route that takes an id, as five kinds of person, with lists of those left out and why. `tests/support/item-routes.ts` knows how to call each. Changes, lists, counts and commands aren't walked.
 
