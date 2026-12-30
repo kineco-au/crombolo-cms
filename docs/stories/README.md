@@ -408,6 +408,7 @@ it.
 | `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | backlog | 1036, 1114, 1149, 1151, 1152 |
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |
 | `1156` | An undone deletion brings back the earlier versions (0.118.0) | should | M | backlog | 943, 1119, 1122, 1152 |
+| `1158` | What is kept of a deleted item is erased after a time (0.119.0) | should | M | backlog | 1036, 1152, 1156 |
 
 ### Epic T — Types and templates
 
