@@ -187,7 +187,13 @@ export interface Workspace {
   /** Story 788: published at a time: the one it was scheduled for, and who set it. */
   wentLive?: { at: Date; by: string }
   /** Story 790: the release it is in, open or published. */
-  release?: { id: number; key: string; name: string }
+  release?: {
+    id: number
+    key: string
+    name: string
+    /** The time the release has, while it waits or once it was not published then. */
+    goLive?: { at: Date; state: 'scheduled' | 'failed' }
+  }
   /** Who can see it (story 384): its members, or everyone who may edit, reading only. */
   visibility: 'members' | 'editors'
   /** No longer chosen: anyone opening an item it changed lately is told so. Kept as stored. */
@@ -400,6 +406,20 @@ export class WorkspaceRepository {
       .orderBy('id', 'desc')
       .execute()
     return this.#withMembers(rows)
+  }
+
+  async byKeys(keys: readonly string[]): Promise<Workspace[]> {
+    const out: Workspace[] = []
+    for (const some of inChunks(new Set(keys.map(normaliseUuid)))) {
+      const rows = await this.#db.q
+        .selectFrom('workspace')
+        .selectAll()
+        .where('key', 'in', some)
+        .where('key', '<>', MAIN_WORKSPACE_KEY)
+        .execute()
+      out.push(...(await this.#withMembers(rows)))
+    }
+    return out
   }
 
   async byIds(ids: readonly number[]): Promise<Workspace[]> {
@@ -1384,12 +1404,17 @@ export class WorkspaceRepository {
         : (
             await this.#db.q
               .selectFrom('workspace_release')
-              .select(['id', 'key', 'name'])
+              .select(['id', 'key', 'name', 'go_live_at', 'go_live_state'])
               .where('id', 'in', [...new Set(inReleases)])
               .execute()
           ).map((row) => [
             Number(row.id),
-            { id: Number(row.id), key: normaliseUuid(String(row.key)), name: String(row.name) },
+            {
+              id: Number(row.id),
+              key: normaliseUuid(String(row.key)),
+              name: String(row.name),
+              ...releaseTime(row),
+            },
           ]),
     )
     return rows.map((row) => ({
@@ -1495,6 +1520,15 @@ export function appliedWith(
         out.set(normaliseUuid(included), { key: included, name: null })
   }
   return [...out.values()]
+}
+
+const releaseTime = (row: {
+  go_live_at: unknown
+  go_live_state: string | null
+}): Pick<NonNullable<Workspace['release']>, 'goLive'> => {
+  const at = DbDate.fromDb(row.go_live_at as never)
+  const state = row.go_live_state
+  return at && (state === 'scheduled' || state === 'failed') ? { goLive: { at, state } } : {}
 }
 
 /** A staged change's own read-only flag, held up too while the workspace waits for approval. */

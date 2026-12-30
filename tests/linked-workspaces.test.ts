@@ -527,6 +527,26 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
     }
   }, 120_000)
 
+  test('each end has a change of its own, opened to work in or not (story 1147)', async () => {
+    const said = async (at: Site, key: string) =>
+      (
+        (await (await at.ok(await at.send('GET', `${WORKSPACES}/${key}`))).json()) as {
+          change: object
+        }
+      ).change
+    const { here, there, mine, theirs } = await linkedPair()
+    expect(await said(here, mine)).toEqual({ id: mine, key: mine, state: 'open' })
+    expect(await said(there, theirs)).toEqual({ id: theirs, key: theirs, state: 'open' })
+    const looked = await here.openWorkspace('Looked at')
+    await here.edit({ intro: 'Looked at' }, looked)
+    const { workspace } = await exchange(here, looked, there)
+    const staged = workspace as string
+    expect(await said(there, staged)).toEqual({ id: staged, key: staged, state: 'open' })
+    await there.merge(staged)
+    expect(await said(there, staged)).toEqual({ id: staged, key: staged, state: 'published' })
+    expect(await said(here, looked)).toEqual({ id: looked, key: looked, state: 'open' })
+  }, 60_000)
+
   test('changed alike is no conflict; changed apart is one where it arrived, settled either way', async () => {
     const { here, there, mine, theirs } = await linkedPair()
     await here.edit({ title: 'Same', intro: 'Ours' }, mine)

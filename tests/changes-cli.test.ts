@@ -5,6 +5,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { needsChangeStates } from '../packages/cli/src/support/change-states.ts'
 import { commandBeside } from './support/command.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
@@ -44,6 +45,43 @@ describe('changes <id>', () => {
     const id = items.find((c) => c.name === 'Spring')?.id as string
     expect(ok('changes', id)).toContain('Spring: 1 file(s), 1 page(s)')
   }, 120_000)
+
+  test('shows one from when its workspace is opened, and lists it by its state', () => {
+    const json = <T>(...args: string[]) => JSON.parse(ok(...args, '-o', 'json')) as T
+    const names = (state: string) =>
+      json<{ items: Array<{ name: string }> }>('changes', '--state', state).items.map((c) => c.name)
+    ok('workspace', 'open', 'Autumn')
+    ok('content', 'new', '/Autumn', '--type', 'contentPage', '--workspace', 'Autumn')
+    const { change } = json<{ change: { id: string; state: string } }>(
+      ...(['workspace', 'status', 'Autumn'] as const),
+    )
+    expect(change.state).toBe('open')
+    expect(ok('workspace', 'status', 'Autumn')).toContain(`change ${change.id}  open`)
+    const { items } = json<{ items: Array<{ name: string; change?: object }> }>('workspace', 'list')
+    expect(items.find((w) => w.name === 'Autumn')?.change).toEqual(change)
+    expect(ok('changes', change.id)).toContain('Autumn: 0 file(s), 1 page(s)')
+    expect(names('open')).toEqual(['Autumn'])
+    expect(ok('changes')).not.toContain('Autumn')
+
+    ok('workspace', 'publish', 'Autumn', '--at', '2090-01-02T09:00:00Z', '--yes')
+    expect(names('open')).toEqual([])
+    expect(names('scheduled')).toEqual(['Autumn'])
+    expect(ok('changes', '--state', 'scheduled')).toContain('2090-01-02T09:00')
+    expect(ok('changes', change.id)).toContain('scheduled for 2090-01-02 09:00')
+    ok('workspace', 'unschedule', 'Autumn', '--yes')
+    ok('workspace', 'publish', 'Autumn', '--yes')
+    expect(names('scheduled')).toEqual([])
+    expect(ok('changes', change.id)).toContain('published-workspace  Autumn: 0 file(s), 1 page(s)')
+    ok('revert', change.id, '--yes')
+    expect(ok('changes', change.id)).toContain('undone')
+    expect(cli(here, ['changes', change.id, '--state', 'open'], env).code).not.toBe(0)
+  }, 180_000)
+
+  test('a site on an earlier release is refused a state, never answered with every change', () => {
+    expect(() => needsChangeStates({ offers: () => false, site: 'There' })).toThrow(
+      'This site needs a newer crombolo to list changes by their state.',
+    )
+  })
 
   test('reads a hosted site that answers how many, or each of them', async () => {
     const id = crypto.randomUUID()

@@ -291,11 +291,12 @@ crombolo release settle &quot;January launch&quot; --take 1f0c2a9be4d35c77=&quot
 <p>For example:</p>
 <pre><code>crombolo release unschedule &quot;January launch&quot;</code></pre>
 <h2 id="changes"><code>crombolo changes</code></h2>
-<p>The changes made there, newest first, or one of them with what it holds. Changes nothing.</p>
-<pre><code>crombolo changes [&lt;change&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--take &lt;take&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--take</code></td><td>How many. Default <code>20</code>.</td></tr></tbody></table>
+<p>The changes made there, newest first, those not published yet, or one of them with what it holds. Changes nothing.</p>
+<pre><code>crombolo changes [&lt;change&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--take &lt;take&gt;] [--state &lt;state&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--take</code></td><td>How many. Default <code>20</code>.</td></tr><tr><td><code>--state</code></td><td>Those not published yet that you may open: open, with a time, or not published at the time they had. One of <code>open</code>, <code>scheduled</code>, <code>not-published</code>.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo changes
+crombolo changes --state scheduled
 crombolo changes 6f1c… --profile riverside --env production</code></pre>
 <h2 id="changes-check"><code>crombolo changes check</code></h2>
 <p>Check what the site shares as a whole: every page the changes since one affect, and its views’ problems. Changes nothing.</p>
@@ -618,11 +619,12 @@ crombolo release settle &quot;January launch&quot; --take 1f0c2a9be4d35c77=&quot
 <p>For example:</p>
 <pre><code>crombolo release unschedule &quot;January launch&quot;</code></pre>
 <h2 id="changes"><code>crombolo changes</code></h2>
-<p>The changes made there, newest first, or one of them with what it holds. Changes nothing.</p>
-<pre><code>crombolo changes [&lt;change&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--take &lt;take&gt;]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--take</code></td><td>How many. Default <code>20</code>.</td></tr></tbody></table>
+<p>The changes made there, newest first, those not published yet, or one of them with what it holds. Changes nothing.</p>
+<pre><code>crombolo changes [&lt;change&gt;] [--profile &lt;profile&gt;] [--env &lt;env&gt;] [--include-private] [--take &lt;take&gt;] [--state &lt;state&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>change</code></td><td>One change, by its id.</td></tr><tr><td><code>--profile</code></td><td>A hosted site, by its profile, rather than this folder’s.</td></tr><tr><td><code>--env</code></td><td>The hosted site’s environment, named whenever --profile is.</td></tr><tr><td><code>--include-private</code></td><td>An administrator: read a workspace you are not in, a person’s own included.</td></tr><tr><td><code>--take</code></td><td>How many. Default <code>20</code>.</td></tr><tr><td><code>--state</code></td><td>Those not published yet that you may open: open, with a time, or not published at the time they had. One of <code>open</code>, <code>scheduled</code>, <code>not-published</code>.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo changes
+crombolo changes --state scheduled
 crombolo changes 6f1c… --profile riverside --env production</code></pre>
 <h2 id="changes-check"><code>crombolo changes check</code></h2>
 <p>Check what the site shares as a whole: every page the changes since one affect, and its views’ problems. Changes nothing.</p>

@@ -14,6 +14,18 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+### Changes and workspaces
+
+- **A change is there from when it is begun, and says how it stands (1147).** A change is what alters Main, and a workspace is where people work on one. A change was known only once it was published. It now has one id from when its workspace is opened to after it is undone,
+  and is open, scheduled, not published, published or undone.
+  - `crombolo changes --state open`, `scheduled` or `not-published` lists those not published yet, and `crombolo changes <id>` shows one in any state. `crombolo workspace status`, and `workspace list -o json`, give a workspace's change.
+  - Only whoever may open its workspace sees one that isn't published.
+  - `GET changes`, `GET changes/{id}` and the workspace routes say the same. Nothing there was is renamed or gone, and `crombolo changes` with no flag lists what it did.
+
+  No migration. `docs/changes.md` and `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do. `--state` needs the site on this release too, and is refused for one on an earlier release.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

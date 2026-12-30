@@ -53,3 +53,15 @@ Today `docs/changes.md` and the `changes` routes know a change only once it is p
 ## Implementation
 
 **What a change says it touched is held to what its reader may open.** `GET changes/<id>` named every page, media item and Library item of a published change to anyone with *Content*. It now leaves out what taking the change would refuse them (`closedItems`, `workspaces.ts`), but for what they may open where it stands now. The keys an undo left as drafts and the notes on open pages follow it, and an undo they may not make says “It holds something you may not open.” in place of the names of those. The remote protocol and the command line answer from the same route. The list only counts. No count of what is left out is said: the back office has no sentence for it there, and `pages` counts them all. Tested in `recorded-change-kept-to.test.ts`, for each kind, on both databases.
+
+**A change is read, not stored.** `changeKeyOf`, `changeStateOf` and `changesOfWorkspaces` (`packages/data/src/workspace-change.ts`) say which change a workspace is and how it stands. `packages/server/src/waiting-changes.ts` answers those not published yet, in the shape of a recorded one with kind `workspace`, to whoever may open the workspace. The back office's and the remote protocol's `GET changes` go through one function (`listed`, `changes-api.ts`), but for `?take=500` alone, which keeps the raw answer that `workspace pull` of 0.110 reads. Nothing joins the operations of `938`, as it only reads.
+
+The failing test, `change-from-when-begun.test.ts`, showed that no workspace said its change, that a change not published answered 404, and that one published with others couldn't be found from its workspace. It is a file of its own, as it needs people, releases and two sites.
+
+**Chosen while building:**
+
+- `change` is `{ id, key, state }`, where the plan had `{ key, state }`. The two differ only for a change staged again after it was undone: the first run keeps the id, so the second needs another.
+- `--state not-published` is there beside `open` and `scheduled`, since it is a state and those are what someone has to act on. `published` and `undone` are refused with 400: the list without a state holds them.
+- `--state` is offered as `change-states`. A site without it would ignore the word and answer with every change, so the command refuses first.
+- A published change names its workspace to its members, administrators, and everyone where it is shown to all editors. Someone who decided its request isn't told by it: that would be asked for every row of the list.
+- A workspace published with others in no release finds its change by what was told of its publish, and says none once that has been cleared away. Storing it would have taken a migration.

@@ -67,6 +67,8 @@ import {
   ChangeRepository,
   ContentTypeRepository,
   cannotUndo,
+  changeKeyOf,
+  changesOfWorkspaces,
   clearScratchOf,
   type Db,
   DocumentRepository,
@@ -107,6 +109,8 @@ import {
   UserGroupRepository,
   UserRepository,
   type Workspace,
+  type WorkspaceChange,
+  type WorkspaceChangeSaid,
   WorkspaceFileRepository,
   type WorkspaceGoLive,
   WorkspaceGoLiveRepository,
@@ -498,6 +502,8 @@ export interface WorkspaceView {
   release?: { key: string; name: string }
   mayRelease: boolean
   state: 'open' | 'published'
+  /** Story 1147: its change: what `changes/<id>` takes, the key it has, and how it stands. */
+  change?: WorkspaceChangeSaid
   publishedAt: string | null
   createdAt: string
   updatedAt: string
@@ -1072,6 +1078,43 @@ export async function closedIn(
       ...files.map((f) => fileName(keptText(f), f.path)),
     ]),
   ]
+}
+
+/** What a change not published yet does to an item, as a recorded one says it. */
+const ACTION_OF: Partial<Record<WorkspaceChange['kind'], 'create' | 'recycle'>> = {
+  made: 'create',
+  trash: 'recycle',
+  delete: 'recycle',
+}
+
+/**
+ * Story 1147: what a workspace changes, each item once with its kind: all of it with `whole`, or
+ * what someone may open, there and in Main.
+ */
+export async function itemsChanged(
+  db: Db,
+  principal: Principal,
+  workspace: Pick<Workspace, 'id'>,
+  changes: readonly WorkspaceChange[],
+  whole: boolean,
+): Promise<
+  Array<{ key: string; name: string; kind: ChangeKind; action: 'create' | 'update' | 'recycle' }>
+> {
+  const items = new Map<string, { name: string; action: 'create' | 'update' | 'recycle' }>()
+  for (const change of changes) {
+    if (!UUID.test(change.key)) continue
+    const key = normaliseUuid(change.key)
+    const action = ACTION_OF[change.kind] ?? items.get(key)?.action ?? 'update'
+    items.set(key, { name: change.name, action })
+  }
+  const stands = await standsIn(db, [...items.keys()], [undefined, workspace.id])
+  return [...items].flatMap(([key, item]) => {
+    const at = stands.get(key) ?? []
+    const kind = at[0]?.kind
+    return kind && (whole || at.every((one) => mayOpenAt(principal, one)))
+      ? [{ key, kind, ...item }]
+      : []
+  })
 }
 
 /** Those of these items that someone may open where they stand in Main. */
@@ -2062,10 +2105,7 @@ export function createWorkspacesApi(
         rehearse: asked.rehearse === true,
         ...(await userIdOf(db, principal)),
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
-        // Story 458: a staged workspace opened to work in merges as a change of its own.
-        ...(staged.length === 1 && chosen.length === 1 && chosen[0]?.stagedAsCame
-          ? { changeKey: staged[0]?.key }
-          : {}),
+        ...(chosen.length === 1 ? { changeKey: changeKeyOf(chosen[0] as Workspace) } : {}),
       }),
     ).catch(async (thrown: unknown) => {
       const error = asRequestRefused(thrown)
@@ -2177,8 +2217,7 @@ export function createWorkspacesApi(
         rehearse: run.rehearse,
         ...(await userIdOf(db, principal)),
         ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
-        // Story 458: a locked one merges under its staged change's key.
-        ...(staged.length === 1 && one.stagedAsCame ? { changeKey: staged[0]?.key } : {}),
+        changeKey: changeKeyOf(one),
         // Rehearsed as it will be made: on its approval (story 669).
         approved: !run.uncovered,
         ...(run.still ? { still: run.still } : {}),
@@ -2552,9 +2591,7 @@ export function createWorkspacesApi(
           approved: true,
           ...(await userIdOf(db, principal)),
           ...(appliedChanges.length > 0 ? { appliedChanges } : {}),
-          ...(staged.length === 1 && chosen.length === 1 && chosen[0]?.stagedAsCame
-            ? { changeKey: staged[0]?.key }
-            : {}),
+          ...(chosen.length === 1 ? { changeKey: changeKeyOf(chosen[0] as Workspace) } : {}),
         })
       try {
         const outcome = await (goesAhead ? goingAhead(publish) : publish())
@@ -2816,6 +2853,7 @@ export function createWorkspacesApi(
       await releasable(principal),
     ),
     ...linkedTo(workspace, await linkedNames()),
+    ...changeSaid((await changesOfWorkspaces(db, [workspace])).get(workspace.id)),
     ...(workspace.goLive
       ? { goLive: (await scheduledViews([workspace], principal)).get(workspace.id) }
       : {}),
@@ -2833,6 +2871,8 @@ export function createWorkspacesApi(
         }
       : {}),
   })
+
+  const changeSaid = (change: WorkspaceChangeSaid | undefined) => (change ? { change } : {})
 
   const linkedNames = () => new LinkedWorkspaceRepository(db).openLinks()
   const linkedTo = (workspace: Workspace, links: Awaited<ReturnType<typeof linkedNames>>) => {
@@ -4387,6 +4427,7 @@ export function createWorkspacesApi(
           ),
         )
         const times = await scheduledViews(listed, principal)
+        const changesSaid = await changesOfWorkspaces(db, listed)
         const heldFiles = new WorkspaceFileRepository(db)
         for (const w of asked)
           sent.set(w.id, {
@@ -4400,6 +4441,7 @@ export function createWorkspacesApi(
             MAIN_VIEW,
             ...listed.map((w) => ({
               ...viewOf(w, principal, counts.get(w.id) ?? 0, mayApply, covered.has(w.id), intoOne),
+              ...changeSaid(changesSaid.get(w.id)),
               ...linkedTo(w, links),
               ...(times.has(w.id) ? { goLive: times.get(w.id) } : {}),
               ...(reviewing.has(w.id) ? { reviewing: true } : {}),

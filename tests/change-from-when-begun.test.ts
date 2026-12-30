@@ -215,6 +215,7 @@ describe(`a change, from when it is begun (${dialectUnderTest})`, () => {
     expect(redone?.id).not.toBe(came)
     expect(await shown(second.h, back)).toMatchObject({ id: redone?.id, state: 'published' })
 
+    expect((await second.send('POST', `${CHANGES}/${redone?.id}/revert`, {})).ok).toBe(true)
     const other = await worked('Worked in there')
     const own = await both.takeFrom(`workspaces/${other}/change`, {
       staged: async (workspace) => {
@@ -227,6 +228,7 @@ describe(`a change, from when it is begun (${dialectUnderTest})`, () => {
         })
       },
     })
+    expect(own.conflicts).toEqual([])
     const mine = own.workspace as string
     expect(await changeOf(second.h, mine)).toEqual({ id: mine, key: mine, state: 'published' })
     expect(await shown(second.h, other)).toMatchObject({ id: mine, state: 'published' })

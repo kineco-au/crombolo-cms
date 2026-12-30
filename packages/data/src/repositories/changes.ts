@@ -455,6 +455,16 @@ export class ChangeRepository {
       .sort()
   }
 
+  /** Story 1147: the run a change taken from another site was applied in; undefined for none. */
+  async appliedIn(key: string): Promise<string | undefined> {
+    const row = await this.#db.q
+      .selectFrom('applied_change')
+      .select('run_id')
+      .where('change_key', '=', normaliseUuid(key))
+      .executeTakeFirst()
+    return row ? String(row.run_id) : undefined
+  }
+
   /** Story 458: which of these changes this site took from another site. */
   async takenFromElsewhere(keys: readonly string[]): Promise<Set<string>> {
     const wanted = [...new Set(keys.map(normaliseUuid))]

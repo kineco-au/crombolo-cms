@@ -26,6 +26,7 @@ import {
   NodeRepository,
   type NodeSchemaState,
   PublicAccessRepository,
+  recordedState,
   rowLock,
   settleStanding,
   type TransferChange,
@@ -73,6 +74,12 @@ import { type ReopenedFor, shareReopened } from './reopened-for.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import type { SharedCheck } from './shared-check.ts'
+import {
+  liveAmong,
+  WAITING_STATES,
+  type WaitingChanges,
+  type WaitingState,
+} from './waiting-changes.ts'
 import { FileMergeRefused, type UndonePlan, type WorkspaceSchema } from './workspace-schema.ts'
 import { hiddenInChange, isMainName, MAIN_NAME_TAKEN } from './workspaces.ts'
 
@@ -148,20 +155,7 @@ async function pagesSaid(
   const nodes = new Map(
     (await new NodeRepository(db).byKeys(keys)).map((n) => [normaliseUuid(n.key), n]),
   )
-  const live = new Set(
-    (
-      await byParts(keys, (part) =>
-        db.q
-          .selectFrom('node as n')
-          .innerJoin('document as d', 'd.node_id', 'n.id')
-          .select(['n.unique_id'])
-          .where('n.unique_id', 'in', part)
-          .where('n.workspace_id', 'is', null)
-          .where('d.published', '=', db.dialect.boolValue(true) as boolean)
-          .execute(),
-      )
-    ).map((row) => normaliseUuid(String(row.unique_id))),
-  )
+  const live = await liveAmong(db, keys)
   const images = await imagesAmong(
     db,
     pages.filter((p) => p.kind === 'media').map((p) => normaliseUuid(p.nodeKey)),
@@ -274,6 +268,8 @@ export function createChangesApi(
     gate?: Gate
     /** Story 855: hides the personal details in a table's rows from whoever may not see them. */
     personal?: PersonalDetailsGuard
+    /** Story 1147: the changes not published yet; none where workspaces are off. */
+    waiting?: () => WaitingChanges | undefined
     /** Where the files that go with a language are. */
     media?: Pick<DeletedMedia, 'remove' | 'holds' | 'bringBack' | 'putAway'>
     /** Story 1000: the files of a publish that was never finished, put right before it is undone. */
@@ -323,6 +319,54 @@ export function createChangesApi(
     })
   }
 
+  /** Changes as they are answered, each with how it stands and the workspace it is. */
+  async function answered(principal: Principal, list: readonly Change[]) {
+    const of = await options.waiting?.()?.workspacesOf(principal, list)
+    return list.map((change) => {
+      const state = recordedState(change)
+      const workspace = of?.get(change.id)
+      return {
+        ...changeAnswered(change),
+        ...(state ? { state } : {}),
+        ...(workspace ? { workspace } : {}),
+      }
+    })
+  }
+
+  /** The site's changes, newest first; with a state, those not published yet that stand so. */
+  async function listed(
+    principal: Principal,
+    { skip, take, state }: { skip: number; take: number; state: string | null },
+  ): Promise<Response> {
+    if (state === null) {
+      const page = await changes.list(skip, take)
+      return json({ ...page, items: await answered(principal, page.items) })
+    }
+    if (!WAITING_STATES.includes(state as WaitingState))
+      return refused(
+        `Name the state as ${WAITING_STATES.slice(0, -1).join(', ')} or ${WAITING_STATES.at(-1)}.`,
+        400,
+      )
+    const waiting = options.waiting?.()
+    return waiting
+      ? json(await waiting.list(principal, state as WaitingState, skip, take))
+      : refused('Workspaces are not turned on for this site.', 404)
+  }
+
+  /**
+   * One by its id: a recorded change, one not published yet that `principal` may open, or the
+   * one a workspace or a change from another site was published in.
+   */
+  async function found(key: string, principal: Principal) {
+    const recorded = await detail(key, principal)
+    if (recorded) return recorded
+    const waiting = options.waiting?.()
+    const waits = await waiting?.one(principal, key)
+    if (waits) return waits
+    const id = await waiting?.heldIn(key)
+    return id ? detail(id, principal) : undefined
+  }
+
   /** A change with what it holds: its files, and those of its pages `principal` may open with what each did. */
   async function detail(id: string, principal: Principal) {
     const change = await changes.byId(id)
@@ -332,8 +376,9 @@ export function createChangesApi(
     const pages = await new TransferRunRepository(db).changes(id)
     const hidden = await hiddenInChange(db, principal, pages, all)
     const open = (await openPagesOf(db, change)).filter((page) => !hidden.has(page.key))
+    const [said = changeAnswered(change)] = await answered(principal, [change])
     return {
-      ...changeAnswered(change),
+      ...said,
       publishedBy: change.kind === 'merge' && change.madeBy ? await personOf(change.madeBy) : null,
       ...(change.status === 'reverted' ? { undone: await undoneBy(id, hidden) } : {}),
       pageEdits:
@@ -883,11 +928,10 @@ export function createChangesApi(
   const pathOf = (url: URL) => url.searchParams.get('path') ?? ''
 
   const routes = routeTable<Call>([
-    read('', async ({ url }) => {
+    read('', ({ url, principal }) => {
       const skip = Math.max(0, Number(url.searchParams.get('skip') ?? 0) || 0)
       const take = Math.min(200, Math.max(1, Number(url.searchParams.get('take') ?? 50) || 50))
-      const listed = await changes.list(skip, take)
-      return json({ ...listed, items: listed.items.map(changeAnswered) })
+      return listed(principal, { skip, take, state: url.searchParams.get('state') })
     }),
     // Story 406: every page the changes since one affect, and the views' problems. Only reads.
     write('POST', 'check', 'allowed', async ({ request }) => {
@@ -921,13 +965,13 @@ export function createChangesApi(
     }),
     read(':id', async ({ url, principal }, { id }) => {
       const key = normaliseUuid(id as string)
-      const found = await detail(key, principal)
-      if (!found) return refused('There is no such change.', 404)
+      const change = await found(key, principal)
+      if (!change) return refused('There is no such change.', 404)
       // Story 833: whether this person may undo it, for the screen that offers it.
       return json(
         url.searchParams.get('undo') === 'true'
-          ? { ...found, mayUndo: await mayUndo(key, principal) }
-          : found,
+          ? { ...change, mayUndo: await mayUndo(change.id, principal) }
+          : change,
       )
     }),
     // An earlier version of one file against the file now.
@@ -971,6 +1015,7 @@ export function createChangesApi(
 
   return {
     routes,
+    listed,
 
     async handle(
       request: Request,

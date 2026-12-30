@@ -862,7 +862,12 @@ async function askedOf(
   db: Db,
   undo: ChangeUndo,
   principal: Principal,
-): Promise<{ plan: MergePlan; chains: Map<number, string[]>; closed: boolean; hidden: Set<number> }> {
+): Promise<{
+  plan: MergePlan
+  chains: Map<number, string[]>
+  closed: boolean
+  hidden: Set<number>
+}> {
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db, { nodeState: undo.nodeState })
   const plan: MergePlan = { pages: [], pending: [], conflicts: [], findings: [] }

@@ -808,6 +808,7 @@ import { TwoFactorService, USER_TWO_FACTOR_PROVIDER } from './two-factor.ts'
 import { summariseUpgrades } from './upgrade-summary.ts'
 import { createUserLogins } from './user-logins.ts'
 import { createViewAs } from './view-as.ts'
+import { createWaitingChanges } from './waiting-changes.ts'
 import { tellApprovers } from './without-approval.ts'
 import {
   accessCookie,
@@ -2219,6 +2220,7 @@ export async function createServer(
     changeRoutes: () => ({
       handle: (request: Request, principal: Principal, rest: string) =>
         changesApi.handle(request, principal, rest, { ipAddress: null, forwardedFor: null }),
+      listed: changesApi.listed,
     }),
     siteTables,
     onApplied: async () => {
@@ -3983,8 +3985,10 @@ export async function createServer(
       return report.problems.map((p) => `${p.file}: ${p.message}`)
     },
   })
+  const waitingChanges = createWaitingChanges(db, { looksRound: workspacesApi.looksRound })
   const changesApi = createChangesApi(db, {
     personal,
+    waiting: () => (workspacesOn(config) ? waitingChanges : undefined),
     schema: () => workspaceSchema,
     nodeState: core.schema.nodeState,
     onReverted: () => {

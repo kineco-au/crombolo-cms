@@ -184,8 +184,12 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: "types read by their type row; a page's versions, Main's only (publishedBy)",
   },
   'packages/server/src/changes-api.ts': {
-    count: 3,
-    why: "a media item's type, which every copy shares, and the type's own key; a page live, Main's only",
+    count: 2,
+    why: "a media item's type, which every copy shares, and the type's own key",
+  },
+  'packages/server/src/waiting-changes.ts': {
+    count: 1,
+    why: "a page live, Main's only, workspace_id IS NULL",
   },
   'packages/server/src/entry-pages.ts': {
     count: 1,
