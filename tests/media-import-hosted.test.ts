@@ -340,7 +340,10 @@ describe('media import on a hosted site', () => {
     expect((await post('media-items/folders', { path: '/Empty' })).status).toBe(200)
     expect(json<{ total: number }>(await h.run('media', 'list', '-o', 'json')).total).toBe(1)
     const taken = await send(item(), 'a')
-    expect([taken.status, await taken.json()]).toEqual([200, { action: 'created', type: 'File' }])
+    expect([taken.status, await taken.json()]).toEqual([
+      200,
+      { action: 'created', type: 'File', typeKey: expect.any(String) },
+    ])
   }, 60_000)
 
   test('a site that cannot write the file down says so, and it is not passed over', async () => {

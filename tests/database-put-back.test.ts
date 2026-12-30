@@ -10,6 +10,7 @@ import {
 import { CacheInstructionPoller, type ServerHandle } from '@crombolo/server'
 import { createPage, type TreeSite, treeOps, treeSite } from './support/content-tree.ts'
 import { dialectUnderTest, migratedDb } from './support/db.ts'
+import { V1 } from './support/harness.ts'
 import { savedDatabase } from './support/put-back.ts'
 import { secondServer } from './support/second-server.ts'
 
@@ -74,6 +75,28 @@ describe(`a database put back under its servers (${dialectUnderTest}, story 1001
     while ((await latestCheckpoint(db)) < reached)
       await appendCacheInstruction(db, { kind: 'content', payload: { key: 'x' }, by: 'elsewhere' })
     expect(await served()).toEqual(['Before', 'Before'])
+  }, 60_000)
+
+  test('visitors and editors get their answers as it is put back (story 1073)', async () => {
+    const { s, says, served, putBack } = await cluster()
+    await says('After')
+    await served()
+    const visits = async () => {
+      const asked = Array.from({ length: 12 }, (_, n) =>
+        n % 3 === 0
+          ? s.h.call(`${V1}/tree/document/root?skip=0&take=10`)
+          : s.h.server.fetch(new Request(`http://localhost/${n % 3 === 1 ? '' : 'nowhere'}`)),
+      )
+      return (await Promise.all(asked)).map(({ status }) => status)
+    }
+    const expected = await visits()
+    expect(new Set(expected)).toEqual(new Set([200, 404]))
+    await visits()
+    await putBack()
+    for (let n = 0; n < 5; n++) expect(await visits()).toEqual(expected)
+    expect(await served()).toEqual(['Before', 'Before'])
+    await says('Again')
+    expect(await served()).toEqual(['Again', 'Again'])
   }, 60_000)
 
   /** A server's poller by itself, and what it is told. */

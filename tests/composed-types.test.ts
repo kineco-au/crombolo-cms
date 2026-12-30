@@ -3,7 +3,7 @@
  * saved in Main stops the types of a workspace.
  */
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { RemotePermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
@@ -191,6 +191,35 @@ async function site(files: Record<string, string> = FILES) {
 }
 
 const ELEMENT = { isElement: true }
+
+test('a field that varies, however far down, is named with the way to it (story 977)', () => {
+  mkdirSync(join(process.cwd(), 'output'), { recursive: true })
+  const root = mkdtempSync(join(process.cwd(), 'output', 'composed-far-'))
+  made.push(root)
+  const varying = '\n  variesByCulture: true,'
+  writeFiles(root, {
+    'schema/schema.ts': SCHEMA_TS,
+    ...type('news', 'pageType', '\n  compositions: [hero],', from('hero')),
+    ...type('hero', 'composition', `${varying}\n  compositions: [strip],`, from('strip')),
+    ...type('strip', 'composition', `${varying}\n  compositions: [intro],`, from('intro')),
+    ...type('intro', 'composition', varying),
+  })
+  const intro = join(root, 'components/content-types/intro.type.ts')
+  writeFileSync(
+    intro,
+    readFileSync(intro, 'utf8').replace(
+      "name: 'Words' }",
+      "name: 'Words', variesByCulture: true }",
+    ),
+  )
+  const problems = validateSchemaSet(loadSchemaDirectory(join(root, 'schema')).set)
+  expect(problems.map((p) => [p.file, p.message])).toEqual([
+    [
+      'schema/content-types/news',
+      '"intro" has a field that varies by language, "Words" (hero -> strip -> intro), so this type must vary by language too',
+    ],
+  ])
+})
 
 for (const place of ['Main', 'a workspace'] as const) {
   const inPlace = async (s: Awaited<ReturnType<typeof site>>) =>
@@ -485,6 +514,30 @@ export const intro = composition({
       expect(said).toContain('Opening words')
       await s.ok(await s.compose(varied, [intro], at))
       expect(await s.composedOf(varied, at)).toEqual(['intro'])
+    })
+
+    test('one that takes such a field from its own composition is refused with the way to it (story 977)', async () => {
+      const s = await site({
+        ...VARIED,
+        ...type(
+          'hero',
+          'composition',
+          '\n  variesByCulture: true,\n  compositions: [intro],',
+          from('intro'),
+        ),
+      })
+      const at = await inPlace(s)
+      const names = async (more: Omit<Offering, 'isElement'>) =>
+        (await s.offered({ isElement: false, ...more }, at)).map((one) => one.name)
+      // What is composed of others is in no list, as in Umbraco's, and may be named.
+      expect(await names({ variesByCulture: false })).not.toContain('hero')
+      const plain = await s.type('plain', [], {}, at)
+      const hero = await s.keyOf('hero', at)
+      const refused = await s.compose(plain, [hero], at)
+      const said = await refused.text()
+      expect(refused.status, said).toBe(400)
+      expect(said).toContain('Opening words')
+      expect(said).toContain('hero -> intro')
     })
 
     test("a form's type not saved yet is offered compositions alone", async () => {

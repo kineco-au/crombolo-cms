@@ -72,6 +72,7 @@ export function describeSync(report: SyncReport): string {
         `${c.languages} language(s)`,
       ]
       const extra = [
+        report.renamed.length > 0 ? `renamed ${report.renamed.join(', ')}` : '',
         report.retired.length > 0 ? `retired ${report.retired.join(', ')}` : '',
         report.retiredTypes.length > 0 ? `retired types ${report.retiredTypes.join(', ')}` : '',
         report.retiredDataTypes.length > 0
@@ -354,3 +355,9 @@ export function describeContentMode(io: Io, content: 'omitted' | 'sealed' | 'ope
 /** A value on one line, as `content show` prints it; nothing for a null. */
 export const shownValue = (value: unknown): string =>
   value === null || value === undefined ? '' : JSON.stringify(value)
+
+/** The site's types in what an upgrade did. */
+export const upgradedSchema = (
+  schema: { action: string; version: string | null; revision: string | null } | null,
+): string =>
+  schema ? `${schema.action} ${schema.version ?? ''}+${schema.revision ?? ''}` : 'up to date'

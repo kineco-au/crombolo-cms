@@ -32,6 +32,7 @@ import {
   typeKeyFor,
   writeKeysBack,
 } from '@crombolo/schema'
+import { describeSync } from '../packages/cli/src/support/describe.ts'
 import { canConnect, dialectUnderTest, migratedDb } from './support/db.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
 
@@ -520,6 +521,67 @@ describe(`schema sync extras (${dialectUnderTest})`, () => {
       typeKeyFor('document', 'story'),
     )
     expect(await new ContentTypeRepository(db).byAlias('article')).toBeUndefined()
+  })
+
+  /** The article's summary under another alias, in a file that keeps its key. */
+  const renamedSummary = (alias: string) =>
+    articleFile({ summary: 'textarea', keyed: true, summaryKeyed: true }).replace(
+      'summary: {',
+      `${alias}: {`,
+    )
+
+  test('a renamed field is reported once, as renamed (story 977)', async () => {
+    const db = await prepared()
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: renamedSummary('summary') }))
+    const renamed = schemaDir('1.0.1', { [ARTICLE_FILE]: renamedSummary('intro') })
+    const report = await sync(db, renamed, { ...NODE, version: '1.0.1' })
+    expect(report.action).toBe('applied')
+    expect(report.retired).toEqual([])
+    expect(report.created.properties).toBe(0)
+    expect(report.renamed).toEqual(['article.summary to intro'])
+    expect(describeSync(report)).toContain('; renamed article.summary to intro')
+    const type = await new ContentTypeRepository(db).byAlias('article')
+    expect(type?.properties.map((p) => [p.alias, p.key])).toEqual([
+      ['title', KEYS.title],
+      ['intro', KEYS.summary],
+    ])
+  })
+
+  test('a renamed field and a new one with its old alias are one of each (story 977)', async () => {
+    const db = await prepared()
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: renamedSummary('summary') }))
+    const both = renamedSummary('intro').replace(
+      '        intro: {',
+      "        summary: { type: textarea, name: 'Another' },\n        intro: {",
+    )
+    const report = await sync(db, schemaDir('1.0.1', { [ARTICLE_FILE]: both }), {
+      ...NODE,
+      version: '1.0.1',
+    })
+    expect(report.action).toBe('applied')
+    expect([report.renamed, report.retired]).toEqual([['article.summary to intro'], []])
+    expect(report.created.properties).toBe(1)
+    const type = await new ContentTypeRepository(db).byAlias('article')
+    const keys = new Map(type?.properties.map((p) => [p.alias, p.key]))
+    expect([...keys.keys()]).toEqual(['title', 'summary', 'intro'])
+    expect([keys.get('title'), keys.get('intro')]).toEqual([KEYS.title, KEYS.summary])
+    expect(keys.get('summary')).not.toBe(KEYS.summary)
+  })
+
+  test('a prepared sync leaves a renamed field for the cut-over, named once (story 977)', async () => {
+    const db = await prepared()
+    await sync(db, schemaDir('1.0.0', { [ARTICLE_FILE]: renamedSummary('summary') }))
+    const dir = schemaDir('1.0.1', { [ARTICLE_FILE]: renamedSummary('intro') })
+    const at = { ...NODE, version: '1.0.1' }
+    const report = await sync(db, dir, at, { ...prod, status: 'prepared' })
+    expect(report.deferred).toEqual(['article.summary (rename to intro)'])
+    expect(report.created.properties).toBe(0)
+    const aliases = async () =>
+      (await new ContentTypeRepository(db).byAlias('article'))?.properties.map((p) => p.alias)
+    expect(await aliases()).toEqual(['title', 'summary'])
+    const cutOver = await sync(db, dir, at, prod)
+    expect([cutOver.renamed, cutOver.retired]).toEqual([['article.summary to intro'], []])
+    expect(await aliases()).toEqual(['title', 'intro'])
   })
 
   test('export round-trips what sync applied, and generate names every property', async () => {
