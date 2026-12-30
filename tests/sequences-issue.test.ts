@@ -86,10 +86,12 @@ describe('the issue of the nightly random operations', () => {
       sqlite: ['sequences 1', 'stops 2'],
       postgres: [],
     })
-    expect(seedsOf('docker compose run --rm cms-test bun run test:stops --seed 4; echo x')).toEqual({
-      sqlite: [],
-      postgres: ['stops 4'],
-    })
+    expect(seedsOf('docker compose run --rm cms-test bun run test:stops --seed 4; echo x')).toEqual(
+      {
+        sqlite: [],
+        postgres: ['stops 4'],
+      },
+    )
   })
 })
 
