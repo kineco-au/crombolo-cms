@@ -358,7 +358,7 @@ it.
 | `950` | A site comes back the same (0.118.0) | must | S | backlog | 938, 940, 949, 1124 |
 | `953` | Operations are tried two at once (0.118.0) | must | M | backlog | 938, 940, 1124 |
 | `1006` | An undo redirects the addresses it changes (0.118.0) | should | M | backlog | 945, 957, 1119, 1120 |
-| `1036` | Something can be deleted permanently (0.118.0) | should | L | backlog | 943, 1097, 1122, 1148, 1152 |
+| `1036` | Something can be deleted permanently (0.118.0) | should | L | backlog | 943, 1097, 1148, 1152 |
 | `1057` | The back office says what a restored item comes back without | could | S | ready | 1041 |
 | `1071` | An import undone in a workspace, and an undo in Main beside a workspace that went live (0.117.0) | must | S | in progress | 1070 |
 | `1072` | Work reopened by an undo is shared with who had it (0.117.0) | should | S | ready | — |
@@ -406,6 +406,7 @@ it.
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
 | `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | backlog | 1036, 1114, 1149, 1151, 1152 |
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |
+| `1156` | An undone deletion brings back the earlier versions (0.118.0) | should | M | backlog | 943, 1119, 1122, 1152 |
 
 ### Epic T — Types and templates
 

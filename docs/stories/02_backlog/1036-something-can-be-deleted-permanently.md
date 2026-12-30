@@ -1,18 +1,17 @@
 # 1036 — Something can be deleted permanently
 
 **Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.118.0
-**Depends on:** 943, 1097, 1122, 1148, 1152
+**Depends on:** 943, 1097, 1148, 1152
 
 ## Story
 
-As an administrator, I want an undone deletion to bring back everything, and a way to delete something permanently, so that a mistake costs nothing and a person’s details are gone when they have to be.
+As an administrator, I want a way to delete something permanently, so that a person’s details are gone when they have to be.
 
 ## Context
 
-Asked for by the maintainer, 2026-12-29, as keeping what is deleted for good for 30 days. Most of that is there already: the undo of a deletion in *Changes* brings back pages and Library items with all below them (`931`), and `943` does the same for media, whose files it keeps for 30 days. So the maintainer made it about what is missing, the same day:
+Asked for by the maintainer, 2026-12-29, as keeping what is deleted for good for 30 days. Most of that is there already: the undo of a deletion in *Changes* brings back pages and Library items with all below them (`931`), and `943` does the same for media, whose files it keeps for 30 days. So the maintainer made it about what is missing, the same day. **Nothing can be erased:** what a page or Library item held stays in the change that deleted it, with no time limit, so a person’s details can’t be removed at their request.
 
-- **Nothing can be erased.** What a page or Library item held stays in the change that deleted it, with no time limit, so a person’s details can’t be removed at their request.
-- **An undone deletion loses the item’s earlier versions and its scheduled times.**
+The other thing missing, that an undone deletion loses the item’s earlier versions, is `1156`. **Decided by the maintainer, 2026-12-30:** it stays in 0.118.0.
 
 It covers what a person deletes, not what a publish, an undo or an import does.
 
@@ -38,6 +37,7 @@ Backups made before still hold what was deleted, which the guide says.
 |---|---|---|
 | Its versions, values, comments on it, rules, hostnames, search rows, and edits of it in workspaces | Gone already (`deleteNodeRows`) | A workspace that changed it is asked at its publish (`gone`), without its name |
 | Changes, undos and reverts: `pages/<key>`, alone, `below` or `binned` | The text is taken out and the class is `erased` | The row: which item, its name, what was done, who, when. Undo and export leave it out and say so |
+| The same changes: `pages/<key>/versions`, its earlier versions and what goes with them (`1156`) | Deleted | Nothing |
 | The same changes: `imported/`, `access/`, `media-access/`, `schedules/` of its key | Deleted | `places/`, `orders/`, `siblings/`, which hold keys alone |
 | What imports remember (`content_applied`, both states) | Deleted | An import that still has the item makes it new |
 | `change_source.snapshot`, `change_source_staged.snapshot` | Its entry is taken out | As above, staged where somebody sees it |
@@ -60,7 +60,6 @@ Backups made before still hold what was deleted, which the guide says.
 **Settled here**
 
 - The box, the right and the flag are of the deletion for good. `crombolo content delete --permanently` on what is in the bin deletes it at once. On what is still in the tree it makes and publishes the change that deletes it (`1148`), then erases it. Where that change waits for approval, nothing is erased, and it says to run it again afterwards. It is refused with `--workspace`.
-- No scheduled time is left to bring back: a page has none from this release (`1122`), and a change recorded before kept only that there had been one (`kept-limits.ts`).
 - What goes by itself (`1152`) is never erased.
 - **No migration:** `class` is there already, and a server of 0.117.0 reads an item with no text as one not kept.
 
@@ -70,13 +69,11 @@ Backups made before still hold what was deleted, which the guide says.
 
 **Decided by the maintainer, 2026-12-30:** something deleted with the box unticked, or that left the bin by itself (`1152`), can be deleted permanently afterwards. The change that deleted it offers *Delete permanently* on its page (`1149`), for the items picked from it, to whoever may delete from the bin. The rest of the change can still be undone. `crombolo content delete --permanently` takes the key of something deleted already. It is step 1 with no deletion before it.
 
-**To be decided:** whether bringing back the earlier versions is a story of its own, after 0.118.0. Recommended: yes. `versionsKept` and `versionsBack` work for every kind, and only media uses them (`keptVersions`, `removed-below.ts`). But every change that deletes would grow by each version of each page, and an undo goes through a workspace, which can hold none of Main’s. What is restored from the bin keeps its versions.
-
 **Tests,** the first failing first, on both databases: `tests/deleted-permanently.test.ts` and its `-cli` twin. An item with a word nobody else has in its text, and another in its name, goes through every row of the table, is deleted permanently, and `tablesHolding` (`tests/support/every-table.ts`) with the site’s folder and media store must not find the first, and *Changes* and the audit log must still have the second. That test, not the table, is what says nothing was missed. Then: a text shared with another item, a branch, a large bin, a stop at each step, two servers, the undo and export of every change that named it, a source staged again.
 
 **What may break.** `950`’s round trips: an erased item is on the list of what doesn’t come back, by an undo or an export. A backup made before still has it, so a restore of one brings it back, and the guide says to delete it again. `1098`’s notes hold the site’s files, not items, and need nothing.
 
-**Order and size.** Erasing is L, the versions M. After `1097`, `1148` and `1152`; before the screens of `1154`, and before `1155` and `950`.
+**Order and size.** L. After `1097`, `1148` and `1152`, and after `1156` if it can be, so that the test for a word goes through what that keeps too; whichever is second adds the row. Before the screens of `1154`, and before `1155` and `950`.
 
 ## Acceptance criteria
 
@@ -87,7 +84,6 @@ Backups made before still hold what was deleted, which the guide says.
 - [ ] Someone who may not delete from the bin isn’t offered the box and is refused, by the back office, the Management API, the command and the protocol alike.
 - [ ] A server stopped partway leaves an item that is whole or one that the next server finishes erasing, on both databases. Nothing of it is in the journal or the log.
 - [ ] Something deleted with the box unticked or that left the bin by itself, can be deleted permanently afterwards, from the change that deleted it and by its key on the command line. The other items of that change are still brought back by its undo.
-- [ ] The undo of any other deletion brings back the earlier versions of each item. No item has a scheduled time to bring back (`1122`), which a test shows for a change recorded by 0.117.0.
 - [ ] `crombolo content delete` and `crombolo recycle-bin empty` take `--permanently`, for pages, media and the Library, and ask first unless given `--yes`, here and with `--profile`. A site too old to erase refuses it, and says why.
 - [ ] Both ways of deleting are in the pairs and sequences of `938`, and in the round trips of `950`.
 - [ ] Tests on SQLite and Postgres, the docs, the guide and release notes, and `bun run generate`.

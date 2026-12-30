@@ -18,7 +18,7 @@ As someone who runs a site, I want what was deleted long ago to go without anyon
 **What is so today,** read in the code and not run
 
 - When something went to the bin is `trashed_date`, on `document` and, for a Library folder, on `node`. What was binned before 0.16.0 has none.
-- Deleting from the bin gives what the item held to the change that deleted it (`keepBelowInBin`), so *Changes* can still undo it, without its versions or comments. Media in no change is given a change of whoever deleted it. **Where nobody did, nothing is recorded and the files go at once** (`content-events.ts`): a job that called the operation as it is would lose old media for good.
+- Deleting from the bin gives what the item held to the change that deleted it (`keepBelowInBin`), so *Changes* can still undo it, without its versions or comments (`1156` keeps the versions, for what goes by itself too). Media in no change is given a change of whoever deleted it. **Where nobody did, nothing is recorded and the files go at once** (`content-events.ts`): a job that called the operation as it is would lose old media for good.
 - Nothing erases: `--permanently` (`943`) takes the files of media, and the change keeps the rest. `1036`, in this release, adds it.
 
 **What is changed, in order**
