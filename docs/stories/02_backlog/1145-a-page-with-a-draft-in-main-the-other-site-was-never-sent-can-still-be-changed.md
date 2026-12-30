@@ -33,6 +33,8 @@ With Main read only (`1119`) there are no drafts in Main to begin from, so both 
 
 **Order and size.** S. Last of the set. If all of it passes it closes with the two sequences and no other change.
 
+**Six more of this kind, found 2026-12-30** by five minutes of random sequences on SQLite with all of 0.117.0 merged (from seed 995634721): a draft in Main that was never sent, then the same page changed or taken down in a workspace. Seeds 995635327, 995635956, 995636372, 995636335, 995636559 and 995638648. Each is to pass here, or be shown to be another fault and given a story.
+
 ## Acceptance criteria
 
 - [ ] Once `1123` is in, each seed's steps are tried again as they can then be made, in a workspace, and this doc says what they give.

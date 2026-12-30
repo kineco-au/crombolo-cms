@@ -29,6 +29,11 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - `media`, taken while open: `one workspace: delete Deep`, `Main: bin Below`, `one workspace: go live`, `Main: move Below` (seed 777386565).
 - `mixed`: `another: renameDanish Rare`, `one workspace: bin Rare`, `one workspace: renameDanish Rare`, `one workspace: go live`, `Main: restore Rare`. The name then conflicts (seed 314188027).
 
+**Two more, found 2026-12-30** by five minutes of random sequences on SQLite with all of 0.117.0 merged, by the second site, sorted into no story yet. Each is to pass here, or be shown to be another fault and given a story:
+
+- Seed 995635344: put in order in a workspace, what it is in binned in Main, and moved in the workspace.
+- Seed 995637027: one page written in two workspaces, one of which bins the page above it.
+
 **Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
 
 ## Plan
