@@ -152,7 +152,8 @@ export async function fieldForms(db: Db, workspaceId?: number): Promise<FieldFor
   )
 }
 
-const differ = (was: FieldForm, is: FieldForm) =>
+type Kept = Pick<FieldForm, 'editor' | 'storage'>
+const differ = (was: Kept, is: Kept) =>
   was.storage !== is.storage || isRecast(was.editor, is.editor)
 
 /** The fields whose values are kept otherwise after than before. */
@@ -411,7 +412,36 @@ export async function recastFields(
       .execute()
     nodes.add(row.node_id)
   })
+  await copiesToMains(tx, changes)
   if (nodes.size > 0) await queueForSearch(tx, [...nodes])
+}
+
+/**
+ * Story 1130: what workspaces hold under their own copy of a field that was kept otherwise than
+ * Main's, and is now kept as Main's is: it is Main's field they read and write from here.
+ */
+async function copiesToMains(tx: Db, changes: ReadonlyMap<number, FieldChange>): Promise<void> {
+  const copies = await tx.q
+    .selectFrom('property_type as mp')
+    .innerJoin('property_type as p', 'p.origin_key', 'mp.unique_id')
+    .innerJoin('content_type as ct', 'ct.node_id', 'p.content_type_id')
+    .innerJoin('data_type as d', 'd.node_id', 'p.data_type_id')
+    .select(['p.id', 'mp.id as main_id', 'ct.workspace_id', 'd.editor_alias', 'd.db_type'])
+    .where('mp.id', 'in', [...changes.keys()])
+    .where('ct.workspace_id', 'is not', null)
+    .execute()
+  for (const copy of copies) {
+    const mainId = Number(copy.main_id)
+    const { was, is } = changes.get(mainId) as FieldChange
+    const own = { editor: String(copy.editor_alias), storage: copy.db_type as ValueStorageTypeName }
+    if (!differ(was, own) || differ(is, own)) continue
+    await tx.q
+      .updateTable('property_value')
+      .set({ property_type_id: mainId })
+      .where('property_type_id', '=', Number(copy.id))
+      .where('workspace_id', '=', Number(copy.workspace_id))
+      .execute()
+  }
 }
 
 /**
