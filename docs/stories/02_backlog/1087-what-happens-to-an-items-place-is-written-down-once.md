@@ -1,7 +1,7 @@
 # 1087 — What happens to an item’s place is written down once
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** S · **Release:** 0.118.0
-**Depends on:** —
+**Depends on:** 1123
 
 ## Story
 
@@ -22,6 +22,8 @@ Not to be started before 0.117.0 is out.
 | What people see | A question at the publish, as for a field changed in both | Nothing, unless it can't be done |
 | The table | A short row: ask | A row for each case, with its answer |
 | Risk | More questions than people want | An answer nobody expected, as in `1021`, `1054` and `1086` |
+
+**After Main is made read only.** `1114` to `1125` are built first ([`no-drafts-in-main.md`](../../proposals/no-drafts-in-main.md)), so the table is written without a draft in Main, a state that is going.
 
 ## Acceptance criteria
 

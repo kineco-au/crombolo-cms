@@ -375,13 +375,25 @@ it.
 | `1082` | An import, and the undo of one, can be taken to the other site (0.117.0) | should | M | ready | 1049 |
 | `1083` | An open workspace is taken whole (0.117.0) | should | S | in progress | 1049 |
 | `1084` | An undo brings a page back live, and a deletion out of the bin leaves the rest whole (0.117.0) | should | S | in progress | 1049 |
-| `1087` | What happens to an item’s place is written down once (0.118.0) | must | S | ready | — |
+| `1087` | What happens to an item’s place is written down once (0.118.0) | must | S | backlog | 1123 |
 | `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087 |
 | `1089` | An undo puts an item back by the same rules (0.118.0) | should | M | backlog | 1088 |
 | `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | ready | — |
 | `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 | `1113` | An undo of a bin puts back the order inside what was binned (0.117.0) | should | S | ready | — |
+| `1114` | What a workspace can hold opens read only in Main, with Edit in workspace (0.118.0) | must | L | ready | — |
+| `1115` | In a workspace the bottom bar is the page’s, and Publish is beside the workspace’s name (0.118.0) | must | M | backlog | 1114, 1116 |
+| `1116` | A workspace is published or given a time in Scheduling, on its own screen (0.118.0) | must | M | ready | — |
+| `1117` | A workspace that puts a page up can be given a time to take it down (0.118.0) | must | M | backlog | 1116 |
+| `1118` | Publish… and Unpublish… on a page in Main open a workspace made for it (0.118.0) | must | S | backlog | 1114, 1116, 1117 |
+| `1119` | Main takes changes only from a workspace that is published (0.118.0) | must | L | backlog | 1114, 1120, 1121, 1122 |
+| `1120` | From the command line a change names a workspace and never publishes (0.118.0) | must | L | ready | — |
+| `1121` | At the upgrade each person’s drafts in Main move into a workspace of their own (0.118.0) | must | M | backlog | 1114 |
+| `1122` | A page has no times of its own, and each one waiting becomes a scheduled workspace (0.118.0) | must | M | backlog | 1116, 1117, 1121 |
+| `1123` | The rules for a draft in Main are taken out (0.118.0) | must | M | backlog | 1119, 1121, 1122 |
+| `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | M | backlog | 1119, 1120 |
+| `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | S | backlog | 1118, 1119, 1123 |
 
 ### Epic T — Types and templates
 
