@@ -312,7 +312,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
     }
   }, 60_000)
 
-  for (const next of ['a workspace', 'the bin', 'an undo'] as const)
+  for (const next of ['a workspace', 'the bin', 'a deletion', 'an undo'] as const)
     test(`a draft both sites have, written over here and left there, is not in the way of ${next}`, async () => {
       const both = await sites('pages')
       const { first, second } = both
@@ -322,6 +322,7 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
           () => both.published((w) => first.change('document', page, 'By the workspace', w)),
         ],
         'the bin': [() => first.ok('PUT', `/document/${page}/move-to-recycle-bin`)],
+        'a deletion': [() => first.ok('DELETE', `/document/${page}`)],
         'an undo': [
           () => first.ok('PUT', `/document/${page}/move-to-recycle-bin`),
           () => both.undone(),
@@ -333,7 +334,9 @@ describe(`published on one site, live on the other (${dialectUnderTest}, story 1
       for (const step of steps) expect(conflictsOf(await both.carried(step))).toEqual([])
       const now = await same(both, page)
       if (next === 'a workspace') expect(now).toEqual(['title all: By the workspace'])
-      expect((await stands(second, 'document', page))?.binned).toBe(next === 'the bin')
+      expect((await stands(second, 'document', page))?.binned).toBe(
+        next === 'the bin' || next === 'a deletion',
+      )
     }, 30_000)
 
   test('edits since a time carry a draft written before it and published after', async () => {
