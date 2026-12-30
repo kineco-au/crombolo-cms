@@ -1,5 +1,11 @@
 # Workspaces
 
+- **A change** is what alters Main. It is there from when it is begun, under one id, and says how it stands: open, scheduled, not published,
+  published or undone.
+- **A workspace** is where people work on a change: its name, colour, members, comments, preview and link to another site. Each has one change.
+
+[Changes](changes.md) says how a change goes from open to undone, and which id it has.
+
 A workspace is a place to change pages apart from what everyone else sees. Main is
 what the site holds and serves; a workspace is a named overlay on it, for one piece of
 work, owned by the person who opened it and shared with the people they choose. Story
@@ -1279,7 +1285,7 @@ The routes are crombolo's own, at `<backoffice>/crombolo/api/workspaces`
 
 | | |
 | --- | --- |
-| `GET /` | Main first (story 447), then yours: those you own or are a member of, yourself or through a group; `?all=true` every one, for an administrator |
+| `GET /` | Main first (story 447), then yours: those you own or are a member of, yourself or through a group; `?all=true` every one, for an administrator. Each has its `change`: `id`, as `changes/{id}` takes it, `key` and `state` ([changes](changes.md#from-begun-to-undone-story-1147)) |
 | `POST /` `{ name }` | opens one |
 | `GET /{key}` · `PATCH /{key}` `{ name }` · `DELETE /{key}` | reads, renames (its owner; Main's name and one another open workspace has, whatever its case, refused with 400, story 729), discards (its owner, or an administrator) |
 | `POST /{key}/members` `{ userKey }` · `DELETE /{key}/members/{userKey}` | shares it with a person, and stops (its owner) |

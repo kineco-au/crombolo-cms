@@ -1,4 +1,5 @@
 import { BaseCommand } from '../../base.ts'
+import { type ChangeSaid, stateWords } from '../../support/change-states.ts'
 import { linkReader, standingWords } from '../../support/linked-workspaces.ts'
 import { losingLines, withPages } from '../../support/losses.ts'
 import {
@@ -46,6 +47,13 @@ export default class WorkspaceStatus extends BaseCommand {
           'each change: key, name, kind; once sent for approval, its workflows, mark (accepted, rejected or null), note, by, at and changedSince',
       },
       ...goesFields,
+      {
+        name: 'change',
+        type: 'object',
+        nullable: true,
+        description:
+          'its change: `id`, as `changes <id>` takes it, `key`, and `state`: open, scheduled, not-published, published or undone',
+      },
       goLiveField,
       {
         name: 'release',
@@ -85,10 +93,12 @@ export default class WorkspaceStatus extends BaseCommand {
     const { args, flags } = await this.parse(WorkspaceStatus)
     return onSite(this, flags, args.workspace, async (site, chosen) => {
       const key = chosen?.key as string
-      const { goLive, release } = await site.json<{
+      const { goLive, release, change } = await site.json<{
         goLive?: ShownGoLive
         release?: { key: string; name: string }
+        change?: ChangeSaid
       }>('GET', `workspaces/${key}`)
+      if (change) this.say(`  change ${change.id}  ${stateWords(change)}`)
       if (release) this.say(`  in release ${release.name}`)
       if (goLive) this.say(`  ${goLiveWords(goLive)}`)
       const { items } = await site.json<{
@@ -159,6 +169,7 @@ export default class WorkspaceStatus extends BaseCommand {
           return r ? { ...c, ...r } : c
         }),
         ...goes,
+        change: change ?? null,
         goLive: goLive ?? null,
         release: release ?? null,
         conflicts: plan.conflicts.length,

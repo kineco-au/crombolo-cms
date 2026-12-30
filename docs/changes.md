@@ -1,5 +1,43 @@
 # Changes
 
+- **A change** is what alters Main. It is there from when it is begun, under one id, and says how it stands: open, scheduled, not published,
+  published or undone.
+- **A workspace** is where people work on a change: its name, colour, members, comments, preview and link to another site. Each has one change.
+
+[Workspaces](workspaces.md) are described on their own. What is published in Main is recorded here, whether it came from a workspace or not.
+
+## From begun to undone (story 1147)
+
+| State | |
+| --- | --- |
+| `open` | being worked on, waiting for approval, or approved |
+| `scheduled` | it has a time, its own or its release's, whether or not something is in its way |
+| `not-published` | its time went by and it was not published |
+| `published` | it is in Main |
+| `undone` | it was published, and was undone since |
+
+A workspace's change has the workspace's own key as its id, from when the workspace is opened to after it is undone (`changeKeyOf` and `changeStateOf`,
+`packages/data/src/workspace-change.ts`). Nothing is stored for it: it is read from the workspace until it is published, and from the recorded change after. The exceptions:
+
+- **Staged as it came from another site,** it has the key it had there. Opened to work in, it is a change of its own (story `458`).
+- **In a linked workspace,** each end has its own.
+- **Published with others,** in a release or together, it becomes part of one change that holds them all, with an id of its own. Until then each has its own. Asked for by a
+  workspace's key, the change that holds it is answered.
+- **Staged again after it was undone,** it has the same `key`, and the id goes on naming the one undone. The one waiting is asked for by its workspace's key,
+  and has an id of its own once it is published.
+- **Published together in no release,** which change holds a workspace is known from what was told of its publish. Once that has been cleared away, the workspace says no change.
+
+An import that is expected (story `690`) has no state until it comes.
+
+**Who sees one not published yet:** whoever may open its workspace. To anyone else it isn't there: the list leaves it out, and its id is answered 404. Of what it holds, a page, media item or
+Library item the reader may not open, there or in Main, is left out, but for whoever decides its request. A published change is for everyone with Content, and names its workspace only
+to its members, administrators, and everyone where the workspace is shown to all editors.
+
+**From the command line:** `crombolo changes --state open`, `scheduled` or `not-published` lists those not published yet, `crombolo changes <id>` shows one in any state, and `crombolo workspace status` gives
+the workspace's change. With no `--state`, `crombolo changes` lists what is recorded, as before. `--state` is refused before anything is sent to a site on an earlier release (`change-states`).
+
+## What is recorded
+
 Every change to a site is recorded (story `381`): a published workspace, a definition or a
 file edited straight in Main, an applied bundle, a revert, and what changed on disk
 outside the back office (story `493`). One history holds them
@@ -255,8 +293,8 @@ At `<backoffice>/crombolo/api/changes`, for people with Content:
 
 | | |
 | --- | --- |
-| `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages |
-| `GET /{id}` | one: each file with its text before and after, each page and what it did, `below` how many went with one it deleted for good, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at, drafts }`, `drafts` the keys of the pages it made that stayed as drafts. `?undo=true` adds `mayUndo`, for the person asking |
+| `GET /` `?skip&take` | the changes, newest first: kind (`publish`, `edit`, `bundle`, `replace`, `revert`, `outside`), name, who, when, how many files and pages, `state`, and `workspace` `{ key, name }` for one that is a workspace the reader may open. `?state=open`, `scheduled` or `not-published` lists those not published yet instead, in the same shape, with kind `workspace` and `goLive` `{ at }` where there is a time ([above](#from-begun-to-undone-story-1147)) |
+| `GET /{id}` | one, in any state, by its id or its workspace's key: `state`, `workspace` as in the list, each file with its text before and after, each page and what it did, `below` how many went with one it deleted for good, and a direct edit's page saves counted; reverted, `undone` `{ id, by, at, drafts }`, `drafts` the keys of the pages it made that stayed as drafts. `?undo=true` adds `mayUndo`, for the person asking |
 | `GET /versions?path=` | a file's versions: each change that touched it |
 | `GET /{id}/compare?path=` | that change's version of the file against the file now |
 | `GET /{id}/revert` | what undoing it would do, for the person asking, changing nothing: `items` (each with what it `becomes`: `back`, `bin`, `removed` (deleted for good), `unpublished` or, for a language, `empty`, and `below`, how many come back below it), `goes`, `emptied`, `left` ([below](#what-was-below-it-story-931)), `covered`, `inWorkspace`, `mayChoose`, `inTheWay`, `says`, `notBack` ([below](#who-may-revert-story-833)). `?inWorkspace=true` asks it of the revert put in a workspace |

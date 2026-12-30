@@ -43,6 +43,7 @@ import {
   ChangeSourceRepository,
   ContentAppliedRepository,
   type ContentKind,
+  changeKeyOf,
   countAffected,
   type Db,
   DbDate,
@@ -4600,8 +4601,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const outcome = await merging.run(workspace, principal, {
       ...(run.userId === undefined ? {} : { userId: run.userId }),
       ...(run.accepted ? { accepted: run.accepted } : {}),
-      // Story 458: one opened to work in is a change of its own, including those staged.
-      ...(staged.length === 1 && workspace.stagedAsCame ? { changeKey: staged[0]?.key } : {}),
+      changeKey: changeKeyOf(workspace),
       appliedChanges: appliedWith(staged),
     })
     if (!outcome.ok)

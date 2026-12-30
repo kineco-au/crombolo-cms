@@ -2808,7 +2808,7 @@
     },
     {
       "name": "changes",
-      "description": "the changes made there, newest first, or one of them with what it holds",
+      "description": "the changes made there, newest first, those not published yet, or one of them with what it holds",
       "effects": "read_only",
       "cardinality": "bounded",
       "output_fields": [
@@ -2819,6 +2819,7 @@
         {
           "name": "items",
           "type": "array",
+          "description": "each change: `state` is open, scheduled, not-published, published or undone; `workspace`, its key and name, where it is one you may open; `goLive.at` when it has a time",
           "items": {
             "type": "object"
           }
@@ -2855,9 +2856,15 @@
           "type": "integer",
           "default": 20,
           "description": "how many"
+        },
+        {
+          "name": "--state",
+          "type": "string",
+          "enum": ["open", "scheduled", "not-published"],
+          "description": "those not published yet that you may open: open, with a time, or not published at the time they had"
         }
       ],
-      "errors": ["usage", "internal", "auth", "not_found"]
+      "errors": ["usage", "internal", "auth", "not_found", "refused"]
     },
     {
       "name": "changes check",
@@ -33146,7 +33153,7 @@
         {
           "name": "items",
           "type": "array",
-          "description": "each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason), `release` when it is in one; one linked to its copy on another site has `linked`, as `workspace status` says it",
+          "description": "each workspace: `sent` while it is read only for approval, `approvedAt` since when it is approved and not published, `goLive` when it is scheduled (at, by, state and reason), `release` when it is in one, `change` its change (id, key and state); one linked to its copy on another site has `linked`, as `workspace status` says it",
           "items": {
             "type": "object"
           }
@@ -34632,6 +34639,12 @@
               }
             ]
           }
+        },
+        {
+          "name": "change",
+          "type": "object",
+          "nullable": true,
+          "description": "its change: `id`, as `changes <id>` takes it, `key`, and `state`: open, scheduled, not-published, published or undone"
         },
         {
           "name": "goLive",

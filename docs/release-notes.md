@@ -6,6 +6,26 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+### Security
+
+- **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
+  `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
+  **Affected:** sites where some editors may open only part of the content. No migration and no new command. `docs/permissions.md`.
+
+  *Upgrading:* nothing to do.
+
+### Changes and workspaces
+
+- **A change is there from when it is begun, and says how it stands (1147).** A change is what alters Main, and a workspace is where people work on one. A change was known only once it was published. It now has one id from when its workspace is opened to after it is undone,
+  and is open, scheduled, not published, published or undone.
+  - `crombolo changes --state open`, `scheduled` or `not-published` lists those not published yet, and `crombolo changes <id>` shows one in any state. `crombolo workspace status`, and `workspace list -o json`, give a workspace's change.
+  - Only whoever may open its workspace sees one that isn't published.
+  - `GET changes`, `GET changes/{id}` and the workspace routes say the same. Nothing there was is renamed or gone, and `crombolo changes` with no flag lists what it did.
+
+  No migration. `docs/changes.md` and `docs/workspaces.md`.
+
+  *Upgrading:* nothing to do. `--state` needs the site on this release too, and is refused for one on an earlier release.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

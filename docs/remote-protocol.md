@@ -134,7 +134,7 @@ down notices (story 365).
   - `workspace-publish` means a workspace can be published into what the site serves
     (see below).
   - `changes` means the site's changes can be listed, taken as change bundles, and
-    another site's staged or applied here (see below); `changes-named` that a change is
+    another site's staged or applied here (see below); `change-states` that changes not published yet are listed by `state` (story `1147`); `changes-named` that a change is
     staged under its own name, a name an open workspace has refused, and `editable=true`
     lands it open to work in (story 729). A client that needs the name kept says so before
     sending anything to a site without it; `workspace-links` that a workspace's change updates
@@ -1930,7 +1930,7 @@ and a file removed, are no change to a group. A whole-site push is as it was: it
 
 | | |
 | --- | --- |
-| `GET <api>/environments/{id}/changes` `?skip&take` | the site's changes, newest first: `{ total, items }`, each with its `id` and the `key` it travels with |
+| `GET <api>/environments/{id}/changes` `?skip&take` | the site's changes, newest first: `{ total, items }`, each with its `id` and the `key` it travels with, its `state`, and its `workspace` where the reader may open it. `&state=open`, `scheduled` or `not-published`, offered as `change-states`, lists those not published yet that the reader may open ([changes](changes.md#from-begun-to-undone-story-1147)) |
 | `GET <api>/environments/{id}/changes/held?keys=a,b` | which of those changes the site holds, made or applied here: `{ held }` |
 | `GET <api>/environments/{id}/changes/{id}/bundle` | one change as a change bundle, a gzipped package, its SHA-256 in `Crombolo-Sha256`. 409 `bundle-before-files` for a bundle applied before the files it wrote were recorded; 413 `change-too-large` for one larger than the upload limit; 403 `forbidden` to someone who may not open all it holds, the names in `items` (story 908). Its `change.json` may list `leftOut`: paths a site file wrote that the change does not carry, which a site staging it returns among its `notes` (story 492) |
 | `GET <api>/environments/{id}/workspaces/{key}/change` | an open workspace as the change its publish will be, with the workspace's key; to someone in it or an administrator, and 404 to anyone else (story 660). 403 `forbidden` to a member who may not open all it holds, the names in `items` (story 902). With `linked=true`, for the workspace it is linked to (story 730) |

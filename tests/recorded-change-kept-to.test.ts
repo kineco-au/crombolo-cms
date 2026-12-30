@@ -1,6 +1,6 @@
 /**
  * Story 908: a recorded change, and the page edits since a time, are given only to who may open
- * all of it, and a conflict's id says nothing of a value somebody is not given.
+ * all of it, and a conflict's id says nothing of a value somebody is not given. What one says it changed is what its reader may open.
  */
 import { describe, expect, test } from 'bun:test'
 import {
@@ -22,6 +22,7 @@ import {
 
 closeSites()
 
+const CHANGES = `${BACKOFFICE}/crombolo/api/changes`
 const RELEASES = `${BACKOFFICE}/crombolo/api/releases`
 const PULLS = {
   fallbackPermissions: [
@@ -124,6 +125,84 @@ describe(`a recorded change taken from a site (${dialectUnderTest})`, () => {
     )
     await publish(s, tidy, ['page-deleted'])
     await given(await member(`changes/${await latest(admin)}/bundle`))
+  }, 60_000)
+
+  for (const kind of KINDS)
+    test(`${kind}: says only what its reader may open`, async () => {
+      const s = await workspaceSite()
+      const inside = await s.folder(kind, 'Inside')
+      const outside = await s.folder(kind, 'Outside')
+      const limited = await s.person('limited', [], { ...s.startingAt(kind, inside), ...PULLS })
+      const member = await remoteAs(limited)
+      const all = await remoteAs(s.h)
+      const both = await s.workspace('Both')
+      const mine = await s.make(kind, 'Also mine', inside, both)
+      const theirs = await s.make(kind, 'Theirs', outside, both)
+      await publish(s, both)
+      const id = await latest(all)
+
+      const said = async (who: Harness, remote: Remote) => {
+        const texts: string[] = []
+        for (const answer of [
+          await s.send(who, 'GET', `${CHANGES}/${id}?undo=true`),
+          await remote(`changes/${id}`),
+        ]) {
+          await given(answer)
+          const text = await answer.text()
+          const { pageChanges } = JSON.parse(text) as { pageChanges: Array<{ key: string }> }
+          texts.push(text)
+          expect(pageChanges.map(({ key }) => key.toLowerCase()).sort()).toEqual(
+            (who === s.h ? [mine, theirs] : [mine]).map((key) => key.toLowerCase()).sort(),
+          )
+        }
+        return texts.join()
+      }
+      const toMember = await said(limited, member)
+      expect(toMember).toContain('Also mine')
+      expect(toMember).not.toContain('Theirs')
+      expect(toMember.toLowerCase()).not.toContain(theirs.toLowerCase())
+      expect(await said(s.h, all)).toContain('Theirs')
+
+      for (const answer of [
+        await s.send(limited, 'GET', `${CHANGES}/${id}/revert`),
+        await s.send(limited, 'POST', `${CHANGES}/${id}/revert`, {}),
+        await s.send(limited, 'GET', CHANGES),
+        await member('changes'),
+        await member(`changes/${id}/revert`),
+      ])
+        expect(await answer.text()).not.toContain('Theirs')
+    }, 60_000)
+
+  test('a page is said by where the change had it, once it is binned or deleted for good', async () => {
+    const s = await workspaceSite()
+    const inside = await s.folder('document', 'Inside')
+    const outside = await s.folder('document', 'Outside')
+    const limited = await s.person('limited', [], { ...s.startingAt('document', inside), ...PULLS })
+    const all = await remoteAs(s.h)
+    const own = await s.make('document', 'Own', inside)
+    const gone = await s.make('document', 'Gone', outside)
+    const moved = await s.make('document', 'Moved', outside)
+    const tidy = await s.workspace('Tidy')
+    for (const key of [own, gone])
+      expect(
+        await s.status(s.h, 'PUT', `${V1}/document/${key}/move-to-recycle-bin`, {}, tidy),
+      ).toBe(200)
+    expect(
+      await s.status(s.h, 'PUT', `${V1}/document/${moved}/move`, { target: { id: inside } }, tidy),
+    ).toBe(200)
+    await publish(s, tidy, ['page-deleted'])
+    const id = await latest(all)
+    const told = async () => {
+      const text = await (await s.send(limited, 'GET', `${CHANGES}/${id}`)).text()
+      expect(text).not.toContain('Gone')
+      const { pageChanges } = JSON.parse(text) as { pageChanges: Array<{ key: string }> }
+      return new Set(pageChanges.map(({ key }) => key.toLowerCase()))
+    }
+    const theirs = new Set([own.toLowerCase(), moved.toLowerCase()])
+    expect(await told()).toEqual(theirs)
+    for (const key of [own, gone])
+      expect(await s.status(s.h, 'DELETE', `${V1}/recycle-bin/document/${key}`)).toBe(200)
+    expect(await told()).toEqual(theirs)
   }, 60_000)
 
   test('names five of what is closed, and counts the rest', async () => {

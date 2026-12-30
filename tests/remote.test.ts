@@ -359,6 +359,8 @@ describe(`discovery (${dialectUnderTest})`, () => {
         'changes',
         // Story 729: a change staged under its own name.
         'changes-named',
+        // Story 1147: changes not published yet, by their state.
+        'change-states',
         // Story 834: staged again, a source keeps the edits made in its workspace.
         'staging-keeps-edits',
         'import-deletes-files',

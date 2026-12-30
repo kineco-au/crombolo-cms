@@ -10414,6 +10414,7 @@ crombolo workspace status "Spring sale"
   - `key` (string)
   - `name` (string)
   - `cultures` (array of string)
+- `change` (object)
 - `goLive` (object)
 - `release` (object)
 - `conflicts` (integer)
@@ -11004,10 +11005,10 @@ crombolo release unschedule "January launch"
 
 ### `crombolo changes`
 
-The changes made there, newest first, or one of them with what it holds. Changes nothing.
+The changes made there, newest first, those not published yet, or one of them with what it holds. Changes nothing.
 
 ```
-crombolo changes [<change>] [--profile <profile>] [--env <env>] [--include-private] [--take <take>]
+crombolo changes [<change>] [--profile <profile>] [--env <env>] [--include-private] [--take <take>] [--state <state>]
 ```
 
 | Argument | Type | What it is |
@@ -11017,11 +11018,13 @@ crombolo changes [<change>] [--profile <profile>] [--env <env>] [--include-priva
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
 | `--take` | integer | How many. Default `20`. |
+| `--state` | string | Those not published yet that you may open: open, with a time, or not published at the time they had. One of `open`, `scheduled`, `not-published`. |
 
 For example:
 
 ```
 crombolo changes
+crombolo changes --state scheduled
 crombolo changes 6f1c… --profile riverside --env production
 ```
 
@@ -11031,7 +11034,7 @@ crombolo changes 6f1c… --profile riverside --env production
 - `items` (array of object)
 - `change` (object)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`.
 
 ### `crombolo changes check`
 

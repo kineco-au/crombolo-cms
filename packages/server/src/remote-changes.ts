@@ -43,7 +43,6 @@ import {
   stagedName,
 } from './change-transfer.ts'
 import { closedSince } from './changed-since-access.ts'
-import { changeAnswered } from './changes-api.ts'
 import type { CromboloConfig } from './config.ts'
 import {
   type LinkAsked,
@@ -79,7 +78,13 @@ export interface ChangeRouteOptions {
   may(principal: Principal, verb: RemoteVerb): boolean
   /** A change's detail and its revert, as the back office's change routes answer them (story 386). */
   changeRoutes?: () =>
-    | { handle(request: Request, principal: Principal, rest: string): Promise<Response> }
+    | {
+        handle(request: Request, principal: Principal, rest: string): Promise<Response>
+        listed(
+          principal: Principal,
+          asked: { skip: number; take: number; state: string | null },
+        ): Promise<Response>
+      }
     | undefined
   /** The request's body, written to `path`, with its hash; undefined when it carried none. */
   receive(request: Request, path: string): Promise<{ sha256: string; size: number } | undefined>
@@ -436,14 +441,17 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
     ),
     read(
       'changes',
-      taking(async (_, { url }) => {
+      taking(async (_, { url, principal }) => {
         const skip = Number(url.searchParams.get('skip') ?? 0) || 0
         const take = Math.min(Number(url.searchParams.get('take') ?? 50) || 50, 500)
-        const listed = await new ChangeRepository(options.db).list(skip, take)
         // Story 794: `workspace pull` of 0.110 and before asks exactly this and skips a kind it
         // does not know, leaving the change behind unsaid.
-        if (url.search === '?take=500') return Response.json(listed)
-        return Response.json({ ...listed, items: listed.items.map(changeAnswered) })
+        if (url.search === '?take=500')
+          return Response.json(await new ChangeRepository(options.db).list(skip, take))
+        const routes = options.changeRoutes?.()
+        if (!routes) return noRoute()
+        const state = url.searchParams.get('state')
+        return undoAnswered(await routes.listed(principal, { skip, take, state }))
       }),
     ),
     read(
@@ -792,6 +800,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
       return [
         'changes',
         'changes-named',
+        // Story 1147: changes not published yet are listed by their state.
+        'change-states',
         // Story 834: a site staged again with `keep-edits` keeps what its workspace was edited to.
         'staging-keeps-edits',
         // Story 837: a bundle applied here deletes the files named with it.

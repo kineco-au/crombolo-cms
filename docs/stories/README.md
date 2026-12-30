@@ -384,7 +384,7 @@ it.
 | `1160` | A test run leaves no database behind (0.118.0) | should | S | in progress | — |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | backlog | 1133 |
-| `1147` | A change is there from when it is begun, and says how it stands (0.118.0) | must | M | ready | — |
+| `1147` | A change is there from when it is begun, and says how it stands (0.118.0) | must | M | in progress | — |
 | `1148` | What is done in one step makes a change with no workspace (0.118.0) | must | L | backlog | 1114, 1147 |
 | `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | backlog | 1116, 1147, 1148 |
 | `1150` | What is in the recycle bin stays as it was deleted (0.118.0) | must | M | backlog | 1126 |
