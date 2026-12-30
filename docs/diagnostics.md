@@ -22,7 +22,7 @@ the Settings section.
 | Database | Work cut short | an import, an undo of one or a restore that was stopped partway, and what finishes it: an Error until it is done (story 952) |
 | Media | Media storage | a small file written, read back and removed — on disk, S3 or Azure alike |
 | E-mail | E-mail delivery | whether a provider is configured, and which features are off until one is |
-| Servers | Servers | every node seen in the last minute, its role, release and schema, and a warning when releases or schema files disagree |
+| Servers | Servers | every node seen in the last minute (no `crombolo` command is one), its role, release and schema, and a warning when releases or schema files disagree |
 | Servers | Outgoing changes | whether changes are reaching webhooks and the people who asked to hear of them |
 | Search | Search providers | which search the back office and the site use, and whether each answers ([`search.md`](search.md)) |
 | Content | Approval workflows | each workflow stage nobody could approve, its groups, and how many pages wait at it (story 229) |

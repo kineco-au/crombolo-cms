@@ -59,6 +59,13 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A time already set is kept.
 
+### Hosting and upgrades
+
+- **A command isn't counted as a server still running (1111).** A `crombolo` command that opened the site was listed as a server until a minute after it ended. So `crombolo status`, `crombolo upgrade`, `crombolo restore`, `crombolo cache rebuild` and the *Servers* health check could name one that had already ended.
+  They now name servers only. A command that is still running is held by an upgrade or a pause of editing as before. On SQLite, `crombolo restore` no longer replaces the database file beneath a command that has it open: it is put back in place, as it is under a running server. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* a command of 0.117.0 or earlier run just before the upgrade is still named for a minute after it ends.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

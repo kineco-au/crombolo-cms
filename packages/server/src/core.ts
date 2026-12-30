@@ -623,7 +623,10 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     })
   // A node that does not own the schema still loads it — the renderer needs the
   // property definitions — but writes none of it.
-  const schema = await bootSchema(db, owns ? config : { ...config, syncSchemaAtBoot: false })
+  const listed = !hooks.besideSite
+  const schema = await bootSchema(db, owns ? config : { ...config, syncSchemaAtBoot: false }, {
+    listed,
+  })
   // Story 1066: what another server published is taken up from here on, its files included.
   const follower = schema.compatibilityMode
     ? undefined
@@ -1487,6 +1490,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     nodeId: schema.nodeId,
     nodeState: schema.nodeState,
     role: config.role,
+    listed,
     ...(follower
       ? {
           follow: {
