@@ -1939,7 +1939,7 @@ export class ContentTypeRepository {
     while (waiting.length > 0) {
       const placed = ({ group: { parentKey } }: (typeof waiting)[number]) =>
         !parentKey || groupIds.has(own(parentKey))
-      const next = waiting.filter(placed)
+      const [next, later] = [waiting.filter(placed), waiting.filter((one) => !placed(one))]
       const ready = next.length > 0 ? next : waiting
       for (const some of inChunks(ready))
         for (const row of await db.q
@@ -1959,7 +1959,7 @@ export class ContentTypeRepository {
           .returning(['id', 'unique_id'])
           .execute())
           groupIds.set(normaliseUuid(String(row.unique_id)), Number(row.id))
-      waiting = next.length > 0 ? waiting.filter((one) => !placed(one)) : []
+      waiting = next.length > 0 ? later : []
     }
 
     const properties = types.flatMap((type) => type.properties.map((p) => ({ type, p })))
