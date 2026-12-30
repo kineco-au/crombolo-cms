@@ -57,7 +57,11 @@ export const promo = blockType({
 })
 `
 
-export async function workspaceSite(files: Record<string, string> = {}) {
+export async function workspaceSite(
+  files: Record<string, string> = {},
+  /** Its database in a file of its folder, for a command to open too. */
+  { onDisk = false }: { onDisk?: boolean } = {},
+) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'workspace-site-'))
   dirs.push(root)
@@ -76,6 +80,7 @@ export async function workspaceSite(files: Record<string, string> = {}) {
       componentsDir: join(root, 'components'),
       componentsCacheDir: join(root, '.cache', 'components'),
       mediaDir: join(root, 'media'),
+      ...(onDisk ? { sqliteFile: join(root, 'site.sqlite') } : {}),
       schemaWritable: true,
       workspaces: true,
       remote: {

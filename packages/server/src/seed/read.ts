@@ -78,7 +78,11 @@ const isContentFile = (name: string) => name.endsWith(FORM) && !name.endsWith('.
 const stem = (name: string) => (isContentFile(name) ? name.slice(0, -FORM.length) : name)
 const isOldFormat = (name: string) => name.endsWith(OLD_FORMAT_EXTENSION)
 
-export function readSeed(siteDir: string): SeedTree {
+export function readSeed(
+  siteDir: string,
+  /** Reads what is in a folder whose page has no file too. */
+  { orphans = false }: { orphans?: boolean } = {},
+): SeedTree {
   const root = join(siteDir, CONTENT_FILES_DIR)
   const items: SeedItem[] = []
   const findings: SeedFinding[] = []
@@ -159,6 +163,8 @@ export function readSeed(siteDir: string): SeedTree {
             code: 'orphan-folder',
             message: `the folder ${name}/ holds children, but there is no ${name}${FORM} for the page they sit under`,
           })
+        if (orphans && !names.includes(`${name}${FORM}`))
+          content(kind, path, parent ? `${parent}/${name}` : name)
         continue
       }
       if (isOldFormat(name)) {

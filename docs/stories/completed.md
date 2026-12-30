@@ -440,6 +440,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1137` | An import keeps and undoes a blueprint’s rule (0.117.0) | must | S | done | 1010, 1019 |
 | `1108` | A site’s own content files are applied to it after a picture was uploaded (0.117.0) | must | M | done | — |
 | `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | done | 984, 1016 |
+| `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | M | done | — |
 
 ### Epic L — Routing
 
