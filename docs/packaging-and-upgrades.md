@@ -1145,7 +1145,8 @@ each of the last two releases, on SQLite and on Postgres.
    names what it can't bring back. The damage check is run after each.
 5. **Files from before the upgrade are used after it:** the site's users file, its content files and its whole-site file, each written by the
    earlier release, are applied to another copy, which then holds what it held. Its content files must be taken, uploads and all: a refusal of what the
-   site itself wrote is a fault (story `1108`).
+   site itself wrote is a fault (story `1108`). One question is let through, of the earlier release's files alone: 0.116 and before wrote no key for a media
+   folder (story `983`), so a folder made on the site is asked about.
 
 What each release's notes say under *Upgrading* is tried by hand when the story is built, as most of it is true of one release. What an answer or a
 refusal says is in the job's log.
