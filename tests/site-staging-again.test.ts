@@ -799,6 +799,62 @@ describe(`a source staged again, keeping edits (story 834, ${dialectUnderTest})`
     expect(says(moved)).toEqual(['"D": where it is was changed in both the workspace and ci.'])
   }, 120_000)
 
+  test('a move no longer brought stays while something made there is in it, whatever Main has binned (story 1163)', async () => {
+    const s = await site()
+    const [guides, guide, made] = [key(), key(), key()]
+    await s.make(guides, 'Guides')
+    await s.make(guide, 'Guide')
+    await s.rebase()
+    // Measured from what the source published last, not from Main as it is.
+    await s.merge(await s.first(s.bundle((c) => c.value(HOME, 'body', 'Published'))))
+    await s.rebase()
+    const workspace = await s.first(
+      s.bundle((c) => {
+        c.node(guide).parent = guides
+      }),
+    )
+    await s.make(made, 'Made', workspace, guide)
+    await s.ok(await s.send('PUT', `${V1}/document/${guide}/move-to-recycle-bin`))
+    const answered = await s.again(s.bundle())
+    expect(answered.status, JSON.stringify(answered.body)).toBe(200)
+    expect(await s.workspaces.pending(await s.idOf(workspace))).toMatchObject([
+      { key: guide, kind: 'move' },
+    ])
+    const pages = await s.inside(workspace)
+    const node = await pages.nodes.byKey(made)
+    expect(node && (await pages.placeOf(node)).binned).toBe(false)
+  }, 120_000)
+
+  for (const how of ['moved', 'deleted'])
+    test(`one no longer ${how} by the source is where Main has it among the others (story 1163)`, async () => {
+      const s = await site()
+      const [a, b, c1, d] = [key(), key(), key(), key()]
+      for (const [k, name] of [
+        [a, 'A'],
+        [b, 'B'],
+        [c1, 'C'],
+        [d, 'D'],
+      ] as const)
+        await s.make(k, name, undefined, HOME)
+      await s.rebase()
+      const workspace = await s.first(
+        s.bundle((c) => {
+          if (how === 'moved') c.node(a).parent = null
+          else c.remove(a)
+        }),
+        '&prune=true',
+      )
+      const sorting = [c1, b, d].map((id, sortOrder) => ({ id, sortOrder }))
+      await s.ok(
+        await s.send('PUT', `${V1}/document/sort`, { parent: { id: HOME }, sorting }, workspace),
+      )
+      const answered = await s.again(s.bundle(), '&prune=true')
+      expect(answered.status, JSON.stringify(answered.body)).toBe(200)
+      await s.merge(workspace)
+      const { items } = await new DocumentRepository(s.db).children(HOME, 0, 100)
+      expect(items.map(({ text }) => text)).toEqual(['A', 'C', 'B', 'D'])
+    }, 120_000)
+
   test('whether a page is live, and when, is compared as its fields are', async () => {
     const s = await site()
     const [news, tip] = [key(), key()]
