@@ -43,6 +43,15 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A time already set is kept.
 
+### Content files and imports
+
+- **An export of content files leaves one file for each item (1110).** `crombolo content export --all` after a page was moved wrote its file in the new folder and left the one in the old, and the next `crombolo site apply` stopped on the same page in two files. The same went for media, for the Library, and for what was renamed or deleted.
+  - A file whose item is somewhere else now, or is gone, is removed, with a folder that is left empty. The command names each, and lists them as `removed` with `-o json`.
+  - A file that names nothing on the site is left and named, as `left`. So is one that can't be read as a content file.
+  - `--root` looks only at the files below the pages it names.
+
+  *Upgrading:* an export into a folder that already has content files can now remove some of them. Commit that folder first if you want to compare. `docs/bundles.md`.
+
 ### Hosting and upgrades
 
 - **A command isn't counted as a server still running (1111).** A `crombolo` command that opened the site was listed as a server until a minute after it ended. So `crombolo status`, `crombolo upgrade`, `crombolo restore`, `crombolo cache rebuild` and the *Servers* health check could name one that had already ended.

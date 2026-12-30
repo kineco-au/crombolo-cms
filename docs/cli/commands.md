@@ -3517,6 +3517,8 @@ crombolo content export --all
 - `leftOut` (array of string)
 - `unsaid` (array of object)
 - `withheld` (integer)
+- `removed` (array of string)
+- `left` (array of object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `auth`.
 

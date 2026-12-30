@@ -6639,6 +6639,22 @@
           "name": "withheld",
           "type": "integer",
           "description": "how many pages were left out as ones you may not open, not counting those below"
+        },
+        {
+          "name": "removed",
+          "type": "array",
+          "description": "the content files taken away, as what they were of has moved or is gone",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "left",
+          "type": "array",
+          "description": "the files it found and left: `file`, and `why` in words",
+          "items": {
+            "type": "object"
+          }
         }
       ],
       "args": [
