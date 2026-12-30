@@ -103,6 +103,7 @@ describe(`a site that names it (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => 
     })
     const standIn = typesenseStandIn()
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: join(root, 'schema'),
         componentsDir: join(root, 'components'),

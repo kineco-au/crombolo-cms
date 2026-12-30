@@ -307,6 +307,7 @@ ${NEW.map((preset) => `    ${aliasOf(preset)}: { type: ${aliasOf(preset)}, name:
 `,
     })
     const h: Harness = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: join(page, 'schema'),
         componentsDir: join(page, 'components'),

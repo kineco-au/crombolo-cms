@@ -22,7 +22,7 @@ const TEXTSTRING = '0cc0eba1-9960-42c9-bf9b-60e150b429ae'
 const TEXTAREA = 'c6bac0dd-4ab9-45b1-8e30-e4b619ee5da3'
 
 async function harness(): Promise<Harness> {
-  const created = await signedInServer()
+  const created = await signedInServer({ eachPublished: true })
   open.push(created)
   return created
 }

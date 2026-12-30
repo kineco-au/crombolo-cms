@@ -42,6 +42,7 @@ export const plainPage = pageType({ name: 'Plain page', allowAtRoot: true })
   const compiler = standInCompiler(root, options.takesMs)
   const { usedMb } = options
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
