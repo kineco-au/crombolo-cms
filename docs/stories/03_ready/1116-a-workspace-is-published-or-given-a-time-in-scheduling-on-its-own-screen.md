@@ -32,7 +32,7 @@ Today a workspace is published through a dialog, “Publish <name>?”, with *Go
 
 **Decided by the maintainer, 2026-12-30:** *Hold once approved* stays, as a third choice in *Publish* beside *Now* and a time, only where approval is needed. It is drawn on the board (artboard 5) and approved before it is built.
 
-**To be decided:** whether a release's page has the same section, without *Unpublish*.
+**Decided by the maintainer, 2026-12-30:** a release's page has the same section, with *Publish* alone: *Now* or a time. It has no *Unpublish*. It is drawn on the board and approved before it is built.
 
 **Tests,** the first failing first: `workspace-scheduling-model.test.ts`; `workspace-go-live-model.test.ts`, `releases-model` and `workspace-request` tests changed; `backoffice-dialogs.test.ts`, with a check that the four functions are gone; the browser test, with `workspace-go-live`, `workspace-send`, `workspace-losses` and `releases` changed. No data is touched.
 
@@ -50,6 +50,7 @@ Today a workspace is published through a dialog, “Publish <name>?”, with *Go
 - [ ] What is in the way of publishing, and what must be agreed to first (stories 789 and 817), are shown and answered in the section.
 - [ ] A time that was missed, one published late, and one whose setter may no longer publish, each say so in the section. Someone who may publish can take the last over with *Make it mine*.
 - [ ] *Releases*, *Scheduled* lists every scheduled workspace with its time, what it does and who set it, in one list.
+- [ ] A release's page has *Scheduling* with *Publish*, *Now* or a time, and no *Unpublish*, for whoever may publish it.
 - [ ] The dialog “Publish <name>?” is gone, and nothing opens it, for a workspace or a release. `tests/backoffice-dialogs.test.ts` passes.
 - [ ] Words are short and in sentence case, with no hint text.
 - [ ] A browser test publishes one workspace now and schedules another, changes its time and unschedules it.
