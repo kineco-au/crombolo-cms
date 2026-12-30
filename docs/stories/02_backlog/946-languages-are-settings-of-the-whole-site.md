@@ -53,7 +53,7 @@ folder and have no `--profile`; `remove` has one. None has `--workspace`, so a w
 
 Settled here: what every language shares comes in as it would. A language left out is not touched here: what this site has in it stays as it is, a replace included. The report lists the languages left out, and any page or Library item left out because it has none of those named. A language named that the file has nothing in, or that this site doesn't have, is refused. The refusal for a language the site lacks gives both ways on: add it, or name the others with `--languages`. An empty site still takes its languages from its first file, only those named where the flag is given, and `site deploy` changes them as now.
 
-**To be decided:** whether a language not shown yet can be mandatory.
+**Decided by the maintainer, 2026-12-30:** a language not shown yet can be mandatory, and counts as mandatory only once it is shown. Until then nothing is refused for want of it. Showing it says first how many live pages have nothing published in it; they stay live in their other languages, and need it at their next publish. `crombolo languages update --shown` says the number too.
 
 **Drawn on a design board first:** the *Languages* list with the mark of one not shown; the language's editor with the switch, for an ordinary, a mandatory and the default language; showing it, with how many pages
 go live; removing one, with the workspaces that hold something in it; the screen while a workspace is open, read only, with the way to Main; the mark in the language picker of a page; and what a workspace says of a change left out at the upgrade.
@@ -73,6 +73,7 @@ an upgrade with an open, an approved and a scheduled workspace, and the commands
 - [ ] While a language isn’t shown to visitors, nothing of it is served or listed: pages, addresses, the sitemap, search, the Delivery API, the helpers a template lists
       languages with, and a front end built apart. Someone signed in to the back office can preview it.
 - [ ] Turning the switch off shows all that was published in it at once.
+- [ ] A mandatory language not shown yet stops no publish, by hand, from a workspace or at a set time. Once shown it does, and pages already live without it stay live. The screen and `crombolo languages update --shown` say how many those are.
 - [ ] An import, or a change from another site, with content in a language the site lacks is refused, naming the languages and both ways on. With `--languages` only those named come in, in the site's folder and with `--profile`, on a dry run as well. What the site has in the others stays as it is, a replace included, and the report lists what was left out. One the file has nothing in, or the site lacks, is refused.
 - [ ] A language change held in a workspace from before the upgrade is handled as decided, and never lost unsaid. `crombolo upgrade check` names those workspaces.
 - [ ] Undoing a publish made before the upgrade that added or removed a language still does what it says, or is refused with why.
