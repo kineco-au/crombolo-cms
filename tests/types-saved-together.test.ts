@@ -97,7 +97,8 @@ async function copiesIn(db: Db, workspace: WorkspaceScope) {
 
 /** The site's types with something of everything a type can hold. */
 async function site() {
-  const { db, makes, opens } = await manyTypesSite(9)
+  // Developed on, the site would soon put back what its files say of the type changed here.
+  const { db, makes, opens } = await manyTypesSite(9, { development: false })
   const made = await makes('everything')
   const types = new ContentTypeRepository(db)
   const all = await types.all()

@@ -100,15 +100,17 @@ export interface Taken {
 }
 
 /** A site of `count` types; the second open at once has a database of its own. */
-export const manyTypesSite = (count: number) => beside(() => started(count), open.length)
+export const manyTypesSite = (count: number, options: { development?: boolean } = {}) =>
+  beside(() => started(count, options), open.length)
 
-async function started(count: number) {
+async function started(count: number, options: { development?: boolean }) {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
   const root = mkdtempSync(join(process.cwd(), 'output', 'many-types-'))
   dirs.push(root)
   writeFiles(root, manyTypes(count))
   const h = await signedInServer({
     config: {
+      ...options,
       siteDir: root,
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

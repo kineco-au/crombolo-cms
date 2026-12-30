@@ -121,10 +121,10 @@ other. Other tests ran beside them, so read a time as rough. The statements vary
 | --- | --- | --- | --- | --- |
 | new type in Main | 42 → 20 ms | 81 → 49 ms | 255 → 113 ms | 845 to 5,119 → 171 to 188 |
 | type saved in Main | 39 → 26 ms | 84 → 47 ms | 262 → 124 ms | 883 to 5,157 → 217 to 219 |
-| first type saved in a workspace | 119 → 31 ms | 293 → 57 ms | 1020 → 121 ms | 3,762 to 32,588 → 397 to 431 |
+| first type saved in a workspace | 119 → 31 ms | 293 → 57 ms | 1020 → 121 ms | 3,762 to 32,588 → 399 to 433 |
 | type saved in a workspace | 52 → 19 ms | 101 → 30 ms | 282 → 61 ms | 1,663 to 9,209 → 307 to 332 |
 | workspace published | 106 → 66 ms | 288 → 138 ms | 921 → 345 ms | 1,745 to 16,000 → 402 to 407 |
-| change staged elsewhere | 68 → 22 ms | 191 → 41 ms | 721 → 76 ms | 1,944 to 23,229 → 300 to 314 |
+| change staged elsewhere | 68 → 22 ms | 191 → 41 ms | 721 → 76 ms | 1,944 to 23,229 → 302 to 316 |
 | change published there | 92 → 63 ms | 235 → 118 ms | 848 → 315 ms | 1,470 to 15,725 → 399 to 402 |
 
 | On Postgres | 10 types | 50 types | 200 types | Statements at 10 and 200 |
@@ -144,7 +144,7 @@ the server mostly idle. That fits what was reported to `1101` from a hosted site
 | What was repeated for every type | Now |
 | --- | --- |
 | Reading the site's types, five or six statements for each and its data types and folders beside it, three times a save | read together, in a fixed number of statements up to 400 types |
-| Writing every type and data type again on each publish and each change staged, some 75 to 115 statements each | one whose rows are already what would be written is left alone |
+| Writing every type and data type again on each publish and each change staged, some 75 to 115 statements each | one whose rows are already what would be written is left alone. In a workspace a type is written again where it names one of Main's that the workspace has its own copy of by now: a built-in changed there later, or a composition |
 | Copying every type of Main into a workspace, one by one, as its first type is saved | copied together, a statement for each table |
 | Laying out and reading the whole set of definitions five times to plan a publish and four to apply it | three times each |
 | Comparing each type written with every field stored, as a change of language is looked for | looked up by key and by name |
