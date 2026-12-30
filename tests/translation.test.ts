@@ -3,12 +3,14 @@
  * the command line have them: what is behind, the jobs, their files, the workspace what comes
  * back is reviewed in, and what its merge records. Nothing reaches Main before that merge.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, TranslationRepository, UserGroupRepository } from '@crombolo/data'
 import type { JobDetail, JobView, PageTranslations, Sent } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { aboutMain } from './support/about-main.ts'
 import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
@@ -83,6 +85,7 @@ async function site(config: Record<string, unknown> = {}) {
   dirs.push(root)
   writeFiles(root, FILES)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -475,6 +478,7 @@ describe(`a page sent for translation (${dialectUnderTest})`, () => {
   }, 60_000)
 
   test('is refused without workspaces, and where content is locked', async () => {
+    aboutMain('1119')
     const off = await site({ workspaces: false })
     const key = await off.page('Ferries', 'Harbour')
     expect(await off.says(409, off.send('POST', JOBS, { pages: [key], to: ['fr-FR'] }))).toContain(

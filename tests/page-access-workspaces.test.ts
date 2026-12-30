@@ -4,10 +4,12 @@
  * in Main; changed on both sides it is a conflict on `@access`, settled either way; set
  * straight in Main it closes the person's change and is announced, as a publish is.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -53,6 +55,7 @@ async function site() {
     'components/content-types/contentPage.tsx': VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -173,6 +176,7 @@ describe(`who may see a page, in a workspace (${dialectUnderTest}, story 460)`, 
   }, 30_000)
 
   test('set straight in Main, it closes the change and is announced, as a publish is', async () => {
+    aboutMain('1119')
     const s = await site()
     const announced = async () =>
       (

@@ -92,6 +92,7 @@ async function site(cache: CacheOptions = {}, deliveryApi: DeliveryApiOptions = 
     'components/media-types/photo.type.ts': PHOTO_TYPE,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

@@ -5,6 +5,7 @@
  * source site *serves*, not what an editor happens to have half-written — so
  * most of this is about which values travel and which do not.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,6 +17,7 @@ import {
   RedirectRepository,
 } from '@crombolo/data'
 import { exportBundle } from '@crombolo/transfer'
+import { aboutMain } from './support/about-main.ts'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -95,6 +97,7 @@ describe(`exporting a bundle (${dialectUnderTest})`, () => {
     const site = pageSite()
     dir = site.root
     h = await signedInServer({
+      eachPublished: true,
       config: { schemaDir: site.schemaDir, componentsDir: site.componentsDir },
     })
     typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key as string
@@ -113,6 +116,7 @@ describe(`exporting a bundle (${dialectUnderTest})`, () => {
     expect(
       (await h.put(`${V1}/document/${landing}/publish`, { publishSchedules: [] })).status,
     ).toBe(200)
+    aboutMain('1123')
     draft = await make('Draft', root, [
       { alias: 'title', culture: null, segment: null, value: 'Only ever a draft' },
     ])
@@ -140,6 +144,7 @@ describe(`exporting a bundle (${dialectUnderTest})`, () => {
   })
 
   test('carries published values by default, and the draft with --drafts', async () => {
+    aboutMain('1123')
     // Edit without publishing: the site still serves the old title.
     expect(
       (
@@ -263,6 +268,7 @@ describe(`what a bundle must never carry (${dialectUnderTest})`, () => {
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const site = pageSite()
     const h = await signedInServer({
+      eachPublished: true,
       config: { schemaDir: site.schemaDir, componentsDir: site.componentsDir },
     })
     try {

@@ -2,6 +2,7 @@
  * Story 025: dictionary items — the Translation section's tree, list and editor,
  * move rules, and `.udt` export and import as Umbraco writes them.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { DictionaryRepository } from '@crombolo/data'
 import {
@@ -11,6 +12,7 @@ import {
   writeDictionaryUdt,
   writeUdt,
 } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 
 const open: Harness[] = []
@@ -23,7 +25,7 @@ afterEach(async () => {
 })
 
 async function site() {
-  const h = await signedInServer()
+  const h = await signedInServer({ eachPublished: true })
   open.push(h)
   await h.post(`${V1}/language`, {
     isoCode: 'da-DK',
@@ -57,6 +59,7 @@ async function site() {
 
 describe('dictionary items', () => {
   test('create, read, list, tree and update', async () => {
+    aboutMain('1119')
     const { h, create, key } = await site()
     const labels = await key('Labels', null, {})
     const readMore = await key('Labels.ReadMore', labels, {
@@ -230,7 +233,7 @@ describe('dictionary items', () => {
    * implementation, which is what these exercise.
    */
   test('the whole dictionary round trips, items upserting by key', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     const repo = new DictionaryRepository(h.server.db)
     const parent = crypto.randomUUID()
@@ -275,7 +278,7 @@ describe('dictionary items', () => {
   })
 
   test('a translation for a language this site has not got is skipped, and said so', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     const key = crypto.randomUUID()
     const text = writeUdt({
@@ -297,7 +300,7 @@ describe('dictionary items', () => {
   })
 
   test('a file that is not a dictionary export is refused by name', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     expect(await importDictionaryUdt(h.server.db, '<Other />', null)).toMatchObject({
       ok: false,
@@ -316,7 +319,7 @@ describe('dictionary items', () => {
   })
 
   test('an export of nothing is empty rather than a file with no items', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     expect(await dictionaryToUdt(new DictionaryRepository(h.server.db))).toEqual([])
   })

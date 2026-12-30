@@ -3,11 +3,13 @@
  *
  * create page → edit → save draft → publish → render at its URL → roll back.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, cacheInstructionsAfter, DocumentRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -85,6 +87,7 @@ async function scaffold(
     ),
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -115,6 +118,7 @@ async function createPage(
 
 describe('documents', () => {
   test('creates one and reads its values back', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await scaffold()
     const key = await createPage(h, typeKey, componentKey, 'Home', [
       { alias: 'title', value: 'Welcome' },
@@ -148,6 +152,7 @@ describe('documents', () => {
   })
 
   test('saving a draft records a version, and only for what changed', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await scaffold()
     const key = await createPage(h, typeKey, componentKey, 'Home', [
       { alias: 'title', value: 'First' },
@@ -203,6 +208,7 @@ describe('documents', () => {
   })
 
   test('editing after publishing marks pending changes', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await scaffold()
     const key = await createPage(h, typeKey, componentKey, 'Home', [
       { alias: 'title', value: 'Live' },
@@ -220,6 +226,7 @@ describe('documents', () => {
   })
 
   test('refuses to publish below an unpublished ancestor', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await scaffold()
     const parent = await createPage(h, typeKey, componentKey, 'Parent')
     const child = await createPage(h, typeKey, componentKey, 'Child', [], parent)
@@ -282,6 +289,7 @@ describe('documents', () => {
   })
 
   test('refuses to publish a page while it is in the recycle bin', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await scaffold()
     const key = await createPage(h, typeKey, componentKey, 'Home')
     await h.call(`${V1}/document/${key}/move-to-recycle-bin`, { method: 'PUT' })
@@ -318,6 +326,7 @@ describe('what would stop a publish', () => {
   })
 
   test('an unpublished ancestor, unless the same run is publishing it', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await scaffold()
     const root = await createPage(h, typeKey, componentKey, 'Home')
     const child = await createPage(h, typeKey, componentKey, 'About', [], root)
@@ -339,6 +348,7 @@ describe('what would stop a publish', () => {
   })
 
   test('an empty mandatory property, named', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await scaffold({ type: STRICT })
     const key = await createPage(h, typeKey, componentKey, 'Home')
     const blockers = await blockersFor(h, key)
@@ -356,6 +366,7 @@ describe('what would stop a publish', () => {
 
 describe('versioning and rollback', () => {
   test('restores an old version into the draft without rewriting history', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await scaffold()
     const key = await createPage(h, typeKey, componentKey, 'Home', [
       { alias: 'title', value: 'Original' },
@@ -422,6 +433,7 @@ describe('versioning and rollback', () => {
 
 describe('rendering', () => {
   test('renders a published page at its URL', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await scaffold()
     const key = await createPage(h, typeKey, componentKey, 'Home', [
       { alias: 'title', value: 'Welcome home' },
@@ -527,6 +539,7 @@ describe('rendering', () => {
   })
 
   test('serves the published version, not the draft', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await scaffold()
     const key = await createPage(h, typeKey, componentKey, 'Home', [
       { alias: 'title', value: 'Published' },
@@ -654,6 +667,7 @@ async function strictScaffold() {
     'components/content-types/homePage.tsx': VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -746,6 +760,7 @@ describe('story 020 document workspace', () => {
   })
 
   test('create-and-publish refuses with the same errors and creates nothing; then creates, publishes and renders', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await strictScaffold()
     const refused = await h.post(`${V1}/document/create-and-publish`, {
       ...body(typeKey, componentKey, 'Home', { title: '' }),
@@ -771,6 +786,7 @@ describe('story 020 document workspace', () => {
   })
 
   test('update-and-publish, and the published read shows the published values, not the draft', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await strictScaffold()
     const key = await createPage(h, typeKey, componentKey, 'Home', [
       { alias: 'title', value: 'v1' },
@@ -818,6 +834,7 @@ describe('story 020 document workspace', () => {
   })
 
   test('the tree: rich items, ancestors, siblings, search', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await strictScaffold()
     const home = await createPage(h, typeKey, componentKey, 'Home', [
       { alias: 'title', value: 'H' },
@@ -877,6 +894,7 @@ describe('story 020 document workspace', () => {
   })
 
   test("the Info tab: the page's audit log, and empty references and redirects", async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await strictScaffold()
     const me = (await h.json<{ id: string }>(`${V1}/user/current`)).id
     const home = await createPage(h, typeKey, componentKey, 'Home', [
@@ -997,6 +1015,7 @@ describe('story 020 document workspace', () => {
   })
 
   test('document items carry their type and state, which the create dialog needs for allowed children', async () => {
+    aboutMain('1123')
     const { h, typeKey, componentKey } = await strictScaffold()
     const home = await createPage(h, typeKey, componentKey, 'Home', [
       { alias: 'title', value: 'H' },

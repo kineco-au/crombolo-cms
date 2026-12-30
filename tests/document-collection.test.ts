@@ -55,6 +55,7 @@ async function site() {
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   writeFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), PAGE)
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)

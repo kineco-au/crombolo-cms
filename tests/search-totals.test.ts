@@ -61,6 +61,7 @@ async function site(deliveryApi: DeliveryApiOptions, config: Record<string, unkn
     'components/content-types/notice.tsx': view,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

@@ -24,6 +24,7 @@ import {
 } from '@crombolo/server'
 import { UNAVAILABLE } from '../packages/backoffice-host/plugin/notifications-dialog.js'
 import { ROOT } from '../scripts/packages.ts'
+import { aboutMain } from './support/about-main.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -84,6 +85,7 @@ async function site(email: EmailPort | null = capturing()) {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -186,6 +188,7 @@ describe('which changes notify', () => {
 
 describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
   test('a publish e-mails who asked, once, with who did it and a link — and not the person who did it', async () => {
+    aboutMain('1119')
     const { h, create, subscribe, rows, email } = await site()
     const home = await create('Home')
     const editor = await signInAsGroup(h, 'editor', 'ed@example.test')
@@ -255,6 +258,7 @@ describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
   })
 
   test('moving to the recycle bin tells the people where the page was; restoring and copying notify too', async () => {
+    aboutMain('1119')
     const { h, create, subscribe, rows } = await site()
     const home = await create('Home')
     const page = await create('Page', home)
@@ -312,6 +316,7 @@ describe(`content notifications (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
   })
 
   test('scheduled publishing notifies as an editor would, naming the schedule', async () => {
+    aboutMain('1122')
     const { h, create, subscribe, rows } = await site()
     const home = await create('Home')
     const editor = await signInAsGroup(h, 'editor', 'ed@example.test')

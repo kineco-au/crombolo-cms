@@ -145,6 +145,7 @@ describe('an async page', () => {
     for (const [name, source] of Object.entries(components))
       writeFileSync(join(root, 'components', name), source)
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),
@@ -301,6 +302,7 @@ export const eventsPage = pageType({
       guideComponent('shared/layout.tsx'),
     )
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),

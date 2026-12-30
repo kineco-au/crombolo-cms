@@ -5,6 +5,7 @@
  * page's draft as its person, checked again on every request, and published
  * content everywhere else.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import {
   signPreviewLink,
 } from '../packages/server/src/preview-links.ts'
 import { previewSigningSecret, readPreviewToken } from '../packages/server/src/preview-tokens.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -68,6 +70,7 @@ async function site() {
     'components/content-types/contentPage.tsx': VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -115,6 +118,7 @@ const cookieOf = (response: Response) => response.headers.get('set-cookie')?.spl
 
 describe(`a preview link (${dialectUnderTest})`, () => {
   test('opens its page’s draft once, behind a cookie, and published content elsewhere', async () => {
+    aboutMain('1123')
     const { h, about, visit, ask } = await site()
     const asked = await ask(h, about)
     expect(asked.status).toBe(200)
@@ -147,6 +151,7 @@ describe(`a preview link (${dialectUnderTest})`, () => {
   })
 
   test('ends when its person is locked out', async () => {
+    aboutMain('1123')
     const { h, about, visit, ask } = await site()
     const editor = await signInAsGroup(h, 'editor')
     open.push(editor)

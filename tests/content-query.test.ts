@@ -17,6 +17,7 @@ import {
 } from '@crombolo/data'
 import { memoryKeychain, OPERATOR_SCOPE } from '@crombolo/server'
 import { discover, RemoteClient, signIn } from '../packages/cli/src/remote/client.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -107,7 +108,9 @@ beforeAll(async () => {
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   writeFileSync(join(root, 'components', 'content-types', 'section.type.ts'), SECTION)
   writeFileSync(join(root, 'components', 'content-types', 'article.type.ts'), ARTICLE)
+  aboutMain('1123')
   h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

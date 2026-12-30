@@ -6,6 +6,7 @@
  * revert must refuse to do quietly: discard an edit made since, and undo a run
  * that a later one built on.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -22,6 +23,7 @@ import {
   importBundle,
   revertRun,
 } from '@crombolo/transfer'
+import { aboutMain } from './support/about-main.ts'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -65,6 +67,7 @@ async function site(): Promise<{ h: Harness; typeKey: string }> {
     'components/content-types/contentPage.tsx': VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -186,6 +189,7 @@ describe(`reverting an import (${dialectUnderTest})`, () => {
   })
 
   test('a node that was not published before is not published by the revert', async () => {
+    aboutMain('1123')
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const target = await site()
     const key = await make(target.h, target.typeKey, 'Draft', null, 'Draft value')
@@ -199,6 +203,7 @@ describe(`reverting an import (${dialectUnderTest})`, () => {
   })
 
   test('refuses to discard an edit made since the import, until asked', async () => {
+    aboutMain('1123')
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const target = await site()
     const key = await make(target.h, target.typeKey, 'Page', null, 'Original')
@@ -224,6 +229,7 @@ describe(`reverting an import (${dialectUnderTest})`, () => {
   })
 
   test('discard goes ahead and reverts over the later edit', async () => {
+    aboutMain('1123')
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const target = await site()
     const key = await make(target.h, target.typeKey, 'Page', null, 'Original')

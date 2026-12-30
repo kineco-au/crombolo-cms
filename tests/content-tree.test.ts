@@ -4,6 +4,7 @@
  * command line alike; a selection is checked whole before any of it is written;
  * and media writes record their audit entry with the change.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -30,6 +31,7 @@ import {
   RedirectRepository,
 } from '@crombolo/data'
 import { createMediaEventSink, siteDocumentOperations } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -76,6 +78,7 @@ async function site() {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -387,6 +390,7 @@ describe('media goes through its own operations', () => {
   })
 
   test('through the backoffice, a media write is recorded once', async () => {
+    aboutMain('1119')
     const { h, create, folderType, imageType, audit } = await media()
     const brand = await create('Brand', null, folderType)
     const logo = await create('Logo', null, imageType)

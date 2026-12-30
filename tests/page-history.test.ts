@@ -2,6 +2,7 @@
  * Story 592: a page's history by language, rolled back whole, in one language or by
  * property, and kept whole by cleanup.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import {
   restoreBlockLanguage,
 } from '@crombolo/data'
 import { blocksAsSeen, siteDocumentOperations } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -59,6 +61,7 @@ async function site() {
   dirs.push(root)
   writeFiles(root, FILES)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -119,6 +122,7 @@ async function site() {
 
 describe(`a page's history by language (${dialectUnderTest}, story 592)`, () => {
   test('each version names the properties it changed in each language, and what it published', async () => {
+    aboutMain('1123')
     const { create, save, publish, repo } = await site()
     const key = await create({ en: 'Hello', fr: 'Bonjour', hero: 'a.jpg' })
     await save(key, { en: 'Hello', fr: 'Salut', hero: 'a.jpg' })
@@ -151,6 +155,7 @@ const HISTORY = `${BACKOFFICE}/crombolo/api/history/content`
 
 describe(`the History tab's answers (${dialectUnderTest}, story 592)`, () => {
   test('one language lists only the versions that touched it and its changes; the draft always', async () => {
+    aboutMain('1123')
     const { h, create, save, publish } = await site()
     const key = await create({ en: 'Hello', fr: 'Bonjour', hero: 'a.jpg' })
     await save(key, { en: 'Hi', fr: 'Bonjour', hero: 'a.jpg' })
@@ -190,6 +195,7 @@ describe(`the History tab's answers (${dialectUnderTest}, story 592)`, () => {
   })
 
   test('an unpublish, which makes no version, is listed as an event', async () => {
+    aboutMain('1123')
     const { h, create, publish } = await site()
     const key = await create({ en: 'Hello', fr: 'Bonjour', hero: 'a.jpg' })
     await publish(key, ['en-US', 'fr-FR'])
@@ -373,6 +379,7 @@ describe(`who may restore what (${dialectUnderTest}, story 592)`, () => {
 
 describe(`cleanup keeps the history whole (${dialectUnderTest}, story 592)`, () => {
   test('every version once live is kept, and each save removed leaves a record', async () => {
+    aboutMain('1123')
     const { h, create, save, publish, repo } = await site()
     const key = await create({ en: 'One', fr: 'Un', hero: 'a.jpg' })
     await publish(key, ['en-US', 'fr-FR'])

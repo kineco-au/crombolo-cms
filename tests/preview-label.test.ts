@@ -5,6 +5,7 @@
  * site's visitors, an editor's own preview, a workspace's site, a part of a page, nor anything
  * that is not a page.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -26,6 +27,7 @@ import {
 } from '../packages/server/src/preview-links.ts'
 import { previewSigningSecret } from '../packages/server/src/preview-tokens.ts'
 import { SCRATCH_COOKIE } from '../packages/server/src/scratch.ts'
+import { aboutMain } from './support/about-main.ts'
 import { componentRoutes } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
@@ -116,6 +118,7 @@ async function site(config: Record<string, unknown> = {}) {
     'package.json': '{ "name": "site", "type": "module" }\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       publicDir: join(root, 'public'),
@@ -374,6 +377,7 @@ describe(`the label a preview link's holder sees (${dialectUnderTest})`, () => {
   }, 60_000)
 
   test('names the workspace, whatever it is called, on its pages and once it is gone', async () => {
+    aboutMain('1123')
     const s = await site()
     const key = await s.opened('Spring <b>&</b> "sale"')
     const holder = await linked(s, s.cottage, key)
@@ -402,6 +406,7 @@ describe(`the label a preview link's holder sees (${dialectUnderTest})`, () => {
 
 describe(`Exit preview, for a link's holder (${dialectUnderTest})`, () => {
   test('goes to the same page live, and ends the preview with what its visit kept', async () => {
+    aboutMain('1123')
     const s = await site()
     const holder = await linked(s, s.cottage)
     expect(await holder.act('send', '/cottage')).toMatchObject({ sent: 'intercepted' })
@@ -459,6 +464,7 @@ describe(`Exit preview, for a link's holder (${dialectUnderTest})`, () => {
   }, 60_000)
 
   test('never leaves the site, and goes home from a page the live site has not', async () => {
+    aboutMain('1123')
     const s = await site()
     const draft = await s.page('Annexe', s.home, { live: false })
     const holder = await linked(s, draft)
