@@ -21,7 +21,16 @@ import {
   type State,
   stateOf,
 } from './operation-rules.ts'
-import { type SequenceSite, sequenceSite, TREES, type Tree, writesOf } from './operation-site.ts'
+import {
+  changesOf,
+  reverted,
+  type SequenceSite,
+  sequenceSite,
+  TREES,
+  type Tree,
+  writesOf,
+} from './operation-site.ts'
+import { takenDown, timeComes, type Untils, untils } from './operation-until.ts'
 import { NOT_RECORDED, OPERATIONS, type Operation } from './operations.ts'
 import { secondSite } from './second-site.ts'
 import { expectUndamaged } from './undamaged.ts'
@@ -54,6 +63,8 @@ export interface Sequence {
   ahead?: boolean
   /** Each workspace is published as a change with no workspace (story 1148). */
   once?: boolean
+  /** Each workspace that puts pages up has a time they come down at, after the last step (story 1117). */
+  until?: boolean
 }
 
 /** On Postgres, two of three seeds go from one database to the other; on SQLite there is no other. */
@@ -67,6 +78,9 @@ export const aheadOf = (seed: number) => seed % 5 === 0
 
 /** One seed in four publishes what its workspaces did as changes with no workspace (story 1148). */
 export const onceOf = (seed: number) => seed % 4 === 1
+
+/** One seed in seven has what its workspaces put up come down at a time (story 1117). */
+export const untilOf = (seed: number) => seed % 7 === 2
 
 const PLACE = new RegExp(`^(${SEQUENCE_PLACES.join('|')}): (.+)$`)
 const MADE = /^(what is below )?what step (\d+) made$/
@@ -318,10 +332,10 @@ interface Done {
  * site takes each change of Main's as it is made, unless it is to go without.
  */
 export async function played(
-  { tree, steps, between, ahead = false, once = false }: Sequence,
+  { tree, steps, between, ahead = false, once = false, until = false }: Sequence,
   { alone = false }: { alone?: boolean } = {},
 ): Promise<Played> {
-  if (tree === 'mixed') return playedMixed(steps, { between, alone, ahead, once })
+  if (tree === 'mixed') return playedMixed(steps, { between, alone, ahead, once, until })
   const s = await sequenceSite(tree, {}, between?.[0])
   const start = await stateOf(s)
   const shared = { faults: [] as Fault[], steps: [] as string[], closed: closedText(start) }
@@ -329,6 +343,7 @@ export async function played(
   const main: Run = { ...shared, s, began: start }
   type Open = Run & { base: Base; along: Along; alone: boolean; imported?: boolean }
   const open = new Map<SequencePlace, Open>()
+  const down = until ? untils() : undefined
   const done = new Map<number, Done>()
   const nth = new Map<number, number>()
   let lastDone: number | undefined
@@ -400,7 +415,7 @@ export async function played(
     const before = shared.steps.length
     if (once) await asOnlyAChange(s.h, run.workspace)
     if (ahead && run.alone) await second?.takeOpen(run.workspace)
-    const published = await goLive(run, run.alone)
+    const published = await goLive(run, run.alone, down)
     for (let n = before; n < shared.steps.length; n++)
       shared.steps[n] = `${place}, ${shared.steps[n]}`
     if (!published) {
@@ -414,6 +429,32 @@ export async function played(
     writes.length = 0
     await carry(published.change)
     return published
+  }
+
+  /** What was put up until a time comes down at it, which is then undone. */
+  const comesDown = async (its: Untils) => {
+    const [before, recorded] = [await stateOf(s), await changesOf(s)]
+    writes.length = 0
+    shared.faults.push(...breaks('refused', await timeComes(s, its)))
+    const after = await stateOf(s)
+    const should = takenDown(before, its)
+    shared.steps.push('the time to unpublish comes')
+    shared.faults.push(...breaks('meant', differs(s.labels, should, after)))
+    const changes = (await changesOf(s)).filter((each) => !recorded.includes(each)).reverse()
+    if (differs(s.labels, before, after).length === 0) return
+    if (changes.length === 0)
+      shared.faults.push(...breaks('recorded', ['what came down is in no change']))
+    if (second && shared.faults.length === 0) {
+      shared.faults.push(...(await second.follow({ changes, writes })))
+      shared.steps.push(...second.steps.splice(0))
+    }
+    if (shared.faults.length > 0) return
+    for (const change of changes.toReversed()) {
+      const undone = await reverted(s, change)
+      const text = await undone.text()
+      if (!undone.ok) shared.faults.push(...breaks('refused', [`undoing it was refused: ${text}`]))
+    }
+    shared.faults.push(...breaks('undone', differs(s.labels, before, await stateOf(s))))
   }
 
   const doStep = async (planned: Planned): Promise<void> => {
@@ -532,6 +573,7 @@ export async function played(
         await live(place)
         if (shared.faults.length > 0) break
       }
+    if (down && shared.faults.length === 0) await comesDown(down)
     if (shared.faults.length === 0) await visited(main, await stateOf(s))
   } finally {
     await expectUndamaged(s.h).catch((error: Error) => {

@@ -2747,6 +2747,7 @@ export function createWorkspacesApi(
         : ownRefusals(mergingHere(), one, principal),
     rightsRefusals: (one, principal) => approvedRefusals(mergingHere(), one, principal, {}),
     covering: (one) => coveringNow(one),
+    putsUp: async (one) => putUpBy(await mergingHere().preview(one)).length,
     mayNotChange,
     hiddenIn,
     agreed: (one, accepted) => agreed(one, accepted),
@@ -3038,6 +3039,12 @@ export function createWorkspacesApi(
   const releasable = async (principal: Principal): Promise<boolean> =>
     mayManageReleases(principal) || (await new WorkspaceReleaseRepository(db).anyOpen())
 
+  /** When what a published one put up comes down, as the change that does it stands now. */
+  const untilStands = async (key: string): Promise<{ until?: string }> => {
+    const goLive = (await workspaces.byKey(key))?.goLive
+    return goLive ? { until: goLive.at.toISOString() } : {}
+  }
+
   /** A workspace as its routes answer it, with what it has in conflict (story 407). */
   const viewed = async (workspace: Workspace, principal: Principal) => ({
     ...viewOf(
@@ -3054,6 +3061,7 @@ export function createWorkspacesApi(
       ? { goLive: (await scheduledViews([workspace], principal)).get(workspace.id) }
       : {}),
     ...(workspace.takesDown ? { passedOver: await untils.passedOver(workspace) } : {}),
+    ...(workspace.untilMade ? await untilStands(workspace.untilMade) : {}),
     ...(workspace.wentLive
       ? {
           wentLive: {
@@ -6127,6 +6135,7 @@ export function createWorkspacesApi(
     goLive,
     looksRound,
     /** Story 1148: whether someone not in a change with no workspace may do all it does. */
+    passedOver: (one: Workspace): Promise<string[]> => untils.passedOver(one),
     mayAct: async (principal: Principal, one: Workspace): Promise<boolean> =>
       (await acting(one, principal)).actsFor !== undefined,
     /**

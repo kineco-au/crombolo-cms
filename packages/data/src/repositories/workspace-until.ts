@@ -66,6 +66,10 @@ export interface UntilToMake {
   pages: PutUp[] | null
 }
 
+/** The key of the second change made as this was published; undefined for none. Pure. */
+export const untilMadeOf = (row: Row): string | undefined =>
+  row.until_made && row.until_made !== 'none' ? String(row.until_made) : undefined
+
 export class WorkspaceUntilRepository {
   #db: Db
   constructor(db: Db) {

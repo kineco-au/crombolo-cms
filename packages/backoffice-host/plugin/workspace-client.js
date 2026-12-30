@@ -911,8 +911,11 @@ export const workspacesApi = {
    * Published now, or story 788, given a time to go live at, an ISO one, or another; `answers`
    * and `ahead` as `aheadWith` has them. And the time taken off.
    */
-  publish: (key, { at, accept = [], answers, ahead } = {}) =>
-    call(`/${key}/publish`, { method: 'POST', ...aheadWith({ at, accept, answers }, ahead) }),
+  publish: (key, { at, until, accept = [], answers, ahead } = {}) =>
+    call(`/${key}/publish`, {
+      method: 'POST',
+      ...aheadWith({ at, until, accept, answers }, ahead),
+    }),
   unschedule: (key) => call(`/${key}/unschedule`, { method: 'POST' }),
   view: (key) => call(`/${key}`),
   /**

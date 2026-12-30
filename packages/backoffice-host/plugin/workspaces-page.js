@@ -458,7 +458,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         forApproval = JSON.parse(sessionStorage.getItem(`${APPROVALS_KEY}${id}`) ?? '[]')
       } catch {}
       // Story 788: one published at a time says which, and who set it.
-      const { wentLive } = change.workspaceKey
+      const { wentLive, until, passedOver } = change.workspaceKey
         ? await workspacesApi.view(change.workspaceKey).catch(() => ({}))
         : {}
       if (this._summary?.id !== id) return
@@ -466,6 +466,8 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         id,
         change,
         wentLive,
+        until,
+        passedOver,
         sections: mergeSections(change, items, forApproval),
         urls,
       }
@@ -511,7 +513,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
       this.#loadSummary(id)
       return html`<section class="detail"><p class="hint">Loading…</p></section>`
     }
-    const { change, sections, urls, says, loading, wentLive } = this._summary
+    const { change, sections, urls, says, loading, wentLive, until, passedOver } = this._summary
     if (loading) return html`<section class="detail"><p class="hint">Loading…</p></section>`
     if (says) return html`<section class="detail"><p>${says}</p></section>`
     const name = (change.name ?? 'A workspace')
@@ -537,9 +539,15 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
         ${
           undone
             ? html`<p class="hint">${undoneLine(change.undone, when)}</p>`
-            : wentLive
+            : wentLive || until || passedOver?.length > 0
               ? html`<crombolo-scheduling
-                  .published=${{ at: change.finishedAt ?? change.startedAt, wentLive }}
+                  .published=${{
+                    at: change.finishedAt ?? change.startedAt,
+                    by: change.publishedBy,
+                    wentLive,
+                    until,
+                    passedOver,
+                  }}
                 ></crombolo-scheduling>`
               : html`<p class="hint">
                   Published ${when(change.finishedAt ?? change.startedAt)}${change.publishedBy ? html` by ${personOf(change.publishedBy)}` : nothing}

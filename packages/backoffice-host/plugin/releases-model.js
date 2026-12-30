@@ -6,6 +6,7 @@
 import { valueWords } from './scheduled-prompt-model.js'
 import { forScreen } from './screen-words.js'
 import { dayMoment, GO_LIVE_TAGS, GO_LIVE_WORDS, longMoment } from './workspace-go-live-model.js'
+import { passedOverWords } from './workspace-scheduling-model.js'
 
 export const RELEASE_WORDS = {
   releases: 'Releases',
@@ -109,16 +110,27 @@ export function releaseAbout(row, timeZone, now = Date.now()) {
   ])
 }
 
+/** "1 page new", where that is all it does; "1 page unpublished" of what takes another's down. */
+const rowDoes = (row) => {
+  if (row.takesDown > 0) return `${counted(row.takesDown, 'page')} unpublished`
+  if (row.putsUp > 0 && row.putsUp === row.changes) return `${counted(row.putsUp, 'page')} new`
+  return counted(row.changes, 'change')
+}
+
 /**
- * What one with a time does: "12 changes", or "Release of 3 workspaces"; and why it is stuck.
+ * What one with a time does: "12 changes", or "Release of 3 workspaces"; until when, and why it is
+ * stuck.
  *
  * @param {any} row
+ * @param {string} [timeZone]
+ * @param {number} [now]
  */
-export const scheduledAbout = (row) =>
+export const scheduledAbout = (row, timeZone, now = Date.now()) =>
   joined([
     row.kind === 'release'
       ? `Release of ${counted(row.workspaces.length, 'workspace')}`
-      : counted(row.changes, 'change'),
+      : rowDoes(row),
+    row.until ? `until ${dayMoment(row.until, timeZone, now)}` : '',
     reasonOf(row),
   ])
 
@@ -155,6 +167,7 @@ export const publishedAbout = (row, timeZone) =>
     longMoment(row.publishedAt, timeZone),
     row.kind === 'release' ? counted(row.workspaces, 'workspace') : rowHolds(row),
     counted(row.changes, 'change'),
+    passedOverWords(row.passedOver),
   ])
 
 /**

@@ -38,7 +38,13 @@ import { WorkspaceFileRepository } from './workspace-files.ts'
 import { goLiveOf, standIn, type WorkspaceGoLive, wentLiveOf } from './workspace-go-live.ts'
 import { placesIn, type WorkspacePlaces } from './workspace-places.ts'
 import { OPEN_REQUEST_STATES } from './workspace-requests.ts'
-import { type TakesDown, takesDownOf, untilOf, type WorkspaceUntil } from './workspace-until.ts'
+import {
+  type TakesDown,
+  takesDownOf,
+  untilMadeOf,
+  untilOf,
+  type WorkspaceUntil,
+} from './workspace-until.ts'
 
 /** A change staged in a workspace (story 383), with the schedules its merge sets (story 395). */
 /** How lately a workspace changed a page for someone else opening it to be told. */
@@ -199,6 +205,8 @@ export interface Workspace {
   until?: WorkspaceUntil
   /** Story 1117: what it takes down, which another put up until now. */
   takesDown?: TakesDown
+  /** Story 1117: the key of the change made as this was published, to take down what it put up. */
+  untilMade?: string
   /** Story 790: the release it is in, open or published. */
   release?: {
     id: number
@@ -1670,10 +1678,15 @@ const readOnlyOf = (
 const untilAnd = (
   row: { state?: string | null },
   request: string | undefined,
-): Pick<Workspace, 'until' | 'takesDown'> => {
+): Pick<Workspace, 'until' | 'takesDown' | 'untilMade'> => {
   const until = row.state === 'merged' ? undefined : untilOf(row, request)
   const takesDown = takesDownOf(row)
-  return { ...(until ? { until } : {}), ...(takesDown ? { takesDown } : {}) }
+  const untilMade = untilMadeOf(row)
+  return {
+    ...(until ? { until } : {}),
+    ...(takesDown ? { takesDown } : {}),
+    ...(untilMade ? { untilMade } : {}),
+  }
 }
 
 const nameOf = (row: { name: string }) => String(row.name).trim().toLowerCase()

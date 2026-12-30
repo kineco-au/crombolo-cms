@@ -43,6 +43,7 @@ import {
   sequenceSite,
   type Tree,
 } from './operation-site.ts'
+import { type Untils, withUntil } from './operation-until.ts'
 import {
   type Aim,
   goesTo,
@@ -542,7 +543,11 @@ export type Changed = NonNullable<Step['undoes']>
  * Publishes the workspace, going ahead with all it asks about; undefined where it was refused,
  * which it may not be where nothing else changed Main.
  */
-export async function goLive(run: Run, alone: boolean): Promise<Changed | undefined> {
+export async function goLive(
+  run: Run,
+  alone: boolean,
+  until?: Untils,
+): Promise<Changed | undefined> {
   const { s, faults, workspace } = run
   const at = `${s.workspaces}/${workspace}`
   const main = await stateOf(s)
@@ -569,7 +574,8 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
     ...plan.findings.map((f) => f.id),
     ...plan.toAccept.map((a) => a.accept),
   ]
-  const answer = await s.send('POST', `${at}/publish`, { accept })
+  const down = await withUntil(s, workspace as string, until)
+  const answer = await s.send('POST', `${at}/publish`, { accept, ...down.body })
   const whole = await wholeOrRefused(answer, s.labels, main, () => stateOf(s))
   faults.push(...whole.faults)
   run.steps.push(
@@ -584,6 +590,7 @@ export async function goLive(run: Run, alone: boolean): Promise<Changed | undefi
       faults.push({ rule: 'refused', says: `publishing was refused: ${whole.reason}` })
     return undefined
   }
+  down.done()
   const after = await stateOf(s)
   // The publish makes the folders an import brought, and puts what was in them there (616).
   // One that went, or is in the bin, holds them no more: they are at the top (1021).

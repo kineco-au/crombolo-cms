@@ -192,13 +192,14 @@ export const onlyToAccept = (error) => (error?.body?.stillToAccept ?? 0) > 0
  * time) as an ISO time, or none to publish when approved, the workflows skipped, and whether
  * it is held once approved.
  *
- * @param {{ note?: string, when?: string, at?: string, skip?: readonly string[], accept?: Iterable<string> }} asked
+ * @param {{ note?: string, when?: string, at?: string, until?: string | null, skip?: readonly string[], accept?: Iterable<string> }} asked
  */
-export function sendBody({ note = '', when = 'approved', at = '', skip = [], accept = [] }) {
+export function sendBody({ note = '', when = 'approved', at = '', until, skip = [], accept = [] }) {
   const time = when === 'time' && at ? new Date(at) : undefined
   return {
     note: String(note).trim(),
     at: time && !Number.isNaN(time.getTime()) ? time.toISOString() : null,
+    ...(until === undefined ? {} : { until }),
     skip: [...skip],
     accept: [...accept],
     ...(when === 'hold' ? { hold: true } : {}),
