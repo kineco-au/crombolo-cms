@@ -406,7 +406,11 @@ export async function step(
       s.sortedThere.set(each.key, each.at)
   if (workspace && whole.done && operation === 'move') s.movedThere.add(key)
   if (workspace && whole.done && operation === 'publish') s.liveThere.add(key)
-  const sorted = s.sortedThere.has(key)
+  // One moved or binned there goes back among those put in order there too (1163).
+  const sorted =
+    s.sortedThere.has(key) ||
+    ((s.movedThere.has(key) || s.removedThere.has(key)) &&
+      children(main, main.get(key)?.parent ?? null).some((each) => s.sortedThere.has(each.key)))
   if (workspace && whole.done && operation === 'undo') {
     for (const own of [s.movedThere, s.liveThere, s.sortedThere]) own.delete(key)
     for (const each of children(after, after.get(key)?.parent ?? null))
