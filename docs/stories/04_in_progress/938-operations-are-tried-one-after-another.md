@@ -122,5 +122,5 @@ those are fixed, or when the maintainer changes that criterion. The clear runs o
 
 - Six are of `1145`'s kind: a draft in Main that was never sent, then the same page changed or taken down in a workspace. Seeds 995635327, 995635956, 995636372, 995636335, 995636559 and 995638648.
 - Two others are found by the second site: 995635344 (put in order in a workspace, what it is in binned in Main, and moved in the workspace) and 995637027 (one page written in two workspaces, one of which bins the page above it).
-- One shows on one site alone, 995638129: `one workspace: sort Below`, `one workspace: undo Below`. Undoing Below leaves the other pages the places the workspace gave them. Below and Newer then seem to share a place, and the publish has Newer first where Below was expected. The cause was read, not proven. An older run found the same steps
+- **Fixed by `1159`,** and a kept sequence since. One showed on one site alone, 995638129: `one workspace: sort Below`, `one workspace: undo Below`. Undoing Below leaves the other pages the places the workspace gave them. Below and Newer then seem to share a place, and the publish has Newer first where Below was expected. The cause was read, not proven. An older run found the same steps
   (seed 10867).

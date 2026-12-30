@@ -5,6 +5,7 @@
  */
 
 import { type DocumentValue, normaliseUuid, SystemNodes } from '@crombolo/core'
+import { putBackInOrder } from '../child-order.ts'
 import { releasesChanged } from '../cluster.ts'
 import type { Db } from '../database.ts'
 import { DbDate, fromDbBool } from '../dialect.ts'
@@ -1130,6 +1131,22 @@ export class WorkspaceRepository {
     if (kinds) rows = rows.where('kind', 'in', [...kinds])
     await rows.execute()
     await workedIn(this.#db, id)
+  }
+
+  /**
+   * All that waits for an item in the workspace goes, and one put in order there is where Main has it
+   * among the rest (story 1159).
+   */
+  async takeOut(id: number, nodeId: number): Promise<void> {
+    const sorted = await this.#db.q
+      .selectFrom('workspace_pending')
+      .select('id')
+      .where('workspace_id', '=', id)
+      .where('node_id', '=', nodeId)
+      .where('kind', '=', 'sort')
+      .executeTakeFirst()
+    await this.dropPending(id, nodeId)
+    if (sorted) await putBackInOrder(this.#db, id, nodeId)
   }
 
   /** A page's rows in the workspace go: its versions, values and state there. */

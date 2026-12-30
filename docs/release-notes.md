@@ -68,6 +68,17 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do. A time already set is kept.
 
+- **Undoing an edit leaves a page down that has come down since (1161).** A page was edited, then deleted with the page it was in and restored, which leaves both unpublished. Undoing the edit published it again, though nobody had asked for that. So did undoing it once the page's time to unpublish had passed.
+  The undo now puts the fields back and leaves the page down, in each language by itself, for pages and Library items, in Main, in a workspace and with `crombolo revert`. Undoing a change that itself took a page down still publishes it again. No migration and no new command. `docs/changes.md`, "Reverting".
+
+  *Upgrading:* nothing to do.
+
+- **Undoing one item put in another order in a workspace puts it back in its place (1159).** The others kept the places the workspace gave them, so the publish could have another item first where the one undone was expected. It now goes where Main has it among the others, which stay in the workspace's order. Undoing the only item that was dragged leaves
+  no order waiting for the others. Moving the item to another workspace, and copying over it there, do the same.
+  A page made in a workspace inside something it had moved, which Main has put in the recycle bin since, is at the workspace's top level once a copy or a release takes that move or deletion back, as it is after an undo. It could be left inside what is in the bin. No migration and no new command. `docs/workspaces.md`, "Putting one change back".
+
+  *Upgrading:* a workspace where this was already undone is published in the order it has. Look at the order first.
+
 ### Hosting and upgrades
 
 - **A command isn't counted as a server still running (1111).** A `crombolo` command that opened the site was listed as a server until a minute after it ended. So `crombolo status`, `crombolo upgrade`, `crombolo restore`, `crombolo cache rebuild` and the *Servers* health check could name one that had already ended.

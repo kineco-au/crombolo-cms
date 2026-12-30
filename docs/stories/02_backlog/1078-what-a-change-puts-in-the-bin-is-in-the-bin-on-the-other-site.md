@@ -68,6 +68,11 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 **Size:** L. Step 5 stands alone and can be a story of its own (M), which `1082` needs too.
 
+**Two more, found 2026-12-31** by random sequences on SQLite with the second site, on the code of `1159`. Neither is traced, and each is to pass here or be given a story:
+
+- **Seed 652160248,** media: `another: change Picture`, `another: bin Picture`, `one workspace: bin Item`, `one workspace: go live`. The other site has the old name.
+- **Seed 652161461,** pages: `one workspace: delete Deep`, `Main: bin Above`, `one workspace: go live`, `Main: restore Above`. *Deep* is there on the other site. `1150` mended what looks like the same for media.
+
 ## Acceptance criteria
 
 - [ ] An item changed and deleted by one change is in both bins as it was last changed, name, file and values, and a restore sent after it meets no conflict. What the second site had is among the item's versions there.

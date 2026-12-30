@@ -45,6 +45,7 @@ import {
   LEVELLED,
   type LimitsBack,
   laterRuns,
+  leavingDown,
   limitsBack,
   MediaAccessRepository,
   NodeRepository,
@@ -517,12 +518,15 @@ export async function readUndo(
     Map<string, ChangeItem>,
     Map<string, ChangeItem>,
   ]
-  const rows = await new TransferRunRepository(db).changes(change.id)
+  const found = await new TransferRunRepository(db).changes(change.id)
   const { version, revision } = await currentSchemaState(db)
   const nodeState = { version, revision }
   const nodes = new NodeRepository(db)
   const documents = new DocumentRepository(db, { nodeState })
   const access = new PublicAccessRepository(db)
+  const rows = await leavingDown(db, change, found, all, (kind) =>
+    KINDS.has(kind) ? documents.ofKind(kind as ContentKind) : undefined,
+  )
   /** Where one in the bin goes back to: where the change found it, or else where the bin took it from. */
   const cameFrom = async (repo: DocumentRepository, key: string, was: RemovedTop | undefined) => {
     if (was && !was.isTrashed) return was.parentKey ? normaliseUuid(was.parentKey) : null
@@ -530,7 +534,7 @@ export async function readUndo(
   }
   let pages: UndoPage[] = []
   const left: Left[] = []
-  const asTheyWere = leftAsTheyWere(change.kind, rows, all)
+  const asTheyWere = leftAsTheyWere(change.kind, found, all)
   const keptThere = new Set([...kept.keys(), ...belowIn(all).keys()])
   for (const row of rows) {
     if (!KINDS.has(row.kind) || row.action === 'skip') continue
@@ -740,7 +744,7 @@ export async function readUndo(
       .map((i) => i.path.slice(LANGUAGE_ADDED_PREFIX.length)),
     pages: pages.sort((a, b) => level(a) - level(b)),
     folders,
-    untouched: untouchedIn(change.kind, rows, all),
+    untouched: untouchedIn(change.kind, found, all),
     remadeFolders: new Set(
       rows.flatMap((row) =>
         row.kind === 'blueprint-folder' && row.action === 'recycle'

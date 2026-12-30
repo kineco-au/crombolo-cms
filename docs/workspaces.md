@@ -1100,6 +1100,8 @@ from it.
   out of there. Undoing a deletion brings back what the workspace had made in the item too. Where Main has binned the item meanwhile, what was made in it is
   at the top level, its place lost, as it would be had it never been deleted.
   Undoing a move out of Main's bin puts the item back in it, with what the workspace had moved into it (story `1084`), as when Main binned it. Moving that elsewhere takes it out.
+- **One put in another order goes back to its place in Main, and the rest keep the workspace's order around it** (story `1159`, `takeOut`): as many of Main's items come before it as do in Main. Main has Home, About, News, Contact, and a workspace drags Home to the end, then News to the front. Undoing Home gives
+  Home, News, About, Contact. Where Main's items are then in Main's order, no order waits any more, so undoing the one item dragged leaves nothing listed for the others. It is the same for one waiting change dropped, a move to another workspace, a copy over the item and a release that gives it another's change. One with no order of its own there is left as it is.
 - **A file** is brought to Main's text now (`WorkspaceSchema.putBack`): one the workspace
   copies (types, templates, stylesheets, scripts) takes Main's text, or goes where Main has
   none; the dictionary, the settings and a site file carried to the publish lose the

@@ -3236,7 +3236,7 @@ export function createWorkspacesApi(
           if (made) await pages.delete(key)
           else {
             await held.dropPage(found.id, Number(node.id))
-            await held.dropPending(found.id, Number(node.id))
+            await held.takeOut(found.id, Number(node.id))
             await held.dropSchedule(found.id, Number(node.id))
             // What was made in what Main has in the bin does not go there with it (story 1021).
             await keepFromBin(tx, { id: Number(node.id) })
@@ -3275,7 +3275,7 @@ export function createWorkspacesApi(
     if (stays) return stays
     await db.transaction(async (tx) => {
       await assertNodeMayWrite(tx, options.nodeState ?? BASELINE_NODE_STATE)
-      await new WorkspaceRepository(tx).dropPending(found.id, nodeId)
+      await new WorkspaceRepository(tx).takeOut(found.id, nodeId)
       await keepFromBin(tx, { id: nodeId })
     })
     return { name }
