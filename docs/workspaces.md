@@ -111,13 +111,13 @@ keeps its id, its versions, the order of what is below it and its comments, and 
 
 - **Nothing changes it.** An edit, a version put back, a rename, a move, an order, publishing, taking down, who may see it, a hostname, and a deletion from inside
   a workspace each answer 409: *"About" is in the recycle bin. Restore it first.* A selection with one such item is refused whole, naming it. The back office's screens,
-  the Management API, `crombolo content`, `media`, `library`, `domains` and `members`, here and with `--profile`, and extensions all ask the same question, `inBinRefusal` (`in-bin.ts` in
+  the Management API, the commands, here and with `--profile`, and extensions all ask the same question, `inBinRefusal` (`in-bin.ts` in
   `@crombolo/content`), before anything is written and again under the lock.
 - **Only what was deleted is restored, or deleted for good.** What went with it is refused, naming it: *"Team" was deleted with "About".* Where the person may not open that, the
   sentence says *what it was in*. So one item can't be taken out of a branch that was deleted whole: restore the branch, then move it.
 - **What a workspace put in the bin itself** is taken back by undoing that change in the workspace (`DELETE workspaces/<key>/changes`, *Undo* under Changes).
 - **Reading, comparing versions and copying** from the bin change nothing there, and stay.
-- **Changes to the site reach it still:** a type or a language removed, a member group renamed, `content check --repair`.
+- **Changes to the site reach it still:** a type or a language removed, a member group renamed, `domains.ts` applied, `content check --repair`.
 - **A publish, an undo, an import and a change from another site** work below the operations and are not refused: an import of an item in the bin takes it out.
 - **A workspace opened on 0.117.0 or before** that changed something in Main's bin, or moved it out, is published as it stands, and asks what it asked then.
 - The rule of a media item is asked about once, before it is written, as it is kept outside the tree's lock.

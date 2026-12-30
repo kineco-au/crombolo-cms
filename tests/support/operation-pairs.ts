@@ -667,18 +667,29 @@ export async function tried(pair: Pair): Promise<{ faults: Fault[]; steps: strin
       }
       for (const each of sites) await closeChanges(each)
     }
-    await prepare(first, focus, one, true)
+    const needs: Array<Parameters<typeof prepare>> = [[first, focus, one, true]]
     if (second && !(second === focus && then === first && then !== 'undo'))
-      await prepare(then, second, two, false)
+      needs.push([then, second, two, false])
+    // What puts something in the bin is done last: nothing changes it there (story 1150).
+    const bins = ([operation, , place]: Parameters<typeof prepare>) =>
+      operation === 'restore' || (operation === 'undo' && place === 'Main' && tree === 'library')
+    const binned = needs.filter(bins)
+    for (const need of needs.filter((each) => !bins(each))) await prepare(...need)
 
+    const edits: string[] = []
+    if (first === 'undo' && one === 'a workspace') edits.push(focus)
+    if (then === 'undo' && two === 'a workspace' && second && (second !== focus || across))
+      if (kindAt(second) !== 'folder') edits.push(second)
+    if (edits.length === 0) for (const need of binned) await prepare(...need)
     if (one === 'a workspace' || two === 'a workspace') {
       run.began = await stateOf(s)
       if (first !== 'import' || one === 'Main') run.workspace = await s.opened('Here')
     }
-    if (first === 'undo' && one === 'a workspace') await edited(kindAt(focus), focus, run.workspace)
-    if (then === 'undo' && two === 'a workspace' && second && (second !== focus || across))
-      if (run.workspace && kindAt(second) !== 'folder')
-        await edited(kindAt(second), second, run.workspace)
+    if (edits.length > 0) {
+      if (run.workspace) for (const each of edits) await edited(kindAt(each), each, run.workspace)
+      for (const need of binned) await prepare(...need)
+      if (binned.length > 0) run.began = await stateOf(s)
+    }
 
     const did = await step(run, {
       operation: first,

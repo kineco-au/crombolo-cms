@@ -48,20 +48,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // One item binned by itself out of what is in the bin, taken while open, stays in it.
-    story: 1078,
-    fault: /^carried: [^:]*: in is “.*”, not “the top”$/,
-    after: [/: (bin|delete), taken while open/],
-    kept: [
-      {
-        name: 'carried: binned by itself out of the bin, taken while open',
-        trees: ['pages'],
-        ahead: true,
-        steps: ['one workspace: bin Below', 'one workspace: go live', 'one workspace: bin Deep'],
-      },
-    ],
-  },
-  {
     // What an import makes again after it was deleted for good is left out, unsaid.
     story: 1082,
     fault: /^carried: ([^:]*: (bin|in) is |.* is not there$)/,
@@ -79,27 +65,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // What a workspace put in order and took out of Main’s bin is refused, taken while open.
-    story: 1079,
-    fault:
-      /^carried: it has a conflict: .* is in the recycle bin here, and so is the page it belongs/,
-    follows: ITS,
-    after: [/ in Main: (bin|delete)/, /: (move|restore), taken while open/],
-    kept: [
-      {
-        name: 'carried: put in order, binned in Main, then moved, taken while open',
-        trees: ['media'],
-        ahead: true,
-        steps: [
-          'Main: make Item',
-          'another: sort what step 1 made',
-          'Main: bin Above',
-          'another: move Above',
-        ],
-      },
-    ],
-  },
-  {
     // What a workspace changed and binned has another name or file in the other site’s bin.
     story: 1078,
     fault: /^carried: [^:]*: (name|file) is “.*”, not “.*”$/,
@@ -109,17 +74,6 @@ export const CARRIED: readonly Carried[] = [
       /: (change|move|replaceFile)/,
     ],
     kept: [
-      {
-        name: 'carried: renamed beside a copy as it was moved, then binned',
-        trees: ['pages'],
-        steps: [
-          'another: copy Deep',
-          'another: go live',
-          'Main: bin Item',
-          'one workspace: move Deep',
-          'one workspace: bin Deep',
-        ],
-      },
       {
         name: 'carried: changed and binned by a workspace, what it is in binned in Main',
         trees: ['media'],
@@ -207,11 +161,6 @@ export const CARRIED: readonly Carried[] = [
     after: [/ in a workspace: (move|make)/, / in a workspace: (bin|delete)/],
     kept: [
       {
-        name: 'carried: moved, out of one binned and into another, by one change',
-        trees: ['media'],
-        steps: ['one workspace: bin Item', 'one workspace: move Deep', 'one workspace: bin Target'],
-      },
-      {
         name: 'carried: moved into what is then deleted',
         trees: ['pages', 'media'],
         steps: ['one workspace: move Before', 'one workspace: delete Target'],
@@ -224,38 +173,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // What was deleted for good from the first bin comes out of the second with its parent.
-    story: 1078,
-    fault: /^carried: .* is there, out of the bin$/,
-    after: [/: (bin|delete)/, / in Main: delete/],
-    kept: [
-      {
-        name: 'carried: deleted out of the bin, then its parent taken out',
-        trees: ['media'],
-        steps: ['Main: bin Item', 'Main: delete Below', 'one workspace: move Item'],
-      },
-    ],
-  },
-  {
-    // Media binned by hand, then by a change that is undone, comes out of the second bin.
-    story: 1078,
-    fault: /^carried: [^:]*: bin is “out of the bin”, not “in the bin”/,
-    follows: ITS,
-    after: [/^(media|mixed) in Main: bin/, / in Main: undo/],
-    kept: [
-      {
-        name: 'carried: binned in Main, deleted by a workspace, and that undone',
-        trees: ['media'],
-        steps: [
-          'Main: bin Deep',
-          'one workspace: delete Deep',
-          'one workspace: go live',
-          'Main: undo step 3',
-        ],
-      },
-    ],
-  },
-  {
     // An undo that puts back in the bin what was taken out of it isn’t taken.
     story: 1078,
     fault:
@@ -264,19 +181,9 @@ export const CARRIED: readonly Carried[] = [
     after: [/ in Main: (bin|delete)/, / in Main: undo/],
     kept: [
       {
-        name: 'carried: deleted out of a binned branch, and that undone',
-        trees: ['media'],
-        steps: ['Main: bin Item', 'Main: delete Deep', 'Main: undo step 2'],
-      },
-      {
         name: 'carried: a restore undone',
         trees: ['pages'],
         steps: ['Main: bin Before', 'Main: restore Before', 'Main: undo step 2'],
-      },
-      {
-        name: 'carried: a move out of the bin undone',
-        trees: ['pages'],
-        steps: ['Main: bin Item', 'Main: move Item', 'Main: undo step 2'],
       },
     ],
   },
@@ -388,82 +295,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // What was in the bin before it was deleted comes out of it, as that deletion is undone.
-    story: 1078,
-    fault: /^carried: .*: bin is “out of the bin”, not “in the bin”/,
-    after: [/ in a workspace: bin/, / in a workspace: delete/, / in Main: undo/],
-    kept: [
-      {
-        name: 'carried: binned by a workspace, deleted by another, and that undone',
-        trees: ['pages'],
-        steps: [
-          'another: bin Below',
-          'another: go live',
-          'one workspace: delete Below',
-          'one workspace: go live',
-          'Main: undo step 4',
-        ],
-      },
-    ],
-  },
-  {
-    // Deleted out of a binned branch, it is there again once the branch is restored.
-    story: 1078,
-    fault: /^carried: .* is there, out of the bin/,
-    after: [/ in Main: bin/, / in a workspace: delete/, / in Main: restore/],
-    kept: [
-      {
-        name: 'carried: deleted by a workspace out of a binned branch, then that restored',
-        trees: ['media'],
-        steps: [
-          'Main: bin Above',
-          'another: delete Below',
-          'another: go live',
-          'Main: restore Above',
-        ],
-      },
-    ],
-  },
-  {
-    // The same where the branch is moved out, the deletion taken while open.
-    story: 1078,
-    fault: /^carried: .* is there, out of the bin/,
-    after: [/ in Main: bin/, / in a workspace: delete, taken while open/, / in Main: move/],
-    kept: [
-      {
-        name: 'carried: deleted by a workspace taken while open, what it was in binned, then moved out',
-        trees: ['media'],
-        ahead: true,
-        steps: [
-          'one workspace: delete Deep',
-          'Main: bin Below',
-          'one workspace: go live',
-          'Main: move Below',
-        ],
-      },
-    ],
-  },
-  {
-    // A name given in one language by a workspace that bins the page too arrives with its restore.
-    story: 1078,
-    fault: /^carried: it has a conflict, .*: @name was changed here since/,
-    follows: ITS,
-    after: [/^mixed in a workspace: renameDanish/, / in a workspace: bin/, / in Main: restore/],
-    kept: [
-      {
-        name: 'carried: renamed in one language and binned by a workspace, restored, and renamed by another',
-        trees: ['mixed'],
-        steps: [
-          'another: renameDanish Rare',
-          'one workspace: bin Rare',
-          'one workspace: renameDanish Rare',
-          'one workspace: go live',
-          'Main: restore Rare',
-        ],
-      },
-    ],
-  },
-  {
     // A page brought back by an undo has no times, and keeps them on the other site.
     story: 1122,
     fault: /^carried: .*: time in .* is “.*”, not nothing/,
@@ -491,30 +322,6 @@ export const CARRIED: readonly Carried[] = [
           'one workspace: copy Within',
           'Main: unpublish Within',
           'one workspace: move Within',
-        ],
-      },
-    ],
-  },
-  {
-    // The same page binned, then changed in a workspace taken while open.
-    story: 1145,
-    fault: /^carried: it has a conflict, .* was changed here since/,
-    follows: ITS,
-    after: [
-      /^pages in Main: change/,
-      / in a workspace: bin, taken while open/,
-      / in a workspace: change, taken while open/,
-    ],
-    kept: [
-      {
-        name: 'carried: a draft in Main, binned by a workspace, then changed in one taken while open',
-        trees: ['pages'],
-        ahead: true,
-        steps: [
-          'Main: change Item',
-          'one workspace: bin Item',
-          'one workspace: go live',
-          'one workspace: change Item',
         ],
       },
     ],
