@@ -5,9 +5,19 @@
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, sep } from 'node:path'
+import { fileAddress, sameValue } from '@crombolo/core'
 import { type ContentKind, currentSchemaState, type Db, DocumentRepository } from '@crombolo/data'
-import { type BundleKind, blobKeysNamed, type ContentSet } from '@crombolo/transfer'
+import {
+  type BundleKind,
+  type BundleNode,
+  type BundleValue,
+  blobKeysNamed,
+  type ContentSet,
+  isFromContentFiles,
+  type LoadedBundle,
+} from '@crombolo/transfer'
 import { contentTypeFor, type MediaStore } from './media-store.ts'
+import { hashOfStored } from './media-transfer.ts'
 import type { RevertProgress } from './revert-progress.ts'
 
 const KEPT_MEDIA_DIR = 'media'
@@ -24,6 +34,82 @@ export interface MediaPlan {
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && Buffer.compare(a, b) === 0
+
+/** What a media item says of its file, which the file itself gives. */
+const OF_THE_FILE = new Set(['umbracoWidth', 'umbracoHeight', 'umbracoBytes', 'umbracoExtension'])
+const FILE = 'umbracoFile'
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** The file as it is here, with the focal point the content files give it. */
+function fileHere(here: unknown, given: unknown): unknown {
+  if (!isRecord(here) || !isRecord(given)) return here
+  const focalPoint = given.focalPoint ?? null
+  return sameValue(here.focalPoint, focalPoint) ? here : { ...here, focalPoint }
+}
+
+/**
+ * Story 1108: content files give a media file an address of their own. One whose bytes this site's
+ * item has already is named as it is here, and isn't placed again; any other is left to the check.
+ */
+export async function mediaAsHere<
+  T extends {
+    set: ContentSet
+    blobs: ReadonlyMap<string, string>
+    openBlob: (key: string, bytes: Uint8Array) => Uint8Array
+    loaded: LoadedBundle
+  },
+>(db: Db, storeOf: () => Promise<MediaStore>, bundle: T): Promise<T> {
+  const { set, loaded } = bundle
+  if (set.sealed || !isFromContentFiles(set.manifest) || bundle.blobs.size === 0) return bundle
+  const store = await storeOf()
+  const { version, revision } = await currentSchemaState(db)
+  const media = new DocumentRepository(db, { kind: 'media', nodeState: { version, revision } })
+  const nodes = new Map(set.nodes.map((node) => [node.key, node]))
+  /** The addresses here, by the content files' own. */
+  const here = new Map<string, string>()
+  for (const blob of set.manifest.blobs) {
+    const node = nodes.get(blob.node)
+    const hash = loaded.blobHashes.get(blob.key)
+    if (node?.kind !== 'media' || !hash) continue
+    const culture = blob.culture ?? null
+    const values = (await media.byKey(node.key))?.values.filter((v) => v.culture === culture) ?? []
+    const mine = values.find((v) => v.alias === FILE)?.value
+    const key = fileAddress(mine)?.replace(/^\/?media\//, '')
+    if (!key || key === blob.key) continue
+    const stored = await store.get(key)
+    if (!stored || stored.size !== blob.size || (await hashOfStored(stored)) !== hash) continue
+    here.set(blob.key, key)
+    const has = (alias: string) => !sameValue(values.find((v) => v.alias === alias)?.value, null)
+    nodes.set(node.key, {
+      ...node,
+      values: node.values.flatMap((value): BundleValue[] => {
+        if (value.culture !== culture) return [value]
+        if (value.property === FILE) return [{ ...value, value: fileHere(mine, value.value) }]
+        return OF_THE_FILE.has(value.property) && !has(value.property) ? [] : [value]
+      }),
+    })
+  }
+  if (here.size === 0) return bundle
+  const from = new Map([...here].map(([given, key]) => [key, given]))
+  const named = <V>(held: ReadonlyMap<string, V>) =>
+    new Map([...held].map(([key, value]) => [here.get(key) ?? key, value]))
+  return {
+    ...bundle,
+    set: {
+      ...set,
+      nodes: set.nodes.map((node) => nodes.get(node.key) as BundleNode),
+      manifest: {
+        ...set.manifest,
+        blobs: set.manifest.blobs.map((blob) => ({ ...blob, key: here.get(blob.key) ?? blob.key })),
+      },
+    },
+    blobs: new Map([...bundle.blobs].filter(([key]) => !here.has(key))),
+    openBlob: (key, bytes) => bundle.openBlob(from.get(key) ?? key, bytes),
+    loaded: { ...loaded, blobs: named(loaded.blobs), blobHashes: named(loaded.blobHashes) },
+  }
+}
 
 const kindOf = (kind: BundleKind): ContentKind | undefined =>
   kind === 'media' || kind === 'document' ? kind : undefined

@@ -203,7 +203,7 @@ describe(`content files after an upload (story 1108, ${dialectUnderTest})`, () =
     s.write(`media/${HARBOUR}.ts`, sidecar.replace(/left: 0?\.25/, 'left: 0.5'))
     crombolo(s, ...staging)
     expect(await media(s, true)).toEqual(was)
-    crombolo(s, 'workspace', 'publish', 'Deploy', '--yes', '--backup-taken')
+    crombolo(s, 'workspace', 'publish', 'Deploy', '--yes')
     const text = JSON.stringify(was).replace('"left":0.25', '"left":0.5')
     expect(JSON.stringify(await media(s, true))).toBe(text)
   })

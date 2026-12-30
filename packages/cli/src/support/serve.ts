@@ -585,6 +585,7 @@ async function importStartupBundles(
           )
         io.progress(`  bundle      ${target}: ${describeProvenance(provenance)}`)
       }
+      resolved = await ops.bundleHere(db, config, resolved)
       const set = resolved.set
       const standing = await new TransferRunRepository(db).appliedFor(set.manifest.id)
       if (standing) {
