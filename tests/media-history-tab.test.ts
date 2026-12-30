@@ -58,6 +58,11 @@ test('the list is newest first with those deleted in place, and starts at the on
     ['1', 'Ada', false, true],
   ])
   expect(firstVersion(entries)?.id).toBe('2')
+  const [published] = mediaEntries({
+    ...history,
+    versions: [{ ...history.versions[0], change: 'c1' }],
+  })
+  expect(published?.change).toBe('c1')
   expect(firstVersion(entries.slice(0, 1))?.id).toBe('3')
   expect(firstVersion([])).toBeUndefined()
 })
