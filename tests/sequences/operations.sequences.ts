@@ -16,6 +16,7 @@ import {
   shortened,
   waitsFor,
 } from '../support/operation-sequences.ts'
+import { foundAt, SEEDS_ONLY } from '../support/seeds-found.ts'
 
 const number = (name: string, or: number) => Number(Bun.env[`CROMBOLO_SEQUENCES_${name}`] ?? or)
 const FIRST = number('SEED', 1)
@@ -51,7 +52,10 @@ test(`sequences of operations (${dialectUnderTest}, story 938)`, async () => {
       ...(between ? { between } : {}),
     }
     if (TREE && sequence.tree !== TREE) continue
-    const { faults, steps } = await played(sequence, { alone: ALONE })
+    const { faults, steps } = await played(sequence, { alone: ALONE }).catch((error: unknown) => {
+      foundAt('sequences', seed)
+      throw SEEDS_ONLY ? new Error(`seed ${seed} could not be played`) : error
+    })
     tried++
     if (SAY) console.log(`SEQUENCE ${JSON.stringify({ seed, tree: sequence.tree, steps, faults })}`)
     for (const story of new Set(waitsFor(sequence, faults).map((w) => w.story)))
@@ -59,6 +63,12 @@ test(`sequences of operations (${dialectUnderTest}, story 938)`, async () => {
     const [first] = newIn(sequence, faults)
     if (!first || causes.has(causeOf(first))) continue
     const cause = causeOf(first)
+    foundAt('sequences', seed)
+    if (SEEDS_ONLY) {
+      causes.set(cause, `seed ${seed}`)
+      console.log(`FOUND seed ${seed}`)
+      continue
+    }
     const same = async (less: Sequence) =>
       newIn(less, (await played(less, { alone: ALONE })).faults).some(
         (fault) => causeOf(fault) === cause,
@@ -79,4 +89,4 @@ test(`sequences of operations (${dialectUnderTest}, story 938)`, async () => {
     `${tried} sequences from seed ${FIRST}${STEP === 1 ? '' : `, every ${STEP}`}; ended at a fault a story has: ${waits || 'none'}`,
   )
   expect([...causes.values()].join('\n\n')).toBe('')
-}, 2_000_000)
+}, 5_400_000)

@@ -1,11 +1,10 @@
-import { recordInLedger, TransferRunRepository } from '@crombolo/data'
+import { recordInLedger, type TransferRun, TransferRunRepository } from '@crombolo/data'
 import { backupBefore, bootstrapDatabase } from '@crombolo/server'
 import {
   isRevertResolution,
   REVERT_RESOLUTIONS,
   type RevertResolution,
   revertResolutionsFor,
-  revertRun,
 } from '@crombolo/transfer'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
@@ -22,6 +21,7 @@ export default class SiteRevert extends BaseCommand {
   static override description = [
     'Values and published state are restored; nodes the run created are unpublished and recycled.',
     'A revert is itself a run, so it can be reverted in turn.',
+    'One that was cut short is finished when the site next starts, or by running it again.',
   ].join('\n\n')
   static override args = {
     run: Args.string({
@@ -71,6 +71,11 @@ export default class SiteRevert extends BaseCommand {
       },
       { name: 'files', type: 'object' },
       { name: 'backup', type: 'string', nullable: true },
+      {
+        name: 'finished',
+        type: 'boolean',
+        description: 'whether this finished a revert that had been cut short',
+      },
     ],
     errors: ['usage', 'refused', 'not_found'],
   } as const
@@ -109,17 +114,23 @@ export default class SiteRevert extends BaseCommand {
         /** Absent on a site from before 0.117.0. */
         rulesLeft?: string[]
         placesLeft?: string[]
+        finished?: boolean
         files: Record<string, unknown>
       }>(`environments/${env}/runs/${runId}/revert`, { force: flags.force })
       for (const key of result.restored) this.say(`  restored ${key}`)
       for (const key of result.recycled) this.say(`  recycled ${key}  (created by that run)`)
       this.#left(result)
-      this.say(`\nReverted ${runId} on ${site.name} as run ${result.runId}.`)
+      this.say(
+        result.finished
+          ? `\nFinished the revert of ${runId} on ${site.name}, which was cut short. It is run ${result.runId}.`
+          : `\nReverted ${runId} on ${site.name} as run ${result.runId}.`,
+      )
       return {
         ...result,
         asDrafts: result.asDrafts ?? [],
         rulesLeft: result.rulesLeft ?? [],
         placesLeft: result.placesLeft ?? [],
+        finished: result.finished === true,
         backup: null,
       }
     }
@@ -137,9 +148,28 @@ export default class SiteRevert extends BaseCommand {
       // An extension's content is put back by uninstalling it (story 306).
       const { db } = await bootstrapDatabase(config)
       const repository = new TransferRunRepository(db)
-      const run = await (flags.last ? repository.lastStanding() : repository.byId(runId)).finally(
-        () => db.close(),
-      )
+      let finished: ops.FinishedRevert[] = []
+      let run: TransferRun | undefined
+      try {
+        finished = await ops.finishReverts(db, config)
+        run = await (flags.last ? repository.lastStanding() : repository.byId(runId))
+      } finally {
+        await db.close()
+      }
+      for (const { run, of } of finished)
+        this.say(`Finished the revert of ${of}, which was cut short. It is run ${run}.`)
+      // The newest one still standing is then another import, which nobody asked to undo.
+      const same = flags.last ? finished.at(-1) : finished.find(({ of }) => of === runId)
+      if (same) {
+        this.auditKey = same.of
+        return {
+          ...this.nothing(),
+          runId: same.run,
+          reverted: same.of,
+          files: this.#files(same.files),
+          finished: true,
+        }
+      }
       if (flags.last) {
         if (!run) return this.nothingToRevert()
         runId = run.id
@@ -172,17 +202,22 @@ export default class SiteRevert extends BaseCommand {
         resolutions,
         resolveAll: flags['resolve-all'] as RevertResolution | undefined,
       }
-      const asked = await ops.askOfRevert(db, config, runId, answer)
-      const result = await revertRun(db, runId, {
-        ...answer,
-        ...asked,
-        force: flags.force,
-        nodeId: config.nodeId,
-        backOfficePath: config.backOfficePath,
-        mayOpen: 'everyone',
-      })
+      const result = await ops.revertImport(
+        db,
+        config,
+        runId,
+        {
+          ...answer,
+          force: flags.force,
+          nodeId: config.nodeId,
+          backOfficePath: config.backOfficePath,
+          mayOpen: 'everyone',
+        },
+        answer,
+      )
+      const { files } = result
 
-      if (!result.runId)
+      if (!result.runId || !files)
         this.fail(
           'refused',
           'revert refused. Nothing was changed.',
@@ -198,7 +233,6 @@ export default class SiteRevert extends BaseCommand {
       // The files an install replaced come back from the run's own copies, not
       // from git: these files are editable in the backoffice, so a site need not
       // be a checkout at all.
-      const files = await ops.revertSections(db, config, runId, result.runId, answer)
       for (const file of files.restored) this.say(`  restored ${here(file)}`)
       for (const key of files.media ?? []) this.say(`  restored media/${key}`)
       for (const file of files.removed) this.say(`  removed  ${here(file)}  (created by that run)`)
@@ -230,16 +264,21 @@ export default class SiteRevert extends BaseCommand {
         asDrafts: result.asDrafts,
         rulesLeft: result.rulesLeft,
         placesLeft: result.placesLeft,
-        files: {
-          restored: files.restored.map(here),
-          removed: files.removed.map(here),
-          schema: files.schema ?? null,
-          dictionary: Boolean(files.dictionary),
-        },
+        files: this.#files(files),
+        finished: false,
         backup: backup.path ?? null,
       }
     } finally {
       await db.close()
+    }
+  }
+
+  #files(files: ops.RevertedSections) {
+    return {
+      restored: files.restored.map(here),
+      removed: files.removed.map(here),
+      schema: files.schema ?? null,
+      dictionary: Boolean(files.dictionary),
     }
   }
 
@@ -261,6 +300,10 @@ export default class SiteRevert extends BaseCommand {
 
   private nothingToRevert() {
     this.say('Nothing to revert.')
+    return this.nothing()
+  }
+
+  private nothing() {
     return {
       runId: null,
       reverted: null,
@@ -270,6 +313,7 @@ export default class SiteRevert extends BaseCommand {
       rulesLeft: [],
       placesLeft: [],
       files: {},
+      finished: false,
       backup: null,
     }
   }

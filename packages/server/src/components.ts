@@ -169,6 +169,8 @@ export async function checkComponents(options: {
   /** Story 770: the site's `middleware` as its config has it, and whether the files' may run. */
   middleware?: Parameters<typeof chainProblems>[0]
   componentMiddleware?: boolean
+  /** Whether to run the TypeScript compiler too, which takes over 600 MB; it does unless told not to. */
+  types?: boolean
 }): Promise<ComponentCheckReport> {
   const components = listComponents(options.componentsDir)
   const problems: ComponentProblem[] = []
@@ -309,7 +311,10 @@ export async function checkComponents(options: {
     components,
     declared: declared.filter((alias) => present.has(alias)),
     problems,
-    types: await checkTypes(options.siteDir),
+    types:
+      options.types === false
+        ? { checked: false, problems: [], note: 'types were not checked: nobody asked for them' }
+        : await checkTypes(options.siteDir),
     gaps: findGaps(options.componentsDir, options.siteDir),
     altered: findAltered(options.componentsDir, options.siteDir),
     actionWarnings: [...actions.warnings, ...routes.warnings, ...middleware.warnings],
@@ -521,7 +526,7 @@ function compilerFor(siteDir: string): string | undefined {
 }
 
 /** The site's folders that are projects of their own, such as the app in `web/`: each has its own tsconfig. */
-function ownProjects(siteDir: string): string[] {
+export function ownProjects(siteDir: string): string[] {
   return readdirSync(siteDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && entry.name !== 'node_modules')
     .filter((entry) => existsSync(join(siteDir, entry.name, 'tsconfig.json')))
@@ -594,7 +599,11 @@ function withoutContent(siteDir: string): string {
 /** `tsc --noEmit` with the site's own tsconfig: its templates against its types' definitions. */
 export async function checkTypes(
   siteDir: string,
-  options: { signal?: AbortSignal } = {},
+  options: {
+    signal?: AbortSignal
+    /** Why the compiler may not start, asked just before it would; undefined where it may. */
+    refuse?: () => Promise<string | undefined>
+  } = {},
 ): Promise<ComponentCheckReport['types']> {
   const tsc = compilerFor(siteDir)
   if (!tsc)
@@ -605,6 +614,13 @@ export async function checkTypes(
     }
   if (!existsSync(join(siteDir, 'tsconfig.json')))
     return { checked: false, problems: [], note: 'types were not checked: no tsconfig.json here' }
+  const refused = options.refuse && (await options.refuse())
+  if (refused || options.signal?.aborted)
+    return {
+      checked: false,
+      problems: [],
+      note: `types were not checked: ${refused || 'the check was stopped'}`,
+    }
 
   const config = withoutContent(siteDir)
   let out: string

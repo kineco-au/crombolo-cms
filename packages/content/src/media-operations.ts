@@ -19,6 +19,7 @@ import {
   ObjectTypes,
   planMediaSave,
   type RollbackPlan,
+  reached,
   SYSTEM_MEDIA_TYPE_KEYS,
   SystemNodes,
   valuesAfter,
@@ -293,6 +294,10 @@ export function mediaJobHandlers(
   const settled = (result: { ok: boolean; reason?: string }) => {
     if (!result.ok) throw new Error(result.reason ?? 'The media change could not be made.')
   }
+  /** No longer where it was taken from: a server stopped once it had done it (stories 961, 952). */
+  const doneOrGone = (result: { ok: boolean; kind?: string; reason?: string }) => {
+    if (result.ok || result.kind !== 'notFound') settled(result)
+  }
   return new Map<string, (payload: never, context: { job: JobProgressReporter }) => Promise<void>>([
     [
       MEDIA_JOBS.trash,
@@ -302,7 +307,7 @@ export function mediaJobHandlers(
     [
       MEDIA_JOBS.restore,
       async (p: { key: string; targetKey: string | null | undefined; by: QueuedBy }) =>
-        settled(await media.restore(jobActor(p.by), p.key, p.targetKey, { inline: true })),
+        doneOrGone(await media.restore(jobActor(p.by), p.key, p.targetKey, { inline: true })),
     ],
     [
       MEDIA_JOBS.move,
@@ -311,15 +316,14 @@ export function mediaJobHandlers(
     ],
     [
       MEDIA_JOBS.delete,
-      async (p: { key: string; fromBin: boolean; permanently?: boolean; by: QueuedBy }) => {
-        const done = await media.delete(jobActor(p.by), p.key, {
-          fromBin: p.fromBin,
-          permanently: p.permanently === true,
-          inline: true,
-        })
-        // Gone already: a server stopped once it had deleted it (story 961).
-        if (done.ok || done.kind !== 'notFound') settled(done)
-      },
+      async (p: { key: string; fromBin: boolean; permanently?: boolean; by: QueuedBy }) =>
+        doneOrGone(
+          await media.delete(jobActor(p.by), p.key, {
+            fromBin: p.fromBin,
+            permanently: p.permanently === true,
+            inline: true,
+          }),
+        ),
     ],
     [
       MEDIA_JOBS.emptyBin,
@@ -382,6 +386,38 @@ function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefi
   const reason = extra?.(error)
   if (reason) return refuse('invalid', 400, reason)
   throw error
+}
+
+type RemovesFiles = Pick<NonNullable<MediaOperationsOptions['files']>, 'remove' | 'hold'>
+
+/** Removes those nothing holds any more: a copy, a workspace or another language may (story 581). */
+async function removeUnheldFiles(
+  db: Db,
+  files: RemovesFiles,
+  paths: readonly string[],
+  nodeIds: readonly number[] = [],
+): Promise<string[]> {
+  if (paths.length === 0) return []
+  const gone = await filesNotNeeded(db, paths, nodeIds)
+  for (const path of gone) await files.remove(path)
+  await forgetFiles(db, gone)
+  return gone
+}
+
+async function deleteNotedFiles(db: Db, files: RemovesFiles, left: FilesToDelete): Promise<void> {
+  await reached('media:files-to-delete')
+  if (left.keep && files.hold) await files.hold(left.paths)
+  else await removeUnheldFiles(db, files, left.paths)
+  await filesDeleted(db, left)
+}
+
+/** Deletes the files of a deletion a server stopped after (story 961); one that can't be stays noted. */
+export async function finishDeletingFiles(
+  db: Db,
+  files: RemovesFiles & Required<Pick<RemovesFiles, 'hold'>>,
+): Promise<void> {
+  for (const left of await filesToDelete(db))
+    await deleteNotedFiles(db, files, left).catch(() => {})
 }
 
 export type MediaOperations = ReturnType<typeof createMediaOperations>
@@ -635,23 +671,14 @@ export function createMediaOperations(options: MediaOperationsOptions) {
 
   /** The files a branch's items are served from, in every language, read before its rows go (story 246). */
   const filesIn = (root: NodeRow): Promise<string[]> => filesOfNodes(db, { branch: root })
-  /** Removes those nothing holds any more: a copy, a workspace or another language may (story 581). */
   const removeFiles = async (
     paths: readonly string[],
     nodeIds: readonly number[] = [],
-  ): Promise<string[]> => {
-    if (!options.files || paths.length === 0) return []
-    const gone = await filesNotNeeded(db, paths, nodeIds)
-    for (const path of gone) await options.files.remove(path)
-    await forgetFiles(db, gone)
-    return gone
-  }
+  ): Promise<string[]> =>
+    options.files ? removeUnheldFiles(db, options.files, paths, nodeIds) : []
   const deleteFiles = async (left: FilesToDelete) => {
-    if (left.keep && options.files?.hold) await options.files.hold(left.paths)
-    else await removeFiles(left.paths)
-    await filesDeleted(db, left)
+    if (options.files) await deleteNotedFiles(db, options.files, left)
   }
-  /** Deletes the files of a deletion a server stopped after (story 961); one that can't be stays noted. */
   const finishDeleting = async () => {
     if (options.files)
       for (const left of await filesToDelete(db)) await deleteFiles(left).catch(() => {})
@@ -839,12 +866,15 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     actor: MediaActor,
     roots: readonly NodeRow[],
     progress: (done: number, total: number) => Promise<void>,
-    { permanently = false, whole = true }: { permanently?: boolean; whole?: boolean } = {},
+    {
+      permanently = false,
+      whole = true,
+      deleted = [],
+    }: { permanently?: boolean; whole?: boolean; deleted?: string[] } = {},
   ): Promise<string[]> => {
     const total = await branchSize(roots)
     const keys: string[] = []
     let done = 0
-    const deleted: string[] = []
     let recorded = false
     for (const root of roots) {
       let keeps = false
@@ -1351,20 +1381,23 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       actor: MediaActor,
       keys: readonly string[],
       { permanently = false }: { permanently?: boolean } = {},
-    ): Promise<Result<{ deleted: string[] }>> {
+    ): Promise<Result<{ deleted: string[] }> | (Refusal & { deleted: string[] })> {
       if (!(await permits(actor, 'bin'))) return forbidden()
       await finishDeleting()
       const found = (await nodes.byKeys([...new Set(keys.map(normaliseUuid))])).filter(
         (node) => isMedia(node) && node.trashed,
       )
+      // Each is deleted for good as it goes: one refused says which went before it.
+      const deleted: string[] = []
       try {
-        const deleted = await emptyInChunks(actor, found, async () => {}, {
-          permanently,
-          whole: false,
-        })
+        await emptyInChunks(actor, found, async () => {}, { permanently, whole: false, deleted })
         return { ok: true, deleted }
       } catch (error) {
-        return refusalFrom(error, options.refusalReason)
+        const refusal: Refusal & { deleted: string[] } = {
+          ...refusalFrom(error, options.refusalReason),
+          deleted,
+        }
+        return refusal
       }
     },
 

@@ -1,6 +1,6 @@
 # 1078 — What a change puts in the bin is in the bin on the other site
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.117.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
 **Depends on:** 1049
 
 ## Story
@@ -22,6 +22,15 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 `tests/support/operation-second-waiting.ts` holds each fault with its fewest steps, under this story's number. The code is `packages/server/src/change-transfer.ts` unless said otherwise. Where the cause is given it was read in the code, not proven.
 
+**More that look like this, found 2026-12-30** by the seeds while `1075` to `1077` were built, which the patterns of this story don't yet match. Each is to pass here, or be shown to be another fault and given a story:
+
+- `pages`: `another: bin Below`, `another: go live`, `one workspace: delete Below`, `one workspace: go live`, `Main: undo step 4` (seed 777384256).
+- `media`: `Main: bin Above`, `another: delete Below`, `another: go live`, `Main: restore Above` (seed 777384282).
+- `media`, taken while open: `one workspace: delete Deep`, `Main: bin Below`, `one workspace: go live`, `Main: move Below` (seed 777386565).
+- `mixed`: `another: renameDanish Rare`, `one workspace: bin Rare`, `one workspace: renameDanish Rare`, `one workspace: go live`, `Main: restore Rare`. The name then conflicts (seed 314188027).
+
+**Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
+
 ## Acceptance criteria
 
 - [ ] A test shows each fault first, committed failing.
@@ -31,3 +40,4 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - [ ] The rules of what may differ (`tests/support/whole-site.ts`) are not loosened to get there; one that is wrong is put right here, with why.
 - [ ] No operation is added; the pairs and sequences of 938 already carry these to a second site.
 - [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [ ] The four sequences found on 2026-12-30, in the context above, pass with the second site or are each in a story of their own.

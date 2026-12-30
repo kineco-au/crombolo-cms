@@ -116,6 +116,45 @@ const speciesRoute = route('/species/:id', {
 })
 
 describe(`the site's own tables and named queries (${dialectUnderTest})`, () => {
+  test('a SQL step that removes what an earlier one added runs (story 1042)', async () => {
+    const dir = siteDir()
+    const view = {
+      name: 'named-view',
+      release: '1.0.0',
+      sql: ['CREATE VIEW named AS SELECT name FROM species'],
+    }
+    const h = await signedInServer({
+      config: {
+        siteDir: dir,
+        database: {
+          tables: defineSiteTables([
+            ...siteTables.steps,
+            view,
+            {
+              name: 'no-named-view',
+              release: '2.0.0',
+              kind: 'contract',
+              removes: 'named-view',
+              sql: ['DROP VIEW named'],
+            },
+          ]),
+        },
+      },
+    })
+    open.push(h)
+    const ran = await h.server.db.q
+      .selectFrom('migration_history')
+      .select(['name', 'kind'])
+      .where('bundle', '=', 'site')
+      .orderBy('id')
+      .execute()
+    expect(ran.map((row) => [row.name, row.kind])).toEqual([
+      ['species', 'expand'],
+      ['named-view', 'expand'],
+      ['no-named-view', 'contract'],
+    ])
+  })
+
   test('are migrated at boot, and site().queries runs them with the handle and the caller', async () => {
     const dir = siteDir()
     const h = await signedInServer({

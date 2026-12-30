@@ -83,18 +83,22 @@ describe(`types from two servers at once (${dialectUnderTest}, story 1001)`, () 
     return other
   }
 
-  test('publishing a workspace from each: the second is refused, then goes in', async () => {
+  test('publishing a workspace from each: the second goes in, at once or after it is refused', async () => {
     const [one, two] = [await workspaceWith('fromFirst'), await workspaceWith('fromSecond')]
     await deployed()
     const refused = (await atOnce(
       () => publish(s.h, one),
       () => publish(there, two),
     )) as Response
-    expect(await kept('fromFirst', 'fromSecond')).toEqual([true, false])
-    expect(refused.status).toBe(409)
-    expect(await refused.text()).toMatch(/being updated|behind/)
-    await deployed()
-    expect((await publish(there, two)).status).toBe(200)
+    // Story 1066: it may have taken up the first's as it waited, and publishes on top of them.
+    const went = refused.status === 200
+    expect(await kept('fromFirst', 'fromSecond')).toEqual([true, went])
+    if (!went) {
+      expect(refused.status).toBe(409)
+      expect(await refused.text()).toMatch(/being updated|behind/)
+      await deployed()
+      expect((await publish(there, two)).status).toBe(200)
+    }
     expect(await kept('fromFirst', 'fromSecond')).toEqual([true, true])
   }, 120_000)
 
@@ -107,7 +111,7 @@ describe(`types from two servers at once (${dialectUnderTest}, story 1001)`, () 
       () => publish(s.h, one),
       () => second.runScheduledWorkspaces(new Date(at.getTime() + 1_000)),
     )
-    expect(await kept('fromHand', 'fromTime')).toEqual([true, false])
+    expect((await kept('fromHand'))[0]).toBe(true)
     await deployed()
     await second.runScheduledWorkspaces(new Date(at.getTime() + 60_000))
     expect(await kept('fromHand', 'fromTime')).toEqual([true, true])

@@ -151,6 +151,8 @@ export interface RevertOptions {
   types?: ReadonlySet<string>
   /** Story 816: the pages a refusal may name, for who asked; none where it is not given. */
   mayOpen?: ((key: string) => Promise<boolean>) | 'everyone'
+  /** Notes the new run in the transaction that puts the content back, for what the caller does after it (story 1064). */
+  noting?: (tx: Db, runId: string) => Promise<void>
   /** Pages that go to the recycle bin with it, an extension's root. */
   alongside?: readonly string[]
   /** Story 840: pages it made that are taken down and stay as drafts, not put in the recycle bin. */
@@ -1601,6 +1603,7 @@ export async function revertRun(
         appliedBy: options.nodeId ?? null,
         nodeCount: 0,
       })
+      await options.noting?.(tx, newRunId)
 
       const skipped = new Set(
         check.plan

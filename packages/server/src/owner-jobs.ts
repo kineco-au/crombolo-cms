@@ -7,6 +7,7 @@
  */
 
 import { type InterceptPlace, LIVE_PLACE } from '@crombolo/common'
+import { reached } from '@crombolo/core'
 import {
   type Db,
   type JobProgress,
@@ -382,6 +383,7 @@ export function createJobRunner(options: {
             })
           // The site's jobs may change content (story 298), named for the audit.
           const run = async () => {
+            await reached('job:taken')
             if (owner.id !== 'site') return void (await call())
             await held.within(() =>
               withSiteWrites({ via: `job ${job.name}`, source: 'job' }, async () => call()),
@@ -397,6 +399,7 @@ export function createJobRunner(options: {
           )
         },
       )
+      await reached('job:done')
       const last = await options.db.transaction(async (tx) => {
         const finished = await new JobRepository(tx).succeed(job, {
           forget: owner.forgets || held.work.keeps,

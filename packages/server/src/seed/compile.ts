@@ -219,6 +219,21 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
   const libraryByPath = byPath('library')
   const mediaByPath = byPath('media')
 
+  /**
+   * Story 1085: what each item at the top of the files is under here, where that isn't a file too.
+   * A branch written by itself can't say where it belongs, so it stays where it is.
+   */
+  const underHere = new Map<SeedItem, string>()
+  const tops = tree.items.filter((item) => !item.parent)
+  const topsHere = (await nodes.byKeys(tops.map((item) => keyOf.get(item) as string))).filter(
+    (node) => !node.trashed && node.parentId > 0,
+  )
+  for (const node of topsHere) {
+    const above = await nodes.byId(node.parentId)
+    const item = byKey.get(node.key)
+    if (item && above && !byKey.has(above.key)) underHere.set(item, above.key)
+  }
+
   /** Content on the site the seed does not declare, by path or key, for a reference to point at. */
   const expected = new Map<string, { key: string; objectType: string; name: string; why: string }>()
   const siteNode = async (ref: string, objectType: string, why: string) => {
@@ -365,7 +380,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
         contentType: { ...ELEMENT_FOLDER_TYPE },
         parent: item.parent
           ? (keyOf.get(libraryByPath.get(item.parent.toLowerCase()) as SeedItem) ?? null)
-          : null,
+          : (underHere.get(item) ?? null),
         sortOrder: 0,
         variants: [
           {
@@ -413,7 +428,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
     usedTypes.set(type.alias, type.key)
 
     // Where it sits: its parent's type has to allow it, as an editor's would.
-    if (item.kind !== 'library') {
+    if (item.kind !== 'library' && !underHere.has(item)) {
       const parentItem = item.parent
         ? (item.kind === 'media' ? mediaByPath : contentByPath).get(item.parent.toLowerCase())
         : undefined
@@ -596,7 +611,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
 
     // Media has no published state: it is live as soon as it lands.
     const parent = !item.parent
-      ? null
+      ? (underHere.get(item) ?? null)
       : (keyOf.get(
           (item.kind === 'media'
             ? mediaByPath
@@ -711,7 +726,7 @@ export async function compileSeed(db: Db, config: CromboloConfig): Promise<SeedB
         cmsVersion: VERSION,
       },
       selector: {
-        roots: bundleNodes.filter((n) => n.parent === null).map((n) => n.key),
+        roots: bundleNodes.filter((n) => !n.parent || !byKey.has(n.parent)).map((n) => n.key),
         descendants: true,
         asGiven: ['content/'],
       },

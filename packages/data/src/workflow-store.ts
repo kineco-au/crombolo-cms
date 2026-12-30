@@ -5,7 +5,7 @@
  */
 import { type SchemaWorkflow, startStages } from '@crombolo/core'
 import type { Db } from './database.ts'
-import { now } from './query.ts'
+import { putKeyValue } from './key-value.ts'
 import { ApprovalRepository } from './repositories/approvals.ts'
 import { WorkspaceRequestRepository } from './repositories/workspace-requests.ts'
 
@@ -89,17 +89,7 @@ export const workflowsAreOn = async (db: Db): Promise<boolean> => (await readWor
 
 async function writeSwitch(db: Db, toggle: boolean, fixed: boolean | null): Promise<void> {
   const value = JSON.stringify({ toggle, ...(fixed === null ? {} : { fixed }) })
-  const updated = await db.q
-    .updateTable('key_value')
-    .set({ value, update_date: now(db) })
-    .where('key', '=', WORKFLOWS_SWITCH_KEY)
-    .returning('key')
-    .execute()
-  if (updated.length === 0)
-    await db.q
-      .insertInto('key_value')
-      .values({ key: WORKFLOWS_SWITCH_KEY, value, update_date: now(db) })
-      .execute()
+  await putKeyValue(db, WORKFLOWS_SWITCH_KEY, value)
 }
 
 /** The toggle turned, keeping what the configuration fixes. */
@@ -126,17 +116,7 @@ export async function writeWorkflows(
   return db.transaction(async (tx) => {
     const before = await readAllWorkflows(tx)
     const value = JSON.stringify(workflows)
-    const updated = await tx.q
-      .updateTable('key_value')
-      .set({ value, update_date: now(tx) })
-      .where('key', '=', WORKFLOWS_KEY)
-      .returning('key')
-      .execute()
-    if (updated.length === 0)
-      await tx.q
-        .insertInto('key_value')
-        .values({ key: WORKFLOWS_KEY, value, update_date: now(tx) })
-        .execute()
+    await putKeyValue(tx, WORKFLOWS_KEY, value)
     return before
   })
 }

@@ -1,6 +1,6 @@
 # 1081 — A copy or a move isn't refused on the other site over a name
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.117.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
 **Depends on:** 1049
 
 ## Story
@@ -15,6 +15,8 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - **A page or media item moved or copied** beside one of its name is refused there, though the first site took it.
 
 `tests/support/operation-second-waiting.ts` holds each fault with its fewest steps, under this story's number. The code is `packages/server/src/change-transfer.ts` unless said otherwise. Where the cause is given it was read in the code, not proven.
+
+**Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
 
 ## Acceptance criteria
 

@@ -7,8 +7,10 @@
  * ran, expand/contract declared and linted, a recorded plan, and an explicit
  * refusal when the database is newer than the code.
  */
+import { reached } from '@crombolo/core'
 import type { Db } from './database.ts'
 import type { Dialect } from './dialect.ts'
+import { putKeyValue, putMissingKeyValue } from './key-value.ts'
 import type { LockManager } from './locks.ts'
 import { Locks } from './locks.ts'
 import { now, type Query, queryFor, sql } from './query.ts'
@@ -248,26 +250,7 @@ export async function readState(
 }
 
 async function writeState(db: Db, state: string, key = MIGRATION_STATE_KEY): Promise<void> {
-  await upsertKeyValue(db, key, state)
-}
-
-/** Updates a setting, then inserts it if the update found no row: two statements, as ever. */
-async function upsertKeyValue(db: Db, key: string, value: string): Promise<void> {
-  await db.q
-    .updateTable('key_value')
-    .set({ value, update_date: now(db) })
-    .where('key', '=', key)
-    .execute()
-  const row = await db.q
-    .selectFrom('key_value')
-    .select('value')
-    .where('key', '=', key)
-    .executeTakeFirst()
-  if (!row)
-    await db.q
-      .insertInto('key_value')
-      .values({ key, value, update_date: now(db) })
-      .execute()
+  await putKeyValue(db, key, state)
 }
 
 /** Forgets a setting entirely, as a purged bundle's state is forgotten. */
@@ -307,7 +290,7 @@ export async function readKeyValue(db: Db, key: string): Promise<string | undefi
 
 export async function writeKeyValue(db: Db, key: string, value: string): Promise<void> {
   await ensureTables(db)
-  await upsertKeyValue(db, key, value)
+  await putKeyValue(db, key, value)
 }
 
 /**
@@ -317,7 +300,7 @@ export async function writeKeyValue(db: Db, key: string, value: string): Promise
 export async function ensureKeyValue(db: Db, key: string, create: () => string): Promise<string> {
   const existing = await readKeyValue(db, key)
   if (existing) return existing
-  await writeKeyValue(db, key, create())
+  await putMissingKeyValue(db, key, create())
   return (await readKeyValue(db, key)) ?? ''
 }
 
@@ -612,10 +595,12 @@ export async function migrate(
             note: next.release ? `release ${next.release}` : null,
             bundle: plan.bundle ?? null,
           })
+          await reached('upgrade:in-step')
         }),
       ).catch((error: unknown) => {
         throw new MigrationStepError(next.name, applied, plan.bundle, error)
       })
+      await reached('upgrade:step')
       state = next.to
       applied.push(next.name)
     }

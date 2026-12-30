@@ -5,7 +5,7 @@
  * few minutes. No migration.
  */
 import type { Db } from './database.ts'
-import { now } from './query.ts'
+import { putKeyValue } from './key-value.ts'
 
 export const COMMERCE_FAILURES_PREFIX = 'crombolo:commerce-failures:'
 export const COMMERCE_ARRIVAL_PREFIX = 'crombolo:commerce-webhook:'
@@ -24,22 +24,6 @@ export interface CommerceFailureMinute {
 }
 
 const HOUR_MS = 60 * 60 * 1000
-
-async function put(db: Db, key: string, value: string): Promise<void> {
-  await db.transaction(async (tx) => {
-    const updated = await tx.q
-      .updateTable('key_value')
-      .set({ value, update_date: now(tx) })
-      .where('key', '=', key)
-      .returning('key')
-      .execute()
-    if (updated.length === 0)
-      await tx.q
-        .insertInto('key_value')
-        .values({ key, value, update_date: now(tx) })
-        .execute()
-  })
-}
 
 async function startingWith(db: Db, prefix: string) {
   return db.q
@@ -71,7 +55,11 @@ export async function addCommerceFailures(
   const rows = await db.q.selectFrom('key_value').select('value').where('key', '=', key).execute()
   const held = parsed<CommerceFailureMinute>(rows[0]?.value ?? null) ?? { count: 0 }
   const last = add.last ?? held.last
-  await put(db, key, JSON.stringify({ count: held.count + add.count, ...(last ? { last } : {}) }))
+  await putKeyValue(
+    db,
+    key,
+    JSON.stringify({ count: held.count + add.count, ...(last ? { last } : {}) }),
+  )
 }
 
 /** Every node's failures in the hour before `at`, and the latest; older minutes are removed. */
@@ -103,7 +91,7 @@ export async function commerceFailures(
 
 /** Stamps a webhook topic's arrival. */
 export async function stampCommerceArrival(db: Db, topic: string, at = new Date()): Promise<void> {
-  await put(db, `${COMMERCE_ARRIVAL_PREFIX}${topic}`, at.toISOString())
+  await putKeyValue(db, `${COMMERCE_ARRIVAL_PREFIX}${topic}`, at.toISOString())
 }
 
 /** Each topic's last arrival, ISO, by topic. */
@@ -121,7 +109,11 @@ export async function keepCommerceAnswer(
   value: unknown,
   at = new Date(),
 ): Promise<void> {
-  await put(db, `${COMMERCE_KEPT_PREFIX}${name}`, JSON.stringify({ at: at.toISOString(), value }))
+  await putKeyValue(
+    db,
+    `${COMMERCE_KEPT_PREFIX}${name}`,
+    JSON.stringify({ at: at.toISOString(), value }),
+  )
 }
 
 export async function keptCommerceAnswer<T>(

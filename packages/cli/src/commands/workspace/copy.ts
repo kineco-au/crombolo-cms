@@ -74,7 +74,13 @@ export default class WorkspaceCopy extends BaseCommand {
         name: 'kept',
         type: 'array',
         items: { type: 'string' },
-        description: 'with --move, what stays in the first workspace, still used there',
+        description: 'with --move, what stays in the first workspace, still used or changed there',
+      },
+      {
+        name: 'changedSince',
+        type: 'array',
+        items: { type: 'string' },
+        description: 'of what stays, what was saved in the first workspace as it was moved',
       },
     ],
     errors: ['usage', 'auth', 'not_found', 'refused', 'conflict', 'confirmation_required'],
@@ -124,9 +130,17 @@ export default class WorkspaceCopy extends BaseCommand {
         comesUnnamed?: number
         replaced: boolean
         kept: string[]
+        /** Absent on a site from before 0.117.0. */
+        changedSince?: string[]
       }>('POST', route, { ...body, confirm: true })
       this.say(`  ${done.copied.name} is in ${done.to.name}.`)
-      for (const name of done.kept) this.say(`  ${name} stays here too: it is still used here`)
+      const changedSince = done.changedSince ?? []
+      for (const name of done.kept)
+        this.say(
+          changedSince.includes(name)
+            ? `  ${name} stays here too: it was changed here as it was moved`
+            : `  ${name} stays here too: it is still used here`,
+        )
       return {
         kind: done.copied.page ? 'page' : 'file',
         item: done.copied.page ?? done.copied.path ?? args.item,
@@ -137,6 +151,7 @@ export default class WorkspaceCopy extends BaseCommand {
         comesUnnamed: done.comesUnnamed ?? 0,
         replaced: done.replaced,
         kept: done.kept,
+        changedSince,
       }
     })
   }

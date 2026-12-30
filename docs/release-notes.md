@@ -6,6 +6,41 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A branch written as content files stays where it is when it is applied again (1085).** Files written with `crombolo content export --root` for a branch lower down the site don't say what it was under. `crombolo site apply --resolve-all=take-bundle` could move it to the top level, with new addresses, and was refused where its type isn't allowed there.
+  It now stays under the page it is under here, unless that page is one of the files too. No migration and no new command. `docs/bundles.md`.
+
+  *Upgrading:* nothing to do. A branch moved this way is put back with `crombolo content move`, or by undoing the import.
+
+- **A server stopped in the middle of something leaves the site whole (952).** A crash or a deploy at the wrong moment could leave a renamed or moved page without the redirect from its old address, a media file with no item or a deleted item’s file still public,
+  an import with its pages in and not its files, and a restored site that was half one and half the other. The next start now finishes what had begun or takes it back, and a running server does so within a minute for an import or an undo that was stopped beside it.
+  **A restore that was stopped is the one thing a person has to finish:** the site doesn’t start until `crombolo restore` has been run again, and says so. `crombolo health` has a new check, “Work cut short”, that names whatever is still to finish.
+  A backup that was stopped is no longer listed as one. No migration and no new command. `docs/content-transfer.md`, “Cut short”, and `docs/operations.md`, “Backup and restore”.
+
+  *Upgrading:* nothing to do. A restore that fails once it has begun to write, as well as one that is stopped, now has to be run again before the site starts. On SQLite, a restore is refused while a server is still writing to the database.
+
+- **A field published on one server is shown by all of them (1066).** On a site of several servers, only the one that took a publish of types showed the new field. The others left it out of their pages, said nothing in `/health`, and refused saves, until they were restarted.
+  **A server restarted on files from before the publish, or with no `schema/` folder, did so for good.** Every server now takes up what another published, saved, imported or undid within seconds, and brings its own type files to it. A deployment’s newer files still wait for each server to be deployed.
+  `/health` has `catchingUp`, and `content.behind` is true until a server has caught up. A type file changed by hand on one server is left as it is, and named. No migration and no new command. `docs/operations.md`, “Types published on one of several servers”, and `docs/schema-as-code.md`, “Raised by a server”.
+
+  *Upgrading:* restart every server on this release. Types published before it count as deployed, so a server whose own files are older than those needs them deployed once more.
+
+- **An undo of an import that was cut short is finished (1064).** `crombolo site revert`, or a server undoing an import, puts the pages back first and then the files, types, dictionary, code and media files. Stopped between the two, it left pages whose types were gone, and running it again was refused.
+  The next start of the site finishes it now, and so does the same command run again, which says so and undoes nothing else (`finished` with `-o json`). `crombolo content check` names a page left without its type. No migration and no new command. `docs/content-transfer.md`, “Cut short”.
+
+  *Upgrading:* nothing to do. An undo that an earlier release left halfway isn’t known to be so: undo that undo, and start again.
+
+- **What happens at the same moment comes out right (1042).** Two first visits to a new site at once could answer one of them with an error. Every setting the site keeps is now written so that any number may write it at once, and the first to make one is who made it for all.
+  A page or file saved while its change was being moved to another workspace lost that edit. It now stays in the first workspace as well, and the dialog and `crombolo workspace copy --move` say so (`changedSince` with `-o json`).
+  A site’s own SQL step with `kind: 'contract'` always stopped `crombolo upgrade`, as it had no way to name what it removes. It names it with `removes`, and is refused as it is read where it doesn’t. No migration and no new command. `docs/workspaces.md`, “Copying a change to another workspace”, and `docs/data-model.md`.
+
+  *Upgrading:* a site with such a step couldn’t be upgraded; add `removes` to it.
+
+- **Checking Main starts no compiler (1058).** `crombolo changes check`, and the check of Main after a publish, started the TypeScript compiler, waited for it and dropped its answer. It takes some 650 MB, so on a small server the site could be stopped for memory. Neither that check nor a workspace’s starts one now, and both report what they did.
+  A site in development, which does check types as files change, runs one check at a time, and where it knows its memory limit starts one only with 700 MB of it free; otherwise it says that types were not checked, and why. `crombolo components check`, `crombolo types check` and `crombolo upgrade definitions` check types as before. No migration and no new command.
+  `docs/changes.md`, “Main checked since a change”, and `docs/writing-components.md`, “The development loop”.
+
+  *Upgrading:* nothing to do.
+
 - **A workspace that deleted something with what it had made in it can be published (1086).** Where Main had moved the same thing to its recycle bin, publishing asked for an item to be moved that the workspace no longer showed.
 
   *Upgrading:* nothing to do.

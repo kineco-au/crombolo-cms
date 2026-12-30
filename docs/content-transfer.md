@@ -876,8 +876,7 @@ else in it stays, and what the run put in it goes by itself.
 are first tried in a transaction that is not kept (`typesReverted` in `packages/server/src/bundle-install.ts`), and `type-gone` is asked
 of the types they leave. Where the site can't take them, the undo is refused with nothing changed. They go back whatever
 their version while the definitions are still those the run left. Without the files, as for a change of people, it is asked of
-the types there now. If the server stops after the content is back and before the files are, the items are out of the bin and
-their types still gone: undo that undo, and start again.
+the types there now.
 
 `children-added` counts only what *somebody else* put there. The run's own
 children are going to the bin anyway, and counting them would make reverting any
@@ -887,6 +886,31 @@ multi-node import ask for a decision about nothing.
 dictionary as the import left it (`dictionary-left.udt`), to tell what was changed since. A run of a release before 0.117.0 kept
 none: every item that differs from what goes back is then asked about. On a hosted site `--force` puts them back, as it takes no
 other answer. Uninstalling an extension asks nothing, and leaves the words changed since.
+
+### Cut short
+
+The content goes back in one transaction, and the files, types, dictionary, code and media files after it. A server or a command
+stopped between the two leaves items out of the bin whose types are still gone, which `crombolo content check` names. Such a revert is
+finished (story `1064`) by the site's next start, or by undoing the same run again, which says so and undoes nothing else. `site revert --last`
+does that too, before it looks for a run to undo.
+
+- **The database says that a revert is to be finished,** in a note written in the content's own transaction (`packages/server/src/revert-progress.ts`)
+  and deleted once all of it is back.
+- **The folder of the import says how far it got** (`reverting.json`). Each step can be done twice, so one that was done and not noted
+  is done again. The answers a revert goes by, such as which words to keep, are kept there too, as they can't be told once some of it is back.
+- **The schema lock is held** from before the content goes back until the types and words are, so a server that starts meanwhile waits and then
+  finds nothing to finish. Code and media files follow without it, as installing the site's packages can take minutes.
+- **Where the import's folder isn't on a server,** as on one of several with its own disk, that server says so in its log and leaves it for the one that has it.
+- **One that is still being done is left alone.** Whoever does it writes its host, process and start time in the folder, as SQLite's locks hold within one
+  process. A process that is gone, or one of another host after an hour, is taken for stopped.
+
+**An import or a replace** (story `952`) is the same: its content goes in in one transaction, and its files, code, site data and domains after it.
+
+- **A plan of all of that is in the import's folder first** (`importing.json`, and `site-data.sealed` for the site data, encrypted with the site's secret key),
+  and the content's transaction notes that there is one (`packages/server/src/import-finish.ts`).
+- **Stopped before the content is in,** nothing of it stays: the next start deletes the media files it had placed, puts back those it had replaced, and removes its folder.
+- **Stopped after,** the next start finishes it. A server that is running does the same within a minute, for a command that was stopped beside it.
+- **Until then `crombolo health` says so,** under “Work cut short”, for an import and for a revert, and names the folder that a server needs to finish it.
 
 ### A revert is itself a run
 

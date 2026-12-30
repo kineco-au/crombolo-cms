@@ -3,8 +3,8 @@
  * in the database, not in memory, so a restart can never reopen it.
  */
 import type { Db } from './database.ts'
+import { putKeyValue } from './key-value.ts'
 import { Locks } from './locks.ts'
-import { now } from './query.ts'
 import { insertSuperUser, type SeedAdmin, type SeedOptions } from './schema/seed.ts'
 
 export const SETUP_STATE_KEY = 'crombolo:setup'
@@ -23,17 +23,7 @@ export async function readSetupState(db: Db): Promise<SetupState> {
 }
 
 async function writeSetupState(db: Db, state: 'pending' | 'complete'): Promise<void> {
-  const updated = await db.q
-    .updateTable('key_value')
-    .set({ value: state, update_date: now(db) })
-    .where('key', '=', SETUP_STATE_KEY)
-    .returning('key')
-    .execute()
-  if (updated.length === 0)
-    await db.q
-      .insertInto('key_value')
-      .values({ key: SETUP_STATE_KEY, value: state, update_date: now(db) })
-      .execute()
+  await putKeyValue(db, SETUP_STATE_KEY, state)
 }
 
 /** Opens setup on a database that has just been created with no administrator. */

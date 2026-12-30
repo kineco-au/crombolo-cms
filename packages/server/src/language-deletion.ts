@@ -79,6 +79,7 @@ export function languageDeleter(options: {
 
   return (isoCode, { by, seen }) =>
     db.locks.withLock(Locks.Schema, async () => {
+      await files.assertNotHeld()
       const all = await languages()
       if (!all.some((l) => sameIso(l.isoCode, isoCode))) return 'not-found'
       let named: FileEdit[]

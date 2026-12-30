@@ -13,7 +13,7 @@
  * `content import` open a database and call these.
  */
 import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import {
   type BundlePackage,
   type BundleType,
@@ -24,7 +24,7 @@ import {
   readBundlePackage,
   readPackageJson,
 } from '@crombolo/backoffice-host/registry'
-import { normaliseUuid, ObjectTypes, type WorkflowKind } from '@crombolo/core'
+import { normaliseUuid, ObjectTypes, reached, type WorkflowKind } from '@crombolo/core'
 import {
   AccessPageError,
   allSchemaStates,
@@ -38,6 +38,7 @@ import {
   ExtensionItemRepository,
   type Finding,
   familyOf,
+  holdingEveryItem,
   inBinAt,
   LEFT_OUT_PREFIX,
   Locks,
@@ -59,6 +60,7 @@ import {
   answersInVain,
   BlobChangedError,
   BUNDLE_SECTIONS,
+  type BundleSection,
   type CheckOptions,
   type ContentSet,
   checkBundle,
@@ -92,9 +94,9 @@ import {
   type CodeInstall,
   type CodeRevert,
   codeChanges,
-  installCode,
   planCode,
   revertCode,
+  stageCode,
 } from './bundle-code-install.ts'
 import { keepMedia, planMedia, restoreMedia, revertMedia } from './bundle-media-files.ts'
 import {
@@ -115,7 +117,6 @@ import {
   leftOutOfChange,
   migrationChanges,
   planSections,
-  promoteStaged,
   type RestoredFiles,
   RUN_BACKUP_DIR,
   replacementsNeedingPermission,
@@ -132,14 +133,12 @@ import {
   stageSections,
   stylesheetCodeChanges,
   swappedSections,
-  swapSections,
   typesAfter,
 } from './bundle-sections.ts'
 import { type CromboloConfig, VERSION } from './config.ts'
 import { isWorkflowKey } from './definition-tree.ts'
 import { dictionaryToUdt, importDictionaryUdt, writeDictionaryUdt } from './dictionary-transfer.ts'
 import { DICTIONARY_SUBJECT, dictionaryFinding, dictionaryUndo } from './dictionary-undo.ts'
-import { syncDomainsFile } from './domains.ts'
 import {
   extensionInstallProblem,
   placeExtensionRoot,
@@ -147,6 +146,14 @@ import {
   typePathsOf,
 } from './extension-root.ts'
 import type { FilesDeleted, FileToDelete } from './import-deletes.ts'
+import {
+  finishImport,
+  type ImportToFinish,
+  leaveImport,
+  noteImport,
+  planImport,
+  swapImport,
+} from './import-finish.ts'
 import {
   type ImportStageOutcome,
   ImportStagingRefused,
@@ -159,18 +166,15 @@ import { workflowsCovering } from './kinds-in-main.ts'
 import { mediaStoreFor, placeBlobs } from './media-files.ts'
 import { type MembersSource, MembersSourceError, membersSourceFor } from './members-remote.ts'
 import { type ProvenanceResult, provenanceProblem, verifyProvenance } from './provenance.ts'
+import { RevertProgress, revertFinished } from './revert-progress.ts'
 import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import { componentAliasesIn, syncSchemaDirectory } from './schema.ts'
+import { filesHeldBack } from './schema-follow.ts'
 import { publishSchema } from './schema-store.ts'
 import { sensitiveFieldsAsked } from './sensitive-in-files.ts'
-import { applySiteData, type SiteDataApplied } from './site-data.ts'
+import type { SiteDataApplied } from './site-data.ts'
 import { siteFileSourceFor } from './site-file-source.ts'
-import {
-  cancelExpected,
-  markRunPending,
-  reconcileSiteFiles,
-  unmarkRunPending,
-} from './site-files.ts'
+import { markRunPending, reconcileSiteFiles, unmarkRunPending } from './site-files.ts'
 import {
   NO_SCHEMA,
   pruneSite,
@@ -1424,6 +1428,10 @@ async function installBundleContentAs(
       backup,
     )
 
+  // Story 1066: over files older than Main's types it would put those back.
+  const held = plan || replace ? filesHeldBack(config) : undefined
+  if (held) return refuse([held], backup)
+
   const changedFiles = changedFileSections(config, carried, plan, {
     ...effective,
     replace: Boolean(replace),
@@ -1445,19 +1453,40 @@ async function installBundleContentAs(
       ? stageSections(config, carried, { ...effective, replace: Boolean(replace) }, runDir)
       : undefined
   let placed: ContentImportResult['blobs'] = null
+  const toFinish = (imported: ImportResult | undefined): ImportToFinish => ({
+    run: imported?.runId ?? '',
+    dir: basename(runDir),
+    at: '',
+  })
   const undoStage = async () => {
     for (const key of media?.fresh ?? []) await store?.delete(key).catch(() => {})
     if (store) await restoreMedia(store, runDir).catch(() => {})
     rmSync(runDir, { recursive: true, force: true })
   }
-  if (store && media)
-    try {
-      await keepMedia(store, runDir, media.replaced)
-      placed = await placeBlobs(store, blobs, bundle.openBlob)
-    } catch (error) {
-      await undoStage()
-      throw error
-    }
+  const label = `${bundle.package.packageName}@${bundle.package.version}`
+  try {
+    if (store && media) await keepMedia(store, runDir, media.replaced)
+    // Story 952: from here on a server that stops leaves it to the next to start.
+    planImport(
+      config,
+      runDir,
+      {
+        label,
+        sections: Object.keys(staged?.next ?? {}) as BundleSection[],
+        changed: changedFiles,
+        code: stageCode(carried, code, runDir),
+        domains: Boolean(replace),
+        placed: media?.fresh ?? [],
+        ...(config.schemaStore ? { schemaDir: config.schemaDir } : {}),
+      },
+      set.siteData,
+    )
+    if (store && media) placed = await placeBlobs(store, blobs, bundle.openBlob)
+    await reached('import:staged')
+  } catch (error) {
+    await undoStage()
+    throw error
+  }
 
   const carriesSchema = (carried.carries.schema ?? []).length > 0
   // Story 509: page, block and composition types are files under components/; story 689:
@@ -1468,85 +1497,119 @@ async function installBundleContentAs(
   // ---- 2. One transaction
   let schemaAction: string | undefined
   let dictionary: SectionResult['dictionary']
-  let result: ImportResult
+  let result: ImportResult | undefined
+  let swapped: Awaited<ReturnType<typeof swapImport>>
+  // Story 669: covered pages written to Main without approval, on the record each time.
+  const withoutApproval = skipping && input.firstContent !== true ? coveredAll : []
   try {
     const taken =
       staged && (staged.next.schema || (staged.next.components && carriesTypes))
         ? stagedConfig(config, staged)
         : undefined
-    result = await holdingTypes(db, taken, () =>
-      db.locks.withLock(Locks.ContentTree, () =>
-        db.transaction(async (tx) => {
-          // Story 383: replacing a site that holds pages is a change marked as replacing everything.
-          const replacing = replace ? await new ChangeRepository(tx).holdsPages() : false
-          if (staged) await filesInTheWay(tx, stagedWrites(config, staged))
-          const prune = replace ? await pruneSite(tx, set, replace, config.nodeId) : undefined
-          if (staged?.next.schema || (staged?.next.components && carriesTypes)) {
-            const report = await syncSchemaDirectory(
-              tx,
-              stagedConfig(config, staged),
-              { nodeId: config.nodeId, revision: config.schemaRevision },
-              // Story 424: a replace takes the file's schema whatever its version. One with
-              // no schema is held to the version rules, or it would retire every type.
-              { forceRetireTypes: Boolean(replace), takeFiles: Boolean(replace) && carriesSchema },
-            )
-            if (report.action === 'refused' || report.action === 'skipped-older')
-              throw new InstallRefused([
-                replace && !carriesSchema
-                  ? NO_SCHEMA
-                  : `the schema this bundle carries was not applied: ${report.reason ?? report.action}${report.problems.length > 0 ? ` (${report.problems.map((p) => `${p.file}: ${p.message}`).join('; ')})` : ''}`,
-              ])
-            schemaAction = report.action
-          }
-          const udtPath = `${BUNDLE_SECTIONS.dictionary}.udt`
-          const carriesDictionary = (carried.carries.dictionary ?? []).includes(udtPath)
-          if (carriesDictionary || replace) {
-            const repo = new DictionaryRepository(tx)
-            const keeping = async (as: KeptDictionary) =>
-              keepDictionary(runDir, writeDictionaryUdt(await dictionaryToUdt(repo)), as)
-            await keeping('before')
-            await heldDictionary(tx, async () => {
-              if (replace) for (const root of await repo.children(null)) await repo.delete(root.key)
-              for (const path of carried.carries.dictionary ?? []) {
-                const file = carried.files.get(path)
-                if (!file) continue
-                const outcome = await importDictionaryUdt(tx, readFileSync(file, 'utf8'))
-                dictionary = {
-                  imported: (dictionary?.imported ?? 0) + outcome.imported,
-                  skipped: [...(dictionary?.skipped ?? []), ...outcome.skipped],
+    // Held until its files are in: another starting meanwhile waits.
+    await db.locks.withLock(Locks.Schema, async () => {
+      result = await holdingTypes(db, taken, () =>
+        db.locks.withLock(Locks.ContentTree, () =>
+          db.transaction(async (tx) => {
+            // Story 383: replacing a site that holds pages is a change marked as replacing everything.
+            const replacing = replace ? await new ChangeRepository(tx).holdsPages() : false
+            if (staged) await filesInTheWay(tx, stagedWrites(config, staged))
+            const prune = replace ? await pruneSite(tx, set, replace, config.nodeId) : undefined
+            if (staged?.next.schema || (staged?.next.components && carriesTypes)) {
+              const report = await syncSchemaDirectory(
+                tx,
+                stagedConfig(config, staged),
+                { nodeId: config.nodeId, revision: config.schemaRevision },
+                // Story 424: a replace takes the file's schema whatever its version. One with
+                // no schema is held to the version rules, or it would retire every type.
+                {
+                  running: true,
+                  forceRetireTypes: Boolean(replace),
+                  takeFiles: Boolean(replace) && carriesSchema,
+                },
+              )
+              if (report.action === 'refused' || report.action === 'skipped-older')
+                throw new InstallRefused([
+                  replace && !carriesSchema
+                    ? NO_SCHEMA
+                    : `the schema this bundle carries was not applied: ${report.reason ?? report.action}${report.problems.length > 0 ? ` (${report.problems.map((p) => `${p.file}: ${p.message}`).join('; ')})` : ''}`,
+                ])
+              schemaAction = report.action
+            }
+            const udtPath = `${BUNDLE_SECTIONS.dictionary}.udt`
+            const carriesDictionary = (carried.carries.dictionary ?? []).includes(udtPath)
+            if (carriesDictionary || replace) {
+              const repo = new DictionaryRepository(tx)
+              const keeping = async (as: KeptDictionary) =>
+                keepDictionary(runDir, writeDictionaryUdt(await dictionaryToUdt(repo)), as)
+              await keeping('before')
+              await heldDictionary(tx, async () => {
+                if (replace)
+                  for (const root of await repo.children(null)) await repo.delete(root.key)
+                for (const path of carried.carries.dictionary ?? []) {
+                  const file = carried.files.get(path)
+                  if (!file) continue
+                  const outcome = await importDictionaryUdt(tx, readFileSync(file, 'utf8'))
+                  dictionary = {
+                    imported: (dictionary?.imported ?? 0) + outcome.imported,
+                    skipped: [...(dictionary?.skipped ?? []), ...outcome.skipped],
+                  }
                 }
-              }
+              })
+              await keeping('left')
+            }
+            // Story 459: its root page, once the schema its type may come in is here.
+            const root = extension?.field.root
+              ? await placeExtensionRoot(tx, extension, extension.field.root, config.nodeId)
+              : undefined
+            if (root && 'problem' in root) throw new InstallRefused([root.problem])
+            const imported = await importBundle(tx, set, {
+              ...prepared.options,
+              ...(root ? { pagesUnder: root.node } : {}),
+              ...(takeBundle.size > 0 ? { takeBundle } : {}),
+              ...(prune ? { stood: prune.stood } : {}),
+              publish: effective.publish ?? false,
+              nodeId: config.nodeId,
+              label: input.label,
+              package: { name: bundle.package.packageName, version: bundle.package.version },
+              ...(signature.signedBy ? { signedBy: signature.signedBy } : {}),
             })
-            await keeping('left')
-          }
-          // Story 459: its root page, once the schema its type may come in is here.
-          const root = extension?.field.root
-            ? await placeExtensionRoot(tx, extension, extension.field.root, config.nodeId)
-            : undefined
-          if (root && 'problem' in root) throw new InstallRefused([root.problem])
-          const imported = await importBundle(tx, set, {
-            ...prepared.options,
-            ...(root ? { pagesUnder: root.node } : {}),
-            ...(takeBundle.size > 0 ? { takeBundle } : {}),
-            ...(prune ? { stood: prune.stood } : {}),
-            publish: effective.publish ?? false,
-            nodeId: config.nodeId,
-            label: input.label,
-            package: { name: bundle.package.packageName, version: bundle.package.version },
-            ...(signature.signedBy ? { signedBy: signature.signedBy } : {}),
-          })
-          if (!imported.runId) throw new InstallRefused([], imported)
-          if (extension) await recordExtensionItems(tx, extension, shippedPages, carried)
-          if (prune) await recordPruned(tx, imported.runId, prune.pruned, await prune.finish())
-          if (replacing) await new ChangeRepository(tx).markReplacing(imported.runId)
-          // Story 731: a copy holds the changes the site it was taken from held.
-          if (manifest.scope === 'site' && manifest.heldChanges)
-            await new ChangeRepository(tx).heldWith(manifest.heldChanges, imported.runId)
-          return imported
-        }),
-      ),
-    )
+            if (!imported.runId) throw new InstallRefused([], imported)
+            if (extension) await recordExtensionItems(tx, extension, shippedPages, carried)
+            if (prune) await recordPruned(tx, imported.runId, prune.pruned, await prune.finish())
+            if (replacing) await new ChangeRepository(tx).markReplacing(imported.runId)
+            // Story 731: a copy holds the changes the site it was taken from held.
+            if (manifest.scope === 'site' && manifest.heldChanges)
+              await new ChangeRepository(tx).heldWith(manifest.heldChanges, imported.runId)
+            // Story 492: what it wrote that its change cannot carry is named on it.
+            for (const file of [...(staged ? leftOutOfChange(plan, staged) : []), ...code])
+              await new ChangeRepository(tx).item(imported.runId, {
+                path: `${LEFT_OUT_PREFIX}${file.path}`,
+                kind: 'page',
+                class: 'none',
+                before: null,
+                after: file.action,
+              })
+            await recordWorkflowsSkipped(
+              tx,
+              label,
+              withoutApproval,
+              input.by ?? config.nodeId,
+              imported.runId,
+            )
+            await noteImport(tx, imported.runId, basename(runDir))
+            return imported
+          }),
+        ),
+      )
+      await reached('import:committed')
+      swapped = await swapImport(db, config, toFinish(result))
+    })
   } catch (error) {
+    if (result?.runId) {
+      leaveImport(config, toFinish(result))
+      throw error
+    }
     await undoStage()
     // Story 816: only a replace asks, of a site its operator has the whole of.
     if (error instanceof AccessPageError) return refuse([await error.said('everyone')], backup)
@@ -1555,50 +1618,18 @@ async function installBundleContentAs(
     if (!error.result) return refuse(error.problems, backup)
     return outstanding(error.result.check, backup)
   }
+  if (!result || !swapped) throw new Error(`The import's folder ${runDir} is gone.`)
   const runId = result.runId as string
 
-  // ---- 3. Swap
-  if (staged) {
-    swapSections(config, staged)
-    if (staged.next.schema && config.schemaStore)
-      await publishSchema(config.schemaStore, config.schemaDir)
-    await announceFiles(db, config, changedFiles)
-  }
-  // Story 493: the files it wrote are its change's, and it names the list it left.
-  await reconcileSiteFiles(db, siteFiles, { run: runId, by: config.nodeId })
-  // Story 685: so are those that land with the restart, the code it brings.
-  await markRunPending(db, runId)
-  // Story 690: an import expected for another bundle waits no longer.
-  await cancelExpected(db, config.nodeId)
-  const kept = promoteStaged(config, runDir, runId)
-  // Story 492: what it wrote that its change cannot carry is named on it.
-  const leftOut = [...(staged ? leftOutOfChange(plan) : []), ...code]
-  if (leftOut.length > 0) {
-    const changes = new ChangeRepository(db)
-    for (const file of leftOut)
-      await changes.item(runId, {
-        path: `${LEFT_OUT_PREFIX}${file.path}`,
-        kind: 'page',
-        class: 'none',
-        before: null,
-        after: file.action,
-      })
-  }
-  const codeInstalled =
-    code.length > 0
-      ? await installCode(
-          config,
-          carried,
-          kept,
-          `${bundle.package.packageName}@${bundle.package.version}`,
-        )
-      : undefined
-  // On the owners' own connections, so after crombolo's transaction rather than
-  // in it: each owner is replaced in a transaction of its own.
-  const siteData = set.siteData ? await applySiteData(db, config, set.siteData) : undefined
-  // Domains belong to where the site runs, never to the file: rebound by the
-  // site's own `domains.ts` onto the pages now in its tree.
-  if (replace) await syncDomainsFile(db, config.siteDir)
+  // ---- 3. What follows its files
+  const {
+    kept,
+    code: codeInstalled,
+    siteData,
+  } = await finishImport(db, config, runId, swapped).catch((error: unknown) => {
+    leaveImport(config, toFinish(result))
+    throw error
+  })
   await writeReport(db, result.check.findings, { source: 'transfer', scope: manifest.id })
   await new TransferAnswerRepository(db).clear(manifest.id)
   await recordInLedger(db, {
@@ -1608,15 +1639,6 @@ async function installBundleContentAs(
     appliedBy: config.nodeId,
     note: `run ${runId}, ${bundle.package.packageName}@${bundle.package.version}${replace ? `, --${replace}` : ''}`,
   })
-  // Story 669: covered pages written to Main without approval, on the record each time.
-  const withoutApproval = skipping && input.firstContent !== true ? coveredAll : []
-  await recordWorkflowsSkipped(
-    db,
-    `${bundle.package.packageName}@${bundle.package.version}`,
-    withoutApproval,
-    input.by ?? config.nodeId,
-    runId,
-  )
   // The trusted signer's "last signed" on the Trusted signers list (story 316).
   if (signature.entryId)
     await new TrustedSignerRepository(db).signed(signature.entryId).catch(() => {})
@@ -1717,7 +1739,7 @@ export interface DictionaryAnswer {
 }
 /** Uninstalling asks nothing, so it keeps them. */
 export const KEEPING_WORDS: DictionaryAnswer = { resolutions: { [DICTIONARY_SUBJECT]: 'skip' } }
-const keepsWords = ({ resolutions, resolveAll }: DictionaryAnswer) =>
+export const keepsWords = ({ resolutions, resolveAll }: DictionaryAnswer) =>
   (resolutions?.[DICTIONARY_SUBJECT] ?? resolveAll) === 'skip'
 
 /**
@@ -1780,14 +1802,23 @@ const holdingTypes = <T>(
   })
 
 /** Reads the definitions a run's revert puts back into the database. */
-async function syncReverted(db: Db, config: CromboloConfig, runId: string): Promise<SyncReport> {
+async function syncReverted(
+  db: Db,
+  config: CromboloConfig,
+  runId: string,
+  stand?: boolean,
+): Promise<SyncReport> {
   return syncSchemaDirectory(
     db,
     config,
     { nodeId: config.nodeId, revision: config.schemaRevision },
     // A type the install brought has content only in the bin by now, which is
     // what retiring it here is for.
-    { forceRetireTypes: true, takeFiles: await definitionsStand(db, runId) },
+    {
+      running: true,
+      forceRetireTypes: true,
+      takeFiles: stand ?? (await definitionsStand(db, runId)),
+    },
   )
 }
 
@@ -1833,52 +1864,119 @@ async function typesReverted(
 /**
  * What an install did beyond its content, undone once `revertRun` has put the
  * content back (story 105): the folders swapped back, the schema re-synced to
- * them, and the dictionary restored as the run found it.
+ * them, and the dictionary restored as the run found it. Each step is noted, so one
+ * cut short goes on from there (story 1064). Undefined where `begin` made no revert.
  */
+export async function sectionsAfter(
+  db: Db,
+  config: CromboloConfig,
+  runId: string,
+  /**
+   * Answers the run that put the content back, which the files put back belong to (story 493),
+   * having made it or found it. The schema lock is held from then until the files are back.
+   */
+  begin: () => Promise<{ run: string | undefined } | undefined>,
+  answer: DictionaryAnswer = {},
+): Promise<RevertedSections | undefined> {
+  const { installed, again } = await sectionsOf(db, runId)
+  const undone = async () => {
+    const begun = await begin()
+    if (!begun) return undefined
+    const revertRunId = begun.run
+    await reached('revert:committed')
+    const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
+    const progress = new RevertProgress(dir, revertRunId)
+    const back = await filesAndWordsBack(db, config, {
+      ...{ runId, revertRunId, installed, again, dir, progress },
+      keep: keepsWords(answer),
+    })
+    return { revertRunId, dir, progress, back }
+  }
+  // Types put back write items again. On Postgres `begin` holds the pages to the end, so what
+  // comes before them in the order is taken first (story 1069).
+  const started = await db.locks.withLock(Locks.Schema, () =>
+    swappedSections(config, installed).includes('schema') ? holdingEveryItem(db, undone) : undone(),
+  )
+  if (!started) return undefined
+  // Not under the lock: installing the site's packages can take minutes.
+  const { revertRunId, dir, progress, back } = started
+  const code = await revertCode(config, installed, again, progress)
+  const media = await revertMedia(await mediaStoreFor(config), dir, again, progress)
+  if (revertRunId) await revertFinished(db, revertRunId)
+  progress.over()
+  return {
+    ...back,
+    ...(media.length > 0 ? { media } : {}),
+    ...(code.restored.length + code.removed.length > 0 ? { code } : {}),
+  }
+}
+
+/** The same for a content already put back, by the run named. */
 export async function revertSections(
   db: Db,
   config: CromboloConfig,
   runId: string,
-  /** The run that put the content back, which the files put back belong to (story 493). */
   revertRunId?: string,
   answer: DictionaryAnswer = {},
 ): Promise<RevertedSections> {
+  const begin = async () => ({ run: revertRunId })
+  return (await sectionsAfter(db, config, runId, begin, answer)) as RevertedSections
+}
+
+/** The part of it done under the schema lock: folders, definitions, dictionary and the site's list of files. */
+async function filesAndWordsBack(
+  db: Db,
+  config: CromboloConfig,
+  revert: {
+    runId: string
+    revertRunId: string | undefined
+    installed: string
+    again: boolean
+    dir: string
+    progress: RevertProgress
+    keep: boolean
+  },
+): Promise<RevertedSections> {
+  const { runId, revertRunId, installed, again, dir, progress } = revert
   const siteFiles = await siteFileSourceFor(db, config)
-  await reconcileSiteFiles(db, siteFiles, { by: config.nodeId })
-  const { installed, again } = await sectionsOf(db, runId)
-  const dir = join(config.siteDir, RUN_BACKUP_DIR, installed)
+  await progress.step('looked', () => reconcileSiteFiles(db, siteFiles, { by: config.nodeId }))
   const swapped = swappedSections(config, installed)
   const touched = runFileSections(config, installed)
-  const files = restoreSectionFiles(config, installed, again)
+  const stand = await progress.once('stand', () => definitionsStand(db, runId))
+  const files = await restoreSectionFiles(config, installed, again, progress)
   await announceFiles(db, config, touched)
   let schema: string | undefined
   if (swapped.includes('schema')) {
-    schema = (await syncReverted(db, config, runId)).action
+    schema = (await syncReverted(db, config, runId, stand)).action
+    await reached('revert:step')
     if (config.schemaStore) await publishSchema(config.schemaStore, config.schemaDir)
   }
-  const words = await dictionaryBack(db, config, installed, again)
-  const keeps = words !== undefined && keepsWords(answer) && words.changed.length > 0
-  if (words) {
+  const words = await progress.once('words', async () => {
+    const found = await dictionaryBack(db, config, installed, again)
+    if (!found) return undefined
     // Each way, what the next revert puts back is what this one found.
-    keepDictionary(dir, words.now, again ? 'before' : 'reverted')
-    await db.transaction((tx) => putDictionaryBack(tx, keeps ? words.keeping : words.back))
-    const left = writeDictionaryUdt(await dictionaryToUdt(new DictionaryRepository(db)))
-    keepDictionary(dir, left, 'left')
-  }
+    keepDictionary(dir, found.now, again ? 'before' : 'reverted')
+    return revert.keep && found.changed.length > 0
+      ? { put: found.keeping, kept: found.changed }
+      : { put: found.back, kept: [] }
+  })
+  if (words)
+    await progress.step('put words', async () => {
+      await db.transaction((tx) => putDictionaryBack(tx, words.put))
+      const left = writeDictionaryUdt(await dictionaryToUdt(new DictionaryRepository(db)))
+      keepDictionary(dir, left, 'left')
+    })
   await reconcileSiteFiles(db, siteFiles, {
     ...(revertRunId ? { run: revertRunId } : {}),
     by: config.nodeId,
   })
+  await reached('revert:step')
   if (revertRunId) await markRunPending(db, revertRunId)
   else await unmarkRunPending(db, runId)
-  const code = await revertCode(config, installed, again)
-  const media = await revertMedia(await mediaStoreFor(config), dir, again)
   return {
     ...files,
-    ...(media.length > 0 ? { media } : {}),
     schema,
     dictionary: words !== undefined,
-    ...(keeps ? { wordsKept: words.changed } : {}),
-    ...(code.restored.length + code.removed.length > 0 ? { code } : {}),
+    ...(words && words.kept.length > 0 ? { wordsKept: words.kept } : {}),
   }
 }

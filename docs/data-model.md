@@ -648,13 +648,25 @@ export default defineConfig({ database: { tables }, queries: { observations } })
 
 A site's step may also be SQL, for what the builder cannot say — a view, a
 trigger, an extension's index:
-`{ name, release, kind?, sql: [...] | { sqlite: [...], postgres: [...] } }`,
+`{ name, release, kind?, removes?, sql: [...] | { sqlite: [...], postgres: [...] } }`,
 run as written under the site's role and checksummed by its statements. The
 builder does not follow it, so the tables a SQL step makes are changed by SQL
 steps, and their types are declared by hand: `ShapeDatabase<Shape>` or
 `Kysely<…>` beside `TablesDatabase<typeof tables>`. Bundles may not have one.
 The site's steps are checked against the `version` in its `package.json`, when
 it has one.
+
+A SQL step that removes something is a `contract`, and `removes` names the earlier
+step that added it, or each of several (story `1042`). The builder's own steps work this out
+by themselves:
+
+```ts
+{ name: 'observed-view', release: '1.0.0', sql: ['CREATE VIEW observed AS SELECT id FROM observation'] },
+{ name: 'no-observed-view', release: '2.0.0', kind: 'contract', removes: 'observed-view', sql: ['DROP VIEW observed'] },
+```
+
+One that names nothing, a step that isn't there, one from the same release or one that itself removes something is refused
+as the tables are read, saying which.
 
 ### Made here, or written on the live site (story 549)
 

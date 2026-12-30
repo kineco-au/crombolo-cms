@@ -3,7 +3,8 @@
  * break a page between them are found by a check from the change before both, though
  * each passed its own; a page nothing since affects is not rendered; a problem in a
  * view is a failure of its own; `all` renders every published page; no more than the
- * limit are rendered; and a change the site does not hold is refused.
+ * limit are rendered; a change the site does not hold is refused; and no check starts the
+ * TypeScript compiler (story 1058).
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -14,6 +15,7 @@ import { createSharedCheck } from '../packages/server/src/shared-check.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { standInCompiler } from './support/stand-in-compiler.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -249,6 +251,19 @@ describe(`Main checked since a change (${dialectUnderTest})`, () => {
       expect.objectContaining({ kind: 'file', says: expect.stringContaining('broken.tsx') }),
     )
     expect(broken.body.failures.every((f) => f.kind === 'file')).toBe(true)
+  })
+
+  test('neither it nor a workspace’s check starts a compiler (story 1058)', async () => {
+    const { root, base, merged, saveView, check } = await site()
+    const compiler = standInCompiler(root)
+    const from = await base()
+    const own = await merged('Heading', (workspace) =>
+      saveView('/parts/heading.tsx', 'export default () => <h1>Hello</h1>\n', workspace),
+    )
+    expect(own.ok).toBe(true)
+    expect((await check({ since: from })).body.ok).toBe(true)
+    expect((await check({ all: true })).body.ok).toBe(true)
+    expect(compiler.runs()).toEqual([])
   })
 
   test('a change the site does not hold is refused, and one not named by an id', async () => {

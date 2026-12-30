@@ -79,6 +79,7 @@ import {
 import { logger } from '../logging.ts'
 import { settingsAt } from '../mains-version.ts'
 import { anythingScheduled, type FileWrite, filesInTheWay } from '../scheduled-in-main.ts'
+import { FilesHeldBackError, filesHeldBack, mayWriteDefinitions } from '../schema-follow.ts'
 import { publishSchema } from '../schema-store.ts'
 import { templateRenameEdits } from '../type-template-rename.ts'
 import { recordEdit } from './change-recording.ts'
@@ -88,6 +89,8 @@ export interface SchemaFiles extends DiskWatch {
   /** Where the definitions kept beside their templates are; `components` beside `schemaDir` when not said. */
   componentsDir?: string
   writable: boolean
+  /** Why it may not for now, where another server published what its files haven't got (story 1066). */
+  held?(): string | undefined
   /** What the extensions running here offer the site's forms (story 750). */
   offers?(): ExtensionOffer[]
   /** Whether the site's code is locked: a type kept in `components/` is code (story 505). */
@@ -133,6 +136,8 @@ export interface SchemaFileWriter {
   refuse(aggregate: { alias: string }): PortFailure | undefined
   /** Why a data type cannot be changed here; nothing refuses one today. */
   refuseDataType(alias: string): PortFailure | undefined
+  /** Throws where a definition can't be changed in Main from this server for now. */
+  assertNotHeld(): Promise<void>
   /**
    * Moves the site's schema version on by what the change costs the content,
    * before the database is written and while the two can still be compared.
@@ -532,11 +537,19 @@ export function createSchemaFileWriter(
     return [...changed, ...moveFiles(roots, moves, files)]
   }
 
+  const heldRefusal = (): PortFailure | undefined => {
+    const reason = managed() ? files.held?.() : undefined
+    return reason === undefined ? undefined : { ok: false, status: 409, reason }
+  }
+
   return {
-    refuseDataType: () => (managed() ? codeLockedRefusal(files) : undefined),
+    refuseDataType: () => (managed() ? (heldRefusal() ?? codeLockedRefusal(files)) : undefined),
+    assertNotHeld: () => notHeld(db, files),
 
     refuse(aggregate) {
       if (!managed()) return undefined
+      const held = heldRefusal()
+      if (held) return held
       // Story 540: a member type is the site's setting in `schema/`, not code the lock keeps.
       if (files.writable) return kind === 'member' ? undefined : codeLockedRefusal(files)
       const file = definitionFileOf(load(), kind, aggregate.alias)
@@ -761,6 +774,11 @@ const definitionTexts = async (db: Db): Promise<Map<string, string>> =>
     ]),
   )
 
+async function notHeld(db: Db, files: SchemaFiles | undefined): Promise<void> {
+  const held = files && existsSync(files.schemaDir) ? files.held?.() : undefined
+  if (held) throw new FilesHeldBackError(held, await currentSchemaState(db))
+}
+
 /**
  * Story 789: saves definitions in Main in one transaction, undone where a file they are kept in
  * is one a scheduled workspace changes and nobody said to go ahead.
@@ -770,6 +788,7 @@ export async function definitionsSaved<T>(
   files: SchemaFiles | undefined,
   work: (tx: Db) => Promise<T>,
 ): Promise<T> {
+  await notHeld(db, files)
   if (!files || !(await anythingScheduled(db))) return work(db)
   const before = existsSync(files.schemaDir) ? new Map<string, string>() : await definitionTexts(db)
   return db.transaction(async (tx) => {
@@ -804,7 +823,15 @@ export function createWorkspaceSchemaFileWriter(
   kind: SchemaTypeKind,
   workspace: WorkspaceScope,
 ): SchemaFileWriter {
-  const shared = createSchemaFileWriter(db, files, kind)
+  // Its own copy is written, whatever this server's files are behind by.
+  const { held: _, ...rest } = files
+  const kept: SchemaFiles = {
+    ...rest,
+    get writable() {
+      return files.writable || files.held?.() !== undefined
+    },
+  }
+  const shared = createSchemaFileWriter(db, kept, kind)
   const store = new WorkspaceFileRepository(db)
   let changeClass: ChangeClass = 'none'
   const exported = () => exportSchemaSet(db, '1.0.0', { workspace })
@@ -853,6 +880,7 @@ export function createWorkspaceSchemaFileWriter(
   return {
     refuse: (aggregate) => shared.refuse(aggregate),
     refuseDataType: (alias) => shared.refuseDataType(alias),
+    assertNotHeld: async () => {},
     async bumpVersion(classification) {
       changeClass = classification
     },
@@ -925,7 +953,11 @@ export function schemaFiles(config: CromboloConfig): SchemaFiles {
   return {
     schemaDir: config.schemaDir,
     componentsDir: config.componentsDir,
-    writable: config.schemaWritable,
+    // Read each time: a server's files may be behind what another published (story 1066).
+    get writable() {
+      return mayWriteDefinitions(config)
+    },
+    held: () => (config.schemaWritable ? filesHeldBack(config) : undefined),
     offers: () => config.bundles.map(offerOf),
     codeLocked: contentFilesLocked(config),
     // Only when a store is configured: a schema directory in a repository is
