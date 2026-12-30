@@ -11,8 +11,9 @@ import {
 } from '@crombolo/data'
 import { exportBundle } from '@crombolo/transfer'
 import { saysBlueprint } from '../packages/backoffice-host/plugin/blueprint-of-page.js'
+import { typedIn } from '../packages/backoffice-host/plugin/publishing-editor-model.js'
 import { dialectUnderTest } from './support/db.ts'
-import { ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
+import { BACKOFFICE, ORIGIN, signInAsGroup, V1 } from './support/harness.ts'
 import { type OperationsSite, operationsSite, WORKSPACES } from './support/workspace-operations.ts'
 
 const FRIENDS = ['Friends']
@@ -219,24 +220,26 @@ describe(`a copy keeps the rule of its page (story 1010, ${dialectUnderTest})`, 
     expect(await rule(made)).toEqual(FRIENDS)
   })
 
+  const blueprintOf = async (page: string, workspace?: string) =>
+    s.keyOf(
+      await s.ok(
+        'POST',
+        '/document-blueprint/from-document',
+        { document: { id: page }, name: s.fresh('Blueprint'), parent: null },
+        workspace,
+      ),
+    )
+
   test('a page made from a blueprint of one', async () => {
     const { members, under } = await branch()
-    for (const workspace of [undefined, await s.opened()])
+    for (const place of ['Main', 'a workspace'])
       for (const from of [members, under]) {
-        const name = s.fresh('Blueprint')
-        const blueprint = s.keyOf(
-          await s.ok(
-            'POST',
-            '/document-blueprint/from-document',
-            { document: { id: from }, name, parent: null },
-            workspace,
-          ),
-        )
+        const workspace = place === 'Main' ? undefined : await s.opened()
         const answer = await s.h.call(`${V1}/document`, {
           method: 'POST',
           headers: {
             'content-type': 'application/json',
-            'crombolo-blueprint': blueprint,
+            'crombolo-blueprint': await blueprintOf(from, workspace),
             ...(workspace ? { 'crombolo-workspace': workspace } : {}),
           },
           body: JSON.stringify(s.body('document', s.fresh('From it'), open)),
@@ -247,8 +250,75 @@ describe(`a copy keeps the rule of its page (story 1010, ${dialectUnderTest})`, 
         else await publish(made)
         expect(await rule(made)).toEqual(FRIENDS)
         expect(await served(made)).toBe(401)
-        if (workspace) return
       }
+  })
+
+  /** A page being made from `blueprint`, as the back office's publishing request sends it. */
+  const startedFrom = (blueprint: string) => {
+    const page = s.body('document', s.fresh('From it'), open) as {
+      documentType: { id: string }
+      values: unknown[]
+      variants: unknown[]
+    }
+    const typed = typedIn({
+      data: {
+        ...page,
+        unique: crypto.randomUUID(),
+        documentType: { unique: page.documentType.id },
+        template: null,
+      },
+      isNew: true,
+      parent: { unique: open },
+      at: `/umbraco/section/content/workspace/document/create/parent/document/${open}/${page.documentType.id}/blueprint/${blueprint}/invariant`,
+    })
+    return typed?.values as Record<string, unknown>
+  }
+  type Answered = {
+    outcome: string
+    pages: Array<{ key: string }>
+    workspace: { key: string } | null
+    reasons?: string[]
+  }
+  const asks = async (action: string, body: unknown, workspace?: string) =>
+    (await (
+      await s.ok('POST', `${BACKOFFICE}/crombolo/api/publishing/${action}`, body, workspace)
+    ).json()) as Answered
+
+  test.each([
+    ['saved as a new workspace', 'save-draft', { into: { name: 'New' } }, false],
+    ['saved in Main', 'save-draft', {}, false],
+    ['published in Main', 'publish', {}, false],
+    ['saved in the tab’s workspace', 'save-draft', {}, true],
+  ] as const)(
+    'a page made from a blueprint of one, %s (story 1135)',
+    async (_, action, more, held) => {
+      const { members, under } = await branch()
+      for (const from of [members, under]) {
+        const answer = await asks(
+          action,
+          { values: startedFrom(await blueprintOf(from)), ...more },
+          held ? await s.opened() : undefined,
+        )
+        expect(answer.outcome, JSON.stringify(answer)).toBe('done')
+        const made = answer.pages[0]?.key as string
+        if (answer.workspace) await publishes(answer.workspace.key)
+        else if (action === 'save-draft') await publish(made)
+        expect(await served(made)).toBe(401)
+        expect(await rule(made)).toEqual(FRIENDS)
+      }
+    },
+  )
+
+  test('nor is one saved as a new workspace whose blueprint is gone (story 1135)', async () => {
+    const workspaces = async () => (await s.read<unknown[]>(WORKSPACES)).length
+    const before = await workspaces()
+    const answer = await asks('save-draft', {
+      values: startedFrom(crypto.randomUUID()),
+      into: { name: 'New' },
+    })
+    expect(answer.outcome).toBe('refused')
+    expect(answer.reasons?.join()).toContain('no longer there')
+    expect(await workspaces()).toBe(before)
   })
 
   test('a blueprint is named where its sign-in page can’t go, and goes with it to another site', async () => {
