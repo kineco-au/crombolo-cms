@@ -136,6 +136,26 @@ for (const way of WAYS)
         expect(await s.access.ruleOf(blueprint)).toEqual(rule(other))
       })
 
+    if (way === 'straight to Main')
+      test('an undo takes away a blueprint and the sign-in page it came with (story 1137)', async () => {
+        const s = await importingSite(way)
+        const [login, club] = [
+          await s.make('plain', { name: 'Login' }),
+          await s.make('plain', { name: 'Club' }),
+        ]
+        await s.access.put(club, rule(login))
+        const blueprint = await s.blueprintOf(club)
+        const file = await s.packageOf([login, blueprint])
+        await s.access.put(club, null)
+        await s.removeBlueprint(blueprint)
+        await s.remove(login)
+        const taken = await s.take(file)
+        expect(await s.access.ruleOf(blueprint)).toEqual(rule(login))
+        await undone(s, taken)
+        expect(await s.access.ruleOf(blueprint)).toBeNull()
+        expect(await s.served(login)).toBeNull()
+      })
+
     for (const type of ['plain', 'quote', 'photo'] as const)
       test(`a field and a time the file lacks stay (${type})`, async () => {
         const s = await importingSite(way)

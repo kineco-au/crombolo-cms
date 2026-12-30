@@ -376,6 +376,7 @@ export async function importingSite(way: Way) {
     db,
     make,
     blueprintOf,
+    removeBlueprint: (key: string) => writing(() => repo('blueprint').delete(key)),
     packageOf,
     /** Moves an item with nothing kept of it, as an import before 0.117.0 misplaced one. */
     misplace: (key: string, parent: string | null) =>
