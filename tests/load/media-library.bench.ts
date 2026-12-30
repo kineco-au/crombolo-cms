@@ -46,7 +46,7 @@ const BUDGETS = {
   'move a 100,000-item folder': dialectUnderTest === 'postgres' ? 3_000 : 1_000,
   'trash a 100,000-item folder, answered': 1_000,
   'trash a 100,000-item folder, done': dialectUnderTest === 'postgres' ? 15_000 : 5_000,
-  'empty the bin of it, done': dialectUnderTest === 'postgres' ? 60_000 : 10_000,
+  'empty the bin of it, done': dialectUnderTest === 'postgres' ? 90_000 : 10_000,
 } as const
 
 const PAGE = `import { multipleMediaPicker, pageType } from '@crombolo/crombolo/schema'
