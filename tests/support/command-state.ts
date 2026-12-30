@@ -27,6 +27,7 @@ export const KEEPS_STATE: readonly string[] = [
   'packages/server/src/imaging.ts',
   'packages/server/src/island-builds.ts',
   'packages/server/src/middleware.ts',
+  'packages/server/src/schema-follow.ts',
   'packages/server/src/sigstore.ts',
   'packages/server/src/table-rows-files.ts',
   'packages/server/src/tailwind.ts',

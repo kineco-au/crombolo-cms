@@ -155,6 +155,7 @@ import { createOEmbedService } from './oembed.ts'
 import { avatarUrls } from './person-pictures.ts'
 import { anythingScheduled, filesInTheWay } from './scheduled-in-main.ts'
 import type { SchemaBoot } from './schema.ts'
+import { mayWriteDefinitions } from './schema-follow.ts'
 import { serviceAccountUses } from './service-accounts.ts'
 import { readSiteSearchesSettings } from './site-searches.ts'
 import { TwoFactorService, USER_TWO_FACTOR_PROVIDER } from './two-factor.ts'
@@ -293,6 +294,7 @@ function createLocalizationPort(
     },
     async saveLanguage(language) {
       if (!repo) return
+      await files?.assertNotHeld()
       await repo.save({
         isoCode: language.isoCode,
         cultureName: language.name,
@@ -1196,7 +1198,7 @@ export { backOfficeUrl, documentEditUrl } from './back-office-url.ts'
  * is saved, and written back where the schema files are writable.
  */
 function declaredGroups(
-  config: Pick<CromboloConfig, 'schemaDir' | 'schemaWritable' | 'componentsDir'>,
+  config: Pick<CromboloConfig, 'nodeId' | 'schemaDir' | 'schemaWritable' | 'componentsDir'>,
 ): DeclaredGroups {
   const dir = join(config.schemaDir, 'user-groups')
   const groups = new Map<string, SchemaUserGroup>()
@@ -1212,7 +1214,7 @@ function declaredGroups(
   }
   return {
     groups,
-    writable: config.schemaWritable,
+    writable: mayWriteDefinitions(config),
     write(group) {
       mkdirSync(dir, { recursive: true })
       // Back into the file it came from, whatever that file is called.

@@ -1,0 +1,40 @@
+/** Who is at a piece of work kept in a file, so that one starting knows what a server that stopped left (story 952). */
+import { hostname } from 'node:os'
+
+export interface WorkMark {
+  host: string
+  pid: number
+  /** When this process began: another given its number since isn't it. */
+  since: number
+  at: number
+}
+
+const since = Math.round(Date.now() - process.uptime() * 1000)
+
+export const workMark = (): WorkMark => ({
+  host: hostname(),
+  pid: process.pid,
+  since,
+  at: Date.now(),
+})
+
+const HOUR = 60 * 60_000
+
+function runs(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'EPERM'
+  }
+}
+
+/**
+ * Whether whoever made the mark may still be at it. One on another machine can't be asked, so it
+ * is taken to be for `elsewhereMs`; so is one here whose number another process may have by now.
+ */
+export function stillAtWork(mark: WorkMark, elsewhereMs = HOUR, now = Date.now()): boolean {
+  if (mark.host !== hostname()) return now - mark.at < elsewhereMs
+  if (mark.pid === process.pid) return mark.since === since
+  return runs(mark.pid) && now - mark.at < Math.max(elsewhereMs, 24 * HOUR)
+}

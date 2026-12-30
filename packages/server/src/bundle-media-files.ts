@@ -8,6 +8,7 @@ import { dirname, join, relative, sep } from 'node:path'
 import { type ContentKind, currentSchemaState, type Db, DocumentRepository } from '@crombolo/data'
 import { type BundleKind, blobKeysNamed, type ContentSet } from '@crombolo/transfer'
 import { contentTypeFor, type MediaStore } from './media-store.ts'
+import type { RevertProgress } from './revert-progress.ts'
 
 const KEPT_MEDIA_DIR = 'media'
 const REVERTED_MEDIA_DIR = 'media-reverted'
@@ -104,9 +105,17 @@ export async function revertMedia(
   store: MediaStore,
   dir: string,
   again: boolean,
+  progress: RevertProgress,
 ): Promise<string[]> {
-  if (!again) await keepMedia(store, dir, keysUnder(join(dir, KEPT_MEDIA_DIR)), REVERTED_MEDIA_DIR)
-  return restoreMedia(store, dir, again)
+  if (!again)
+    await progress.step('taken media', () =>
+      keepMedia(store, dir, keysUnder(join(dir, KEPT_MEDIA_DIR)), REVERTED_MEDIA_DIR),
+    )
+  let restored: string[] = []
+  await progress.step('put media', async () => {
+    restored = await restoreMedia(store, dir, again)
+  })
+  return restored
 }
 
 const keysUnder = (root: string): string[] =>

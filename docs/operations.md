@@ -140,6 +140,9 @@ activity, notifications, uploads and kept analytics figures) and translation ser
 Neither do scheduled publishing, approvals, webhooks and events, the site's and its
 extensions' own jobs, or an import, install, backup or export somebody asks for.
 
+**A type check** by a site in development starts only with 700 MB of the limit free (story `1058`,
+[`writing-components.md`](writing-components.md#the-development-loop)). No other server starts one.
+
 **Restarting itself.** Still over after five minutes (`CROMBOLO_MEMORY_RESTART_MINUTES`) with
 nothing left to give up, a site with `CROMBOLO_SUPERVISED=true` takes no more requests, finishes
 those in hand (up to a minute), returns its jobs to the queue and exits with code **75**.
@@ -1774,8 +1777,16 @@ workspaces included, which a whole-site file (`site export`) does not.
   while the restore runs may be lost, so stop them, or pause editing, where that matters.
   - The files are put back in this folder alone. A server with a disk of its own keeps the types,
     templates and code it has: deploy it again where the backup's are others.
+  - On Postgres a running server may answer some requests with an error for a few seconds, as its tables are made anew.
   - On SQLite, use `crombolo restore` rather than copying a file over the database while a server
     runs: SQLite may damage a file replaced beneath it. Stop the server first to copy one.
+- **A backup is there whole or not at all** (story 952): it is written beside the others under a name that isn't listed, and named once it is done.
+- **A restore stopped partway leaves a site that is part one and part the other,** so `crombolo start` refuses to serve it, and says what to run:
+  the same restore again, or one of the backup it took first, to have the site as it was. Run again, it keeps that first backup and takes no other.
+  `crombolo health` says so too, under “Work cut short”.
+  A server that was running all along goes on, and serves what the database holds by then.
+- **A restore that fails before it has written anything changes nothing,** and the site starts as before. On SQLite it first waits for whoever is writing to the
+  database, 15 seconds unless `CROMBOLO_LOCK_TIMEOUT_SECONDS` says otherwise, and is refused where they go on, so a busy server never has its file replaced beneath it.
 - **Postgres tools:** `pg_dump` and `pg_restore` from the `PATH` when they are as new as the
   server; otherwise, when Docker runs, the same tools in a `postgres:<server major>` image
   (on the host's network on Linux, through `host.docker.internal` elsewhere); otherwise
@@ -1793,6 +1804,9 @@ Each node reports the content checkpoint its published cache serves (story
   `latest` is the latest committed checkpoint, `behind` says whether the node
   lags, and `builtAt` is when its snapshot was built. These are numbers and
   times only, never content.
+- **`catchingUp`**, beside it, is true while another server has published types that this one hasn't
+  taken up yet, and `content.behind` is then true as well (story 1066). It lasts until the next poll, a few
+  seconds. The server still serves, so it isn't drained.
 - **The Servers health check** lists what each node serves. It warns when a
   node has served older content than the latest for more than a minute.
 - **`crombolo cache rebuild`** waits, 30 seconds by default (`--wait`), until
@@ -2380,6 +2394,18 @@ item is acted on. Each is kept and tried again every minute, so it is done withi
 busy, or that fails for a reason of the server's own, which is an error in the log; the rest of that minute's are done. The time goes in the transaction that publishes
 or unpublishes, so a server that stops leaves the time or the thing done. One refused for good, such as a page that can't be published as it is, is given up. A server
 behind the database, whatever its role, takes none of the site's, its bundles' or Crombolo's own background jobs either. It still sends e-mails and webhooks.
+
+### Types published on one of several servers
+
+Story 1066: a type or field published, saved, imported or undone on one server is taken up by every other within seconds, with no restart. Each shows
+the new fields, takes saves, and brings its own copy of the type files to what was published. What a **deployment** brings is not: a server that hasn't
+been deployed yet leaves its fields out and takes no saves until it is.
+
+- **A template is a file of the site's code.** On servers that share a folder a published one is there for all. A server with a disk of its own gets it with a deploy.
+- **A server that logs *Changed by hand on this server*** has a type file that nobody published. It serves the site and takes content, but types can't be changed from it.
+- **Every server has to be on the same release.** One on an earlier release than the server that published stays behind until it is upgraded.
+
+How the two are told apart: `schema-as-code.md`, "Raised by a server".
 
 ### Upgrading a site on several servers
 

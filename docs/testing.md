@@ -22,6 +22,7 @@
 | `bun run test:load` / `docker:test:load` | concurrent edits on overlapping branches and an invariant pass; CI on a release commit only (`--release` in the last commit's message), and the tag publishes only a commit whose run had it; `--skip-load-tests` beside `--release` skips it |
 | `bun run test:sequences` / `docker:test:sequences` | operations one after another, chosen by a seed (story 938, below), for ten minutes or `--minutes <n>`; `--seed <n>` runs one seed again. CI on a release commit only, on both databases, and the tag publishes only a commit whose run passed with them; `--skip-sequences` beside `--release` skips them |
 | `bun run release:lived-in` / `docker:release:lived-in` | a site worked in with an earlier release's command line, upgraded to this commit's release and then finished (story 954): `--from newest` or `one-before`, or `--version <release>`; `--sqlite` for SQLite, else Postgres. CI on a release commit only. [`packaging-and-upgrades.md`](packaging-and-upgrades.md#a-lived-in-site-upgraded) |
+| `bun run test:stops` / `docker:test:stops` | a server killed at moments chosen by a seed (story 952, “A server stopped at a point”), for ten minutes or `--minutes <n>`; `--seed <n>` does one again. CI on a release commit only, on both databases, in the job of the sequences |
 | `bun run docker:test:load:memory` | a site on the image a release publishes, held inside a 512 MB container (story 698): part of `docker:test:load`, and of `test:load` wherever docker answers |
 | `bun run test:bench` / `docker:test:bench` | a generated 25,000-page site, and a library of a million media items, timed against their budgets; CI on a release commit only, or run small |
 | `bun run test:live` / `docker:test:live` | against real outside services, on demand only: a page sent through DeepL and back (story 600). Needs `DEEPL_API_KEY` in `.env`, and spends characters from its allowance; Plausible's Stats API asked for a page's figures and the top pages, and a wrong key refused (story 602), with `PLAUSIBLE_API_KEY` in `.env` and `PLAUSIBLE_SITE` there or given with `-e` (`docker compose run --rm -e PLAUSIBLE_SITE=… cms-test-sqlite bun run test:live`), skipped without them; Google's Analytics Data API asked the same, with a wrong key and a property the account can't read refused, saying what each cost in tokens (story 625), with `GOOGLE_ANALYTICS_KEY`, `GOOGLE_ANALYTICS_PROPERTY_ID` and `GOOGLE_ANALYTICS_MEASUREMENT_ID` in `.env`, skipped without them; no CI run |
@@ -156,6 +157,10 @@ the container sets it empty, which gives Playwright's bundled Chromium. Everythi
 else about the two runs is the same.
 
 Postgres needs Docker either way; the SQLite half does not.
+
+**The Postgres client tools** are in the CMS image, as `crombolo backup` and `restore` need `pg_dump` as new as the server:
+`tests/docker.test.ts` fails if `compose.yaml` moves to a newer one. An image built before they were in it skips every test of a backup on
+Postgres; `docker compose build cms-test` brings them.
 
 **Runs side by side share nothing.** `bunfig.toml` preloads
 `tests/support/isolate.ts`, which gives every run its own components, media
@@ -1455,10 +1460,12 @@ shows it fails, so the fix takes it off:
 
 **Carried to a second site.** `tests/operation-pairs-carried.test.ts` does every two operations on one item in one workspace of a site, takes the published change to a copy of that site, and compares the two (stories `1043` and `1045`). It does the same for an
 operation on what another workspace put in the bin. A new operation joins it by being in the pairs. `tests/support/operation-carried.ts` says what may differ and why.
+The sequences below carry every change they make (story `1049`).
 
 **Sequences.** `bun run docker:test:sequences` does five to ten operations one after another, chosen by a seed, across Main and two workspaces, and holds each
-step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Pages, media and the Library are in them; types are in the
-pairs alone. What fails is cut down to the fewest steps that still fail so, and printed with its seed:
+step, each publish and what is left to the same rules. It goes from seed to seed for ten minutes. Three seeds in four are on pages, media or the Library. The
+fourth is on a `mixed` site (`tests/support/operation-mixed.ts`): two languages, items that use one another, words, times and types,
+judged by the second site alone. What fails is cut down to the fewest steps that still fail so, and printed with its seed:
 
 ```
 FOUND seed 604, 3 of 5 steps:
@@ -1469,16 +1476,27 @@ FOUND seed 604, 3 of 5 steps:
 ```
 
 - **One seed again:** `docker compose run --rm cms-test-sqlite bun run test:sequences --seed 604`. The same seed does the same steps, until an operation is added
-  or `sequenceOf` changes. On Postgres, use `cms-test`.
+  or `sequenceOf` changes. On Postgres, use `cms-test`. The second site is made again with it, on the same database: which one follows from the seed too.
 - **Keep what it finds:** add the printed steps, under a name that says what goes wrong, to `tests/support/operation-sequences-kept.ts`. It then runs with the suite,
   on both databases. Fix the fault; or, where that is for later, add it to `operation-pairs-waiting.ts` under its story, as a pair is.
+- **A second site takes each change** (story `1049`, `tests/support/second-site.ts`), by the requests a person's site makes: the change is fetched, staged, and published
+  there. The two are then compared whole (`whole-site.ts`): items, places, order, languages, what is live, drafts, rules, times, types, words, files and the bin.
+  What Main records in no change, such as media moved by hand, is done by hand on both.
+  - It isn't a perfect copy. Its items, types and languages have other ids and are read in another order, and it has things of its own in its bin.
+    On Postgres, one seed in three goes from Postgres to SQLite and one from SQLite to Postgres (`betweenOf`).
+  - One seed in five sends its workspaces while they are open, before the first site publishes them (`aheadOf`).
+  - **What may differ** is `MAY_DIFFER`, and what may be refused is `MAY_REFUSE`, each rule with the story that decided it. A fault never goes there.
+    `tests/second-site.test.ts` shows each failing on a fault put there on purpose. A difference that nothing allows and no answer names is a fault, `carried: …`.
+  - **What it found and waits for a story** is in `operation-second-waiting.ts`, with the sequences that show it. One kept with `carried: true` has its second site too;
+    `ahead` and `between` are printed with the steps where the seed had them, and are kept with them.
+  - `-e CROMBOLO_SEQUENCES_ALONE=true` goes without the second site, to tell a fault of one site from one of the two. `-e CROMBOLO_SEQUENCES_TREE=mixed` tries one kind.
 - **What the rules remember of an undo and a refused publish** (story `1051`): undoing a step on an item leaves what is below it as its own steps left it, and a
   conflict answered at a publish that was then refused isn't expected again while Main has the item as it was.
 - **What is below an item in the bin** (story `1065`): one that a workspace moves again after Main has binned it takes what is below it out with it, and a copy
   made from the bin is for those its page was for where it was.
 - **A fault that waits** ends a sequence and isn't reported, so nothing stops a release that is already known. `after` in the list says after which steps it is
   taken for that one, or all of several. Keep it narrow, and take the whole entry off with the fix.
-- **On a release commit** CI runs them for ten minutes on each database, from a seed that follows from the run's number: a new push tries new ones, and a job
+- **On a release commit** CI runs them for 20 minutes on each database, from a seed that follows from the run's number: a new push tries new ones, and a job
   run again tries the same. A failure stops the release. `--skip-sequences` beside `--release` is for the maintainer to ask for.
 
 **On an ordinary push** CI runs the pairs on SQLite alone: `CROMBOLO_TEST_PAIRS` is false for its Postgres jobs, but for a release.
@@ -1492,9 +1510,27 @@ FOUND seed 604, 3 of 5 steps:
 - `meanwhile(point, then, work)` runs something else there, then lets the work go on.
 
 The points are the `StopPoint` type's. `publish:all-written` is inside the transaction with every file on disk, for a publish and an undo; `publish:committed` is just after it.
+`revert:committed` is an import's undo with its content back and nothing else, and `revert:step` comes after each step that follows, before and after it is noted.
 
 A stop inside a transaction needs a process of its own (`tests/support/stops-publishing.ts`), as one left open here would hold its locks. A new point goes in the
 `StopPoint` type with what is true there.
+
+**Every work that writes in more than one place** (story `952`) is stopped so, in a process killed at the point, and started again:
+
+- `tests/server-stopped-halfway.test.ts` does it to a page's publish and move, a workspace's publish and its undo, an upload, media deleted, each background job on
+  media, an import and a replace; each with the server alone and beside a second one that runs throughout. `stoppable` (`tests/support/stops.ts`) gives a site,
+  `killed({ point, requests | job | install })` and `started(look)`, which starts it again, looks for damage and asks both servers the same.
+- `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),
+  `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
+  `tests/revert-cut-short.test.ts` to an import's undo.
+
+**To add a stop:** name the point in `StopPoint` where a stop would leave one place written and another not, call `reached` there, and kill a server at it in the first of
+those files. What the site is afterwards is the work done, or not begun.
+
+**Stops nobody named.** `bun run docker:test:stops` kills a server or a `crombolo restore` at moments chosen by a seed, one after another for ten minutes or
+`--minutes <n>`, and asks the same of the site. What fails is printed with its seed, the work and the milliseconds into it. `--seed <n>` does the same work and the same
+wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. On a release commit CI runs it for
+five minutes on each database, in the job of the sequences, and `--skip-sequences` skips both.
 
 ## When a test may read source
 
@@ -1713,6 +1749,7 @@ files, where the database plays no part.
 | `tests/maintenance.test.ts` | nodes while the database moves (sqlite) | sqlite | the database is a file the operator moves or replaces under running nodes; a Postgres database does not move under them |
 | `tests/media-history-moves.test.ts` | staged into another site it arrives as one version, with the current files | sqlite | two sites at once need a database each, and the Postgres suite gives a test file one |
 | `tests/media-history-moves.test.ts` | an import that replaces a file keeps the one before, and undoing it puts it back | sqlite | two sites at once need a database each, and the Postgres suite gives a test file one |
+| `tests/restore-cut-short.test.ts` | a restore whose pg_restore fails has written nothing, so the site starts (story 952) | postgres | `pg_restore` is Postgres's tool; a SQLite restore that fails before it writes is proven in `tests/backup.test.ts` |
 | `tests/schema-boot.test.ts` | two nodes on one database: newer files win, the older node reads, refuses writes, and sees publishes | postgres | two nodes need one shared database, and the suite's SQLite is in memory |
 | `tests/search.test.ts` | passes over a page a delete holds, so the two never deadlock (story 701) | postgres | row locks taken in an order are Postgres's; SQLite has one writer, so the indexer and a delete never hold a row each |
 | `tests/server-roles.test.ts` | a web node refuses a database nothing has migrated | sqlite | a SQLite file that is not there yet; on Postgres the same refusal is `tests/integration/server-roles.integration.ts`'s first test |
@@ -1720,6 +1757,7 @@ files, where the database plays no part.
 | `tests/status.test.ts` | says which Settings cards need a secret that is not set (story 602) | sqlite | asked of a site with no database, which only SQLite can be; the cards depend on the config, not the dialect |
 | `tests/status.test.ts` | reads a database that exists with nothing in it, and installs nothing | sqlite | an empty SQLite file, which opening must not install into; a Postgres database is not a file that can be found empty, and installing into an empty one is `migrations.test.ts`'s, on both |
 | `tests/table-types.test.ts` | the table types | postgres | `tables.gen.ts` is written from Postgres's catalogue, the stricter of the two |
+| `tests/upgrade-killed.test.ts` | a server of the same release started beside the upgrade waits for it, and ends it once it is killed | postgres | it is two servers starting on one database, which wait for each other through Postgres's advisory lock; a SQLite site is upgraded by one, and its killed upgrades are tried on both by the test beside it |
 | `tests/upgrade.test.ts` | serves reads throughout, then reports 503 and refuses writes after the cut-over | sqlite | the server and the command line share one SQLite file, and its backup is the file's copy; on Postgres the cut-over under a serving node is `schema-boot.test.ts`'s two nodes |
 | `tests/webhooks.test.ts` | two nodes draining the queue at once deliver each event once | postgres | two nodes need one shared database, and the suite's SQLite is in memory |
 | `tests/worker.test.ts` | an api node and a worker (postgres) | postgres | an api node and a worker need one shared database, and the suite's SQLite is in memory |

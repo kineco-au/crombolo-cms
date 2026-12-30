@@ -133,6 +133,14 @@ describe('the test containers', () => {
     expect(compose.match(/profiles: \[/g)).toHaveLength(5)
   })
 
+  test('the CMS image has the Postgres client tools of the database beside it', () => {
+    const dockerfile = readFileSync(join(import.meta.dir, '..', 'docker', 'Dockerfile.cms'), 'utf8')
+    const server = Number(/image: postgres:(\d+)/.exec(compose)?.[1])
+    const client = Number(/postgresql-client-(\d+)/.exec(dockerfile)?.[1])
+    // pg_dump refuses a server newer than itself, and every test of a backup would skip.
+    expect(client).toBeGreaterThanOrEqual(server)
+  })
+
   test('the browser image pins the Playwright version the project installs', () => {
     const dockerfile = readFileSync(
       join(import.meta.dir, '..', 'docker', 'Dockerfile.browser'),

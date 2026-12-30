@@ -124,6 +124,24 @@ export class SiteFileRepository {
     return new Map(rows.map((row) => [String(row.path), String(row.hash)]))
   }
 
+  /** Of these texts, each by its path, those that were Main's there at some time still kept. */
+  async everHeld(
+    files: ReadonlyArray<readonly [path: string, hash: string]>,
+  ): Promise<Set<string>> {
+    const out = new Set<string>()
+    for (const [path, hash] of files) {
+      const row = await this.#db.q
+        .selectFrom('file_tree_entry')
+        .select('path')
+        .where('path', '=', path)
+        .where('hash', '=', hash)
+        .limit(1)
+        .executeTakeFirst()
+      if (row) out.add(path)
+    }
+    return out
+  }
+
   /** The texts kept under these hashes; one that is lost is left out. */
   texts(hashes: readonly string[]): Promise<Map<string, string>> {
     return textsOf(this.#db, hashes)

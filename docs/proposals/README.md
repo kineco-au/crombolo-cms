@@ -43,3 +43,5 @@ until a proposal is accepted.
 | [Publishing from a site's own back-office code](publishing-in-back-office-code.md) | the calls accepted, story `785`; the rest proposed | 2026-12-24 |
 | [Debugging: breakpoints in a site's own code, on the developer's machine](debugging-a-site-locally.md) | parked, before its trial | 2026-12-24 |
 | [Slack: approve, release and comment without leaving it](slack.md) | accepted, stories `878`–`885`: notifications and approvals; the rest proposed | 2026-12-26 |
+| [Stability: one place for each rule about where content is](one-place-for-each-rule.md) | accepted, stories `1087`–`1099`, and `1102`–`1107` after it | 2026-12-30 |
+| [Main is read only: it changes when a workspace is published](no-drafts-in-main.md) | accepted for 0.118.0; stories once the design is approved | 2026-12-30 |

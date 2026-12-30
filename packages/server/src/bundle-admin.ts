@@ -33,7 +33,6 @@ import {
   TransferRunRepository,
   tablesStateKey,
 } from '@crombolo/data'
-import { revertRun } from '@crombolo/transfer'
 import { recordAudit } from './adapters/audit.ts'
 import {
   type BundleGrants,
@@ -41,13 +40,7 @@ import {
   DELEGATE_NEEDS_PERSON,
   declaredPermissions,
 } from './bundle-grants.ts'
-import {
-  askOfRevert,
-  CommandError,
-  installBundleContent,
-  KEEPING_WORDS,
-  revertSections,
-} from './bundle-install.ts'
+import { CommandError, installBundleContent, KEEPING_WORDS } from './bundle-install.ts'
 import { componentsWritten } from './bundle-sections.ts'
 import { siteLayouts } from './components.ts'
 import { type CromboloConfig, contentLocked } from './config.ts'
@@ -93,6 +86,7 @@ import {
 } from './marketplace.ts'
 import { describeProvenance, type ProvenancePolicy } from './provenance.ts'
 import { markRestartPending, type RestartPending, restartPending } from './restart-pending.ts'
+import { revertImport } from './revert-import.ts'
 import { sealSecret } from './secrets.ts'
 import {
   recordSettingsEdit,
@@ -762,20 +756,23 @@ export function createBundleAdmin(options: {
       // The order is the story's: content, stop, revoke, files, then data.
       if (dropContent) {
         if (run) {
-          const asked = await askOfRevert(db, config, run.id, KEEPING_WORDS)
-          const reverted = await revertRun(db, run.id, {
-            ...asked,
-            nodeId: config.nodeId,
-            backOfficePath: config.backOfficePath,
-            mayOpen,
-            ...(root ? { alongside: [root.key] } : {}),
-          })
+          const reverted = await revertImport(
+            db,
+            config,
+            run.id,
+            {
+              nodeId: config.nodeId,
+              backOfficePath: config.backOfficePath,
+              mayOpen,
+              ...(root ? { alongside: [root.key] } : {}),
+            },
+            KEEPING_WORDS,
+          )
           if (!reverted.runId)
             return {
               ok: false,
               message: `${name}'s content could not be put back, so it was not removed: ${reverted.check.findings.map((finding) => finding.message).join('; ')}`,
             }
-          await revertSections(db, config, run.id, reverted.runId, KEEPING_WORDS)
         }
       }
       if (id) {
