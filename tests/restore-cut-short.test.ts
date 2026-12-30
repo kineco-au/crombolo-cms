@@ -226,7 +226,7 @@ test.skipIf(dialectUnderTest === 'postgres' && !postgresTools)(
     expect(refused).toContain('may still be running')
 
     ok(s, 'content', 'update', '/Home', '--set', 'title=Home', '--publish')
-    ok(s, 'content', 'new', '/Since', '--type', 'contentPage', '--publish')
+    ok(s, 'content', 'new', '/Since', '--type', 'contentPage', '--set', 'title=Since', '--publish')
     const again = s.json<{ before: string; partly: string | null }>('restore', name, '--yes')
     expect(again.before).toBe(before)
     expect(s.run('content', 'show', '/Since').code).not.toBe(0)
