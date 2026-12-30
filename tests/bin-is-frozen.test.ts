@@ -57,8 +57,8 @@ async function site(kind: Kind) {
   if (kind !== 'folder')
     await inMain(h, async (main) => {
       for (const [key, name] of [
-        [top, 'Top'],
         [within, 'Within'],
+        [top, 'Top'],
       ] as const)
         await main.put(`${V1}/${kind}/${key}`, body(name, null))
     })
@@ -278,14 +278,19 @@ const says = async (answer: Response) => {
   const text = await answer.text()
   const said = (() => {
     try {
-      return JSON.parse(text) as { detail?: string; reason?: string; reasons?: string[] }
+      return JSON.parse(text) as {
+        detail?: string
+        message?: string
+        reason?: string
+        reasons?: string[]
+      }
     } catch {
       return {}
     }
   })()
   // Bringing back answers what became of it, not a status.
   if (said.reasons) return `409 ${said.reasons.join(' ')}`
-  return `${answer.status} ${said.detail ?? said.reason ?? text}`
+  return `${answer.status} ${said.detail ?? said.reason ?? said.message ?? text}`
 }
 
 const PLACES = ['in Main', 'in a workspace', 'where the workspace binned it'] as const
@@ -332,9 +337,11 @@ for (const kind of KINDS)
       expect(await kept(s.h.server.db)).toEqual(before)
     })
 
-    test('comes back as it went: its id, versions, order and place', async () => {
+    test('comes back as it went: its id, versions, order, place and comments', async () => {
       const s = await site(kind)
       const { db } = s.h.server
+      if (kind === 'document')
+        await s.ok('POST', `${OWN}/comments`, { page: s.within, text: 'Is this still right?' })
       const stands = async () => {
         const { node, content_version, property_value } = await kept(db)
         const placed = (node as string[]).map((row) => {
@@ -345,7 +352,12 @@ for (const kind of KINDS)
           'SELECT unique_id FROM node WHERE parent_id = (SELECT id FROM node WHERE unique_id = ?) ORDER BY sort_order, id',
           [s.top],
         )
-        return { placed, below, content_version, property_value }
+        const comments = [
+          ...(await db.query('SELECT * FROM page_comment_thread')),
+          ...(await db.query('SELECT * FROM page_comment')),
+        ]
+        expect(comments).toHaveLength(kind === 'document' ? 2 : 0)
+        return { placed, below, content_version, property_value, comments }
       }
       const before = await stands()
       await s.bin()
@@ -442,24 +454,25 @@ describe(`binned between the asking and the lock (${dialectUnderTest}, story 115
         return own.save(actor, s.top, { ...now, ...input, variants: input.variants } as never)
       },
       version: (own) => own.rollback(actor, version),
-      move: (own) => own.moveMany(actor, [s.home, s.top], s.home),
+      move: (own) => own.moveMany(actor, [s.top], s.home),
       sort: (own) => own.sort(actor, s.top, [{ key: s.within, sortOrder: 4 }]),
       unpublish: (own) => own.unpublish(actor, s.top, null),
       access: (own) => own.removePublicAccess(actor, s.top),
     }
     const said: Record<string, unknown> = {}
     for (const [name, way] of Object.entries(ways)) {
-      let before: unknown
+      let before: Record<string, unknown> = {}
+      expect((await pages(s).publish(actor, s.top, { cultures: null })).ok).toBe(true)
       const meanwhile = beforeLock(s.h.server.db, async () => {
         expect((await pages(s).trash(actor, s.top)).ok).toBe(true)
         before = await kept(s.h.server.db)
       })
       said[name] = await way(pages(s, meanwhile))
-      expect(await kept(s.h.server.db), name).toEqual(before as object)
+      expect(await kept(s.h.server.db), name).toEqual(before)
       expect((await pages(s).restore(actor, s.top, null)).ok).toBe(true)
     }
     const { access, ...rest } = said
-    expect(access).toMatchObject({ reason: TOP_IN_BIN.reason })
+    expect(access).toBe('in-bin')
     for (const [name, one] of Object.entries(rest)) expect(one, name).toMatchObject(TOP_IN_BIN)
   })
 
@@ -474,13 +487,13 @@ describe(`binned between the asking and the lock (${dialectUnderTest}, story 115
       sort: (own) => own.sort(actor, s.top, [{ key: s.within, sortOrder: 4 }]),
     }
     for (const [name, way] of Object.entries(ways)) {
-      let before: unknown
+      let before: Record<string, unknown> = {}
       const meanwhile = beforeLock(s.h.server.db, async () => {
         expect((await pictures(s).trash(actor, s.top)).ok).toBe(true)
         before = await kept(s.h.server.db)
       })
       expect(await way(pictures(s, meanwhile)), name).toMatchObject(TOP_IN_BIN)
-      expect(await kept(s.h.server.db), name).toEqual(before as object)
+      expect(await kept(s.h.server.db), name).toEqual(before)
       expect((await pictures(s).restore(actor, s.top, null)).ok).toBe(true)
     }
   })
@@ -518,7 +531,7 @@ test(`a workspace takes back what it binned itself by undoing that (${dialectUnd
   expect(await kept(s.h.server.db)).toEqual(before)
   const answer = await inWorkspace(s.h, s.own).put(
     `${V1}/document/${s.top}`,
-    s.body('document', 'Changed', null),
+    s.body('Changed', null),
   )
   expect(answer.status).toBe(200)
 })

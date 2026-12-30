@@ -911,9 +911,10 @@ export interface PageAccess {
   noAccessPage: Place | null
 }
 
-async function pageKeyOf(db: Db, key: string): Promise<string> {
+/** `binned`: one in the recycle bin too, for a write that says it is there. */
+async function pageKeyOf(db: Db, key: string, binned = false): Promise<string> {
   const node = await new NodeRepository(db).byKey(normaliseUuid(key))
-  if (!node || node.objectType !== ObjectTypes.Document || node.trashed)
+  if (!node || node.objectType !== ObjectTypes.Document || (node.trashed && !binned))
     throw new MemberAdminError('not_found', 'There is no such page.')
   return node.key
 }
@@ -999,7 +1000,9 @@ export async function setPageAccess(
   key: string,
   input: AccessInput,
 ): Promise<PageAccess> {
-  const page = await pageKeyOf(ports.db, key)
+  const page = await pageKeyOf(ports.db, key, true)
+  const binned = await operations.inBinWords(actor, page)
+  if (binned) throw new MemberAdminError('conflict', binned)
   const rule = await operations.publicAccessOf(page)
   const own = rule ? { loginNodeKey: rule.loginNode, errorNodeKey: rule.errorNode } : undefined
   const groups: string[] = []
@@ -1049,6 +1052,8 @@ async function accessStatus(
     const refusal = await operations.coveredRefusal(actor, { key: page, does: 'change' })
     if (refusal?.covered?.workspaceOnly) throw new MemberAdminError('conflict', refusal.reason)
   }
+  const binned = status === 'in-bin' && (await operations.inBinWords(actor, page))
+  if (binned) throw new MemberAdminError('conflict', binned)
   if (status === 'forbidden')
     throw new MemberAdminError('refused', 'You may not change who may see this page.')
   if (status === 'covered')
@@ -1073,7 +1078,7 @@ export async function clearPageAccess(
   actor: Actor,
   key: string,
 ): Promise<{ access: PageAccess; changed: boolean }> {
-  const page = await pageKeyOf(ports.db, key)
+  const page = await pageKeyOf(ports.db, key, true)
   const status = await operations.removePublicAccess(actor, page)
   await accessStatus(status, page, operations, actor)
   return { access: await pageAccess(ports, page, operations), changed: status === 'ok' }

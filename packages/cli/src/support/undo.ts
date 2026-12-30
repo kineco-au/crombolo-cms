@@ -29,6 +29,7 @@ import {
   siteDocumentOperations,
   siteElementOperations,
   siteMediaOperations,
+  wentWith,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
 import { type HostedSite, hostedOrHere, type ProfileFlagValues } from '../profiles/choose.ts'
@@ -81,6 +82,8 @@ export interface UndoSite {
   ): Promise<Renamed>
   keep(id: string, keep: boolean): Promise<void>
   bin(kinds: readonly BinKind[], olderThanDays?: number): Promise<BinItem[]>
+  /** Story 1150: refuses one that went to the bin with something else, naming that. */
+  refuseWentWith(key: string, kinds: readonly BinKind[]): Promise<void>
   place(kind: BinKind, ref: string): Promise<Place>
   restore(io: Io, item: BinItem, to: Place | undefined): Promise<Renamed>
 }
@@ -228,6 +231,10 @@ export async function withUndo<T>(
           kinds: binsSeen(kinds),
           ...(olderThanDays !== undefined ? { olderThanDays } : {}),
         }),
+      async refuseWentWith(key, kinds) {
+        const nested = await wentWith(db, key, binsSeen(kinds))
+        if (nested) throw new CliError('refused', nested.says)
+      },
       async place(kind, ref) {
         const node =
           kind !== 'library'
@@ -361,6 +368,12 @@ async function hostedUndo(site: HostedSite, needs: keyof typeof CAPABILITIES): P
       if (failed?.status === 'rejected') throw failed.reason
       if (seen.length === 0 && read[0]?.status === 'rejected') throw read[0].reason
       return seen.flat()
+    },
+    async refuseWentWith(key) {
+      // Nothing that is listed is asked for here, so nothing is restored by it.
+      await send(`recycle-bin/${key}/restore`, 'POST', {}).catch((error: unknown) => {
+        if (!(error instanceof RemoteError && error.problem.status === 404)) throw error
+      })
     },
     async place(kind, ref) {
       if (ref.trim() === TOP || (kind === 'library' && isLibraryTop(ref))) return null

@@ -464,19 +464,6 @@ export const CARRIED: readonly Carried[] = [
     ],
   },
   {
-    // A time set on a page in the bin isn't sent.
-    story: 1122,
-    fault: /^carried: .*: time in .* is nothing, not “/,
-    after: [/ in Main: bin/, / in Main: time/],
-    kept: [
-      {
-        name: 'carried: given a time in the bin',
-        trees: ['mixed'],
-        steps: ['Main: bin About', 'Main: time About'],
-      },
-    ],
-  },
-  {
     // A page brought back by an undo has no times, and keeps them on the other site.
     story: 1122,
     fault: /^carried: .*: time in .* is “.*”, not nothing/,
@@ -486,19 +473,6 @@ export const CARRIED: readonly Carried[] = [
         name: 'carried: given a time, deleted, and that undone',
         trees: ['mixed'],
         steps: ['Main: time Old', 'Main: delete Old', 'Main: undo step 2'],
-      },
-    ],
-  },
-  {
-    // One site alone shows it: an order given inside what is binned stays after the undo. It was 1113.
-    story: 1150,
-    fault: /^undone: in .* the order is /,
-    after: [/^pages in Main: bin/, / in Main: sort/, / in Main: undo/],
-    kept: [
-      {
-        name: 'put in order inside what is binned, and the bin undone',
-        trees: ['pages'],
-        steps: ['Main: bin Item', 'Main: sort Newer', 'Main: undo step 1'],
       },
     ],
   },

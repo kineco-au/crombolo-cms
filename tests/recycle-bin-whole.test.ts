@@ -4,6 +4,7 @@ import { asMainWriter, NodeRepository, type NodeRow } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { changedInTheBin } from './support/out-of-the-bin.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 setDefaultTimeout(60_000)
@@ -56,6 +57,7 @@ const binned = async (key: string, kind = 'element/folder') => {
 }
 
 describe(`the recycle bin and its undos (${dialectUnderTest}, story 1017)`, () => {
+  // As 0.117.0 let a person change it: no operation does since story 1150.
   for (const [what, whole] of [
     ['its folder was binned', true],
     ['it was binned', false],
@@ -64,7 +66,7 @@ describe(`the recycle bin and its undos (${dialectUnderTest}, story 1017)`, () =
       s = await operationsSite()
       const { shelf, winter } = await shelved()
       const change = whole ? await binned(shelf) : await binned(winter, 'element')
-      await s.change('element', winter, 'Snow')
+      await changedInTheBin(s.db, 'element', winter, 'Snow')
       const answer = await undo(change)
       expect(answer.status).toBe(409)
       expect(await answer.text()).toContain('Snow')

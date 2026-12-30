@@ -385,6 +385,21 @@ async function folderChange<T>(title: string, change: () => Promise<T>): Promise
   }
 }
 
+export async function deleteFolder(folders: FolderPort, key: string): Promise<Response> {
+  const result = await folderChange('Could not delete the folder', () => folders.deleteFolder(key))
+  if (result instanceof Response) return result
+  if (result === 'not-found') return problemResponse(notFound('The folder could not be found'))
+  if (result === 'not-empty')
+    return problemResponse(
+      problemDetails({
+        title: 'The folder is not empty',
+        status: 400,
+        operationStatus: 'NotEmpty',
+      }),
+    )
+  return new Response(null, { status: 200 })
+}
+
 export function registerFolderHandlers(
   router: ManagementApiRouter,
   area: 'DocumentType' | 'MediaType' | 'MemberType' | 'DataType' | 'DocumentBlueprint' | 'Element',
@@ -447,22 +462,9 @@ export function registerFolderHandlers(
     if (!ok) return problemResponse(notFound('The folder could not be found'))
     return new Response(null, { status: 200 })
   })
-  router.handle(`Delete${area}FolderById`, async ({ params }) => {
-    const result = await folderChange('Could not delete the folder', () =>
-      folders.deleteFolder(params.id as string),
-    )
-    if (result instanceof Response) return result
-    if (result === 'not-found') return problemResponse(notFound('The folder could not be found'))
-    if (result === 'not-empty')
-      return problemResponse(
-        problemDetails({
-          title: 'The folder is not empty',
-          status: 400,
-          operationStatus: 'NotEmpty',
-        }),
-      )
-    return new Response(null, { status: 200 })
-  })
+  router.handle(`Delete${area}FolderById`, ({ params }) =>
+    deleteFolder(folders, params.id as string),
+  )
   // The Library moves its folders through its own operations, which check who may.
   if (area !== 'Element' && inContract(`Put${area}FolderByIdMove`))
     router.handle(`Put${area}FolderByIdMove`, async (ctx) => {

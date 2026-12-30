@@ -4,6 +4,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { type Run, step } from './support/operation-pairs.ts'
 import { closedText, stateOf } from './support/operation-rules.ts'
 import { type SequenceSite, sequenceSite } from './support/operation-site.ts'
+import { takenOut } from './support/out-of-the-bin.ts'
 import { API } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(20_000)
@@ -48,7 +49,8 @@ describe(`an undo beside the recycle bin (${dialectUnderTest}, story 1084)`, () 
     await step(run, { ...main, operation: 'bin', key: target })
     const before = (await stateOf(s, run.workspace)).get(deep)
     expect(before).toMatchObject({ parent: target, binned: true })
-    await step(run, { ...there, operation: 'move', key: target })
+    // As a workspace of 0.117.0 took it out.
+    await takenOut(s.h.server.db, 'document', target as string, null, run.workspace)
     expect((await stateOf(s, run.workspace)).get(deep)?.binned).toBe(false)
     await step(run, { ...there, operation: 'undo', key: target })
     expect((await stateOf(s, run.workspace)).get(deep)).toEqual(before)

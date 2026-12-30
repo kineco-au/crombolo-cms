@@ -14,6 +14,7 @@ import {
   type DocumentInput,
   type DocumentOperations,
   type ElementOperations,
+  inBinRefusal,
   LIVE_WITH_WORKSPACE,
   MADE_IN_WORKSPACE,
   type Refusal,
@@ -385,6 +386,12 @@ const NO_PAGE = 'There is no such page.'
 const NOT_YOURS = 'You may not do that to this page.'
 const GONE_TO_BRING_BACK = 'It is not here any more. It was deleted, or what it was in was.'
 
+const LIBRARY_TYPES = [
+  ObjectTypes.Element,
+  ObjectTypes.WorkspaceElement,
+  ObjectTypes.ElementContainer,
+]
+
 export function createPublishing(deps: PublishingDeps) {
   const { db } = deps
   const nodes = new NodeRepository(db)
@@ -396,24 +403,22 @@ export function createPublishing(deps: PublishingDeps) {
     return binned && !binnedHere
   }
 
-  /** Story 1014: why a Library item in the recycle bin isn't brought back, and what went there with it. */
-  const whereBinned = async (node: NodeRow, name: string, workspace: number) => {
-    const { binned, ids } = await new DocumentRepository(db, { workspace }).placeOf(node)
-    if (!binned) return undefined
-    const [folder] = await nodes.byIds(ids.filter((id) => id !== node.id).slice(-1))
-    return folder?.objectType === ObjectTypes.ElementContainer
-      ? `"${name}" is in the recycle bin with "${folder.text ?? ''}", the folder it is in. Restore that in Main first.`
-      : `"${name}" is in the recycle bin. Take it out first.`
-  }
-
   /** Whether they may open a page or Library item, where the place asked in has it. */
   const opens = async (principal: Principal, node: NodeRow, workspace?: number) => {
     const place = (await nodePlaces(db, [node], workspace)).get(node.id)
-    const kind =
-      node.objectType === ObjectTypes.Element || node.objectType === ObjectTypes.WorkspaceElement
-        ? 'element'
-        : 'document'
+    const kind = LIBRARY_TYPES.some((type) => type === node.objectType) ? 'element' : 'document'
     return place !== undefined && mayChangeAt(principal, kind, place.chain, ['read'], place.trashed)
+  }
+
+  /** Why one in the recycle bin is left as it is, for whoever may open it (story 1150). */
+  const inBinWords = async (principal: Principal, key: string, workspace?: number) => {
+    const repo = new DocumentRepository(db, workspace === undefined ? {} : { workspace })
+    const node = await repo.nodes.byKey(key)
+    if (!node || node.gone || !(await opens(principal, node, workspace))) return undefined
+    return inBinRefusal(repo, [node], async (top) => {
+      const at = await repo.nodes.byKey(top)
+      return at !== undefined && opens(principal, at, workspace)
+    })
   }
 
   /** Whether they may open what a new page is to go under; the top is refused where it is made. */
@@ -672,6 +677,8 @@ export function createPublishing(deps: PublishingDeps) {
       return refusedAnswer([BRING_BACK_IN_MAIN], 'check', { ...dry, kind: 'conflict' })
     const key = asked.page ?? normaliseUuid(String(asked.values?.id ?? crypto.randomUUID()))
     const exists = asked.page !== null
+    const binned = exists && (await inBinWords(principal, key))
+    if (binned) return refusedAnswer([binned], 'check', { ...dry, kind: 'conflict' })
     const targets = exists ? await targetsOf(key, asked.below && action !== 'save-draft') : []
     const [first] = targets ?? []
     if (
@@ -998,7 +1005,7 @@ export function createPublishing(deps: PublishingDeps) {
         ...dry,
         kind: 'forbidden',
       })
-    const binned = await whereBinned(node, item.name, workspace.id)
+    const binned = await inBinWords(principal, item.key, workspace.id)
     if (binned) return refusedAnswer([binned], 'check', { ...dry, kind: 'conflict' })
     const ops = deps.elements(workspace)
     if (!ops) return refusedAnswer(['Publishing is not available here.'], 'check')
@@ -1046,6 +1053,8 @@ export function createPublishing(deps: PublishingDeps) {
       if (!node || node.gone || !(await opens(principal, node, workspace.id)))
         return refusedAnswer([GONE_TO_BRING_BACK], 'check', { ...dry, kind: 'notFound' })
     }
+    const binned = exists && (await inBinWords(principal, key, workspace.id))
+    if (binned) return refusedAnswer([binned], 'check', { ...dry, kind: 'conflict' })
     const pages = exists
       ? await targetsOf(key, asked.below && action !== 'save-draft', workspace.id)
       : []

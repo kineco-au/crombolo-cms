@@ -12,6 +12,7 @@ import {
 } from '@crombolo/data'
 import { dialectUnderTest, FOLDERS_IN_BIN_REWIND } from './support/db.ts'
 import { V1 } from './support/harness.ts'
+import { takenOut } from './support/out-of-the-bin.ts'
 import { API, closeSites, site, WORKSPACES } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(60_000)
@@ -174,15 +175,13 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
   for (const [how, body] of [
     ['restored', undefined],
     ['restored to a place given', 'target'],
-    ['moved out', 'move'],
   ] as const)
     test(`${how}: all in it is out of the bin, unpublished and in its place`, async () => {
       const s = await library()
       const { shelf, box, inner, winter, autumn, old } = await s.stocked()
       await s.binFolder(box)
       const other = await s.folder('Other')
-      if (body === 'move') await s.call('PUT', `${FOLDER}/${box}/move`, { target: { id: other } })
-      else await s.restoreFolder(box, body === 'target' ? { target: { id: other } } : {})
+      await s.restoreFolder(box, body === 'target' ? { target: { id: other } } : {})
       expect(await s.inFolder(body === undefined ? shelf : other)).toEqual([box])
       expect(await s.inFolder(box)).toEqual([inner, autumn])
       expect(await s.inFolder(inner)).toEqual([winter])
@@ -202,34 +201,30 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
     await s.binFolder(box)
     await s.binFolder(shelf)
     expect(await s.answers('PUT', `${BIN}/folder/${box}/restore`, {})).toBe(400)
-    expect(await s.answers('PUT', `${FOLDER}/${box}/move`, { target: { id: shelf } })).toBe(400)
+    expect(await s.answers('PUT', `${FOLDER}/${box}/move`, { target: { id: shelf } })).toBe(409)
     await s.call('DELETE', `${BIN}/folder/${shelf}`)
     await s.restoreFolder(box)
     expect(await s.inFolder(null)).toEqual([box])
     expect(await s.stands(winter)).toEqual(['out', 'Draft'])
   })
 
-  test('an item or folder in it restored alone goes as a page below a binned page does', async () => {
+  test('an item or folder in it is not restored alone, as a page below a binned page is not', async () => {
     const s = await library()
-    const { box, inner, winter, autumn } = await s.stocked()
+    const { shelf, box, inner, winter, autumn } = await s.stocked()
     const top = await s.make('document', 'Top')
     const below = await s.make('document', 'Below', top)
     await s.binFolder(box)
     await s.call('PUT', `${V1}/document/${top}/move-to-recycle-bin`, {})
-    await s.call('PUT', `${V1}/recycle-bin/document/${below}/restore`, {})
-    expect(await s.stands(below, 'document')).toEqual(['out', 'Draft'])
-    const pages = await s.read<{ items: Listed[] }>(`${V1}/tree/document/root?${PAGE}`)
-    expect(pages.items.map((i) => i.id)).toContain(below)
-
-    await s.call('PUT', `${BIN}/${autumn}/restore`, {})
-    await s.restoreFolder(inner)
-    expect(await s.stands(autumn)).toEqual(['out', 'Draft'])
-    const root = await s.inFolder(null)
-    expect(root).toContain(autumn)
-    expect(root).toContain(inner)
-    expect(await s.inFolder(inner)).toEqual([winter])
+    for (const path of [
+      `${V1}/recycle-bin/document/${below}/restore`,
+      `${BIN}/${autumn}/restore`,
+      `${BIN}/folder/${inner}/restore`,
+    ])
+      expect(await s.answers('PUT', path, {})).toBe(409)
     await s.restoreFolder(box)
-    expect(await s.inFolder(box)).toEqual([])
+    expect(await s.inFolder(shelf)).toEqual([box])
+    expect(await s.inFolder(box)).toEqual([inner, autumn])
+    expect(await s.inFolder(inner)).toEqual([winter])
   })
 
   test('each address answers for its own kind, and binning twice keeps where it was', async () => {
@@ -331,16 +326,16 @@ describe(`a Library folder and the recycle bin (${dialectUnderTest}, story 930)`
     expect(await s.stands(winter)).toEqual(await s.stands(below, 'document'))
   })
 
-  test('an item in it taken out in a workspace does as a page below a binned page does', async () => {
+  test('an item in it taken out in a workspace of 0.117.0 does as a page below a binned page does', async () => {
     const s = await library()
     const { shelf, box, winter } = await s.stocked()
     const [top, home] = [await s.make('document', 'Top'), await s.make('document', 'Home')]
     const below = await s.make('document', 'Below', top)
     await s.binFolder(box)
     await s.call('PUT', `${V1}/document/${top}/move-to-recycle-bin`, {})
-    const taken = async (kind: string, key: string, target: string) => {
+    const taken = async (kind: 'document' | 'element', key: string, target: string) => {
       const workspace = await s.opened(`Take ${kind}`)
-      await s.call('PUT', `${V1}/${kind}/${key}/move`, { target: { id: target } }, workspace)
+      await takenOut(s.db, kind, key, target, workspace)
       return [(await s.merge(s.admin, workspace)).status, await s.stands(key, kind)]
     }
     expect(await taken('element', winter, shelf)).toEqual(await taken('document', below, home))
@@ -548,7 +543,7 @@ test(`a media folder does all this already (${dialectUnderTest}, story 930)`, as
   await s.call('PUT', `${V1}/recycle-bin/media/${box}/restore`, {})
   expect([await children(shelf), await children(box)]).toEqual([[box], [inner]])
   await bin(box)
-  await s.call('PUT', `${V1}/media/${box}/move`, { target: { id: other } })
+  await s.call('PUT', `${V1}/recycle-bin/media/${box}/restore`, { target: { id: other } })
   expect([await children(other), await children(box)]).toEqual([[box], [inner]])
   expect([await trashed(inner), await trashed(old)]).toEqual([false, true])
 })

@@ -1180,5 +1180,17 @@ export const KEPT: readonly Kept[] = [
     ahead: true,
     steps: ['another: import Spare'],
   },
+  {
+    name: 'put in order inside what is binned, and the bin undone (1150)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['Main: bin Item', 'Main: sort Newer', 'Main: undo step 1'],
+  },
+  {
+    name: 'carried: given a time in the bin (1150)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['Main: bin About', 'Main: time About'],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

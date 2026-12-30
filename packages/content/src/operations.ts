@@ -38,7 +38,6 @@ import {
   type DocumentRepositoryOptions,
   DomainRepository,
   InvalidParentError,
-  inBinAlready,
   isOfType,
   keptBelow,
   keptLimits,
@@ -69,6 +68,7 @@ import type { Actor, ContentPrincipal } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
 import { duplicateBlockAlias } from './block-aliases.ts'
 import { auditEntryFor, type DocumentEvent, type EventSink } from './events.ts'
+import { type InBinAct, InBinError, inBinRefusal } from './in-bin.ts'
 import {
   culturesSaved,
   type LanguageAct,
@@ -407,6 +407,7 @@ export interface PublicAccessInput {
 export type PublicAccessStatus =
   | 'ok'
   | 'covered'
+  | 'in-bin'
   | 'content-not-found'
   | 'login-node-not-found'
   | 'error-node-not-found'
@@ -452,6 +453,7 @@ class AddressesMove extends Error {
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof CheckedOnly) return { ok: true } as never
   if (error instanceof NotInBin) return refuse('invalid', 400, NOT_IN_BIN)
+  if (error instanceof InBinError) return refuse('conflict', 409, error.message)
   if (error instanceof WriteRejectedError)
     return { ...refuse('conflict', 409, error.message), passing: true }
   if (error instanceof InvalidParentError || error instanceof IdInUse)
@@ -536,6 +538,35 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     }
   }
 
+  /** Why the first of these in the recycle bin is left as it is (story 1150). */
+  const inBinWords = async (
+    actor: Actor,
+    keys: readonly string[],
+    act?: InBinAct,
+    on: DocumentRepository = repo,
+    onDb: Db = db,
+  ): Promise<string | undefined> => {
+    if (repo.kind === 'blueprint' || keys.length === 0) return undefined
+    const byKey = new Map((await on.nodes.byKeys(keys)).map((node) => [node.key, node]))
+    const found = keys.flatMap((key) => byKey.get(normaliseUuid(key)) ?? [])
+    return inBinRefusal(on, found, mayOpenPage(onDb, actor, workspace), act)
+  }
+  const binRefusal = async (actor: Actor, keys: readonly string[], act?: InBinAct) => {
+    const why = await inBinWords(actor, keys, act)
+    return why ? refuse('conflict', 409, why) : undefined
+  }
+  /** The same, asked again under the lock. */
+  const assertOut = async (
+    tx: DocumentRepository,
+    txDb: Db,
+    actor: Actor,
+    keys: readonly string[],
+    act?: InBinAct,
+  ): Promise<void> => {
+    const why = await inBinWords(actor, keys, act, tx, txDb)
+    if (why) throw new InBinError(why)
+  }
+
   /**
    * Writes and records in one transaction (story 171): the change, its audit
    * entry and what it announces commit together or not at all. What only a
@@ -547,11 +578,14 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     announce: (result: T) => readonly DocumentEvent[],
     /** The pages it writes, read first: what they served cannot be read after (story 594). */
     writes: readonly string[] = [],
+    /** Those that must not be in the recycle bin by now: those it writes, unless it says. */
+    out: readonly string[] = writes,
   ): Promise<T> => {
     if (options.checkOnly === true) throw new CheckedOnly()
     const recorded: DocumentEvent[] = []
     const result = await repo.atomically(async (tx, txDb) => {
       await assertNodeMayWrite(txDb, options.repository?.nodeState ?? BASELINE_NODE_STATE)
+      await assertOut(tx, txDb, actor, out)
       const stood = new Map<string, PageMarkers>()
       if (workspace === undefined)
         for (const key of writes) {
@@ -990,13 +1024,16 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     const denied = await deniedOf(actor, 'move', found)
     if (denied) return denied
     if (!(await permits(actor, 'intoTarget', targetKey ?? 'root'))) return forbidden()
+    const binned = await binRefusal(
+      actor,
+      found.map((node) => node.key),
+    )
+    if (binned) return binned
     const covered = await coveredRefusal(
       actor,
       ...found.map((node) => ({ key: node.key, does: 'move' as const, to: targetKey })),
     )
     if (covered) return covered
-    const waits = await repo.whyStaysInBin(found)
-    if (waits) return refuse('conflict', 409, waits)
     const blocked: Blocked = []
     for (const node of found) {
       const reasons: string[] = []
@@ -1019,17 +1056,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
     const parentId = target?.id ?? SystemNodes.Root
     const waiting = await repo.waitingToMove(found.map((node) => node.id))
-    const places = await repo.placesOf(found)
-    const stays = (node: NodeRow) =>
-      !places.get(node.id)?.binned && node.parentId === parentId && !waiting.has(node.id)
+    const stays = (node: NodeRow) => node.parentId === parentId && !waiting.has(node.id)
     const writes = found.filter((node) => !stays(node))
     const unchanged = found.filter(stays).map((node) => node.key)
-    const leaving = workspace === undefined ? writes.filter((node) => node.trashed) : []
-    const back = leaving.map((node) => node.key)
-    if (many.dryRun || writes.length === 0) {
-      const kept = many.dryRun ? await accessRefusalOf(actor, 'restore', back) : undefined
-      return kept ?? { ok: true, changed: writes.map((node) => node.key), unchanged }
-    }
+    if (many.dryRun || writes.length === 0)
+      return { ok: true, changed: writes.map((node) => node.key), unchanged }
     try {
       const before = await options.redirects?.capture(writes.map((node) => node.key))
       // Story 411: where each was, for its change to carry the move.
@@ -1069,7 +1100,6 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         names.by(async (tx, txDb) => {
           const out: string[] = []
           await options.redirects?.keep(txDb, before)
-          await tx.assertAccess('restore', back)
           for (const { key } of writes) {
             const placed = { userId, publishName: publishes.has(key), accessChecked: true }
             if ((await tx.move(key, targetKey, placed)) === 'moved') out.push(key)
@@ -1109,7 +1139,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     const found = await pagesFor(keys)
     if (!Array.isArray(found)) return found
     const places = await repo.placesOf(found)
-    const there = (node: NodeRow) => inBinAlready(places.get(node.id), workspace)
+    const there = (node: NodeRow) => places.get(node.id)?.binned === true
     const guarded = await protectedRefusal(
       found.filter((node) => !there(node)),
       'trash',
@@ -1117,6 +1147,16 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     if (guarded) return guarded
     const denied = await deniedOf(actor, 'trash', found)
     if (denied) return denied
+    // What Main binned is not a workspace's to bin; what is there already is unchanged.
+    const mains = found.filter((node) => there(node) && !places.get(node.id)?.binnedHere)
+    const binned =
+      workspace === undefined
+        ? undefined
+        : await binRefusal(
+            actor,
+            mains.map((node) => node.key),
+          )
+    if (binned) return binned
     const refused = await coveredRefusal(
       actor,
       ...found
@@ -1145,13 +1185,18 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         actor,
         async (tx, txDb) => {
           const out: string[] = []
-          await tx.assertAccess('trash', going)
+          const now = await tx.nodes.byKeys(going)
+          const at = await tx.placesOf(now)
+          const since = new Set(now.filter((node) => at.get(node.id)?.binned).map((n) => n.key))
+          const left = going.filter((key) => !since.has(normaliseUuid(key)))
+          await tx.assertAccess('trash', left)
           if (workspace === undefined)
-            for (const node of await tx.nodes.byKeys(going)) {
+            for (const node of now) {
+              if (since.has(node.key)) continue
               kept.set(node.key, await binnedBelow(txDb, tx, node))
               orders.set(node.key, node.sortOrder)
             }
-          for (const key of going)
+          for (const key of left)
             if (await tx.moveToRecycleBin(key, { accessChecked: true })) out.push(key)
           return out
         },
@@ -1167,6 +1212,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             }
           }),
         going,
+        [],
       ),
     )
     if (isRefusal(trashed)) return trashed
@@ -1308,6 +1354,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const { said, whole: input, write } = await savedInTheirs(repo, actor, key, sent, existing)
       if (!(await permits(actor, 'save', key))) return forbidden()
       if (!languagesAllowed(actor, culturesSaved(said))) return forbidden()
+      const binned = await binRefusal(actor, [key])
+      if (binned) return binned
       const covered = await draftOrCovered(actor, { key, does: 'change' })
       if (covered) return covered
       const unknown = await unknownRefusal({ key }, input.values)
@@ -1436,6 +1484,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const { said, whole: input, write } = await savedInTheirs(repo, actor, key, sent, existing)
       for (const kind of ['save', 'publish'] as const)
         if (!(await permits(actor, kind, key))) return forbidden()
+      const binned = await binRefusal(actor, [key])
+      if (binned) return binned
       const inWhole = await wholeRefusal(key, 'publish')
       if (inWhole) return inWhole
       if (!languagesAllowed(actor, culturesSaved(said))) return forbidden()
@@ -1525,6 +1575,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     ): Promise<Result<{ scheduledOnly: boolean; revision?: string }>> {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'publish', key))) return forbidden()
+      const binned = await binRefusal(actor, [key])
+      if (binned) return binned
       const schedules = request.schedules ?? []
       const timed = schedules.some((s) => s.publishTime !== null || s.unpublishTime !== null)
       // Story 793: in a workspace a time set on it is cleared, and it goes live with the workspace.
@@ -1620,6 +1672,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         )
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'publish', key))) return forbidden()
+      const binned = await binRefusal(actor, [key])
+      if (binned) return binned
       const barred = await languagesRefused(actor, [key], 'publish', cultures)
       if (barred) return barred
       try {
@@ -1646,6 +1700,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     ): Promise<Result> {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'unpublish', key))) return forbidden()
+      const binned = await binRefusal(actor, [key])
+      if (binned) return binned
       const inWhole = await wholeRefusal(key, 'unpublish')
       if (inWhole) return inWhole
       const barred = await languagesRefused(actor, [key], 'unpublish', cultures)
@@ -1698,6 +1754,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
       targets.sort((a, b) => a.level - b.level)
       for (const node of targets) if (!(await permits(actor, action, node.key))) return forbidden()
+      const binned = await binRefusal(actor, keys)
+      if (binned) return binned
       for (const node of targets) {
         const inWhole = await wholeRefusal(node.key, action)
         if (inWhole) return inWhole
@@ -1777,6 +1835,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async schedule(actor: Actor, key: string, entries: readonly ScheduleEntry[]): Promise<Result> {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'publish', key))) return forbidden()
+      const binned = await binRefusal(actor, [key])
+      if (binned) return binned
       const timed = await timeRefusal(key, entries)
       if (timed) return timed
       const barred =
@@ -1827,6 +1887,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const barred = await languagesRefused(actor, keys, 'publish', cultures)
         if (barred) return barred
       }
+      const binned = await binRefusal(actor, [key])
+      if (binned) return binned
       const inWhole = await wholeRefusal(key, 'publish')
       if (inWhole) return inWhole
       const lacking = await languageLacking(cultures)
@@ -1893,6 +1955,10 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const guarded = await protectedRefusal([node], 'delete')
       if (guarded) return guarded
       if (!(await permits(actor, 'delete', options_.fromBin ? 'bin' : key))) return forbidden()
+      // A workspace takes nothing out of a bin; in Main what was deleted goes, with all that went with it.
+      const act = workspace === undefined ? 'remove' : 'change'
+      const binned = await binRefusal(actor, [key], act)
+      if (binned) return binned
       // The recycle bin is Main's alone: what is in it is deleted there.
       if (!node.trashed) {
         const covered = await coveredRefusal(actor, { key, does: 'delete' })
@@ -1904,6 +1970,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
           actor,
           async (tx, txDb) => {
             if (options_.fromBin && !(await tx.nodes.byKey(key))?.trashed) throw new NotInBin()
+            await assertOut(tx, txDb, actor, [key], act)
             const inMain = workspace === undefined
             const limits = inMain ? await keptLimits(txDb, [node]) : undefined
             const was = node.trashed
@@ -1965,15 +2032,18 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const guarded = await protectedRefusal(found, 'delete')
       if (guarded) return guarded
       if (!(await permits(actor, 'delete', 'bin'))) return forbidden()
+      const binned = await binRefusal(actor, keys, 'remove')
+      if (binned) return binned
       if (many.dryRun)
         return (await accessRefusalOf(actor, 'delete', keys)) ?? { ok: true, deleted: found.length }
       const deleted = await heldByAccess(actor, () =>
         commit(
           actor,
-          async (tx) => {
+          async (tx, txDb) => {
             // Asked again under the lock: one restored since stays, and so do the rest.
             const now = await tx.nodes.byKeys(found.map((node) => node.key))
             if (now.length < found.length || now.some((node) => !node.trashed)) throw new NotInBin()
+            await assertOut(tx, txDb, actor, keys, 'remove')
             return deleteTogether(tx, now)
           },
           (gone) => gone.map((node): DocumentEvent => ({ type: 'deleted', ...node })),
@@ -1992,6 +2062,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       if (!(await permits(actor, 'restore', 'bin'))) return forbidden()
       if (targetKey !== undefined && !(await permits(actor, 'intoTarget', targetKey ?? 'root')))
         return forbidden()
+      const nested = await binRefusal(actor, [key], 'remove')
+      if (nested) return nested
       const binned = await nodes.byKey(key)
       const waits = binned && (await repo.whyStaysInBin([binned]))
       if (waits) return refuse('conflict', 409, waits)
@@ -2013,12 +2085,16 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const binnedFrom = await repo.binnedFrom(key)
         const result = await commit(
           actor,
-          names.by((tx) => tx.restore(key, targetKey, { userId })),
+          names.by(async (tx, txDb) => {
+            await assertOut(tx, txDb, actor, [key], 'remove')
+            return tx.restore(key, targetKey, { userId })
+          }),
           (done) =>
             done === 'notFound' || done === 'invalid'
               ? []
               : [{ type: 'restored', key, binnedFrom }],
           [key],
+          [],
         )
         if (result === 'notFound')
           return refuse('notFound', 404, 'The document is not in the recycle bin.')
@@ -2115,6 +2191,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     ): Promise<Result> {
       if (!(await permits(actor, 'sort', parentKey ?? 'root'))) return forbidden()
       for (const item of sorting) if (!(await permits(actor, 'sort', item.key))) return forbidden()
+      const ordered = [...(parentKey ? [parentKey] : []), ...sorting.map((item) => item.key)]
+      const binned = await binRefusal(actor, ordered)
+      if (binned) return binned
       const covered = await coveredRefusal(
         actor,
         ...sorting.map((item) => ({ key: item.key, does: 'move' as const })),
@@ -2141,6 +2220,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             return tx.sort(parentKey, sorting)
           },
           (done) => (done === 'notFound' ? [] : [{ type: 'sorted', parentKey, before: order }]),
+          [],
+          ordered,
         )
         if (result === 'notFound')
           return refuse(
@@ -2164,6 +2245,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       culture: string | null = null,
     ): Promise<Result> {
       if (!(await permits(actor, 'sort', parentKey ?? 'root'))) return forbidden()
+      const binned = await binRefusal(actor, parentKey ? [parentKey] : [])
+      if (binned) return binned
       const lacking = await repo.cultureLacking([culture])
       if (lacking) return refuse('invalid', 400, lacking.message)
       const covered = await coveredRefusal(
@@ -2181,6 +2264,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             return tx.sortChildrenBy(parentKey, field, direction, culture)
           },
           (done) => (done === 'notFound' ? [] : [{ type: 'sorted', parentKey, before: order }]),
+          [],
+          parentKey ? [parentKey] : [],
         )
         if (result === 'notFound') return refuse('notFound', 404, NOT_FOUND)
         changed()
@@ -2201,6 +2286,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const plan = version && (await repo.rollbackPlan(versionId, scope))
       if (!plan) return refuse('notFound', 404, 'The version could not be found.')
       if (!(await permits(actor, 'rollback', plan.key))) return forbidden()
+      const binned = await binRefusal(actor, [plan.key])
+      if (binned) return binned
       const barred = plan.cultures.filter((c) => !languagesAllowed(actor, [c]))
       if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, scope))
       if (sharedRestore(actor, plan, version.document))
@@ -2223,6 +2310,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const document = await repo.atVersion(versionId)
       if (!document) return refuse('notFound', 404, 'The version could not be found.')
       if (!(await permits(actor, 'rollback', document.document.key))) return forbidden()
+      const binned = await binRefusal(actor, [document.document.key])
+      if (binned) return binned
       const plan = await repo.rollbackPlan(versionId, scope)
       const barred = (plan?.cultures ?? []).filter((c) => !languagesAllowed(actor, [c]))
       if (barred.length > 0) return refuse('forbidden', 403, rollbackRefusal(barred, scope))
@@ -2257,6 +2346,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       | Exclude<SetDomainsResult, { status: 'ok' }>
       | { status: 'notFound' }
       | { status: 'forbidden' }
+      | { status: 'inBin'; reason: string }
       | { status: 'ok'; file?: string }
     > {
       const node = await nodes.byKey(key)
@@ -2264,9 +2354,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       // A page's hostnames are the site's, as its users are: never a workspace's.
       if (workspace !== undefined) return { status: 'forbidden' }
       if (!(await permits(actor, 'domains', key))) return { status: 'forbidden' }
+      const reason = await inBinWords(actor, [key])
+      if (reason) return { status: 'inBin', reason }
       const result = await commit(
         actor,
-        async (_tx, txDb) => {
+        async (tx, txDb) => {
+          const binned = await inBinWords(actor, [key], 'change', tx, txDb)
+          if (binned) return { status: 'inBin' as const, reason: binned }
           const set = await new DomainRepository(txDb).setForNode(node.id, assignment)
           // Every node routes by hostname from its published cache, so they are all told.
           if (set.status === 'ok') await repoInstruction(node.key, txDb)
@@ -2292,6 +2386,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     ): Promise<PublicAccessStatus> {
       if (!(await isDocument(key))) return 'content-not-found'
       if (!(await permits(actor, 'publicAccess', key))) return 'forbidden'
+      if (await inBinWords(actor, [key])) return 'in-bin'
       if (await coveredRefusal(actor, { key, does: 'change' })) return 'covered'
       if (!(await isDocument(input.loginDocumentKey))) return 'login-node-not-found'
       if (!(await isDocument(input.errorDocumentKey))) return 'error-node-not-found'
@@ -2315,7 +2410,9 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       const saved = await commit(
         actor,
         async (tx, txDb) => {
-          late = await binned(txDb)
+          late = (await inBinWords(actor, [key], 'change', tx, txDb))
+            ? 'in-bin'
+            : await binned(txDb)
           if (late) return false
           if (workspace !== undefined) return tx.setWorkspaceAccess(key, after)
           const done = await new PublicAccessRepository(txDb).save({
@@ -2330,6 +2427,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         },
         (done) => (done ? [{ type: 'publicAccessChanged', key, change, before, after }] : []),
         [key],
+        [],
       )
       if (!saved) return late ?? 'content-not-found'
       changed()
@@ -2339,12 +2437,16 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     async removePublicAccess(actor: Actor, key: string): Promise<PublicAccessStatus> {
       if (!(await isDocument(key))) return 'content-not-found'
       if (!(await permits(actor, 'publicAccess', key))) return 'forbidden'
+      if (await inBinWords(actor, [key])) return 'in-bin'
       if (await coveredRefusal(actor, { key, does: 'change' })) return 'covered'
+      let late = false
       const before = await ruleNow(key)
       if (workspace !== undefined && before === null) return 'entry-not-found'
       const removed = await commit(
         actor,
         async (tx, txDb) => {
+          late = (await inBinWords(actor, [key], 'change', tx, txDb)) !== undefined
+          if (late) return false
           if (workspace !== undefined) return tx.setWorkspaceAccess(key, null)
           const done = await new PublicAccessRepository(txDb).remove(key)
           if (done) await accessInstruction(txDb)
@@ -2355,11 +2457,15 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             ? [{ type: 'publicAccessChanged', key, change: 'removed', before, after: null }]
             : [],
         [key],
+        [],
       )
-      if (!removed) return 'entry-not-found'
+      if (!removed) return late ? 'in-bin' : 'entry-not-found'
       changed()
       return 'ok'
     },
+
+    /** Story 1150: why a page in the recycle bin is left as it is, for a transport to say. */
+    inBinWords: (actor: Actor, key: string) => inBinWords(actor, [key]),
 
     /** Story 669: the refusal a covered write to Main meets, for a transport to answer first. */
     coveredRefusal,

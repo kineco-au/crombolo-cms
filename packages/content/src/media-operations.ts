@@ -41,7 +41,6 @@ import {
   filesToDelete,
   forgetFiles,
   InvalidParentError,
-  inBinAlready,
   isOfType,
   keepBelowInBin,
   MediaAccessRepository,
@@ -62,6 +61,7 @@ import {
 } from '@crombolo/data'
 import { actorName, actorUserKey, type MediaActor } from './actor.ts'
 import { branchKeys } from './bin-keys.ts'
+import { type InBinAct, InBinError, inBinRefusal } from './in-bin.ts'
 import { guardedByKind, type KindGate, type KindWriteTable } from './kind-gate.ts'
 import type { Refusal, Result, SelectionResult } from './operations.ts'
 import {
@@ -350,7 +350,6 @@ export interface MediaChange {
   moved: string[]
 }
 
-const IN_BIN = 'It is in the recycle bin.'
 const NOT_FOUND = 'The media item could not be found.'
 const NOT_IN_BIN = 'The media item is not in the recycle bin'
 interface MediaGone {
@@ -377,7 +376,11 @@ class MediaRefusedError extends Error {
 
 function refusalFrom(error: unknown, extra?: (error: unknown) => string | undefined): Refusal {
   if (error instanceof MediaRefusedError) return error.refusal
-  if (error instanceof WriteRejectedError || error instanceof WorkspaceRefusedError)
+  if (
+    error instanceof WriteRejectedError ||
+    error instanceof WorkspaceRefusedError ||
+    error instanceof InBinError
+  )
     return refuse('conflict', 409, error.message)
   if (error instanceof InvalidParentError || error instanceof IdInUse)
     return refuse('invalid', 400, error.message)
@@ -496,6 +499,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       keys: said.flatMap((e) => ('key' in e ? [e.key] : [])),
       moved: [],
     }),
+    /** Those that must not be in the recycle bin by now. */
+    out: readonly string[] = [],
   ): Promise<T> => {
     const recorded: MediaEvent[] = []
     let change: MediaChange | undefined
@@ -503,6 +508,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     const result = await whole(() =>
       repo.atomically(async (tx, txDb) => {
         await mayWrite(txDb)
+        await assertOut(tx, txDb, actor, out)
         const written = await write(tx, txDb)
         const said = announce(written)
         if (said.length > 0) {
@@ -656,6 +662,44 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   }
   const forbidden = () => refuse('forbidden', 403, 'You may not do that to this media item.')
 
+  /** Why the first of these in the recycle bin is left as it is (story 1150). */
+  const inBinWords = async (
+    actor: MediaActor,
+    keys: readonly string[],
+    act?: InBinAct,
+    on: DocumentRepository = repo,
+    onDb: Db = db,
+  ): Promise<string | undefined> => {
+    if (keys.length === 0) return undefined
+    const workspace = options.repository?.workspace
+    const byKey = new Map((await on.nodes.byKeys(keys)).map((node) => [node.key, node]))
+    const found = keys.flatMap((key) => byKey.get(normaliseUuid(key)) ?? [])
+    const mayName = async (key: string) => {
+      if (actor.kind !== 'user') return actor.kind !== 'member'
+      const node = await on.nodes.byKey(key)
+      const place = node && (await nodePlaces(onDb, [node], workspace)).get(node.id)
+      return place !== undefined && mayChangeMedia(actor.principal, place.chain, place.trashed)
+    }
+    return inBinRefusal(on, found, mayName, act)
+  }
+  const binRefusal = async (actor: MediaActor, keys: readonly string[], act?: InBinAct) => {
+    const why = await inBinWords(actor, keys, act)
+    return why ? refuse('conflict', 409, why) : undefined
+  }
+  /** The same, asked again under the lock. */
+  const assertOut = async (
+    tx: DocumentRepository,
+    txDb: Db,
+    actor: MediaActor,
+    keys: readonly string[],
+    act?: InBinAct,
+  ): Promise<void> => {
+    const why = await inBinWords(actor, keys, act, tx, txDb)
+    if (why) throw new InBinError(why)
+  }
+  /** What a deletion for good may take: a workspace nothing that is in a bin. */
+  const removing: InBinAct = options.repository?.workspace === undefined ? 'remove' : 'change'
+
   /** Where an item of this type may go; the system acts on what was already decided. */
   const placement = async (actor: MediaActor, typeKey: string, parentKey: string | null) =>
     actor.kind === 'system' ? undefined : (await types()).placementRefusal(typeKey, parentKey)
@@ -777,8 +821,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     const before = await repo.byKey(key)
     if (!before) return refuse('notFound', 404, NOT_FOUND)
     if (!(await permits(actor, key))) return forbidden()
-    const node = await nodes.byKey(key)
-    if (node && (await repo.placeOf(node)).binned) return refuse('conflict', 409, IN_BIN)
+    const binned = await binRefusal(actor, [key])
+    if (binned) return binned
     const version = await repo.atVersion(versionId)
     if (!version || version.document.key !== before.key)
       return refuse('notFound', 404, 'The version could not be found.')
@@ -1020,6 +1064,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     values: MediaInput['values'],
   ): Promise<Refusal | undefined> => {
     if (!(await permits(actor, key))) return forbidden()
+    const binned = await binRefusal(actor, [key])
+    if (binned) return binned
     const unknown = await repo.unknownProperty(
       { key },
       values.map((v) => v.alias),
@@ -1115,6 +1161,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
             })
           },
           (doc) => (doc ? [{ type: 'saved', key }] : []),
+          undefined,
+          [key],
         )
         if (!updated) return refuse('notFound', 404, NOT_FOUND)
         await dropReplaced(was, updated)
@@ -1160,6 +1208,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
             return tx.rollback(versionId, { scope: planned.scope, userId })
           },
           (doc) => (doc ? [{ type: 'rolledBack', key, versionId, stood }] : []),
+          undefined,
+          [key],
         )
         if (!done) return refuse('notFound', 404, 'The version could not be found.')
         await dropReplaced(was, done)
@@ -1214,7 +1264,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (!(await permits(actor, key, { branch: true }))) return forbidden()
       if (options.repository?.workspace !== undefined)
         return refuse('invalid', 400, 'An earlier version is deleted in Main.')
-      if (node.trashed) return refuse('conflict', 409, IN_BIN)
+      const binned = await binRefusal(actor, [key])
+      if (binned) return binned
       const version = await repo.atVersion(versionId)
       if (version?.document.key !== node.key)
         return refuse('notFound', 404, 'The version could not be found.')
@@ -1223,7 +1274,10 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         actor,
         (tx) => tx.deleteVersion(versionId),
         (result) => (result.status === 'deleted' ? [{ type: 'versionDeleted', key }] : []),
-      )
+        undefined,
+        [key],
+      ).catch((error: unknown) => refusalFrom(error, options.refusalReason))
+      if ('ok' in done) return done
       if (done.status === 'current')
         return refuse('conflict', 409, 'This is the current version, so it stays.')
       if (done.status === 'held')
@@ -1258,8 +1312,17 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       const denied = await deniedOf(actor, found, 'You may not delete this media item.')
       if (denied) return denied
       const places = await repo.placesOf(found)
-      const there = (node: NodeRow) =>
-        inBinAlready(places.get(node.id), options.repository?.workspace)
+      const there = (node: NodeRow) => places.get(node.id)?.binned === true
+      // What Main binned is not a workspace's to bin; what is there already is unchanged.
+      const mains = found.filter((node) => there(node) && !places.get(node.id)?.binnedHere)
+      const binned =
+        options.repository?.workspace === undefined
+          ? undefined
+          : await binRefusal(
+              actor,
+              mains.map((node) => node.key),
+            )
+      if (binned) return binned
       const covered = (node: NodeRow) =>
         found.some((other) => other.id !== node.id && places.get(node.id)?.ids.includes(other.id))
       const writes = found.filter((node) => !there(node) && !covered(node))
@@ -1278,7 +1341,11 @@ export function createMediaOperations(options: MediaOperationsOptions) {
           actor,
           async (tx) => {
             const out: string[] = []
-            for (const node of writes) if (await tx.moveToRecycleBin(node.key)) out.push(node.key)
+            const now = await tx.nodes.byKeys(writes.map((node) => node.key))
+            const at = await tx.placesOf(now)
+            const since = new Set(now.filter((node) => at.get(node.id)?.binned).map((n) => n.key))
+            for (const { key } of writes)
+              if (!since.has(key) && (await tx.moveToRecycleBin(key))) out.push(key)
             return out
           },
           (done) => done.map((key): MediaEvent => ({ type: 'trashed', key })),
@@ -1303,6 +1370,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (deleting.fromBin && !node.trashed) return refuse('invalid', 400, NOT_IN_BIN)
       if (!(await permits(actor, deleting.fromBin ? 'bin' : key, { branch: true })))
         return forbidden()
+      const binned = await binRefusal(actor, [key], removing)
+      if (binned) return binned
       const queued = await queueWhenLarge(actor, [node], deleting.inline, MEDIA_JOBS.delete, {
         key,
         fromBin: deleting.fromBin === true,
@@ -1315,6 +1384,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
           const now = await tx.nodes.byKey(key)
           if (!now) return NO_FILES
           if (deleting.fromBin && !now.trashed) return { ...NO_FILES, inBin: false }
+          await assertOut(tx, txDb, actor, [key], removing)
           const undone = await undoable(actor, tx, txDb, [now])
           const files = await filesOf(txDb, [now], deleting.permanently ? new Set() : undone)
           return (await tx.delete(key)) ? { ...files, gone: now } : NO_FILES
@@ -1390,6 +1460,12 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       const found = (await nodes.byKeys([...new Set(keys.map(normaliseUuid))])).filter(
         (node) => isMedia(node) && node.trashed,
       )
+      const nested = await binRefusal(
+        actor,
+        found.map((node) => node.key),
+        'remove',
+      )
+      if (nested) return { ...nested, deleted: [] }
       // Each is deleted for good as it goes: one refused says which went before it.
       const deleted: string[] = []
       try {
@@ -1424,6 +1500,8 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     ): Promise<Result<{ queued?: string }>> {
       if (!(await permits(actor, 'bin'))) return forbidden()
       const before = await nodes.byKey(key)
+      const nested = await binRefusal(actor, [key], 'remove')
+      if (nested) return nested
       const waits = before && (await repo.whyStaysInBin([before]))
       if (waits) return refuse('conflict', 409, waits)
       if (targetKey !== undefined) {
@@ -1438,7 +1516,10 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       const binnedFrom = await repo.binnedFrom(key)
       const result = await commit(
         actor,
-        (tx) => tx.restore(key, targetKey),
+        async (tx, txDb) => {
+          await assertOut(tx, txDb, actor, [key], 'remove')
+          return tx.restore(key, targetKey)
+        },
         (done) => (done === 'restored' ? [{ type: 'restored', key, binnedFrom }] : []),
         () => (before ? branches([before]) : { keys: [key], moved: [] }),
       ).catch((error: unknown) => refusalFrom(error, options.refusalReason))
@@ -1481,8 +1562,11 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (!(await permits(actor, target?.key ?? 'root'))) return forbidden()
       const denied = await deniedOf(actor, found, 'You may not move this media item.')
       if (denied) return denied
-      const waits = await repo.whyStaysInBin(found)
-      if (waits) return refuse('conflict', 409, waits)
+      const binned = await binRefusal(
+        actor,
+        found.map((node) => node.key),
+      )
+      if (binned) return binned
       const blocked = await moveBlockers(actor, found, target)
       if (blocked.length > 0)
         return {
@@ -1495,9 +1579,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
         }
       const parentId = target?.id ?? SystemNodes.Root
       const waiting = await repo.waitingToMove(found.map((node) => node.id))
-      const places = await repo.placesOf(found)
-      const stays = (node: NodeRow) =>
-        !places.get(node.id)?.binned && node.parentId === parentId && !waiting.has(node.id)
+      const stays = (node: NodeRow) => node.parentId === parentId && !waiting.has(node.id)
       const writes = found.filter((node) => !stays(node))
       const unchanged = found.filter(stays).map((node) => node.key)
       if (many.dryRun || writes.length === 0)
@@ -1533,6 +1615,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
               }
             }),
           (moved) => branches(writes.filter((node) => moved.includes(node.key))),
+          writes.map((node) => node.key),
         )
         return { ok: true, changed: done, unchanged }
       } catch (error) {
@@ -1548,6 +1631,9 @@ export function createMediaOperations(options: MediaOperationsOptions) {
     ): Promise<Result> {
       if (!(await permits(actor, parentKey ?? 'root'))) return forbidden()
       for (const item of sorting) if (!(await permits(actor, item.key))) return forbidden()
+      const ordered = [...(parentKey ? [parentKey] : []), ...sorting.map((item) => item.key)]
+      const binned = await binRefusal(actor, ordered)
+      if (binned) return binned
       if (sortOptions.dryRun) {
         const parentId = parentKey ? (await nodes.byKey(parentKey))?.id : SystemNodes.Root
         const children = await nodes.byKeys(sorting.map((item) => item.key))
@@ -1566,6 +1652,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
           (tx) => tx.sort(parentKey, sorting),
           (done) => (done === 'sorted' ? [{ type: 'sorted', parentKey }] : []),
           () => ({ keys: sorting.map((item) => item.key), moved: [] }),
+          ordered,
         )
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
@@ -1585,13 +1672,18 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       if (!(await permits(actor, parentKey ?? 'root'))) return forbidden()
       const lacking = await repo.cultureLacking([culture])
       if (lacking) return refuse('invalid', 400, lacking.message)
+      const parents = parentKey ? [parentKey] : []
+      const binned = await binRefusal(actor, parents)
+      if (binned) return binned
       const keys = await childKeys(parentKey)
       const result = await commit(
         actor,
         (tx) => tx.sortChildrenBy(parentKey, field, direction, culture),
         (done) => (done === 'sorted' ? [{ type: 'sorted', parentKey }] : []),
         () => ({ keys, moved: [] }),
-      )
+        parents,
+      ).catch((error: unknown) => refusalFrom(error, options.refusalReason))
+      if (typeof result !== 'string') return result
       return result === 'sorted' ? { ok: true } : refuse('notFound', 404, NOT_FOUND)
     },
 

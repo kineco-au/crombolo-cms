@@ -1,3 +1,4 @@
+import { storedUuid } from '@crombolo/core'
 import { Args, Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
@@ -73,7 +74,10 @@ export default class RecycleBinRestore extends BaseCommand {
       (kind) => (!flags.content && !flags.media && !flags.library) || flags[kind],
     )
     return withUndo(flags, 'recycle-bin', async (site) => {
-      const item = pickBinItem(await site.bin(kinds), args.item)
+      const items = await site.bin(kinds)
+      const key = storedUuid(args.item.trim())
+      if (key && !items.some((one) => one.key === key)) await site.refuseWentWith(key, kinds)
+      const item = pickBinItem(items, args.item)
       const named = flags.to === undefined ? undefined : await site.place(item.kind, flags.to)
       if (named === undefined) refuseGonePlace(item)
       for (const says of lacksSaid(item)) this.say(`  ${item.name}: ${says}`)

@@ -41,10 +41,6 @@ type Given = { path: string } & (
   | { to: number; into: string }
 )
 
-/** Whether binning an item changes nothing: in a workspace, only where it is in the bin by itself. */
-export const inBinAlready = (place: WorkspacePlace | undefined, workspace: number | undefined) =>
-  place?.binned === true && (workspace === undefined || place.ids.length === 1)
-
 /** Why an item can't go back to where Main has it; undefined where it can. */
 export function cannotUndo(places: WorkspacePlaces, node: { id: number; path: string }) {
   if (!places.given.has(node.id) || places.of(node).gone) return undefined

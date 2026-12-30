@@ -951,6 +951,14 @@ export function registerDocumentHandlers(
         return problemResponse(
           problemDetails({ title: 'Could not save culture and hostnames', status: 403 }),
         )
+      case 'inBin':
+        return problemResponse(
+          problemDetails({
+            title: 'Could not save culture and hostnames',
+            detail: result.reason,
+            status: 409,
+          }),
+        )
       case 'conflict':
         return problemResponse(
           problemDetails({

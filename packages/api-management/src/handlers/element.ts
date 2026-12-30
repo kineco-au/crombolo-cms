@@ -29,7 +29,7 @@ import {
 import { startOf } from '../authorization.ts'
 import type { ElementPort, PortFailure, ReferencePort } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
-import { created, paging, refOf, registerFolderHandlers } from './content-type.ts'
+import { created, deleteFolder, paging, refOf, registerFolderHandlers } from './content-type.ts'
 import {
   coveredResponse,
   failureResponse,
@@ -209,6 +209,13 @@ export function registerElementHandlers(
     if (!result.ok)
       return missing('Could not rename the folder', 'The folder could not be found', result)
     return new Response(null, { status: 200 })
+  })
+
+  handle('DeleteElementFolderById', async (ctx) => {
+    const key = ctx.params.id as string
+    const reason = await operations.inBinWords(actorOf(ctx), key, 'remove')
+    if (reason) return failed('Could not delete the folder', { ok: false, status: 409, reason })
+    return deleteFolder(port.folders, key)
   })
 
   // ── the tree ──────────────────────────────────────────────────────────────
