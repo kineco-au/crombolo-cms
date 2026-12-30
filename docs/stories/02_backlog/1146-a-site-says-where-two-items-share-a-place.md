@@ -17,7 +17,7 @@ Seen while `1133` was built, 2026-12-30. Until 0.117.0 an undo of a change of or
 
 - [ ] A test makes such a site and shows that `crombolo content check` says nothing of it, or shows what it says and corrects this doc.
 - [ ] `crombolo content check` names the parent and the items that share a place, for pages, media and the Library, in Main and in a workspace.
-- [ ] `crombolo content repair` gives each a place of its own, in the order they are shown in now, and says so.
+- [ ] `crombolo content check --repair` gives each a place of its own, in the order they are shown in now, and says so.
 - [ ] A sound site gets no such finding, one with items in the recycle bin or an order given in a workspace among them.
-- [ ] No new `crombolo` command: `check` and `repair` say it. No operation added, so nothing joins the pairs and sequences of `938`.
+- [ ] No new `crombolo` command: `content check`, with `--repair`, does it. No operation added, so nothing joins the pairs and sequences of `938`.
 - [ ] `docs/operations.md`, and release notes. SQLite and Postgres.
