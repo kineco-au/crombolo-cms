@@ -300,6 +300,12 @@ test('copying, moving, sorting and making in Main’s tree each ask where first'
     .locator('uui-ref-node-document-type')
     .filter({ hasText: 'Home Page' })
     .click({ timeout: 30_000 })
+  // Where the site has a blueprint of the type, it is offered first.
+  const blank = page
+    .locator('uui-modal-dialog, uui-modal-sidebar')
+    .getByText('Blank', { exact: true })
+  await expect(blank.or(mainAsks(page))).toBeVisible({ timeout: 30_000 })
+  if (await blank.isVisible()) await blank.click()
   await asked()
 
   expect(await tree()).toEqual(before)

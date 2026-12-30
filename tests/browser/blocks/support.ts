@@ -11,7 +11,6 @@ import {
   publishWorkspace,
   saveInWorkspace,
   settle,
-  test,
   type Working,
   workInWorkspace,
 } from '../fixtures.ts'
@@ -73,11 +72,8 @@ export const cards = (...titles: string[]) =>
     titles.map((title) => blockData(BLOCK_KEYS.card, { title })),
   )
 
-/** The workspace the journey running is in, until it is published. */
-let workspace: Working | undefined
-test.beforeEach(() => {
-  workspace = undefined
-})
+/** The workspace each journey is in, by its page, until it is published. */
+const workspaces = new WeakMap<Page, Working>()
 
 /** A Blocks page made through the API in a new workspace, with the values given. */
 export async function blocksPage(
@@ -97,7 +93,8 @@ export async function blocksPage(
   }
   const name = options.name ?? unique('Blocks')
   // Two made one after the other are in the one workspace.
-  workspace ??= await workInWorkspace(page)
+  const workspace = workspaces.get(page) ?? (await workInWorkspace(page))
+  workspaces.set(page, workspace)
   const made = await page.request.post(`${API}/document`, {
     headers: workspace.headers,
     data: {
@@ -134,7 +131,7 @@ export const property = (page: Page, alias: string): Locator =>
 /** A page's stored value of one property, as the API reads it: in the workspace, until published. */
 export async function storedValue<T = unknown>(page: Page, key: string, alias: string) {
   const doc = (await (
-    await page.request.get(`${API}/document/${key}`, { headers: workspace?.headers })
+    await page.request.get(`${API}/document/${key}`, { headers: workspaces.get(page)?.headers })
   ).json()) as {
     values: Array<{ alias: string; culture: string | null; value: T }>
   }
@@ -167,13 +164,13 @@ export const save = (page: Page) => saveInWorkspace(page).click()
 
 /** Saves the page open, then publishes the workspace it is in. */
 export async function saveAndPublish(page: Page, variant = false): Promise<void> {
-  const { name, key } = workspace as Working
+  const { name, key } = workspaces.get(page) as Working
   await save(page)
   // Of one that varies by culture, the languages to save are asked for.
   if (variant) await modalButton(page, 'Save').click()
   await expectSavedIn(page, name)
   await publishWorkspace(page, { key })
-  workspace = undefined
+  workspaces.delete(page)
 }
 
 /** The block workspace's own Create or Update. */

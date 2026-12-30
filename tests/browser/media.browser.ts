@@ -13,9 +13,11 @@ import {
   goToSection,
   publishWorkspace,
   saveInWorkspace,
+  settle,
   signIn,
   test,
   type Working,
+  workInMain,
   workInWorkspace,
 } from './fixtures.ts'
 
@@ -80,7 +82,11 @@ test('every built-in property editor renders, and an upload saves as a served fi
   const doc = await (await page.request.get(`${API}/document/${key}`, { headers })).json()
   const src = doc.values.find((v: { alias: string }) => v.alias === 'uploadArticle').value.src
   expect(doc.values.find((v: { alias: string }) => v.alias === 'textstring')?.value).toBe('Typed')
-  // The file is Main's to serve once the page is.
+  // The file is Main's to serve once the page is. The tab is taken out of it first.
+  await settle(page)
+  await workInMain(page)
+  await page.goto('/crombolo/section/content')
+  await settle(page)
   await publishWorkspace(page, workspace)
   expect(await (await page.request.get(src)).text()).toBe('%PDF-1.7')
 })

@@ -14,6 +14,7 @@ import {
   signIn,
   test,
   treeRow,
+  workInMain,
   workInWorkspace,
 } from './fixtures.ts'
 
@@ -277,6 +278,8 @@ test('media, member and data types are rows, what ships in Built in, a new one m
     new RegExp(`/workspace/data-type/create/parent/data-type-root/null\\?folder=${name}$`),
   )
 
+  // Folders are Main's.
+  await workInMain(page)
   await page.goto('/crombolo/section/content/structure')
   await data.locator(treeRow('Data types')).getByText('Data types', { exact: true }).click()
   await actions()
@@ -326,6 +329,7 @@ test('a new content type asks for its kind first, and opens where it was asked f
   await expect(page).toHaveURL(new RegExp(`/document-type/create/.*/composition\\?folder=${name}$`))
   await expect(page.locator('crombolo-type-kind')).toHaveText('Composition')
 
+  await workInMain(page)
   await page.goto('/crombolo/section/content/structure/content-types')
   await folder.hover()
   await folder
