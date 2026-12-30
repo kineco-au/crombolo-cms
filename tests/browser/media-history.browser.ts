@@ -4,12 +4,13 @@
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 
 test('a replaced picture is compared, restored and deleted for good', async ({ page }) => {
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   const types = (await (await page.request.get(`${API}/tree/media-type/root?take=100`)).json()) as {
     items: Array<{ id: string; name: string }>
   }
@@ -39,6 +40,7 @@ test('a replaced picture is compared, restored and deleted for good', async ({ p
     ]
   }
   const made = await page.request.post(`${API}/media`, {
+    headers,
     data: {
       id: key,
       mediaType: { id: image },
@@ -49,6 +51,7 @@ test('a replaced picture is compared, restored and deleted for good', async ({ p
   })
   expect(made.status(), await made.text()).toBe(201)
   const saved = await page.request.put(`${API}/media/${key}`, {
+    headers,
     data: { variants, values: await file('after.png') },
   })
   expect(saved.status(), await saved.text()).toBeLessThan(300)

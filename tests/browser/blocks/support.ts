@@ -1,10 +1,20 @@
 /**
- * What the block journeys share (story 456): a page made through the API with the
- * blocks a journey starts from, the editor opened on it, a property found by alias,
+ * What the block journeys share (story 456): a page made through the API, in a
+ * workspace of the journey's own, with the blocks a journey starts from, the editor opened on it, a property found by alias,
  * and the site's rendering of it.
  */
 import type { Locator, Page } from '@playwright/test'
-import { expect, settle } from '../fixtures.ts'
+import {
+  expect,
+  expectSavedIn,
+  modalButton,
+  publishWorkspace,
+  saveInWorkspace,
+  settle,
+  test,
+  type Working,
+  workInWorkspace,
+} from '../fixtures.ts'
 import { BLOCK_KEYS, BLOCKS_PAGE, BLOCKS_VARIANT_PAGE } from './site.ts'
 
 export const API = '/crombolo/management/api/v1'
@@ -63,7 +73,13 @@ export const cards = (...titles: string[]) =>
     titles.map((title) => blockData(BLOCK_KEYS.card, { title })),
   )
 
-/** A Blocks page made through the API, with the values given. */
+/** The workspace the journey running is in, until it is published. */
+let workspace: Working | undefined
+test.beforeEach(() => {
+  workspace = undefined
+})
+
+/** A Blocks page made through the API in a new workspace, with the values given. */
 export async function blocksPage(
   page: Page,
   values: Record<string, unknown>,
@@ -80,7 +96,10 @@ export async function blocksPage(
     defaultTemplate: { id: string } | null
   }
   const name = options.name ?? unique('Blocks')
+  // Two made one after the other are in the one workspace.
+  workspace ??= await workInWorkspace(page)
   const made = await page.request.post(`${API}/document`, {
+    headers: workspace.headers,
     data: {
       documentType: { id: typeId },
       template: type.defaultTemplate,
@@ -112,9 +131,11 @@ export async function edit(page: Page, key: string, culture?: string): Promise<v
 export const property = (page: Page, alias: string): Locator =>
   page.locator('umb-property', { has: page.locator(`uui-label[title="${alias}"]`) }).first()
 
-/** A page's stored value of one property, as the API reads it. */
+/** A page's stored value of one property, as the API reads it: in the workspace, until published. */
 export async function storedValue<T = unknown>(page: Page, key: string, alias: string) {
-  const doc = (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+  const doc = (await (
+    await page.request.get(`${API}/document/${key}`, { headers: workspace?.headers })
+  ).json()) as {
     values: Array<{ alias: string; culture: string | null; value: T }>
   }
   return doc.values.find((v) => v.alias === alias)?.value
@@ -142,11 +163,18 @@ export async function addressOf(page: Page, key: string): Promise<string> {
   return urls[0]?.urlInfos[0]?.url ?? '/'
 }
 
-export const save = (page: Page) =>
-  page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
+export const save = (page: Page) => saveInWorkspace(page).click()
 
-export const saveAndPublish = (page: Page) =>
-  page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.SaveAndPublish').click()
+/** Saves the page open, then publishes the workspace it is in. */
+export async function saveAndPublish(page: Page, variant = false): Promise<void> {
+  const { name, key } = workspace as Working
+  await save(page)
+  // Of one that varies by culture, the languages to save are asked for.
+  if (variant) await modalButton(page, 'Save').click()
+  await expectSavedIn(page, name)
+  await publishWorkspace(page, { key })
+  workspace = undefined
+}
 
 /** The block workspace's own Create or Update. */
 export const submitBlock = (page: Page) =>

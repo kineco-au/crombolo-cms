@@ -4,12 +4,13 @@
  * language as a draft, asking first when it would replace unpublished changes. Story 714: from
  * the bar at the foot, a merge is one entry with its comments, and the list is five a page.
  */
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 
 test('a page’s history in one language, compared and restored as a draft', async ({ page }) => {
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   const types = (await (
     await page.request.get(`${API}/tree/document-type/root?take=100`)
   ).json()) as { items: Array<{ id: string; name: string }> }
@@ -30,14 +31,15 @@ test('a page’s history in one language, compared and restored as a draft', asy
     ],
   })
   const made = await page.request.post(`${API}/document`, {
+    headers,
     data: { ...body('Welcome home', 'Velkommen'), documentType: { id: typeId }, parent: null },
   })
   expect(made.status(), await made.text()).toBe(201)
   const key = made.headers()['umb-generated-resource'] as string
   const save = async (en: string, da: string) => {
-    const read = await page.request.get(`${API}/document/${key}`)
+    const read = await page.request.get(`${API}/document/${key}`, { headers })
     const saved = await page.request.put(`${API}/document/${key}`, {
-      headers: { 'if-match': read.headers().etag ?? '*' },
+      headers: { ...headers, 'if-match': read.headers().etag ?? '*' },
       data: body(en, da),
     })
     expect(saved.status(), await saved.text()).toBeLessThan(300)
@@ -68,7 +70,7 @@ test('a page’s history in one language, compared and restored as a draft', asy
   await dialog.getByRole('button', { name: 'Replace draft and restore' }).click()
   await expect(versions).toHaveCount(3)
 
-  const now = (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+  const now = (await (await page.request.get(`${API}/document/${key}`, { headers })).json()) as {
     values: Array<{ culture: string | null; value: unknown }>
     variants: Array<{ state: string }>
   }
@@ -163,6 +165,7 @@ test('a merge is one entry, compared with the version before it, its comments be
 
 test('a restore across a changed type says first what it keeps', async ({ page }) => {
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   const types = (await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=100`)
   ).json()) as { items: Array<{ id: string; name: string }> }
@@ -190,7 +193,7 @@ test('a restore across a changed type says first what it keeps', async ({ page }
     containers: [],
     properties: [title],
   }
-  const made = await page.request.post(`${API}/document-type`, { data: type })
+  const made = await page.request.post(`${API}/document-type`, { headers, data: type })
   expect(made.status(), await made.text()).toBe(201)
   const content = (values: Record<string, string>) => ({
     template: null,
@@ -203,16 +206,18 @@ test('a restore across a changed type says first what it keeps', async ({ page }
     variants: [{ culture: null, segment: null, name: `Restored ${suffix}` }],
   })
   const created = await page.request.post(`${API}/document`, {
+    headers,
     data: { ...content({ words: 'Before' }), documentType: { id: typeId }, parent: null },
   })
   expect(created.status(), await created.text()).toBe(201)
   const key = created.headers()['umb-generated-resource'] as string
   const changed = await page.request.put(`${API}/document-type/${typeId}`, {
+    headers,
     data: { ...type, properties: [title, property('summary', 'Summary')] },
   })
   expect(changed.status(), await changed.text()).toBe(200)
   const saved = await page.request.put(`${API}/document/${key}`, {
-    headers: { 'if-match': '*' },
+    headers: { ...headers, 'if-match': '*' },
     data: content({ words: 'After', summary: 'Added later' }),
   })
   expect(saved.status(), await saved.text()).toBe(200)
@@ -226,7 +231,9 @@ test('a restore across a changed type says first what it keeps', async ({ page }
   await expect(dialog).toHaveCount(0)
   await expect
     .poll(async () => {
-      const now = (await (await page.request.get(`${API}/document/${key}`)).json()) as {
+      const now = (await (
+        await page.request.get(`${API}/document/${key}`, { headers })
+      ).json()) as {
         values: Array<{ alias: string; value: unknown }>
       }
       return Object.fromEntries(now.values.map((v) => [v.alias, v.value]))

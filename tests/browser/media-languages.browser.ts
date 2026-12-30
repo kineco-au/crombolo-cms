@@ -4,7 +4,7 @@
  * about, two languages side by side, a language added to an item and taken away again.
  */
 import type { Page } from '@playwright/test'
-import { expect, settle, signIn, test } from './fixtures.ts'
+import { expect, settle, signIn, test, type Working, workInWorkspace } from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 const id = Math.random().toString(36).slice(2, 7)
@@ -25,7 +25,7 @@ const save = async (page: Page) => {
 }
 
 /** A media type that varies by language, and one item of it, in English alone. */
-async function brochure(page: Page): Promise<string> {
+async function brochure(page: Page, { headers }: Working): Promise<string> {
   await page.request.post(`${API}/language`, {
     data: {
       isoCode: 'da-DK',
@@ -42,6 +42,7 @@ async function brochure(page: Page): Promise<string> {
   expect(upload).toBeTruthy()
   const [type, group] = [crypto.randomUUID(), crypto.randomUUID()]
   const made = await page.request.post(`${API}/media-type`, {
+    headers,
     data: {
       id: type,
       alias: `brochure${id}`,
@@ -85,6 +86,7 @@ async function brochure(page: Page): Promise<string> {
   })
   const key = crypto.randomUUID()
   const item = await page.request.post(`${API}/media`, {
+    headers,
     data: {
       id: key,
       parent: null,
@@ -101,7 +103,8 @@ async function brochure(page: Page): Promise<string> {
 
 test('one language for Content, Media and Library, and a file for each', async ({ page }) => {
   await signIn(page)
-  const key = await brochure(page)
+  const workspace = await workInWorkspace(page)
+  const key = await brochure(page, workspace)
   await page.goto('/crombolo/section/content/media')
   await settle(page)
   await expect(picker(page)).toContainText('English')
@@ -167,7 +170,9 @@ test('one language for Content, Media and Library, and a file for each', async (
   await expect(nameField(page)).toHaveValue(`Tider ${id}`)
   await nameField(page).fill('')
   await save(page)
-  const left = (await (await page.request.get(`${API}/media/${key}`)).json()) as {
+  const left = (await (
+    await page.request.get(`${API}/media/${key}`, { headers: workspace.headers })
+  ).json()) as {
     variants: Array<{ culture: string }>
   }
   expect(left.variants.map((variant) => variant.culture)).toEqual(['en-US'])

@@ -1,9 +1,8 @@
 /**
  * Story 456: a block that varies by culture, edited in two languages in Umbraco's
- * editor against crombolo's server, each language saved, published and rendered with
+ * editor against crombolo's server, the languages saved, published together and rendered with
  * its own text, as Umbraco 13+ does.
  */
-import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test } from '../fixtures.ts'
 import { BASE_URL } from '../playwright.config.ts'
 import { BLOCK_KEYS } from './site.ts'
@@ -16,23 +15,9 @@ import {
   edit,
   property,
   rendered,
+  saveAndPublish,
   submitBlock,
 } from './support.ts'
-
-/** Save and publish through the workspace's dialog, choosing exactly the cultures named. */
-async function saveAndPublishIn(page: Page, cultures: string[]) {
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.SaveAndPublish').click()
-  await expect(page.getByRole('heading', { name: 'Save and publish' })).toBeVisible()
-  for (const item of await page.getByRole('menu').last().getByRole('menuitem').all()) {
-    const text = (await item.textContent()) ?? ''
-    const wanted = cultures.some((c) => text.includes(c))
-    const selected = await item.evaluate((el) => el.hasAttribute('selected'))
-    const disabled = await item.evaluate((el) => el.hasAttribute('disabled'))
-    if (wanted !== selected && !disabled) await item.getByRole('button').first().click()
-  }
-  await page.getByRole('button', { name: 'Save and publish', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Save and publish' })).toHaveCount(0)
-}
 
 test('a block that varies by culture is edited in English and Danish, and each renders its own', async ({
   page,
@@ -67,7 +52,6 @@ test('a block that varies by culture is edited in English and Danish, and each r
 
   // English as made; then Danish, its own name and its own caption in the same block.
   await edit(page, made.key)
-  await saveAndPublishIn(page, ['English'])
   await page.getByRole('button', { name: 'Open version selector' }).click()
   await page
     .getByRole('button', { name: /Danish/ })
@@ -91,7 +75,7 @@ test('a block that varies by culture is edited in English and Danish, and each r
     .first()
   await field.fill('Hej')
   await submitBlock(page)
-  await saveAndPublishIn(page, ['Danish'])
+  await saveAndPublish(page, true)
 
   const stored = (await (await page.request.get(`${API}/document/${made.key}`)).json()) as {
     values: Array<{
@@ -150,7 +134,7 @@ test('blocks stored without where they show, as content files hold them, stay on
   await property(page, 'captions').locator('umb-block-list-entry').first().click()
   await blockField(page, 'caption').fill('Hello again')
   await submitBlock(page)
-  await saveAndPublishIn(page, ['English'])
+  await saveAndPublish(page, true)
   const url = await addressOf(page, made.key)
   await expect.poll(() => rendered(page, url, 'caption')).toEqual(['Hello again', 'Goodbye'])
 })

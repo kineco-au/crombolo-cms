@@ -4,7 +4,7 @@
  * is said, and a dialog takes the focus and gives it back.
  */
 import type { Locator, Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const WORKFLOWS = '/crombolo/crombolo/api/approvals/workflows'
 
@@ -120,8 +120,10 @@ test('a save is said, and a dialog gives the focus back where it was asked from'
   }
 
   // One of its own on every try.
+  const { headers } = await workInWorkspace(page)
   const alias = `keyboard${crypto.randomUUID().replace(/[^a-z]/g, '')}`
   const form = await page.request.post('/crombolo/crombolo/api/site-forms/new', {
+    headers,
     data: { alias, name: 'Keyboard form', type: 'steppedBooking' },
   })
   expect(form.status(), await form.text()).toBe(201)

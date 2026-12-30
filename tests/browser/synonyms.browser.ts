@@ -3,7 +3,7 @@
  * search takes none, so the API is answered here, as tests/synonyms.test.ts proves it answers.
  */
 import type { Page } from '@playwright/test'
-import { expect, settle, signIn, test } from './fixtures.ts'
+import { expect, settle, signIn, test, workInWorkspace } from './fixtures.ts'
 
 interface Group {
   id: string
@@ -47,6 +47,7 @@ const TAB = '/crombolo/section/settings/dashboard/search/synonyms'
 
 test('synonyms are added, changed and removed in Settings → Search', async ({ page }) => {
   await signIn(page)
+  await workInWorkspace(page)
   const state = await answering(page)
   await page.goto(TAB)
   await settle(page)
@@ -101,6 +102,7 @@ test('a locked site’s are only read, and a site whose search takes none has no
 
 test('a phrase in Insights opens its synonyms, or new ones with it', async ({ page }) => {
   await signIn(page)
+  await workInWorkspace(page)
   await answering(page)
   await page.route('**/crombolo/api/site-searches?**', (route) =>
     route.fulfill({

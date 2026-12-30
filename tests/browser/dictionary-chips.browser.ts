@@ -3,7 +3,7 @@
  * chip. Its words open in an overlay, where they are changed and saved to the
  * dictionary; the × clears the box, and typing `{#` offers the items again.
  */
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 
@@ -27,7 +27,9 @@ test('a {#key} in a page is a chip whose words are changed in place', async ({ p
   const detail = (await (await page.request.get(`${API}/document-type/${homeType.id}`)).json()) as {
     defaultTemplate: { id: string } | null
   }
+  const { headers } = await workInWorkspace(page)
   const created = await page.request.post(`${API}/document`, {
+    headers,
     data: {
       documentType: { id: homeType.id },
       template: detail.defaultTemplate,

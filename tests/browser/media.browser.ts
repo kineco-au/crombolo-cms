@@ -6,7 +6,18 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Page } from '@playwright/test'
-import { expect, expectEveryPropertyEditorRenders, goToSection, signIn, test } from './fixtures.ts'
+import {
+  expect,
+  expectEveryPropertyEditorRenders,
+  expectSavedIn,
+  goToSection,
+  publishWorkspace,
+  saveInWorkspace,
+  signIn,
+  test,
+  type Working,
+  workInWorkspace,
+} from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`
@@ -15,13 +26,14 @@ const halves = () => readFileSync(join(process.cwd(), 'tests/fixtures/halves.png
 /** Width and height from a PNG's header. */
 const pngSize = (bytes: Buffer) => [bytes.readUInt32BE(16), bytes.readUInt32BE(20)]
 
-async function everyEditorPage(page: Page, name: string) {
+async function everyEditorPage(page: Page, name: string, { headers }: Working) {
   const types = await (
     await page.request.get(`${API}/document-type/allowed-at-root?skip=0&take=20`)
   ).json()
   const type = types.items.find((t: { name: string }) => t.name === 'Every editor')
   const detail = await (await page.request.get(`${API}/document-type/${type.id}`)).json()
   const created = await page.request.post(`${API}/document`, {
+    headers,
     data: {
       documentType: { id: type.id },
       template: detail.defaultTemplate,
@@ -38,7 +50,9 @@ test('every built-in property editor renders, and an upload saves as a served fi
   page,
 }) => {
   await signIn(page)
-  const key = await everyEditorPage(page, unique('Editors'))
+  const workspace = await workInWorkspace(page)
+  const { headers } = workspace
+  const key = await everyEditorPage(page, unique('Editors'), workspace)
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
   await expectEveryPropertyEditorRenders(page)
 
@@ -53,26 +67,30 @@ test('every built-in property editor renders, and an upload saves as a served fi
       mimeType: 'application/pdf',
       buffer: Buffer.from('%PDF-1.7'),
     })
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
+  await saveInWorkspace(page).click()
 
   await expect
     .poll(async () => {
-      const doc = await (await page.request.get(`${API}/document/${key}`)).json()
+      const doc = await (await page.request.get(`${API}/document/${key}`, { headers })).json()
       return (
         doc.values.find((v: { alias: string }) => v.alias === 'uploadArticle')?.value?.src ?? null
       )
     })
     .toMatch(/^\/media\/[0-9a-f]{8}\/paper\.pdf$/)
-  const doc = await (await page.request.get(`${API}/document/${key}`)).json()
+  const doc = await (await page.request.get(`${API}/document/${key}`, { headers })).json()
   const src = doc.values.find((v: { alias: string }) => v.alias === 'uploadArticle').value.src
-  expect(await (await page.request.get(src)).text()).toBe('%PDF-1.7')
   expect(doc.values.find((v: { alias: string }) => v.alias === 'textstring')?.value).toBe('Typed')
+  // The file is Main's to serve once the page is.
+  await publishWorkspace(page, workspace)
+  expect(await (await page.request.get(src)).text()).toBe('%PDF-1.7')
 })
 
 test('an image uploaded to Media, picked on a page and published renders as a resized crop', async ({
   page,
 }) => {
   await signIn(page)
+  const workspace = await workInWorkspace(page)
+  await page.reload()
   const imageName = unique('Halves')
   await goToSection(page, 'Media')
   // The collection view's dropzone: the file becomes an Image media item
@@ -85,7 +103,7 @@ test('an image uploaded to Media, picked on a page and published renders as a re
   await expect(page.getByRole('link', { name: new RegExp(suffix, 'i') }).first()).toBeVisible()
 
   const pageName = unique('Gallery')
-  const key = await everyEditorPage(page, pageName)
+  const key = await everyEditorPage(page, pageName, workspace)
   await page.goto(`/crombolo/section/content/workspace/document/edit/${key}`)
   const picker = page.locator('umb-property').filter({ hasText: 'Image Media Picker' }).first()
   await picker.scrollIntoViewIfNeeded()
@@ -122,7 +140,9 @@ test('an image uploaded to Media, picked on a page and published renders as a re
   await page.locator('uui-modal-sidebar').last().getByRole('button', { name: 'Choose' }).click()
   // Then alt text and size, prefilled from the media item
   await page.locator('uui-modal-sidebar').last().getByRole('button', { name: 'Submit' }).click()
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.SaveAndPublish').click()
+  await saveInWorkspace(page).click()
+  await expectSavedIn(page, workspace.name)
+  await publishWorkspace(page, workspace)
 
   const urls = async () =>
     (await (await page.request.get(`${API}/document/urls?id=${key}`)).json())[0]?.urlInfos[0]

@@ -5,7 +5,17 @@
  * (workflow-section.browser.ts). And the tree beside forms and workflows, with folders.
  */
 import type { Page } from '@playwright/test'
-import { expect, goToSection, openSharedCode, settle, signIn, test, treeRow } from './fixtures.ts'
+import {
+  expect,
+  goOnInNewWorkspace,
+  goToSection,
+  openSharedCode,
+  settle,
+  signIn,
+  test,
+  treeRow,
+  workInWorkspace,
+} from './fixtures.ts'
 
 const strip = (page: Page) => page.locator('crombolo-content-strip')
 const marked = (page: Page) => page.locator('umb-backoffice-header-sections uui-tab[active]')
@@ -45,6 +55,7 @@ test('each place has no tab of its own, and its old address opens it where it is
   page,
 }) => {
   await signIn(page)
+  await workInWorkspace(page)
   await goToSection(page, 'Content')
   await settle(page)
   const tabs = page.locator('umb-backoffice-header-sections uui-tab')
@@ -215,6 +226,7 @@ test('Shared code is a row of Components, after Forms, holding the Code tab’s 
   expect(order).toEqual(['Content types', 'Forms', 'Shared code', 'Media types', 'Data types'])
 
   // A file opened from it keeps the row open.
+  await workInWorkspace(page)
   await page.goto(
     '/crombolo/section/content/code/workspace/stylesheet/create/parent/stylesheet-root/null',
   )
@@ -259,6 +271,8 @@ test('media, member and data types are rows, what ships in Built in, a new one m
   }
   await actions()
   await data.getByText('New data type…', { exact: true }).locator('visible=true').click()
+  // Main asks where it is to be made.
+  await goOnInNewWorkspace(page)
   await expect(page).toHaveURL(
     new RegExp(`/workspace/data-type/create/parent/data-type-root/null\\?folder=${name}$`),
   )
@@ -308,6 +322,7 @@ test('a new content type asks for its kind first, and opens where it was asked f
 
   const second = await ask()
   await second.getByText('Composition').click()
+  await goOnInNewWorkspace(page)
   await expect(page).toHaveURL(new RegExp(`/document-type/create/.*/composition\\?folder=${name}$`))
   await expect(page.locator('crombolo-type-kind')).toHaveText('Composition')
 

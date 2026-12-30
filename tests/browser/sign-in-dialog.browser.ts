@@ -7,7 +7,15 @@
 
 import type { Page } from '@playwright/test'
 import { base32Decode, totpCode, totpStep } from '../../packages/auth/src/totp.ts'
-import { BROWSER_ADMIN, expect, goToSection, settle, signIn, test } from './fixtures.ts'
+import {
+  BROWSER_ADMIN,
+  expect,
+  goToSection,
+  settle,
+  signIn,
+  test,
+  workInWorkspace,
+} from './fixtures.ts'
 
 /** Every piece of text a person can read or a screen reader announces. */
 async function displayed(page: Page): Promise<string[]> {
@@ -110,6 +118,7 @@ const API = '/umbraco/management/api/v1'
 
 /** A page open with a name typed and not saved, its session then ended. */
 async function endedWithUnsaved(page: Page, typed: string) {
+  await workInWorkspace(page)
   await goToSection(page, 'Content')
   const id = await page.evaluate(async (api) => {
     const roots = await (await fetch(`${api}/tree/document/root?skip=0&take=1`)).json()

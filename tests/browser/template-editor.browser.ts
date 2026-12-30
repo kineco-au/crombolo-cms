@@ -4,7 +4,7 @@
  * written as TSX.
  */
 import type { Page } from '@playwright/test'
-import { expect, signIn, test } from './fixtures.ts'
+import { expect, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const NEW_TEMPLATE =
   '/crombolo/section/content/code/workspace/template/create/parent/template-root/null'
@@ -56,6 +56,7 @@ test('a template is TSX checked by the site’s types, and what is inserted in i
   await expect(page.locator('umb-section-sidebar').first()).toBeVisible({ timeout: 30_000 })
   expect(monaco).toEqual([])
 
+  await workInWorkspace(page)
   await page.goto(NEW_TEMPLATE)
   await expect(editorOf(page)).toContainText('export default function Template({ model }')
   expect(monaco.length).toBeGreaterThan(0)

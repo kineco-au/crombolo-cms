@@ -3,12 +3,24 @@
  * typed in the editor its name chooses, previewed raw, published and opened at
  * its name exactly.
  */
-import { expect, goToSection, settle, signIn, test } from './fixtures.ts'
+import {
+  expect,
+  expectSavedIn,
+  goToSection,
+  publishWorkspace,
+  saveInWorkspace,
+  settle,
+  signIn,
+  test,
+  workInWorkspace,
+} from './fixtures.ts'
 
 test('a File is made, previewed, published and served at its name', async ({ page }) => {
   const NAME = `llms-${Math.random().toString(36).slice(2, 7)}.txt`
   const BODY = '# The site\n\nWhat an agent should know.'
   await signIn(page)
+  const workspace = await workInWorkspace(page)
+  await page.reload()
   await goToSection(page, 'Content')
   await settle(page)
 
@@ -47,10 +59,9 @@ test('a File is made, previewed, published and served at its name', async ({ pag
   )
   await preview.close()
 
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.SaveAndPublish').click()
-  await expect(
-    page.locator('uui-toast-notification').filter({ hasText: 'published' }),
-  ).toBeVisible()
+  await saveInWorkspace(page).click()
+  await expectSavedIn(page, workspace.name)
+  await publishWorkspace(page, workspace)
 
   // Opened at its name exactly, extension and all, as text.
   const served = await page.request.get(`/${NAME}`)

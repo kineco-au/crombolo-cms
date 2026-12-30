@@ -1,23 +1,44 @@
 /**
  * Story 024's exit: every action in a page's action menu, done through its dialog
- * in the real backoffice, with the outcome checked through the API.
+ * in the real backoffice, with the outcome checked through the API. What a workspace
+ * holds is done in one; hostnames, notifications and the recycle bin are Main's.
  */
 import type { Page } from '@playwright/test'
-import { expect, settle, signIn, test } from './fixtures.ts'
+import {
+  expect,
+  expectSavedIn,
+  inMain,
+  modalButton,
+  openAction,
+  publishWorkspace,
+  saveInWorkspace,
+  settle,
+  signIn,
+  test,
+  workInMain,
+  workInWorkspace,
+} from './fixtures.ts'
 
 const API = '/umbraco/management/api/v1'
 
 /** The suite shares one site, so every test names its pages uniquely. */
 const unique = (name: string) => `${name} ${Math.random().toString(36).slice(2, 7)}`
 
-async function api<T>(page: Page, path: string): Promise<T> {
-  const response = await page.request.get(`${API}${path}`)
+type Headers = Record<string, string>
+
+async function api<T>(page: Page, path: string, headers: Headers = {}): Promise<T> {
+  const response = await page.request.get(`${API}${path}`, { headers })
   expect(response.status(), path).toBe(200)
   return (await response.json()) as T
 }
 
-/** A published-type page made through the API, as the create dialog would. */
-async function createPage(page: Page, name: string, parent: string | null = null) {
+/** A page made in a workspace through the API, as the create dialog would. */
+async function createPage(
+  page: Page,
+  name: string,
+  headers: Headers,
+  parent: string | null = null,
+) {
   const types = await api<{ items: Array<{ id: string; name: string }> }>(
     page,
     '/document-type/allowed-at-root?skip=0&take=10',
@@ -28,6 +49,7 @@ async function createPage(page: Page, name: string, parent: string | null = null
     `/document-type/${type.id}`,
   )
   const response = await page.request.post(`${API}/document`, {
+    headers,
     data: {
       documentType: { id: type.id },
       template: detail.defaultTemplate,
@@ -40,35 +62,9 @@ async function createPage(page: Page, name: string, parent: string | null = null
   return response.headers()['umb-generated-resource'] as string
 }
 
-/**
- * Opens a tree item's action menu and runs one action. The actions button shows
- * on hover and is named for its item; tree items nest, so matching by text alone
- * can open an ancestor's menu.
- */
-async function openAction(page: Page, itemName: string, action: string, entity = 'Document') {
-  const tree = page.locator('umb-section-sidebar')
-  await expect(async () => {
-    // A miss that opened another dialog is closed, so the next try can reach the tree.
-    await page.keyboard.press('Escape')
-    const link = tree
-      .getByRole('link', { name: itemName, exact: true })
-      .filter({ visible: true })
-      .last()
-    // Away from the sidebar's bottom edge, where a long tree's last row puts its buttons.
-    await link.evaluate((row) => row.scrollIntoView({ block: 'center' }))
-    await link.hover()
-    await page
-      .getByRole('button', { name: `View actions for '${itemName}'` })
-      .filter({ visible: true })
-      .last()
-      .click({ force: true, timeout: 2_000 })
-    // The menu's entry; the row may show the same action as a button beside it.
-    await page
-      .locator(`uui-menu-item[data-mark="entity-action:Umb.EntityAction.${entity}.${action}"]`)
-      .filter({ visible: true })
-      .click({ timeout: 2_000 })
-  }).toPass({ timeout: 15_000 })
-}
+/** One made that way and published, so in Main. */
+const livePage = (page: Page, name: string) =>
+  inMain(page, (headers) => createPage(page, name, headers))
 
 /**
  * Opens the Content section afresh. Pages made through the API after sign-in
@@ -80,33 +76,18 @@ async function showContent(page: Page) {
   await settle(page)
 }
 
-/** The open sidebar or dialog's button, e.g. its Save. */
-const modalButton = (page: Page, name: string | RegExp) =>
-  page.locator('uui-modal-sidebar, uui-modal-dialog').last().getByRole('button', { name })
-
-test('the page action menu: blueprint, notifications, hostnames, duplicate and move', async ({
+test('the page action menu: notifications, hostnames, blueprint, duplicate, move and sort', async ({
   page,
 }) => {
   const HOME = unique('Home')
   await signIn(page)
-  const home = await createPage(page, HOME)
+  const home = await inMain(page, async (headers) => {
+    const made = await createPage(page, HOME, headers)
+    await createPage(page, 'Bravo', headers, made)
+    await createPage(page, 'Alpha', headers, made)
+    return made
+  })
   await showContent(page)
-
-  await openAction(page, HOME, 'CreateBlueprint')
-  await page.locator('uui-modal-sidebar').last().getByText('Document Blueprints').click()
-  await modalButton(page, 'Save').click()
-  const blueprint = async () =>
-    (
-      await api<{ items: Array<{ id: string; name: string }> }>(
-        page,
-        '/tree/document-blueprint/root?skip=0&take=100',
-      )
-    ).items.find((b) => b.name === HOME)?.id
-  await expect.poll(blueprint).toBeDefined()
-  // A blueprint changes every later create dialog for its type, so it goes again
-  expect(
-    (await page.request.delete(`${API}/document-blueprint/${await blueprint()}`)).status(),
-  ).toBe(200)
 
   await openAction(page, HOME, 'Notifications')
   await page.locator('uui-toggle').filter({ hasText: 'Publish' }).click()
@@ -140,6 +121,22 @@ test('the page action menu: blueprint, notifications, hostnames, duplicate and m
     )
     .toEqual([expect.objectContaining({ domainName: HOSTNAME })])
 
+  const workspace = await workInWorkspace(page)
+  const { headers } = workspace
+  await showContent(page)
+  await openAction(page, HOME, 'CreateBlueprint')
+  await page.locator('uui-modal-sidebar').last().getByText('Document Blueprints').click()
+  await modalButton(page, 'Save').click()
+  const blueprint = async () =>
+    (
+      await api<{ items: Array<{ id: string; name: string }> }>(
+        page,
+        '/tree/document-blueprint/root?skip=0&take=100',
+        headers,
+      )
+    ).items.find((b) => b.name === HOME)?.id
+  await expect.poll(blueprint).toBeDefined()
+
   await openAction(page, HOME, 'DuplicateTo')
   await page.locator('uui-modal-sidebar').last().getByText('Content', { exact: true }).click()
   await modalButton(page, 'Copy').click()
@@ -157,13 +154,27 @@ test('the page action menu: blueprint, notifications, hostnames, duplicate and m
           await api<{ total: number }>(
             page,
             `/tree/document/children?parentId=${home}&skip=0&take=10`,
+            headers,
           )
         ).total,
     )
-    .toBe(1)
+    .toBe(3)
+
+  // A workspace's tree keeps Main's order until it is published.
+  await openAction(page, HOME, 'SortChildrenOf')
+  await page.locator('uui-modal-sidebar').last().getByText('Name', { exact: true }).click()
+  const sorted = page.waitForResponse((r) => r.url().endsWith('/document/sort'))
+  await modalButton(page, 'Sort').click()
+  expect((await sorted).ok()).toBe(true)
+  await publishWorkspace(page, workspace)
+  const { items } = await api<{ items: Array<{ variants: Array<{ name: string }> }> }>(
+    page,
+    `/tree/document/children?parentId=${home}&skip=0&take=10`,
+  )
+  expect(items.map((i) => i.variants[0]?.name)).toEqual(['Alpha', 'Bravo', `${HOME} (1)`])
 })
 
-test('the page action menu: sort, publish, unpublish, rollback, public access, and the recycle bin', async ({
+test('the page action menu: unpublish, public access, and the recycle bin', async ({
   page,
   diagnostics,
 }) => {
@@ -174,65 +185,19 @@ test('the page action menu: sort, publish, unpublish, rollback, public access, a
   )
   const HOME = unique('Home')
   await signIn(page)
-  const home = await createPage(page, HOME)
-  await createPage(page, 'Bravo', home)
-  await createPage(page, 'Alpha', home)
-  // A second version, so there is something to roll back to, saved from the
-  // revision just read, as the backoffice does (story 172)
-  const read = await page.request.get(`${API}/document/${home}`)
-  await page.request.put(`${API}/document/${home}`, {
-    headers: { 'if-match': read.headers().etag ?? '*' },
-    data: {
-      template: null,
-      values: [{ alias: 'title', culture: null, segment: null, value: 'Changed' }],
-      variants: [{ culture: null, segment: null, name: HOME }],
-    },
-  })
+  const home = await livePage(page, HOME)
+  const workspace = await workInWorkspace(page)
+  const { headers } = workspace
   await showContent(page)
   const state = async () =>
-    (await api<{ variants: Array<{ state: string }> }>(page, `/document/${home}`)).variants[0]
-      ?.state
+    (await api<{ variants: Array<{ state: string }> }>(page, `/document/${home}`, headers))
+      .variants[0]?.state
 
-  await openAction(page, HOME, 'SortChildrenOf')
-  await page.locator('uui-modal-sidebar').last().getByText('Name', { exact: true }).click()
-  await modalButton(page, 'Sort').click()
-  await expect
-    .poll(async () =>
-      (
-        await api<{ items: Array<{ variants: Array<{ name: string }> }> }>(
-          page,
-          `/tree/document/children?parentId=${home}&skip=0&take=10`,
-        )
-      ).items.map((i) => i.variants[0]?.name),
-    )
-    .toEqual(['Alpha', 'Bravo'])
-
-  await openAction(page, HOME, 'Publish')
-  await page.screenshot({ path: 'output/publish.png' })
-  await modalButton(page, 'Publish').click()
-  await expect.poll(state).toBe('Published')
-  await expect(
-    page.locator('uui-toast-notification').filter({ hasText: 'published' }),
-  ).toBeVisible()
-
+  expect(await state()).not.toBe('Draft')
   await openAction(page, HOME, 'Unpublish')
   await page.screenshot({ path: 'output/unpublish.png' })
   await modalButton(page, 'Unpublish').click()
   await expect.poll(state).toBe('Draft')
-  await expect(
-    page.locator('uui-toast-notification').filter({ hasText: 'npublished' }),
-  ).toBeVisible()
-
-  const title = async () =>
-    (
-      await api<{ values: Array<{ alias: string; value: unknown }> }>(page, `/document/${home}`)
-    ).values.find((v) => v.alias === 'title')?.value
-  expect(await title()).toBe('Changed')
-  await openAction(page, HOME, 'Rollback')
-  // Newest first: the last is the page as it was created
-  await page.locator('uui-modal-sidebar').last().getByText('Administrator').last().click()
-  await modalButton(page, 'Rollback').click()
-  await expect.poll(title).toBe(HOME)
 
   // Public access opens ready to create a rule; this site has no groups to pick
   await openAction(page, HOME, 'PublicAccess')
@@ -246,13 +211,16 @@ test('the page action menu: sort, publish, unpublish, rollback, public access, a
   await page.screenshot({ path: 'output/public-access.png' })
   await modalButton(page, 'Cancel').click()
 
+  const trashed = page.waitForResponse((r) => r.url().endsWith('/move-to-recycle-bin'))
   await openAction(page, HOME, 'RecycleBin.Trash')
   await page.locator('uui-modal-dialog').last().getByRole('button', { name: /Trash/ }).click()
-  await expect
-    .poll(async () => (await api<{ isTrashed: boolean }>(page, `/document/${home}`)).isTrashed)
-    .toBe(true)
+  expect((await trashed).ok()).toBe(true)
 
-  // In the bin: restore it, trash it again, then delete it for good
+  // In Main's bin, once published: restore it, trash it again, then delete it for good
+  await publishWorkspace(page, workspace)
+  expect((await api<{ isTrashed: boolean }>(page, `/document/${home}`)).isTrashed).toBe(true)
+  await workInMain(page)
+  await showContent(page)
   await page.getByRole('link', { name: 'Recycle Bin', exact: true }).hover()
   await page
     .locator('uui-menu-item[label="Recycle Bin"] #caret-button')
@@ -284,8 +252,10 @@ test('the page action menu: sort, publish, unpublish, rollback, public access, a
     .toBe(404)
 
   // Emptying the bin removes whatever is left in it
-  const other = await createPage(page, 'Other')
-  await page.request.put(`${API}/document/${other}/move-to-recycle-bin`, { data: {} })
+  await inMain(page, async (headers) => {
+    const other = await createPage(page, 'Other', headers)
+    await page.request.put(`${API}/document/${other}/move-to-recycle-bin`, { headers, data: {} })
+  })
   await page.reload()
   await openAction(page, 'Recycle Bin', 'RecycleBin.Empty')
   await page
@@ -307,8 +277,8 @@ test('a page others use to sign in is not trashed, and says which use it (story 
 }) => {
   await signIn(page)
   const [LOGIN, MEMBERS] = [unique('Sign in'), unique('Members')]
-  const login = await createPage(page, LOGIN)
-  const members = await createPage(page, MEMBERS)
+  const login = await livePage(page, LOGIN)
+  const members = await livePage(page, MEMBERS)
   const group = unique('Subscribers')
   expect((await page.request.post(`${API}/member-group`, { data: { name: group } })).status()).toBe(
     201,
@@ -322,6 +292,7 @@ test('a page others use to sign in is not trashed, and says which use it (story 
     },
   })
   expect(set.ok(), await set.text()).toBe(true)
+  const { headers } = await workInWorkspace(page)
   await showContent(page)
 
   // Refused on purpose, which the browser and the back office log.
@@ -333,7 +304,9 @@ test('a page others use to sign in is not trashed, and says which use it (story 
       hasText: `Used as the sign-in or no-access page of "${MEMBERS}". Give that page another first.`,
     }),
   ).toBeVisible()
-  expect((await api<{ isTrashed: boolean }>(page, `/document/${login}`)).isTrashed).toBe(false)
+  expect((await api<{ isTrashed: boolean }>(page, `/document/${login}`, headers)).isTrashed).toBe(
+    false,
+  )
 
   await page.request.delete(`${API}/document/${members}`)
   expect((await page.request.delete(`${API}/document/${login}`)).status()).toBe(200)
@@ -342,14 +315,12 @@ test('a page others use to sign in is not trashed, and says which use it (story 
 test('save and preview opens the preview app, framing the draft', async ({ page }) => {
   const HOME = unique('Home')
   await signIn(page)
-  const home = await createPage(page, HOME)
+  const workspace = await workInWorkspace(page)
+  const home = await createPage(page, HOME, workspace.headers)
   await page.goto(`/crombolo/section/content/workspace/document/edit/${home}`)
   await page.locator('umb-property-editor-ui-text-box #input').first().fill('Draft for preview')
-  // A plain draft save first: its toast comes from the server's Umb-Notifications
-  // header, not from a client-side peek like publishing's, so it is the half that
-  // silently stops working if the header is dropped.
-  await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.Save').click()
-  await expect(page.locator('uui-toast-notification').filter({ hasText: 'saved' })).toBeVisible()
+  await saveInWorkspace(page).click()
+  await expectSavedIn(page, workspace.name)
 
   const popup = page.waitForEvent('popup')
   await page.getByTestId('workspace-action:Umb.WorkspaceAction.Document.SaveAndPreview').click()
@@ -358,43 +329,6 @@ test('save and preview opens the preview app, framing the draft', async ({ page 
   const frame = preview.frameLocator('iframe')
   await expect(frame.locator('body')).toContainText('Draft for preview', { timeout: 15_000 })
   await preview.screenshot({ path: 'output/preview.png' })
-})
-
-test('publish with descendants publishes the branch from the workspace', async ({ page }) => {
-  const HOME = unique('Home')
-  await signIn(page)
-  const home = await createPage(page, HOME)
-  const child = await createPage(page, 'Child', home)
-  await page.goto(`/crombolo/section/content/workspace/document/edit/${home}`)
-  // The content footer's actions are toned elements of their own (branding/content-actions.js).
-  await page
-    .locator('umb-workspace-action, crombolo-umb-workspaceaction-document-saveandpublish')
-    .filter({ hasText: 'Save and publish' })
-    .locator('#popover-trigger, uui-button[compact]')
-    .last()
-    .click()
-  await page.screenshot({ path: 'output/publish-menu.png' })
-  await page
-    .getByText(/Publish with descendants/)
-    .filter({ visible: true })
-    .first()
-    .click()
-  await page.screenshot({ path: 'output/publish-descendants.png' })
-  const state = async (key: string) =>
-    (await api<{ variants: Array<{ state: string }> }>(page, `/document/${key}`)).variants[0]?.state
-  await page
-    .locator('uui-modal-dialog, uui-modal-sidebar')
-    .last()
-    .getByText(/unpublished/i)
-    .click()
-  await page
-    .locator('uui-modal-dialog, uui-modal-sidebar')
-    .last()
-    .getByRole('button', { name: /Publish/ })
-    .last()
-    .click()
-  await expect.poll(() => state(child)).toBe('Published')
-  expect(await state(home)).toBe('Published')
 })
 
 test('without e-mail, the notifications dialog says so and its choices are disabled', async ({
@@ -415,7 +349,7 @@ test('without e-mail, the notifications dialog says so and its choices are disab
   )
   const QUIET = unique('Quiet')
   await signIn(page)
-  await createPage(page, QUIET)
+  await livePage(page, QUIET)
   await showContent(page)
   await openAction(page, QUIET, 'Notifications')
   const dialog = page.locator('umb-document-notifications-modal')

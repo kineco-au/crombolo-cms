@@ -4,7 +4,7 @@
  * Story 443: the preview's visitor switch shows the page to a member of a group.
  * Story 466: the preview's controls are a bar at the top, their menus opening below it.
  */
-import { expect, openSharedCode, signIn, test } from './fixtures.ts'
+import { expect, openSharedCode, signIn, test, workInWorkspace } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 
@@ -107,6 +107,7 @@ test("a view's Insert menu makes a personalised part, with its tag and import", 
   page,
 }) => {
   await signIn(page)
+  const { headers } = await workInWorkspace(page)
   const run = crypto.randomUUID().slice(0, 6)
   await page.goto(
     '/crombolo/section/content/code/workspace/partial-view/create/parent/partial-view-root/null',
@@ -137,6 +138,7 @@ test("a view's Insert menu makes a personalised part, with its tag and import", 
   const made = (await (
     await page.request.get(
       `${API}/partial-view/${encodeURIComponent(`/shared/greeting-${run}.tsx`)}`,
+      { headers },
     )
   ).json()) as { content: string }
   expect(made.content.startsWith("'use deferred'")).toBe(true)
@@ -147,6 +149,7 @@ test("a view's relative imports resolve to the site's views, and a wrong one is 
   page,
 }) => {
   await signIn(page)
+  await workInWorkspace(page)
   await page.goto(
     '/crombolo/section/content/code/workspace/partial-view/create/parent/partial-view-root/null',
   )
@@ -172,6 +175,7 @@ test("a view's relative imports resolve to the site's views, and a wrong one is 
 
 test('the create menu offers a component or a module, in plain words', async ({ page }) => {
   await signIn(page)
+  await workInWorkspace(page)
   await openSharedCode(page)
   const root = page
     .locator('umb-tree-item, umb-default-tree-item')
@@ -193,6 +197,7 @@ test('the create menu offers a component or a module, in plain words', async ({ 
 
 test('a module is made from its own page, checked as .ts, and has no Insert', async ({ page }) => {
   await signIn(page)
+  await workInWorkspace(page)
   await page.goto(
     '/crombolo/section/content/code/workspace/partial-view/create/parent/partial-view-root/null/module',
   )

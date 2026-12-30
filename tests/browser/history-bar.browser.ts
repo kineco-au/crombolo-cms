@@ -1,14 +1,13 @@
 /**
  * Story 867: with the History tab open, the bar at the foot holds the restore buttons and no
- * saving ones, for a page, a Library item and a media item, in a workspace and in Main where a
- * workflow covers them. Leaving the tab brings the bar's own buttons back, with what was typed.
+ * saving ones, for a page, a Library item and a media item, in a workspace, and in Main, where
+ * *Edit in workspace* is what gives way. Leaving the tab brings the bar's own buttons back, with what was typed.
  */
 import type { Page } from '@playwright/test'
 import { expect, settle, signIn, test, workspaceSwitch } from './fixtures.ts'
 
 const API = '/crombolo/management/api/v1'
 const WORKSPACES = '/crombolo/crombolo/api/workspaces'
-const WORKFLOWS = '/crombolo/crombolo/api/approvals/workflows'
 const FOLDER = 'f38bd2d7-65d0-48e6-95dc-87ce06ec2d3d'
 const QUOTE = '3f2a9c17-6d84-4b0e-9a55-1c7e2d40b8f3'
 
@@ -59,12 +58,14 @@ async function holdsOneOrTheOther(page: Page, item: Item, inside?: string) {
   await settle(page)
   if (inside) await expect(workspaceSwitch(page)).toContainText(inside, { timeout: 30_000 })
   const bar = page.locator('umb-workspace-footer')
-  const saving = bar.getByRole('button', { name: /^(Save|Publish|More$)/ })
+  const saving = bar.getByRole('button', {
+    name: inside ? /^(Save|Publish|More$)/ : /^Edit in workspace/,
+  })
   const restoring = bar.getByRole('button', { name: /^Restore/ })
   const name = page.locator('#name-input input')
   await expect(saving.first()).toBeVisible({ timeout: 30_000 })
   await expect(restoring).toHaveCount(0)
-  await name.fill('Typed and not saved')
+  if (inside) await name.fill('Typed and not saved')
 
   await page.getByRole('tab', { name: 'History' }).last().click()
   const versions = page
@@ -79,7 +80,7 @@ async function holdsOneOrTheOther(page: Page, item: Item, inside?: string) {
   await page.getByRole('tab', { name: 'Info' }).last().click()
   await expect(saving.first()).toBeVisible()
   await expect(restoring).toHaveCount(0)
-  await expect(name).toHaveValue('Typed and not saved')
+  if (inside) await expect(name).toHaveValue('Typed and not saved')
 }
 
 test('in a workspace', async ({ page, diagnostics }) => {
@@ -98,46 +99,8 @@ test('in a workspace', async ({ page, diagnostics }) => {
   for (const item of items) await holdsOneOrTheOther(page, item, name)
 })
 
-test('in Main, where a workflow covers the item', async ({ page, diagnostics }) => {
+test('in Main', async ({ page, diagnostics }) => {
   diagnostics.allowed.push('provideAt is not a function', 'Tree context is not set')
   await signIn(page)
-  const items = await savedTwice(page)
-  const alias = `bars${crypto.randomUUID().slice(0, 8)}`
-  const covered = await page.request.put(`${WORKFLOWS}/${alias}`, {
-    data: {
-      workflow: {
-        alias,
-        name: 'Brand check',
-        appliesTo: {
-          branches: items.filter((i) => i.kind === 'document').map((i) => i.key),
-          contentTypes: [],
-          kinds: ['media', 'library'],
-        },
-        publishersMaySkip: false,
-        selfApproval: 'allowed',
-        comments: 'optional',
-        unpublish: true,
-        onChange: 'keep',
-        stages: [
-          {
-            alias: 'review',
-            name: 'Review',
-            approvers: ['admin'],
-            required: 'one',
-            next: [],
-            sendBack: 'editor',
-            position: { x: 0, y: 0 },
-          },
-        ],
-      },
-    },
-  })
-  expect(covered.status(), await covered.text()).toBe(200)
-  try {
-    for (const item of items) await holdsOneOrTheOther(page, item)
-  } finally {
-    await page.request.delete(`${WORKFLOWS}/${alias}`, {
-      data: { accept: ['workflow-requests-withdrawn'] },
-    })
-  }
+  for (const item of await savedTwice(page)) await holdsOneOrTheOther(page, item)
 })
