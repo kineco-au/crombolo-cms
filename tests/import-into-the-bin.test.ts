@@ -140,7 +140,7 @@ describe(`an import into something in the recycle bin (${dialectUnderTest}, stor
   for (const kind of Object.keys(KINDS) as Kind[])
     for (const whole of [false, true])
       test(`${KINDS[kind].what}: ${whole ? 'inside something in the bin' : 'in the bin by itself'}, by key and by path`, async () => {
-        const { shelf, path } = await places(kind, whole)
+        const { top, shelf, path } = await places(kind, whole)
         const { dir, key } = await packageOf(kind)
         for (const under of [shelf, path, path.toUpperCase()]) {
           expect(said(await check({ bundle: dir, under }))).toEqual([['place-in-bin', IN_BIN]])
@@ -155,9 +155,12 @@ describe(`an import into something in the recycle bin (${dialectUnderTest}, stor
         }
         expect(await nodes.byKey(key)).toBeUndefined()
 
-        const back = await h.put(`${V1}/recycle-bin/${KINDS[kind].binned}/${shelf}/restore`, {
-          target: null,
-        })
+        const back = await h.put(
+          `${V1}/recycle-bin/${KINDS[kind].binned}/${whole ? top : shelf}/restore`,
+          {
+            target: null,
+          },
+        )
         expect(back.status, await back.clone().text()).toBe(200)
         expect((await install({ bundle: dir, under: shelf })).runId).toBeDefined()
         const landed = await nodes.byKey(key)

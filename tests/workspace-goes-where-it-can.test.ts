@@ -29,7 +29,7 @@ describe(`what is made or moved goes only where it can be (${dialectUnderTest}, 
           const binned = expect.stringMatching(/recycle bin/)
           expect(await refusal(there.tries.make('Lost', 'below'))).toEqual([400, binned])
           expect(await refusal(there.tries.move('spare', 'below'))).toEqual([400, binned])
-          expect(await refusal(there.tries.sort(['below'], 'item'))).toEqual([400, binned])
+          expect(await refusal(there.tries.sort(['below'], 'item'))).toEqual([409, binned])
           await there.make('Made', 'target')
           await publish()
           expect(await isIn('spare', here)).toBe('top')
@@ -63,9 +63,9 @@ describe(`what is made or moved goes only where it can be (${dialectUnderTest}, 
         }))
 
       test('taken out of Main’s bin, it takes others in and has others made in it', () =>
-        using(tree, async ({ there, main, publish, isIn, order }) => {
+        using(tree, async ({ there, earlier, main, publish, isIn, order }) => {
           await main.bin('target')
-          await there.move('target', 'spare')
+          await earlier.out('target', 'spare')
           await there.move('deep', 'within')
           const made = await there.make('Made', 'within')
           await publish()
@@ -74,22 +74,22 @@ describe(`what is made or moved goes only where it can be (${dialectUnderTest}, 
         }))
 
       test('what a workspace takes out of Main’s bin goes last', () =>
-        using(tree, async ({ there, main, publish, order }) => {
+        using(tree, async ({ there, earlier, main, publish, order }) => {
           await main.bin('before')
           const made = await there.make('Made', 'target')
-          await there.move('before', 'target')
+          await earlier.out('before', 'target')
           await there.move('deep', 'target')
           await publish()
           expect(await order('target')).toEqual(['within', made, 'before', 'deep'])
         }))
 
       test('put back to how Main has it, it is no change', () =>
-        using(tree, async ({ s, there, main, changes, here, isIn }) => {
+        using(tree, async ({ s, there, earlier, main, changes, here, isIn }) => {
           await there.bin('deep')
-          await there.move('deep', 'below')
+          await earlier.out('deep', 'below')
           expect(await changes()).toEqual([])
           await main.bin('deep')
-          await there.move('deep', 'target')
+          await earlier.out('deep', 'target')
           await there.bin('deep')
           expect(await changes()).toEqual([])
           expect(await isIn('deep', here)).toBe('bin')
@@ -97,9 +97,9 @@ describe(`what is made or moved goes only where it can be (${dialectUnderTest}, 
         }))
 
       test('what is in Main’s bin is deleted for good by a workspace', () =>
-        using(tree, async ({ there, main, publish, isIn, refusal: blocked }) => {
+        using(tree, async ({ earlier, main, publish, isIn, refusal: blocked }) => {
           await main.bin('item')
-          await there.remove('deep')
+          await earlier.remove('deep')
           expect(await blocked()).not.toContain('no longer in Main')
           await publish()
           expect([await isIn('deep'), await isIn('below')]).toEqual(['gone', 'binned in item'])
@@ -114,9 +114,9 @@ describe(`what is made or moved goes only where it can be (${dialectUnderTest}, 
     })
 
   test('pages: taken out of Main’s bin, or of what is taken down, it is set to go live', () =>
-    using('pages', async ({ s, there, main, goLive, publish, key, isIn }) => {
+    using('pages', async ({ s, earlier, main, goLive, publish, key, isIn }) => {
       await main.bin('above')
-      await there.move('deep', 'target')
+      await earlier.out('deep', 'target')
       expect(await goLive('deep')).toBe('done')
       await publish()
       expect(await isIn('deep')).toBe('target')

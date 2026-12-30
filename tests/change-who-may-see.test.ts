@@ -7,6 +7,7 @@ import type { ChangeBundle } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { signInAsGroup, V1 } from './support/harness.ts'
 import { servedBy } from './support/operation-rules.ts'
+import { takenOut } from './support/out-of-the-bin.ts'
 import {
   edited,
   live,
@@ -162,14 +163,14 @@ describe(`who may see a page, on the other site (${dialectUnderTest})`, () => {
       expect([...(await servedBy(second, [page])).keys()]).toEqual([])
     }, 30_000)
 
-  test('deleted for good there, a page an open workspace takes out of the bin is made again for members', async () => {
+  test('deleted for good there, a page an open workspace of 0.117.0 took out of the bin is made again for members', async () => {
     const both = await sites('pages')
     const { first, second } = both
     const page = both.key('Members')
     await both.carried(() => first.ok('PUT', `/document/${page}/move-to-recycle-bin`))
     await goneThere(both, page)
     const taken = await both.carriedOpen((w) =>
-      first.ok('PUT', `/document/${page}/move`, { target: { id: both.key('Above') } }, w),
+      takenOut(first.db, 'document', page, both.key('Above'), w),
     )
     expect(taken.conflicts).toEqual([])
     expect((await stands(second, 'document', page))?.binned).toBe(false)

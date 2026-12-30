@@ -2,6 +2,7 @@
 import { expect } from 'bun:test'
 import { children, reasonOf, stateOf } from './operation-rules.ts'
 import { type Name, type SequenceSite, sequenceSite, type Tree } from './operation-site.ts'
+import { deletedOut, takenOut } from './out-of-the-bin.ts'
 import { expectUndamaged } from './undamaged.ts'
 
 /** Above holds Item, which holds Below, which holds Deep; and Target and Spare stand beside it. */
@@ -85,6 +86,11 @@ function trying(s: SequenceSite, tree: Tree, here: string) {
     here,
     key,
     there: places(here),
+    /** What a workspace of 0.117.0 did to what is in the bin, which nobody can since story 1150. */
+    earlier: {
+      out: (name: string, to: string | null) => takenOut(s.db, of, key(name), to && key(to), here),
+      remove: (name: string) => deletedOut(s.db, of, key(name), here),
+    },
     main: places(),
     isIn,
     changes,

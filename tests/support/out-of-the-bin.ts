@@ -42,3 +42,13 @@ export async function changedInTheBin(
     variants: now.variants.map((variant) => ({ ...variant, name: words })),
   })
 }
+
+/** An item deleted for good by itself out of what is in the bin, or by a workspace, as 0.117.0 let a person do. */
+export async function deletedOut(
+  db: Db,
+  kind: Kind,
+  key: string,
+  workspace?: string,
+): Promise<void> {
+  if (!(await (await repository(db, kind, workspace)).delete(key))) throw new Error('not deleted')
+}

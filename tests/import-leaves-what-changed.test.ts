@@ -4,6 +4,7 @@ import { contentImport, importStager } from '@crombolo/cli'
 import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { closeSites, importingSite } from './support/import-ways.ts'
+import { takenOut } from './support/out-of-the-bin.ts'
 
 setDefaultTimeout(90_000)
 afterEach(closeSites)
@@ -29,7 +30,12 @@ describe(`an import and its undo leave what was changed since (story 1022, ${dia
     test(`a name given since the last import was undone is asked about (${type})`, async () => {
       const { s, key, file, runId } = await brought()
       expect((await undo(s, runId)).runId).toBeTruthy()
-      await s.move(key, null)
+      await takenOut(
+        s.db,
+        { plain: 'document', album: 'media', quote: 'element' }[type] as 'document',
+        key,
+        null,
+      )
       await s.save(key, { name: 'Renamed' })
       if (type !== 'album') await s.publish(key)
       expect((await s.asks(file)).map((f) => f.propertyAlias)).toEqual(['@name'])

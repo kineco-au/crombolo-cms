@@ -45,6 +45,7 @@ import {
   signInAsGroup,
   V1,
 } from './support/harness.ts'
+import { changedInTheBin, takenOut } from './support/out-of-the-bin.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 import { untar } from './support/tar.ts'
 
@@ -3137,10 +3138,13 @@ describe(`a change finds what the ones staged before it brought (${dialectUnderT
     }, 60_000)
 
   test('a child moved out from under a page waiting for the bin survives the merge', async () => {
-    const { source, bundles, step, ok, made, bin } = await changing()
+    const { source, bundles, step, made, bin } = await changing()
     await made()
     await bin()
-    await step(() => ok('PUT', `recycle-bin/document/${CHILD}/restore`, { target: { id: HOME } }))
+    // As a workspace of 0.117.0 took it out.
+    const w = (await source.opened('Out')).key
+    await takenOut(source.h.server.db, 'document', CHILD, HOME, w)
+    await step(() => source.merge(w))
     await source.close()
     const target = await site()
     await target.merge(await staged(target, bundles), ['page-deleted'])
@@ -4096,7 +4100,7 @@ export const varied = pageType({
     const made = await newest(source)
     await act(source, 'PUT', `document/${PAGE}/move-to-recycle-bin`, {})
     const back = await merged(source, 'Back', (w) =>
-      act(source, 'PUT', `document/${PAGE}/move`, { target: null }, w),
+      takenOut(source.h.server.db, 'document', PAGE, null, w),
     )
     const drafts = { 'en-US': 'Draft', 'da-DK': 'Draft' }
     expect(await states(source)).toEqual(drafts)
@@ -4190,6 +4194,9 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
       bin: (key: string, kind = 'document') => ok('PUT', `${kind}/${key}/move-to-recycle-bin`, {}),
       move: (key: string, to: string | null, workspace?: string, kind = 'document') =>
         ok('PUT', `${kind}/${key}/move`, { target: to ? { id: to } : null }, workspace),
+      /** As a workspace of 0.117.0 took it out of the bin, which nobody can since story 1150. */
+      out: (key: string, to: string | null, workspace: string) =>
+        takenOut(s.h.server.db, 'document', key, to, workspace),
       restore: (key: string, to: string | null = null) =>
         ok('PUT', `recycle-bin/document/${key}/restore`, { target: to ? { id: to } : null }),
     }
@@ -4235,7 +4242,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     await source.bin(ONE)
     await target.bin(ONE)
     const w = (await source.opened('Back')).key
-    await source.move(ONE, null, w)
+    await source.out(ONE, null, w)
     await source.edit(ONE, { title: 'Edited' }, w)
     await source.merge(w)
     expect(await stands(source, ONE)).toMatchObject({ title: 'Edited', binned: false })
@@ -4265,7 +4272,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     await source.bin(ONE)
     await target.bin(ONE)
     const w = (await source.opened('Back')).key
-    await source.move(ONE, null, w)
+    await source.out(ONE, null, w)
     await source.edit(ONE, { title: 'Edited' }, w)
     await source.merge(w)
     const staged = await target.put((await newest(source)).bundle, '?stage=true')
@@ -4278,7 +4285,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     await source.bin(ONE)
     await target.bin(ONE)
     const w = (await source.opened('Back')).key
-    await source.move(ONE, HOME, w)
+    await source.out(ONE, HOME, w)
     const bundle = await source.take(`workspaces/${w}/change`)
     expect(pagesOf(bundle)).toEqual([[ONE, 'update']])
     await arrives(target, bundle)
@@ -4290,7 +4297,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     await source.bin(ONE)
     await target.bin(ONE)
     const w = (await source.opened('Back')).key
-    await source.move(ONE, null, w)
+    await source.out(ONE, null, w)
     await source.edit(ONE, { title: 'Edited' }, w)
     await arrives(target, await source.take(`workspaces/${w}/change`))
     expect(await stands(target, ONE)).toMatchObject({ title: 'Edited', binned: false })
@@ -4308,7 +4315,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
         await s.bin(top)
       }
       const w = (await source.opened('Back')).key
-      await source.move(top, HOME, w)
+      await source.out(top, HOME, w)
       await source.move(moved, ONE, w)
       await source.merge(w)
       expect(await stands(source, moved)).toMatchObject({ binned: false, under: ONE })
@@ -4379,7 +4386,7 @@ describe(`a change sent to another site brings all of it (${dialectUnderTest}, s
     await source.bin(ONE)
     await target.bin(ONE)
     const w = (await target.opened('Back')).key
-    await target.move(ONE, null, w)
+    await target.out(ONE, null, w)
     await target.edit(ONE, { title: 'Ours' }, w)
     await target.merge(w)
     await target.edit(ONE, { title: 'Ours again' })
@@ -4786,14 +4793,16 @@ export const note = blockType({
   }
 
   // Media and Library items saved in Main are no change of their own, so none carries them.
-  test('document: edited in Main in the bin, it stays in the bin on the other site, edited', async () => {
+  test('document: edited in the bin by 0.117.0, it stays in the bin on the other site, edited', async () => {
     const sites = [await begun('document', site), await begun('document', siteBeside)] as const
     const [source, target] = sites
     const { key } = await source.opened('Bin')
     await source.bin(key)
     await source.merge(key, ['page-deleted'])
     await taken(sites, ['page-deleted'])
-    await source.rename()
+    const later = (await source.opened('Later')).key
+    await changedInTheBin(source.h.server.db, 'document', ITEM, 'Renamed', later)
+    await source.merge(later, ['in-recycle-bin'])
     await taken(sites, ['in-recycle-bin'])
     expect([await target.isBinned(), (await target.stands()).name]).toEqual([true, 'Renamed'])
   }, 60_000)
@@ -5445,8 +5454,8 @@ export const note = blockType({
       { target: null },
       { 'crombolo-workspace': w },
     )
-    expect(out.status).toBeGreaterThanOrEqual(400)
-    expect(await out.text()).toContain('has been deleted')
+    expect(out.status).toBe(409)
+    expect(await out.text()).toContain('is in the recycle bin. Restore it first.')
 
     const undone = await target.send(
       'POST',
