@@ -46,8 +46,11 @@ As an editor, I want one list of what is about to change on the site and what ha
 
 **Order and size.** L. The board can be drawn now. Built after `1116` and `1148`, before `1118`.
 
+**Decided by the maintainer, 2026-12-30:** *Published* shows the latest 20, with *Show more* for the next 20. No search. *Waiting* and *Scheduled* are shown whole.
+
 ## Acceptance criteria
 
+- [ ] *Published* lists the latest 20 changes, and *Show more* the next 20, to the first the site has. `crombolo changes list` takes the same with `--take` and `--skip`, or says why it has no need.
 - [ ] The maintainer has approved a design board with each screen and state listed above, and its link is here.
 - [ ] One list has changes waiting, scheduled and published, those of a workspace and those with none, and says of each what it does, whose it is and its time.
 - [ ] A change with no workspace has a page that says what it changes, with *Scheduling*, *Edit in workspace* and *Discard*. Someone who may not do one of these isn't offered it.
