@@ -59,8 +59,9 @@ Decided by the maintainer, 2026-12-30, in this order. The first answer was that 
    be added beside it. On a page a workflow covers, one approval is for both times, as both
    are shown when it is sent.
 6. **The bottom bar is the page's, and the top is the workspace's.**
-   - In Main: *Edit in workspace*, and *Unpublish…*, which makes a workspace named after the
-     page with the page taken down in it and opens its *Publish* panel.
+   - In Main: *Edit in workspace*, and beside it *Unpublish…* on a live page or *Publish…* on
+     one that is down. Each makes a workspace named after the page, with the page taken down
+     or brought back in it, and opens its *Publish* panel.
    - In a workspace: *Save*, and *More* with *Unpublish* or *Bring back*, as now. *Publish*
      is at the top beside the workspace's name, on every screen, with *Schedule…* beneath it.
    - A page in Main names the workspaces that change it, with their times, and leads to them.
