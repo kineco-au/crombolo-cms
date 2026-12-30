@@ -47,7 +47,7 @@ folder and have no `--profile`; `remove` has one. None has `--workspace`, so a w
 5. **The commands:** routes for add, update and list with `--profile`, and `--hidden` and `--shown`.
 6. **The upgrade:** a migration, and `crombolo upgrade check` names each workspace, after `workflowChanges` and migration 145.
 
-**To be decided:** what becomes of a language change held in a workspace at the upgrade.
+**Decided by the maintainer, 2026-12-30:** a language change held in a workspace at the upgrade, added, changed or removed, is left out, and the workspace says which. The rest of it stays and is published as it would be, approved and scheduled ones among them: leaving this out asks for no new approval. Main's languages are changed by nobody but a person. Nothing is written in a language a workspace added, as that can't be done today (`897`), so no text is lost. `crombolo upgrade check` names each such workspace and the change, so that it can be published first.
 
 **To be decided:** what an import, or a change from another site, does with a language the site doesn't have.
 
