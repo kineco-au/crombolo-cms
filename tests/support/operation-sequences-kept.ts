@@ -1052,12 +1052,6 @@ export const KEPT: readonly Kept[] = [
     steps: ['another: change Newer', 'Main: change Newer'],
   },
   {
-    name: 'carried: a draft written over one both sites have, its page binned with a branch and that undone (1075)',
-    trees: ['pages'],
-    carried: true,
-    steps: ['Main: change Newer', 'Main: bin Item', 'Main: undo step 2'],
-  },
-  {
     name: 'carried: moved, then published by one workspace (1075)',
     trees: ['library'],
     carried: true,

@@ -6,6 +6,7 @@
  * serving, which together *are* the previously-live state.
  */
 
+import { normaliseUuid } from '@crombolo/core'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { sql } from '../query.ts'
@@ -332,6 +333,26 @@ export class TransferRunRepository {
         })
     }
     return out
+  }
+
+  /** Story 1075: the versions the changes to each of these pages found and left. */
+  async versionsLeft(keys: readonly string[]): Promise<Map<string, number[]>> {
+    const out = new Map<string, Set<number>>()
+    for (const some of inChunks(new Set(keys))) {
+      const rows = await this.#db.q
+        .selectFrom('content_transfer_change')
+        .select(['node_key', 'before_event_id', 'event_id'])
+        .where('node_key', 'in', some)
+        .execute()
+      for (const row of rows) {
+        const key = normaliseUuid(String(row.node_key))
+        const own = out.get(key) ?? new Set()
+        for (const event of [row.before_event_id, row.event_id])
+          if (event !== null) own.add(Number(event))
+        out.set(key, own)
+      }
+    }
+    return new Map([...out].map(([key, events]) => [key, [...events].sort((x, y) => x - y)]))
   }
 
   /** Story 1075: how the last change to put each page in the bin found it, at or before a version. */

@@ -536,6 +536,9 @@ function servedAs(state: ChangePageState, { served }: Pick<PageMarkers, 'served'
   else delete state.live
 }
 
+/** Story 1075: how many drafts written since a page was published a change names, the newest. */
+const DRAFTS_NAMED = 20
+
 /** What a page served as a change found it; one before story 594 kept no languages. Pure. */
 const foundServed = (row: TransferChange): PageMarkers => ({
   head: row.beforeEventId ?? undefined,
@@ -1493,6 +1496,28 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       return { head: version, published, served: [...served.values()] }
     }
   }
+
+  /**
+   * Story 1075: the drafts another site may have been left with: each that a change found or left
+   * here since the item was last published, as a copy of the site may have been made at any.
+   */
+  function draftsLeft(keys: readonly string[], standingAt: StandingAt) {
+    let all: Promise<Map<string, number[]>> | undefined
+    return async (
+      page: ChangeBundlePage,
+      version: number | null,
+      reads: SharedReads,
+    ): Promise<void> => {
+      if (!page.foundAs || version === null) return
+      all ??= new TransferRunRepository(db).versionsLeft(keys)
+      const { published = 0 } = await standingAt(page.key, version)
+      const since = ((await all).get(page.key) ?? []).filter((v) => v > published && v < version)
+      for (const each of since.slice(-DRAFTS_NAMED)) {
+        const draft = await stateAt(page.kind, each, reads)
+        if (draft) foundToo(page, stateOf(draft))
+      }
+    }
+  }
   type StandingAt = ReturnType<typeof standings>
 
   /**
@@ -1906,6 +1931,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
     const standingAt = standings(rows.map((row) => row.nodeKey))
     const published = await publishedAt(rows.flatMap((row) => row.eventId ?? []))
+    const draftLeft = draftsLeft(
+      rows.map((row) => row.nodeKey),
+      standingAt,
+    )
     const how = {
       undoes: change.kind === 'revert',
       isPublish: (event: number) => published.has(event),
@@ -1958,7 +1987,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         else await leftBeside(page, page.before, foundServed(row), standingAt, reads)
       }
       if (page.after && schedule) page.after.schedule = schedule
-      if (isPublished(row.kind)) await liveOf(page, row, row.kind, after.get(row.id), how, reads)
+      if (isPublished(row.kind)) {
+        await liveOf(page, row, row.kind, after.get(row.id), how, reads)
+        await draftLeft(page, row.beforeEventId, reads)
+      }
       const rule = rules.get(normaliseUuid(row.nodeKey))
       if (rule) {
         if (page.before) page.before.access = rule.before
@@ -2100,10 +2132,9 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       [...made.map((page) => page.key), ...pendings.flatMap((p) => p.key ?? [])],
       made.map((page) => page.baseEvent),
     )
-    const standingAt = standings([
-      ...made.map((page) => page.key),
-      ...pendings.flatMap((p) => p.key ?? []),
-    ])
+    const keys = [...made.map((page) => page.key), ...pendings.flatMap((p) => p.key ?? [])]
+    const standingAt = standings(keys)
+    const draftLeft = draftsLeft(keys, standingAt)
     reads.pages.expect(
       'id',
       [...made, ...pendings].map((each) => each.nodeId),
@@ -2173,8 +2204,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         else delete out.after.live
       }
       if (out.after?.published && publish) out.publishes = publish
-      if (!linked && out.before && publish && !page.made)
+      if (!linked && out.before && publish && !page.made) {
         await fromLive(out, page.baseEvent, publish.cultures, standingAt, reads)
+        await draftLeft(out, page.baseEvent, reads)
+      }
       const times = await timesOfPage(page.key, page.kind)
       if (out.after && times) out.after.schedule = times
       pages.push(out)
@@ -2221,8 +2254,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       const page = pageOf(pending.key, kind, 'delete', before, before, null, null)
       const stands = await repo(kind, undefined, reads).eventMarkers(pending.key)
       // Story 1075: a draft of Main's that the other site wasn't sent is not in its way.
-      if (!linked && page.before && stands && isPublished(kind))
+      if (!linked && page.before && stands && isPublished(kind)) {
         await leftBeside(page, page.before, stands, standingAt, reads)
+        await draftLeft(page, stands.head ?? null, reads)
+      }
       pages.push(page)
     }
     const folders = await foldersFiled(workspace, pages)
@@ -2279,6 +2314,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const rules = await new PublicAccessRepository(db).rulesOf([...touched])
     const reads = expecting(touched)
     const standingAt = standings([...touched])
+    const draftLeft = draftsLeft([...touched], standingAt)
     const leftOut: string[] = []
     for (const key of touched) {
       let found = false
@@ -2335,6 +2371,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             const drafted = page.before
             page.before = await liveBeside(kind, drafted, stood, reads)
             foundToo(page, drafted)
+            await draftLeft(page, Number(then.id), reads)
           }
         }
         if (page.after && kind === 'document' && (!before || recorded.has(key))) {

@@ -36,19 +36,21 @@ The six kept sequences of the undo and of languages failed before `1076`, and pa
 - **A workspace's change went from what was live,** and the other site's draft, the same as here, was not that: a conflict.
 - **A deletion, and an edit in the bin, went from the draft,** which the other site was never sent: a conflict too.
 
-Random seeds then met three more behind them, each kept as a sequence and a test:
+Random seeds then met four more behind them, each kept as a sequence and a test:
 
 - **Down, then moved and published by one workspace:** it arrived not live. The fix itself caused this one: a workspace records a page's place once the page is live, and that was read over how the change had found it.
 - **An edit left behind, then deleted in a workspace that is taken while open:** a conflict.
 - **An edit left behind, then taken down, then binned, deleted or published:** a conflict, as nothing was live to compare with.
+- **A draft both sites have, written over here:** the other site keeps the older one, which no change named: a conflict whatever is done to the page next.
 
 ## Implementation
 
 - **From what was live to what is live** (`liveOf`, `liveBeside` and, for an open workspace, `fromLive` in `change-transfer.ts`): only in the languages the change publishes. Another language's draft is in neither, so it isn't carried unsaid.
 - **`foundAs`,** a new list on the page, says how else a site that took every change before may have it. `stagePage` takes a field that is as any of them says, and a deletion asks the same (`asFound`). Who may see a page is never matched by it.
 - **A page that is down** goes with how it was last published as `foundAs` (`leftBeside`, `standings`). One deleted for good has no versions left, so a deletion now keeps that too, as `wasLive` beside `live` in what it records of the item (`asRemoved`). One deleted for good before the upgrade has none, and is asked about as before.
+- **The drafts another site may have been left with** are named too (`draftsLeft`): each that a change here found or left since the page was last published, the newest 20 at most. A draft older than those is asked about.
 - **Read in sets:** what was published, and when, is read for all of a change's pages at once (`tests/large-change.test.ts`).
 - **What an earlier change left behind is put right** by the next that goes live: a field that differs only as `foundAs` says is taken with it.
 - **Edits since a time** go from what was live at that time too (`standingAt`), as a draft written before it and published after was lost in the same way.
 - **An older change** has no `foundAs`, and is asked about as before: a test takes one without it.
-- **Two sequences moved to `1079`:** a page brought back by an undo is live there with its draft now, and goes last among those beside it, which is that story's.
+- **Three sequences moved to `1079`:** a page brought back by an undo is live there with its draft now, and goes last among those beside it, which is that story's.
