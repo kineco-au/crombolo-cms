@@ -245,6 +245,8 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
     blobs: ReadonlyMap<string, Uint8Array>
     /** How many of its items the person may not open: it is not to be built. */
     closed: number
+    /** How many of its pages are for named members the person may not see. */
+    membersLeftOut: number
   }> => {
     const groups: Array<{ refs: string[]; descendants: boolean }> = [
       {
@@ -282,11 +284,19 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
     }
 
     const merged = mergeContentSets(sets)
-    if (!merged) return { set: undefined, blobs: new Map(), closed: 0 }
+    if (!merged) return { set: undefined, blobs: new Map(), closed: 0, membersLeftOut: 0 }
+    let membersLeftOut = 0
     if (person) {
       const keys = merged.nodes.map((node) => node.key)
       const closed = (await closedKeys(db, person, keys)).size
-      if (closed > 0) return { set: undefined, blobs: new Map(), closed }
+      if (closed > 0) return { set: undefined, blobs: new Map(), closed, membersLeftOut }
+      if (!hasSection(person, 'members'))
+        merged.nodes = merged.nodes.map((node) => {
+          if (!node.access?.memberUserNames?.length) return node
+          membersLeftOut += 1
+          const { memberUserNames: _, ...access } = node.access
+          return { ...node, access }
+        })
       const { dependencies } = merged.manifest
       const unnamed = await closedKeys(
         db,
@@ -302,7 +312,7 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
       withMedia && blobKeys.size > 0
         ? await readBlobs(options.mediaStore, [...blobKeys])
         : { bytes: new Map<string, Uint8Array>() }
-    return { set: merged, blobs: bytes, closed: 0 }
+    return { set: merged, blobs: bytes, closed: 0, membersLeftOut }
   }
 
   return {
@@ -475,6 +485,7 @@ export function createPackagePort(db: Db, options: PackagePortOptions): PackageP
         contentType: 'application/gzip',
         bytes: writeNpmTarball(entries),
         drafts: neverPublished(set),
+        membersLeftOut: content.membersLeftOut,
       }
     },
   }

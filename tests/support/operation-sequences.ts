@@ -2,7 +2,9 @@
  * Story 938: sequences of operations chosen by a seed, across Main and two workspaces, held to the
  * rules pairs are held to; and what fails cut down to the fewest steps that still do.
  */
+import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
+import { MIXED_OPERATIONS, mixedSteps, playedMixed } from './operation-mixed.ts'
 import { goLive, plain, type Run, type Step, step, visited } from './operation-pairs.ts'
 import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
 import {
@@ -18,8 +20,9 @@ import {
   type State,
   stateOf,
 } from './operation-rules.ts'
-import { type SequenceSite, sequenceSite, TREES, type Tree } from './operation-site.ts'
+import { type SequenceSite, sequenceSite, TREES, type Tree, writesOf } from './operation-site.ts'
 import { NOT_RECORDED, OPERATIONS, type Operation } from './operations.ts'
+import { secondSite } from './second-site.ts'
 import { expectUndamaged } from './undamaged.ts'
 
 export const SEQUENCE_PLACES = ['Main', 'one workspace', 'another'] as const
@@ -38,10 +41,26 @@ export interface Planned {
   undoes?: number
 }
 
+export type Between = readonly [first: DialectName, second: DialectName]
+/** A tree of one kind, or the site with languages and types that the second alone judges. */
+export type SequenceTree = Tree | 'mixed'
 export interface Sequence {
-  tree: Tree
+  tree: SequenceTree
   steps: Planned[]
+  /** The databases of the first site and the second, where they aren't both the run's (story 1049). */
+  between?: Between
+  /** Its workspaces are taken by the second site while they are open, where Main is as they found it. */
+  ahead?: boolean
 }
+
+/** On Postgres, two of three seeds go from one database to the other; on SQLite there is no other. */
+export const betweenOf = (seed: number, dialect: DialectName): Between | undefined =>
+  dialect === 'sqlite'
+    ? undefined
+    : ([undefined, ['postgres', 'sqlite'], ['sqlite', 'postgres']] as const)[seed % 3]
+
+/** One seed in five sends its workspaces before they are published. */
+export const aheadOf = (seed: number) => seed % 5 === 0
 
 const PLACE = new RegExp(`^(${SEQUENCE_PLACES.join('|')}): (.+)$`)
 const MADE = /^(what is below )?what step (\d+) made$/
@@ -68,7 +87,8 @@ export function fromWords(words: readonly string[]): Planned[] {
     const undone = /^undo step (\d+)$/.exec(rest)?.[1]
     if (undone) return { ...base, operation: 'undo', undoes: Number(undone) }
     const [, operation = '', what = ''] = /^(\w+) (.+)$/.exec(rest) ?? []
-    if (!OPERATIONS[operation]) throw new Error(`“${says}” is no step: there is no such operation.`)
+    if (!OPERATIONS[operation] && !MIXED_OPERATIONS[operation])
+      throw new Error(`“${says}” is no step: there is no such operation.`)
     const made = MADE.exec(what)
     const on = made
       ? { madeBy: Number(made[2]), ...(made[1] ? { below: true as const } : {}) }
@@ -128,6 +148,7 @@ interface Thing {
 /** Five to ten steps from a seed: most on what an earlier step was done to, as people work. */
 export function sequenceOf(seed: number): Sequence {
   const next = numbers(seed)
+  if (seed % 4 === 3) return { tree: 'mixed', steps: mixedSteps(next, SEQUENCE_PLACES) }
   const one = <T>(of: readonly T[]) => of[Math.floor(next() * of.length)] as T
   const tree = one(TREES)
   const things: Thing[] = Object.entries(NAMED[tree]).map(([on, kind]) => ({
@@ -257,7 +278,7 @@ function noteBase(
  * What a workspace made and Main has now too is one item (1039): what both have alike is what each
  * began from, and what they have otherwise neither did.
  */
-function bothMade(base: Base, here: State, before: State, main: State): string[] {
+function bothMade(base: Base, here: State, before: State, main: State): void {
   const both = [...base].flatMap(([key, as]) =>
     as === null && !before.has(key) && main.has(key) ? [key] : [],
   )
@@ -273,7 +294,6 @@ function bothMade(base: Base, here: State, before: State, main: State): string[]
       ) as Partial<Item>,
     )
   }
-  return both
 }
 
 export interface Played {
@@ -287,9 +307,16 @@ interface Done {
   changed?: Step['undoes']
 }
 
-/** Does a sequence, publishes what is left in its workspaces, and says each rule it broke. */
-export async function played({ tree, steps }: Sequence): Promise<Played> {
-  const s = await sequenceSite(tree)
+/**
+ * Does a sequence, publishes what is left in its workspaces, and says each rule it broke. A second
+ * site takes each change of Main's as it is made, unless it is to go without.
+ */
+export async function played(
+  { tree, steps, between, ahead = false }: Sequence,
+  { alone = false }: { alone?: boolean } = {},
+): Promise<Played> {
+  if (tree === 'mixed') return playedMixed(steps, { between, alone, ahead })
+  const s = await sequenceSite(tree, {}, between?.[0])
   const start = await stateOf(s)
   const shared = { faults: [] as Fault[], steps: [] as string[], closed: closedText(start) }
   const byName = new Map([...s.labels].map(([key, name]) => [name, key]))
@@ -299,6 +326,14 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
   const done = new Map<number, Done>()
   const nth = new Map<number, number>()
   let lastDone: number | undefined
+  const second = alone ? undefined : await besideIt(s, between?.[1])
+  const writes = second ? writesOf(s) : []
+  /** What Main did last goes to the second site. */
+  const carry = async (change: string | undefined) => {
+    if (!second || shared.faults.length > 0) return
+    shared.faults.push(...(await second.follow({ changes: change ? [change] : [], writes })))
+    shared.steps.push(...second.steps.splice(0))
+  }
 
   const keyOf = (on: Planned['on']) =>
     typeof on === 'string'
@@ -331,13 +366,14 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
     return run
   }
 
-  /** Once Main has changed: what a workspace made there and it now has are one. */
+  /** Once Main has changed: what a workspace made there and it now has are one, undone there or not. */
   const gained = async (before: State) => {
     const now = await stateOf(s)
-    for (const { workspace, base, s: own } of open.values())
-      if (workspace)
-        for (const key of bothMade(base, await stateOf(s, workspace), before, now))
-          own.madeThere.delete(key)
+    for (const { workspace, base, s: own } of open.values()) {
+      if (!workspace) continue
+      bothMade(base, await stateOf(s, workspace), before, now)
+      for (const key of own.madeThere) if (now.has(key)) own.madeThere.delete(key)
+    }
   }
 
   /** Publishes one; what Main does next is no longer that workspace's alone. */
@@ -356,13 +392,19 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
     run.began = began
     run.mixed = !run.alone
     const before = shared.steps.length
+    if (ahead && run.alone) await second?.takeOpen(run.workspace)
     const published = await goLive(run, run.alone)
     for (let n = before; n < shared.steps.length; n++)
       shared.steps[n] = `${place}, ${shared.steps[n]}`
-    if (!published) return undefined
+    if (!published) {
+      if (second && ahead) second.parted = true
+      return undefined
+    }
     open.delete(place)
     for (const each of open.values()) each.alone = false
     await gained(now)
+    writes.length = 0
+    await carry(published.change)
     return published
   }
 
@@ -405,6 +447,7 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       ? await Promise.all(others.map(async ([, r]) => stateOf(s, r.workspace)))
       : []
     const from = shared.steps.length
+    writes.length = 0
     const did = await step(run, {
       operation,
       key,
@@ -460,6 +503,7 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       if (operation !== 'import') s.label(did.made, `${says} by step ${nth.get(id)}`)
       if (under && operation === 'make') s.label(under, `what step ${nth.get(id)} made under it`)
     }
+    if (!inWorkspace) await carry(did.change)
     done.set(id, {
       made: did.made,
       below: under,
@@ -486,11 +530,43 @@ export async function played({ tree, steps }: Sequence): Promise<Played> {
       const [, ...says] = error.message.split('\n')
       shared.faults.push(...breaks('damage', says.length > 0 ? says : [error.message]))
     })
+    if (second)
+      await expectUndamaged(second.s.h).catch((error: Error) => {
+        shared.faults.push(...breaks('damage', [`on the other site: ${error.message}`]))
+      })
     shared.faults.push(...breaks('server error', await settleAnswers()))
-    await s.close().catch(() => {})
+    for (const each of [s, second]) await each?.close().catch(() => {})
   }
   return { steps: shared.steps, faults: plain(main, s) }
 }
+
+const OWN_TYPE = {
+  'components/content-types/aardvark.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const aardvark = pageType({ name: 'Aardvark', allowAtRoot: true })
+`,
+  'components/content-types/aardvark.tsx': 'export default () => <main />\n',
+}
+
+/** The second site of a tree: the first's items, and a branch of its own in its bin. */
+export const besideIt = (s: SequenceSite, dialect?: DialectName) =>
+  secondSite(
+    s,
+    {
+      name: s.tree,
+      from: s,
+      writes: s.beganWith,
+      files: OWN_TYPE,
+      async before(there) {
+        const kind = s.tree === 'pages' ? 'document' : s.tree === 'media' ? 'media' : 'element'
+        const top = await there.make(kind, 'Its own', null)
+        if (kind !== 'element') await there.make(kind, 'Its own below', top)
+        await there.ok('PUT', `/${kind}/${top}/move-to-recycle-bin`)
+      },
+    },
+    s.labels,
+    dialect,
+  )
 
 const placeOf = (place: SequencePlace) => (place === 'Main' ? 'Main' : 'a workspace')
 
@@ -520,8 +596,12 @@ function holds({ tree, steps }: Sequence, id: string): boolean {
 const said = ({ rule, says }: Fault) => `${rule}: ${says}`
 
 /** Whether it has a step after which a story's fault shows. */
-const after = ({ tree, steps }: Sequence, which: RegExp) =>
-  steps.some(({ place, operation }) => which.test(`${tree} in ${placeOf(place)}: ${operation}`))
+const after = ({ tree, steps, ahead }: Sequence, which: RegExp) =>
+  steps.some(({ place, operation }) =>
+    which.test(
+      `${tree} in ${placeOf(place)}: ${operation}${ahead && place !== 'Main' ? ', taken while open' : ''}`,
+    ),
+  )
 
 /** The story each fault waits for, where a pair in the sequence fails so too; null for a new one. */
 export function waitsFor(sequence: Sequence, faults: readonly Fault[]) {

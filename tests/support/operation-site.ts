@@ -6,11 +6,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { SYSTEM_MEDIA_TYPE_KEYS } from '@crombolo/core'
-import { connect, NodeRepository } from '@crombolo/data'
+import { connect, type DialectName, NodeRepository } from '@crombolo/data'
 import { encodePng, installBundleContent, VERSION } from '@crombolo/server'
 import { exportBundle, revertRun, writeBundle, writeBundlePackage } from '@crombolo/transfer'
 import { someone } from './content-site.ts'
-import { dialectUnderTest } from './db.ts'
 import { BACKOFFICE, V1 } from './harness.ts'
 import type { Item, ItemKind, State } from './operation-rules.ts'
 import type { Done } from './operations.ts'
@@ -53,7 +52,7 @@ export interface Brought {
   parent: string | null
 }
 
-const CONFIG = {
+export const CONFIG = {
   deliveryApi: { enabled: true, publicAccess: true },
   // One site takes another's changes (story 1043).
   remote: {
@@ -93,10 +92,42 @@ export type SequenceSite = OperationsSite & {
   goneAs: Map<string, Item>
   /** The imports made, which are undone by a command of their own. */
   imports: Set<string>
+  /** What was asked of it to make what it begins with. */
+  beganWith: readonly Written[]
   /** The Library folder a workspace's import goes into, once it is published. */
   staged?: string
   brings(kind: ItemKind): readonly Brought[]
   importInto(kind: ItemKind, key: string, workspace?: string): Promise<Done>
+}
+
+/** A write a site took in Main, to be asked of another. */
+export interface Written {
+  method: string
+  path: string
+  body?: BodyInit | null
+  /** The key of what it made. */
+  made?: string
+}
+
+/** Each write a site takes in Main from here on; empty it to begin again. */
+export function writesOf(s: OperationsSite): Written[] {
+  const out: Written[] = []
+  const { call } = s.h
+  s.h.call = async (path, init = {}) => {
+    const answer = await call(path, init)
+    const method = (init.method ?? 'GET').toUpperCase()
+    if (method === 'GET' || !answer.ok || new Headers(init.headers).has('crombolo-workspace'))
+      return answer
+    const made = answer.headers.get('umb-generated-resource')
+    out.push({
+      method,
+      path,
+      ...(init.body === undefined ? {} : { body: init.body }),
+      ...(made ? { made: decodeURIComponent(made) } : {}),
+    })
+    return answer
+  }
+  return out
 }
 
 const live = async (s: OperationsSite, kind: 'document' | 'element', key: string) => {
@@ -108,7 +139,7 @@ const folder = async (s: OperationsSite, name: string, parent: string | null) =>
   return key
 }
 const PNG = encodePng({ width: 2, height: 2, data: new Uint8Array(16).fill(9) })
-const picture = async (s: OperationsSite, name: string, parent: string) => {
+export const picture = async (s: OperationsSite, name: string, parent: string | null) => {
   const temporaryFileId = crypto.randomUUID()
   const form = new FormData()
   form.set('Id', temporaryFileId)
@@ -119,7 +150,7 @@ const picture = async (s: OperationsSite, name: string, parent: string) => {
   return s.keyOf(
     await s.ok('POST', '/media', {
       mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Image },
-      parent: { id: parent },
+      parent: parent ? { id: parent } : null,
       values: [{ alias: 'umbracoFile', culture: null, segment: null, value }],
       variants: [{ culture: null, segment: null, name }],
     }),
@@ -134,7 +165,7 @@ export const closeChanges = (s: OperationsSite) =>
  * Above holds Before, Item and After. Item holds Below, with Deep in it, and one in each standing
  * an item has: live with a newer draft, never published, taken down, and for members only.
  */
-async function fill(s: OperationsSite, tree: Tree) {
+export async function fill(s: OperationsSite, tree: Tree) {
   const labels = new Map<string, string>()
   const kind = KIND[tree]
   const put = async (name: string, parent: string | null, isLive = true) => {
@@ -281,9 +312,17 @@ async function copiedFromRun(
 
 /** The database as it stands, and how a copy of it is opened. */
 async function kept(s: OperationsSite, dir: string): Promise<() => Promise<typeof s.db>> {
-  if (dialectUnderTest === 'sqlite') {
+  if (s.db.dialect.name === 'sqlite') {
     const file = join(dir, 'start.sqlite')
-    await s.db.exec(`VACUUM INTO '${file}'`)
+    // What the last write set going may be in a transaction still.
+    for (let tries = 1; ; tries++)
+      try {
+        await s.db.exec(`VACUUM INTO '${file}'`)
+        break
+      } catch (error) {
+        if (tries === 50 || !/within a transaction/.test(String(error))) throw error
+        await Bun.sleep(20)
+      }
     const image = new Uint8Array(readFileSync(file))
     return () => connect({ dialect: 'sqlite', file: ':memory:', image })
   }
@@ -346,20 +385,27 @@ export function savedStart<T>(
   return made as Promise<Begun<T>>
 }
 
-const startOf = (tree: Tree) =>
-  savedStart(tree, async () => {
+export const startOf = (tree: Tree, dialect?: DialectName) =>
+  savedStart(dialect ? `${tree} on ${dialect}` : tree, async () => {
     const { bundle, brought } = await packaged(tree)
     process.on('exit', () => rmSync(bundle, { recursive: true, force: true }))
-    const s = await operationsSite({ config: CONFIG })
-    return { s, more: { ...(await fill(s, tree)), bundle, brought } }
+    const s = await operationsSite({ config: CONFIG, ...(dialect ? { dialect } : {}) })
+    const writes = writesOf(s)
+    const filled = await fill(s, tree)
+    return { s, more: { ...filled, bundle, brought, writes: [...writes] } }
   })
 
 export async function sequenceSite(
   tree: Tree,
   more: Record<string, unknown> = {},
+  dialect?: DialectName,
 ): Promise<SequenceSite> {
-  const { saved, more: start } = await startOf(tree)
-  const s = await operationsSite({ from: saved, config: { ...CONFIG, ...more } })
+  const { saved, more: start } = await startOf(tree, dialect)
+  const s = await operationsSite({
+    from: saved,
+    config: { ...CONFIG, ...more },
+    ...(dialect ? { dialect } : {}),
+  })
   const labels = new Map([
     ...start.labels,
     ...start.brought.map(({ key, name }) => [key, name] as const),
@@ -387,6 +433,7 @@ export async function sequenceSite(
     binnedFrom: new Map(),
     goneAs: new Map(),
     imports,
+    beganWith: start.writes,
     brings: () => start.brought,
     async importInto(kind, key, workspace) {
       const { db, config } = s.h.server

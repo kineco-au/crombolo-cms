@@ -709,6 +709,13 @@ export async function readUndo(
     if (wasInBin && remake && !wentWith) left.push({ key, name, why: 'fromBin' })
   for (const { key, name, remake } of pages)
     if ((remake?.versions?.length ?? 0) > 1) left.push({ key, name, why: 'versions' })
+  for (const page of pages) {
+    const { key, kind, name, node, row, backTo, wasInBin } = page
+    if (!node?.trashed || row.action !== 'update' || backTo || wasInBin || page.asItWas) continue
+    const stood = await documents.ofKind(kind).servedBeforeBin(key)
+    if (servedApart(page.before, stood, (a, b) => a.eventId !== b?.eventId))
+      left.push({ key, name, why: 'down' })
+  }
   for (const { key, name, accessLeft } of pages)
     if (accessLeft) left.push({ key, name, why: 'ruleChanged' })
   const orders: ChangeUndo['orders'] = []

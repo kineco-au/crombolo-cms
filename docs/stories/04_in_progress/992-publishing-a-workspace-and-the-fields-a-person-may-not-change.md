@@ -17,6 +17,15 @@ Found by the reading of `942`, 2026-12-28, and confirmed in the code a second ti
 
 ## Acceptance criteria
 
-- [ ] `docs/permissions.md` says it at the rule and in the table of what a publish asks, and so does the guide on workspaces if it speaks of who may publish.
-- [ ] A test holds it: somebody without the field’s permission publishes a workspace in which somebody with it changed the field, and is refused the same change made by themselves, for a protected field and a shared one.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] `docs/permissions.md` says it at the rule and in the table of what a publish asks, and so does the guide on workspaces if it speaks of who may publish.
+- [x] A test holds it: somebody without the field’s permission publishes a workspace in which somebody with it changed the field, and is refused the same change made by themselves, for a protected field and a shared one.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+Docs and a test: nothing in the product changed.
+
+- `docs/permissions.md` says it at the rule, under *Who may publish a workspace*, and in the table of what each change asks. `docs/workspaces.md` sends the question of who may publish there and doesn’t speak of fields, so it is as it was.
+- `tests/publishes-what-was-saved.test.ts`: for a field the person may only read, and for a shared field, they are refused their own change of it in the workspace and in Main, may change the field beside it, and publish the workspace in which somebody else changed it. As it holds what was there already, it passed as soon as the test itself was right (its first run saved a page without having read it).
+
+**Operations of `938`:** none is new or changed, so nothing joins the pairs and sequences.

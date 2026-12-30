@@ -11,6 +11,8 @@ import {
   type Db,
   type KeptBelow,
   MOVED_OUT_OF_BIN,
+  type MovedFrom,
+  movedFrom,
   type PageAccess,
   type PageMarkers,
 } from '@crombolo/data'
@@ -129,6 +131,7 @@ export function auditFor(event: DocumentEvent): {
   entityType: string
   entityKey: string | null
   detail?: string
+  movedFrom?: MovedFrom | undefined
 } {
   const doc = (action: string, key: string | null) => ({
     category: 'content' as const,
@@ -164,7 +167,12 @@ export function auditFor(event: DocumentEvent): {
     case 'binEmptied':
       return doc('EmptyRecycleBin', null)
     case 'moved':
-      return doc('Move', event.key)
+      return {
+        ...doc('Move', event.key),
+        ...(event.from
+          ? { movedFrom: movedFrom({ ...event.from, fromBin: event.from.trashed }) }
+          : {}),
+      }
     case 'copied':
       return doc('Copy', event.key)
     case 'sorted':
@@ -378,7 +386,13 @@ export type ElementEvent =
   /** Story 793: in a workspace: live again when it is published. */
   | { type: 'broughtBack'; key: string }
   | { type: 'trashed'; key: string; was?: readonly LibraryStood[] | undefined }
-  | { type: 'moved'; key: string; fromBin?: boolean | undefined }
+  /** `parentKey`: what it was in before. */
+  | {
+      type: 'moved'
+      key: string
+      fromBin?: boolean | undefined
+      parentKey?: string | null | undefined
+    }
   | { type: 'copied'; key: string; copyKey: string }
   /** Story 440: deleted for good, restored from the bin, the bin emptied, rolled back. */
   | {
@@ -398,7 +412,12 @@ export type ElementEvent =
   | { type: 'rolledBack'; key: string; stood?: PageMarkers | undefined }
   | { type: 'folderCreated'; key: string }
   | { type: 'folderRenamed'; key: string }
-  | { type: 'folderMoved'; key: string; fromBin?: boolean | undefined }
+  | {
+      type: 'folderMoved'
+      key: string
+      fromBin?: boolean | undefined
+      parentKey?: string | null | undefined
+    }
   | { type: 'folderTrashed'; key: string; was?: readonly LibraryStood[] | undefined }
   | {
       type: 'folderRestored'
@@ -429,7 +448,12 @@ export function elementAuditFor(event: ElementEvent): {
   entityType: 'Element' | 'ElementFolder'
   entityKey: string
   detail?: string
+  movedFrom?: MovedFrom | undefined
 } {
+  const outOf = (event: Parameters<typeof movedFrom>[0]) => ({
+    movedFrom: movedFrom(event),
+    ...(event.fromBin ? { detail: MOVED_OUT_OF_BIN } : {}),
+  })
   const element = (action: string) => ({
     category: 'content' as const,
     action,
@@ -457,7 +481,7 @@ export function elementAuditFor(event: ElementEvent): {
     case 'trashed':
       return element('Trash')
     case 'moved':
-      return { ...element('Move'), ...(event.fromBin ? { detail: MOVED_OUT_OF_BIN } : {}) }
+      return { ...element('Move'), ...outOf(event) }
     case 'copied':
       return element('Copy')
     case 'deleted':
@@ -473,7 +497,7 @@ export function elementAuditFor(event: ElementEvent): {
     case 'folderRenamed':
       return folder('Save')
     case 'folderMoved':
-      return { ...folder('Move'), ...(event.fromBin ? { detail: MOVED_OUT_OF_BIN } : {}) }
+      return { ...folder('Move'), ...outOf(event) }
     case 'folderTrashed':
       return folder('Trash')
     case 'folderRestored':

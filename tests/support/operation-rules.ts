@@ -136,6 +136,7 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
     .execute()
   const found = await nodes.byKeys(rows.map((row) => String(row.unique_id)))
   const keys = new Map(found.map((node) => [node.id, node.key]))
+  const parents = new Map(found.map((node) => [node.id, node.parentId]))
   const pending = id === undefined ? [] : await new WorkspaceRepository(db).pending(id)
   const touched = new Set(
     id === undefined
@@ -217,7 +218,7 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
     })
   }
   // Its trees show none of these until it is published, which does them in this order.
-  for (const { nodeId, kind, targetParentId, sortOrder } of pending) {
+  for (const { nodeId, kind, targetParentId, sortOrder, baseParentId } of pending) {
     const key = keys.get(nodeId)
     const item = key === undefined ? undefined : state.get(key)
     if (!item) continue
@@ -227,9 +228,11 @@ async function readState(s: OperationsSite, workspace?: string): Promise<State> 
       for (const each of branch)
         state.set(each, { ...(state.get(each) as Item), binned: true, live: null })
       state.set(item.key, { ...item, parent: null, binned: true, live: null })
-    } else if (kind === 'sort')
-      state.set(item.key, { ...item, at: placed(sortOrder, nodeId) ?? item.at })
-    else if (kind === 'move') {
+    } else if (kind === 'sort') {
+      // An order is of what it was in: one Main has moved since keeps its place there (story 1071).
+      if (baseParentId === null || parents.get(nodeId) === baseParentId)
+        state.set(item.key, { ...item, at: placed(sortOrder, nodeId) ?? item.at })
+    } else if (kind === 'move') {
       const parent = keys.get(targetParentId ?? -1) ?? null
       const last = Math.max(-1, ...children(state, parent).map((i) => i.at)) + 1
       const at = ORDERED.has(item.kind) ? (placed(sortOrder, nodeId) ?? last) : 0
@@ -497,7 +500,32 @@ export function asPublished(
   const same = differs(labels, here, after).filter((says) => says.startsWith('in '))
   const moved = differs(labels, began, main).length > 0
   if (!moved) faults.push(...breaks('published', same))
+  else faults.push(...breaks('published', reordered(labels, { began, here, main }, after)))
   return faults
+}
+
+/** What stands in Main's order no more, where the workspace gave none and moved nothing. */
+function reordered(
+  labels: Labels,
+  { began, here, main }: { began: State; here: State; main: State },
+  after: State,
+): string[] {
+  const out: string[] = []
+  for (const parent of new Set([...main.values()].flatMap((i) => (i.binned ? [] : [i.parent])))) {
+    const given = children(here, parent).some(({ key, at }) => {
+      const was = began.get(key)
+      return was?.parent !== parent || was.at !== at
+    })
+    if (given) continue
+    const order = (state: State, other: State) =>
+      children(state, parent)
+        .filter((i) => other.get(i.key)?.parent === parent)
+        .map((i) => labelled(labels, i.key))
+        .join(', ')
+    const [was, now] = [order(main, after), order(after, main)]
+    if (was !== now) out.push(`in ${labelled(labels, parent)} the order is ${now}, not ${was}`)
+  }
+  return out
 }
 
 /**

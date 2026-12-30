@@ -119,7 +119,7 @@ function shared(kind: ContentKind, Kind: string): Try[] {
       operations: [
         `GetTree${Kind}Siblings`,
         `GetTree${Kind}Ancestors`,
-        ...(kind === 'document' ? ['GetItemDocumentAncestors'] : []),
+        ...(kind === 'document-blueprint' ? [] : [`GetItem${Kind}Ancestors`]),
       ],
       says: 'has its siblings and what is above it',
       async run(s, origin) {
@@ -138,6 +138,10 @@ function shared(kind: ContentKind, Kind: string): Try[] {
         expect(items.map((i) => i.id)).toContain(next)
         if (!nested) {
           await s.read(`/tree/${kind}/ancestors?descendantId=${key}`, t.here)
+          if (kind === 'element')
+            expect(await s.read<unknown[]>(`/item/${kind}/ancestors?id=${key}`, t.here)).toEqual([
+              { id: key, ancestors: [] },
+            ])
           return
         }
         for (const origin of ORIGINS) {
@@ -148,9 +152,8 @@ function shared(kind: ContentKind, Kind: string): Try[] {
             t.here,
           )
           expect(above.map((i) => i.id)).toEqual([key])
-          if (kind !== 'document') continue
           const [item] = await s.read<Array<{ ancestors: Array<{ id: string }> }>>(
-            `/item/document/ancestors?id=${child}`,
+            `/item/${kind}/ancestors?id=${child}`,
             t.here,
           )
           expect(item?.ancestors.map((i) => i.id)).toEqual([key])
@@ -479,8 +482,12 @@ function liveness(kind: 'document' | 'element', Kind: string): Try[] {
 
 /** An earlier version brought back, from the versions the workspace lists. */
 const rollback = (kind: 'document' | 'element', Kind: string): Try => ({
-  operations: [`Get${Kind}VersionById`, `Post${Kind}VersionByIdRollback`],
-  says: 'has its versions read there alone, and is rolled back to the first',
+  operations: [
+    `Get${Kind}VersionById`,
+    `Put${Kind}VersionByIdPreventCleanup`,
+    `Post${Kind}VersionByIdRollback`,
+  ],
+  says: 'has its versions read and kept there alone, and is rolled back to the first',
   async run(s, origin) {
     const t = await two(s, kind)
     const name = s.fresh('First')
@@ -488,10 +495,12 @@ const rollback = (kind: 'document' | 'element', Kind: string): Try => ({
     const first = s.inMain === 'draft' || s.inMain === 'down' ? `${name} before` : name
     const second = s.fresh('Second')
     await s.change(kind, key, second, t.here)
-    const { versions } = await s.read<{ versions: Array<{ id: string }> }>(
-      `${BACKOFFICE}/crombolo/api/history/content/${key}/history`,
-      t.here,
-    )
+    const history = () =>
+      s.read<{ versions: Array<{ id: string; kept: boolean }> }>(
+        `${BACKOFFICE}/crombolo/api/history/content/${key}/history`,
+        t.here,
+      )
+    const { versions } = await history()
     const [newest, oldest] = [versions[0]?.id as string, versions.at(-1)?.id as string]
     const version = async (id: string) =>
       (await s.read<{ values: Array<{ value: unknown }> }>(`/${kind}-version/${id}`, t.here)).values
@@ -499,6 +508,11 @@ const rollback = (kind: 'document' | 'element', Kind: string): Try => ({
     expect((await version(oldest)).map((v) => v.value)).toEqual([first])
     for (const elsewhere of [undefined, t.other])
       expect(await s.status(`/${kind}-version/${newest}`, elsewhere)).toBe(404)
+    const keep = `/${kind}-version/${newest}/prevent-cleanup?preventCleanup=true`
+    await t.quiet(() => s.ok('PUT', keep, undefined, t.here))
+    expect((await history()).versions.filter(({ kept }) => kept).map(({ id }) => id)).toEqual([
+      newest,
+    ])
     await t.quiet(() => s.ok('POST', `/${kind}-version/${oldest}/rollback`, undefined, t.here))
     expect(await t.one(key, t.here)).toMatchObject({ name: first, title: first })
     await t.live()
@@ -770,8 +784,14 @@ const MEDIA: Try[] = [
         await s.ok(method, path, undefined, t.here)
         expect(existsSync(one.file)).toBe(origin !== 'made')
         await s.publish(t.here)
-        // The publish's change can bring one of Main's back, deleted or not, with its file.
-        expect(existsSync(one.file)).toBe(origin !== 'made')
+        // One deleted has its file kept where nobody is served it (story 943).
+        expect(existsSync(one.file)).toBe(origin !== 'made' && method === 'PUT')
+        if (origin === 'made') return
+        const changes = `${BACKOFFICE}/crombolo/api/changes`
+        const { items } = await s.h.json<{ items: Array<{ id: string }> }>(changes)
+        await s.h.post(`${changes}/${items[0]?.id}/revert`, {})
+        expect(existsSync(one.file)).toBe(true)
+        expect(await s.status(`/media/${one.key}`)).toBe(200)
       },
     }),
   ),
@@ -833,7 +853,12 @@ const LIBRARY: Try[] = [
   ...liveness('element', 'Element'),
   rollback('element', 'Element'),
   {
-    operations: ['PutElementByIdMove', 'GetTreeElementChildren', 'GetTreeElementAncestors'],
+    operations: [
+      'PutElementByIdMove',
+      'GetTreeElementChildren',
+      'GetTreeElementAncestors',
+      'GetItemElementAncestors',
+    ],
     says: 'is moved into a folder and back',
     async run(s, origin) {
       const t = await two(s, 'element')
@@ -848,6 +873,11 @@ const LIBRARY: Try[] = [
         t.here,
       )
       expect(above.map((i) => i.id)).toEqual(origin === 'made' ? [folder] : [])
+      const [item] = await s.read<Array<{ ancestors: Array<{ id: string }> }>>(
+        `/item/element/ancestors?id=${key}`,
+        t.here,
+      )
+      expect(item?.ancestors.map((i) => i.id)).toEqual(above.map((i) => i.id))
       await move(s, 'element', key, null, t.here)
       expect(await t.one(key, t.here)).toMatchObject({ parent: null })
       expect(await t.waiting(key)).toEqual([])

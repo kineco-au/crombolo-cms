@@ -6,7 +6,7 @@
  */
 import { normaliseUuid, sameValue } from '@crombolo/core'
 import type { ContentKind, MainStamp } from '@crombolo/data'
-import type { MergePlan } from './workspace-merge.ts'
+import { type MergePlan, mergedField } from './workspace-merge.ts'
 
 /** One of Main's items a workspace changes, and how. */
 export interface Touch {
@@ -174,8 +174,15 @@ export interface ScheduledConflict {
   theirs: unknown
 }
 
-/** What `later` would do to the items `first` changes before it, where the two differ. */
-export function clashesBetween(first: Touches, later: Touches): ScheduledConflict[] {
+/**
+ * What `later` would do to the items `first` changes before it, where the two differ. Published
+ * `together`, blocks each changed in other languages are merged, so they are none (story 1027).
+ */
+export function clashesBetween(
+  first: Touches,
+  later: Touches,
+  together = false,
+): ScheduledConflict[] {
   const out: ScheduledConflict[] = []
   for (const [id, theirs] of first.items) {
     const mine = later.items.get(id)
@@ -193,9 +200,16 @@ export function clashesBetween(first: Touches, later: Touches): ScheduledConflic
       if (theirs.going !== mine.going) said('@deleted', mine.going === true, theirs.going === true)
       continue
     }
-    for (const [field, { value }] of mine.fields) {
+    for (const [field, { base, value }] of mine.fields) {
       const other = theirs.fields.get(field)
-      if (other && !sameValue(other.value, value)) said(field, value, other.value)
+      if (!other || sameValue(other.value, value)) continue
+      if (
+        together &&
+        !field.startsWith('@') &&
+        mergedField(cultureOf(field), base, value, other.value) !== undefined
+      )
+        continue
+      said(field, value, other.value)
     }
     if (mine.moves !== undefined && theirs.moves !== undefined && mine.moves !== theirs.moves)
       said('@place', mine.moves, theirs.moves)

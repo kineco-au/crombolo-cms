@@ -29,11 +29,16 @@ const nothingBroke = async (run: Run, story: string) => {
 }
 
 describe(`what a seed found (${dialectUnderTest}, story 938)`, () => {
-  for (const { name, trees, steps } of KEPT)
+  for (const { name, trees, steps, carried, between, publishes, ahead = false } of KEPT)
     for (const tree of trees)
       test(`${name} (${tree})`, async () => {
-        const { steps: did, faults } = await played({ tree, steps: fromWords(steps) })
+        const sites = between && dialectUnderTest === 'postgres' ? { between } : {}
+        const { steps: did, faults } = await played(
+          { tree, steps: fromWords(steps), ahead, ...sites },
+          { alone: !carried },
+        )
         expect([...did, ...settled(`sequence ${name} (${tree})`, faults)]).toEqual(did)
+        if (publishes) expect(did.join('\n')).toContain('one workspace, publish: done')
       })
 })
 

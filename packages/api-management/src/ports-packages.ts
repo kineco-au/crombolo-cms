@@ -11,6 +11,9 @@ import type { Principal } from './router.ts'
 /** On a download: how many of the items in it were never published, and are drafts (story 994). */
 export const DRAFTS_IN_IT_HEADER = 'crombolo-drafts'
 
+/** On a download: how many pages in it are for named members it leaves out (story 1019). */
+export const MEMBERS_LEFT_OUT_HEADER = 'crombolo-members-left-out'
+
 /** What a package would contain, in the aliases and keys the contract uses. */
 export interface PackageDefinitionInput {
   name: string
@@ -50,6 +53,8 @@ export interface BuiltPackage {
   bytes: Uint8Array<ArrayBuffer>
   /** Pages and Library items in it that were never published, as they stand in draft. */
   drafts: number
+  /** How many pages in it are for named members who are left out: whoever asked may not see members. */
+  membersLeftOut: number
 }
 
 export interface PackagePort {

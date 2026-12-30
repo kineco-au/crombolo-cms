@@ -9,6 +9,7 @@ import { existsSync } from 'node:fs'
 import {
   appendCacheInstruction,
   type Db,
+  noteAddressesToRedirect,
   readUrlOptions,
   sameUrlOptions,
   type UrlOptions,
@@ -61,6 +62,7 @@ export async function redirectAfterUrlChange(
   for (const key of await old.childKeys(null)) captured.push(...(await old.routes(key, true)))
   ctx.cache.invalidate()
   await ctx.tracker.commit(captured)
+  await noteAddressesToRedirect(ctx.db)
 }
 
 export type UrlSettingOutcome =
@@ -89,7 +91,11 @@ export async function changeUrlOptions(
     }
   const before = await readUrlOptions(ctx.db)
   if (sameUrlOptions(before, next)) return { ok: true, options: before }
-  await definitionsSaved(ctx.db, schemaFiles(ctx.config), (on) => writeUrlOptions(on, next))
+  await definitionsSaved(ctx.db, schemaFiles(ctx.config), (on) =>
+    on.transaction(async (tx) => {
+      await noteAddressesToRedirect(tx, await writeUrlOptions(tx, next))
+    }),
+  )
   await createSchemaFileWriter(ctx.db, schemaFiles(ctx.config)).writeUrlOptions(next)
   await redirectAfterUrlChange(ctx, before)
   await appendCacheInstruction(ctx.db, {

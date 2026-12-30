@@ -122,7 +122,6 @@ describe('the release load matrix, in CI', () => {
     jobs: {
       load: LoadJob
       browser: { if: string }
-      sequences: LoadJob & { if: string }
       test: LoadJob
     }
   }
@@ -160,16 +159,9 @@ describe('the release load matrix, in CI', () => {
     expect(workflow.jobs.browser.if).toContain("'--browser-tests'")
   })
 
-  test('runs the sequences of operations beside them, on both databases, unless it skips them', () => {
-    const { if: when, steps, env, strategy } = workflow.jobs.sequences
-    expect(when).toContain("github.ref == 'refs/heads/main'")
-    expect(when).toContain("contains(github.event.head_commit.message, '--release')")
-    expect(when).toContain("!contains(github.event.head_commit.message, '--skip-sequences')")
-    expect(when).not.toContain('--skip-load-tests')
-    expect(steps.at(-1)?.run).toBe('bun run test:sequences --minutes 10')
-    // The run's number is another for each push, and the same for a job run again.
-    expect(env.CROMBOLO_SEQUENCES_SEED).toMatch(/^\$\{\{ github\.run_id \}\}$/)
-    expect(strategy).toMatchObject({ matrix: { dialect: ['sqlite', 'postgres'] } })
+  test('leaves the random operations to the nightly run', () => {
+    const said = JSON.stringify(workflow.jobs)
+    for (const wrapper of ['test:sequences', 'test:stops']) expect(said).not.toContain(wrapper)
   })
 
   test('runs the pairs of operations on SQLite every time, and on Postgres for a release', () => {

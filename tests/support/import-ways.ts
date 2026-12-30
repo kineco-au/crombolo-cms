@@ -19,7 +19,7 @@ import {
   PublicAccessRepository,
 } from '@crombolo/data'
 import { type CromboloConfig, exportSite, VERSION } from '@crombolo/server'
-import { exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
+import { type BundleNode, exportBundle, writeBundle, writeBundlePackage } from '@crombolo/transfer'
 import { type Harness, signedInServer } from './harness.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
@@ -324,7 +324,7 @@ export async function importingSite(way: Way) {
   }
 
   /** A package of some items by key, without what is above or below them unless it is named too. */
-  const packageOf = async (keys: string[]) => {
+  const packageOf = async (keys: string[], left: (node: BundleNode) => BundleNode = (n) => n) => {
     const nodes = await new NodeRepository(db).byKeys(keys)
     const { set } = await exportBundle(db, {
       roots: keys.map((key) => nodes.find((node) => node.key === key) as NodeRow),
@@ -337,7 +337,8 @@ export async function importingSite(way: Way) {
       nodeId: 'source',
     })
     const dir = temp('import-package')
-    for (const file of writeBundlePackage(writeBundle(set, undefined, []), {
+    const packed = writeBundle({ ...set, nodes: set.nodes.map(left) }, undefined, [])
+    for (const file of writeBundlePackage(packed, {
       name: '@acme/part',
       version: '1.0.0',
       id: 'acme-part',

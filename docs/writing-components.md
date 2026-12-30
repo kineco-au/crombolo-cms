@@ -833,7 +833,11 @@ code it imports, changes. Open pages keep up by themselves (story 214):
   (`crombolo components check`'s `tsc`, when the site has `typescript`
   installed). They are printed in the terminal, and a banner on open pages
   shows how many there are and the first one, until they are fixed. A type
-  error never stops a page rendering.
+  error never stops a page rendering. The compiler takes some 650 MB beside the
+  server, so one runs at a time, and where the site knows its memory limit
+  ([`operations.md`](operations.md#when-a-site-is-short-of-memory)) only with 700 MB
+  of it free. Without that the terminal and *Page tools* say that types were not
+  checked, and why (story 1058); `crombolo types check` still checks them.
 - **The Tailwind stylesheet** is generated again as a view or `css/tailwind.css`
   changes, and pages reload with it (story 452). A `css/tailwind.css` that doesn't
   compile shows a banner at the top of open pages with the file, line and error, and

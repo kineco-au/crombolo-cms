@@ -19,9 +19,27 @@ Since `967` a workspace in a release is held to everything it would be asked if 
 
 ## Acceptance criteria
 
-- [ ] A test shows each fault first, committed failing.
-- [ ] What a workspace in a release would be asked about after those before it is in the release’s list to accept, naming both, on the screen and in `crombolo release`. It uses the list that is there: no new screen.
-- [ ] Agreed to as a release is scheduled, it holds at its time, as `969` has it.
-- [ ] Blocks changed in different languages of one field are published together as they are one after the other.
-- [ ] An order replaced by another workspace’s is said before it is published, together and one after the other.
-- [ ] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+- [x] A test shows each fault first, committed failing.
+- [x] What a workspace in a release would be asked about after those before it is in the release’s list to accept, naming both, on the screen and in `crombolo release`. It uses the list that is there: no new screen.
+- [x] Agreed to as a release is scheduled, it holds at its time, as `969` has it.
+- [x] Blocks changed in different languages of one field are published together as they are one after the other.
+- [x] An order replaced by another workspace’s is said before it is published, together and one after the other.
+- [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes.
+
+## Implementation
+
+**All three hold.** `tests/release-asks-about-each-other.test.ts` failed in five of its seven tests before anything was changed; the two that passed are the controls. An eighth, for workspaces approved before the release, was written with the fix.
+
+**The list to accept.** `runWorkspaceMerge` stopped at the first workspace with something unaccepted. Trying out several together, it now goes on past what can be accepted, and gathers what a workspace is asked only because of those before it (`inTurn`): findings, times and files that are not in its plan alone, or that take more than they do alone. What can’t be accepted still stops it. A real publish stops where it did.
+`releases.ts` turns that into the same rows as a workspace’s own (`lossesOf`), titled *In "Sale", once "Spring" is published: …*, and answers them as `toAccept`. They go only to someone who may open every workspace in the release, as each title names two.
+The *Publish* and *Schedule* dialogs try the release out as they open and add those rows to the list they have. No new screen. One tick stands for two rows that are accepted by the same id, and then says both.
+
+**At its time.** What was agreed to was kept for each workspace by what it loses alone, so what comes of the others was dropped and the release stopped. It is kept now with the workspace it is asked of. What was accepted as a release was scheduled also counts for a workspace that was approved before.
+
+**Blocks in different languages** are merged by the same `mergedField` in `betweenThem` and, within a release, in `clashesBetween`. Two workspaces scheduled apart are still asked: a scheduled one is held against each write to Main by its whole fields, so what is settled there is what lets the second go live.
+
+**Orders.** Main’s order now is compared with the order as the workspace opened and as the workspace has it, for the items it ordered that are still there (`1071`). It is said and not asked: asking would refuse publishes that go through today. An item somebody may not open isn’t named.
+
+**Tests:** the file above, `tests/published-together-cli.test.ts` for `crombolo release publish`, `tests/scheduled-clash.test.ts`, `tests/releases-model.test.ts`, and `tests/browser/releases.browser.ts` for the dialog.
+
+**Operations of `938`:** none is added. What publishing together refuses and lets through is as it was for every pair in `tests/published-together.test.ts`; blocks in different languages go through together as they did one after the other, which is the rule the pairs hold already. The operations have no blocks in two languages, so nothing joins them.

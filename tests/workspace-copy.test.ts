@@ -18,6 +18,7 @@ import {
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
+import { meanwhile } from './support/stopped-at.ts'
 
 const open: Harness[] = []
 const dirs: string[] = []
@@ -59,6 +60,7 @@ type Answer = {
   replaces?: boolean
   replaced?: boolean
   kept?: string[]
+  changedSince?: string[]
   copied?: { page?: string; path?: string; name: string }
 }
 
@@ -493,6 +495,63 @@ describe(`a change moved to another workspace (${dialectUnderTest})`, () => {
     expect(await s.changes(sale.key)).toEqual([])
     expect((await s.store.files(sale.id)).has(ARTICLE_FILE)).toBe(false)
     expect(await s.readType(type, third.key)).toBeDefined()
+  })
+
+  test('what is saved here as it is moved stays here, and is named (story 1042)', async () => {
+    const s = await site()
+    const home = await s.page('Home', 'Welcome')
+    const sale = await s.opened('Spring sale')
+    const summer = await s.opened('Summer events')
+    await s.retitle(home, 'Spring sale', sale.key)
+    const moved = await meanwhile(
+      'move:copied',
+      () => s.retitle(home, 'Spring sale, extended', sale.key),
+      () => s.copy(sale.key, { to: summer.key, page: home, move: true }),
+    )
+    expect(moved.status, await moved.clone().text()).toBe(200)
+    expect(await s.titleOf(home, summer.key)).toBe('Spring sale')
+    expect(await s.titleOf(home, sale.key)).toBe('Spring sale, extended')
+    expect(await s.answer(moved)).toMatchObject({ kept: ['Home'], changedSince: ['Home'] })
+  })
+
+  test('a file, or a page that comes along, saved here as it is moved stays too (story 1042)', async () => {
+    const s = await site()
+    const sale = await s.opened('Spring sale')
+    const summer = await s.opened('Summer events')
+    const save = async (content: string) =>
+      expect(
+        (
+          await s.send(
+            'PUT',
+            `${V1}/stylesheet/${encodeURIComponent('/site.css')}`,
+            { content },
+            sale.key,
+          )
+        ).status,
+      ).toBe(200)
+    const styles = async (id: number) => (await s.store.files(id)).get(STYLESHEET)
+    await save('body { color: green; }\n')
+    const moved = await meanwhile(
+      'move:copied',
+      () => save('body { color: blue; }\n'),
+      () => s.copy(sale.key, { to: summer.key, path: STYLESHEET, move: true }),
+    )
+    expect(moved.status, await moved.clone().text()).toBe(200)
+    expect(await styles(summer.id)).toBe('body { color: green; }\n')
+    expect(await styles(sale.id)).toBe('body { color: blue; }\n')
+
+    const offers = await s.page('Offers', 'Offers', sale.key)
+    const today = await s.page('Today', 'Today', sale.key, s.typeKey, offers)
+    const both = await meanwhile(
+      'move:copied',
+      () => s.retitle(offers, 'Offers, all week', sale.key),
+      () => s.copy(sale.key, { to: summer.key, page: today, move: true, confirm: true }),
+    )
+    expect(both.status, await both.clone().text()).toBe(200)
+    expect(await s.titleOf(today, sale.key)).toBeUndefined()
+    expect(await s.titleOf(today, summer.key)).toBe('Today')
+    expect(await s.titleOf(offers, sale.key)).toBe('Offers, all week')
+    expect((await s.answer(both)).kept).toEqual(['Offers'])
   })
 
   test('a page with pages below it here, or a type pages here use, is only copied', async () => {

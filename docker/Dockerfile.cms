@@ -9,6 +9,13 @@ WORKDIR /app
 # `crombolo bundle deploy` sends only what git says is committed, so it needs git.
 RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
 
+# `crombolo backup` and `restore` need `pg_dump` as new as the server; Debian's own is older.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends postgresql-common \
+  && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y \
+  && apt-get install -y --no-install-recommends postgresql-client-18 \
+  && rm -rf /var/lib/apt/lists/*
+
 COPY cms-entrypoint.sh /usr/local/bin/cms-entrypoint
 RUN chmod +x /usr/local/bin/cms-entrypoint
 

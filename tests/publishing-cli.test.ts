@@ -27,6 +27,14 @@ export const note = pageType({
   properties: { body: { type: textstring, name: 'Body' } },
 })
 `
+const RULE = `import { pageType, textstring } from '@crombolo/crombolo/schema'
+
+export const rule = pageType({
+  name: 'Rule',
+  allowAtRoot: true,
+  properties: { reason: { type: textstring, name: 'Reason', mandatory: true } },
+})
+`
 
 type Run = { code: number | null; out: string; err: string }
 
@@ -56,7 +64,10 @@ describe('the command line on the publishing request (story 785)', () => {
 
   beforeAll(async () => {
     here = localSite('publishing-cli')
-    writeFiles(here.dir, { 'components/content-types/note.type.ts': NOTE })
+    writeFiles(here.dir, {
+      'components/content-types/note.type.ts': NOTE,
+      'components/content-types/rule.type.ts': RULE,
+    })
     expect(cli(here, ['types', 'sync']).code).toBe(0)
     const h = await serveSite(here, { workspaces: true })
     await h.db.close()
@@ -97,6 +108,17 @@ describe('the command line on the publishing request (story 785)', () => {
     expect(dry.out).toContain('It would go into Main from a workspace.')
     expect(await workspaces()).toEqual(before)
     expect((await page('/Prices')).published).toBe(false)
+  }, 120_000)
+
+  test('--dry-run with --merge is refused what the change itself is (story 1019)', async () => {
+    ok(cli(here, ['content', 'new', '/Rule', '--type', 'rule'], base))
+    const before = await workspaces()
+    const args = ['content', 'update', '/Rule', '--name', 'Law', '--publish', '--to-main']
+    const [dry, real] = [run(...args, '--dry-run'), run(...args)]
+    expect(real.code).not.toBe(0)
+    expect(real.err).toContain('reason')
+    expect([dry.code, dry.err]).toEqual([real.code, real.err])
+    expect(await workspaces()).toEqual(before)
   }, 120_000)
 
   test("--merge is recorded as the command line's: its workspace and its writes, the merge as the site's", async () => {

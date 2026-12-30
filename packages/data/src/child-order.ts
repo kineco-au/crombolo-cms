@@ -54,7 +54,7 @@ export async function orderPlace(
   return kind && { kind, parentKey: key }
 }
 
-/** The places a workspace gave Main's items below a parent, by their nodes. */
+/** The places a workspace gave Main's items below a parent, by their nodes: not those moved there since. */
 async function placesGiven(
   db: Db,
   workspace: number,
@@ -69,6 +69,9 @@ async function placesGiven(
     .where('p.kind', '=', 'sort')
     .where('p.sort_order', 'is not', null)
     .where('n.parent_id', '=', parentId)
+    .where((eb) =>
+      eb.or([eb('p.base_parent_id', 'is', null), eb('p.base_parent_id', '=', parentId)]),
+    )
     .where('n.node_object_type', '=', objectType)
     .execute()
   return new Map(rows.map((row) => [Number(row.node_id), Number(row.sort_order)]))

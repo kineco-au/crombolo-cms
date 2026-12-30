@@ -2,13 +2,23 @@
  * Story 938: sequences a seed found that broke a rule, in the fewest steps, each kept under a
  * name. One that waits for a story is on the list in `operation-pairs-waiting.ts` too.
  */
+import { CARRIED } from './operation-second-waiting.ts'
+import type { Between, SequenceTree } from './operation-sequences.ts'
 import type { Tree } from './operation-site.ts'
 
 export interface Kept {
   name: string
-  trees: readonly Tree[]
+  trees: readonly SequenceTree[]
   /** As `bun run test:sequences` prints them. */
   steps: readonly string[]
+  /** Whether a second site takes each change of it (story 1049), which found it. */
+  carried?: true
+  /** The databases of the two, on Postgres, where the fault needs one or the other. */
+  between?: Between
+  /** Whether it takes the workspaces while they are open. */
+  ahead?: true
+  /** Its publish goes through, though Main has changed since (story 1086). */
+  publishes?: true
 }
 
 const ALL: readonly Tree[] = ['pages', 'media', 'library']
@@ -716,6 +726,23 @@ export const KEPT: readonly Kept[] = [
     ],
   },
   {
+    name: 'out of the bin, made in, and deleted there (1086)',
+    trees: ['pages', 'media'],
+    publishes: true,
+    steps: [
+      'Main: bin Below',
+      'one workspace: move Below',
+      'one workspace: make Below',
+      'one workspace: delete Below',
+    ],
+  },
+  {
+    name: 'made in what is deleted there, which Main bins (1086)',
+    trees: ['pages', 'media'],
+    publishes: true,
+    steps: ['one workspace: make Below', 'one workspace: delete Below', 'Main: bin Below'],
+  },
+  {
     name: 'taken down and brought back beneath what Main has taken down',
     trees: ['pages'],
     steps: [
@@ -878,4 +905,107 @@ export const KEPT: readonly Kept[] = [
       'Main: undo step 3',
     ],
   },
+  {
+    name: 'imported and undone there, imported in Main, then binned there',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: import Item',
+      'one workspace: undo what step 1 made',
+      'Main: import Item',
+      'one workspace: bin what step 3 made',
+    ],
+  },
+  {
+    name: 'put in order there, moved in Main, published, another moved there, then the publish undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: sort Item',
+      'Main: move Item',
+      'one workspace: go live',
+      'Main: move Above',
+      'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'taken out of the bin, another moved into it, then the first undone',
+    trees: ['pages', 'media'],
+    steps: ['Main: bin Target', 'Main: restore Target', 'Main: move Item', 'Main: undo step 2'],
+  },
+  {
+    name: 'taken down, its parent binned, then the first undone',
+    trees: ['pages'],
+    steps: ['Main: unpublish Deep', 'Main: bin Below', 'Main: undo step 1'],
+  },
+  {
+    name: 'binned in Main, and one below it deleted by a workspace',
+    trees: ['mixed'],
+    steps: ['Main: bin Home', 'another: delete Old'],
+  },
+  {
+    name: 'binned in Main, and one below it deleted there',
+    trees: ['mixed'],
+    steps: ['Main: bin Home', 'Main: delete Old'],
+  },
+  {
+    name: 'moved into what another workspace binned, that moved there too, then undone',
+    trees: ['pages', 'media'],
+    steps: [
+      'one workspace: move Deep',
+      'another: bin Target',
+      'another: go live',
+      'one workspace: move Target',
+      'one workspace: undo Target',
+    ],
+  },
+  // Each fails with the fix of the story in its name taken out (story 1049).
+  {
+    name: 'carried: changed and binned in a workspace taken while open (1040)',
+    trees: ['pages', 'media', 'library'],
+    carried: true,
+    ahead: true,
+    steps: ['one workspace: change Deep', 'one workspace: bin Deep'],
+  },
+  {
+    name: 'carried: a type deleted that only the bin of the second has an item of (1041)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['Main: delete Rare', 'Main: delete the rare type'],
+  },
+  {
+    name: 'carried: binned, and used in the bin of the second alone (1041)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['one workspace: unpick Uses', 'one workspace: go live', 'one workspace: bin Photo'],
+  },
+  {
+    name: 'carried: moved and taken down at once (1043)',
+    trees: ['pages'],
+    carried: true,
+    steps: ['one workspace: move Target', 'one workspace: unpublish Target'],
+  },
+  {
+    name: 'carried: a draft in a language that is down (1044)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['Main: unpublishDanish Section', 'Main: writeDanish Section'],
+  },
+  {
+    name: 'carried: changed while it is in the bin (1045)',
+    trees: ['pages', 'media'],
+    carried: true,
+    steps: ['one workspace: change Deep', 'Main: bin Deep', 'one workspace: go live'],
+  },
+  {
+    name: 'carried: renamed where each site has its languages in another order (1048)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['one workspace: rename About'],
+  },
+  {
+    name: 'carried: binned where each site has its languages in another order (1048)',
+    trees: ['mixed'],
+    carried: true,
+    steps: ['one workspace: bin Album'],
+  },
+  ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

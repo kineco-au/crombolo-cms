@@ -124,6 +124,8 @@ export interface ScratchPage {
   values: DocumentValue[]
   /** The live page's revision it was made from. */
   revision?: string
+  /** Nothing in it was changed, so publishing it asks only what a publish does. */
+  unchanged?: true
 }
 
 /** Kept until a visit holds a store: no write off the live site may reach the live tables. */
@@ -359,6 +361,7 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
         .map((v) => ({ culture: v.culture, segment: null, name: v.name })),
       values: live.values.map((v) => ({ ...v })),
       revision: live.revision,
+      unchanged: true,
     }
   }
   const keep = async (
@@ -448,8 +451,9 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
       !variants.some((v) => v.culture === change.culture)
     )
       variants.push({ culture: change.culture, segment: null, name: change.name })
+    const { unchanged: _, ...held } = base
     const next: ScratchPage = {
-      ...base,
+      ...held,
       variants,
       values: await withEditors(base.contentTypeKey, converted.values),
     }
@@ -479,14 +483,13 @@ export function createSiteContent(deps: SiteContentDeps): SiteContent {
     if (found instanceof Outcome) return found
     const { actor, base } = found
     const checks = checksNow(scratch)
-    const held = await stored(scratch.here(false) ?? NOWHERE, key)
     const checked = base.made
       ? await checks.createAndPublish(actor, inputOf(key, base), cultures)
-      : held
-        ? await checks.saveAndPublish(actor, key, inputOf(key, base), cultures, {
+      : base.unchanged
+        ? await checks.publish(actor, key, { cultures })
+        : await checks.saveAndPublish(actor, key, inputOf(key, base), cultures, {
             expectedRevision: base.revision,
           })
-        : await checks.publish(actor, key, { cultures })
     if (!checked.ok) return outcomeOf(checked)
     const into = scratch.here(true)
     if (!into) return Outcome.forbidden(NO_VISIT)

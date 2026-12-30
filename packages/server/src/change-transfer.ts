@@ -4467,6 +4467,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     )
     const stateHere = async (node: BundleNode): Promise<ChangePageState> => {
       const state = siteStateOf(node)
+      // Story 1019: the members a file leaves out stay as they are here.
+      if (state.access && !node.access?.memberUserNames)
+        state.access = {
+          ...state.access,
+          memberUserNames:
+            (await new PublicAccessRepository(db).ruleOf(node.key))?.memberUserNames ?? [],
+        }
       if (node.kind !== 'media' || bringsType.has(node.contentType.alias)) return state
       const type = await mediaTypes(node.contentType)
       const fitted = type && fitState(type, state)

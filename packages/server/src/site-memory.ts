@@ -75,6 +75,8 @@ export interface SiteMemory extends MemoryWatch {
   /** What `/health` says of it. */
   health(): { degraded: boolean; memory: MemoryReport }
   addPreviews(previews: MemoryPreviews | undefined, dropCaches: () => void): void
+  /** What is free of the limit now; undefined where it can't be read. */
+  room(): Promise<{ limitMb: number; freeMb: number } | undefined>
 }
 
 export function createSiteMemory(options: SiteMemoryOptions): SiteMemory | undefined {
@@ -172,6 +174,12 @@ export function createSiteMemory(options: SiteMemoryOptions): SiteMemory | undef
     addPreviews(added, dropCaches) {
       previews = added
       drops.push(dropCaches)
+    },
+    async room() {
+      const held = await used()
+      return Number.isFinite(held)
+        ? { limitMb, freeMb: Math.floor(limitMb - held / (1024 * 1024)) }
+        : undefined
     },
   }
 }

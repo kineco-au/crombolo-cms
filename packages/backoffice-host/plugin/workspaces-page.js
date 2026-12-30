@@ -57,7 +57,13 @@ import {
 import './callout.js'
 import './workspace-request.js'
 import { alsoWords, LIVE_WORDS, shortNames } from './workspace-bar-model.js'
-import { askPublish, goLiveAction, goLiveTagged, publishReady } from './workspace-go-live.js'
+import {
+  askPublish,
+  goLiveAction,
+  goLiveTagged,
+  notesOf,
+  publishReady,
+} from './workspace-go-live.js'
 import { goLiveButtons, publishedModel } from './workspace-go-live-model.js'
 import { lossRows } from './workspace-losses-model.js'
 import './workspace-losing-pages.js'
@@ -879,7 +885,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     if (middleware.length > 0 || routes.some((route) => route.accept || route.off.length > 0))
       return showWorkspace(row.key, 'publish')
     if (!plan || plan.refusals?.length > 0) return showWorkspace(row.key, 'publish')
-    const chosen = await askPublish(row.name, plan, files)
+    const chosen = await askPublish(row.name, plan, files, [], { says: notesOf(plan) })
     if (!chosen) return
     this._status = chosen.at ? '' : `Publishing ${row.name}…`
     try {

@@ -130,6 +130,12 @@ function toElementItem(item: ElementTreeItem) {
   }
 }
 
+const toNamedItem = (item: ElementTreeItem) => ({
+  id: item.key,
+  name: item.variants[0]?.name ?? '',
+  flags: itemFlags(item.variants),
+})
+
 const readCultures = (body: Record<string, unknown>): string[] | null => {
   const raw =
     body.cultures ??
@@ -258,9 +264,10 @@ export function registerElementHandlers(
   })
 
   handle('GetItemElementAncestors', async (ctx) => {
-    const descendantId = ctx.url.searchParams.get('descendantId')
-    if (!descendantId) return Response.json([])
-    return Response.json((await port.ancestors(descendantId)).map(toElementItem))
+    const result = []
+    for (const id of ctx.url.searchParams.getAll('id'))
+      result.push({ id, ancestors: (await port.ancestors(id)).map(toNamedItem) })
+    return Response.json(result)
   })
 
   handle('GetItemElementSearch', async (ctx) => {

@@ -1,6 +1,6 @@
 # 1006 — An undo redirects the addresses it changes
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.117.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** S · **Release:** 0.118.0
 **Depends on:** 945, 957
 
 ## Story

@@ -3,12 +3,17 @@
  * must fail as its story says; the fix takes it off. An exception names the story that decided it.
  */
 
+import { CARRIED } from './operation-second-waiting.ts'
+
 export interface Waits {
   /** Its number, or what is wrong where it has none yet. */
   story: number | string
   fault: RegExp
+  /** What comes with it, and alone would be another fault. */
+  follows?: RegExp
   pairs: readonly string[]
-  /** Steps after which a longer sequence shows it too, as `tree in place: operation`; all of them. */
+  /** Steps after which a longer sequence shows it too, as `tree in place: operation`; all of them.
+   *  In a workspace the second site takes while it is open, `, taken while open` follows. */
   after?: RegExp | readonly RegExp[]
 }
 export interface Excepted {
@@ -21,4 +26,9 @@ export interface Excepted {
 
 export const EXCEPTED: readonly Excepted[] = []
 
-export const WAITING: readonly Waits[] = []
+export const WAITING: readonly Waits[] = [
+  ...CARRIED.map(({ kept, ...waits }) => ({
+    ...waits,
+    pairs: kept.flatMap(({ name, trees }) => trees.map((tree) => `sequence ${name} (${tree})`)),
+  })),
+]

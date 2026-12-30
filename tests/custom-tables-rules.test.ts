@@ -23,6 +23,7 @@ import {
   schemaName,
   siteSlug,
   sqliteDialect,
+  tablesPlan,
 } from '@crombolo/data'
 import { VERSION, validateServerBundles } from '@crombolo/server'
 import { TASKS_ID, tasksBundle, tasksPackage, tasksV1, tasksV2 } from './support/fixture-bundle.ts'
@@ -338,7 +339,30 @@ describe('SQL steps', () => {
       compileTables(defineSiteTables([table, step as typeof sqlStep])).problems.join('\n')
     expect(problems({ ...sqlStep, sql: { sqlite: ['x'], postgres: [] } })).toContain('both engines')
     expect(problems({ ...sqlStep, kind: 'contract' })).toContain('major release')
-    expect(problems({ ...sqlStep, release: '2.0.0', kind: 'contract' })).toBe('')
+    expect(problems({ ...sqlStep, release: '2.0.0', kind: 'contract', removes: 'things' })).toBe('')
+  })
+
+  test('a SQL contract names the earlier steps it removes, and is refused as it is read (1042)', () => {
+    const read = (...steps: object[]) => {
+      const compiled = compileTables(defineSiteTables([table, sqlStep, ...(steps as never[])]))
+      return compiled.problems.join('\n') || tablesPlan(compiled).migrations.at(-1)?.contracts
+    }
+    const drop = { name: 'no-view', release: '2.0.0', kind: 'contract', sql: ['DROP VIEW recent'] }
+    expect(read({ ...drop, removes: 'legacy-view' })).toEqual(['legacy-view'])
+    expect(read({ ...drop, removes: ['legacy-view', 'things'] })).toEqual(['legacy-view', 'things'])
+    expect(read(drop)).toBe(
+      'step "no-view" removes something: name the step that added it, as removes: \'<step>\'',
+    )
+    expect(read({ ...drop, removes: [] })).toContain('name the step that added it')
+    expect(read({ ...drop, removes: 'nothing' })).toContain('no step before it is named "nothing"')
+    expect(read({ ...drop, removes: 'no-view' })).toContain('no step before it is named "no-view"')
+    expect(
+      read({ ...drop, removes: 'legacy-view' }, { ...drop, name: 'again', removes: 'no-view' }),
+    ).toContain('removes "no-view", which itself removes something')
+    expect(
+      read({ ...sqlStep, name: 'late', release: '2.0.0' }, { ...drop, removes: 'late' }),
+    ).toContain('may only remove what an earlier release added')
+    expect(read({ ...sqlStep, name: 'more', removes: 'things' })).toContain('is an expand')
   })
 
   test('a SQL step’s checksum hashes its statements', () => {

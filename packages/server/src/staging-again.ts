@@ -192,12 +192,17 @@ export async function orderShown(
   const sorted = new Map(
     within
       ? (await new WorkspaceRepository(db).pending(within.id)).flatMap((p) =>
-          p.kind === 'sort' && p.sortOrder !== null ? [[p.nodeId, p.sortOrder] as const] : [],
+          p.kind === 'sort' && p.sortOrder !== null ? [[p.nodeId, p] as const] : [],
         )
       : [],
   )
+  const placeOf = (n: (typeof items)[number]) => {
+    const given = sorted.get(n.id)
+    const its = given && (given.baseParentId === null || given.baseParentId === n.parentId)
+    return (its ? given.sortOrder : null) ?? n.sortOrder
+  }
   return items
-    .map((n) => ({ key: normaliseUuid(n.key), at: sorted.get(n.id) ?? n.sortOrder }))
+    .map((n) => ({ key: normaliseUuid(n.key), at: placeOf(n) }))
     .sort((a, b) => a.at - b.at)
     .map((n) => n.key)
 }

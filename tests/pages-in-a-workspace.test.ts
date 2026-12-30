@@ -118,7 +118,8 @@ describe(`a page as a workspace has it (${dialectUnderTest})`, () => {
     expect(ways.length).toBeGreaterThan(20)
     for (const { route, method = 'GET', taken, path, body } of ways) {
       const about = async (id: string) => {
-        const given = route.includes('publishing') ? { page: id } : (body?.(id) as object)
+        const given =
+          body && (JSON.parse(JSON.stringify(body(id)).replaceAll(':key', space)) as object)
         const { status, said } = await send(
           method,
           `${BACKOFFICE}/crombolo/${path(id).replace(':key', space)}`,

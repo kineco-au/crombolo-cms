@@ -249,7 +249,9 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
   `packages/schema/src/sync.ts`). An install that carries types takes them the same way first, as its own
   transaction holds `ContentTree`. `crombolo upgrade` takes the first four for all of its check and cut-over, so
   nothing is saved in between. Whoever holds the row may still ask for `MemberTree` if it holds `ContentTree`, as
-  undoing a members file does: a sync that wants the members holds the pages first. `KeyValues`, the migrations' lock, is taken last or alone: nothing holding it
+  undoing a members file does: a sync that wants the members holds the pages first. On Postgres a lock taken
+  under another is held until the outermost is let go, so undoing an import that brings types back takes the
+  first four from its start (`sectionsAfter`). `KeyValues`, the migrations' lock, is taken last or alone: nothing holding it
   takes another.
 - **A statement whose table was made again** (story `1073`). Postgres refuses a statement prepared before a restore
   made its tables and the `citext` type again, or an upgrade changed a table: *cached plan must not change result type*, or

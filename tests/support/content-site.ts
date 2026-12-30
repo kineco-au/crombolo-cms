@@ -18,6 +18,7 @@ import {
   siteDocumentOperations,
   siteElementOperations,
   siteMediaOperations,
+  siteTriedOperations,
   siteUnopenedOperations,
 } from '@crombolo/server'
 import type { ContentAsked } from '@crombolo/server/content-commands'
@@ -160,6 +161,7 @@ export function askedOf(
         openWorkspace: (name) =>
           openNamed(db, config, name, { key: person?.id ?? crypto.randomUUID(), name: 'Ada' }),
         unopened: (name) => siteUnopenedOperations(db, config, name),
+        tried: (workspace) => siteTriedOperations(db, config, workspace),
         documents: async (workspace) =>
           (await siteDocumentOperations(db, config, { workspace })).operations,
         media: (workspace) => siteMediaOperations(db, config, { workspace }),

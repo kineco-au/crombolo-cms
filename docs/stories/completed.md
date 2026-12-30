@@ -152,6 +152,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `987` | A user group arrives with the places it works in (0.117.0) | should | S | done | — |
 | `1068` | An upgrade refused at its last step says so (0.117.0) | must | S | done | 1062 |
 | `1069` | An import isn't refused for a type saved beside it (0.117.0) | should | S | done | 1046 |
+| `1085` | A branch written as content files stays in its place (0.117.0) | must | S | done | 984 |
 
 ### Epic E — Cross-cutting
 
@@ -649,6 +650,11 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `965` | A translation interrupted is tried again (0.117.0) | should | S | done | — |
 | `1001` | A server that is behind says so and catches up (0.117.0) | must | M | done | — |
 | `1046` | A server is never behind its own types (0.117.0) | should | S | done | — |
+| `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | done | 940 |
+| `1042` | Two at once: a first visit, and an edit during a move (0.117.0) | should | S | done | — |
+| `1058` | Checking Main doesn't start a compiler nobody reads (0.117.0) | must | S | done | — |
+| `1064` | A revert cut short between its pages and its files is finished (0.117.0) | should | M | done | 1041 |
+| `1066` | A field published on one server is shown by all of them (0.117.0) | must | M | done | 1001, 1028 |
 
 ### Epic S — Workspaces and changes
 
@@ -907,6 +913,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `959` | An undo and its versions say what they leave (0.117.0) | should | S | done | 955 |
 | `1065` | What is below an item in the bin stays with it (0.117.0) | should | S | done | 1060 |
 | `1070` | An undo puts an item back in its order beside a copy made since (0.117.0) | should | S | done | 1059 |
+| `1049` | The random runs carry each change to a second site (0.117.0) | must | M | done | 938, 1043 |
 
 
 ### Epic T — Types and templates

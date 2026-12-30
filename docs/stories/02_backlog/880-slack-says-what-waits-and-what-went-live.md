@@ -1,6 +1,6 @@
 # 880 — Slack says what waits and what went live
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.119.0
 **Depends on:** 878, 879
 
 ## Story

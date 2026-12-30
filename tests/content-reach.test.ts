@@ -369,10 +369,13 @@ describe('what is said to be done, is', () => {
             ...open,
             media: async () => ({
               ...media,
-              delete: async (actor, key, options) =>
-                key === keys[1]
-                  ? { ok: false, kind: 'conflict', status: 409, reason: 'It is in use.' }
-                  : media.delete(actor, key, options),
+              // The first goes, and the second is refused.
+              deleteFromBin: async (actor, chosen, options) => {
+                const gone = await media.deleteFromBin(actor, chosen.slice(0, 1), options)
+                const deleted = 'deleted' in gone ? gone.deleted : []
+                const reason = 'Two was not deleted: It is in use.'
+                return { ok: false, kind: 'conflict', status: 409, reason, deleted }
+              },
             }),
           }),
         ),

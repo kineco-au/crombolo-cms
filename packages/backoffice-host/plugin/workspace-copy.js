@@ -97,7 +97,7 @@ export async function copyChange(host, from, { name, item }, { back } = {}) {
         box.close()
         window.dispatchEvent(new CustomEvent(WORKSPACES_CHANGED))
         resolve(true)
-        finished(name, copied.to.name, back ?? (() => openChanges(from, host)))
+        finished(name, copied, back ?? (() => openChanges(from, host)))
       } catch (error) {
         said.textContent = error.message
       } finally {
@@ -108,10 +108,14 @@ export async function copyChange(host, from, { name, item }, { back } = {}) {
 }
 
 /** "<item> is in <workspace>.", with the way back to the Changes panel. */
-function finished(name, workspace, back) {
+function finished(name, { to, changedSince = [] }, back) {
+  const stays =
+    changedSince.length > 0
+      ? ` ${changedSince.join(', ')} ${changedSince.length === 1 ? 'was' : 'were'} changed here meanwhile, so ${changedSince.length === 1 ? 'it stays' : 'they stay'} here too.`
+      : ''
   const box = pageDialog(
     '',
-    [el('p', {}, `${name} is in ${workspace}.`)],
+    [el('p', {}, `${name} is in ${to.name}.${stays}`)],
     'crombolo-copy-dialog',
     'Back to changes',
   )

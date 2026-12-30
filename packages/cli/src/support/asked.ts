@@ -4,6 +4,7 @@ import {
   siteDocumentOperations,
   siteElementOperations,
   siteMediaOperations,
+  siteTriedOperations,
   siteUnopenedOperations,
 } from '@crombolo/server'
 import type { ContentAsked } from '@crombolo/server/content-commands'
@@ -40,6 +41,7 @@ export const askedHere = (flags: AskedFlags = {}): ContentAsked => ({
         by: `cli:${config.nodeId}`,
         openWorkspace: (name) => askerHere(db, config).open(name),
         unopened: (name) => siteUnopenedOperations(db, config, name),
+        tried: (workspace) => siteTriedOperations(db, config, workspace),
         documents: async (workspace) =>
           (await siteDocumentOperations(db, config, { workspace })).operations,
         media: (workspace) => siteMediaOperations(db, config, { workspace }),
