@@ -1,7 +1,7 @@
 # 886 — Webhooks hear what they miss today
 
 **Epic:** E — Cross-cutting · **Priority:** should · **Size:** L · **Release:** 0.118.0
-**Depends on:** —
+**Depends on:** 918, 946, 1119
 
 ## Story
 
@@ -16,13 +16,13 @@ Pages, media, Library items, approvals, workspaces and releases are covered. The
 
 | | What happens unheard | What it leaves wrong |
 |---|---|---|
-| **1. What visitors see** | Who may see a page or media item is changed in Main | A front end or CDN goes on showing a page that is now for members only |
+| **1. What visitors see** | Who may see a page or media item is changed | A front end or CDN goes on showing a page that is now for members only |
 | | A page's domains are changed | Its old addresses go on answering |
 | | Dictionary items are changed | Old words on every page that uses them |
 | | A language is added, changed or removed | Old menus of languages, old fallbacks |
 | | Redirects are changed | An old address goes on answering from a cache |
 | | The top level of pages or of media is put in another order: `sorted` raises an event only below a parent | An old menu |
-| | Types, templates or other code are changed directly in Main | Pages drawn by the old template |
+| | Types, templates or other code change in Main: a workspace published, a deploy, an upgrade, an undo | Pages drawn by the old template |
 | **2. People** | A member registers, is approved, changed, locked or deleted | A mailing list or CRM out of date |
 | | A back-office user is invited, disabled, deleted or given other groups | An access review done by hand |
 | | An account is locked after wrong passwords, or a change to how someone signs in is refused | Nobody is told while it goes on |
@@ -44,10 +44,30 @@ person's own settings; a version deleted; a page brought back, which happens in 
 
 ## Plan
 
+**Today.** Since the story was written some of it is heard in part. Who may see a page, changed in Main, raises `Crombolo.ChangePublished` (`460`), and so does a dictionary file imported (`1025`). A workspace's publish raises
+`Crombolo.WorkspacePublished`, which names its pages only: no media, Library items, words, types or code. After `1119` most of the first group happens by a workspace being published, so that is where its events are raised.
+Languages, hostnames and redirects are still changed in Main.
+
 1. **The first group first:** it leaves visitors with something wrong, and a page made private is the worst of it.
-2. **Each event is recorded with its change,** in the same transaction, as pages and media do. Several of these are written to the audit log after their change today, so
-   those writes are moved into one transaction or the event is said to be sent at most once.
-3. **A test over the whole contract,** as `auditPlanFor` has: each operation that writes raises an event or is in a list, with why not.
+2. **The events** are added to `webhook-events.ts`, and `webhookFor` (`packages/content/src/events.ts`) answers for `publicAccessChanged`, `domainsAssigned` and a new order at the top. A workspace's publish (`workspace-merge-run.ts`)
+   records one for each kind it changed, naming up to 1,000 and how many more, beside `WorkspacePublished`, which stays as it is.
+3. **Each event is recorded with its change,** through `ContentEventRepository.record` in the same transaction. Members, users, translations, extensions, backups and pausing write to the audit log after their change today; the event
+   goes in the change's transaction where there is one. A backup and a finished import have none, so `docs/webhooks.md` says those are sent at most once.
+4. **Front ends:** `revalidateHandler` (`packages/next-integration/src/route-handlers.ts`) reads `Id` and `Ancestors` alone and answers 400 to a payload that names no item. It takes `Keys`, for the pages beneath, and drops the
+   whole site's tag for words, languages, redirects, an order at the top and code. The Delivery API's purge tags follow the same table.
+5. **The list in the back office:** Umbraco's dialog lets a webhook hear events of one `eventType` only. The first group is given `Content`, so it can be chosen with a page's own. The headings come from a `subject` of their own.
+6. **A test over the contract,** as `auditPlanFor` has: each operation that writes raises an event or is in a list, with why not.
+7. `Crombolo.ApprovalStalled` is raised by nothing (`619`): it is no longer offered, and one chosen already stays.
+
+**To be decided:** whether an extension hears these. `459` took away every way an extension had to hear an event, and an install refuses one that asks (`EVENTS_CONTENT_RETIRED`). Site code hears them either way.
+
+**A small drawing first:** the dialog that chooses events, with its headings.
+
+**Tests, failing first:** a page made private and dropped by the Next.js handler; then `tests/webhooks.test.ts`, `webhook-events-440.test.ts`, a new `tests/webhook-contract.test.ts`, and one test for each row, by each way it is done. SQLite and Postgres.
+
+**What may break:** a front end of an earlier version answers 400 to the new payloads, which is logged as failed and not tried again, so the release notes say to upgrade it before choosing them. An older server delivers an event it doesn't know, as it goes by the name stored with it; a test holds that.
+
+**Order:** after `1119`, `918` (words) and `946` (languages). `883` and `884` (0.119.0) use the same list. It adds no operation, so nothing joins the pairs of `938`. Size L.
 
 ## Acceptance criteria
 
@@ -60,7 +80,7 @@ person's own settings; a version deleted; a page brought back, which happens in 
 - [ ] A comment's event carries where it is and who wrote it, never what it says.
 - [ ] Many changed at once, as by an import, are one event naming up to 1,000, and how many more.
 - [ ] A webhook hears none of them until someone chooses it. The back office groups the list, now longer, by subject.
-- [ ] Site code and extensions can hear them. An extension needs the permission to read what the event is about.
+- [ ] Site code and extensions can hear them, extensions as decided. An extension needs the permission to read what the event is about.
 - [ ] `crombolo webhooks new` and `update` take each, here and with `--profile`, and list them. No new command.
 - [ ] A test fails when a new operation that writes neither raises an event nor says why not.
 - [ ] An older server beside this one during an upgrade isn't stopped by an event it doesn't know.

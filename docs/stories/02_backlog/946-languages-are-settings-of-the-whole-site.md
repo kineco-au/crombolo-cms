@@ -1,0 +1,77 @@
+# 946 — Languages are settings of the whole site
+
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Depends on:** 888, 897, 1119, 1120
+
+## Story
+
+As someone who looks after a site, I want a language added once for the whole site, so that its pages can be written in any workspace straight away and two people adding languages don’t block each other.
+
+## Context
+
+Decided by the maintainer, 2026-12-28, while settling what *Main takes changes only from a workspace* covers (`918`). A language isn’t a piece of content to
+review: it touches every page, address, user group and hostname at once.
+
+Today a workspace holds languages as a line in its copy of `schema/languages.ts`. Nothing can be written in one it adds until it is published (`897`), and two
+workspaces that each add one stop each other. `896` and `898` were to mend those two; this replaces both, as neither can happen.
+
+**What changes:**
+
+- Languages are added, changed and removed in Main alone, by whoever may change them there today. *Main takes changes only from a workspace* and
+  workflows don’t cover them, on purpose, and the docs say so.
+- A workspace has Main’s languages as they are now, so its pages, Library items, blueprints, media and words can be written in a new one at once.
+- **Not shown to visitors yet**, a switch on a language: its pages can be written, published and seen in a workspace’s site, and visitors get none of them, nor the language in any
+  list, until it is turned off. So a language and its pages still go live together.
+- `schema/languages.ts` stays, and a deploy of the site changes it as now. A workspace pushed from a checkout, or a change from another site, leaves Main’s
+  languages alone and says so.
+
+**It takes something away.** A workspace can change languages today, and `861`, `888` and `900` made that right in 0.116.0. Workspaces open at the upgrade, approved and scheduled ones among
+them, may hold such a change, and scripts may write one through the API, an import or a pushed checkout. `crombolo languages` never had `--workspace`.
+
+The switch and the *Languages* screen are drawn on a design board first.
+
+## Plan
+
+**Today.** The `language` table (`packages/data/src/schema/content.ts`) has no column for what visitors see. A workspace's languages are read through `workspaceLocalizationPort`
+(`packages/server/src/adapters/workspace-languages.ts`) and published by `workspace-schema.ts`. `crombolo languages add`, `update` and `list` change or read `schema/languages.ts` in the
+folder and have no `--profile`; `remove` has one. None has `--workspace`, so a workspace's language changes come from the back office, the API, an import and a pushed checkout.
+
+1. **The switch:** a column by migration, shown by default, and `shown` in `language({…})` (`packages/schema`), its export, its sync and `packages/crombolo/src/schema.ts`. A file without it means shown.
+   The default language is always shown: turning it off is refused, and so is making one that isn't shown the default.
+2. **What visitors get:** `PublishedCache` (`packages/render/src/published-cache.ts`) builds a view for each language of `loadLanguages`. The visitors' cache leaves out those not shown; the
+   draft and workspace caches keep them. A fallback goes through a language not shown to the next. The same filter in `site-search.ts`, `content-query.ts`, `media-listing.ts`, the hostnames
+   that name a language, and what is queued for a search provider. Changing the switch drops the caches of every server and queues the search again.
+3. **Languages out of workspaces:** `workspaceLocalizationPort` reads Main's and refuses a write, as do the staged files and a pushed `schema/languages.ts`, which is left out and named, as workflows are
+   (`withMainOnly`, `674`). The languages in `workspace-schema.ts`, `workspace-language-removal.ts` and `app-languages.js` go. What undoes an earlier publish (`change-undo.ts`, `languagesPutBack`) stays and is done in Main.
+4. **Removing in Main:** `languageHoldings` (`language-use.ts`) counts what open workspaces hold in its totals and doesn’t say which. It names each, with its counts. One approved or scheduled still stops it; in the others what is in the language goes with it.
+5. **The commands:** routes for add, update and list with `--profile`, and `--hidden` and `--shown`.
+6. **The upgrade:** a migration, and `crombolo upgrade check` names each workspace, after `workflowChanges` and migration 145.
+
+**To be decided:** what becomes of a language change held in a workspace at the upgrade.
+
+**To be decided:** what an import, or a change from another site, does with a language the site doesn't have.
+
+**To be decided:** whether a language not shown yet can be mandatory.
+
+**Drawn on a design board first:** the *Languages* list with the mark of one not shown; the language's editor with the switch, for an ordinary, a mandatory and the default language; showing it, with how many pages
+go live; removing one, with the workspaces that hold something in it; the screen while a workspace is open, read only, with the way to Main; the mark in the language picker of a page; and what a workspace says of a change left out at the upgrade.
+
+**Tests, failing first:** `tests/languages-not-shown.test.ts` (each place a visitor reads from), `workspace-languages.test.ts` rewritten for Main's languages, `change-undo-languages.test.ts` for a publish from before,
+an upgrade with an open, an approved and a scheduled workspace, and the commands. SQLite and Postgres.
+
+**What may break:** a 0.117.0 server beside this one doesn't know the switch and shows the language, so none is hidden until every server is upgraded; the release notes say so.
+
+**Order:** after `1119` and `1120`. `1114` names languages among what opens read only in Main; with this story they are changed there, so its screen leaves them as they are. Before `886`, which raises the event, and `875`. The pairs and sequences have no language operation: a change to a setting of Main isn't in a workspace, and `languages-not-shown` tries it. Size L.
+
+## Acceptance criteria
+
+- [ ] A language added in Main can be written in, compared and shown on its site in every open workspace, with no update from Main.
+- [ ] Adding, changing or removing one in a workspace is refused in the back office, the API and the command line, saying to do it in Main.
+- [ ] Removing one in Main says first which open workspaces hold something in it, with counts, and what becomes of that.
+- [ ] While a language isn’t shown to visitors, nothing of it is served or listed: pages, addresses, the sitemap, search, the Delivery API, the helpers a template lists
+      languages with, and a front end built apart. Someone signed in to the back office can preview it.
+- [ ] Turning the switch off shows all that was published in it at once.
+- [ ] A language change held in a workspace from before the upgrade is handled as decided, and never lost unsaid. `crombolo upgrade check` names those workspaces.
+- [ ] Undoing a publish made before the upgrade that added or removed a language still does what it says, or is refused with why.
+- [ ] `crombolo languages add` and `update` set the switch, and `list` shows it, here and with `--profile`, which `add`, `update` and `list` don’t have today. An older site says that it can’t.
+- [ ] The docs and release notes say what a script does instead, with tests on SQLite and Postgres.

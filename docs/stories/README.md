@@ -122,7 +122,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `631` | Matomo | should | S | ready | 602 |
 | `363` | Crombolo development tried on a Windows machine | could | S | on hold (needs a Windows 11 machine) | 334 |
 | `373` | TypeScript 7.1 | could | S | backlog (waits for TypeScript 7.1's stable release) | — |
-| `886` | Webhooks hear what they miss today (0.118.0) | should | L | ready | — |
+| `886` | Webhooks hear what they miss today (0.118.0) | should | L | backlog | 918, 946, 1119 |
 
 ### Epic F — Headless
 
@@ -144,7 +144,7 @@ requests, only server-side and build-time front ends can call it.
 | `188` | File storage for server bundles | should | M | ready | 063, 246 |
 | `586` | An assistant for editors, as an extension | could | L | ready | 178, 179 |
 | `828` | A host says a line about each extension | could | M | abandoned | dropped: the host shows it in a list of its own |
-| `916` | An extension reaches the Library (0.118.0) | could | M | ready | 906 |
+| `916` | An extension reaches the Library (0.118.0) | could | M | backlog | 906, 1119 |
 
 ### Epic H — Importing a site
 
@@ -230,7 +230,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `371` | Pages served as Markdown | could | M | abandoned | superseded by 450 |
 | `449` | A site's public files edited in the back office | could | M | abandoned | superseded by 450 |
 | `617` | The site about Crombolo goes live | must | M | ready | 614 |
-| `875` | The guides' smaller gaps (0.118.0) | could | L | ready | 870 |
+| `875` | The guides' smaller gaps (0.118.0) | could | L | backlog | 870, 918, 946, 1125 |
 
 ### Epic P — The command line
 
@@ -350,12 +350,12 @@ it.
 | `885` | Slack tells of pages, form entries and problems (0.119.0) | should | M | backlog | 880, 883, 884 |
 | `896` | Two workspaces can each add a language | should | M | abandoned | superseded by 946 |
 | `898` | Pages are written in a language before it is published | should | L | abandoned | superseded by 946 |
-| `918` | A dictionary file is imported into a workspace (0.118.0) | should | M | ready | 895 |
+| `918` | A dictionary file is imported into a workspace (0.118.0) | should | L | backlog | 895, 1119, 1120 |
 | `938` | Operations are tried one after another (0.117.0) | must | L | in progress | 892, 926, 930, 931, 934, 935 |
 | `939` | Operations are tried on sites set up as real ones are (0.118.0) | must | M | backlog | 938, 1124 |
-| `946` | Languages are settings of the whole site (0.118.0) | should | L | ready | — |
+| `946` | Languages are settings of the whole site (0.118.0) | should | L | backlog | 888, 897, 1119, 1120 |
 | `949` | Both databases end the same (0.118.0) | must | S | backlog | 938, 1124 |
-| `950` | A site comes back the same (0.118.0) | must | S | backlog | 938, 940, 1124 |
+| `950` | A site comes back the same (0.118.0) | must | S | backlog | 938, 940, 949, 1124 |
 | `953` | Operations are tried two at once (0.118.0) | must | M | backlog | 938, 940, 1124 |
 | `1006` | An undo redirects the addresses it changes (0.118.0) | should | S | backlog | 945, 957 |
 | `1036` | Something can be deleted permanently | should | L | ready | 943 |
@@ -375,7 +375,7 @@ it.
 | `1087` | What happens to an item’s place is written down once (0.118.0) | must | M | backlog | 1123, 1124 |
 | `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087, 1141 |
 | `1089` | An undo puts an item back by the same rules (0.118.0) | should | M | backlog | 1088, 1113, 1119 |
-| `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | ready | — |
+| `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | backlog | 939, 949, 950, 953, 1124, and every other story of the release |
 | `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
 | `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 | `1113` | An undo of a bin puts back the order inside what was binned (0.118.0) | should | S | ready | — |
@@ -426,7 +426,7 @@ locked where the code is locked. The stories record decisions to settle before e
 |---|---|---|---|---|---|
 | `506` | A type imported with several templates keeps one | should | S | abandoned | superseded by 498, 508 |
 | `512` | A big site's content checked by the compiler | could | M | backlog | 504, 373 |
-| `932` | A type file is imported from the back office (0.118.0) | should | M | ready | 923 |
+| `932` | A type file is imported from the back office (0.118.0) | should | M | backlog | 923, 1119, 1120 |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | in progress | — |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | in progress | — |
 | `1047` | A site converts a field’s values its own way (0.118.0) | should | M | ready | 975 |
