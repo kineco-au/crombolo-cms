@@ -11,7 +11,7 @@ As a developer who moves content between sites, I want an import and a carried c
 
 Part 1 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-place-for-each-rule.md). 30 stories of 0.117.0 are about an import or a change carried to another site, and many are an item in another place, order or state on the second site (`984`, `1040` to `1045`, `1075` to `1083`, `1085`). Where an imported item goes is decided in `packages/transfer/src/check.ts` for an import straight to Main, again in `packages/server/src/change-transfer.ts` for one that is staged or carried, and in `packages/server/src/seed/compile.ts` for content files.
 
-This story changes who decides the place, not how many paths an import has: planning an import once is part 3 of the proposal, and not decided.
+This story changes who decides the place, not how many paths an import has: planning an import once is `1094` and `1095`.
 
 ## Acceptance criteria
 

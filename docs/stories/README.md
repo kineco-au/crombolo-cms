@@ -187,6 +187,8 @@ requests, only server-side and build-time front ends can call it.
 | `495` | A template made through the API is a workspace's, where workspaces are required | should | S | abandoned | superseded by 498 |
 | `1022` | An import and its undo leave what was changed since (0.117.0) | must | S | in progress | 984, 1016 |
 | `1090` | An import and a change from another site place items by the same rules (0.118.0) | should | L | backlog | 1088 |
+| `1094` | What each way of importing decides for itself is listed (0.118.0) | should | S | backlog | 1090 |
+| `1095` | An import is planned once (0.118.0) | should | L | backlog | 1094 |
 
 ### Epic L — Routing
 
@@ -296,6 +298,8 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1064` | A revert cut short between its pages and its files is finished (0.117.0) | should | M | in progress | 1041 |
 | `1066` | A field published on one server is shown by all of them (0.117.0) | must | M | in progress | 1001, 1028 |
 | `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | in progress | 952 |
+| `1092` | What pages, media and the Library do differently is listed (0.118.0) | should | S | ready | — |
+| `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.118.0) | should | L | backlog | 1092 |
 
 ### Epic S — Workspaces and changes
 

@@ -13,7 +13,7 @@ Part 1 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 
 The module gives the place after an operation, and `merge(before, mine, theirs)`, which gives a place or a question. It implements the tables of `1087` and nothing else. The rows a workspace keeps stay as they are, so a workspace open across the upgrade needs nothing done to it.
 
-Moving, ordering, binning and deleting are still written three times, for pages, media and the Library (part 2 of the proposal, not decided). The module is told the kind and asked by all three.
+Moving, ordering, binning and deleting are still written three times, for pages, media and the Library (`1093` makes them one). The module is told the kind and asked by all three.
 
 The tests' own model (`operation-rules.ts`) stays apart from it, so that each is held against the other.
 
