@@ -50,6 +50,8 @@ As an editor, I want one list of what is about to change on the site and what ha
 
 **Design board approved by the maintainer, 2026-12-30** (version `1798644139-da0b`, https://claude.ai/artifact/Fa4y7vGKDpJhddPk1u7YYW): artboards 17 to 31 and 33 to 35, *Changes*, a change's page in each state, *Upgrades and imports* and the History link, with their words. The board's files are its record: build from them.
 
+**Left by `1116`** (2026-12-31): *Releases*, *Scheduled* leaves out a workspace waiting for approval with a time asked for, and says “12 changes” where the board says what each does, “1 page unpublished”. The server's list has neither. This story works both out for its own rows: give them to that list and to `crombolo release list` too, by the same function.
+
 ## Acceptance criteria
 
 - [ ] *Published* lists the latest 20 changes, and *Show more* the next 20, to the first the site has. `crombolo changes list` takes the same with `--take` and `--skip`, or says why it has no need.
@@ -67,3 +69,4 @@ As an editor, I want one list of what is about to change on the site and what ha
 - [ ] A browser test publishes a waiting change, schedules another and makes a third a workspace.
 - [ ] No new `crombolo` command: `1147` and `1148` have them. No operation added, so nothing joins the pairs and sequences of `938`.
 - [ ] Release notes, and a guide or walkthrough where one shows the list of workspaces.
+- [ ] *Releases*, *Scheduled* and `crombolo release list` say what each does, and list one waiting for approval with a time asked for, as on the board.
