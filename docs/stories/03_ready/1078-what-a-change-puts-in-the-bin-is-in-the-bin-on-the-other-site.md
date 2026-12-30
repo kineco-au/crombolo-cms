@@ -1,6 +1,6 @@
 # 1078 — What a change puts in the bin is in the bin on the other site
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.117.0
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
 **Depends on:** 1049
 
 ## Story
@@ -28,6 +28,8 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - `media`: `Main: bin Above`, `another: delete Below`, `another: go live`, `Main: restore Above` (seed 777384282).
 - `media`, taken while open: `one workspace: delete Deep`, `Main: bin Below`, `one workspace: go live`, `Main: move Below` (seed 777386565).
 - `mixed`: `another: renameDanish Rare`, `one workspace: bin Rare`, `one workspace: renameDanish Rare`, `one workspace: go live`, `Main: restore Rare`. The name then conflicts (seed 314188027).
+
+**Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
 
 ## Acceptance criteria
 

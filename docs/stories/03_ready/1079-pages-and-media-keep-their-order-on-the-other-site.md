@@ -1,6 +1,6 @@
 # 1079 — Pages and media keep their order on the other site
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.117.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
 **Depends on:** 1049
 
 ## Story
@@ -18,6 +18,8 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 - **Two items moved into one place** by one change arrive in another order.
 
 `tests/support/operation-second-waiting.ts` holds each fault with its fewest steps, under this story's number. The code is `packages/server/src/change-transfer.ts` unless said otherwise. Where the cause is given it was read in the code, not proven.
+
+**Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Until it is fixed the release notes of 0.117.0 say what is known.
 
 ## Acceptance criteria
 

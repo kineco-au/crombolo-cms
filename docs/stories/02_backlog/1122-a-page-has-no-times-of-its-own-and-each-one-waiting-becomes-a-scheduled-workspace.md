@@ -15,7 +15,10 @@ Design board, approved by the maintainer 2026-12-30: <https://claude.ai/artifact
 
 **Decided by the maintainer, 2026-12-30:** both *publish at* and *unpublish at* go from pages. At the upgrade each time waiting becomes a workspace scheduled for that time.
 
-A page has times in Main and in a workspace today (the `workspace_schedule` table), with a job that keeps them. `1112` is a fault of theirs between two sites, and goes with them.
+A page has times in Main and in a workspace today (the `workspace_schedule` table), with a job that keeps them. A fault of theirs between two sites goes with them, found by the random sequences on 2026-12-30 and left unfixed in 0.117.0 by the maintainer's decision that day, its release notes saying so:
+
+- `mixed`: `Main: bin About`, `Main: time About`. The time never reaches the other site (seeds 545387363, 777383775).
+- `mixed`: `Main: time Old`, `Main: delete Old`, `Main: undo step 2`. The other site keeps the time, so the page would come down there and not here (seed 933385643).
 
 ## Acceptance criteria
 

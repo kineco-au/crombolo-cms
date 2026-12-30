@@ -1,7 +1,7 @@
 # 939 — Operations are tried on sites set up as real ones are
 
-**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.117.0
-**Depends on:** 938
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Depends on:** 938, 1124
 
 ## Story
 
@@ -33,6 +33,8 @@ it on. `892` and `938` try their operations on a site with the settings it start
    `crombolo.config.ts` against it.
 2. **Each operation alone on every set-up,** committed failing, then what fails is grouped by cause and fixed.
 3. **The pairs on the two set-ups,** and the random sequences given a set-up by their seed.
+
+**Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out. Built after `1124`, so that it is written once, for a site whose Main is read only.
 
 ## Acceptance criteria
 

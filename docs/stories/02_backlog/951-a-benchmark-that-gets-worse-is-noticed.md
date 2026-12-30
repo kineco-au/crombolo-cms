@@ -1,6 +1,6 @@
 # 951 — A benchmark that gets worse is noticed
 
-**Epic:** R — Architecture and reliability · **Priority:** must · **Size:** S · **Release:** 0.117.0
+**Epic:** R — Architecture and reliability · **Priority:** must · **Size:** S · **Release:** 0.118.0
 **Depends on:** 945
 
 ## Story
@@ -23,6 +23,8 @@ which a benchmark’s failure may be.
 3. **The issue,** opened, added to and closed by the workflow, with the one permission that needs.
 4. **`release:verify-ci`** looks at the last weekly run. The release step copies its numbers into `docs/performance.md`: the run itself pushes nothing to
    `main`, as every push there starts CI.
+
+**Moved to 0.118.0 by the maintainer, 2026-12-30,** with the rest of what was not started, so that 0.117.0 goes out.
 
 ## Acceptance criteria
 
