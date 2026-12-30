@@ -1,13 +1,16 @@
 /**
- * Story 792: what "Saved in <workspace>" decides (`saved-in.js`), with nothing of the page
+ * Story 792: what "Saved to <workspace>" decides (`saved-in.js`), with nothing of the page
  * itself: its words, which publishing answers left the change in a workspace, where *Open*
- * leads, and holding back the toasts it takes the place of.
+ * leads, and holding back the toasts it takes the place of. Story 1115: which requests are a save
+ * made in a workspace, said once for all that one press of *Save* sends.
  */
+import { heldWrite } from './main-ask-model.js'
 import { openThereAddress, pageAddress } from './open-in.js'
 
 export const SAVED_IN_WORDS = {
-  savedIn: (workspace) => `Saved in ${workspace}`,
+  savedTo: (workspace) => `Saved to ${workspace}`,
   open: 'Open',
+  publish: 'Publish…',
 }
 
 /**
@@ -30,7 +33,7 @@ export const openPageIn = (base, page, workspace) =>
   page ? openThereAddress(pageAddress(base, page), workspace) : undefined
 
 /**
- * The back office's toasts while a change made in Main is saved in a workspace. `quietly(run)`
+ * The back office's toasts while a change is saved in a workspace. `quietly(run)`
  * takes away each success shown while `run` goes, `say(show)` shows one all the same, and
  * `free()` resolves once nothing is being saved.
  */
@@ -69,6 +72,92 @@ export function savedToasts() {
       }
     },
     free: () => (quiet === 0 ? Promise.resolve() : new Promise((done) => waiting.push(done))),
+  }
+}
+
+/** The Management API's own save: an item made, or written whole at its own address. */
+const ITEM = /\/management\/api\/v[\d.]+\/[^/]+(\/[^/]+)?$/
+/** What the back office's own routes do to an item that is no save of it. */
+const NOT_A_SAVE = /\/(rollback|middleware\/move)$/
+
+/** Whether a request saves something a workspace can hold: not a move, a delete or a version put back. Pure. */
+export function savesAnItem(method, url) {
+  if (method === 'DELETE' || !heldWrite(method, url)) return false
+  const { pathname } = new URL(url, 'http://localhost/')
+  if (!pathname.includes('/management/api/')) return !NOT_A_SAVE.test(pathname)
+  const own = ITEM.exec(pathname)
+  return Boolean(own) && (method === 'PUT') === Boolean(own[1])
+}
+
+/**
+ * Story 1115: says where a save made in a workspace went, in place of what its screen says, once
+ * all that was sent with it is answered. Where any of it failed the screen's refusal is all that
+ * is said. `together(run)` holds what a screen saves one after another as one save.
+ *
+ * @param {{ current: () => { key: string, name: string } | null | undefined, quietly: (run: () => Promise<unknown>) => Promise<unknown>, say: (workspace: any) => void, settle: () => Promise<unknown> }} does
+ */
+export function savesSaid({ current, quietly, say, settle }) {
+  let going
+  const sent = new WeakMap()
+
+  const finish = async (went) => {
+    let seen
+    do {
+      seen = went.sent
+      await settle()
+    } while (went.waiting > 0 || went.sent !== seen)
+    if (going === went) going = undefined
+  }
+
+  const begin = () => {
+    const to = current()
+    if (!to) return undefined
+    if (going?.to.key !== to.key) {
+      const went = { to, sent: 0, waiting: 0, saved: false, failed: false }
+      going = went
+      void quietly(() => finish(went)).then(() => {
+        if (went.saved && !went.failed) say(went.to)
+      })
+    }
+    going.sent += 1
+    going.waiting += 1
+    return going
+  }
+
+  const answered = (request, ok) => {
+    const went = sent.get(request)
+    if (!went) return
+    sent.delete(request)
+    went.waiting -= 1
+    if (ok) went.saved = true
+    else went.failed = true
+  }
+
+  return {
+    onRequest(request) {
+      const went = savesAnItem(request.method, request.url) ? begin() : undefined
+      if (went) sent.set(request, went)
+      return request
+    },
+    onResponse(response, request) {
+      answered(request, response?.ok === true)
+      return response
+    },
+    onError(error, _response, request) {
+      answered(request, false)
+      return error
+    },
+    async together(run) {
+      const went = begin()
+      try {
+        return await run()
+      } catch (error) {
+        if (went) went.failed = true
+        throw error
+      } finally {
+        if (went) went.waiting -= 1
+      }
+    },
   }
 }
 

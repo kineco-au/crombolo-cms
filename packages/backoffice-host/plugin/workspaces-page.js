@@ -67,6 +67,7 @@ import {
   chosenChange,
   chosenTab,
   chosenView,
+  chosenWhen,
   chosenWorkspace,
   mergedAddress,
   showTab,
@@ -412,12 +413,13 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
   updated(changed) {
     super.updated(changed)
     const view = chosenView()
-    const at = view === 'publish' || view === 'send' ? `${this._chosen} ${view}` : undefined
+    const when = chosenWhen()
+    const at = view === 'publish' || view === 'send' ? `${this._chosen} ${view} ${when}` : undefined
     if (at === this.#reached) return
     const section = at ? this.renderRoot.querySelector('crombolo-scheduling') : undefined
     if (at && !section) return
     this.#reached = at
-    section?.reach()
+    section?.reach(when)
   }
 
   /** A past merge's summary: its recorded change, and the pages it touched as they are now. */

@@ -89,7 +89,7 @@ test('a workspace opened from the switch takes a change apart from Main, and mer
   await page.locator('crombolo-content-strip nav').click({ position: { x: 400, y: 5 } })
   await expect(page.locator('crombolo-workspace-switch ul[role="menu"]')).toHaveCount(0)
   // In Main there is nothing to merge, share or delete.
-  await expect(controlButton(page, 'Publish')).toBeDisabled()
+  await expect(controlButton(page, 'Publish')).toHaveCount(0)
   await expect(controlButton(page, 'Share this workspace')).toBeDisabled()
   await expect(controlButton(page, 'Delete this workspace')).toBeDisabled()
   // Each button is an icon, its words shown beside it: a greyed one says why.

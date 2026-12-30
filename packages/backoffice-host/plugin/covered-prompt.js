@@ -22,7 +22,7 @@ import { CANCELLED_HEADER } from './api.js'
 import { actionElement } from './dialog-actions.js'
 import { useDialogStyles } from './dialog-styles.js'
 import { sharedMainAsk } from './main-ask.js'
-import { moveToSaved, quietly } from './saved-in.js'
+import { moveToSaved, quietly, saves } from './saved-in.js'
 import { currentWorkspace, workspacesApi } from './workspace-client.js'
 
 /**
@@ -144,7 +144,7 @@ export async function coveredFetch(input, init) {
   const asking = sharedMainAsk()
   let request
   try {
-    request = prompt.onRequest(await asking.onRequest(new Request(input, init)))
+    request = saves.onRequest(prompt.onRequest(await asking.onRequest(new Request(input, init))))
   } catch (error) {
     if (error?.name !== 'AbortError') throw error
     return new Response(null, { status: 409, headers: { [CANCELLED_HEADER]: 'true' } })
@@ -152,9 +152,11 @@ export async function coveredFetch(input, init) {
   try {
     const response = await fetch(request)
     asking.onResponse(response, request)
+    saves.onResponse(response, request)
     return prompt.onResponse(response, request)
   } catch (error) {
     asking.onError(error, undefined, request)
+    saves.onError(error, undefined, request)
     throw error
   }
 }

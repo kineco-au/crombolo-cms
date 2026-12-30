@@ -217,13 +217,18 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
   on the second reloads that editor, or opens a page it made at its own address. A refusal
   whose work a workspace keeps (`keptIn`) raises the second too, and leaves the editor as typed.
   The fork is unchanged.
-- **"Saved in <workspace>"** (story 792): where a change made in Main goes into a workspace, one
-  toast says which, in place of the save's own. `saved-in.js` shows it, `saved-in-model.js`
-  decides it: `moveToSaved` switches the tab, then says it; `quietly` closes each success toast
-  shown while the save runs, through the notification context's own list; and the plugin's half
-  of a site's button says it from `crombolo:published`, with *Open*, the page in that workspace
-  in a tab of its own. What is to be said is kept in the tab over the switch, for a page that
-  reloads on the way.
+- **"Saved to <workspace>"** (stories 792 and 1115): where a change goes into a workspace, one toast
+  says which, in place of the save's own. `saved-in.js` shows it, `saved-in-model.js` decides it.
+  - **A save made in a workspace** is known by its request (`savesAnItem`), through the Management
+    API's client or `coveredFetch`. `savesSaid` says it once everything sent with it is answered,
+    with *Publish…*, and says nothing where any of it failed. `saves.together` makes one save of
+    what a screen saves in several requests, as a type and its files are.
+  - **A change made in Main:** `moveToSaved` switches the tab, then says it; and the plugin's half
+    of a site's button says it from `crombolo:published`, with *Open*, the page in that workspace in
+    a tab of its own. What is to be said is kept in the tab over the switch, for a page that reloads
+    on the way.
+  - `quietly` closes each success toast shown while the save runs, through the notification
+    context's own list. Warnings and refusals stay.
 - **Switching in place** (story 553): choosing a workspace, in the switch, on the Workspaces
   page or by back-office code's `chooseWorkspace` (`@crombolo/crombolo/workspace`,
   [`extensions.md`](extensions.md), "The person's workspace"), reloads nothing. One place
@@ -673,10 +678,10 @@ The create menu is built from `entityCreateOptionAction` manifests, not the unus
 the plugin's own requests: a 401 renews the session or opens the sign-in dialog, and the
 request waits and is sent again. The client's calls have their own queue and are left alone.
 
-**The menu under Content (story 289)** is `content-strip.js`: the workspace switch, then Pages,
+**The menu under Content (story 289)** is `content-strip.js`: Pages,
 Components (once Structure, story 522; Code's alone since 854), Media, Library and Translation, each at its address under Content
-(story 385), for whoever holds each, and nothing for someone with one. In a workspace it takes the
-workspace's colour (`stripTint`, from `colourOf`), so it shows what the workspace holds. It is a row of its own under the header, which the fork draws and a
+(story 385), for whoever holds each, and nothing for someone with one; then Workspaces, the switch and what
+publishes the workspace the tab is in ([`workspaces.md`](workspaces.md), "In the back office"). It is a row of its own under the header, which the fork draws and a
 `backofficeEntryPoint` defines, shown wherever one of them is open;
 `--crombolo-content-strip-height` makes room for it. It raises `crombolo:mark-section` to keep
 Content's tab marked. Settings has no Build group.

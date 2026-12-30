@@ -50,11 +50,32 @@ export const workspaceAddress = (key) => {
   return `${to.pathname}${to.search}`
 }
 
-/** Shows a past merge's summary. */
-export function showMerged(changeId) {
-  const address = mergedAddress(changeId)
+/** The address of a workspace's *Scheduling*; with `when` `time`, *At a time* is chosen there. */
+export const schedulingAddress = (key, when) => {
+  const to = new URL(WORKSPACES.path, document.baseURI)
+  to.searchParams.set('workspace', key)
+  to.searchParams.set('view', 'publish')
+  if (when === 'time') to.searchParams.set('when', when)
+  return `${to.pathname}${to.search}`
+}
+
+/** Whether the address asks for *At a time*. */
+export const chosenWhen = () =>
+  new URLSearchParams(location.search).get('when') === 'time' ? 'time' : undefined
+
+/** Shows a workspace's *Scheduling*, from any screen. */
+export function showScheduling(key, when) {
+  go(schedulingAddress(key, when))
+}
+
+const go = (address) => {
   if (`${location.pathname}${location.search}` !== address) history.pushState(null, '', address)
   tell('chosen')
+}
+
+/** Shows a past merge's summary. */
+export function showMerged(changeId) {
+  go(mergedAddress(changeId))
 }
 
 /** Story 734: the tab its page shows, Changes or Temporary records. */

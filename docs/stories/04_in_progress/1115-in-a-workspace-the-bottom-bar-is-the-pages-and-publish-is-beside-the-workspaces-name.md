@@ -33,12 +33,32 @@ Today a page in a workspace has *Save* and *More* at the bottom (`workspace-bar-
 
 ## Acceptance criteria
 
-- [ ] On every screen of a workspace (Pages, Components, Media, Library and Translation), beside its name: how many changes it holds, and *Publish*, with *Publish…* and *Schedule…* beneath it. Each opens the workspace's *Scheduling* (`1116`), *Schedule…* with *At a time* chosen.
-- [ ] The bottom bar of a page in a workspace holds *Save*, *Save and preview*, and *More* with *Unpublish* or *Bring back*, and nothing of the workspace's.
-- [ ] The message after a save says which workspace it was saved to and offers *Publish…*, which leads to the same place.
-- [ ] A workspace that is scheduled or waits for approval shows that beside its name, and its pages are read only as now.
-- [ ] Where a workflow covers what the workspace holds, the button reads *Send for approval*.
-- [ ] The line “Goes live when <workspace> is published” stays as it is.
-- [ ] A browser test saves a page in a workspace and reaches *Scheduling* from the message, and from the top of a media screen and a type's screen.
-- [ ] No new `crombolo` command: it moves buttons. No operation added, so nothing joins the pairs and sequences of `938`.
-- [ ] Release notes.
+- [x] On every screen of a workspace (Pages, Components, Media, Library and Translation), beside its name: how many changes it holds, and *Publish*, with *Publish…* and *Schedule…* beneath it. Each opens the workspace's *Scheduling* (`1116`), *Schedule…* with *At a time* chosen. *Shown by:* `besideName`, in `workspace-backoffice.test.ts`; `workspace-publish-beside.browser.ts`, from a page, a media screen and a type’s. The strip is one element on all five.
+- [x] The bottom bar of a page in a workspace holds *Save*, *Save and preview*, and *More* with *Unpublish* or *Bring back*, and nothing of the workspace's. *Shown by:* `workspace-publish-beside.browser.ts`; `workspace-bar.test.ts`.
+- [x] The message after a save says which workspace it was saved to and offers *Publish…*, which leads to the same place. *Shown by:* `saved-in.test.ts`; `workspace-publish-beside.browser.ts`.
+- [x] A workspace that is scheduled or waits for approval shows that beside its name, and its pages are read only as now. *Shown by:* `barLabel` and `besideName` in their tests; `workspace-send.browser.ts`.
+- [x] Where a workflow covers what the workspace holds, the button reads *Send for approval*. *Shown by:* `workspace-backoffice.test.ts`; `workspace-send.browser.ts`.
+- [x] The line “Goes live when <workspace> is published” stays as it is. *Shown by:* unchanged; `workspace-bar.test.ts`.
+- [x] A browser test saves a page in a workspace and reaches *Scheduling* from the message, and from the top of a media screen and a type's screen. *Shown by:* `workspace-publish-beside.browser.ts`.
+- [x] No new `crombolo` command: it moves buttons. No operation added, so nothing joins the pairs and sequences of `938`. *Shown by:* none added.
+- [x] Release notes. *Shown by:* `docs/release-notes.md`, *Unreleased*.
+
+## Implementation
+
+**The failing tests first** (`3e2c60080`): `saved-in.test.ts` and `workspace-backoffice.test.ts` asked for `savesAnItem`, `savesSaid` and `besideName`, which weren't there, and `barLabel` didn't say a scheduled workspace's time.
+
+`docs/workspaces.md`, "In the back office", has what stands beside the name, and `docs/backoffice-hosting.md` how the message is made.
+
+**Chosen while building.**
+
+- The switch now comes before the icons in the strip, so that the count and *Publish* follow the name as on the board. The count has moved out of the switch.
+- A save is known by its request, so a screen of the plugin's own and Umbraco's are treated alike, and a move, a delete, or a version put back is not one. A type and its files are one save (`saves.together`).
+- The message waits 300 ms after the last answer, so that several saves sent together are said once. Any success message shown meanwhile gives way to it.
+- *Saved in* is now *Saved to* everywhere, a site's own button and a change made from Main included. Where this tab stays in Main, the message has *Open* and not *Publish…*, as before.
+- *Settle* went from the strip with *Change times* and *Unschedule*: all three are in *Scheduling*. *Withdraw* and *Change it* stay as icons, as nothing decided takes them away.
+- One not published at its time doesn't wait any more, and has *Publish* again.
+- The switch's own list keeps *Publish* and *Send for approval*.
+- Main had a *Publish* icon that was always off. It has none now.
+- Below 900 pixels the count is hidden.
+
+No data, route or command is changed, and no operation is added, so nothing joins the pairs of `938`. No migration.

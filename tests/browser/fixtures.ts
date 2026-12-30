@@ -399,14 +399,15 @@ export const workspaceSwitch = (page: Page) =>
 /** The back office's toasts showing. */
 export const toasts = (page: Page) => page.locator('uui-toast-notification')
 
-/** Story 792: a success a save says of itself, which "Saved in <workspace>" takes the place of. */
+/** Story 792: a success a save says of itself, which "Saved to <workspace>" takes the place of. */
 export const PLAIN_SAVED = /\w+ (saved|created|published|unpublished|scheduled)\b|^\s*Saved\.?\s*$/i
 
-/** Story 792: told once where the change was saved, with *Open* or without, and nothing beside it. */
+/** Told once where the change was saved, with *Open* or else *Publish…*, and nothing beside it. */
 export async function expectSavedIn(page: Page, workspace: string, { open = false } = {}) {
-  const said = toasts(page).filter({ hasText: `Saved in ${workspace}` })
+  const said = toasts(page).filter({ hasText: `Saved to ${workspace}` })
   await expect(said).toHaveCount(1, { timeout: 30_000 })
   await expect(said.getByRole('link', { name: 'Open' })).toHaveCount(open ? 1 : 0)
+  await expect(said.getByRole('button', { name: 'Publish…' })).toHaveCount(open ? 0 : 1)
   await expect(toasts(page).filter({ hasText: PLAIN_SAVED })).toHaveCount(0)
   return said
 }

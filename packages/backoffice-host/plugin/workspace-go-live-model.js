@@ -82,30 +82,6 @@ export function pickedTime({ date = '', time = '' }) {
 
 const counted = (n) => `${n} change${n === 1 ? '' : 's'}`
 
-/**
- * What the reader may do about it: published by hand once its time has passed it by.
- *
- * @param {any} view
- * @returns {Array<{ action: 'publish' | 'settle' | 'change-time' | 'unschedule', label: string, icon: string }>}
- */
-export const goLiveButtons = (view) =>
-  !view?.goLive
-    ? []
-    : [
-        ...(view.goLive.state === 'not-published' && view.mayPublish
-          ? [{ action: 'publish', label: GO_LIVE_WORDS.publish, icon: 'icon-globe' }]
-          : []),
-        ...(view.goLive.settle && view.mayPublish
-          ? [{ action: 'settle', label: GO_LIVE_WORDS.settle, icon: 'icon-check' }]
-          : []),
-        ...(view.mayPublish
-          ? [{ action: 'change-time', label: GO_LIVE_WORDS.change, icon: 'icon-time' }]
-          : []),
-        ...(view.goLive.mayUnschedule
-          ? [{ action: 'unschedule', label: GO_LIVE_WORDS.unschedule, icon: 'icon-undo' }]
-          : []),
-      ]
-
 /** A workspace in the list: when it goes live, and how much it changes. */
 export const goLiveAbout = (goLive, changes, timeZone) =>
   [shortMoment(goLive.at, timeZone), changes === undefined ? '' : counted(changes)]
