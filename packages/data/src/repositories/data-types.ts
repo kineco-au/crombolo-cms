@@ -14,6 +14,7 @@ import { type ExpressionBuilder, sql } from 'kysely'
 import type { Db } from '../database.ts'
 import { DbDate } from '../dialect.ts'
 import { ownNode, refuseIdInUse } from '../id-in-use.ts'
+import { grouped, inChunks } from '../read-ahead.ts'
 import type { CoreTables } from '../tables.gen.ts'
 import { type WorkspaceScope, workspaceRowKey } from '../workspace-keys.ts'
 import { ContentTypeRepository } from './content-types.ts'
@@ -47,6 +48,48 @@ const holdsSomething = (eb: ExpressionBuilder<{ v: CoreTables['property_value'] 
     eb.and([eb('v.text_value', 'is not', null), eb('v.text_value', '<>', '')]),
   ])
 
+/** What a data type's row holds of it. */
+function columnsOf(model: DataTypeModel) {
+  const held = currentDataType({
+    editor: model.editorAlias,
+    editorUi: model.editorUiAlias ?? null,
+    config: Object.fromEntries(model.values.map((value) => [value.alias, value.value])),
+  })
+  return {
+    alias: model.alias ?? null,
+    editor_alias: held.editor,
+    editor_ui_alias: held.editorUi,
+    db_type: model.dbType,
+    config: JSON.stringify(held.config),
+  }
+}
+
+/** A grid's settings, each area with the keys it had `before` (story 973). */
+function keepingAreas(model: DataTypeModel, before: DataTypeModel | undefined): DataTypeModel {
+  if (model.editorAlias !== BLOCK_GRID_EDITOR_ALIAS || !before) return model
+  const settings = ({ values }: DataTypeModel) =>
+    Object.fromEntries(values.map(({ alias, value }) => [alias, value]))
+  const { blocks } = withEarlierAreaKeys(settings(before), settings(model))
+  return {
+    ...model,
+    values: model.values.map((v) => (v.alias === 'blocks' ? { ...v, value: blocks } : v)),
+  }
+}
+
+/** Whether writing `model` would leave its row and its node as `was` has them. */
+function isStoredAs(was: DataTypeModel, model: DataTypeModel): boolean {
+  const stored = {
+    alias: was.alias,
+    editor_alias: was.editorAlias,
+    editor_ui_alias: was.editorUiAlias,
+    db_type: was.dbType,
+    config: JSON.stringify(
+      Object.fromEntries(was.values.map(({ alias, value }) => [alias, value])),
+    ),
+  }
+  return was.name === model.name && Bun.deepEquals(stored, columnsOf(model))
+}
+
 export class DataTypeRepository {
   #db: Db
   #nodes: NodeRepository
@@ -70,15 +113,29 @@ export class DataTypeRepository {
 
   /** The workspace's copy of a data type, by the key it stands for. */
   async #copyOf(db: Db, key: string): Promise<{ nodeId: number; retired: boolean } | undefined> {
-    const rows = await db.q
-      .selectFrom('data_type as d')
-      .innerJoin('node as n', 'n.id', 'd.node_id')
-      .select(['d.node_id', 'd.retired_at'])
-      .where('n.unique_id', '=', this.#stored(key))
-      .where('d.workspace_id', '=', (this.#workspace as WorkspaceScope).id)
-      .execute()
-    const row = rows[0]
-    return row ? { nodeId: Number(row.node_id), retired: row.retired_at !== null } : undefined
+    return (await this.#copiesOfKeys(db, [key])).get(normaliseUuid(key))
+  }
+
+  /** `#copyOf` each, by the key it stands for. */
+  async #copiesOfKeys(
+    db: Db,
+    keys: readonly string[],
+  ): Promise<Map<string, { nodeId: number; retired: boolean }>> {
+    const standsFor = new Map(keys.map((key) => [this.#stored(key), normaliseUuid(key)]))
+    const out = new Map<string, { nodeId: number; retired: boolean }>()
+    for (const some of inChunks(standsFor.keys()))
+      for (const row of await db.q
+        .selectFrom('data_type as d')
+        .innerJoin('node as n', 'n.id', 'd.node_id')
+        .select(['n.unique_id', 'd.node_id', 'd.retired_at'])
+        .where('n.unique_id', 'in', some)
+        .where('d.workspace_id', '=', (this.#workspace as WorkspaceScope).id)
+        .execute())
+        out.set(standsFor.get(normaliseUuid(String(row.unique_id))) as string, {
+          nodeId: Number(row.node_id),
+          retired: row.retired_at !== null,
+        })
+    return out
   }
 
   /** Every data type the workspace sees, by the key it stands for. */
@@ -127,45 +184,67 @@ export class DataTypeRepository {
     key: string,
     options: { includeRetired?: boolean } = {},
   ): Promise<DataTypeModel | undefined> {
+    return (await this.byKeys([key], options))[0]
+  }
+
+  /** `byKey` of each, in the order asked, read together. */
+  async byKeys(
+    keys: readonly string[],
+    options: { includeRetired?: boolean } = {},
+  ): Promise<DataTypeModel[]> {
+    if (keys.length === 0) return []
+    const found = new Map<string, DataTypeModel>()
     if (this.#workspace) {
-      const copy = await this.#copyOf(this.#db, key)
-      if (copy?.retired) return undefined
-      const found = await this.inWorkspace(undefined).byKey(copy ? this.#stored(key) : key, options)
-      return found && copy ? { ...found, key: normaliseUuid(key) } : found
+      const copies = await this.#copiesOfKeys(this.#db, keys)
+      const readAs = new Map<string, string>()
+      for (const key of keys.map(normaliseUuid)) {
+        const copy = copies.get(key)
+        if (!copy?.retired) readAs.set(copy ? this.#stored(key) : key, key)
+      }
+      for (const model of await this.inWorkspace(undefined).byKeys([...readAs.keys()], options)) {
+        const key = readAs.get(model.key) as string
+        found.set(key, { ...model, key })
+      }
+      return keys.flatMap((key) => found.get(normaliseUuid(key)) ?? [])
     }
-    const rows = await this.#db.q
-      .selectFrom('data_type as d')
-      .innerJoin('node as n', 'n.id', 'd.node_id')
-      .select([
-        'n.unique_id',
-        'n.text',
-        'n.parent_id',
-        'd.alias',
-        'd.editor_alias',
-        'd.editor_ui_alias',
-        'd.db_type',
-        'd.config',
-        'd.node_id',
-        'd.retired_at',
-      ])
-      .where('n.unique_id', '=', normaliseUuid(key))
-      .execute()
-    const row = rows[0]
-    if (!row) return undefined
-    if (row.retired_at !== null && !options.includeRetired)
-      if (!(await this.#neededByItems(Number(row.node_id)))) return undefined
-    const parent =
-      Number(row.parent_id) > 0 ? await this.#nodes.byId(Number(row.parent_id)) : undefined
-    return {
-      key: normaliseUuid(String(row.unique_id)),
-      alias: (row.alias as string | null) ?? null,
-      name: String(row.text ?? ''),
-      editorAlias: String(row.editor_alias),
-      editorUiAlias: (row.editor_ui_alias as string | null) ?? null,
-      dbType: String(row.db_type),
-      values: parseValues(row.config),
-      parentKey: parent?.key ?? null,
+    for (const some of inChunks(new Set(keys.map(normaliseUuid)))) {
+      const rows = await this.#db.q
+        .selectFrom('data_type as d')
+        .innerJoin('node as n', 'n.id', 'd.node_id')
+        .leftJoin('node as parent', (join) =>
+          join.onRef('parent.id', '=', 'n.parent_id').on('n.parent_id', '>', 0),
+        )
+        .select([
+          'n.unique_id',
+          'n.text',
+          'parent.unique_id as parent_key',
+          'd.alias',
+          'd.editor_alias',
+          'd.editor_ui_alias',
+          'd.db_type',
+          'd.config',
+          'd.node_id',
+          'd.retired_at',
+        ])
+        .where('n.unique_id', 'in', some)
+        .execute()
+      for (const row of rows) {
+        if (row.retired_at !== null && !options.includeRetired)
+          if (!(await this.#neededByItems(Number(row.node_id)))) continue
+        const key = normaliseUuid(String(row.unique_id))
+        found.set(key, {
+          key,
+          alias: (row.alias as string | null) ?? null,
+          name: String(row.text ?? ''),
+          editorAlias: String(row.editor_alias),
+          editorUiAlias: (row.editor_ui_alias as string | null) ?? null,
+          dbType: String(row.db_type),
+          values: parseValues(row.config),
+          parentKey: row.parent_key === null ? null : normaliseUuid(String(row.parent_key)),
+        })
+      }
     }
+    return keys.flatMap((key) => found.get(normaliseUuid(key)) ?? [])
   }
 
   /** Whether a type that is in use, or is a part of one that is, has a field of it. */
@@ -227,13 +306,55 @@ export class DataTypeRepository {
     return rows[0] ? this.byKey(String(rows[0].unique_id), options) : undefined
   }
 
-  async byKeys(keys: readonly string[]): Promise<DataTypeModel[]> {
-    const found: DataTypeModel[] = []
-    for (const key of keys) {
-      const dataType = await this.byKey(key)
-      if (dataType) found.push(dataType)
+  /** `byAlias` of each, by its alias: what a schema sync finds of the files' data types. */
+  async byAliases(
+    aliases: readonly string[],
+    options: { includeRetired?: boolean } = {},
+  ): Promise<Map<string, DataTypeModel>> {
+    const keys = new Map<string, string>()
+    const hidden = new Set<string>()
+    const wanted = new Set(aliases)
+    for (const some of inChunks(wanted)) {
+      if (this.#workspace)
+        for (const row of await this.#db.q
+          .selectFrom('data_type')
+          .select(['alias', 'origin_key'])
+          .where('workspace_id', '=', this.#workspace.id)
+          .where('alias', 'in', some)
+          .orderBy((eb) => eb.case().when('retired_at', 'is', null).then(0).else(1).end())
+          .execute())
+          if (!keys.has(String(row.alias))) keys.set(String(row.alias), String(row.origin_key))
+      const rows = await this.#db.q
+        .selectFrom('data_type as d')
+        .innerJoin('node as n', 'n.id', 'd.node_id')
+        .select(['d.alias', 'n.unique_id'])
+        .where('d.alias', 'in', some)
+        .where('d.workspace_id', 'is', null)
+        .$if(!options.includeRetired, (q) => q.where('d.retired_at', 'is', null))
+        .orderBy((eb) => eb.case().when('d.retired_at', 'is', null).then(0).else(1).end())
+        .execute()
+      const copies = this.#workspace
+        ? await this.#copiesOfKeys(
+            this.#db,
+            rows.map((row) => String(row.unique_id)),
+          )
+        : undefined
+      for (const row of rows) {
+        const alias = String(row.alias)
+        if (keys.has(alias) || hidden.has(alias)) continue
+        if (copies?.has(normaliseUuid(String(row.unique_id)))) hidden.add(alias)
+        else keys.set(alias, String(row.unique_id))
+      }
     }
-    return found
+    const models = new Map(
+      (await this.byKeys([...keys.values()], options)).map((model) => [model.key, model]),
+    )
+    return new Map(
+      [...keys].flatMap(([alias, key]) => {
+        const model = models.get(normaliseUuid(key))
+        return model ? [[alias, model] as const] : []
+      }),
+    )
   }
 
   /** The storage type, which decides which `property_data` column a value uses. */
@@ -548,15 +669,81 @@ export class DataTypeRepository {
   /** Story 973: a grid's settings, each area with the keys it had in what they replace. */
   async #keepingAreas(model: DataTypeModel): Promise<DataTypeModel> {
     if (model.editorAlias !== BLOCK_GRID_EDITOR_ALIAS) return model
-    const before = await this.byKey(model.key, { includeRetired: true })
-    if (!before) return model
-    const settings = ({ values }: DataTypeModel) =>
-      Object.fromEntries(values.map(({ alias, value }) => [alias, value]))
-    const { blocks } = withEarlierAreaKeys(settings(before), settings(model))
-    return {
-      ...model,
-      values: model.values.map((v) => (v.alias === 'blocks' ? { ...v, value: blocks } : v)),
+    return keepingAreas(model, await this.byKey(model.key, { includeRetired: true }))
+  }
+
+  /**
+   * Saves each as `save` does, in the order given. One that is stored as it would be written is
+   * left, and what a workspace has no copy of yet is copied together (story 1101).
+   */
+  async saveAll(
+    models: readonly DataTypeModel[],
+    save: (model: DataTypeModel, one: () => Promise<DataTypeModel>) => Promise<unknown>,
+  ): Promise<void> {
+    const keys = models.map((model) => normaliseUuid(model.key))
+    const before = new Map(
+      (await this.byKeys(keys, { includeRetired: true })).map((model) => [model.key, model]),
+    )
+    const live = new Set<string>()
+    const unheld = new Set<string>()
+    if (this.#workspace) {
+      const copies = await this.#copiesOfKeys(this.#db, keys)
+      for (const key of keys) {
+        const copy = copies.get(key)
+        if (!copy) unheld.add(key)
+        else if (!copy.retired) live.add(key)
+      }
+    } else
+      for (const some of inChunks(new Set(keys)))
+        for (const row of await this.#db.q
+          .selectFrom('data_type as d')
+          .innerJoin('node as n', 'n.id', 'd.node_id')
+          .select('n.unique_id')
+          .where('n.unique_id', 'in', some)
+          .where('d.retired_at', 'is', null)
+          .execute())
+          live.add(normaliseUuid(String(row.unique_id)))
+    const changed: DataTypeModel[] = []
+    const copied: DataTypeModel[] = []
+    for (const model of models) {
+      const key = normaliseUuid(model.key)
+      const was = before.get(key)
+      const written = keepingAreas(model, was)
+      if (unheld.has(key)) copied.push(written)
+      else if (!was || !live.has(key) || !isStoredAs(was, written)) changed.push(model)
     }
+    await this.#copyAll(copied)
+    for (const model of changed) await save(model, () => this.save(model))
+  }
+
+  /** The workspace's first copies of these. */
+  async #copyAll(models: readonly DataTypeModel[]): Promise<void> {
+    const workspace = this.#workspace
+    if (!workspace || models.length === 0) return
+    const parents = new Map(
+      (
+        await this.#nodes.byKeys([...new Set(models.flatMap((model) => model.parentKey ?? []))])
+      ).map((node) => [node.key, node.id]),
+    )
+    const under = grouped(models, ({ parentKey }) =>
+      parentKey ? (parents.get(normaliseUuid(parentKey)) ?? SystemNodes.Root) : SystemNodes.Root,
+    )
+    await this.#db.transaction(async (tx) => {
+      for (const [parentId, some] of under) {
+        const ids = await new NodeRepository(tx).createAll(
+          parentId,
+          ObjectTypes.WorkspaceDataType,
+          some.map((model) => ({ key: this.#stored(model.key), text: model.name })),
+        )
+        const rows = some.map((model) => ({
+          node_id: ids.get(this.#stored(model.key)) as number,
+          workspace_id: workspace.id,
+          origin_key: normaliseUuid(model.key),
+          ...columnsOf(model),
+        }))
+        for (const part of inChunks(rows)) await tx.q.insertInto('data_type').values(part).execute()
+      }
+    })
   }
 
   /** `isNew` refuses an id something has, but for a deleted data type's, which comes back. */
@@ -603,24 +790,12 @@ export class DataTypeRepository {
         ObjectTypes.DataType,
         ObjectTypes.WorkspaceDataType,
       ])
-      const held = currentDataType({
-        editor: model.editorAlias,
-        editorUi: model.editorUiAlias ?? null,
-        config: Object.fromEntries(model.values.map((value) => [value.alias, value.value])),
-      })
-      const config = JSON.stringify(held.config)
+      const columns = columnsOf(model)
       if (existing) {
         await repo.nodes.rename(existing.id, model.name)
         await tx.q
           .updateTable('data_type')
-          .set({
-            alias: model.alias ?? null,
-            editor_alias: held.editor,
-            editor_ui_alias: held.editorUi,
-            db_type: model.dbType,
-            config,
-            retired_at: null,
-          })
+          .set({ ...columns, retired_at: null })
           .where('node_id', '=', existing.id)
           .execute()
       } else {
@@ -640,11 +815,7 @@ export class DataTypeRepository {
             node_id: node.id,
             workspace_id: copy?.workspaceId ?? null,
             origin_key: copy?.originKey ?? null,
-            alias: model.alias ?? null,
-            editor_alias: held.editor,
-            editor_ui_alias: held.editorUi,
-            db_type: model.dbType,
-            config,
+            ...columns,
           })
           .execute()
       }

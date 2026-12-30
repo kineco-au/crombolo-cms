@@ -7,6 +7,7 @@ import { writeFileSync } from 'node:fs'
 import {
   type ContentTypeAggregate,
   type DataTypeModel,
+  normaliseUuid,
   ObjectTypes,
   type PropertyTypeModel,
 } from '@crombolo/core'
@@ -232,12 +233,7 @@ export async function exportSchemaSet(
       .where('n.node_object_type', '=', repo.objectType)
       .orderBy('ct.alias')
       .execute()
-    const out: ContentTypeAggregate[] = []
-    for (const row of rows) {
-      const aggregate = await repo.byKey(String(row.unique_id))
-      if (aggregate) out.push(aggregate)
-    }
-    return out
+    return repo.byKeys(rows.map((row) => String(row.unique_id)))
   }
   const aggregates = await liveTypes(types)
   const mediaAggregates = await liveTypes(mediaTypeRepo)
@@ -266,9 +262,7 @@ export async function exportSchemaSet(
   const dataTypeAliasByKey = new Map<string, string>()
   const exportedDataTypes: SchemaDataType[] = []
   const taken = new Set<string>()
-  for (const row of dataTypeRows) {
-    const model = await dataTypes.byKey(String(row.unique_id))
-    if (!model) continue
+  for (const model of await dataTypes.byKeys(dataTypeRows.map((row) => String(row.unique_id)))) {
     let alias = model.alias
     if (!alias) {
       alias = aliasFromName(model.name)
@@ -297,12 +291,17 @@ export async function exportSchemaSet(
     ObjectTypes.DataTypeContainer,
     ObjectTypes.DataType,
   )
-  const folderOf = async (repo: FolderRepository, key: string) => {
-    const path = await repo.pathOf(key)
-    return path.length > 0 ? path.join('/') : undefined
+  /** The folder of each of these that is in one, by its key. */
+  const foldersOf = async (repo: FolderRepository, keys: readonly string[]) => {
+    const paths = await repo.pathsOf(keys)
+    return (key: string) => paths.get(normaliseUuid(key))?.join('/')
   }
+  const dataTypeFolder = await foldersOf(
+    dataTypeFolders,
+    exportedDataTypes.map((d) => d.key as string),
+  )
   for (const d of exportedDataTypes) {
-    const folder = await folderOf(dataTypeFolders, d.key as string)
+    const folder = dataTypeFolder(d.key as string)
     if (folder) d.folder = folder
   }
   const ctx: ExportContext = {
@@ -320,9 +319,13 @@ export async function exportSchemaSet(
     return language
   })
   const contentTypes: SchemaContentType[] = []
+  const typeFolder = await foldersOf(
+    typeFolders,
+    aggregates.map((a) => a.key),
+  )
   for (const a of aggregates) {
     const type = toSchemaContentType(a, ctx)
-    const folder = await folderOf(typeFolders, a.key)
+    const folder = typeFolder(a.key)
     if (folder) type.folder = folder
     // A system type needs a file only once a site has extended it.
     const shipped = SYSTEM_CONTENT_TYPES.find((t) => t.key === a.key)
@@ -339,11 +342,15 @@ export async function exportSchemaSet(
     ObjectTypes.MediaType,
   )
   const mediaTypes: SchemaContentType[] = []
+  const mediaTypeFolder = await foldersOf(
+    mediaTypeFolders,
+    mediaAggregates.map((a) => a.key),
+  )
   for (const a of mediaAggregates) {
     // Media types carry neither templates nor a cleanup policy.
     const type = toSchemaContentType(a, ctx)
     type.cleanup = { prevent: false }
-    const folder = await folderOf(mediaTypeFolders, a.key)
+    const folder = mediaTypeFolder(a.key)
     if (folder) type.folder = folder
     const shipped = SYSTEM_MEDIA_TYPES.find((t) => t.key === a.key)
     if (shipped) {
@@ -359,11 +366,15 @@ export async function exportSchemaSet(
     ObjectTypes.MemberType,
   )
   const memberTypes: SchemaContentType[] = []
+  const memberTypeFolder = await foldersOf(
+    memberTypeFolders,
+    memberAggregates.map((a) => a.key),
+  )
   for (const a of memberAggregates) {
     // Member types carry neither templates, a cleanup policy, nor children.
     const type = toSchemaContentType({ ...a, allowedContentTypes: [] }, ctx)
     type.cleanup = { prevent: false }
-    const folder = await folderOf(memberTypeFolders, a.key)
+    const folder = memberTypeFolder(a.key)
     if (folder) type.folder = folder
     memberTypes.push(type)
   }

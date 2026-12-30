@@ -321,6 +321,53 @@ export class NodeRepository {
     return { ...created, path }
   }
 
+  /**
+   * `create` of many under one parent, in the order given, in a few statements: their ids by key.
+   * None of the keys is in use.
+   */
+  async createAll(
+    parentId: number,
+    objectType: string,
+    items: ReadonlyArray<{ key: string; text: string }>,
+  ): Promise<Map<string, number>> {
+    const ids = new Map<string, number>()
+    if (items.length === 0) return ids
+    const parent = parentId === SystemNodes.Root ? undefined : await this.byId(parentId)
+    const first = await this.nextPlace(parentId, objectType)
+    const now = DbDate.toDb(new Date())
+    const rows = items.map(({ key, text }, at) => ({
+      unique_id: normaliseUuid(key),
+      parent_id: parentId,
+      level: parent ? parent.level + 1 : 1,
+      path: '',
+      sort_order: first + at,
+      trashed: this.#db.dialect.boolValue(false) as boolean,
+      node_user: null,
+      text,
+      node_object_type: objectType,
+      create_date: now,
+      tree_group: 1,
+      workspace_id: null,
+    }))
+    const above = `${parent ? parent.path : SystemNodes.Root},`
+    for (const some of inChunks(rows)) {
+      const made = await refusingIdInUse(() =>
+        this.#db.q.insertInto('node').values(some).returning(['id', 'unique_id']).execute(),
+      )
+      for (const row of made) ids.set(normaliseUuid(String(row.unique_id)), Number(row.id))
+      await this.#db.q
+        .updateTable('node')
+        .set({ path: sql<string>`cast(${above} as text) || cast(id as text)` })
+        .where(
+          'id',
+          'in',
+          made.map((row) => Number(row.id)),
+        )
+        .execute()
+    }
+    return ids
+  }
+
   async rename(id: number, text: string): Promise<void> {
     await this.#db.q.updateTable('node').set({ text }).where('id', '=', id).execute()
   }
