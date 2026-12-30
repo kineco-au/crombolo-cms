@@ -22,6 +22,7 @@ As an editor, I want one list of what is about to change on the site and what ha
 - The strip with *Changes* in it, the list, and the list empty.
 - The Settings dashboard under its new name.
 - An entry in a page's History that opens its change.
+- A published change that deleted something: *Delete permanently* for the items picked, and how one deleted permanently is listed (`1036` builds it).
 - Its rows: waiting, scheduled, published, undone, and one the reader may not open.
 - A change's page: waiting; scheduled; not published; waiting for approval; published; undone; from another site, with and without conflicts.
 - What *Publish…* and *Unpublish…* open, and *Edit in workspace* there.

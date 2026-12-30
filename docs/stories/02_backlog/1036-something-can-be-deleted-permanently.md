@@ -68,7 +68,7 @@ Backups made before still hold what was deleted, which the guide says.
 
 **Decided by the maintainer, 2026-12-30:** its name stays, in *Changes*, the audit log, notices and what is waiting to be sent. What it held goes. The confirmation says so before anything is deleted: *Its name stays in Changes and the audit log.* Where a change has the name only inside the text that is taken out, step 1 keeps the name, and its languages’ names, with the row. The guide says that a name with a person’s details in it isn’t removed by this.
 
-**To be decided:** what somebody does who left the box unticked. Recommended: the change that deleted it, in *Changes*, offers *Delete permanently* for what it holds, and `crombolo content delete --permanently` takes the key of something deleted already. It is step 1 with no deletion before it.
+**Decided by the maintainer, 2026-12-30:** something deleted with the box unticked, or that left the bin by itself (`1152`), can be deleted permanently afterwards. The change that deleted it offers *Delete permanently* on its page (`1149`), for the items picked from it, to whoever may delete from the bin. The rest of the change can still be undone. `crombolo content delete --permanently` takes the key of something deleted already. It is step 1 with no deletion before it.
 
 **To be decided:** whether bringing back the earlier versions is a story of its own, after 0.118.0. Recommended: yes. `versionsKept` and `versionsBack` work for every kind, and only media uses them (`keptVersions`, `removed-below.ts`). But every change that deletes would grow by each version of each page, and an undo goes through a workspace, which can hold none of Main’s. What is restored from the bin keeps its versions.
 
@@ -86,7 +86,7 @@ Backups made before still hold what was deleted, which the guide says.
 - [ ] *Changes* still says that something was deleted, by whom and when, and not what it held. Its undo says that it was deleted permanently, and brings back the rest of that change. An export of any change that named it goes through and says it is left out.
 - [ ] Someone who may not delete from the bin isn’t offered the box and is refused, by the back office, the Management API, the command and the protocol alike.
 - [ ] A server stopped partway leaves an item that is whole or one that the next server finishes erasing, on both databases. Nothing of it is in the journal or the log.
-- [ ] Something deleted with the box unticked can be deleted permanently afterwards, as decided above.
+- [ ] Something deleted with the box unticked or that left the bin by itself, can be deleted permanently afterwards, from the change that deleted it and by its key on the command line. The other items of that change are still brought back by its undo.
 - [ ] The undo of any other deletion brings back the earlier versions of each item. No item has a scheduled time to bring back (`1122`), which a test shows for a change recorded by 0.117.0.
 - [ ] `crombolo content delete` and `crombolo recycle-bin empty` take `--permanently`, for pages, media and the Library, and ask first unless given `--yes`, here and with `--profile`. A site too old to erase refuses it, and says why.
 - [ ] Both ways of deleting are in the pairs and sequences of `938`, and in the round trips of `950`.
