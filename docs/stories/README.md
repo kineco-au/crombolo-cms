@@ -112,7 +112,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `754` | An action signs a member in | should | M | ready | 733 |
 | `1067` | Media moved by hand is judged by where it was, too (0.117.0) | should | S | in progress | 908 |
 | `1074` | An import of media goes on though a type is saved beside it (0.117.0) | should | S | in progress | 1069 |
-| `1085` | A branch written as content files stays in its place (0.117.0) | must | S | ready | 984 |
 
 ### Epic E — Cross-cutting
 
@@ -291,17 +290,12 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `945` | Publishing on a large site doesn’t wait for the whole site (0.117.0) | must | M | in progress | — |
 | `951` | A benchmark that gets worse is noticed (0.118.0) | must | S | backlog | 945 |
 | `1101` | Saving or publishing a type takes no longer as a site gains types (0.117.0) | must | M | in progress | — |
-| `952` | A server stopped halfway leaves a sound site (0.117.0) | must | M | in progress | 940 |
 | `1029` | The pairs and sequences try big branches, more set-ups and slow work | should | M | backlog | 938, 939 |
 | `1030` | What the screens send is tried in the sequences | should | M | backlog | 938 |
 | `1032` | A test notices code broken on purpose | should | M | ready | — |
-| `1033` | Random sequences are run each night | should | S | backlog | 938 |
+| `1033` | Random sequences are run each night (0.117.0) | must | S | in progress | — |
 | `1035` | What changed is read through before each release | should | S | ready | — |
 | `1037` | The database refuses what the damage check looks for | should | L | ready | 940 |
-| `1042` | Two at once: a first visit, and an edit during a move (0.117.0) | should | S | in progress | — |
-| `1058` | Checking Main doesn't start a compiler nobody reads (0.117.0) | must | S | in progress | — |
-| `1064` | A revert cut short between its pages and its files is finished (0.117.0) | should | M | in progress | 1041 |
-| `1066` | A field published on one server is shown by all of them (0.117.0) | must | M | in progress | 1001, 1028 |
 | `1073` | A server goes on without an error once its Postgres database is put back (0.117.0) | should | S | in progress | 952 |
 | `1092` | What pages, media and the Library do differently is listed (0.118.0) | should | S | ready | — |
 | `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.118.0) | should | L | backlog | 1092 |

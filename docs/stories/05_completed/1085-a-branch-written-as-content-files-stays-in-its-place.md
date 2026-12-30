@@ -19,7 +19,7 @@ Found by the integration test of approvals, 2026-12-30, as the stability branch 
 - [x] A branch applied again stays under the page it is under, straight to Main and in a workspace, the first time and after. — The first two tests there.
 - [x] It is taken where its top page's type isn't allowed at the top level. — The third.
 - [x] A page whose file is moved out of its parent's folder still moves, where the parent is one of the files. — The fourth.
-- [ ] The integration tests of approvals pass again.
+- [x] The integration tests of approvals pass again: `workflows.integration.ts`, three of three, in the full integration run on SQLite (229 pass, 0 fail, 2026-12-30).
 - [x] No operation is added, so nothing joins the pairs and sequences of 938.
 - [x] No new `crombolo` command. The docs say so where they describe it, with tests on SQLite and Postgres and release notes. — `docs/bundles.md`. The files are read before the database is asked, so the test runs the commands on SQLite; the import after it is `984`'s, tested on both.
 
