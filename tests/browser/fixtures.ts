@@ -202,7 +202,11 @@ export const test = base.extend<{ diagnostics: Diagnostics }>({
           ),
           contentType: 'application/json',
         })
-      expect(diagnostics.unexpected(), 'the browser reported problems').toEqual([])
+      const unexpected = diagnostics.unexpected()
+      // One published is gone already, and refused.
+      for (const key of made.splice(0))
+        await page.request.delete(`${WORKSPACES}/${key}`, { timeout: 10_000 }).catch(() => {})
+      expect(unexpected, 'the browser reported problems').toEqual([])
     },
     { auto: true },
   ],
@@ -236,6 +240,45 @@ export async function showInTree(page: Page, name: string): Promise<void> {
     await expect(row).not.toHaveCount(0, { timeout: 3_000 })
   }).toPass({ timeout: 30_000 })
 }
+
+/**
+ * Opens a tree item's action menu and runs one action. The actions button shows
+ * on hover and is named for its item; tree items nest, so matching by text alone
+ * can open an ancestor's menu.
+ */
+export async function openAction(
+  page: Page,
+  itemName: string,
+  action: string,
+  entity = 'Document',
+) {
+  const tree = page.locator('umb-section-sidebar')
+  await expect(async () => {
+    // A miss that opened another dialog is closed, so the next try can reach the tree.
+    await page.keyboard.press('Escape')
+    const link = tree
+      .getByRole('link', { name: itemName, exact: true })
+      .filter({ visible: true })
+      .last()
+    // Away from the sidebar's bottom edge, where a long tree's last row puts its buttons.
+    await link.evaluate((row) => row.scrollIntoView({ block: 'center' }))
+    await link.hover()
+    await page
+      .getByRole('button', { name: `View actions for '${itemName}'` })
+      .filter({ visible: true })
+      .last()
+      .click({ force: true, timeout: 2_000 })
+    // The menu's entry; the row may show the same action as a button beside it.
+    await page
+      .locator(`uui-menu-item[data-mark="entity-action:Umb.EntityAction.${entity}.${action}"]`)
+      .filter({ visible: true })
+      .click({ timeout: 2_000 })
+  }).toPass({ timeout: 15_000 })
+}
+
+/** The open sidebar or dialog's button, e.g. its Save. */
+export const modalButton = (page: Page, name: string | RegExp) =>
+  page.locator('uui-modal-sidebar, uui-modal-dialog').last().getByRole('button', { name })
 
 /** Signs in through the real login screen, as an editor would, and lets the backoffice settle. */
 export async function signIn(
@@ -369,6 +412,62 @@ export async function saveAndPublish(page: Page, culture: string): Promise<void>
 export const saveInWorkspace = (page: Page) =>
   page.getByTestId('workspace-action:Crombolo.WorkspaceAction.Document.SaveInWorkspace')
 
+const WORKSPACES = '/crombolo/crombolo/api/workspaces'
+
+/** Those the test that is running made, taken away after it. */
+const made: string[] = []
+
+export interface Working {
+  key: string
+  name: string
+  /** What a request of the test's own carries, to read or change something there. */
+  headers: Record<string, string>
+}
+
+/** A new workspace, made through the API, that the tab works in from the next address it opens. */
+export async function workInWorkspace(
+  page: Page,
+  name = `Work ${Math.random().toString(36).slice(2, 7)}`,
+): Promise<Working> {
+  const opened = await page.request.post(WORKSPACES, { data: { name } })
+  expect(opened.status(), await opened.text()).toBe(201)
+  const { key } = (await opened.json()) as { key: string }
+  made.push(key)
+  await page.evaluate(
+    (chosen) => sessionStorage.setItem('crombolo.workspace', JSON.stringify(chosen)),
+    { key, name },
+  )
+  return { key, name, headers: { 'crombolo-workspace': key } }
+}
+
+/** The tab in Main again, from the next address it opens. */
+export const workInMain = (page: Page) =>
+  page.evaluate(() => sessionStorage.removeItem('crombolo.workspace'))
+
+/** What a test needs in Main: made with the headers given, in a workspace that is then published. */
+export async function inMain<T>(
+  page: Page,
+  make: (headers: Record<string, string>) => Promise<T>,
+): Promise<T> {
+  const opened = await page.request.post(WORKSPACES, { data: { name: 'Set up' } })
+  expect(opened.status(), await opened.text()).toBe(201)
+  const { key } = (await opened.json()) as { key: string }
+  const answer = await make({ 'crombolo-workspace': key })
+  await publishWorkspace(page, { key })
+  return answer
+}
+
+/** Publishes a workspace through the API, agreeing to whatever it asks about. */
+export async function publishWorkspace(page: Page, { key }: { key: string }) {
+  const { toAccept = [] } = (await (
+    await page.request.get(`${WORKSPACES}/${key}/publish`)
+  ).json()) as { toAccept?: Array<{ id: string }> }
+  const live = await page.request.post(`${WORKSPACES}/${key}/publish`, {
+    data: { accept: toAccept.map(({ id }) => id) },
+  })
+  expect(live.ok(), await live.text()).toBe(true)
+}
+
 /** *Scheduling*, where a workspace or a release is published or given a time (story 1116). */
 export const scheduling = (page: Page) => page.getByRole('region', { name: 'Scheduling' })
 
@@ -377,13 +476,38 @@ export const editInWorkspace = (page: Page) =>
   page.locator('crombolo-edit-in-workspace').getByRole('button', { name: 'Edit in workspace' })
 
 /** Story 1114: from Main to a new workspace, named after what is open. */
-export async function editInNewWorkspace(page: Page) {
+export async function editInNewWorkspace(page: Page): Promise<Working> {
   await editInWorkspace(page).click({ timeout: 30_000 })
   await page
     .locator('crombolo-edit-in-workspace')
     .getByRole('menuitem', { name: 'New workspace', exact: true })
     .click()
   await expect(editInWorkspace(page)).toHaveCount(0, { timeout: 30_000 })
+  return madeHere(page)
+}
+
+/** The workspace the tab is in, taken away after the test: one the screen made. */
+async function madeHere(page: Page): Promise<Working> {
+  const { key, name } = (await page.evaluate(() =>
+    JSON.parse(sessionStorage.getItem('crombolo.workspace') ?? '{}'),
+  )) as { key: string; name: string }
+  made.push(key)
+  return { key, name, headers: { 'crombolo-workspace': key } }
+}
+
+/** What Main asks before a change to what a workspace can hold (story 1114). */
+export const mainAsks = (page: Page) => page.locator('dialog.crombolo-main-ask-dialog')
+
+/** Answers Main's asking with *New workspace*, and waits for the tab to be there. */
+export async function goOnInNewWorkspace(page: Page): Promise<Working> {
+  await mainAsks(page).getByRole('menuitem', { name: 'New workspace' }).click({ timeout: 30_000 })
+  await expect(mainAsks(page)).toHaveCount(0)
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem('crombolo.workspace')), {
+      timeout: 30_000,
+    })
+    .toBeTruthy()
+  return madeHere(page)
 }
 
 /** Publishes what *Scheduling* is about, now. */
