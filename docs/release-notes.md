@@ -50,6 +50,15 @@ point at `docs/stories/`.
 
   *Upgrading:* a command of 0.117.0 or earlier run just before the upgrade is still named for a minute after it ends.
 
+- **A server that waits for a restart after types are published says so (1109).** After `crombolo types sync` or an upgrade beside a running server, that server takes no writes until it is restarted. That is meant, but it said *Try again shortly*, and the command said nothing.
+  - A refused save now says *This server has to be restarted to take the types that were published, so nothing was changed.* The API answers `restart: true` beside it, and the codes are as they were.
+  - `/health` has `restart: true`, and `crombolo status` and the *Servers* health check name the server.
+  - `crombolo types sync`, `crombolo upgrade` and each other command that applies the site's definitions end with *Restart these servers: …*, and list them as `servers` with `-o json`.
+
+  A server that takes the types up by itself is not named, and still says to try again shortly. No migration and no new command. `docs/operations.md`.
+
+  *Upgrading:* a command that applies definitions beside a running server may take up to seven seconds longer. `crombolo status` exits with 20 while a server waits for a restart.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

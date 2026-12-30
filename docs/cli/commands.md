@@ -203,6 +203,7 @@ crombolo status
   - `role` (string)
   - `release` (string)
   - `older` (boolean)
+  - `restart` (boolean)
 - `memory` (object)
 - `after` (object)
   - `lost` (integer)
@@ -441,6 +442,7 @@ crombolo types new data-type brandColour --editor Umbraco.ColorPicker --color "#
 
 - `created` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`, `confirmation_required`, `unavailable`.
@@ -485,6 +487,7 @@ crombolo schema sync [--force-retire-types]
 - `changed` (boolean)
 - `summary` (string)
 - `problems` (array of object)
+- `servers` (array of string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -715,6 +718,7 @@ crombolo types new data-type brandColour --editor Umbraco.ColorPicker --color "#
 
 - `created` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`, `confirmation_required`, `unavailable`.
@@ -780,6 +784,7 @@ crombolo types property add tableBooking seat --type dropdown --choice Window --
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -825,6 +830,7 @@ crombolo types property move article summary --tab Content --before body
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -867,6 +873,7 @@ crombolo types property remove article subtitle
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -912,6 +919,7 @@ crombolo types property rename article subtitle standfirst --everywhere
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `renamed` (object)
 - `alsoIn` (array of string)
 
@@ -987,6 +995,7 @@ crombolo types property update delivery postcode --set country=GB
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -1053,6 +1062,7 @@ crombolo types remove shortText
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -1098,6 +1108,7 @@ crombolo types rename shortText headline --kind data
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `renamed` (object)
 - `alsoIn` (array of string)
 
@@ -1147,6 +1158,7 @@ crombolo types sync [--force-retire-types]
 - `changed` (boolean)
 - `summary` (string)
 - `problems` (array of object)
+- `servers` (array of string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -1190,6 +1202,7 @@ crombolo types tab add article SEO --after Content
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -1234,6 +1247,7 @@ crombolo types tab move article SEO --before Content
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -1277,6 +1291,7 @@ crombolo types tab remove article Extras --move-to Content
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -1320,6 +1335,7 @@ crombolo types tab rename article Content Story
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -1414,6 +1430,7 @@ crombolo types update articlePicker --allow article --start-at /Home/News
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -1447,6 +1464,7 @@ crombolo languages add en-GB --default
 - `created` (array of string)
 - `languages` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`.
 
@@ -1501,6 +1519,7 @@ crombolo languages remove de-DE --accept deleted --profile production
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 - `use` (object)
 - `heldBy` (array of object)
@@ -1540,6 +1559,7 @@ crombolo languages update en-GB --default
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -1640,6 +1660,7 @@ crombolo forms remove oldSurvey
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -1750,6 +1771,7 @@ crombolo workflows new media-review --kind media --approver media-team
 
 - `created` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`.
 
@@ -1845,6 +1867,7 @@ crombolo workflows remove article-sign-off --dry-run
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -1905,6 +1928,7 @@ crombolo workflows stage add article-sign-off legal --approver legal --required 
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -1937,6 +1961,7 @@ crombolo workflows stage remove article-sign-off legal
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -1976,6 +2001,7 @@ crombolo workflows stage update article-sign-off review --add-approver editor --
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -2020,6 +2046,7 @@ crombolo workflows update article-sign-off --content-type news --self-approval r
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -7751,6 +7778,7 @@ crombolo site build --template demo/harbourstone --out ./harbourstone-bundle
 - `out` (string)
 - `nodes` (integer)
 - `code` (integer)
+- `servers` (array of string)
 - `findings` (array of object)
   - `file` (string)
   - `line` (integer)
@@ -8183,6 +8211,7 @@ crombolo site urls --hide-top-level
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -8631,6 +8660,7 @@ crombolo pull --from production --to riverside-copy
 - `runId` (string)
 - `changes` (integer)
 - `media` (object)
+- `servers` (array of string)
 - `serving` (object)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `timeout`, `unavailable`, `confirmation_required`.
@@ -8687,6 +8717,7 @@ crombolo push --from riverside-copy --to staging
 - `runId` (string)
 - `changes` (integer)
 - `media` (object)
+- `servers` (array of string)
 
 **Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `timeout`, `unavailable`, `confirmation_required`.
 
@@ -11474,6 +11505,7 @@ crombolo users groups export reviewers
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -11543,6 +11575,7 @@ crombolo users groups new bloggers --name Bloggers --section site --start-at /Ho
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 - `placed` (object)
   - `key` (string)
@@ -11628,6 +11661,7 @@ crombolo users groups remove reviewers --move-users-to editors
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`, `conflict`, `confirmation_required`, `unavailable`.
@@ -11727,6 +11761,7 @@ crombolo users groups update writers --start-at /Home/Blog --media-start-at root
 - `applied` (boolean)
 - `findings` (array of string)
 - `schema` (string)
+- `servers` (array of string)
 - `hosted` (object)
 - `placed` (object)
   - `key` (string)
@@ -13956,6 +13991,7 @@ crombolo upgrade [--plan] [--force <force>] [--force-retire-types] [--set <set>]
   - `pages` (number)
   - `bytes` (number)
   - `fallback` (string)
+- `servers` (array of string)
 
 **Fails with:** `usage`, `internal`, `refused`.
 
