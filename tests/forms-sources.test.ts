@@ -65,6 +65,7 @@ export default ({ model }) => <main>{model.name === 'Contact' ? <Enquiry /> : mo
     }),
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

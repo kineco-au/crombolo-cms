@@ -60,6 +60,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
     'components/content-types/contentPage.tsx': VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir,
       componentsDir: join(root, 'components'),

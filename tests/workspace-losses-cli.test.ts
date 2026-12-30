@@ -10,6 +10,7 @@ import { ContentTypeRepository } from '@crombolo/data'
 import { OUTCOMES } from '../packages/cli/src/errors.ts'
 import { commandBeside } from './support/command.ts'
 import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
+import { pagesInMain } from './support/in-main.ts'
 import { type LocalSite, localSite, serveSite } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
@@ -51,19 +52,24 @@ export const contentPage = pageType({
 })
 `,
     })
-    h = await serveSite(here, {
-      workspaces: true,
-      schemaWritable: true,
-      cliTokens: true,
-      remote: {
-        enabled: true,
-        environment: 'production',
-        protected: false,
-        approvals: false,
-        maxUploadBytes: 1024 ** 2,
-        access: 'content',
+    h = await serveSite(
+      here,
+      {
+        workspaces: true,
+        schemaWritable: true,
+        cliTokens: true,
+        remote: {
+          enabled: true,
+          environment: 'production',
+          protected: false,
+          approvals: false,
+          maxUploadBytes: 1024 ** 2,
+          access: 'content',
+        },
       },
-    })
+      {},
+      { eachPublished: true },
+    )
     listening = Bun.serve({ port: 0, fetch: (request) => h.server.fetch(request) })
     mkdirSync(join(here.dir, 'elsewhere'))
     writeFileSync(
@@ -75,28 +81,13 @@ export const contentPage = pageType({
         token: string
       }
     ).token
+    await pagesInMain(h, [
+      { type: 'contentPage', name: 'One', values: { summary: 'One' } },
+      { type: 'contentPage', name: 'Two', values: { summary: 'Two' } },
+      { type: 'contentPage', name: 'Draft', values: { summary: 'Draft' }, down: true },
+    ])
     const type = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
       ?.key as string
-    for (const [name, live] of [
-      ['One', true],
-      ['Two', true],
-      ['Draft', false],
-    ] as const) {
-      const made = await h.post(`${V1}/document`, {
-        documentType: { id: type },
-        template: null,
-        parent: null,
-        values: [{ alias: 'summary', culture: null, segment: null, value: name }],
-        variants: [{ culture: null, segment: null, name }],
-      })
-      expect(made.status, await made.clone().text()).toBe(201)
-      const key = made.headers.get('umb-generated-resource')
-      if (live)
-        expect(
-          (await h.put(`${V1}/document/${key}/publish`, { publishSchedules: [{ culture: null }] }))
-            .status,
-        ).toBe(200)
-    }
     const opened = await h.post(`${BACKOFFICE}/crombolo/api/workspaces`, { name: 'Tidy' })
     const { key } = (await opened.json()) as { key: string }
     const headers = { 'content-type': 'application/json', 'crombolo-workspace': key }

@@ -82,6 +82,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
     JSON.stringify({ name: 'a-site', dependencies: { '@crombolo/simple-redirects': '*' } }),
   )
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

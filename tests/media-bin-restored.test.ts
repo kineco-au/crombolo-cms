@@ -80,6 +80,7 @@ beforeAll(async () => {
   mkdirSync(join(root, 'schema'), { recursive: true })
   writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
   h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), mediaDir: join(root, 'media') },
   })
   make = mediaMaker(h)

@@ -22,7 +22,7 @@ afterEach(async () => {
 const WORKSPACES = `${BACKOFFICE}/crombolo/api/workspaces`
 
 async function site(extra: Record<string, unknown> = {}) {
-  const h = await signedInServer({ config: { workspaces: true, ...extra } })
+  const h = await signedInServer({ eachPublished: true, config: { workspaces: true, ...extra } })
   open.push(h)
   const send = (method: string, path: string, body?: unknown, workspace?: string) =>
     h.call(path, {

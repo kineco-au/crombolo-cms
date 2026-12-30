@@ -74,6 +74,7 @@ export const accountPage = pageType({ name: 'Account', allowAtRoot: true })
   const carts = new Map<string, SampleCart>()
   const shop = sampleCommerce({ carts, customers: { issuer: fake.issuer, clientId: CLIENT_ID } })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -286,6 +287,7 @@ describe('the shop’s sign-in at start', () => {
   test('is refused without a shop offering it, or a secret key to seal its tokens', async () => {
     await expect(
       signedInServer({
+        eachPublished: true,
         config: {
           commerce: sampleCommerce(),
           secretKey: SECRET_KEY,
@@ -295,6 +297,7 @@ describe('the shop’s sign-in at start', () => {
     ).rejects.toThrow('offers no customer sign-in')
     await expect(
       signedInServer({
+        eachPublished: true,
         config: {
           commerce: sampleCommerce({ customers: { issuer: 'https://id.example', clientId: 'c' } }),
           secretKey: undefined,

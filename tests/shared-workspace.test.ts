@@ -108,7 +108,7 @@ describe(`Main under the workspace routes (${dialectUnderTest})`, () => {
       'components/content-types/contentPage.tsx': 'export default () => <h1>Welcome</h1>\n',
     })
     writeFileSync(join(root, 'package.json'), '{ "name": "site" }\n')
-    h = await signedInServer({ config: siteConfig() })
+    h = await signedInServer({ eachPublished: true, config: siteConfig() })
     const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
       ?.key as string
     const created = await h.post(`${V1}/document`, {

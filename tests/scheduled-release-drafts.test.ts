@@ -25,7 +25,7 @@ const until = async (check: () => Promise<boolean>) => {
 describe(`a draft of Main's agreed to and scheduled (${dialectUnderTest}, story 969)`, () => {
   /** A page changed in a workspace, and drafts of its other field in Main. */
   const changed = async (type: 'note' | 'policy') => {
-    const s = await site()
+    const s = await site({ writesMain: '1123' })
     const page = await s.page(type, 'Home')
     const key = await s.workspace('Spring', [[page, 'Home sale']])
     const draft = async (more: string) =>
@@ -176,6 +176,7 @@ describe(`a draft of Main's agreed to and scheduled (${dialectUnderTest}, story 
 
   test('what a deletion takes that grew since its approval, agreed to as the release is scheduled', async () => {
     const s = await site({
+      writesMain: '1123',
       files: {
         'components/content-types/policy.type.ts': type('policy', 'Policy').replace(
           'allowAtRoot: true,',

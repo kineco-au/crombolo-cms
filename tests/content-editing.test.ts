@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -52,6 +53,7 @@ async function site() {
   writeFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), TYPE)
   writeFileSync(join(root, 'components', 'content-types', 'contentPage.tsx'), VIEW)
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -122,6 +124,7 @@ describe('story 024 move, copy, sort', () => {
   })
 
   test('copy makes an unpublished twin with a free name, with or without its branch', async () => {
+    aboutMain('1123')
     const { h, create, publish, children, names } = await site()
     const home = await create('Home')
     const about = await create('About', home)
@@ -263,6 +266,7 @@ describe('story 024 recycle bin', () => {
 
 describe('story 024 publishing a branch and past versions', () => {
   test('publish with descendants publishes what was published, or everything, skipping what cannot', async () => {
+    aboutMain('1123')
     const { h, create, publish, children } = await site()
     const home = await create('Home')
     const a = await create('A', home)
@@ -322,6 +326,7 @@ describe('story 024 publishing a branch and past versions', () => {
   })
 
   test('publish with descendants takes a page with no languages as the back office names it', async () => {
+    aboutMain('1123')
     const { h, create, children } = await site()
     const home = await create('Home')
     await create('A', home)
@@ -369,6 +374,7 @@ describe('story 024 publishing a branch and past versions', () => {
 
 describe('story 024 scheduled publishing', () => {
   test('a future publish time waits for the job; an unpublish time takes the page down later', async () => {
+    aboutMain('1122')
     const { h, create } = await site()
     const home = await create('Home')
     const inAnHour = new Date(Date.now() + 60 * 60_000)
@@ -419,6 +425,7 @@ describe('story 024 scheduled publishing', () => {
   })
 
   test('a page with a publish to come is flagged wherever it is listed (story 268)', async () => {
+    aboutMain('1122')
     const { h, create } = await site()
     const home = await create('Home')
     const about = await create('About', home)
@@ -466,6 +473,7 @@ describe('story 024 scheduled publishing', () => {
   })
 
   test('publishing now clears a pending schedule; a bad date is refused', async () => {
+    aboutMain('1122')
     const { h, create } = await site()
     const home = await create('Home')
     const later = new Date(Date.now() + 60 * 60_000).toISOString()
@@ -491,6 +499,7 @@ describe('story 024 scheduled publishing', () => {
 
 describe('story 024 version cleanup', () => {
   test('prunes by age and per day, keeps pinned and current versions, and every kept version reads as before', async () => {
+    aboutMain('1123')
     const { h, create } = await site()
     const page = await create('Page', null, 'A1')
     const save = (title: string, body?: string) =>
@@ -684,6 +693,7 @@ describe('story 024 culture and hostnames, notifications', () => {
 
 describe('story 024 preview', () => {
   test('the preview URL enters preview; a signed-in editor then sees drafts, and nobody else does', async () => {
+    aboutMain('1123')
     const { h, create, publish } = await site()
     const home = await create('Home', null, 'Published title')
     await publish(home)

@@ -81,6 +81,7 @@ async function site() {
     'components/content-types/contentPage.tsx': VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

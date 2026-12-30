@@ -166,6 +166,7 @@ async function site(options: { workspaces?: boolean; file?: boolean } = {}) {
   made.push(root)
   writeFiles(root, FILES)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

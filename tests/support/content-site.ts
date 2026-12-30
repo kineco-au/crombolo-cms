@@ -62,6 +62,7 @@ export async function contentSite(
   const root = mkdtempSync(join(process.cwd(), 'output', 'content-site-'))
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...CONTENT_SITE, ...files })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

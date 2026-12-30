@@ -5,6 +5,7 @@
  * runs first and its changes are taken as bytes. Before 0.108.0 the second of two merged on one
  * site kept its name, and its change was refused on a copy: `calledAsBefore` makes such a pair.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,6 +18,7 @@ import {
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { exportBundle, importBundle } from '@crombolo/transfer'
 import { unpackChange } from '../packages/server/src/remote-changes.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
@@ -66,6 +68,7 @@ async function site() {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       stylesheetsDir: join(root, 'css'),
       scriptsDir: join(root, 'scripts'),
@@ -336,6 +339,7 @@ describe(`a page beside one of its name (${dialectUnderTest})`, () => {
   }, 30_000)
 
   test('moved beside one, it takes a free name, live where it was live as it stood', async () => {
+    aboutMain('1123')
     const here = await site()
     const about = await here.make('About')
     await here.make('Team', { parent: about.id })
@@ -617,6 +621,7 @@ test('two a file or a change brings together keep one name, and a third takes a 
 
 describe(`names in languages (${dialectUnderTest})`, () => {
   test('a name is beside others in its own language, and one in none is beside them all', async () => {
+    aboutMain('1123')
     const s = await languageSite({ varies: true })
     try {
       const first = await s.create({ [EN]: 'Team', [DA]: 'Hold' }, { [EN]: 'A', [DA]: 'B' })

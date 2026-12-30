@@ -2,11 +2,13 @@
  * Story 594: reverting a change leaves a page served as it was before the change, in each
  * language, and puts back the draft it had, with none of it live.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, DocumentRepository, TransferRunRepository } from '@crombolo/data'
 import { exportBundle, importBundle, revertRun } from '@crombolo/transfer'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -62,6 +64,7 @@ async function site() {
   dirs.push(root)
   writeFiles(root, FILES)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -185,6 +188,7 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
   })
 
   test('an edit only saved: nothing live moves, and the draft goes back', async () => {
+    aboutMain('1123')
     const s = await site()
     const key = await s.setUp.make('Old')
     await s.setUp.publish(key)
@@ -196,6 +200,7 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
   })
 
   test('a page never published before is not live after, and its draft is back', async () => {
+    aboutMain('1123')
     const s = await site()
     const key = await s.setUp.make('Old')
     await s.save(key, 'New')
@@ -236,6 +241,7 @@ describe(`a reverted change leaves a page served as it was (${dialectUnderTest},
   })
 
   test('live in one language of two: the other stays unpublished', async () => {
+    aboutMain('1123')
     const s = await site()
     const key = await s.setUp.make(A)
     await s.setUp.publish(key, ['en-US'])

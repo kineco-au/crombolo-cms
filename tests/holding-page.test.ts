@@ -210,6 +210,7 @@ async function site() {
     'public/crumb.svg': '<svg xmlns="http://www.w3.org/2000/svg"/>',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

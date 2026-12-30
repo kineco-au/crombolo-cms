@@ -2,10 +2,12 @@
  * Story 895: undoing a change takes no other work away. An import in the back office is a change of
  * its own, and a file somebody else changed since, or while the change was open, is in the way.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ChangeRepository, DictionaryRepository, fileHash } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -39,6 +41,7 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
     root = mkdtempSync(join(process.cwd(), 'output', 'undo-others-'))
     writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'css/site.css': 'body { color: black; }\n' })
     ada = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),
@@ -166,6 +169,7 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
   })
 
   test('two people changing the dictionary by turns keep a change each time', async () => {
+    aboutMain('1119')
     await rest()
     await word(ada, 'One', 'first')
     const one = await newest(DICTIONARY)
@@ -207,6 +211,7 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
   })
 
   test('a workspace published while someone has a change open is kept apart from it', async () => {
+    aboutMain('1119')
     await rest()
     await word(ada, 'Mine', 'first')
     const { key } = (await (
@@ -255,6 +260,7 @@ describe(`undoing keeps the work of others (${dialectUnderTest})`, () => {
   })
 
   test('a file changed since by nothing recorded is in the way, and says so', async () => {
+    aboutMain('1119')
     await rest()
     await word(ada, 'Greeting', 'Hello')
     const { id } = await newest(DICTIONARY)

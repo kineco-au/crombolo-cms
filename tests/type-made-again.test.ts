@@ -1,9 +1,11 @@
 /** A type deleted and made again by its name in a workspace, and one undone with its items (story 1013). */
+
 import { beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, DataTypeRepository, WorkspaceRepository } from '@crombolo/data'
 import { loadSchemaDirectory, runCheck, syncSchema } from '@crombolo/schema'
+import { aboutMain } from './support/about-main.ts'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { CHANGES, changesOf, closeChanges } from './support/operation-site.ts'
 import { property } from './support/workspace-definition-tries.ts'
@@ -307,6 +309,7 @@ describe(`a change that made a type and pages of it, undone (${dialectUnderTest}
 
   test('a type only renamed by the change keeps its pages, which go to the bin', () =>
     on(async (s) => {
+      aboutMain('1119')
       const type = await make(s, 'page', 'early', 'words')
       await closeChanges(s)
       const model = await s.read(`/document-type/${type}`)

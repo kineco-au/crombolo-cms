@@ -2,6 +2,7 @@
  * Story 955: an undo, a revert or a run's revert never shows more people what only some could see:
  * where the rule that covered it can't be put back, or is gone from above it, it is refused.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { memberMay } from '@crombolo/core'
 import {
@@ -11,6 +12,7 @@ import {
   PublicAccessRepository,
 } from '@crombolo/data'
 import { type ContentSet, exportBundle, importBundle, revertRun } from '@crombolo/transfer'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, ORIGIN } from './support/harness.ts'
 import { pictureOf } from './support/workspace-content-tries.ts'
@@ -239,6 +241,7 @@ describe(`an undo never opens what was for members only (${dialectUnderTest}, st
   }
 
   test('a draft goes back beneath no rule as before, as nobody is shown it', async () => {
+    aboutMain('1123')
     const top = await closed()
     const name = s.fresh('Below')
     const below = await s.make('document', name, top.key)

@@ -3,6 +3,7 @@
  * settings, users and sign-ins; the Info tab and the Settings dashboard reading
  * it; nothing able to change an entry; and entries ageing out. docs/audit-log.md.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,6 +18,7 @@ import {
   STATE_AUDIT_LOG,
 } from '@crombolo/data'
 import { type CromboloConfig, pluginAuditPlan } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import {
   BACKOFFICE,
   type Harness,
@@ -66,6 +68,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
       'export default function Page() { return <p>page</p> }\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), ...config },
   })
   open.push(h)
@@ -155,6 +158,7 @@ describe('what is recorded', () => {
   })
 
   test("a page's life: who, what, when and from where, still named once it is deleted", async () => {
+    aboutMain('1119')
     const { h, me, create, entries } = await site()
     const home = await create('Home')
     expect(
@@ -190,6 +194,7 @@ describe('what is recorded', () => {
   })
 
   test('schema, users and the permissions they hold are recorded with what they were given', async () => {
+    aboutMain('1119')
     const { h, entries } = await site()
     const made = await h.post(`${V1}/data-type`, {
       name: 'Big Text',
@@ -265,6 +270,7 @@ describe('what is recorded', () => {
   })
 
   test('scheduled publishing is recorded as the job that did it', async () => {
+    aboutMain('1122')
     const { h, create, entries } = await site()
     const home = await create('Home')
     const inAnHour = new Date(Date.now() + 60 * 60_000)
@@ -288,6 +294,7 @@ describe('what is recorded', () => {
 
 describe('reading it', () => {
   test("a page's Info tab answers from the log, and from its versions for the time before it", async () => {
+    aboutMain('1119')
     const { h, me, create } = await site()
     const home = await create('Home')
     await h.put(`${V1}/document/${home}/publish`, { publishSchedules: [] })
@@ -328,6 +335,7 @@ describe('reading it', () => {
   })
 
   test('the Settings dashboard filters the log; nothing can change an entry; only Settings reads it', async () => {
+    aboutMain('1119')
     const { h, me, create } = await site()
     await create('Home')
     await create('About us')

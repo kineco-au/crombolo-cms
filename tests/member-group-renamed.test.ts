@@ -184,7 +184,11 @@ describe(`a renamed member group (${dialectUnderTest}, story 850)`, () => {
   test('on another server its members keep their pages, and a new group with the old name opens none', async () => {
     const file = join(mkdtempSync(join(process.cwd(), 'output', 'renamed-group-')), 'site.sqlite')
     const s = await site({ sqliteFile: file })
-    const other = await signedInServer({ keepDatabase: true, config: s.h.server.config })
+    const other = await signedInServer({
+      eachPublished: true,
+      keepDatabase: true,
+      config: s.h.server.config,
+    })
     try {
       const ada = await s.member('ada', [s.subscribers])
       const there = async (cookie = '') =>

@@ -1,8 +1,10 @@
 /** A type, data type or folder is deleted or moved whole or not at all, its template with it (story 1008). */
+
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { WorkspaceFileRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { expectServerError } from './support/answers.ts'
 import { BACKOFFICE } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -109,6 +111,7 @@ async function keptWhole(s: Site, change: () => Promise<Response>, status = 500)
 describe('a store that fails', () => {
   for (const kind of ALL) {
     test(`leaves a ${kind.what} type that was to be deleted`, async () => {
+      aboutMain('1119')
       const s = await storedSite()
       const key = await makeSteady(s, kind)
       const remove = () => s.send('DELETE', `${kind.path}/${key}`)

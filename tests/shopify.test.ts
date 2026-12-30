@@ -574,6 +574,7 @@ describe(`Shopify on a site (${dialectUnderTest})`, () => {
     })
     const { connector } = documented()
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: join(root, 'schema'),
         componentsDir: join(root, 'components'),

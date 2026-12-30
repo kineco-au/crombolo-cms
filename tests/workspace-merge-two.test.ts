@@ -3,10 +3,12 @@
  * another merged before it as it meets a change made in Main directly, whose pages began
  * from a Main older than the first's merge.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -58,6 +60,7 @@ async function site() {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -449,6 +452,7 @@ describe(`publish state across two workspaces (${dialectUnderTest})`, () => {
   })
 
   test('brought back over a change Main never published, it names that change', async () => {
+    aboutMain('1123')
     const s = await site()
     const about = await s.page('About', { title: 'About us' })
     await s.put(about, { summary: 'Not yet live' })

@@ -127,7 +127,7 @@ describe(`an extension on a node that serves the site alone (${dialectUnderTest}
       },
     }
     // The node that serves the back office makes and publishes a page, and the tables.
-    const h = await signedInServer({ config })
+    const h = await signedInServer({ eachPublished: true, config })
     open.push(h)
     const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
       ?.key as string
@@ -146,7 +146,11 @@ describe(`an extension on a node that serves the site alone (${dialectUnderTest}
     })
     expect(published.status).toBe(200)
 
-    const web = await bootServer({ config: { ...config, role: 'web' }, keepDatabase: true })
+    const web = await bootServer({
+      eachPublished: true,
+      config: { ...config, role: 'web' },
+      keepDatabase: true,
+    })
     servers.push(web)
     const visit = (path: string, init?: RequestInit) =>
       web.fetch(new Request(`http://localhost${path}`, init))

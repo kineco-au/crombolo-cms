@@ -112,6 +112,7 @@ async function shopSite(
     })
   }
   const h = await signedInServer({
+    eachPublished: true,
     keepDatabase: options.keepDatabase,
     config: {
       schemaDir: join(root, 'schema'),
@@ -297,7 +298,7 @@ describe(`the webhook route (${dialectUnderTest})`, () => {
     const body = JSON.stringify({ kind: 'product', handle: 'ceramic-mug' })
     expect((await locked.webhook(body)).status).toBe(200)
 
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     const signed = await signSampleWebhook('products/update', body)
     const none = await h.server.fetch(
@@ -331,7 +332,7 @@ describe(`the webhook route (${dialectUnderTest})`, () => {
       await refused(closed.h, '/elsewhere', 'POST'),
     )
 
-    const noShop = await signedInServer({ config: { siteAccess: 'users' } })
+    const noShop = await signedInServer({ eachPublished: true, config: { siteAccess: 'users' } })
     open.push(noShop)
     const signed = await signSampleWebhook('products/update', body)
     const answered = await noShop.server.fetch(
@@ -447,7 +448,7 @@ describe(`the shop's events (${dialectUnderTest})`, () => {
       (await h.json<{ items: Array<{ alias: string }> }>(`${V1}/webhook/events?take=100`)).items
         .map((e) => e.alias)
         .filter((alias) => alias.startsWith('Crombolo.Commerce'))
-    const plain = await signedInServer()
+    const plain = await signedInServer({ eachPublished: true })
     open.push(plain)
     expect(await offered(plain)).toEqual([])
     const s = await shopSite()

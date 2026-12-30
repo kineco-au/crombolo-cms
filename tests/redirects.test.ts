@@ -55,6 +55,7 @@ async function site(config: Partial<CromboloConfig> = {}, variant = false) {
     'components/content-types/contentPage.tsx': VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), ...config },
   })
   open.push(h)
@@ -464,7 +465,7 @@ describe('the Redirect URL Management dashboard', () => {
 
 describe('storing a rule', () => {
   test('two nodes recording the same route at once leave one rule, pointing where the last said', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     try {
       const repository = new RedirectRepository(h.server.db)
       const rule = (target: string) => ({

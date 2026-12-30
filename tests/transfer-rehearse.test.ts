@@ -2,6 +2,7 @@
  * Stories 101 and 102: the dry run names the pages `--publish` would refuse,
  * in the import's own words, and a conflict is answered property by property.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,6 +28,7 @@ import {
   writeBundle,
   writeBundlePackage,
 } from '@crombolo/transfer'
+import { aboutMain } from './support/about-main.ts'
 import { canConnect, dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -84,6 +86,7 @@ async function site() {
     'components/content-types/contentPage.tsx': VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -202,6 +205,7 @@ async function refusingBundle() {
 
 describe(`the dry run predicts publish refusals (${dialectUnderTest})`, () => {
   test('the rehearsal names what the import refuses, word for word, and writes nothing', async () => {
+    aboutMain('1123')
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const { set, keys } = await refusingBundle()
     const target = await site()
@@ -244,6 +248,7 @@ describe(`the dry run predicts publish refusals (${dialectUnderTest})`, () => {
   })
 
   test('a rehearsal refuses to run inside another transaction', async () => {
+    aboutMain('1123')
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const { set } = await refusingBundle()
     const target = await site()
@@ -253,6 +258,7 @@ describe(`the dry run predicts publish refusals (${dialectUnderTest})`, () => {
   })
 
   test('the check reports each refusal as a finding when --publish is asked for', async () => {
+    aboutMain('1123')
     if (!(await canConnect())) throw new Error(`no ${dialectUnderTest} to test against`)
     const { set, keys } = await refusingBundle()
     const target = await site()

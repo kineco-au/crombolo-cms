@@ -39,6 +39,7 @@ describe('tags', () => {
       'components/content-types/post.type.ts': POST,
     })
     const h = await signedInServer({
+      eachPublished: true,
       config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
     })
     open.push(h)
@@ -139,7 +140,7 @@ describe('oEmbed', () => {
   })
 
   test('the endpoint refuses a URL no provider handles', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     const response = await h.call(
       `${V1}/oembed/query?url=${encodeURIComponent('https://example.com/x')}`,

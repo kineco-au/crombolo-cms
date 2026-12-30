@@ -107,6 +107,7 @@ async function site() {
     ),
   })
   const admin = await signedInServer({
+    eachPublished: true,
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
     server: { asBefore669: true },
     config: {
@@ -417,13 +418,16 @@ describe(`a request in the Inbox, with each item marked (${dialectUnderTest}, st
     ])
     const request = await s.send(key)
 
-    const waiting = await s.people.legal.json<{
-      total: number
-      items: Array<{ kind: string; key: string; workflows: Array<{ name: string }> }>
-    }>(`${INBOX}?skip=0&take=25`)
-    expect(waiting.total).toBe(1)
-    expect(waiting.items.map((i) => [i.kind, i.key])).toEqual([['workspace', request]])
-    expect(waiting.items[0]?.workflows.map((w) => w.name).sort()).toEqual(['Leaflets', 'Legal'])
+    // Apart from being told that the site's pages were published without approval.
+    const waitingOn = async (who: Harness) =>
+      (
+        await who.json<{
+          items: Array<{ kind: string; key: string; workflows: Array<{ name: string }> }>
+        }>(`${INBOX}?skip=0&take=25`)
+      ).items.filter((i) => i.kind !== 'not-approved')
+    const waiting = await waitingOn(s.people.legal)
+    expect(waiting.map((i) => [i.kind, i.key])).toEqual([['workspace', request]])
+    expect(waiting[0]?.workflows.map((w) => w.name).sort()).toEqual(['Leaflets', 'Legal'])
     const listed = await s.people.legal.json<{
       total: number
       counts: Record<string, number>
@@ -434,10 +438,10 @@ describe(`a request in the Inbox, with each item marked (${dialectUnderTest}, st
       ['workspace', 'Twice asked', 'waiting'],
     ])
     // Nobody at the brand stage is asked.
-    expect((await s.people.brand.json<{ total: number }>(`${INBOX}?skip=0&take=0`)).total).toBe(0)
+    expect(await waitingOn(s.people.brand)).toEqual([])
     // Once decided it waits on nobody, and is done.
     await s.ok(await s.decide(s.people.legal, request, 'send-back'))
-    expect((await s.people.legal.json<{ total: number }>(`${INBOX}?skip=0&take=0`)).total).toBe(0)
+    expect(await waitingOn(s.people.legal)).toEqual([])
     const done = await s.people.legal.json<{ items: Array<{ kind: string; state: string }> }>(
       `${INBOX}?show=done&kind=approval&skip=0&take=25`,
     )

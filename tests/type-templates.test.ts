@@ -45,6 +45,7 @@ function files(entries: Record<string, string>): string {
 async function site(entries: Record<string, string>, config: Partial<CromboloConfig> = {}) {
   const root = files({ 'schema/schema.ts': SCHEMA_TS, ...entries })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components'), ...config },
   })
   open.push(h)

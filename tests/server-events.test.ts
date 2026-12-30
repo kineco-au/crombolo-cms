@@ -2,10 +2,12 @@
  * The live-update channel the backoffice opens at `/umbraco/serverEventHub`:
  * SignalR's JSON hub protocol over a plain WebSocket, signed-in only.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { serverEventFor } from '@crombolo/api-management'
 import { listOperations, loadSpec } from '@crombolo/contracts'
 import type { Server } from 'bun'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
 const RS = '\u001e'
@@ -19,7 +21,7 @@ afterEach(async () => {
 })
 
 async function listening() {
-  const h = await signedInServer()
+  const h = await signedInServer({ eachPublished: true })
   const server = Bun.serve({ ...h.server.serveOptions, port: 0 })
   open.push({ h, server: server as Server<unknown> })
   return { h, url: `ws://localhost:${server.port}/umbraco/serverEventHub` }
@@ -90,7 +92,7 @@ describe('server event hub', () => {
 
 describe('tree ancestors', () => {
   test('a missing descendant answers with no ancestors, as Umbraco does', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push({ h, server: { stop() {} } as unknown as Server<unknown> })
     for (const tree of ['document', 'document-type', 'media-type', 'data-type', 'template'])
       expect([tree, await h.json<unknown[]>(`${V1}/tree/${tree}/ancestors`)]).toEqual([tree, []])
@@ -150,6 +152,7 @@ describe('server events from changes', () => {
   })
 
   test('a connected backoffice hears about a change as it is made', async () => {
+    aboutMain('1119')
     const { h, url } = await listening()
     const ws = new WebSocket(`${url}?access_token=%5Bredacted%5D`, {
       headers: { cookie: h.cookie() },

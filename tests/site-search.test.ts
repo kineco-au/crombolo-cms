@@ -3,6 +3,7 @@
  * published values, per culture, by weight), what keeps it current, and the
  * query a results page runs, with protected branches left out.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { cpSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,6 +19,7 @@ import {
 } from '@crombolo/data'
 import { excerpt, excerptHtml } from '@crombolo/render'
 import { loadSchemaDirectory } from '@crombolo/schema'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { memorySearch } from './support/memory-search.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -125,6 +127,7 @@ async function site(extraTypes: Record<string, string> = {}) {
     ),
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -228,6 +231,7 @@ describe('the site-search keys', () => {
 
 describe(`the site-search index (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
   test('holds published values only, and keeps them current on publish', async () => {
+    aboutMain('1123')
     const { create, publish, index, keys, h } = await site()
     const key = await create('contentPage', { '': 'Harbour' }, { bodyText: 'lighthouse keeper' })
     await index()
@@ -314,6 +318,7 @@ describe(`the site-search index (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () =>
   })
 
   test('holds each published culture on its own, and an invariant page in every culture', async () => {
+    aboutMain('1123')
     const { h, create, publish, page, index, keys } = await site({ story: STORY })
     expect(
       (
@@ -497,6 +502,7 @@ async function protectedSite() {
     'components/content-types/contentPage.tsx': RESULTS_VIEW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -641,6 +647,7 @@ describe(`the starter's search page (${process.env.CROMBOLO_DB ?? 'sqlite'})`, (
       recursive: true,
     })
     const h = await signedInServer({
+      eachPublished: true,
       config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
     })
     open.push(h)

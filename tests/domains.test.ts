@@ -181,6 +181,7 @@ describe(`applying the domains file (${dialectUnderTest})`, () => {
       ...(domains === undefined ? {} : { [DOMAINS]: domains }),
     })
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),
@@ -515,7 +516,7 @@ describe('domains list', () => {
       'components/content-types/contentPage.tsx': VIEW,
       ...(domains === undefined ? {} : { [DOMAINS]: domains }),
     })
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       const created = await h.post(`${V1}/document`, {
         documentType: { id: TYPE_KEY },

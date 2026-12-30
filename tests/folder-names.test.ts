@@ -1,4 +1,5 @@
 /** Story 1004: a folder of types, forms or workflows may have any name a folder can have. */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -12,6 +13,7 @@ import {
   schemaPathOf,
   syncSchemaDirectory,
 } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
@@ -83,6 +85,7 @@ async function site(files: Record<string, string> = {}, dir = temp()) {
   roots.push(dir)
   const root = writeFiles(dir, { 'schema/schema.ts': SCHEMA_TS, ...files })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -572,6 +575,7 @@ describe(`a type's changes in a folder (${dialectUnderTest})`, () => {
 
 describe(`what is on a site already (${dialectUnderTest})`, () => {
   test('a folder whose name is refused now is still read, and takes a new type', async () => {
+    aboutMain('1119')
     const s = await site({
       'components/content-types/What?/news.type.ts': page('news'),
       'components/content-types/What?/news.tsx': view('News'),

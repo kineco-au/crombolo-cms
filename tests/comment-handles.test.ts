@@ -52,6 +52,7 @@ async function site() {
     'components/content-types/contentPage.tsx': 'export default () => <main>Hello</main>\n',
   })
   const admin = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   cleanUps.push(() => admin.db.close())

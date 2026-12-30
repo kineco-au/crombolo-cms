@@ -78,6 +78,7 @@ async function site(
     ...(options.club !== false ? { 'schema/member-types/club.type.ts': CLUB } : {}),
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

@@ -91,6 +91,7 @@ async function site(config: Record<string, unknown> = {}) {
   files['components/workflows/editorial.ts'] = workflow('editorial', 'Editorial', 'policy', true)
   writeFiles(root, files)
   const admin = await signedInServer({
+    writesMain: '1119',
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

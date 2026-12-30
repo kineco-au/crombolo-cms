@@ -284,6 +284,7 @@ export async function secondSite(
   const on = dialect ? { dialect } : {}
   const { saved } = await savedStart(`${start.name}, the second on ${dialect}`, async () => {
     const s = await operationsSite({
+      writesMain: '1124',
       config: CONFIG,
       ...on,
       ...(start.files ? { files: start.files } : {}),
@@ -295,7 +296,7 @@ export async function secondSite(
     await closeChanges(s)
     return { s, more: undefined }
   })
-  const s = await operationsSite({ from: saved, config: CONFIG, ...on })
+  const s = await operationsSite({ writesMain: '1124', from: saved, config: CONFIG, ...on })
   let was = { first: await wholeSite(first), second: await wholeSite(s) }
   /** What differs for a reason, and what is the second's own from the start. */
   const allowed = new Map<string, Difference>()

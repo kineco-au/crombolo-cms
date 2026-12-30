@@ -6,6 +6,7 @@ import type { TranslationConnector } from '@crombolo/core'
 import { ContentTypeRepository, DbDate } from '@crombolo/data'
 import type { JobDetail, Sent } from '@crombolo/server'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './harness.ts'
+import { inMain } from './in-main.ts'
 import { SCHEMA_TS, writeFiles } from './schema-files.ts'
 
 export const API = `${BACKOFFICE}/crombolo/api/translation`
@@ -49,6 +50,7 @@ export async function site(
   dirs.push(root)
   writeFiles(root, FILES)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -94,16 +96,23 @@ export async function site(
     )
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('note'))?.key as string
   const page = async (name: string, title: string) => {
-    const created = await send('POST', `${V1}/document`, {
-      documentType: { id: typeKey },
-      template: null,
-      parent: null,
-      values: [
-        { alias: 'title', culture: 'en-US', segment: null, value: title },
-        { alias: 'summary', culture: 'en-US', segment: null, value: 'A summary' },
-      ],
-      variants: [{ culture: 'en-US', segment: null, name }],
-    })
+    const created = await inMain(h, (main) =>
+      send(
+        'POST',
+        `${V1}/document`,
+        {
+          documentType: { id: typeKey },
+          template: null,
+          parent: null,
+          values: [
+            { alias: 'title', culture: 'en-US', segment: null, value: title },
+            { alias: 'summary', culture: 'en-US', segment: null, value: 'A summary' },
+          ],
+          variants: [{ culture: 'en-US', segment: null, name }],
+        },
+        main.workspace,
+      ),
+    )
     expect(created.status, await created.clone().text()).toBe(201)
     return created.headers.get('umb-generated-resource') as string
   }

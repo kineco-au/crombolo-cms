@@ -86,6 +86,7 @@ async function site() {
   dirs.push(root)
   writeSite(root)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -254,10 +255,10 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     const pruned = await s.stage(bundle, 'source=ci&into=CI&base=now&check=true&prune=true')
     expect(pruned.body.pages).toContainEqual({ key: about, name: 'About', action: 'delete' })
     const listed = (await (await s.h.call(WORKSPACES)).json()) as {
-      items: Array<{ main?: boolean }>
+      items: Array<{ main?: boolean; state?: string }>
     }
     // Story 447: Main is listed first; no workspace was staged.
-    expect(listed.items.filter((w) => !w.main)).toEqual([])
+    expect(listed.items.filter((w) => !w.main && w.state !== 'published')).toEqual([])
   }, 60_000)
 
   test('a check names a page left public here, and with prune one that is not there any more (stories 1043 and 1045)', async () => {
@@ -604,10 +605,10 @@ describe(`a staged change needing what the site lacks (story 403, ${dialectUnder
       )
     }
     const listed = (await (await s.h.call(WORKSPACES)).json()) as {
-      items: Array<{ main?: boolean }>
+      items: Array<{ main?: boolean; state?: string }>
     }
     // Story 447: Main is listed first; no workspace was staged.
-    expect(listed.items.filter((w) => !w.main)).toEqual([])
+    expect(listed.items.filter((w) => !w.main && w.state !== 'published')).toEqual([])
   }, 60_000)
 
   test('a block element type the site lacks is refused too', async () => {

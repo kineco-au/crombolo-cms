@@ -3,10 +3,12 @@
  * other, and renders both under their hostnames. Publishing one culture leaves
  * the others as they were published; mandatory languages must be published.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, signIn, V1 } from './support/harness.ts'
 import { SCHEMA_TS } from './support/schema-files.ts'
 
@@ -64,6 +66,7 @@ async function site() {
   writeFileSync(join(root, 'components', 'content-types', 'contentPage.type.ts'), TYPE)
   writeFileSync(join(root, 'components', 'content-types', 'contentPage.tsx'), VIEW)
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -132,6 +135,7 @@ async function site() {
 
 describe('culture variants', () => {
   test('a two-language site publishes one culture, falls back for the other, and renders both under their hostnames', async () => {
+    aboutMain('1123')
     const { h, create, publish, visit, text, states, body } = await site()
     const home = await create(
       { 'en-US': 'Home', 'da-DK': 'Hjem' },
@@ -244,6 +248,7 @@ describe('culture variants', () => {
   })
 
   test('a mandatory language must be published; only created variants can be', async () => {
+    aboutMain('1123')
     const { h, create, publish } = await site()
     const page = await create({ 'da-DK': 'Kun dansk' }, { 'da-DK': 'Titel' })
     const refused = await publish(page, ['da-DK'])
@@ -263,6 +268,7 @@ describe('culture variants', () => {
   })
 
   test('a group limited to some languages cannot publish the others', async () => {
+    aboutMain('1123')
     const { h, create } = await site()
     const home = await create(
       { 'en-US': 'Home', 'da-DK': 'Hjem' },

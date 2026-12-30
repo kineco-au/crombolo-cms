@@ -62,6 +62,7 @@ async function site(
 ) {
   const now = { mb: 100, at: Date.now(), restarts: 0 }
   const h = await signedInServer({
+    eachPublished: true,
     config: { memory: limits(memory), ...more },
     server: {
       memory: {
@@ -146,7 +147,10 @@ describe(`who is told (${dialectUnderTest})`, () => {
   }, 20_000)
 
   test('with no limit known nothing watches, and nothing says anything', async () => {
-    const h = await signedInServer({ config: { memory: limits({ limitMb: undefined }) } })
+    const h = await signedInServer({
+      eachPublished: true,
+      config: { memory: limits({ limitMb: undefined }) },
+    })
     open.push(h.db)
     expect(h.server.memory).toBeUndefined()
     const { body } = await health(h)
@@ -161,7 +165,10 @@ describe(`who is told (${dialectUnderTest})`, () => {
   }, 20_000)
 
   test('a worker says it at /health, and what it says goes when it stops', async () => {
-    const h = await signedInServer({ config: { memory: limits({ limitMb: undefined }) } })
+    const h = await signedInServer({
+      eachPublished: true,
+      config: { memory: limits({ limitMb: undefined }) },
+    })
     if (dialectUnderTest === 'sqlite') return void (await h.db.close())
     open.push(h.db)
     const worker = await createWorker(

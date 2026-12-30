@@ -99,9 +99,14 @@ async function cluster() {
     mediaDir: join(root, 'media'),
   }
   const quiet = { watchSiteFiles: false }
-  const h = await signedInServer({ config: { ...paths, nodeId: 'node-a' }, server: quiet })
+  const h = await signedInServer({
+    eachPublished: true,
+    config: { ...paths, nodeId: 'node-a' },
+    server: quiet,
+  })
   harnesses.push(h)
   const b = await bootServer({
+    eachPublished: true,
     keepDatabase: true,
     config: { ...paths, nodeId: 'node-b', componentsCacheDir: join(root, '.crombolo-b') },
     server: quiet,
@@ -358,7 +363,7 @@ describe('what an install changed', () => {
 
 describe('the instruction', () => {
   test('moves no checkpoint and leaves pages and media alone', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     harnesses.push(h)
     expect(await appendCacheInstruction(h.server.db, { kind: 'public-files' })).toBeNull()
     expect(instructionEffects('public-files', {})).toEqual({ pages: false, media: 'keep' })
@@ -416,7 +421,7 @@ describe('a node that fell behind', () => {
     })
 
   test('looks again when the rows it had not read were pruned, once', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     harnesses.push(h)
     const db = h.server.db
     await appendCacheInstruction(db, { kind: 'components' })
@@ -437,7 +442,7 @@ describe('a node that fell behind', () => {
   })
 
   test('does not when it has read everything', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     harnesses.push(h)
     const db = h.server.db
     const missed = spyOn({ onMissed() {} }, 'onMissed')

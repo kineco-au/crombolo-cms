@@ -250,7 +250,7 @@ export async function fill(s: OperationsSite, tree: Tree) {
 
 /** A package holding one item with another in it, of keys the site hasn't got. */
 async function packaged(tree: Tree) {
-  const s = await operationsSite({ config: CONFIG })
+  const s = await operationsSite({ writesMain: '1124', config: CONFIG })
   try {
     const kind = KIND[tree]
     const top =
@@ -399,7 +399,11 @@ export const startOf = (tree: Tree, dialect?: DialectName) =>
   savedStart(dialect ? `${tree} on ${dialect}` : tree, async () => {
     const { bundle, brought } = await packaged(tree)
     process.on('exit', () => rmSync(bundle, { recursive: true, force: true }))
-    const s = await operationsSite({ config: CONFIG, ...(dialect ? { dialect } : {}) })
+    const s = await operationsSite({
+      writesMain: '1124',
+      config: CONFIG,
+      ...(dialect ? { dialect } : {}),
+    })
     const writes = writesOf(s)
     const filled = await fill(s, tree)
     return { s, more: { ...filled, bundle, brought, writes: [...writes] } }
@@ -412,6 +416,7 @@ export async function sequenceSite(
 ): Promise<SequenceSite> {
   const { saved, more: start } = await startOf(tree, dialect)
   const s = await operationsSite({
+    writesMain: '1124',
     from: saved,
     config: { ...CONFIG, ...more },
     ...(dialect ? { dialect } : {}),

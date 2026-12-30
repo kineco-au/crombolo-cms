@@ -5,6 +5,7 @@
  * apart is one, settled where it arrived. Nothing is merged by it, nothing is skipped as held,
  * and once either end is merged or discarded the link ends.
  */
+
 import { afterAll, afterEach, describe, expect, spyOn, test } from 'bun:test'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -27,6 +28,7 @@ import {
   WriteRejectedError,
 } from '@crombolo/data'
 import { encodePng, REMOTE_API_PATH } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest, migratedDb, undoLinkedWorkspaces } from './support/db.ts'
 import {
@@ -116,6 +118,7 @@ async function site(name: string, options: { mainWorkspaceOnly?: boolean; review
     ...(options.review ? { 'components/workflows/review.ts': REVIEW } : {}),
   })
   const h = await signedInServer({
+    eachPublished: true,
     ...(options.review ? { server: { asBefore669: true } } : {}),
     config: {
       siteName: name,
@@ -697,6 +700,7 @@ describe(`a workspace linked to its copy on another site (${dialectUnderTest}, s
   }, 120_000)
 
   test('a draft in Main stays a draft at both ends; linked it is not sent, exported it goes as its publish here would take it (story 926)', async () => {
+    aboutMain('1123')
     const here = await site('dev.example')
     const there = await beside(() => site('staging.example'))
     for (const linked of [true, false]) {

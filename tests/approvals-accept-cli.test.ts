@@ -4,6 +4,7 @@
  * site's own folder and with `--profile`, in words and in JSON. Story 849: so is what is said
  * of its rejection, with `workspace comments` and `workspace comment`.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -13,6 +14,7 @@ import { itemsAccepted } from '../packages/cli/src/support/accept.ts'
 import { losingLines } from '../packages/cli/src/support/losses.ts'
 import type { WorkSite } from '../packages/cli/src/support/work-site.ts'
 import { needsLosses } from '../packages/cli/src/support/workspace-requests.ts'
+import { aboutMain } from './support/about-main.ts'
 import { commandBeside } from './support/command.ts'
 import { ADMIN, BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import {
@@ -83,6 +85,7 @@ describe('what a workspace takes away, from the command line (story 842)', () =>
         },
       },
       { asBefore669: true },
+      { eachPublished: true },
     )
     listening = Bun.serve({ port: 0, fetch: (request) => h.server.fetch(request) })
     mkdirSync(join(here.dir, 'elsewhere'))
@@ -105,6 +108,7 @@ describe('what a workspace takes away, from the command line (story 842)', () =>
     typeKey = (await new ContentTypeRepository(h.server.db).byAlias('policy'))?.key as string
     pages = []
     for (const name of ['One', 'Two', 'Three']) {
+      if (name === 'Three') aboutMain('1123')
       const made = await h.post(`${V1}/document`, {
         documentType: { id: typeKey },
         template: null,

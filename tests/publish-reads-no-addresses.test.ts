@@ -3,12 +3,14 @@
  * a large site it does not wait while every page is read again. Where one does change, each old
  * address of the page and of those below it redirects, however it was published.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { systemActor } from '@crombolo/content'
 import { ContentTypeRepository, RedirectRepository } from '@crombolo/data'
 import { siteDocumentOperations } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -87,6 +89,7 @@ async function site() {
     ),
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -204,6 +207,7 @@ const EN_DA = { 'en-US': 'Home', 'da-DK': 'Hjem' }
 
 describe(`a publish that changes no address (${dialectUnderTest})`, () => {
   test('reads none, for one page, a save with it, its first publish and those below it', async () => {
+    aboutMain('1119')
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home, [field('who-we-are')])
@@ -226,6 +230,7 @@ describe(`a publish that changes no address (${dialectUnderTest})`, () => {
   })
 
   test('reads none in each language, though another language waits with a new name', async () => {
+    aboutMain('1119')
     const s = await site()
     const home = await s.page('own', EN_DA)
     const names = { 'en-US': 'About', 'da-DK': 'Om os' }
@@ -239,6 +244,7 @@ describe(`a publish that changes no address (${dialectUnderTest})`, () => {
   })
 
   test('reads none for a scheduled publish, nor for a workspace’s', async () => {
+    aboutMain('1122')
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home)
@@ -262,6 +268,7 @@ describe(`a publish that changes no address (${dialectUnderTest})`, () => {
   })
 
   test('is answered though the site can’t be read again yet', async () => {
+    aboutMain('1119')
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home)
@@ -278,6 +285,7 @@ describe(`a publish that changes no address (${dialectUnderTest})`, () => {
 
 describe(`a publish that changes an address (${dialectUnderTest})`, () => {
   test('redirects each language’s own, the page’s and those below it', async () => {
+    aboutMain('1119')
     const s = await site()
     const home = await s.page('own', EN_DA)
     await s.danish(home)
@@ -307,6 +315,7 @@ describe(`a publish that changes an address (${dialectUnderTest})`, () => {
   })
 
   test('redirects a page whose name another took, saved again under it', async () => {
+    aboutMain('1119')
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home)
@@ -327,6 +336,7 @@ describe(`a publish that changes an address (${dialectUnderTest})`, () => {
   })
 
   test('redirects a page renamed below the one published with its descendants', async () => {
+    aboutMain('1119')
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home)
@@ -341,6 +351,7 @@ describe(`a publish that changes an address (${dialectUnderTest})`, () => {
   })
 
   test('redirects several published at once, one of them below another', async () => {
+    aboutMain('1119')
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home)
@@ -360,6 +371,7 @@ describe(`a publish that changes an address (${dialectUnderTest})`, () => {
   })
 
   test('redirects a page renamed for later, when its time comes', async () => {
+    aboutMain('1122')
     const s = await site()
     const home = await s.page('plain', { '': 'Home' })
     const about = await s.page('plain', { '': 'About' }, home)

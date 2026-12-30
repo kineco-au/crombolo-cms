@@ -2,9 +2,11 @@
  * Story 628: a page whose type starts varying by language becomes a page in the default
  * language, live and draft as it was, so adding a language takes nothing off the site.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { previewWorkspaceMerge } from '@crombolo/content'
 import { defaultLanguagePagesMigration } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
@@ -51,6 +53,7 @@ describe(`a type starts varying by language (${dialectUnderTest}, story 628)`, (
   })
 
   test('a schema sync keeps a live page live and a draft a draft', async () => {
+    aboutMain('1123')
     const s = await site()
     const home = await s.create('Home', 'Welcome')
     const draft = await s.create('Plans', 'Plans')
@@ -63,6 +66,7 @@ describe(`a type starts varying by language (${dialectUnderTest}, story 628)`, (
   })
 
   test('the type first and then its title: live and draft are kept', async () => {
+    aboutMain('1123')
     const s = await site()
     const home = await s.create('Home', 'live')
     const same = await s.create('Same', 'same')
@@ -79,6 +83,7 @@ describe(`a type starts varying by language (${dialectUnderTest}, story 628)`, (
   })
 
   test('a page renamed since its publish keeps the live name live and the new one a draft', async () => {
+    aboutMain('1123')
     const s = await site()
     const home = await s.create('Home', 'Welcome')
     await s.publish(home)
@@ -94,6 +99,7 @@ describe(`a type starts varying by language (${dialectUnderTest}, story 628)`, (
   })
 
   test('a page never published, or unpublished, stays a draft', async () => {
+    aboutMain('1123')
     const s = await site()
     const never = await s.create('Never', 'Never')
     const gone = await s.create('Gone', 'Gone')
@@ -164,6 +170,7 @@ describe(`a type that varied before varies again (${dialectUnderTest}, story 628
   })
 
   test('renamed and published in between, the default language has the new name', async () => {
+    aboutMain('1123')
     const s = await bilingual()
     await s.vary(false)
     await s.save(s.home, 'Front page', 'Hello')
@@ -188,6 +195,7 @@ describe(`a type that varied before varies again (${dialectUnderTest}, story 628
   })
 
   test('live in the other language only, the default one is not put live', async () => {
+    aboutMain('1123')
     const s = await site(true)
     const home = await s.create({ [EN]: 'Home', [DA]: 'Hjem' }, { [EN]: 'Hi', [DA]: 'Hej' })
     await s.publish(home, [DA])
@@ -417,6 +425,7 @@ describe(`migration 130 (${dialectUnderTest}, story 628)`, () => {
   }
 
   test('a page in no language is given the default one, live where it was', async () => {
+    aboutMain('1123')
     const s = await caught()
     await defaultLanguagePagesMigration.up(s.db)
     expect(await s.languages(s.home)).toMatchObject({ [EN]: ['Home', 'Published'] })

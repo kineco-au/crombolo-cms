@@ -4,6 +4,7 @@
  * workspace through such a stage is refused naming it; one already waiting there says so, and
  * the Content status check names it. Since story 692 a page is sent only in a workspace.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,6 +12,7 @@ import { approvalsNeeded } from '@crombolo/core'
 import { ContentTypeRepository, UserGroupRepository, UserRepository } from '@crombolo/data'
 import type { EmailMessage, EmailPort } from '@crombolo/server'
 import { approversIn } from '../packages/server/src/approvals.ts'
+import { aboutMain } from './support/about-main.ts'
 import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
@@ -81,6 +83,7 @@ async function site(workflow: string, config: Record<string, unknown> = {}) {
   })
   const email = capturing()
   const admin = await signedInServer({
+    eachPublished: true,
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
     server: { asBefore669: true },
     config: {
@@ -134,6 +137,7 @@ async function site(workflow: string, config: Record<string, unknown> = {}) {
 
 describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
   test('sending is refused naming the stage and its groups, a group not there included', async () => {
+    aboutMain('1123')
     const empty = await site(WORKFLOW('legal'))
     const writer = await signInAsGroup(empty.admin, 'writer')
     open.push(writer)
@@ -154,6 +158,7 @@ describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
   })
 
   test('where groups are defined outside, the status check names each one not here (story 552)', async () => {
+    aboutMain('1123')
     const status = async (h: Harness) => {
       const ran = await h.post(`${V1}/health-check-group/Content/check`, {})
       expect(ran.status).toBe(200)
@@ -176,6 +181,7 @@ describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
   })
 
   test('only enabled people count, never the sender where self-approval is refused', async () => {
+    aboutMain('1123')
     const { admin, page, send } = await site(WORKFLOW('legal'))
     const db = admin.server.db
     const legal = await signInAsGroup(admin, 'legal')
@@ -207,6 +213,7 @@ describe(`a stage nobody can approve (${dialectUnderTest})`, () => {
   })
 
   test('a workspace waiting there says so, and the status check names it', async () => {
+    aboutMain('1123')
     const { admin, page, send } = await site(WORKFLOW('legal'))
     const db = admin.server.db
     const writer = await signInAsGroup(admin, 'writer')

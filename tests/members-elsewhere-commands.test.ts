@@ -124,6 +124,7 @@ async function holdingSite(email: EmailPort | null = capturing(), follows = true
   writeFileSync(join(schema, 'schema.ts'), SCHEMA_TS)
   writeFileSync(join(schema, 'member-types', 'customer.type.ts'), CUSTOMER)
   const holding = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: schema,
       dialect: 'sqlite',
@@ -184,6 +185,7 @@ async function sites(email?: EmailPort | null, follows = true) {
     'export default ({ model }) => <main>{model.name}</main>\n',
   )
   const content = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -798,6 +800,7 @@ describe(`crombolo members … in a site folder whose members another site holds
 describe(`without a live site (${dialectUnderTest})`, () => {
   test('the sign-ins route and a reset link answer from this site', async () => {
     const h = await signedInServer({
+      eachPublished: true,
       config: { email: capturing(), members: { resetPasswordPage: '/account/reset-password' } },
     })
     open.push(h)

@@ -140,6 +140,7 @@ async function site(config: Partial<CromboloConfig> = {}) {
     writeFileSync(join(root, path), text)
   }
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

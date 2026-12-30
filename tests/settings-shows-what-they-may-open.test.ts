@@ -2,8 +2,10 @@
  * Story 994: what Settings shows and packages is what the person could open anyway: the search
  * indexes, and an extension made in Created.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { everyKey, SYSTEM_MEMBER_TYPE, UserGroupRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -50,6 +52,7 @@ describe(`what Settings shows of what somebody may not open (${dialectUnderTest}
     const held = (await (await h.call(`${V1}/document/${theirs.page}`)).json()) as {
       documentType: { id: string }
     }
+    aboutMain('1123')
     const made = await h.post(`${V1}/document`, {
       documentType: { id: held.documentType.id },
       parent: { id: theirs.page },

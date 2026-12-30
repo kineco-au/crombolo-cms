@@ -72,6 +72,7 @@ async function site(files: Record<string, string> = {}, schemaWritable = false) 
     ...files,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

@@ -3,6 +3,7 @@
  * and the record do not depend on what started it — the backoffice, the command
  * line, the scheduled job, an approval or a form.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,6 +28,7 @@ import {
 } from '@crombolo/data'
 import { siteDocumentOperations } from '@crombolo/server'
 import { scheduleTimes } from '../packages/cli/src/support/publish.ts'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -85,6 +87,7 @@ async function site() {
     'components/workflows/signOff.ts': WORKFLOW,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -291,6 +294,7 @@ describe('an older copy cannot overwrite a newer one (story 172)', () => {
     })
 
   test('a read names its revision, and a save from it answers with the next one', async () => {
+    aboutMain('1123')
     const { h, page } = await site()
     const home = await page('Home', null)
     const read = await h.call(`${V1}/document/${home}`)
@@ -360,6 +364,7 @@ describe('an older copy cannot overwrite a newer one (story 172)', () => {
   })
 
   test('publishing from a stale copy is refused; without a revision it publishes what is there', async () => {
+    aboutMain('1123')
     const { h, page, db } = await site()
     const home = await page('Home', null)
     const etag = (await h.call(`${V1}/document/${home}`)).headers.get('etag') as string
@@ -460,6 +465,7 @@ describe('an older copy cannot overwrite a newer one (story 172)', () => {
 
 describe('the scheduled job', () => {
   test('tracks a renamed page as an editor’s publish does, and records it as the schedule', async () => {
+    aboutMain('1122')
     const { h, page, audit } = await site()
     const home = await page('Home', null)
     const about = await page('About', home)

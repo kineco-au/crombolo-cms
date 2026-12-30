@@ -683,7 +683,7 @@ async function realSite({
     deliveryApi,
     ...extra,
   }
-  const h = await signedInServer({ config })
+  const h = await signedInServer({ eachPublished: true, config })
   open.push(h)
 
   const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
@@ -837,6 +837,7 @@ describe('routes on a real site', () => {
     expect(await (await s.send(s.h.server, BUNDLE_SCRIPT_PATH)).text()).toBe(BUNDLE_SCRIPT)
     for (const role of ['web', 'api'] as const) {
       const server = await bootServer({
+        eachPublished: true,
         keepDatabase: true,
         config: { ...s.config, sqliteFile, role, nodeId: `${role}-node` },
       })

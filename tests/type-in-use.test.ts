@@ -2,12 +2,14 @@
  * Story 972: a type something is built from is not deleted from under it, whoever asks and from
  * where: refused with what uses it, by name.
  */
+
 import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { ContentTypeRepository } from '@crombolo/data'
 import { exportSchemaSet, loadSchemaDirectory } from '@crombolo/schema'
 import { syncSchemaDirectory, typeUses, usesSaid, usesTold } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { resumed, V1 } from './support/harness.ts'
@@ -128,6 +130,7 @@ describe(`a type others are composed of (${dialectUnderTest})`, () => {
     })
 
   test('in a workspace, and in Main where only a workspace’s type is', async () => {
+    aboutMain('1119')
     const shared = await makeType(s, PAGE)
     const here = await s.opened(s.fresh('Composing'))
     const user = await makeType(s, PAGE, here, { ...composedOf(PAGE, shared), properties: [] })
@@ -189,6 +192,7 @@ describe(`a block type pages have blocks of (${dialectUnderTest})`, () => {
   })
 
   test('where only the published version still has one', async () => {
+    aboutMain('1119')
     const block = await makeType(s, BLOCK)
     const { list, page } = await withBlocks(block)
     await s.ok('PUT', `/document/${page.key}/publish`, { publishSchedules: [{ culture: null }] })
@@ -239,6 +243,7 @@ describe(`what someone may not open (${dialectUnderTest})`, () => {
 /** Last on this site: its files are given a later version than the server runs. */
 describe(`the name of a block type pages have blocks of (${dialectUnderTest})`, () => {
   test('is kept from another once it is taken out of the files', async () => {
+    aboutMain('1119')
     const block = await makeType(s, BLOCK)
     const { alias } = await s.read<{ alias: string }>(`/document-type/${block}`)
     const { list, page } = await withBlocks(block)

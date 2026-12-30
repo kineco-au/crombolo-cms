@@ -32,6 +32,7 @@ async function site() {
   dirs.push(root)
   writeTreeSchema(root)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

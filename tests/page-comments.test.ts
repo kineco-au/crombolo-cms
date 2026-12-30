@@ -112,6 +112,7 @@ async function site() {
   })
   const email = capturing()
   const admin = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

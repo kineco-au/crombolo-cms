@@ -152,6 +152,7 @@ export async function importingSite(way: Way) {
   writeFiles(root, FILES)
   const staged = way === 'staged and published'
   const h = await signedInServer({
+    eachPublished: true,
     server: { asBefore669: true },
     config: {
       siteDir: root,

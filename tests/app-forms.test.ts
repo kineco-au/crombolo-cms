@@ -207,6 +207,7 @@ async function site(options: { memory?: boolean; private?: boolean } = {}) {
   dirs.push(root)
   writeFiles(root, { ...FILES, 'components/actions/bookings.ts': ACTIONS(root, 'main') })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -1031,6 +1032,7 @@ for (const name of ['harbourstone-next', 'harbourstone-spa'])
     for (const part of ['schema', 'components', 'css', 'content', 'package.json'])
       cpSync(join(site, part), join(root, part), { recursive: true })
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),

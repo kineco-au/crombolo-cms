@@ -3,11 +3,13 @@
  * in Main, a graph of stages run in parallel and joined, send-backs, and a workflow changed in
  * flight. Since story 692 a page is sent in a workspace: each test sends one of its own.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ChangeRepository, ContentTypeRepository, UserGroupRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -132,6 +134,7 @@ async function site(workflow: string | null = WORKFLOW()) {
     'components/content-types/policy.tsx': 'export default () => <main />\n',
   })
   const admin = await signedInServer({
+    eachPublished: true,
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
     server: { asBefore669: true },
     config: {
@@ -249,6 +252,7 @@ const states = (view: View) => Object.fromEntries(view.stages.map((s) => [s.alia
 
 describe(`approval before publishing (${dialectUnderTest})`, () => {
   test('a covered page cannot be published directly, even by someone who may publish', async () => {
+    aboutMain('1123')
     const { people, page } = await site()
     const key = await page('Privacy')
     // A writer may not publish anything, workflow or not; an editor may, and is told why not here.
@@ -268,6 +272,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
   })
 
   test('stages run in parallel, the join waits for both, and the last approval publishes', async () => {
+    aboutMain('1123')
     const { people, page, send, act, published } = await site()
     const key = await page('Privacy')
     const sent = await send(key)
@@ -307,6 +312,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
   })
 
   test('the person who made the change cannot approve it', async () => {
+    aboutMain('1123')
     const { people, page, send, act } = await site()
     // Story 229: someone else in Legal, or nobody could approve it and sending is refused.
     open.push(await signInAsGroup(people.admin, 'legal', 'second-legal@example.com'))
@@ -319,6 +325,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
   })
 
   test('sending back needs a reason, and goes where the stage says', async () => {
+    aboutMain('1123')
     const { people, page, send, act } = await site()
     const key = await page('Cookies')
     const sent = await send(key)
@@ -348,6 +355,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
     ])
   })
   test('taking a page down goes through the workflow too', async () => {
+    aboutMain('1123')
     const { people, page, send, act, published } = await site()
     const key = await page('Old policy')
     let request = await send(key)
@@ -364,6 +372,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
   })
 
   test('the designer saves a workflow; requests in flight restart under the new one', async () => {
+    aboutMain('1123')
     const { people, page, send, act, requestOf } = await site()
     const key = await page('Restart me')
     const sent = await send(key)
@@ -410,6 +419,7 @@ describe(`approval before publishing (${dialectUnderTest})`, () => {
     expect(refused.status).toBe(400)
   })
   test('what covers a page is read with Read on it, inside one’s start nodes (088)', async () => {
+    aboutMain('1123')
     const { people, page } = await site()
     const theirs = await page('Theirs')
     const mine = await page('Mine')
@@ -468,6 +478,7 @@ describe(`each workflow's settings (${dialectUnderTest})`, () => {
     )
 
   test('publishers may skip, when the workflow lets them', async () => {
+    aboutMain('1123')
     const { people, page } = await site(ONE_STAGE({ publishersMaySkip: 'true' }))
     const key = await page('Skippable')
     expect(
@@ -476,6 +487,7 @@ describe(`each workflow's settings (${dialectUnderTest})`, () => {
   })
 
   test('a stage needing two waits for a second, different, approver', async () => {
+    aboutMain('1123')
     const { people, page, send, act, published } = await site(
       ONE_STAGE({ publishersMaySkip: 'false' }, { required: '2' }),
     )
@@ -491,6 +503,7 @@ describe(`each workflow's settings (${dialectUnderTest})`, () => {
   })
 
   test('automatic: a stage the sender belongs to counts them as approving', async () => {
+    aboutMain('1123')
     const { people, page, send, published } = await site(
       ONE_STAGE({ publishersMaySkip: 'false', selfApproval: "'automatic'" }),
     )
@@ -502,6 +515,7 @@ describe(`each workflow's settings (${dialectUnderTest})`, () => {
   })
 
   test('comments always: an approval needs one too', async () => {
+    aboutMain('1123')
     const { people, page, send, act } = await site(
       ONE_STAGE({ publishersMaySkip: 'false', comments: "'always'" }),
     )
@@ -510,6 +524,7 @@ describe(`each workflow's settings (${dialectUnderTest})`, () => {
     expect((await act(sent.key, 'approve', people.legal, { comment: 'fine' })).status).toBe(200)
   })
   test('on-change keep and withdraw', async () => {
+    aboutMain('1123')
     for (const rule of ['keep', 'withdraw'] as const) {
       const { people, page, send, requestOf } = await site(
         ONE_STAGE({ publishersMaySkip: 'false', onChange: `'${rule}'` }),
@@ -529,6 +544,7 @@ describe(`each workflow's settings (${dialectUnderTest})`, () => {
   }, 20_000)
 
   test('deleting a workflow withdraws what waits under it, whatever on-change says (234)', async () => {
+    aboutMain('1123')
     const { people, page, send, requestOf } = await site(
       ONE_STAGE({ publishersMaySkip: 'false', onChange: "'keep'" }),
     )
@@ -570,6 +586,7 @@ describe(`each workflow's settings (${dialectUnderTest})`, () => {
   })
 
   test('a branch is covered by the workflow naming it, nearest first; new pages are gated too', async () => {
+    aboutMain('1123')
     const { people, page } = await site(ONE_STAGE({ publishersMaySkip: 'false' }))
     // Narrow the workflow from the type to one branch.
     const root = await page('Policies', people.admin)
@@ -671,6 +688,7 @@ describe(`a workspace taken elsewhere (${dialectUnderTest}, stories 593, 695)`, 
   })
 
   test('a change that only publishes a covered page is sent for approval there (story 782)', async () => {
+    aboutMain('1123')
     const { people, page } = await site(null)
     const key = await page('Privacy', people.admin)
     // Passed on already, so its publish is a change of its own.
@@ -773,6 +791,7 @@ const waitingOn = async (by: Harness, request: string) =>
 
 describe(`a branching workflow's other shapes (${dialectUnderTest}, story 705)`, () => {
   test('two end stages and no join: it is approved only once both have', async () => {
+    aboutMain('1123')
     const { people, page, send, act, published } = await site(
       SHAPE(
         stage('legal', 'legal', { next: "['brand', 'editorial']" }) +
@@ -794,6 +813,7 @@ describe(`a branching workflow's other shapes (${dialectUnderTest}, story 705)`,
   })
 
   test('branches of different lengths: the join waits for the longer one', async () => {
+    aboutMain('1123')
     const { people, page, send, act, published } = await site(
       SHAPE(
         stage('a', 'legal', { next: "['b', 'd']" }) +
@@ -819,6 +839,7 @@ describe(`a branching workflow's other shapes (${dialectUnderTest}, story 705)`,
   })
 
   test('a split inside a split: the inner join, then the outer one', async () => {
+    aboutMain('1123')
     const { people, page, send, act, published } = await site(
       SHAPE(
         stage('a', 'legal', { next: "['b', 'c']" }) +
@@ -850,6 +871,7 @@ describe(`a branching workflow's other shapes (${dialectUnderTest}, story 705)`,
   })
 
   test('a send-back from one branch while the other still waits: the other waits no more', async () => {
+    aboutMain('1123')
     const { people, page, send, act } = await site()
     const sent = await send(await page('Halfway'))
     await act(sent.key, 'approve', people.legal)
@@ -879,6 +901,7 @@ describe(`a branching workflow's other shapes (${dialectUnderTest}, story 705)`,
   })
 
   test('the join sends it back to a stage before the split: every stage runs again', async () => {
+    aboutMain('1123')
     const { people, page, send, act, published } = await site(
       SHAPE(
         stage('legal', 'legal', { next: "['brand', 'editorial']" }) +
@@ -912,6 +935,7 @@ describe(`a branching workflow's other shapes (${dialectUnderTest}, story 705)`,
   })
 
   test('a branch stage needing two approvers holds the join until both have', async () => {
+    aboutMain('1123')
     const { people, page, send, act } = await site(
       SHAPE(
         stage('legal', 'legal', { next: "['brand', 'editorial']" }) +
@@ -939,6 +963,7 @@ describe(`a branching workflow's other shapes (${dialectUnderTest}, story 705)`,
   })
 
   test('a branch whose group holds the sender is counted for them, and the join waits on the other', async () => {
+    aboutMain('1123')
     const { people, page, send, act, published } = await site(
       SHAPE(
         stage('legal', 'legal', { next: "['brand', 'desk']" }) +

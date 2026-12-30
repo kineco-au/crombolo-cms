@@ -3,6 +3,7 @@
  * in order; a module made, saved, renamed and deleted under an action's rules, and refused where it
  * could not run; one moved up or down; and one turned off and on, on every node, in locked code too.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,6 +24,7 @@ import {
 } from '../packages/backoffice-host/plugin/middleware-model.js'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { ACTION_NAME_SAID } from '../packages/server/src/action-modules.ts'
+import { aboutMain } from './support/about-main.ts'
 import { commandBeside } from './support/command.ts'
 import {
   BACKOFFICE,
@@ -125,6 +127,7 @@ async function site(
 ) {
   const root = folder(files)
   const h = await signedInServer({
+    eachPublished: true,
     config: { ...configOf(root), schemaWritable: true, workspaces: true, ...config },
   })
   open.push(h)
@@ -388,6 +391,7 @@ describe('changing one in the back office', () => {
   })
 
   test('nor in a Main that takes changes only from a workspace, though one is still turned off', async () => {
+    aboutMain('1119')
     const s = await site({ mainWorkspaceOnly: true })
     const before = s.text('region.ts')
     for (const response of [
@@ -485,6 +489,7 @@ describe('turning one off and on', () => {
     const sqliteFile = join(root, 'site.sqlite')
     const s = await site({ sqliteFile, nodeId: 'node-a' })
     const other = await bootServer({
+      eachPublished: true,
       keepDatabase: true,
       config: {
         ...configOf(s.root),
@@ -620,7 +625,7 @@ export default defineConfig({
 
   test('components middleware disable and enable turn one off and on, code locked or not', async () => {
     const made = here({ 'components/middleware/region.ts': marks('Region') })
-    await (await serveSite(made)).server.close()
+    await (await serveSite(made, {}, {}, { eachPublished: true })).server.close()
     const locked = { CROMBOLO_CODE: 'locked' }
     const turn = (does: string, name: string) =>
       json(made, ['components', 'middleware', does, name], locked)
@@ -709,6 +714,7 @@ export default defineConfig({
     const { default: config } = await import(join(root, 'crombolo.config.ts'))
     expect(Object.keys(config.middleware)).toEqual(['request', 'page'])
     const h = await signedInServer({
+      eachPublished: true,
       config: { ...configOf(root), middleware: config.middleware },
     })
     open.push(h)

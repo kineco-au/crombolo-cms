@@ -80,13 +80,20 @@ async function site(config: Partial<CromboloConfig> = {}, root = folder()) {
     publicDir: join(root, 'public'),
   }
   // A `web` or `api` node does not migrate, so an `all` node sets the database up first.
-  const first = await bootServer({ config: { ...paths, ...config, role: 'all' } })
+  const first = await bootServer({
+    eachPublished: true,
+    config: { ...paths, ...config, role: 'all' },
+  })
   if (!config.role || config.role === 'all') open.push(first)
   else await first.close()
   const server =
     !config.role || config.role === 'all'
       ? first
-      : await bootServer({ keepDatabase: true, config: { ...paths, ...config } })
+      : await bootServer({
+          eachPublished: true,
+          keepDatabase: true,
+          config: { ...paths, ...config },
+        })
   if (server !== first) open.push(server)
   const visit = (path: string, init: RequestInit = {}) =>
     server.fetch(new Request(`${ORIGIN}${path}`, init))
@@ -230,6 +237,7 @@ describe('a page at the same address', () => {
       'export default () => <h1>The page</h1>\n',
     )
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),

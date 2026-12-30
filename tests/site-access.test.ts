@@ -6,6 +6,7 @@
  * refreshed to let a request in, and the site's code never sees the back office's
  * cookies, with either setting.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -27,6 +28,7 @@ import {
   signInLocation,
   withoutBackOfficeCookies,
 } from '../packages/server/src/site-access.ts'
+import { aboutMain } from './support/about-main.ts'
 import { componentRoutes, routesModule } from './support/component-routes.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -205,7 +207,11 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
       'components/routes/hello.ts': HELLO,
       'package.json': '{ "name": "site" }\n',
     })
-    h = await signedInServer({ config: { ...siteConfig(), schemaWritable: true } })
+    aboutMain('1123')
+    h = await signedInServer({
+      eachPublished: true,
+      config: { ...siteConfig(), schemaWritable: true },
+    })
     const typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))
       ?.key as string
     const body = (name: string, title: string) => ({
@@ -229,7 +235,11 @@ describe(`a site open only to its back-office users (${dialectUnderTest})`, () =
     }
     home = await page('Home', null)
     about = await page('About', home)
-    web = await bootServer({ keepDatabase: true, config: siteConfig({ role: 'web' }) })
+    web = await bootServer({
+      eachPublished: true,
+      keepDatabase: true,
+      config: siteConfig({ role: 'web' }),
+    })
   }, 60_000)
 
   afterAll(async () => {
@@ -488,6 +498,7 @@ describe(`a public site (${dialectUnderTest})`, () => {
   let h: Harness
   beforeAll(async () => {
     h = await signedInServer({
+      eachPublished: true,
       config: {
         ...componentRoutes([
           route('/api/hello', { GET: (request) => ok({ cookie: request.headers.get('cookie') }) }),
@@ -515,7 +526,7 @@ describe(`one way in (${dialectUnderTest})`, () => {
   const provider = (id: string) =>
     oidc({ id, name: id, issuer: `https://${id}.idp.test`, clientId: 'crombolo' })
   const loginAt = async (config: Partial<CromboloConfig>, query = '') => {
-    const server = await bootServer({ config })
+    const server = await bootServer({ eachPublished: true, config })
     try {
       return await server.fetch(
         new Request(`${ORIGIN}${server.config.backOfficePath}/login${query}`, {

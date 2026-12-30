@@ -10,7 +10,7 @@ import { connect, type Db } from '@crombolo/data'
 import { type CromboloConfig, fileKeychain, loadConfig, type ServerOptions } from '@crombolo/server'
 import { type SiteSignIn, signInName } from '../../packages/cli/src/support/local-sign-in.ts'
 import { command } from './command.ts'
-import { ADMIN, bootServer, type Harness, signIn } from './harness.ts'
+import { ADMIN, bootServer, type Harness, type HarnessOptions, signIn } from './harness.ts'
 import { SCHEMA_TS } from './schema-files.ts'
 
 const SECRET_KEY = 'a-test-secret-key-that-is-long-enough-to-use'
@@ -73,9 +73,11 @@ export async function serveSite(
   site: LocalSite,
   extra: Partial<CromboloConfig> = {},
   options: ServerOptions = {},
+  how: Pick<HarnessOptions, 'writesMain' | 'eachPublished'> = {},
 ): Promise<Harness> {
   const server = await bootServer({
     keepDatabase: true,
+    ...how,
     server: options,
     config: {
       siteDir: site.config.siteDir,

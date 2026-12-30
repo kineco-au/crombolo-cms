@@ -75,6 +75,7 @@ async function site(workflows: Record<string, string> = WORKFLOWS) {
   dirs.push(root)
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, 'css/site.css': 'body {}\n', ...workflows })
   const admin = await signedInServer({
+    writesMain: '1119',
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

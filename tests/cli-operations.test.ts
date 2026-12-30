@@ -395,7 +395,7 @@ describe('operating the site (152)', () => {
 describe(`the date an item was trashed (${process.env.CROMBOLO_DB ?? 'sqlite'})`, () => {
   let h: Harness
   beforeAll(async () => {
-    h = await signedInServer()
+    h = await signedInServer({ eachPublished: true })
   })
   afterAll(async () => {
     await h.db.close()

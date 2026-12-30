@@ -2,6 +2,7 @@
  * Story 904: what a type may be composed of is the same wherever it is said, so that no type
  * saved in Main stops the types of a workspace.
  */
+
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -9,6 +10,7 @@ import { RemotePermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
 import { loadSchemaDirectory, siteFiles, validateSchemaSet } from '@crombolo/schema'
 import { bootstrapDatabase } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, V1 } from './support/harness.ts'
 import { cli, localSite } from './support/local-site.ts'
@@ -92,6 +94,7 @@ async function site(files: Record<string, string> = FILES) {
   made.push(root)
   writeFiles(root, files)
   const admin = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -345,6 +348,7 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
   })
 
   test('one of a type that ships, left without a file, is given one when it is saved', async () => {
+    aboutMain('1119')
     const s = await site()
     const menu = await s.keyOf('Menu')
     const leaflet = await s.type('leaflet', [menu], { allowedAsRoot: true })
@@ -369,6 +373,7 @@ describe(`a site that has one (${dialectUnderTest}, story 904)`, () => {
   })
 
   test("a form's type already of a page: a workspace says which type, and Main takes it off", async () => {
+    aboutMain('1119')
     const s = await site()
     const asked = await s.keyOf('asked')
     // As an earlier release wrote it.

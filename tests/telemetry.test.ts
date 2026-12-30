@@ -129,6 +129,7 @@ export const broken = pageType({ name: 'Broken', allowAtRoot: true })
   // JSON, so the stub can read what arrives; a site's default is protobuf.
   process.env.OTEL_EXPORTER_OTLP_PROTOCOL = 'http/json'
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

@@ -51,6 +51,7 @@ async function site() {
     'components/data-types/quoteBlocks.type.ts': BLOCKS,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

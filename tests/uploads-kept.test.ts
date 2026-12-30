@@ -53,6 +53,7 @@ async function site(wrap: (store: MediaStore) => MediaStore = (store) => store) 
   writeFileSync(join(root, 'components', 'content-types', 'download.tsx'), 'export default () => 1')
   const store = wrap(fileSystemMediaStore(join(root, 'media')))
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

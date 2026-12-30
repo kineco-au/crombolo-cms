@@ -1,4 +1,5 @@
 /** Story 1063: a type that is only used in blocks is kept, as one with items of its own is. */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -6,6 +7,7 @@ import { ExtensionItemRepository } from '@crombolo/data'
 import type { SyncOptions, SyncReport } from '@crombolo/schema'
 import { checkSchemaDirectory, sweepExtensionTypes, syncSchemaDirectory } from '@crombolo/server'
 import { typeKeptTold } from '../packages/server/src/openable.ts'
+import { aboutMain } from './support/about-main.ts'
 import { someone } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
@@ -148,6 +150,7 @@ describe(`a sync of files without a type that blocks use (${dialectUnderTest})`,
   })
 
   test('counts what is live though its draft has none, and not what only an old version has', async () => {
+    aboutMain('1123')
     const at = await site()
     const { s } = at
     const key = await make(at, 'Live still', blocks(at.going, words))

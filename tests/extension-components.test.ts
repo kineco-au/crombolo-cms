@@ -146,6 +146,7 @@ async function brochureSite(grant: string[] = ['templates'], entry: Record<strin
     'components/shared/plain.tsx': PLAIN,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: dir,
       schemaDir: join(dir, 'schema'),
@@ -281,6 +282,7 @@ describe('an extension’s components cannot', () => {
       },
     })
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: dir,
         componentsDir: join(dir, 'components'),

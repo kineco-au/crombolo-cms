@@ -64,6 +64,7 @@ async function site(options: { mainWorkspaceOnly?: boolean } = {}) {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       stylesheetsDir: join(root, 'css'),
       scriptsDir: join(root, 'scripts'),

@@ -122,11 +122,16 @@ describe('a site and an extension that still have it (story 786)', () => {
 
   test('start, and are named in the log', async () => {
     const logsDir = join(here.dir, 'logs')
-    const h = await serveSite(here, {
-      extensions,
-      logsDir,
-      mergeChoices: [{ key: 'when' }],
-    } as object)
+    const h = await serveSite(
+      here,
+      {
+        extensions,
+        logsDir,
+        mergeChoices: [{ key: 'when' }],
+      } as object,
+      {},
+      { eachPublished: true },
+    )
     try {
       const { items } = await h.json<{ items: Array<{ id: string; couldNotStart?: string }> }>(
         `${BACKOFFICE}/crombolo/api/bundles/installed`,
@@ -270,6 +275,7 @@ async function site() {
     mergeChoices: 'whatever it was',
   } as unknown as ServerBundle
   const admin = await signedInServer({
+    eachPublished: true,
     server: { asBefore669: true },
     config: {
       siteDir: root,

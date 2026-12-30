@@ -50,6 +50,7 @@ export const contentPage = pageType({
       "export default ({ model }) => {\n  if (model.text('title') === 'Boom') throw new Error('boom went the page')\n  return <main />\n}\n",
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

@@ -316,6 +316,7 @@ async function site(config: Partial<CromboloConfig> = {}, files: Record<string, 
   const root = folder('new-forms')
   writeFiles(root, { ...FILES, ...files })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

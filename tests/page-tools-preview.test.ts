@@ -201,6 +201,7 @@ describe('Page tools', () => {
     root = mkdtempSync(join(process.cwd(), 'output', 'page-tools-preview-'))
     writeFiles(root, { ...files, 'package.json': '{ "name": "site", "type": "module" }\n' })
     h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),

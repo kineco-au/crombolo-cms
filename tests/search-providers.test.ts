@@ -4,6 +4,7 @@
  * same checks, and a site configured with the in-memory ones indexes, searches,
  * forgets, retries and reports through them with no full-text rows written.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,6 +24,7 @@ import {
   searchItemFor,
   searchProvidersOf,
 } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 import { memorySearch } from './support/memory-search.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -75,6 +77,7 @@ async function site(config: Record<string, unknown> = {}) {
     'components/content-types/news.tsx': RESULTS,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -228,6 +231,7 @@ describe(`a site with its own providers (${process.env.CROMBOLO_DB ?? 'sqlite'})
   }
 
   test('indexes and searches through them, writing no full-text rows', async () => {
+    aboutMain('1123')
     const { h, page, member, index, rows, memory } = await withMemory()
     const harbour = await page('Harbour', { body: 'Ferries leave at dawn' })
     const lights = await page('Lights', { body: 'The harbour lights' })

@@ -18,6 +18,7 @@ export const secondServer = (
   config: Partial<CromboloConfig> = {},
 ): Promise<ServerHandle> =>
   bootServer({
+    eachPublished: true,
     keepDatabase: true,
     config: { ...first.config, nodeId: 'second', ...config },
     server:

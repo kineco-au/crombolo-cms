@@ -10,7 +10,12 @@ import { signedInServer, V1 } from './harness.ts'
 import type { WhatStops } from './stops.ts'
 
 const what = JSON.parse(readFileSync(process.argv[2] as string, 'utf8')) as WhatStops
-const h = await signedInServer({ keepDatabase: true, config: what.config })
+const h = await signedInServer({
+  // Each request is killed part of the way through its change to Main.
+  writesMain: '1119',
+  keepDatabase: true,
+  config: what.config,
+})
 let times = 0
 atStopPoints((at) => {
   if (at === what.point && ++times === what.nth) process.kill(process.pid, 'SIGKILL')

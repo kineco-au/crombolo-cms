@@ -352,6 +352,7 @@ async function site(config: Record<string, unknown> = {}) {
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...FILES })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -503,7 +504,7 @@ describe('crombolo site-searches', () => {
     cleanup.push(() => rmSync(here.dir, { recursive: true, force: true }))
     writeFiles(here.dir, FILES)
     expect(cli(here, ['types', 'sync']).code).toBe(0)
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       await ferry(h)
       await addSearchPhrases(h.server.db, phrases())

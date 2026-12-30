@@ -4,6 +4,7 @@
  * never shown, figures beside each page and the top pages in Insights, and `crombolo analytics`,
  * here and hosted. Plausible is a stand-in served here.
  */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -41,6 +42,7 @@ import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { addressOf, loaderScript } from '../packages/server/src/analytics.ts'
 import { loadConfig } from '../packages/server/src/config.ts'
 import { configureLogging } from '../packages/server/src/logging.ts'
+import { aboutMain } from './support/about-main.ts'
 import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
@@ -428,6 +430,7 @@ async function site(config: Record<string, unknown> = {}, key: string | null = K
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...FILES })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -696,6 +699,7 @@ describe(`on a site (${dialectUnderTest})`, () => {
   })
 
   test('a page’s figures: every address, kept 15 minutes, and the last kept when the tool is busy', async () => {
+    aboutMain('1123')
     const { h, home, ferry, plausibleAt } = await site()
     await connect(h, { site: 'harbour.example' })
     // Renamed, its earlier address is counted too.
@@ -1028,7 +1032,7 @@ describe('crombolo analytics', () => {
       PLAUSIBLE_API_KEY: '',
     }
     expect(cli(here, ['types', 'sync'], env).code).toBe(0)
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     let home: string
     try {
       home = await page(h, 'Harbour')

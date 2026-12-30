@@ -77,6 +77,7 @@ describe(`naming a node (${dialectUnderTest})`, () => {
     const site = pageSite()
     dir = site.root
     h = await signedInServer({
+      eachPublished: true,
       config: { schemaDir: site.schemaDir, componentsDir: site.componentsDir },
     })
     root = await make('Campaigns', null)

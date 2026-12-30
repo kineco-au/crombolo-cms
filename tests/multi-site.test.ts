@@ -71,6 +71,7 @@ async function site() {
     'components/content-types/settings.type.ts': SETTINGS,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

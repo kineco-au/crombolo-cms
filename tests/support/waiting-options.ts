@@ -4,6 +4,7 @@ import type { EmailMessage } from '@crombolo/server'
 
 /** What each server of the site is given: `keepDatabase` for another on the same database. */
 export const siteOptions = (root: string, emails: EmailMessage[], sqliteFile?: string) => ({
+  eachPublished: true,
   server: { asBefore669: true },
   config: {
     siteDir: root,

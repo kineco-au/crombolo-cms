@@ -86,7 +86,7 @@ async function site() {
     [`${TYPES}/contentPage.type.ts`]: pageFile('contentPage'),
     [`${TYPES}/contentPage.tsx`]: 'export default () => <main />\n',
   })
-  const h = await signedInServer({ config: configOf(root) })
+  const h = await signedInServer({ eachPublished: true, config: configOf(root) })
   open.push(h)
   const db = h.server.db
   const send = sender(h)
@@ -397,7 +397,11 @@ describe.skipIf(dialectUnderTest !== 'postgres')('a save on another server (post
     for (const part of ['schema', 'components'])
       cpSync(join(s.root, part), join(root, part), { recursive: true })
     const second = await signIn(
-      await bootServer({ keepDatabase: true, config: { ...configOf(root), nodeId: 'node-b' } }),
+      await bootServer({
+        eachPublished: true,
+        keepDatabase: true,
+        config: { ...configOf(root), nodeId: 'node-b' },
+      }),
       ADMIN,
     )
     open.push(second)

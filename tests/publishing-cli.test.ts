@@ -69,7 +69,7 @@ describe('the command line on the publishing request (story 785)', () => {
       'components/content-types/rule.type.ts': RULE,
     })
     expect(cli(here, ['types', 'sync']).code).toBe(0)
-    const h = await serveSite(here, { workspaces: true })
+    const h = await serveSite(here, { workspaces: true }, {}, { writesMain: '1120' })
     await h.db.close()
     await keepSignIn(here, await sessionFor(here, ADMIN.username))
     ok(

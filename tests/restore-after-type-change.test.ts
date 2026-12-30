@@ -2,11 +2,13 @@
  * Story 599: an old version restored, and existing pages kept whole, when their type has
  * changed since: properties added, removed, stored another way, or varying by language.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { userActor } from '@crombolo/content'
 import { DocumentPermissions } from '@crombolo/core'
 import { currentSchemaState, DocumentRepository, Locks } from '@crombolo/data'
 import { compareVersions, siteDocumentOperations } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 
@@ -26,7 +28,7 @@ type Property = { alias: string; varies?: boolean; editor?: 'text' | 'number' }
 type Values = Record<string, unknown>
 
 async function site() {
-  const h = await signedInServer({})
+  const h = await signedInServer({ eachPublished: true })
   open.push(h)
   const db = h.server.db
   const languages = await db.q.selectFrom('language').select('iso_code').execute()
@@ -348,6 +350,7 @@ describe(`a property's language setting changed (${dialectUnderTest}, story 599)
   })
 
   test('starting to vary: an unpublished draft stays a draft', async () => {
+    aboutMain('1123')
     const s = await site()
     await s.makeType([{ alias: 'title' }])
     const key = await s.create({ title: 'live' })
@@ -378,6 +381,7 @@ describe(`a property's language setting changed (${dialectUnderTest}, story 599)
   })
 
   test('becoming shared: the default language’s, live and draft', async () => {
+    aboutMain('1123')
     const s = await site()
     await s.makeType([{ alias: 'phone', varies: true }])
     const key = await s.create({ 'phone@en-US': '111', 'phone@fr-FR': '222' })
@@ -389,6 +393,7 @@ describe(`a property's language setting changed (${dialectUnderTest}, story 599)
   })
 
   test('becoming shared: an unpublished change is not put live by another language’s later publish', async () => {
+    aboutMain('1123')
     const s = await site()
     await s.makeType([{ alias: 'phone', varies: true }])
     const key = await s.create({ 'phone@en-US': '111', 'phone@fr-FR': '222' })
@@ -402,6 +407,7 @@ describe(`a property's language setting changed (${dialectUnderTest}, story 599)
   })
 
   test('becoming shared: with the default language not live, the live page keeps its text', async () => {
+    aboutMain('1123')
     const s = await site()
     await s.makeType([{ alias: 'phone', varies: true }])
     const key = await s.create({ 'phone@en-US': 'unpublished', 'phone@fr-FR': '222' })
@@ -476,6 +482,7 @@ describe(`a property's language setting changed (${dialectUnderTest}, story 599)
   })
 
   test('two properties changed in one save, dates and numbers among them', async () => {
+    aboutMain('1123')
     const s = await site()
     await s.makeType([
       { alias: 'count', varies: true, editor: 'number' },

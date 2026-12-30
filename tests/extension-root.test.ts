@@ -157,6 +157,7 @@ beforeAll(async () => {
     'components/content-types/product.type.ts': SOURCE_PRODUCT,
   })
   const source = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       sqliteFile: join(root, 'source.sqlite'),
@@ -287,6 +288,7 @@ async function site(
     ...options.files,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

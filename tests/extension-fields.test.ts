@@ -378,6 +378,7 @@ test('an app is told the field, what it stores and its settings, and has its che
 test('a node that serves the site alone draws it and checks it', async () => {
   const s = await formsSite(FILES)
   const web = await bootServer({
+    eachPublished: true,
     keepDatabase: true,
     config: { ...s.config, runJobs: undefined, role: 'web', nodeId: 'web-node' },
   })

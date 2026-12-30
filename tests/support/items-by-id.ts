@@ -3,8 +3,10 @@ import { expect } from 'bun:test'
 import { loadSpec } from '@crombolo/contracts'
 import { SYSTEM_MEDIA_TYPE_KEYS as MEDIA_TYPES } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
+import { isAboutMain } from './about-main.ts'
 import { type Harness, V1 } from './harness.ts'
 import type { HostedContent } from './hosted-content.ts'
+import { inMain } from './in-main.ts'
 
 type Schema = Record<string, unknown> & {
   $ref?: string
@@ -103,49 +105,50 @@ export async function itemsCalled(site: HostedContent, name: string): Promise<It
   const id = async (alias: string) => ({ id: (await types.byAlias(alias))?.key as string })
   const named = { values: [], variants: [{ culture: null, segment: null, name }] }
   const title = [{ alias: 'title', culture: null, segment: null, value: `${name} said so` }]
-  const page = await made(
-    await h.post(`${V1}/document`, {
-      ...named,
-      values: title,
-      documentType: await id('contentPage'),
-      parent: null,
-      template: null,
-    }),
-  )
-  expect(
-    (
-      await h.put(`${V1}/document/${page}/publish`, {
-        publishSchedules: [{ culture: null, schedule: null }],
-      })
-    ).status,
-  ).toBe(200)
-  const media = await made(
-    await h.post(`${V1}/media`, {
-      ...named,
-      mediaType: { id: MEDIA_TYPES.Folder },
-      parent: null,
-    }),
-  )
   const shelf = await made(await h.post(`${V1}/element/folder`, { name, parent: null }))
-  const element = await made(
-    await h.post(`${V1}/element`, {
-      ...named,
-      documentType: await id('highlight'),
-      parent: { id: shelf },
-    }),
-  )
   const blueprints = await made(
     await h.post(`${V1}/document-blueprint/folder`, { name, parent: null }),
   )
-  const blueprint = await made(
-    await h.post(`${V1}/document-blueprint`, {
-      ...named,
-      values: title,
-      documentType: await id('contentPage'),
-      parent: { id: blueprints },
-    }),
-  )
-  return { page, media, element, shelf, blueprint, blueprints }
+  const make = async (main: Pick<Harness, 'post'>) => ({
+    page: await made(
+      await main.post(`${V1}/document`, {
+        ...named,
+        values: title,
+        documentType: await id('contentPage'),
+        parent: null,
+        template: null,
+      }),
+    ),
+    media: await made(
+      await main.post(`${V1}/media`, {
+        ...named,
+        mediaType: { id: MEDIA_TYPES.Folder },
+        parent: null,
+      }),
+    ),
+    element: await made(
+      await main.post(`${V1}/element`, {
+        ...named,
+        documentType: await id('highlight'),
+        parent: { id: shelf },
+      }),
+    ),
+    shelf,
+    blueprint: await made(
+      await main.post(`${V1}/document-blueprint`, {
+        ...named,
+        values: title,
+        documentType: await id('contentPage'),
+        parent: { id: blueprints },
+      }),
+    ),
+    blueprints,
+  })
+  if (!isAboutMain()) return inMain(h, make)
+  const items = await make(h)
+  const live = { publishSchedules: [{ culture: null, schedule: null }] }
+  expect((await h.put(`${V1}/document/${items.page}/publish`, live)).status).toBe(200)
+  return items
 }
 
 /** What a route says to someone, a failure to answer included. */

@@ -235,6 +235,7 @@ describe(`in the back office (${dialectUnderTest})`, () => {
     writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, [PAGE]: typeText('contentPage', 'Page') })
     mkdirSync(join(root, 'css'))
     h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),

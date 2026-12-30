@@ -1,4 +1,5 @@
 /** Story 930: a Library folder comes out of the recycle bin with what is in it. */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import {
   ChangeRepository,
@@ -10,6 +11,7 @@ import {
   migrate,
   NodeRepository,
 } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest, FOLDERS_IN_BIN_REWIND } from './support/db.ts'
 import { V1 } from './support/harness.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
@@ -411,6 +413,7 @@ describe(`a Library deletion made in Main can be undone (${dialectUnderTest}, st
     ['for good', 'DELETE', ''],
   ] as const)
     test(`an item live with a newer draft, deleted ${how}, is undone as a page is`, async () => {
+      aboutMain('1123')
       const s = await library()
       const has = async (kind: 'document' | 'element') => {
         const key = await s.make(kind, 'Winter')

@@ -2,6 +2,7 @@
  * Story 934: undoing a move to the recycle bin puts live again all that it took down, as each item
  * was; and what is deleted for good inside a branch in the bin is kept by the change that moved it.
  */
+
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { DocumentPermissions } from '@crombolo/core'
 import {
@@ -12,6 +13,7 @@ import {
   UserGroupRepository,
 } from '@crombolo/data'
 import { revertRun } from '@crombolo/transfer'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, signInAsGroup, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
@@ -162,6 +164,7 @@ describe(`undoing a move to the recycle bin (${dialectUnderTest}, story 934)`, (
   for (const [how, go] of Object.entries(WAYS))
     for (const where of WHERE) {
       test(`${how}, undone ${where}: every page is served as it was, a newer draft beside`, async () => {
+        aboutMain('1123')
         const { top, newer } = await pages()
         const before = await standing(top)
         const change = await go(top)

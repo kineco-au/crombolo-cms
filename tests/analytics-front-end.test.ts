@@ -294,6 +294,7 @@ async function site(config: Record<string, unknown> = {}) {
   cleanup.push(() => rmSync(root, { recursive: true, force: true }))
   writeFiles(root, { 'schema/schema.ts': SCHEMA_TS, ...FILES })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

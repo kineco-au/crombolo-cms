@@ -2,6 +2,7 @@
  * Story 793: a workspace is published whole. What becomes of each page a merge takes, each
  * language by itself and Library items as pages, and who may make it live, on each path.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,6 +17,7 @@ import {
   workspacesNowLive,
 } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest, undoWorkspaceNowLive } from './support/db.ts'
 import {
@@ -96,6 +98,7 @@ async function site() {
     'components/content-types/promo.type.ts': PROMO,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -426,6 +429,7 @@ describe(`what a merge makes of each page (${dialectUnderTest}, story 793)`, () 
   }, 60_000)
 
   test('a page only moved, one trashed, one put back and one under a page that is down', async () => {
+    aboutMain('1123')
     const s = await site()
     const home = await s.page('Home')
     const moved = await s.page('Moved')
@@ -492,6 +496,7 @@ describe(`what a merge makes of each page (${dialectUnderTest}, story 793)`, () 
   }, 60_000)
 
   test('a draft Main holds is still asked about, where the merge would publish over it', async () => {
+    aboutMain('1123')
     const s = await site()
     const home = await s.page('Home')
     await s.save(home, 'Draft in Main')
@@ -550,6 +555,7 @@ describe(`publishing one page in a workspace is refused (${dialectUnderTest}, st
   }, 60_000)
 
   test('Main, where it can be changed directly, is as it is', async () => {
+    aboutMain('1123')
     const s = await site()
     const home = await s.page('Home')
     await s.save(home, 'Draft')

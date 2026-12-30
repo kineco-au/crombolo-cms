@@ -181,7 +181,7 @@ describe('from the command line, in a site folder (story 816)', () => {
     ok('types', 'sync')
     for (const name of ['Login', 'Members', 'Other'])
       ok('content', 'new', `/${name}`, '--type', 'contentPage')
-    const h = await serveSite(here)
+    const h = await serveSite(here, {}, {}, { eachPublished: true })
     try {
       expect((await h.post(`${V1}/member-group`, { name: 'Subscribers' })).status).toBe(201)
       await signInAsGroup(h, 'writer', 'writer@example.com')

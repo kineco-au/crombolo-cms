@@ -3,6 +3,7 @@
  * with --profile, as someone who may publish what a change holds and someone who may not, and
  * the undo put in a workspace.
  */
+
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,6 +11,7 @@ import { CliTokenPermissions, DocumentPermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
 import { bootstrapDatabase } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { aboutMain } from './support/about-main.ts'
 import { commandBeside } from './support/command.ts'
 import { createPage, treeOps, treeSite, writeTreeSchema } from './support/content-tree.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
@@ -170,7 +172,7 @@ describe('crombolo revert in a site folder', () => {
   let home = ''
   let change = ''
   const served = async <T>(use: (h: Harness) => Promise<T>) => {
-    const h = await serveSite(here, { workspaces: true })
+    const h = await serveSite(here, { workspaces: true }, {}, { eachPublished: true })
     try {
       return await use(h)
     } finally {
@@ -244,6 +246,7 @@ describe('crombolo revert in a site folder', () => {
   }, 120_000)
 
   test('a page it made stays as a draft for someone who may not delete, and what is lost is named', async () => {
+    aboutMain('1123')
     const offers = await served(async (h) => {
       await signInNoDelete(h)
       return published(h, home, 'Offers', 'Offers on', { draft: 'Half', makes: 'Offers' })
@@ -273,6 +276,7 @@ describe('crombolo revert with --profile', () => {
   })
 
   test('the same rule and the same refusal', async () => {
+    aboutMain('1123')
     const site = await treeSite({
       config: {
         cliTokens: true,

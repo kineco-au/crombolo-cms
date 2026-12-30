@@ -187,8 +187,8 @@ describe(`all that two sites should share is compared (${dialectUnderTest}, stor
     test(`${operation} ${on}`, async () => {
       const { saved, more } = await startOn()
       const [one, other] = [
-        await operationsSite({ from: saved, config: CONFIG }),
-        await operationsSite({ from: saved, config: CONFIG }),
+        await operationsSite({ writesMain: '1124', from: saved, config: CONFIG }),
+        await operationsSite({ writesMain: '1124', from: saved, config: CONFIG }),
       ]
       open.push(one, other)
       expect(apart(await wholeSite(one), await wholeSite(other))).toEqual([])

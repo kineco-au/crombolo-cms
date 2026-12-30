@@ -222,7 +222,7 @@ beforeAll(async () => {
       },
     } as never,
   }
-  h = await signedInServer(config)
+  h = await signedInServer({ eachPublished: true, ...config })
   h.server.jobs.stop()
   const type = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key
   const page = async (name: string) => {
@@ -442,7 +442,7 @@ describe('a post in a preview', () => {
   })
 
   test('is listed whichever server took it, and by whichever is asked', async () => {
-    const second = await bootServer({ ...config, keepDatabase: true })
+    const second = await bootServer({ eachPublished: true, ...config, keepDatabase: true })
     try {
       second.jobs.stop()
       const answered = await second.fetch(

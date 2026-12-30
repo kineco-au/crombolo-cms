@@ -5,6 +5,7 @@
  * or shown; on again, kept workflows apply from then on and nothing waiting is revived; the
  * site's configuration wins over the toggle.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -23,6 +24,7 @@ import {
   turnOffWords,
   waitingLine,
 } from '../packages/backoffice-host/plugin/workflows-switch-model.js'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, signInAsGroup, V1 } from './support/harness.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -100,6 +102,7 @@ async function site(config: Record<string, unknown> = {}, workflows = true) {
   }
   writeFiles(root, files)
   const admin = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -297,6 +300,7 @@ describe(`a workflow's enabled, in its file (story 687)`, () => {
 
 describe(`one workflow turned off (${dialectUnderTest}, story 687)`, () => {
   test('two workspaces waiting on it: one carries on under the other, one merges; on again covers from then on', async () => {
+    aboutMain('1123')
     const s = await site()
     const both = await s.workspace('Spring campaign', [
       ['notice', 'Spring notice'],
@@ -381,6 +385,7 @@ describe(`one workflow turned off (${dialectUnderTest}, story 687)`, () => {
 
 describe(`every workflow turned off (${dialectUnderTest}, story 687)`, () => {
   test('one workspace merged and one sent back; then every gate is open, and on again applies', async () => {
+    aboutMain('1123')
     const s = await site()
     const merged = await s.workspace('Spring campaign', [['notice', 'Spring']])
     const back = await s.workspace('Gift cards', [['notice', 'Gifts']])

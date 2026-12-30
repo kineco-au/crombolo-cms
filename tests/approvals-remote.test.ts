@@ -3,6 +3,7 @@
  * workspaces waiting listed with names, and a command-line token never deciding one. Since
  * story 692 a page is sent only in a workspace; `workspace-requests.test.ts` decides them.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -10,6 +11,7 @@ import { CliTokens } from '@crombolo/auth'
 import { CliTokenPermissions } from '@crombolo/core'
 import { ContentTypeRepository, UserGroupRepository, UserRepository } from '@crombolo/data'
 import { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -75,6 +77,7 @@ async function site() {
     'components/workflows/policySignOff.ts': WORKFLOW,
   })
   const admin = await signedInServer({
+    eachPublished: true,
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
     server: { asBefore669: true },
     config: {
@@ -174,6 +177,7 @@ async function site() {
 
 describe(`approvals over the remote protocol (${dialectUnderTest}, story 240)`, () => {
   test('the workspaces waiting are listed with names, and no page of its own', async () => {
+    aboutMain('1123')
     const s = await site()
     const discovery = (await (
       await s.admin.server.fetch(new Request(`${ORIGIN}${REMOTE_DISCOVERY_PATH}`))
@@ -196,6 +200,7 @@ describe(`approvals over the remote protocol (${dialectUnderTest}, story 240)`, 
   }, 30_000)
 
   test('a command-line token never decides a workspace', async () => {
+    aboutMain('1123')
     const s = await site()
     const me = await s.people.legal.json<{ id: string }>(`${V1}/user/current`)
     const user = await new UserRepository(s.admin.server.db).byKey(me.id)

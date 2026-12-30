@@ -2,12 +2,14 @@
  * Story 1066: what a publish, a save, an upload or an undo makes of Main's definitions on one
  * server is taken up by every other on its database, with no restart; a deployment's isn't.
  */
+
 import { afterEach, beforeEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { cpSync, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { currentSchemaState } from '@crombolo/data'
 import { type CromboloConfig, type ServerHandle, syncSchemaDirectory } from '@crombolo/server'
 import { writeZip } from '../packages/server/src/zip.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, ORIGIN, resumed, V1 } from './support/harness.ts'
 import { writeFiles } from './support/schema-files.ts'
@@ -181,6 +183,7 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
   })
 
   test('a file changed by hand there is neither taken in nor written over', async () => {
+    aboutMain('1119')
     const disk = copied()
     const other = await joined({ ...placed(disk), development: false, schemaWritable: true })
     const own = `${readFileSync(join(disk, TYPE_FILE), 'utf8')}// half finished\n`
@@ -324,6 +327,7 @@ describe(`definitions on every server (${dialectUnderTest}, story 1066)`, () => 
   })
 
   test('a deployment with newer files: the field stays pending there, and the server behind', async () => {
+    aboutMain('1119')
     const disk = copied()
     const other = await joined()
     writeFiles(disk, {

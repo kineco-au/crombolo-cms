@@ -44,6 +44,7 @@ describe(`history, versions and the bin for an editor held to a branch (${dialec
       'components/content-types/contentPage.tsx': 'export default () => <main />\n',
     })
     h = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: join(root, 'schema'),
         componentsDir: join(root, 'components'),

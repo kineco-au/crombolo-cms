@@ -555,7 +555,7 @@ async function realSite(media: Record<string, unknown> = {}) {
     mediaDir: join(root, 'media'),
     deliveryApi,
   }
-  const first = await signedInServer({ config })
+  const first = await signedInServer({ eachPublished: true, config })
   harnesses.push(first)
 
   const create = async (name: string, parent: string | null) => {
@@ -621,6 +621,7 @@ async function realSite(media: Record<string, unknown> = {}) {
   await first.db.close()
   harnesses.splice(harnesses.indexOf(first), 1)
   const h = await signedInServer({
+    eachPublished: true,
     keepDatabase: true,
     config: { ...config, bundles: [observations(media)], nodeId: 'with-bundle' },
   })

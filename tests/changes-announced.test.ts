@@ -1,6 +1,8 @@
 /** Story 1025: a change finished in Main without a page is announced as a page's is, once. */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ChangeRepository, DbDate, TransferRunRepository } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signedInServer, V1 } from './support/harness.ts'
 
@@ -18,7 +20,7 @@ interface Change {
 }
 
 async function site() {
-  const h = await signedInServer({})
+  const h = await signedInServer({ eachPublished: true })
   open.push(h)
   const { db } = h.server
   const announced = async () =>
@@ -100,6 +102,7 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
   })
 
   test('words edited before an import are finished by it, and announced before it', async () => {
+    aboutMain('1119')
     const s = await site()
     await s.word('Nav', 'Menu')
     expect(await s.announced()).toEqual([])
@@ -162,6 +165,7 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
     }
 
     test('of words, once its time is over: once, as its author’s', async () => {
+      aboutMain('1119')
       const s = await site()
       await s.word('Nav', 'Menu')
       await later(s)
@@ -178,6 +182,7 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
     })
 
     test('of a file somebody else then changes', async () => {
+      aboutMain('1119')
       const s = await site()
       await s.word('Nav', 'Menu')
       const changes = new ChangeRepository(s.h.server.db)
@@ -192,6 +197,7 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
     })
 
     test('of a page and a file, once another change takes the page', async () => {
+      aboutMain('1119')
       const s = await site()
       const key = await page(s, 'Draft')
       await s.word('Nav', 'Menu')
@@ -221,6 +227,7 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
     })
 
     test('not of drafts alone, nor of a file put back as it was', async () => {
+      aboutMain('1119')
       const s = await site()
       const { db } = s.h.server
       const changes = new ChangeRepository(db)
@@ -246,6 +253,7 @@ describe(`a change finished in Main is announced (${dialectUnderTest}, story 102
     })
 
     test('not by its own undo, as an undo is not announced', async () => {
+      aboutMain('1119')
       const s = await site()
       await s.word('Nav', 'Menu')
       const { items } = (await (await s.h.call('/crombolo/crombolo/api/changes')).json()) as {

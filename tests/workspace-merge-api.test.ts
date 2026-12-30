@@ -6,12 +6,14 @@
  * more edits. What it merges is announced as Main's own writes are. Story 463: answering a
  * page's conflicts keeps what Main changed that the workspace did not.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { WorkspacePermissions } from '@crombolo/core'
 import { ContentTypeRepository, DocumentRepository } from '@crombolo/data'
 import { type CromboloConfig, REMOTE_API_PATH, REMOTE_DISCOVERY_PATH } from '@crombolo/server'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
   BACKOFFICE,
@@ -58,6 +60,7 @@ async function site(extra: Partial<CromboloConfig> = {}, type = PAGE_TYPE) {
     'components/content-types/contentPage.tsx': 'export default () => <main />\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -338,6 +341,7 @@ describe(`merging a workspace over HTTP (${dialectUnderTest})`, () => {
 
 describe(`a site that still sets the retired setting (${dialectUnderTest}, story 670)`, () => {
   test('starts, and nothing refuses a change to Main for want of it', async () => {
+    aboutMain('1119')
     const env = Bun.env as Record<string, string | undefined>
     const before = env.CROMBOLO_WORKSPACES_REQUIRED
     env.CROMBOLO_WORKSPACES_REQUIRED = 'true'

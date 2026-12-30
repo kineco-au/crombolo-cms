@@ -1,10 +1,12 @@
 /** Story 917: an earlier version of a page or a Library item says the names it had. */
+
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { compareVersions, rollsBack } from '../packages/server/src/page-history.ts'
 import { unpackChange } from '../packages/server/src/remote-changes.ts'
 import { pageVersion } from '../packages/server/src/undo.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { ORIGIN, V1 } from './support/harness.ts'
 import { DA, EN } from './support/language-site.ts'
@@ -29,6 +31,7 @@ describe.each(['document', 'element'] as const)(
   `a version's names: %s (${dialectUnderTest})`,
   (kind) => {
     test('each says the names it had, and none of a language added since', async () => {
+      aboutMain('1123')
       const s = await site(kind)
       await s.save({ [EN]: 'Start' })
       await s.save({ [EN]: 'Start', [DA]: 'Hjem' })
@@ -65,6 +68,7 @@ describe.each(['document', 'element'] as const)(
     })
 
     test('one kept without names, or with some of them, still reads', async () => {
+      aboutMain('1123')
       const s = await site(kind)
       await s.save({ [EN]: 'Start', [DA]: 'Hjem' })
       await s.save({ [EN]: 'Welcome', [DA]: 'Forside' })
@@ -90,6 +94,7 @@ describe.each(['document', 'element'] as const)(
     })
 
     test('one from before its type varied says its one name in the default language', async () => {
+      aboutMain('1123')
       const s = await site(kind, false)
       await s.save('Start')
       await s.vary(true, true, kind === 'document' ? s.typeKey : s.elementKey)
@@ -113,6 +118,7 @@ describe.each(['document', 'element'] as const)(
     })
 
     test('comparing, and the version as the command line reads it, say a rename in one language', async () => {
+      aboutMain('1123')
       const s = await site(kind)
       await s.save({ [EN]: 'Home', [DA]: 'Hjem' })
       await s.save({ [EN]: 'Home', [DA]: 'Forside' })
@@ -130,6 +136,7 @@ describe.each(['document', 'element'] as const)(
     })
 
     test('rolling back gives the names back, one language alone too', async () => {
+      aboutMain('1123')
       const s = await site(kind)
       await s.save({ [EN]: 'Home', [DA]: 'Hjem' })
       await s.save({ [EN]: 'Start', [DA]: 'Forside' })

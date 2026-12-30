@@ -71,6 +71,7 @@ function files(extra: Record<string, string> = {}) {
 async function site(config: Partial<CromboloConfig> = {}) {
   const root = files()
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

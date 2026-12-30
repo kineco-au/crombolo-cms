@@ -68,6 +68,7 @@ export async function drawnBothWays({ name, from, config }: Site): Promise<{
     if (existsSync(join(site, part)))
       cpSync(join(site, part), join(root, part), { recursive: true })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

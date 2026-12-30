@@ -106,6 +106,7 @@ describe(`checking a bundle (${dialectUnderTest})`, () => {
     const site = pageSite()
     dir = site.root
     h = await signedInServer({
+      eachPublished: true,
       config: { schemaDir: site.schemaDir, componentsDir: site.componentsDir },
     })
     typeKey = (await new ContentTypeRepository(h.server.db).byAlias('contentPage'))?.key as string

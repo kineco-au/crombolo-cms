@@ -23,6 +23,7 @@ import {
   planForms,
 } from '../../packages/cli/src/support/upgrade-forms/plan.ts'
 import { type Harness, ORIGIN, signedInServer, V1 } from './harness.ts'
+import { inMain } from './in-main.ts'
 import { writeFiles } from './schema-files.ts'
 
 const SECRET_KEY = 'a-test-secret-key-that-is-long-enough-to-use'
@@ -148,6 +149,7 @@ export async function serve(
   const inbox: EmailMessage[] = []
   const jobs = join(at.root, 'jobs', 'forms.ts')
   const h = await signedInServer({
+    eachPublished: true,
     keepDatabase: options.keepDatabase,
     config: {
       ...at.config,
@@ -177,20 +179,17 @@ export async function serve(
     id?: string,
   ) => {
     const typeKey = (await new ContentTypeRepository(db).byAlias(type))?.key as string
-    const created = await h.post(`${V1}/document`, {
-      ...(id ? { id } : {}),
-      documentType: { id: typeKey },
-      parent: null,
-      values: values.map((value) => ({ culture: null, segment: null, ...value })),
-      variants: [{ culture: null, segment: null, name }],
-    })
+    const created = await inMain(h, (main) =>
+      main.post(`${V1}/document`, {
+        ...(id ? { id } : {}),
+        documentType: { id: typeKey },
+        parent: null,
+        values: values.map((value) => ({ culture: null, segment: null, ...value })),
+        variants: [{ culture: null, segment: null, name }],
+      }),
+    )
     expect(created.status, await created.clone().text()).toBe(201)
-    const key = created.headers.get('umb-generated-resource') as string
-    const published = await h.put(`${V1}/document/${key}/publish`, {
-      publishSchedules: [{ culture: null }],
-    })
-    expect(published.status, await published.clone().text()).toBe(200)
-    return key
+    return created.headers.get('umb-generated-resource') as string
   }
 
   const jar = new Map<string, string>()
