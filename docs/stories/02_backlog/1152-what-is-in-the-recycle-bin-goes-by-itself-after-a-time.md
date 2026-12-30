@@ -32,7 +32,7 @@ As someone who runs a site, I want what was deleted long ago to go without anyon
 7. **`goesAt`** in the bin’s list: null where nothing goes by itself.
 8. ***Delete permanently* and *Empty*** keep their operations, rights and commands, and go through the same function.
 
-**To be decided:** how many days, whether a site can turn it off, and when they start for what is in the bin at the upgrade. Written above as from the upgrade.
+**Decided by the maintainer, 2026-12-30:** 30 days, which a site can change or turn off. They are counted from the deletion or from the upgrade, whichever is later: what was in the bin already goes 30 days after the upgrade, and something deleted a week after it goes 30 days after that deletion. The day a site turns it on again counts as the upgrade does.
 
 **To be decided:** whether *Delete permanently* and *Empty* are done in Main at once, or as a change.
 
@@ -49,7 +49,7 @@ As someone who runs a site, I want what was deleted long ago to go without anyon
 ## Acceptance criteria
 
 - [ ] What has been in the bin for the number of days goes by itself, with what went there with it, for pages, media, Library items and folders, once, however many servers run.
-- [ ] Nothing goes on the day of an upgrade, or on the day a site turns this on. The days start as the maintainer decided.
+- [ ] Nothing goes on the day of an upgrade, or on the day a site turns this on. The days start at the deletion, or at the upgrade or the day it was turned on where that is later. They are 30 unless the site says otherwise, and none where it is off.
 - [ ] Undoing the change that deleted it, in *Changes*, brings it back afterwards as it does after the bin is emptied today, and media with its file while that is kept.
 - [ ] What an open change restores doesn’t go while it is open.
 - [ ] The audit log says what went and why, and the bin’s list says when each will.
