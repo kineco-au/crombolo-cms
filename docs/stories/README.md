@@ -186,7 +186,6 @@ requests, only server-side and build-time front ends can call it.
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094 |
 | `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | ready | 1074 |
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | ready | — |
-| `1140` | An undo of an import keeps what it was told to keep: a media file, and words changed before it finished (0.118.0) | should | S | in progress | — |
 
 ### Epic L — Routing
 

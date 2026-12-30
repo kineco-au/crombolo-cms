@@ -150,7 +150,7 @@ describe(`an undo leaves down what came down since (${dialectUnderTest}, story 1
       })
 
       test('one language of two, taken down by its time', async () => {
-        aboutMain('1117')
+        aboutMain('1122')
         await site(FILES)
         const { below } = await branchInBoth()
         const at = new Date(Date.now() + 60 * 60_000)

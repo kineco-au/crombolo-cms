@@ -1701,6 +1701,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/approver-comments.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/audit.test.ts` | `1119` | What a change made straight to Main does, records or refuses (4 tests) |
 | `tests/audit.test.ts` | `1122` | A page's own times in Main (1 test) |
+| `tests/bin-is-frozen.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/block-types-in-use.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/change-transfer.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/change-transfer.test.ts` | `1122` | A page's own times in Main (6 tests) |
@@ -1842,6 +1843,8 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/undo-deletion-whole-branch.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/undo-keeps-others-work.test.ts` | `1119` | What a change made straight to Main does, records or refuses (3 tests) |
 | `tests/undo-keeps-who-may-see.test.ts` | `1122` | A page's own times in Main (1 test) |
+| `tests/undo-leaves-down.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
+| `tests/undo-leaves-down.test.ts` | `1122` | A page's own times in Main (1 test) |
 | `tests/undo-leaves-nothing-out.test.ts` | `1119` | What a change made straight to Main does, records or refuses (3 tests) |
 | `tests/undo-never-opens.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
 | `tests/undo-one-after-another.test.ts` | `1119` | What a change made straight to Main does, records or refuses (4 tests) |
@@ -1876,7 +1879,6 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/workspace-rollback.test.ts` | `1123` | A draft in Main beside what is live, or never published (5 tests) |
 | `tests/workspace-schema-api.test.ts` | `1123` | A draft in Main beside what is live, or never published (4 tests) |
 | `tests/workspace-shared-every-language.test.ts` | `1123` | A draft in Main beside what is live, or never published (8 tests) |
-| `tests/workspaces-api.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/writers-to-main.test.ts` | `1119` | What a change made straight to Main does, records or refuses |
 
 ## Refusals and server errors
