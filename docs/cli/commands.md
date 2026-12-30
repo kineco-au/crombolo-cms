@@ -13344,6 +13344,7 @@ crombolo backup list
 - `restored` (string)
 - `servers` (array of string)
 - `before` (string)
+- `partly` (string)
 - `files` (integer)
 - `media` (string)
 - `mediaFiles` (integer)

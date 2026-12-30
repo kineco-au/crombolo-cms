@@ -271,6 +271,23 @@ export async function importingSite(way: Way) {
     return key
   }
 
+  /** A blueprint of a page, for those who may see the page. */
+  const blueprintOf = async (page: string) => {
+    const from = await of(page).byKey(page)
+    if (!from) throw new Error(`Nothing has the key ${page}`)
+    const { key } = await writing(() =>
+      repo('blueprint').create({
+        key: crypto.randomUUID(),
+        contentTypeKey: from.contentTypeKey,
+        parentKey: null,
+        values: from.values,
+        variants: [{ culture: null, segment: null, name: 'Blueprint' }],
+        copyOf: page,
+      }),
+    )
+    return key
+  }
+
   const file = async (options: { drafts?: boolean } = {}) => {
     const out = join(temp('import-file'), 'site.tgz')
     await exportSite(db, h.server.config, { out, ...options })
@@ -358,6 +375,8 @@ export async function importingSite(way: Way) {
     h,
     db,
     make,
+    blueprintOf,
+    removeBlueprint: (key: string) => writing(() => repo('blueprint').delete(key)),
     packageOf,
     /** Moves an item with nothing kept of it, as an import before 0.117.0 misplaced one. */
     misplace: (key: string, parent: string | null) =>

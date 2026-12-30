@@ -4221,7 +4221,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
           parentKey: doc.parentKey,
           contentTypeKey: doc.contentTypeKey,
           contentTypeAlias: doc.contentTypeAlias,
-          state: isPublished(kind) ? await withRules(doc, kind) : stateOf(doc),
+          state: kind === 'media' ? stateOf(doc) : await withRules(doc, kind),
           ...(doc.isTrashed ? { binned: true as const } : {}),
         }
     }
@@ -4231,8 +4231,10 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
   /** Story 604: a page's state in Shared with who may see it and when it goes live or down. */
   async function withRules(doc: DocumentAggregate, kind: PageKind): Promise<ChangePageState> {
     const access =
-      kind === 'document' ? await new PublicAccessRepository(db).ruleOf(doc.key) : undefined
-    const schedule = await repo(kind).scheduleEntries(doc.key)
+      kind === 'document' || kind === 'blueprint'
+        ? await new PublicAccessRepository(db).ruleOf(doc.key)
+        : undefined
+    const schedule = isPublished(kind) ? await repo(kind).scheduleEntries(doc.key) : []
     return {
       ...stateOf(doc),
       ...(access ? { access } : {}),

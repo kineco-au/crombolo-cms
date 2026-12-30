@@ -230,11 +230,13 @@ export function inputOf(key: string, values: Record<string, unknown>): DocumentI
   const variants = Array.isArray(values.variants)
     ? (values.variants as Record<string, unknown>[])
     : []
+  const blueprint = ref(values.blueprint)
   return {
     key,
     contentTypeKey: ref(values.documentType) ?? '',
     componentKey: ref(values.template),
     parentKey: ref(values.parent),
+    ...(blueprint ? { copyOf: blueprint } : {}),
     values: list.map(
       (v): DocumentValue => ({
         alias: String(v.alias ?? ''),

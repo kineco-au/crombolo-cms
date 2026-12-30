@@ -2,6 +2,7 @@
  * Story 785: a page open in the tab's editor as the publishing request takes it, the Management
  * API's model of a page. Pure.
  */
+import { blueprintAt } from './blueprint-of-page.js'
 
 const same = (a, b) => String(a ?? '').toLowerCase() === String(b ?? '').toLowerCase()
 
@@ -10,14 +11,16 @@ export const showsPage = (editor, page) => Boolean(page) && same(editor?.getUniq
 
 /**
  * What is typed in an editor, `{ page, values, made }`, `made` for a page not yet saved; or
- * undefined where it holds nothing unsaved.
+ * undefined where it holds nothing unsaved. `at` is the editor's address, which names the
+ * blueprint a new page is started from.
  *
- * @param {{ data?: any, isNew?: boolean, changed?: boolean, parent?: { unique?: string | null } }} editor
+ * @param {{ data?: any, isNew?: boolean, changed?: boolean, parent?: { unique?: string | null }, at?: string }} editor
  */
-export function typedIn({ data, isNew = false, changed = false, parent }) {
+export function typedIn({ data, isNew = false, changed = false, parent, at }) {
   if (!data || (!isNew && !changed)) return undefined
   const template = data.template?.unique ?? data.template?.id
   const parentKey = parent?.unique ?? null
+  const blueprint = isNew ? blueprintAt(at) : undefined
   return {
     page: String(data.unique),
     made: isNew,
@@ -26,6 +29,7 @@ export function typedIn({ data, isNew = false, changed = false, parent }) {
       documentType: { id: String(data.documentType?.unique ?? data.documentType?.id ?? '') },
       template: template ? { id: String(template) } : null,
       parent: isNew && parentKey ? { id: String(parentKey) } : null,
+      ...(blueprint ? { blueprint: { id: blueprint } } : {}),
       values: (data.values ?? []).map((v) => ({
         alias: v.alias,
         culture: v.culture ?? null,

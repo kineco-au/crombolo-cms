@@ -1,6 +1,6 @@
 /** Story 952: a backup is there whole or not at all, and a restore killed partway is run again. */
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { cpSync, existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { loadConfig } from '@crombolo/server'
 import { ok, postgresTools, removeSites, type Site, site, tempDir } from './support/backup-site.ts'
@@ -197,6 +197,43 @@ test.skipIf(dialectUnderTest !== 'postgres' || !postgresTools)(
     expect(`${failed.out}${failed.err}`).toContain('lock timeout')
     const health = s.run('health', '--group', 'Database')
     expect(`${health.out}${health.err}`).toContain('Nothing was stopped partway.')
+    expect(title(s)).toBe('Closed')
+  },
+)
+
+test.skipIf(dialectUnderTest === 'postgres' && !postgresTools)(
+  `what is saved between a stopped restore and the next is in a backup (${dialectUnderTest}, story 1136)`,
+  async () => {
+    const s = await site()
+    ok(s, 'types', 'new', 'content-type', 'contentPage', '--name', 'Page', '--at-root')
+    ok(s, 'content', 'new', '/Home', '--type', 'contentPage', '--set', 'title=Home', '--publish')
+    const { name } = s.json<{ name: string }>('backup')
+    ok(s, 'content', 'update', '/Home', '--set', 'title=Closed', '--publish')
+    await killed(s, 'restore:step', 2, 'restore', name, '--yes')
+    const before = listed(s)[0] as string
+    // As one killed in another container looks from here.
+    const note = join(s.dir, 'backups', '.restoring.json')
+    const { by, ...left } = JSON.parse(readFileSync(note, 'utf8'))
+    writeFileSync(note, JSON.stringify({ ...left, by: { ...by, host: 'another-container' } }))
+    const health = s.run('health', '--group', 'Database')
+    expect(`${health.out}${health.err}`).toContain('may still be running')
+    const refused = await createServer(
+      loadConfig({ backupsDir: join(s.dir, 'backups') }, s.dir),
+    ).then(
+      () => 'It started.',
+      (error: unknown) => String(error),
+    )
+    expect(refused).toContain('may still be running')
+
+    ok(s, 'content', 'update', '/Home', '--set', 'title=Home', '--publish')
+    ok(s, 'content', 'new', '/Since', '--type', 'contentPage', '--set', 'title=Since', '--publish')
+    const again = s.json<{ before: string; partly: string | null }>('restore', name, '--yes')
+    expect(again.before).toBe(before)
+    expect(s.run('content', 'show', '/Since').code).not.toBe(0)
+    expect(listed(s)).toContain(again.partly as string)
+    ok(s, 'restore', again.partly as string, '--yes')
+    ok(s, 'content', 'show', '/Since')
+    ok(s, 'restore', before, '--yes')
     expect(title(s)).toBe('Closed')
   },
 )

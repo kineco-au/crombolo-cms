@@ -2264,7 +2264,7 @@ protocol CI is refused each but `workspace` (story `831`).
   the page is opened, the work done there and published at once, accepting Main's drafts only of the
   pages below (`publishes-shared-draft`). Otherwise it is done in Main.
 - **The body:** `page` (none for a new one, whose `values.id` is its key), `values` (the
-  Management API's model of a page, languages and uploads included), `cultures`, `below`,
+  Management API's model of a page, languages and uploads included, and for a new page started from one, `blueprint: { id }`, whose rule on who may see it the page keeps), `cultures`, `below`,
   `publishAt` and `unpublishAt` for `schedule`, `into`, `workspace` for `publish`, `send`, `note`,
   `withoutApproval`, `dryRun`, and `ifCovered: 'refuse'`, which the command line sends so a page
   a workflow covers is refused rather than sent. Two more are the back
