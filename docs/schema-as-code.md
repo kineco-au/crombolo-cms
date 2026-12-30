@@ -1647,6 +1647,12 @@ together, through the remote protocol's `schema-files` and `schema-edit`
      version is written to `schema.ts` when it is later than the files', so the
      files are never older than the site and the next deploy is not skipped as an
      older schema.
+- **Several types with a problem each are changed one after the other** (story `954`): a change is
+  refused while the definitions have any problem, also one it didn't make, unless it is given
+  `--no-apply`. Then only a problem it adds refuses it, and the last change, without the flag, applies them all.
+- **With `--workspace`** a type is changed in the workspace's copy, in production too: publishing raises
+  the version, so none is asked for. Where types change only with a deploy (`schemaWritable` false) it is
+  refused, as in the back office: published, they would be ahead of the files every server reads.
 - **When the site refuses at the last step,** the files stay changed and the
   command says so, with `types export --from` as the way back. Files and a site
   can't change together atomically; the order keeps the files, which are the

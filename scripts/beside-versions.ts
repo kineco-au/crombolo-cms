@@ -80,6 +80,14 @@ export function besideVersions(
   }
 }
 
+/** The two newest releases below the candidate, which a lived-in site is upgraded from (story 954). */
+export const lastReleases = (candidate: string, published: Published): string[] =>
+  [...published.keys()]
+    .filter((version) => parts(version) && order(version, candidate) < 0)
+    .sort(order)
+    .reverse()
+    .slice(0, 2)
+
 /** What a release says of it, in its notes and on GitHub. */
 export function besideLine(pairs: Partial<Record<Beside, Pair>>): string {
   const all = BESIDE.flatMap((which) => pairs[which] ?? [])
