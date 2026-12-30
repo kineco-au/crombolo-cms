@@ -387,7 +387,7 @@ it.
 | `1147` | A change is there from when it is begun, and says how it stands (0.118.0) | must | M | ready | — |
 | `1148` | What is done in one step makes a change with no workspace (0.118.0) | must | L | backlog | 1114, 1147 |
 | `1149` | Changes waiting, scheduled and published are listed, and each has a page (0.118.0) | must | L | backlog | 1116, 1147, 1148 |
-| `1150` | What is in the recycle bin stays as it was deleted (0.118.0) | must | M | backlog | 1126 |
+| `1150` | What is in the recycle bin stays as it was deleted (0.118.0) | must | M | in progress | 1126 |
 | `1151` | Restoring something is a change (0.118.0) | must | L | backlog | 1148, 1150 |
 | `1152` | What is in the recycle bin goes by itself after a time (0.118.0) | must | M | backlog | 1150, 1151 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
