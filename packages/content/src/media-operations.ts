@@ -527,14 +527,15 @@ export function createMediaOperations(options: MediaOperationsOptions) {
   /** The keys, and the old paths of branches that moved: what a move, trash or delete touched. */
   const largeBranch = options.largeBranch ?? DEFAULT_LARGE_BRANCH
 
-  /** How many items these branches hold, roots included. */
-  const branchSize = async (rows: readonly NodeRow[]): Promise<number> => {
+  /** How many items these branches hold, roots included; `own` leaves out a workspace's in Main's. */
+  const branchSize = async (rows: readonly NodeRow[], own = false): Promise<number> => {
     let total = 0
     for (const row of rows) {
       const counted = await db.q
         .selectFrom('node')
         .select((eb) => eb.fn.countAll().as('n'))
         .where((eb) => eb.or([eb('id', '=', row.id), eb('path', 'like', `${row.path},%`)]))
+        .$if(own && row.workspaceId === null, (q) => q.where('workspace_id', 'is', null))
         .execute()
       total += Number(counted[0]?.n ?? 0)
     }
@@ -861,6 +862,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
    * its own and its files removed once it has committed: a background job's way,
    * so no transaction holds a hundred thousand rows (story 246). Each chunk asks again
    * whether its root is still in the bin, and leaves one restored since (story 961).
+   * What a workspace made there is in no chunk, so it is kept as what it is in goes (story 1132).
    */
   const emptyInChunks = async (
     actor: MediaActor,
@@ -872,7 +874,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
       deleted = [],
     }: { permanently?: boolean; whole?: boolean; deleted?: string[] } = {},
   ): Promise<string[]> => {
-    const total = await branchSize(roots)
+    const total = await branchSize(roots, true)
     const keys: string[] = []
     let done = 0
     let recorded = false
@@ -897,6 +899,7 @@ export function createMediaOperations(options: MediaOperationsOptions) {
               .where((eb) =>
                 eb.or([eb('n.id', '=', now.id), eb('n.path', 'like', `${now.path},%`)]),
               )
+              .$if(now.workspaceId === null, (q) => q.where('n.workspace_id', 'is', null))
               .orderBy('n.level', 'desc')
               .orderBy('n.id')
               .limit(options.emptyBinChunk ?? EMPTY_BIN_CHUNK)
