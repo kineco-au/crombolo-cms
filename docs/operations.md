@@ -1776,9 +1776,13 @@ workspaces included, which a whole-site file (`site export`) does not.
     runs: SQLite may damage a file replaced beneath it. Stop the server first to copy one.
 - **A backup is there whole or not at all** (story 952): it is written beside the others under a name that isn't listed, and named once it is done.
 - **A restore stopped partway leaves a site that is part one and part the other,** so `crombolo start` refuses to serve it, and says what to run:
-  the same restore again, or one of the backup it took first, to have the site as it was. Run again, it keeps that first backup and takes no other.
-  `crombolo health` says so too, under “Work cut short”.
+  the same restore again, or one of the backup it took first, to have the site as it was. `crombolo health` says so too, under “Work cut short”.
   A server that was running all along goes on, and serves what the database holds by then.
+- **No server starts from the site's folder while a restore writes to it** (story 1136). The restore keeps a note beside the backups, `.restoring.json`, from when it has taken its backup until it is done. One stopped in another
+  container can't be told from one still running for an hour, so the message then says that it may still be running and when it began. If it was stopped, run it again at once: nothing waits for the hour.
+  A server with a disk and a backups folder of its own doesn't see the note.
+- **Run again, it backs up what is there first,** as a server that ran on may have saved work since. That backup is listed as “partly restored, before restore of …” (`partly` with `-o json`), and `before` still names the first,
+  the site as it was, which is never pruned for it. Where the stopped restore left a SQLite file that can't be read, it says so and goes on without.
 - **A restore that fails before it has written anything changes nothing,** and the site starts as before. On SQLite it first waits for whoever is writing to the
   database, 15 seconds unless `CROMBOLO_LOCK_TIMEOUT_SECONDS` says otherwise, and is refused where they go on, so a busy server never has its file replaced beneath it.
 - **Postgres tools:** `pg_dump` and `pg_restore` from the `PATH` when they are as new as the

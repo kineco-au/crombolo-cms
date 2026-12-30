@@ -6,6 +6,17 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A restore that was stopped loses nothing when it is run again, and no server starts meanwhile (1136).** `crombolo restore` run again after it was stopped took no backup, so what was saved to the site in between was in none. It now takes one, listed as “partly restored”,
+  and still names the first as the site as it was. A server also started on a half-restored site where the restore had been stopped in another container less than an hour before, or was still running. None starts now until the restore is done, and `crombolo health` names it.
+  `crombolo restore -o json` has a new `partly`, the backup of what the stopped restore left. No migration and no new command. `docs/operations.md`, “Backup and restore”.
+
+  *Upgrading:* nothing to do. A process manager that starts the site while a restore runs has to try again until it is done.
+
+- **Undoing an import puts back who may see the pages made from a blueprint (1137).** An import that changed the rule a blueprint keeps for its pages didn't note it, so the undo left the import's. A file that leaves out members' usernames also dropped those the blueprint had here.
+  An import into a workspace was stopped by a conflict where a blueprint had such a rule. No migration and no new command. `docs/content-transfer.md`, “Pages' rules”.
+
+  *Upgrading:* nothing to do. An import made before this release still leaves the blueprint's rule when it is undone: delete the blueprint and make it again from its page.
+
 - **A branch written as content files stays where it is when it is applied again (1085).** Files written with `crombolo content export --root` for a branch lower down the site don't say what it was under. `crombolo site apply --resolve-all=take-bundle` could move it to the top level, with new addresses, and was refused where its type isn't allowed there.
   It now stays under the page it is under here, unless that page is one of the files too. No migration and no new command. `docs/bundles.md`.
 
@@ -671,6 +682,12 @@ point at `docs/stories/`.
   *Upgrading:* copies already made stay as they are. To find them, look in the audit log for *Copy*, which names each page that was copied, and where one of those, or a page below it, is for members only, look for other pages of its
   name (a copy beside it has a number after its name) and check who may see them. Do the same in open workspaces before you publish them. Blueprints made of members-only pages before upgrading don't know that they were:
   delete them and make them again, and check the pages made from them. A script that starts pages from a blueprint through the Management API must send its key in the header `Crombolo-Blueprint`, or the page is open.
+
+- **A page started from a members-only blueprint keeps its limit however it is saved (1135).** *Save as new workspace* on a page not saved before, and an extension's own button that saves or publishes one, left out which blueprint the page was started from. So the page was
+  open to everyone once published, where *Save* and *Save into workspace* kept the limit. A blueprint deleted meanwhile wasn't noticed either. **Affected:** sites with blueprints made of members-only pages. All of them now keep the limit, and are refused where the blueprint is gone.
+  No migration and no new command. `docs/permissions.md`, "Who may see a copy".
+
+  *Upgrading:* check who may see the pages made from such blueprints, in open workspaces too. A script that sends a new page to the publishing request names its blueprint in the values, `blueprint: { id }`.
 
 ## v0.116.0 — 2026-12-27
 

@@ -352,6 +352,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `994` | What Settings lets somebody read (0.117.0) | should | S | done | — |
 | `995` | A search total counts only what the caller may open (0.117.0) | could | S | done | — |
 | `1010` | A copy of a members-only page isn’t opened to everyone (0.117.0) | must | S | done | — |
+| `1135` | A page started from a members-only blueprint keeps its rule however it is saved (0.117.0) | must | S | done | 1010 |
 
 ### Epic J — Forms
 
@@ -429,6 +430,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `986` | A change sent to another site brings all of it (0.117.0) | should | S | done | — |
 | `1038` | A content file from before takes no language of a block away unsaid (0.117.0) | must | S | done | — |
 | `985` | A replace, and its undo, leave the site as they say (0.117.0) | should | M | done | 836, 957 |
+| `1137` | An import keeps and undoes a blueprint’s rule (0.117.0) | must | S | done | 1010, 1019 |
 
 ### Epic L — Routing
 
@@ -655,6 +657,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1058` | Checking Main doesn't start a compiler nobody reads (0.117.0) | must | S | done | — |
 | `1064` | A revert cut short between its pages and its files is finished (0.117.0) | should | M | done | 1041 |
 | `1066` | A field published on one server is shown by all of them (0.117.0) | must | M | done | 1001, 1028 |
+| `1136` | A stopped restore loses nothing, and no server starts on it (0.117.0) | must | S | done | 952 |
 
 ### Epic S — Workspaces and changes
 

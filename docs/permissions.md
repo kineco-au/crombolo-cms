@@ -451,6 +451,8 @@ Story 1010. A copy is for the people its original is for, whoever makes it, and 
 - **A blueprint** keeps the rule of the page it was made from, and gives it to each page made from it. It is not shown on the blueprint and can't be changed there: make the blueprint again from an open page.
   A page it names as sign-in or no-access page can't be deleted before the blueprint is. It goes with the blueprint to another site. Whatever makes a page from a blueprint through the
   Management API sends the blueprint's key in `Crombolo-Blueprint` with `POST /document`, as the back office does; without it the page is open.
+  A publishing request ([workspaces](workspaces.md), "One request for each publishing action") names it in its values instead, `blueprint: { id }`, which *Save as new workspace* and an extension's own button send by themselves
+  (story `1135`). Either way, a page whose blueprint has been deleted meanwhile is refused.
 - **Media** aren't copied by any screen or command. Code that does so through the repository keeps the item's rule, its own settings and who made it.
 
 Opening a copy to more people is done on the copy, by somebody with *Public access*. No command was added.
