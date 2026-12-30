@@ -215,6 +215,7 @@ describe('the media route and resize URLs', () => {
     writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     const mediaDir = join(root, 'media')
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: join(root, 'schema'),
         componentsDir: join(root, 'components'),
@@ -303,6 +304,7 @@ describe('the media route and resize URLs', () => {
     writeFileSync(join(root, 'schema', 'schema.ts'), SCHEMA_TS)
     const mediaDir = join(root, 'media')
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: join(root, 'schema'),
         componentsDir: join(root, 'components'),

@@ -67,6 +67,7 @@ async function scaffold() {
     'css/notes.txt': 'not served',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

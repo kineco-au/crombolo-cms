@@ -131,6 +131,7 @@ type FrontMode = 'up' | 'hang' | 'fail' | 'earlier'
 
 async function sites(options: Options = {}) {
   const holding = await signedInServer({
+    eachPublished: true,
     config: {
       dialect: 'sqlite',
       sqliteFile: ':memory:',
@@ -191,6 +192,7 @@ async function sites(options: Options = {}) {
       'export default ({ model }) => <main>{model.name}</main>\n',
   })
   const content = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),
@@ -1218,6 +1220,7 @@ describe(`a check looks for a rule's groups where the members are (494, ${dialec
     const { content } = await sites()
     await known(content)
     const own = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: content.server.config.siteDir,
         schemaDir: content.server.config.schemaDir,
@@ -1269,7 +1272,7 @@ describe(`a check looks for a rule's groups where the members are (494, ${dialec
 
 describe(`without the setting (${dialectUnderTest})`, () => {
   test('members behave as today, and the back office hears there is no other site', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     expect(await h.json<{ source: null }>(`${PLUGIN}/members-source`)).toEqual({ source: null })
     const made = await h.post(`${V1}/member`, memberBodyFor('ada'))

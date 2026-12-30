@@ -135,6 +135,7 @@ describe('a preview', () => {
     root = mkdtempSync(join(process.cwd(), 'output', 'developer-preview-'))
     writeFiles(root, { ...files, 'package.json': '{ "name": "site", "type": "module" }\n' })
     h = await signedInServer({
+      eachPublished: true,
       config: {
         siteDir: root,
         schemaDir: join(root, 'schema'),

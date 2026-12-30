@@ -5,6 +5,7 @@
  * resolve in the live editor, upgrade, cut over — with an old instance serving
  * reads throughout and going 503 after the cut-over.
  */
+
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -35,6 +36,7 @@ import {
   runUpgrade,
   type ValueMigration,
 } from '@crombolo/schema'
+import { aboutMain } from './support/about-main.ts'
 import { canConnect, dialectUnderTest, freshDb } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { schemaTs, writeFiles } from './support/schema-files.ts'
@@ -642,6 +644,7 @@ describe('an old instance through an upgrade (sqlite)', () => {
   test.skipIf(dialectUnderTest !== 'sqlite')(
     'serves reads throughout, then reports 503 and refuses writes after the cut-over',
     async () => {
+      aboutMain('1119')
       const root = mkdtempSync(join(process.cwd(), 'output', 'upgrade-site-'))
       dirs.push(root)
       const v1 = schemaDir('1.0.0', {
@@ -651,6 +654,7 @@ describe('an old instance through an upgrade (sqlite)', () => {
       const v2 = schemaDir('1.1.0', { [ARTICLE_FILE]: ARTICLE(SUMMARY) })
       const sqliteFile = join(root, 'site.sqlite')
       const a = await signedInServer({
+        eachPublished: true,
         config: {
           schemaDir: v1,
           componentsDir: join(v1, '..', 'components'),

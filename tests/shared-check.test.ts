@@ -78,6 +78,7 @@ export const members = pageType({ name: 'Members', allowAtRoot: true })
     'package.json': '{ "name": "site" }\n',
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

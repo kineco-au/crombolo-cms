@@ -95,6 +95,7 @@ async function remoteSite(
   extra: Partial<CromboloConfig> = {},
 ) {
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       ...siteFolders(temp('remote')),
       remote: {
@@ -182,7 +183,7 @@ const noWait = { sleep: () => Bun.sleep(5) }
 
 describe(`signing in (${dialectUnderTest})`, () => {
   test('a site that is not a remote is refused, and a lapsed token refreshes itself', async () => {
-    const plain = await signedInServer()
+    const plain = await signedInServer({ eachPublished: true })
     open.push(plain)
     await expect(discover(ORIGIN, fetchFrom(plain))).rejects.toThrow('not a crombolo remote')
     await plain.db.close()

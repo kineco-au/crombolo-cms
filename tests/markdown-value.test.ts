@@ -115,6 +115,7 @@ describe('a Markdown property on a page', () => {
       'components/data-types/asides.type.ts': ASIDES,
     })
     const h = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: schema,
         componentsDir: join(root, 'components'),

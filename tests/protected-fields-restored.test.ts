@@ -53,6 +53,7 @@ describe(`the fields a person may change (${dialectUnderTest})`, () => {
       'components/content-types/note.tsx': 'export default () => <main />\n',
     })
     h = await signedInServer({
+      eachPublished: true,
       config: {
         schemaDir: join(root, 'schema'),
         componentsDir: join(root, 'components'),

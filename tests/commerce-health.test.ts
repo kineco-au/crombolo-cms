@@ -112,6 +112,7 @@ async function shopSite(commerce: CommerceConnector | null, config: Record<strin
     'components/content-types/shopPage.type.ts': PAGE_TYPE,
   })
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),

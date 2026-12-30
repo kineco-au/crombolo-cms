@@ -4,6 +4,7 @@
  * languages, approval stages) while their other sessions stay their own, and
  * every entry it writes says whose groups it was seen as.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import {
   type UserGroupRecord,
   UserGroupRepository,
 } from '@crombolo/data'
+import { aboutMain } from './support/about-main.ts'
 import { bringBack } from './support/bring-back.ts'
 import { dialectUnderTest } from './support/db.ts'
 import {
@@ -107,6 +109,7 @@ async function site() {
     'components/content-types/policy.tsx': 'export default () => <main />\n',
   })
   const admin = await signedInServer({
+    eachPublished: true,
     // Story 669: its pages are made in Main, as a site an upgrade finds has them.
     server: { asBefore669: true },
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
@@ -173,6 +176,7 @@ describe(`viewing the back office as a group (${dialectUnderTest})`, () => {
   })
 
   test('start nodes and languages are the groups’ own', async () => {
+    aboutMain('1123')
     const { admin, groups, byAlias, page, viewAs, current } = await site()
     const news = await page('News')
     const writer = await byAlias('writer')
@@ -306,6 +310,7 @@ describe(`viewing the back office as a group (${dialectUnderTest})`, () => {
   })
 
   test("starting, what is changed while viewing, and switching back are audited with the groups' names", async () => {
+    aboutMain('1123')
     const { admin, byAlias, page, viewAs, current, audit } = await site()
     const me = (await current(admin)).id
     const legal = await byAlias('legal')
@@ -325,6 +330,7 @@ describe(`viewing the back office as a group (${dialectUnderTest})`, () => {
   })
 
   test("an automatic self-approval counts the viewed groups, not the administrator's own", async () => {
+    aboutMain('1123')
     const { admin, byAlias, page, viewAs } = await site()
     // Story 229: someone in Legal, or nobody could approve its stage and sending is refused.
     open.push(await signInAsGroup(admin, 'legal', 'legal-member@example.com'))

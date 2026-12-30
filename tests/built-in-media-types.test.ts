@@ -63,6 +63,7 @@ async function site(options: { withSiteMediaTypes?: boolean } = {}) {
     for (const [path, content] of Object.entries(siteMediaTypeFiles()))
       writeFileSync(join(root, path), content)
   const h = await signedInServer({
+    eachPublished: true,
     config: { schemaDir: join(root, 'schema'), componentsDir: join(root, 'components') },
   })
   open.push(h)
@@ -401,7 +402,7 @@ describe('alt text on Image (story 168)', () => {
     new ContentTypeRepository(db, { kind: 'media' }).byKey(SYSTEM_MEDIA_TYPE_KEYS.Image)
 
   test('a new site has it, and a site from before gets it from the migration', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     const db = h.server.db
     const found = await image(db)
@@ -423,7 +424,7 @@ describe('alt text on Image (story 168)', () => {
   })
 
   test('a site with its own field of that name keeps it', async () => {
-    const h = await signedInServer()
+    const h = await signedInServer({ eachPublished: true })
     open.push(h)
     const db = h.server.db
     const repo = new ContentTypeRepository(db, { kind: 'media' })

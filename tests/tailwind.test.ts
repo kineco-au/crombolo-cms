@@ -86,7 +86,10 @@ async function site(
   options: Parameters<typeof siteFiles>[0] & { config?: Partial<CromboloConfig> } = {},
 ) {
   const files = siteFiles(options)
-  const h = await signedInServer({ config: { ...files.config, ...options.config } })
+  const h = await signedInServer({
+    eachPublished: true,
+    config: { ...files.config, ...options.config },
+  })
   open.push(h)
   await publishHome(h)
   const visit = (path: string, headers: Record<string, string> = {}) =>
@@ -208,7 +211,7 @@ describe('the classes a view uses', () => {
     const files = siteFiles({ classes: 'flex gap-2 bg-sky-600' })
     const hashes: string[] = []
     for (let i = 0; i < 2; i++) {
-      const h = await signedInServer({ config: files.config })
+      const h = await signedInServer({ eachPublished: true, config: files.config })
       open.push(h)
       const css = await (await h.server.fetch(new Request(`${ORIGIN}${TAILWIND_PATH}`))).text()
       expect(css).toContain('.bg-sky-600 {')

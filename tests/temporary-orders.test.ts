@@ -183,6 +183,7 @@ async function site(options: { template?: boolean; order?: string } = {}) {
     },
   }) as CommerceConnector
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

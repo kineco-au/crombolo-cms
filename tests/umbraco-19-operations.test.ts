@@ -8,7 +8,7 @@ afterEach(async () => {
 })
 
 const site = async () => {
-  const h = await signedInServer()
+  const h = await signedInServer({ eachPublished: true })
   open.push(h)
   const folder = async (area: string, name: string, parent: string | null = null) => {
     const made = await h.post(`${V1}/${area}/folder`, { name, parent: parent && { id: parent } })

@@ -46,6 +46,7 @@ afterEach(async () => {
 
 async function site(config: Partial<CromboloConfig> = {}) {
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       apiClient: DIRECTORY,
       groups: { managedBy: [DIRECTORY.id], managedAt: AT },

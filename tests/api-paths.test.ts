@@ -30,13 +30,13 @@ afterEach(async () => {
 })
 
 async function signedIn(): Promise<Harness> {
-  const h = await signedInServer()
+  const h = await signedInServer({ eachPublished: true })
   open.push(h.db)
   return h
 }
 
 async function mountedAt(backOfficePath: string): Promise<ServerHandle> {
-  const server = await bootServer({ config: { backOfficePath } })
+  const server = await bootServer({ eachPublished: true, config: { backOfficePath } })
   open.push(server)
   return server
 }

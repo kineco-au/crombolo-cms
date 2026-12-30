@@ -185,6 +185,7 @@ async function site() {
   writeFiles(root, { ...FILES, 'components/actions/trade.ts': ACTIONS(root) })
   const mail: EmailMessage[] = []
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

@@ -105,6 +105,7 @@ export default () => <html><body><Missing /></body></html>
 `,
   )
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       siteDir: root,
       schemaDir: join(root, 'schema'),

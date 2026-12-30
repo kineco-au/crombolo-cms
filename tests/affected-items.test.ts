@@ -4,6 +4,7 @@
  * in its latest version or its live one, one in the recycle bin among them, and nothing where it
  * cannot be counted.
  */
+
 import { afterEach, describe, expect, test } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import {
   WorkspaceRepository,
 } from '@crombolo/data'
 import { losesWords, withLosses } from '../packages/server/src/workspace-losses.ts'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signedInServer, V1 } from './support/harness.ts'
 import { countingQueries } from './support/query-count.ts'
@@ -140,6 +142,7 @@ async function site() {
   dirs.push(root)
   writeFiles(root, FILES)
   const h = await signedInServer({
+    eachPublished: true,
     config: {
       schemaDir: join(root, 'schema'),
       componentsDir: join(root, 'components'),
@@ -224,6 +227,7 @@ const property = (
 
 describe(`what a change takes from the site's items (${dialectUnderTest})`, () => {
   test('pages, live and not, and those in the recycle bin, each once', async () => {
+    aboutMain('1123')
     const { db, h, page } = await site()
     await page('One', [value('summary', 'Hello'), value('title', 'One', EN)], { live: true })
     await page(
@@ -257,6 +261,7 @@ describe(`what a change takes from the site's items (${dialectUnderTest})`, () =
   }, 30_000)
 
   test('a value inside a block counts for its page, once, at any depth', async () => {
+    aboutMain('1123')
     const { db, keys, list, quote, page } = await site()
     const words = value('words', 'To be', EN)
     const source = value('source', 'Hamlet')
@@ -308,6 +313,7 @@ describe(`what a change takes from the site's items (${dialectUnderTest})`, () =
   }, 30_000)
 
   test('a page counts for its live version too, whatever its draft holds (story 842)', async () => {
+    aboutMain('1123')
     const { db, h, keys, list, quote, page } = await site()
     const save = async (key: string, name: string, values: Value[], cultures = [EN]) =>
       expect(
@@ -396,6 +402,7 @@ describe(`what a change takes from the site's items (${dialectUnderTest})`, () =
   }, 30_000)
 
   test('media, members and Library items each have a number of their own', async () => {
+    aboutMain('1123')
     const { db, keys, made } = await site()
     const variants = [{ culture: null, segment: null, name: 'One' }]
     await made('media', {
