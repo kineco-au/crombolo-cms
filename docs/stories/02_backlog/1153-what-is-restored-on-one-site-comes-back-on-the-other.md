@@ -25,10 +25,10 @@ As an editor with two copies of a site, I want something I restore on the first 
 1. **A restore says all it brings back:** `exportChange` and `exportWorkspace` name each item below, whole, with its place, what it is live in and who may see it, by the reader of `1151`.
 2. **Taken:** an item in the second’s bin comes out, unpublished as a restore leaves it (`1151`). Where the same change also puts it live, each language is as the first has it (`1143`). One the second no longer has is made again under its key. One that was moved or restored there since is a conflict, as a moved page is.
 3. **Restored to another place** is carried as a restore and a move in one, and is refused in words where the second lacks that place.
-4. **A deletion taken** starts its days as decided below.
+4. **A deletion taken** starts its days there when it is published.
 5. **`1045`’s mark** is read still, for changes recorded by 0.117.0 and sites that run it. Nothing new writes it.
 
-**To be decided:** what a deletion that arrives from another site does about the days there. Written in the tests as: its own days, by the second site’s setting, from the day it is published there.
+**Decided by the maintainer, 2026-12-30:** a deletion that arrives from another site has the receiving site’s own days, by its setting, from the day it is published there.
 
 **Settled here.** What goes by itself, and what is emptied, is told to no other site, as `430` has it.
 
@@ -42,7 +42,7 @@ As an editor with two copies of a site, I want something I restore on the first 
 
 - [ ] What is restored and published on one site is on the other once the change is taken, with all below it, live in the same languages and open to the same people, whether the other’s bin still has it, has part of it or has none.
 - [ ] What can’t come back there is named, and nothing is live there that isn’t on the first.
-- [ ] A deletion that is taken goes by itself there as the maintainer decided, and tells the first site nothing.
+- [ ] A deletion that is taken goes by itself there after that site’s own days, counted from its publish there, and tells the first site nothing.
 - [ ] A change with a restore passes between 0.117.0 and this release both ways, and what the older one leaves out is in the release notes.
 - [ ] A restore, and days that pass on one site alone, join the second site’s sequences (`1049`).
 - [ ] No new `crombolo` command: `changes export`, `stage` and the rest carry it.
