@@ -3,7 +3,9 @@
  * straight to Main or staged and published: who may see a page, times, values and languages.
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
+import { revertRun } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
+import { BACKOFFICE } from './support/harness.ts'
 import { closeSites, EN, FR, importingSite, WAYS } from './support/import-ways.ts'
 
 setDefaultTimeout(90_000)
@@ -63,6 +65,76 @@ for (const way of WAYS)
       // New here, with nobody it can name: still closed.
       expect(await s.access.ruleOf(own)).toEqual({ ...named, memberUserNames: [] })
     })
+
+    /** Puts back what an import did: its run, or the change its workspace was published as. */
+    const undone = async (
+      s: Awaited<ReturnType<typeof importingSite>>,
+      { runId, staged }: Awaited<ReturnType<typeof s.take>>,
+    ) => {
+      const change = staged?.publishedToMain?.changeId
+      if (change) {
+        const answer = await s.h.post(`${BACKOFFICE}/crombolo/api/changes/${change}/revert`, {})
+        expect(answer.status, await answer.clone().text()).toBe(200)
+        return
+      }
+      const { check } = await revertRun(s.db, runId as string)
+      expect(check.outstanding).toEqual([])
+    }
+
+    test('a blueprint’s rule is taken, and an undo puts back the one it had (story 1137)', async () => {
+      const s = await importingSite(way)
+      const login = await s.make('plain', { name: 'Login' })
+      const club = await s.make('plain', { name: 'Club' })
+      const wide = { ...rule(login), memberGroups: ['Gold', 'Silver'] }
+      await s.access.put(club, wide)
+      const blueprint = await s.blueprintOf(club)
+      expect(await s.access.ruleOf(blueprint)).toEqual(wide)
+      const file = await s.packageOf([blueprint])
+      await s.access.put(blueprint, rule(login))
+      const taken = await s.take(file)
+      expect(await s.access.ruleOf(blueprint)).toEqual(wide)
+      await undone(s, taken)
+      expect(await s.access.ruleOf(blueprint)).toEqual(rule(login))
+    })
+
+    test('members a file leaves out stay on a blueprint too (story 1137)', async () => {
+      const s = await importingSite(way)
+      const login = await s.make('plain', { name: 'Login' })
+      const club = await s.make('plain', { name: 'Club' })
+      const named = { ...rule(login), memberUserNames: ['ada'] }
+      await s.access.put(club, { ...named, memberGroups: ['Gold', 'Silver'] })
+      const blueprint = await s.blueprintOf(club)
+      const file = await s.packageOf([blueprint], ({ access, ...node }) => {
+        if (!access) return node
+        const { memberUserNames: _, ...rest } = access
+        return { ...node, access: rest }
+      })
+      await s.access.put(blueprint, named)
+      await s.take(file)
+      expect(await s.access.ruleOf(blueprint)).toEqual({
+        ...named,
+        memberGroups: ['Gold', 'Silver'],
+      })
+    })
+
+    if (way === 'straight to Main')
+      test('an undo is refused where the blueprint’s sign-in page has been deleted since (story 1137)', async () => {
+        const s = await importingSite(way)
+        const [login, other, club] = [
+          await s.make('plain', { name: 'Login' }),
+          await s.make('plain', { name: 'Other' }),
+          await s.make('plain', { name: 'Club' }),
+        ]
+        await s.access.put(club, rule(other))
+        const blueprint = await s.blueprintOf(club)
+        const file = await s.packageOf([blueprint])
+        await s.access.put(blueprint, rule(login))
+        const { runId } = await s.take(file)
+        await s.remove(login)
+        const { check } = await revertRun(s.db, runId as string)
+        expect(check.outstanding.map(({ code }) => code)).toEqual(['access-page-gone'])
+        expect(await s.access.ruleOf(blueprint)).toEqual(rule(other))
+      })
 
     for (const type of ['plain', 'quote', 'photo'] as const)
       test(`a field and a time the file lacks stay (${type})`, async () => {
