@@ -27,9 +27,21 @@ Found 2026-12-31 while building `1161`, confirmed on SQLite. The undo is the sam
 
 ## Acceptance criteria
 
-- [ ] Undoing a change that took down one language of several makes it live again, for a page and a Library item.
-- [ ] The preview says the language goes live again, and publishing is asked of whoever undoes it.
-- [ ] A language that came down since for another reason stays down.
-- [ ] No new command: `crombolo revert` does it, and a test tries it there.
-- [ ] Unpublishing one language is among the operations of `938`, or this doc says why not.
-- [ ] Release notes.
+- [x] Undoing a change that took down one language of several makes it live again, for a page and a Library item.
+- [x] The preview says the language goes live again, and publishing is asked of whoever undoes it.
+- [x] A language that came down since for another reason stays down.
+- [x] No new command: `crombolo revert` does it, and a test tries it there.
+- [x] Unpublishing one language is among the operations of `938`, or this doc says why not.
+- [x] Release notes.
+
+## Implementation
+
+**Failing first, 2026-12-31.** `tests/undo-brings-back-a-language.test.ts`: the page and the Library item stayed live in English alone, in Main and in a workspace. The last language of two and both at once came back already, as nothing was live then. An undo of an edit and a move set a language live whose time had passed since, which `1161` had left.
+
+- **`leftAsTheyWere`** (`packages/transfer/src/revert.ts`) no longer takes a page as left alone where the change took a language down that is down still. `leavingDown` says which (`again`), and the preview, the undo and what is in its way go by it.
+- **One way only.** The plan compares what is live now with what the undo would leave. A language that came up since isn't asked about: a page left down by the publish and set live by its time since would have come down.
+- **`places/<key>` has `down` in its `after`:** the languages the change took down. The place said only whether the page was live at all, so a change that moved a page and took down one language looked like one that only moved it. No migration: a change from before says it by the place alone, and where it moved the page too it can't, so its undo is as it was.
+- **The preview** has `live` for an item, by the languages' names. `Goes back` said nothing of being live.
+- **The right to publish** was asked already, of every page in a change, and a test holds it.
+
+**Tests.** The file above and `undo-brings-back-a-language-cli.test.ts`, which tries `crombolo revert` in a site's folder and with `--profile`, on both databases. The pairs are of pages without languages; `unpublishDanish` is among the operations of the sequences' `mixed` site already, with its undo judged by the second site.

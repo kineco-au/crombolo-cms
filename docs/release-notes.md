@@ -95,6 +95,11 @@ point at `docs/stories/`.
 
   *Upgrading:* a command that applies definitions beside a running server may take up to seven seconds longer. `crombolo status` exits with 20 while a server waits for a restart.
 
+- **Undoing a change brings back a language it took down (1162).** A page was live in two languages, and a workspace that only took one of them down was published. Undoing that left the language down, with nothing said. It is live again now, for pages and Library items, in Main, in a workspace and with `crombolo revert`. A language that came down since for another reason stays down.
+  What an undo sets live again is said before it is made, in the dialog and by `crombolo revert`, which names the languages. No migration and no new command. `docs/changes.md`, "Reverting".
+
+  *Upgrading:* to bring back a language that an undo left down, publish it. A change made before this release that moved a page and took one language of it down, without changing its text, doesn't say so: its undo still leaves the language down.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
