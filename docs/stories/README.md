@@ -305,6 +305,9 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | backlog | 1096 |
 | `1098` | A publish writes its files after it commits (0.118.0) | must | M | backlog | 1097 |
 | `1099` | Every note of work cut short is in the journal (0.118.0) | should | L | backlog | 1097 |
+| `1104` | What each operation records is listed (0.119.0) | should | S | backlog | 1093 |
+| `1105` | An operation says once what it did, and every record is written from that (0.119.0) | should | L | backlog | 1104 |
+| `1106` | A dry run is the thing itself, not written (0.119.0) | should | M | backlog | 1088 |
 
 ### Epic S — Workspaces and changes
 
@@ -372,6 +375,8 @@ it.
 | `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087 |
 | `1089` | An undo puts an item back by the same rules (0.118.0) | should | M | backlog | 1088 |
 | `1100` | Three clear runs of the sequences before 0.118.0 is released (0.118.0) | must | S | ready | — |
+| `1102` | Undoing a change and undoing an import are set side by side (0.119.0) | should | S | backlog | 1089 |
+| `1103` | An import is recorded and undone as any change is (0.119.0) | should | L | backlog | 1102, 1095 |
 
 ### Epic T — Types and templates
 
@@ -405,6 +410,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `977` | A sync’s smaller faults (0.117.0) | could | S | in progress | — |
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | in progress | — |
 | `1047` | A site converts a field’s values its own way (0.118.0) | should | M | ready | 975 |
+| `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
 
 ### Epic U — The Components tab
 

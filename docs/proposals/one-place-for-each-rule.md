@@ -238,3 +238,20 @@ this: the sequences stay clear, and the files named above get shorter.
 | The eight ways a note is kept read side by side, and what has none listed | 5 | S |
 | One journal in the database, with the publish's moved into it | 5 | L |
 | The stories of 0.118.0 counted as these were | — | S |
+
+## After it, for 0.119.0
+
+Asked for by the maintainer, 2026-12-30: the other places where one thing is done by two pieces
+of code, each with a reading first.
+
+- **One undo.** `1102` reads the undo of a change beside the undo of an import; `1103` records an
+  import as a change and undoes it the same way.
+- **One record of what happened.** `1104` lists what each operation tells the audit log, the
+  events, the change, the caches and the history; `1105` writes them all from one answer.
+- **A dry run is the thing itself.** `1106`.
+- **Types.** `1107` reads eighteen faults for what they share, and ends in a proposal.
+
+A page's times, a workspace's time and a release's were a fourth: [no drafts in
+Main](no-drafts-in-main.md) takes a page's times away, and a release already follows a
+workspace's.
+
