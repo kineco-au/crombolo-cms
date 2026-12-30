@@ -94,7 +94,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `624` | Release 1.0 | must | M | backlog | 275, 277, 581, 596, 600, 602, 613, 617, 618, 619, 620, 621, 622, 623, 625, 626, 636, 642, 643, 644, 645, 646, 650, 663, 664, 665, 666, 667, 668, 669, 670, 671, 672, 673, 674, 675, 676, 677, 682, 684 |
 | `941` | A release is tried by others before it is out | must | M | backlog | — |
 | `954` | A lived-in site is upgraded (0.117.0) | must | M | in progress | 940 |
-| `1111` | A command isn’t counted as a server still running (0.118.0) | should | S | ready | — |
+| `1111` | A command isn’t counted as a server still running (0.118.0) | should | S | in progress | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -184,10 +184,10 @@ requests, only server-side and build-time front ends can call it.
 | `1090` | An import and a change from another site place items by the same rules (0.119.0) | should | M | backlog | 1078, 1079, 1080, 1081, 1082, 1088, 1119, 1120 |
 | `1094` | What each way of importing decides for itself is listed (0.119.0) | should | S | backlog | 1090, 1119, 1120, 1123 |
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094 |
-| `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | M | ready | — |
+| `1110` | An export after a page was moved leaves one file for it (0.118.0) | should | M | in progress | — |
 | `1128` | A dry run of a media import isn’t refused over a folder it hasn’t made (0.118.0) | should | S | ready | 1074 |
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | ready | — |
-| `1140` | An undo of an import keeps what it was told to keep: a media file, and words changed before it finished (0.118.0) | should | S | ready | — |
+| `1140` | An undo of an import keeps what it was told to keep: a media file, and words changed before it finished (0.118.0) | should | S | in progress | — |
 
 ### Epic L — Routing
 
@@ -424,7 +424,7 @@ locked where the code is locked. The stories record decisions to settle before e
 | `932` | A type file is imported from the back office (0.119.0) | should | M | backlog | 923, 1119, 1120 |
 | `1047` | A site converts a field’s values its own way (0.119.0) | should | M | ready | 975 |
 | `1107` | The faults in types are read for what they share (0.119.0) | should | S | ready | — |
-| `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | backlog | 1111 |
+| `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | in progress | 1111 |
 | `1127` | A field renamed under a prepared sync keeps its old name until the cut-over, where the name is used again (0.118.0) | should | S | ready | 977 |
 | `1142` | A field given another editor in a workspace: values joined after an import, blocks in the workspace’s own fields, and a forced upgrade (0.118.0) | should | M | ready | 1130, 1131 |
 
