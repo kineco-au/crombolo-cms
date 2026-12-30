@@ -207,7 +207,7 @@ describe(`media deleted for good (${dialectUnderTest}, story 943)`, () => {
     for (const src of there)
       await files.store.put(src.replace('/media/', ''), new TextEncoder().encode(src))
     const { count } = await countingQueries(s.db, () => media.hold(srcs))
-    expect(count.writes).toBeLessThan(srcs.length / 2)
+    expect(count.reads + count.writes).toBeLessThan(srcs.length / 3)
     expect(await media.kept()).toBe(there.length)
     for (const src of srcs) expect(await files.holds(src)).toBe(false)
     await media.bringBack(srcs)
