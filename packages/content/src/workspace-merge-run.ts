@@ -17,6 +17,7 @@ import {
   ContentAppliedRepository,
   type ContentKind,
   ContentTypeRepository,
+  type ConvertValue,
   type Db,
   DocumentRepository,
   type DocumentRepositoryOptions,
@@ -32,6 +33,7 @@ import {
   type Named,
   type NameTaken,
   type NodeRow,
+  NotKeptInMain,
   nameTakenWords,
   newerDrafts,
   noteFilesToDelete,
@@ -110,6 +112,8 @@ export { REMOVED_PAGE_PREFIX }
 export interface WorkspaceMergeOptions {
   db: Db
   repository?: DocumentRepositoryOptions
+  /** The site's own converters before the built-in ones (story 1131). */
+  convert?: ConvertValue
   events: EventSink
   actor: Actor
   /** The user's id, for the events a merge writes; the user's key, for the workspace's record. */
@@ -1890,6 +1894,20 @@ async function apply(
       if (page.made || names || pagePlan.take.some((f) => f.field !== '@access')) {
         const save: SaveDocumentInput = { ...saveOf(pagePlan, options.userId), keepNames: true }
         if (names) save.variants = names.map((name) => ({ ...name, segment: null }))
+        try {
+          save.values = await shared.asMainKeeps(
+            save,
+            out.workspace,
+            new Set(pagePlan.take.map((f) => f.field)),
+            options.convert,
+          )
+        } catch (error) {
+          if (!(error instanceof NotKeptInMain)) throw error
+          out.refuse(
+            `"${pagePlan.name}": "${error.field}" has another editor in Main now, and what the workspace has in it ${error.message}. Change it in the workspace first.`,
+          )
+          continue
+        }
         // Story 456: blocks the merged definitions no longer offer where the workspace put them.
         const taken = new Set(pagePlan.take.flatMap((f) => (f.value ? [f.value.alias] : [])))
         for (const error of await shared.validate(save, null, 'blocks'))
