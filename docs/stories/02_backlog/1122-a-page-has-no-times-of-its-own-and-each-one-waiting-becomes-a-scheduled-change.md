@@ -35,7 +35,7 @@ A page has times in Main and in a workspace today (the `workspace_schedule` tabl
 5. **`takeTimes`** (`packages/transfer/src/import.ts`) goes. A time in a file that has passed is never acted on, and the import's report lists each it left out with its page. One still to come is as decided below.
 6. **`content unschedule`** is refused with the sentence, by `1120`'s `goneFlags` way. The two sequences in the context go with the operation `time` of `operation-mixed.ts`.
 
-**To be decided:** what becomes of a time set on a page in a workspace that nobody has published yet. Scheduled on its own, the page would go live though its workspace never did.
+**Decided by the maintainer, 2026-12-30:** a time set on a page in a workspace that nobody has published yet, which is one set before 0.111.0 (`788`), is taken off at the upgrade. The workspace's owner gets a notice naming the page and the time, so that they can give the workspace that time. Nothing goes live by it. Where the owner has left, whoever the workspace was handed to is told, or else the administrators.
 
 **To be decided:** what a time does that comes in a change from a site still on 0.117.0, or in a file, and has not passed yet.
 
@@ -53,7 +53,7 @@ A page has times in Main and in a workspace today (the `workspace_schedule` tabl
 - [ ] A time to publish takes the page's draft with it. A time to unpublish takes the page down. A page with both gets one change with a time to unpublish (`1117`), or, where it is live already, a second change that takes it down.
 - [ ] Each is scheduled by whoever set the time where that is recorded, and otherwise by whoever saved the page last. Where that person may no longer publish, the change says so on its page and can be taken over (`1116`, `1149`).
 - [ ] A time already past when the upgrade runs is kept to the rule of a scheduled workspace: up to an hour late it is published, later it is not and says so.
-- [ ] A time set on a page in a workspace becomes a change of its own the same way, and the release notes say so.
+- [ ] A time set on a page in a workspace is taken off, once, and the workspace's owner is told the page and the time. The page doesn't go live by it. `crombolo upgrade check` lists each, with its workspace, before the upgrade, and the release notes say so.
 - [ ] Each person who had times is told once, with their drafts (`1121`).
 - [ ] `crombolo upgrade check` says how many times become scheduled changes.
 - [ ] The trial of an upgraded site (`954`) has a page with each kind of time, and one with both.
