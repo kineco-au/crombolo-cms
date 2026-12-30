@@ -79,12 +79,11 @@ describe('a branch as content files', () => {
     }
   })
 
-  test('taken into a workspace, stays there too once it is published', () => {
+  test('taken in a workspace that is then published, stays there too', () => {
     const s = made()
     s.ok('content', 'export', '--root', '/Home/Policies')
     s.ok('content', 'update', '/Home/Policies/Privacy', '--set', 'title=Second', '--publish')
     s.ok(...APPLY, '--workspace', 'Policies')
-    s.ok('workspace', 'publish', 'Policies')
     expect(s.title('/Home/Policies/Privacy')).toBe('First')
     s.ok(...APPLY)
     expect(s.title('/Home/Policies/Privacy')).toBe('First')

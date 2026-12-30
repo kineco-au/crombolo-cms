@@ -6,6 +6,11 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A branch written as content files stays where it is when it is applied again (1085).** Files written with `crombolo content export --root` for a branch lower down the site don't say what it was under. `crombolo site apply --resolve-all=take-bundle` could move it to the top level, with new addresses, and was refused where its type isn't allowed there.
+  It now stays under the page it is under here, unless that page is one of the files too. No migration and no new command. `docs/bundles.md`.
+
+  *Upgrading:* nothing to do. A branch moved this way is put back with `crombolo content move`, or by undoing the import.
+
 - **A server stopped in the middle of something leaves the site whole (952).** A crash or a deploy at the wrong moment could leave a renamed or moved page without the redirect from its old address, a media file with no item or a deleted item’s file still public,
   an import with its pages in and not its files, and a restored site that was half one and half the other. The next start now finishes what had begun or takes it back, and a running server does so within a minute for an import or an undo that was stopped beside it.
   **A restore that was stopped is the one thing a person has to finish:** the site doesn’t start until `crombolo restore` has been run again, and says so. `crombolo health` has a new check, “Work cut short”, that names whatever is still to finish.

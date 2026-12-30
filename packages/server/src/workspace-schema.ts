@@ -66,6 +66,7 @@ import {
   SiteFileRepository,
   sameIso,
   shownAs,
+  textIfKept,
   type WorkspaceFileChange,
   WorkspaceFileRepository,
   WorkspaceGoLiveRepository,
@@ -1326,7 +1327,7 @@ export function createWorkspaceSchema(
   ): Promise<FileMergePlan> {
     // Story 674: a workflow is set in Main; a copy a workspace holds from before is never merged.
     const changes = held.filter((c) => !isWorkflowKey(c.path))
-    const thereNow = new Map(changes.map((c) => [c.path, c.now]))
+    const thereNow = new Map(changes.map((c) => [c.path, textIfKept(c, 'now')]))
     const arrived = new Set([...own.values()].map(({ path }) => path))
     const gone: string[] = []
     const answers = new Map(
