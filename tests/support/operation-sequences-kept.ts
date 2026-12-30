@@ -17,6 +17,8 @@ export interface Kept {
   between?: Between
   /** Whether it takes the workspaces while they are open. */
   ahead?: true
+  /** Each workspace is published as a change with no workspace (story 1148). */
+  once?: true
   /** Its publish goes through, though Main has changed since (story 1086). */
   publishes?: true
 }

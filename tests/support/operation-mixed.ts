@@ -6,6 +6,7 @@
 import type { DialectName } from '@crombolo/data'
 import { settleAnswers } from './answers.ts'
 import { BACKOFFICE, V1 } from './harness.ts'
+import { asOnlyAChange, editedInWorkspace } from './operation-one-step.ts'
 import { breaks, type Fault, type Labels } from './operation-rules.ts'
 import type { Planned, SequencePlace } from './operation-sequences.ts'
 import {
@@ -678,10 +679,12 @@ export async function playedMixed(
     between,
     alone,
     ahead,
+    once,
   }: {
     between?: readonly [DialectName, DialectName] | undefined
     alone: boolean
     ahead: boolean
+    once: boolean
   },
 ): Promise<{ steps: string[]; faults: Fault[] }> {
   const { saved, more } = await startOn(between?.[0])
@@ -740,9 +743,11 @@ export async function playedMixed(
       ...plan.findings.map((f) => f.id),
       ...(plan.toAccept ?? []).map((a) => a.accept),
     ]
+    if (once) await asOnlyAChange(s.h, workspace)
     if (ahead && !late.has(place)) await second?.takeOpen(workspace)
     const [answer, changes] = await inMain(() => s.send('POST', `${at}/publish`, { accept }))
     if (!(await tell(`${place}, publish`, answer))) {
+      if (once) await editedInWorkspace(s.h, workspace)
       if (second && ahead) second.parted = true
       return []
     }

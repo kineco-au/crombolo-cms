@@ -10,6 +10,7 @@ import {
   causeOf,
   inWords,
   newIn,
+  onceOf,
   played,
   type Sequence,
   sequenceOf,
@@ -32,8 +33,8 @@ const SAY = Bun.env.CROMBOLO_SEQUENCES === 'say'
 const MOST = 20
 
 /** As `operation-sequences-kept.ts` has it, to be kept there under a name. */
-const told = ({ tree, steps, between, ahead }: Sequence) =>
-  `  trees: ['${tree}'],\n${between ? `  between: ['${between.join("', '")}'],\n` : ''}${ahead ? '  ahead: true,\n' : ''}  steps: [\n${inWords(
+const told = ({ tree, steps, between, ahead, once }: Sequence) =>
+  `  trees: ['${tree}'],\n${between ? `  between: ['${between.join("', '")}'],\n` : ''}${ahead ? '  ahead: true,\n' : ''}${once ? '  once: true,\n' : ''}  steps: [\n${inWords(
     steps,
   )
     .map((step) => `    '${step}',`)
@@ -49,6 +50,7 @@ test(`sequences of operations (${dialectUnderTest}, story 938)`, async () => {
     const sequence = {
       ...sequenceOf(seed),
       ahead: aheadOf(seed),
+      once: onceOf(seed),
       ...(between ? { between } : {}),
     }
     if (TREE && sequence.tree !== TREE) continue
