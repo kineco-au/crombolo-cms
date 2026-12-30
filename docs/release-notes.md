@@ -38,6 +38,12 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **Undoing one item put in another order in a workspace puts it back in its place (1159).** The others kept the places the workspace gave them, so the publish could have another item first where the one undone was expected. It now goes where Main has it among the others, which stay in the workspace's order. Undoing the only item that was dragged leaves
+  no order waiting for the others. Moving the item to another workspace, and copying over it there, do the same.
+  A page made in a workspace inside something it had moved, which Main has put in the recycle bin since, is at the workspace's top level once a copy or a release takes that move or deletion back, as it is after an undo. It could be left inside what is in the bin. No migration and no new command. `docs/workspaces.md`, "Putting one change back".
+
+  *Upgrading:* a workspace where this was already undone is published in the order it has. Look at the order first.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
