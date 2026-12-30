@@ -75,7 +75,7 @@ For stories of their own, none of them new in 0.117.0:
 
 - **A site's own content files can't be applied to it once a photo was uploaded.** `crombolo media import`, `content export --all`, `site apply`: refused, *"pier.png" is
   already here and its umbracoFile differs from the bundle's*, for each item uploaded on the site. Nothing is lost. A file's address is made from the item's key
-  (`packages/server/src/seed/compile.ts`), and the site's is another, so the two never compare as the same.
+  (`packages/server/src/seed/compile.ts`), and the site's is another, so the two never compare as the same. Closed by `1108`: the trial now counts such a refusal as a fault.
 - **A page moved since its content file was written is written to a second file.** `content export --all` leaves the first, and the next `site apply` stops at
   *the key … is also content/pages/leaflet.ts's*, until one is deleted by hand (`packages/server/src/seed/export.ts`).
 - **An upgrade, and `crombolo status`, name commands as servers.** Each command that opens the site is noted as a server (`packages/server/src/schema.ts`), so for a minute after it

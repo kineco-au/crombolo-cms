@@ -110,6 +110,57 @@ its turn: SQLite reads without ever giving it up otherwise, and assembling the
 snapshot is work in memory on either engine. Large is measured by the weekly
 workflow; its output is kept as that run's artifact.
 
+## Saving and publishing a type
+
+Story `1101`. `tests/load/type-saves.bench.ts` makes two sites of 10, 50 and 200 types, each with fields, blocks and data types, and does in turn what a person waits
+for: a type made and saved in Main, the first and a later type saved in a workspace, the workspace published, and that change staged and published on the other site.
+The figures are the middle of five rounds after one that isn't counted, before the story's change → after it, both on 2026-12-30 on a developer's machine, one close after the
+other. Other tests ran beside them, so read a time as rough. The statements vary by some twenty, as a server reads a little in its own time.
+
+| On SQLite | 10 types | 50 types | 200 types | Statements at 10 and 200 |
+| --- | --- | --- | --- | --- |
+| new type in Main | 42 → 20 ms | 81 → 49 ms | 255 → 113 ms | 845 to 5,119 → 171 to 188 |
+| type saved in Main | 39 → 26 ms | 84 → 47 ms | 262 → 124 ms | 883 to 5,157 → 217 to 219 |
+| first type saved in a workspace | 119 → 31 ms | 293 → 57 ms | 1020 → 121 ms | 3,762 to 32,588 → 397 to 431 |
+| type saved in a workspace | 52 → 19 ms | 101 → 30 ms | 282 → 61 ms | 1,663 to 9,209 → 307 to 332 |
+| workspace published | 106 → 66 ms | 288 → 138 ms | 921 → 345 ms | 1,745 to 16,000 → 402 to 407 |
+| change staged elsewhere | 68 → 22 ms | 191 → 41 ms | 721 → 76 ms | 1,944 to 23,229 → 300 to 314 |
+| change published there | 92 → 63 ms | 235 → 118 ms | 848 → 315 ms | 1,470 to 15,725 → 399 to 402 |
+
+| On Postgres | 10 types | 50 types | 200 types | Statements at 10 and 200 |
+| --- | --- | --- | --- | --- |
+| new type in Main | 122 → 44 ms | 241 → 72 ms | 802 → 151 ms | 847 to 5,121 → 188 to 190 |
+| type saved in Main | 136 → 46 ms | 257 → 79 ms | 2577 → 153 ms | 885 to 5,159 → 219 to 221 |
+| first type saved in a workspace | 444 → 83 ms | 1173 → 130 ms | 4167 → 290 ms | 3,763 to 32,605 → 398 to 432 |
+| type saved in a workspace | 341 → 59 ms | 400 → 92 ms | 1174 → 164 ms | 1,679 to 9,210 → 308 to 348 |
+| workspace published | 269 → 147 ms | 808 → 209 ms | 2525 → 493 ms | 1,750 to 16,005 → 409 to 412 |
+| change staged elsewhere | 254 → 75 ms | 879 → 100 ms | 3026 → 196 ms | 1,947 to 23,233 → 303 to 318 |
+| change published there | 251 → 108 ms | 693 → 188 ms | 2553 → 436 ms | 1,475 to 15,730 → 404 to 407 |
+
+**What grew was the number of statements sent to the database.** On the benchmark's machine the database is beside the server and a statement takes a fraction of a millisecond. Where it is
+across a network each waits for an answer, and nothing else is done meanwhile. At half a millisecond there and back, the 23,229 statements of staging one change at 200 types are 12 seconds, with
+the server mostly idle. That fits what was reported to `1101` from a hosted site, seconds a save and little processor use. It was worked out from the count: that site was not measured.
+
+| What was repeated for every type | Now |
+| --- | --- |
+| Reading the site's types, five or six statements for each and its data types and folders beside it, three times a save | read together, in a fixed number of statements up to 400 types |
+| Writing every type and data type again on each publish and each change staged, some 75 to 115 statements each | one whose rows are already what would be written is left alone |
+| Copying every type of Main into a workspace, one by one, as its first type is saved | copied together, a statement for each table |
+| Laying out and reading the whole set of definitions five times to plan a publish and four to apply it | three times each |
+| Comparing each type written with every field stored, as a change of language is looked for | looked up by key and by name |
+
+**What is still done for every type,** and why the times rise a little with their number while the statements don't:
+
+- **The whole set of definitions is read and checked** on each save and each publish: a type may name any other, so one alone can't be known to be right. A publish reads
+  Main's, what they would be, and that at its new version, once as it is planned and again as it is applied, since Main may have changed between. This is most of what still rises.
+- **A workspace holds a copy of every type,** made with its first (story `901`): it keeps its types as they were while Main's change.
+- **A publish that writes under `components/` checks every component,** as any of them may use what changed (story `377`).
+
+**Budgets,** each at up to 200 types: 500 ms to save a type or to stage a change, 1.5 s to publish one, and 500 statements for any of them. A run fails past twice a time, as above, and past the
+statements themselves. `tests/type-statements.test.ts` holds the same in the default suite on both databases: it counts what each step sends at 8 types and at 40 and fails where one rises by more than ten.
+
+`CROMBOLO_BENCH_TYPES` (`10,50,200`) and `CROMBOLO_BENCH_ROUNDS` (5) make it other sizes, and `CROMBOLO_BENCH_CALLERS=1` prints what sent the most.
+
 ## Supported workloads and resources
 
 - A site of up to 1,000 pages runs in 512 MB, everything it starts included, and each release is

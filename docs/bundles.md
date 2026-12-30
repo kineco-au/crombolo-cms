@@ -1569,7 +1569,8 @@ A file under `content/media/` becomes a media item:
   types (story 180).
 - **The bytes** travel in the bundle. The file is stored as an import stores
   it, at `/media/<the first 8 hex of its key>/<file>`, with its width, height,
-  size and extension.
+  size and extension. Where the item's file here is the same one, byte for byte, it stays at the address it
+  has, as an upload's is another (story 1108). A file that differs is a finding, naming the item.
 - **In each language** (story 581), where the item's type varies: `photo.de-DE.jpg` beside
   `photo.jpg` is its German file, of any extension the type takes. The one with no language in its
   name is the default language's, and the one sidecar, `photo.jpg.ts`, has every language: `name`,
