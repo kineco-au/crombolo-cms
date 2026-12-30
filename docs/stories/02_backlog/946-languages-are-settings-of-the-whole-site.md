@@ -49,7 +49,7 @@ folder and have no `--profile`; `remove` has one. None has `--workspace`, so a w
 
 **Decided by the maintainer, 2026-12-30:** a language change held in a workspace at the upgrade, added, changed or removed, is left out, and the workspace says which. The rest of it stays and is published as it would be, approved and scheduled ones among them: leaving this out asks for no new approval. Main's languages are changed by nobody but a person. Nothing is written in a language a workspace added, as that can't be done today (`897`), so no text is lost. `crombolo upgrade check` names each such workspace and the change, so that it can be published first.
 
-**To be decided:** what an import, or a change from another site, does with a language the site doesn't have.
+**Decided by the maintainer, 2026-12-30:** an import, or a change from another site, with content in a language this site doesn't have is refused, naming each language and how to add it, whether or not the file carries the other site's languages. The command line has a flag to name the languages: `crombolo site import <file> --add-languages fr-FR,de-DE` adds those in Main, not shown to visitors yet, and then imports. `site apply` takes it too, and both do with `--profile`. Only who may change languages may use it, and only for languages the file has content in. The refusal gives the line to run. The languages are added only if the import can go ahead: a refusal, or `--dry-run`, adds none. An empty site still takes its languages from its first file, and `site deploy` changes them as now.
 
 **To be decided:** whether a language not shown yet can be mandatory.
 
@@ -71,6 +71,7 @@ an upgrade with an open, an approved and a scheduled workspace, and the commands
 - [ ] While a language isn’t shown to visitors, nothing of it is served or listed: pages, addresses, the sitemap, search, the Delivery API, the helpers a template lists
       languages with, and a front end built apart. Someone signed in to the back office can preview it.
 - [ ] Turning the switch off shows all that was published in it at once.
+- [ ] An import, or a change from another site, with content in a language the site lacks is refused, naming the languages. `--add-languages` adds the ones it names, hidden from visitors, and imports, in the site's folder and with `--profile`. It adds none when the import is refused, on a dry run, for a language the file has nothing in, or for someone who may not change languages.
 - [ ] A language change held in a workspace from before the upgrade is handled as decided, and never lost unsaid. `crombolo upgrade check` names those workspaces.
 - [ ] Undoing a publish made before the upgrade that added or removed a language still does what it says, or is refused with why.
 - [ ] `crombolo languages add` and `update` set the switch, and `list` shows it, here and with `--profile`, which `add`, `update` and `list` don’t have today. An older site says that it can’t.
