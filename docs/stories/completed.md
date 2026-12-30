@@ -926,6 +926,10 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1071` | An import undone in a workspace, and an undo in Main beside a workspace that went live (0.117.0) | must | S | done | 1070 |
 | `1072` | Work reopened by an undo is shared with who had it (0.117.0) | should | S | done | — |
 | `1084` | An undo brings a page back live, and a deletion out of the bin leaves the rest whole (0.117.0) | should | S | done | 1049 |
+| `1075` | An edit published in Main arrives on the other site (0.117.0) | must | M | done | 1049 |
+| `1076` | What is taken down on one site stays down on the other (0.117.0) | must | S | done | 1049 |
+| `1077` | Who may see a page goes with it to the other site (0.117.0) | must | S | done | 1049 |
+| `1083` | An open workspace is taken whole (0.117.0) | should | S | done | 1049 |
 
 
 ### Epic T — Types and templates
