@@ -12,7 +12,7 @@ const PAGES = Number(Bun.env.CROMBOLO_BENCH_PAGES ?? 10_000)
 const LANGUAGES = ['en-US', 'da-DK', 'de-DE']
 
 test(`a property's language setting changed on ${PAGES} pages (${dialectUnderTest})`, async () => {
-  const h = await signedInServer({})
+  const h = await signedInServer({ eachPublished: true })
   const { db } = h.server
   for (const isoCode of LANGUAGES.slice(1))
     expect(

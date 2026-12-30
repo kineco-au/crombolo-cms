@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { contentImport, importStager } from '@crombolo/cli'
 import { revertRun } from '@crombolo/transfer'
+import { aboutMain } from './support/about-main.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { closeSites, importingSite } from './support/import-ways.ts'
 
@@ -39,6 +40,7 @@ describe(`an import and its undo leave what was changed since (story 1022, ${dia
     })
 
     test(`one moved since stops the undo, and stays where it is (${type})`, async () => {
+      aboutMain('1119')
       const { s, key, runId } = await brought()
       const place = await s.place(type, 'Elsewhere')
       await s.move(key, place)
@@ -54,6 +56,7 @@ describe(`an import and its undo leave what was changed since (story 1022, ${dia
     })
 
     test(`one moved with what it is in is not binned out of it (${type})`, async () => {
+      aboutMain('1119')
       if (type === 'quote') return
       const s = await importingSite('straight to Main')
       const holder = await s.make(type, { name: 'Holder' })

@@ -48,6 +48,7 @@ import { addFixture, packDirectory } from '../support/bundles.ts'
 import { formsExtension, formsGrant } from '../support/forms-extension.ts'
 import { serveGoogle, serviceAccount } from '../support/google-analytics.ts'
 import { signIn, V1 } from '../support/harness.ts'
+import { inMain } from '../support/in-main.ts'
 import { writeFiles } from '../support/schema-files.ts'
 import { formFiles } from '../support/site-forms.ts'
 import { seedBlockProblem } from './blocks/seed.ts'
@@ -921,17 +922,17 @@ const closedSite = await createServer(
   const { defaultTemplate } = await admin.json<{ defaultTemplate: { id: string } | null }>(
     `${V1}/document-type/${home.id}`,
   )
-  const created = await admin.post(`${V1}/document`, {
-    documentType: { id: home.id },
-    template: defaultTemplate,
-    parent: null,
-    values: [{ alias: 'title', culture: null, segment: null, value: CLOSED_SITE_HOME }],
-    variants: [{ culture: null, segment: null, name: CLOSED_SITE_HOME }],
+  await inMain(admin, async (main) => {
+    const created = await main.post(`${V1}/document`, {
+      documentType: { id: home.id },
+      template: defaultTemplate,
+      parent: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: CLOSED_SITE_HOME }],
+      variants: [{ culture: null, segment: null, name: CLOSED_SITE_HOME }],
+    })
+    if (created.status !== 201)
+      throw new Error(`The closed site's home page was not made: ${await created.text()}`)
   })
-  const key = created.headers.get('umb-generated-resource')
-  const published = await admin.put(`${V1}/document/${key}/publish`, { publishSchedules: [] })
-  if (created.status !== 201 || published.status !== 200)
-    throw new Error(`The closed site's home page was not published: ${await published.text()}`)
 }
 Bun.serve(closedSite.serveOptions)
 console.log(`its closed site on http://127.0.0.1:${port + 2} (site ${closedRoot})`)
@@ -1043,17 +1044,17 @@ const shopConfig = (role?: 'web') =>
     `${V1}/document-type/allowed-at-root?skip=0&take=10`,
   )
   const homeType = types.items.find((t) => t.name === 'Home Page') as { id: string }
-  const made = await admin.post(`${V1}/document`, {
-    documentType: { id: homeType.id },
-    template: null,
-    parent: null,
-    values: [{ alias: 'title', culture: null, segment: null, value: 'Home' }],
-    variants: [{ culture: null, segment: null, name: 'Home' }],
+  await inMain(admin, async (main) => {
+    const made = await main.post(`${V1}/document`, {
+      documentType: { id: homeType.id },
+      template: null,
+      parent: null,
+      values: [{ alias: 'title', culture: null, segment: null, value: 'Home' }],
+      variants: [{ culture: null, segment: null, name: 'Home' }],
+    })
+    if (made.status !== 201)
+      throw new Error(`The shop site's home page was not made: ${await made.text()}`)
   })
-  const home = made.headers.get('umb-generated-resource')
-  const shown = await admin.put(`${V1}/document/${home}/publish`, { publishSchedules: [] })
-  if (made.status !== 201 || shown.status !== 200)
-    throw new Error(`The shop site's home page was not published: ${await shown.text()}`)
 
   // What `bun add` does in the extension's root: the package lands in its node_modules.
   const install: PackageInstaller = async (action, specifier, where) => {
@@ -1075,15 +1076,17 @@ const shopConfig = (role?: 'web') =>
 
   // A page under its root, so removing it says how many go with it.
   const childType = (await new ContentTypeRepository(first.db).byAlias('contentPage'))?.key
-  const child = await admin.post(`${V1}/document`, {
-    documentType: { id: childType },
-    template: null,
-    parent: { id: extensionRootKey('test-shop') },
-    values: [{ alias: 'title', culture: null, segment: null, value: EXTENSION_ROOT_CHILD }],
-    variants: [{ culture: null, segment: null, name: EXTENSION_ROOT_CHILD }],
+  await inMain(admin, async (main) => {
+    const child = await main.post(`${V1}/document`, {
+      documentType: { id: childType },
+      template: null,
+      parent: { id: extensionRootKey('test-shop') },
+      values: [{ alias: 'title', culture: null, segment: null, value: EXTENSION_ROOT_CHILD }],
+      variants: [{ culture: null, segment: null, name: EXTENSION_ROOT_CHILD }],
+    })
+    if (child.status !== 201)
+      throw new Error(`The page under the shop's root was not made: ${await child.text()}`)
   })
-  if (child.status !== 201)
-    throw new Error(`The page under the shop's root was not made: ${await child.text()}`)
   await first.close()
 }
 // Booted again on the same file, so the extension it granted starts.

@@ -104,6 +104,7 @@ beforeAll(async () => {
   writeFileSync(join(root, 'components', 'content-types', 'textPage.type.ts'), PAGE)
   writeFileSync(join(root, 'components', 'content-types', 'textPage.tsx'), VIEW)
   h = await signedInServer({
+    writesMain: '1119',
     // An in-memory database opened from a copy holds 1 GB at most, which a library this size passes.
     server: { openDatabase: undefined },
     config: {
