@@ -1,7 +1,7 @@
 # 1230 — Commands say when a restore was cut short
 
 **Epic:** R — Architecture and reliability · **Priority:** should · **Size:** S · **Release:** 0.118.0
-**Depends on:** —
+**Depends on:** 1144
 
 ## Story
 
@@ -23,7 +23,7 @@ A restore keeps a note, `backups/.restoring.json`, until it is done. Only a full
 - a type saved in Main, an import and its undo, the seed, media imports, and an extension's tables removed
 - background jobs and events tried again or dropped; the caches and search indexes made again
 
-**What becomes of such a write.** Running the restore again, or restoring the backup it took first, replaces the database whole. The write is then gone from the site. The second restore backs up what is there first, listed as “partly restored”, so the write is in that backup, unless the file is too damaged to read. This is from the code and `docs/operations.md`; it has not been tried.
+**What becomes of such a write.** Running the restore again, or restoring the backup it took first, replaces the database whole. The write is then gone from the site. The second restore backs up what is there first, listed as “partly restored”, so the write is in that backup, unless the file is too damaged to read. Tried since, on both databases: a page in a workspace, a pause and a file saved between the two are gone from the site and all in that backup.
 
 ## Plan
 
@@ -40,9 +40,17 @@ No operation is added.
 
 ## Acceptance criteria
 
-- [ ] After a restore stopped at any of its steps, no command writes to the site, and each says what to run.
-- [ ] A command that only reads is refused too, with the same words as a start.
-- [ ] `crombolo restore`, of the same backup or of the one it took first, finishes as it does now. `backup`, `health` and `status` work and say that a restore was cut short.
-- [ ] A command that reads a hosted site with `--profile` is not affected.
+- [x] After a restore stopped at any of its steps, no command writes to the site, and each says what to run. *(`tests/commands-partly-restored.test.ts`, at each of the four steps: five that write, and seven that read. Every row and file is the same afterwards. The others go through the same door)*
+- [x] A command that only reads is refused too, with the same words as a start. *(the same test)*
+- [x] `crombolo restore`, of the same backup or of the one it took first, finishes as it does now. `backup`, `health` and `status` work and say that a restore was cut short. *(the same test; also with a SQLite file nothing can be read from, and where the site asks for a sign-in, which is still asked for)*
+- [x] A command that reads a hosted site with `--profile` is not affected. *(by its code, not a test: it doesn't load this site's config, and `finally` doesn't refuse one that changed a hosted site)*
 - [ ] `bun run test:stops` finds nothing of it on Postgres in five minutes.
-- [ ] The tests fail before the change, on SQLite and Postgres; `docs/operations.md` and the release notes have it.
+- [x] The tests fail before the change, on SQLite and Postgres; `docs/operations.md` and the release notes have it. *(all three that a database has a case for)*
+
+## Implementation
+
+- **One door.** `siteConfigAt` (`packages/cli/src/support/site.ts`) loads the site's config for every command, and refuses with `restoreInTheWay` of `1144`. It comes before the sign-in is looked at and before a file is written; many ways of opening the database take a failure to mean that there is none. A new command is refused unless it says `static partlyRestored = true`. `upgrade check` loads the config in its own way and asks for itself. A test holds both lists.
+- **Asked once for each command,** as on Postgres it opens a connection. Where the database can't be reached, which many commands go without, the note beside the backups is read alone.
+- **`health` and `status` write nothing.** `health` opens the database read only, and doesn't bring it up to date. A sign-in isn't renewed, nor a token's use noted. On a site that is `open`, a sign-in that has ended is passed over; one that asks for a sign-in refuses it, with what to run.
+- **`health` names the restore alone** under “Work cut short”, as whatever else was stopped is of a site the restore replaces.
+- **`backup` never deletes** the two backups the stopped restore names.

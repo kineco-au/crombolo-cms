@@ -304,7 +304,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1105` | An operation says once what it did, and every record is written from that (0.119.0) | should | L | backlog | 1104 |
 | `1106` | A dry run is the thing itself, not written (0.119.0) | should | M | backlog | 1088 |
 | `1144` | A restore keeps servers and other restores off for all of the time it runs (0.118.0) | should | S | in progress | 1136 |
-| `1230` | Commands say when a restore was cut short (0.118.0) | should | S | ready | — |
+| `1230` | Commands say when a restore was cut short (0.118.0) | should | S | in progress | 1144 |
 | `1178` | What only Main keeps in files is saved by one function (0.119.0) | should | L | backlog | 1097, 946 |
 | `1180` | The schema store goes (0.119.0) | should | M | backlog | 1097, 1099, 1157, 1188 |
 | `1234` | Nobody follows a page by e-mail: Umbraco’s page notifications go (0.119.0) | should | S | ready | — |
