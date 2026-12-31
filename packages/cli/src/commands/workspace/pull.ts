@@ -132,9 +132,9 @@ export default class WorkspacePull extends BaseCommand {
         }
         this.say(`  ← ${there.where()}`)
         const lacked = await changesLacked(here, there)
-        sayLacked(this, lacked)
+        sayLacked(this, lacked, there.link.name, flags)
         if (!flags.yes) {
-          if (lacked.length > 0) this.say('  Nothing was brought: --yes brings them.')
+          if (lacked.changes.length > 0) this.say('  Nothing was brought: --yes brings them.')
           this.changedNothing = true
           return { from: there.where(), applied: [], workspace: null, conflicts: [], ...UNLINKED }
         }
@@ -142,7 +142,7 @@ export default class WorkspacePull extends BaseCommand {
           this,
           here,
           there,
-          lacked,
+          lacked.changes,
         )
         if (!stopped || (error && applied.length > 0))
           this.say(`  brought ${applied.length} change(s)`)

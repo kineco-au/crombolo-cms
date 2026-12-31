@@ -15,7 +15,7 @@ import {
 import { jsonOf, type WorkSite } from '../packages/cli/src/support/work-site.ts'
 import { beside, dropBesides } from './support/beside.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { giveAdminsInstallCode, ORIGIN } from './support/harness.ts'
+import { giveAdminsInstallCode, ORIGIN, V1 } from './support/harness.ts'
 import { CONFIG } from './support/operation-site.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
@@ -79,7 +79,11 @@ async function site(name: string) {
       `changes/${id}/revert`,
       how,
     )
-  const has = async (page: string) => (await s.status(`/document/${page}`)) === 200
+  /** Whether the page is there, and not in the bin. */
+  const has = async (page: string) => {
+    const read = await s.h.call(`${V1}/document/${page}`)
+    return read.ok && !((await read.json()) as { isTrashed: boolean }).isTrashed
+  }
   return { s, as, published, newest, undo, has }
 }
 type Site = Awaited<ReturnType<typeof site>>

@@ -1070,6 +1070,12 @@ Management API's (above, "Moving a change without the remote").
   the newest 500: one whose result the copy has is staged as nothing (story `459`), and the
   first older one to something changed again since is a conflict, which stops the pull with the
   change left in a workspace. Take a fresh copy instead.
+- **What the source has undone isn't offered** (story `1170`). `workspace pull --from` and `workspace open --from` leave out each change whose `status` there is `reverted`, which every release answers. A copy doesn't hold one that its source took
+  from elsewhere and undid, so it was offered before. One undone there that this site holds is named, *undone on <site>, still here*, with the `crombolo revert` line for it, and is left as it is. One that came with a copy of the whole site has no such line: reverting
+  it would undo the copy.
+  - Published again there, the later change is brought. One whose undo was itself undone stands again, and is brought.
+  - One undone there **in a workspace** still stands ([Undoing an undo](#undoing-an-undo-story-957)), so both it and the change that undid it are brought, in that order. The second one may ask for its deletions to be accepted.
+  - A site lists its newest 500 changes. Where it has more, and the oldest of those that stand isn't here, the command says that this site may lack older ones.
 - **What a copy holds is what the change's key says**, as its source held it when the copy was
   taken: a person's direct edits still gathering then (an `edit` change not yet closed) are held
   as one change, and a later edit in it does not come; a copy of the published snapshot holds a
