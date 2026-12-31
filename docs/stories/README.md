@@ -96,6 +96,7 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `954` | A lived-in site is upgraded (0.117.0) | must | M | in progress | 940 |
 | `1111` | A command isn’t counted as a server still running (0.118.0) | should | S | in progress | — |
 | `1172` | Help for sites older than 0.116.0 goes (0.119.0) | should | L | ready | — |
+| `1212` | A setting that takes a number refuses what isn’t one (0.118.0) | must | S | ready | — |
 
 ### Epic C — The backoffice, end to end
 
@@ -189,6 +190,7 @@ requests, only server-side and build-time front ends can call it.
 | `1139` | Undoing an import puts back the files it wrote, not whole folders (0.118.0) | must | L | ready | — |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
 | `1181` | Replacing a site is one operation (0.119.0) | should | M | backlog | 1095, 1119 |
+| `1210` | A remote import whose options can’t be read is refused (0.118.0) | must | S | ready | — |
 
 ### Epic L — Routing
 
@@ -417,6 +419,9 @@ it.
 | `1209` | One person’s changes in a row are shown as one (0.119.0) | should | M | backlog | 1206 |
 | `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | backlog | 1138 |
 | `1208` | Undoing a deletion in a workspace keeps a later name in Main (0.118.0) | must | S | ready | — |
+| `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
+| `1214` | A loss with a long title can be approved (0.118.0) | should | S | ready | — |
+| `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | ready | — |
 
 ### Epic T — Types and templates
 
