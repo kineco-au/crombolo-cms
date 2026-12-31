@@ -61,6 +61,7 @@ import {
 import { listComponents } from './components.ts'
 import { type CromboloConfig, groupsManaged, VERSION } from './config.ts'
 import { folderNameFindings, PASSED_OVER } from './definition-tree.ts'
+import { placeOf } from './journal.ts'
 import { logger } from './logging.ts'
 import { filesHeldBack, startedHere } from './schema-follow.ts'
 import { useSchemaStore } from './schema-store.ts'
@@ -262,7 +263,13 @@ export async function bootSchema(
   const own = listed ? {} : { ofCommand: true as const }
   const record = async (state: NodeSchemaState) => {
     if (listed)
-      await touchServer(db, { nodeId, ...state, role: config.role, cromboloVersion: VERSION })
+      await touchServer(db, {
+        nodeId,
+        ...state,
+        role: config.role,
+        cromboloVersion: VERSION,
+        place: placeOf(config.siteDir),
+      })
   }
   startedHere(config)
   if (!existsSync(config.schemaDir)) {
@@ -386,6 +393,8 @@ export interface CachePollerOptions {
   nodeState: NodeSchemaState
   /** Recorded in `server` on each poll, so the cluster can be read back by role. */
   role?: string
+  /** The id of the folder it runs in, recorded with it. */
+  place?(): string | undefined
   /** False for a command's, which is no server of the site's and isn't recorded (story 1111). */
   listed?: boolean
   /**
@@ -767,9 +776,16 @@ export class CacheInstructionPoller {
   }
 
   async #touch(served?: { checkpoint: number; at: Date }): Promise<void> {
-    const { db, nodeId, nodeState, role, listed = true } = this.#options
+    const { db, nodeId, nodeState, role, place, listed = true } = this.#options
     if (listed)
-      await touchServer(db, { nodeId, ...nodeState, role, cromboloVersion: VERSION, served })
+      await touchServer(db, {
+        nodeId,
+        ...nodeState,
+        role,
+        cromboloVersion: VERSION,
+        place: place?.(),
+        served,
+      })
   }
 
   /**

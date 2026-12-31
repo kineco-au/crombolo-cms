@@ -27,7 +27,7 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  unfinishedWorkMigration,
+  serverPlaceMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
   WEBHOOK_FILES_TO_MOVE,
@@ -76,7 +76,7 @@ async function before151(db: Db): Promise<void> {
       compositionOrderMigration.to,
       valuesAsTheyAreMigration.to,
       workspaceUntilMigration.to,
-      unfinishedWorkMigration.to,
+      serverPlaceMigration.to,
     ],
   )
 }

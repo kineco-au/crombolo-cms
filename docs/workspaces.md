@@ -764,6 +764,10 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
     written and nothing is installed yet: run `bun install` before the restart.
   - Where the host delivers the code (`codeFromHost`, [`bundles.md`](bundles.md#where-the-host-delivers-the-code)), no workspace
     is given one, and one that holds some from before is refused at its publish, naming them.
+  - **On servers that don't share a folder** a publish, or an undo, that holds one of these files is refused, saying why, as it
+    would write them on one server only. Pages, templates and components are published there as on any site. Put the code on
+    each server with a deploy of the site's code. A server counts for a minute after it was last seen; each records the id of
+    its folder (`.crombolo/place`, `server.place`). While one of an earlier release runs, which records none, it is refused too.
   - What each asks is decided in `server/src/published-code.ts`.
 - **Merging** merges each file three ways as for definitions, then compiles and imports
   Main's components with the published ones laid over them, refusing where one would

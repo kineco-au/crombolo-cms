@@ -103,6 +103,7 @@ async function started() {
         'AddMovedFromMain',
         'AddPublishRequests',
         'AddUnfinishedWork',
+        'AddServerPlace',
       ])
     },
     live: async (page: string) =>

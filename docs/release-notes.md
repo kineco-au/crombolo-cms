@@ -37,9 +37,13 @@ point at `docs/stories/`.
   - On a site that installs nothing while it runs (`CROMBOLO_RUNTIME_INSTALLS=false`), publishing or undoing a change to its packages is refused, with nothing written. It wrote the files before, and installed nothing. An import that goes into a workspace or a change is no longer refused there for the code it brings.
   - `codeFromHost: true` in `crombolo.config.ts` is for a site whose host delivers its config, packages and server code. They stay out of every change there: an import and a deploy name what they leave out. `docs/bundles.md`, "Where the host delivers the code".
 
-  No migration and no new command. `docs/workspaces.md`, `docs/content-transfer.md`.
+  - **On several servers that don't share a folder, a publish or an undo of these files is refused**, saying why, and nothing of it is published, its pages included. In 0.117.0 publishing a config or a route there worked, and put it on one server only. Put the site's code on each server the way you deploy it, and undo the change to those files in the workspace, or set `codeFromHost` so that an import and a deploy leave them out. Pages, templates and components are published as before.
+  - `crombolo workspace push` without `--yes`, to a workspace it is linked to, says so when the other site would refuse the push for user groups or code that are held outside it. It said nothing before, and the push was then refused.
+
+  Migration 187, `AddServerPlace`, adds a column to `server` and rewrites nothing. No new command. `docs/workspaces.md`, `docs/content-transfer.md`.
 
   *Upgrading:*
+  - Until every server is on this release, and for a minute after the last one of the earlier release has stopped, publishing the site's own code is refused.
   - Look at which groups have *Install code on this site*: their people can now change the site's own code from a workspace.
   - With `codeFromHost` turned on, a workspace that already holds one of these files can't be published until its change to them is undone there; the refusal names them. A change sent from another site, or a workspace pushed from one, that holds one is refused before it is staged, naming them: undo them in the workspace it comes from, and send it again.
 

@@ -25,8 +25,8 @@ import {
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
+  serverPlaceMigration,
   UserGroupRepository,
-  unfinishedWorkMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
   workspaceHoldsMigration,
@@ -374,7 +374,7 @@ describe('groups with the Library and no folder', () => {
           compositionOrderMigration.to,
           valuesAsTheyAreMigration.to,
           workspaceUntilMigration.to,
-          unfinishedWorkMigration.to,
+          serverPlaceMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })
