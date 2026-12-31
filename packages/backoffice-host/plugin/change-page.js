@@ -26,13 +26,17 @@ import { tagged } from './release-parts.js'
 import { switchWorkspace } from './workspace-choosing.js'
 import { workspacesApi } from './workspace-client.js'
 import { inWords } from './workspace-go-live.js'
+import './workspace-notifications.js'
 import './workspace-scheduling.js'
+import { readsAsk } from './workspace-scheduling-model.js'
 import {
   APPROVALS_KEY,
   changesAddress,
+  inboxAddress,
   keepForApproval,
   showChange,
   showChanges,
+  showInbox,
   showWorkspace,
   watchWorkspaces,
   workspacesChanged,
@@ -149,6 +153,7 @@ export class CromboloChangePageElement extends UmbLitElement {
   /** What was done in *Scheduling*. */
   #done({ did, changeId, forApproval = [] }) {
     if (did === 'rejected') return showChanges()
+    if (did === 'declined') return showInbox()
     if (did === 'published' && changeId) {
       keepForApproval(changeId, forApproval)
       if (changeId !== this.change) return showChange(changeId, true)
@@ -209,7 +214,9 @@ export class CromboloChangePageElement extends UmbLitElement {
     const staged = waits && view?.staged === true
     const done = (what) => this.#done(what)
     const buttons = changeButtons(change, waits ? view : undefined)
-    return html`${back} ${this.#head()}
+    const asked = waits && readsAsk(view)
+    return html`${asked ? html`<a class="back" href=${inboxAddress()}>${WORDS.inbox}</a>` : back} ${this.#head()}
+      ${asked ? html`<crombolo-publish-request .asks=${view.asks}></crombolo-publish-request>` : nothing}
       ${staged ? html`<crombolo-scheduling .workspace=${view} .conflicts=${'alone'}></crombolo-scheduling>` : nothing}
       ${this.#items()}
       ${

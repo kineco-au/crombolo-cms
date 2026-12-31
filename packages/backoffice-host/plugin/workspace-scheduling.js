@@ -5,7 +5,7 @@
  * what it is about, and takes nothing from the page it stands on. docs/workspaces.md, "Scheduling".
  */
 import { UMB_CURRENT_USER_CONTEXT } from '@umbraco-cms/backoffice/current-user'
-import { css, html, nothing } from '@umbraco-cms/backoffice/external/lit'
+import { html, nothing } from '@umbraco-cms/backoffice/external/lit'
 import { UmbLitElement } from '@umbraco-cms/backoffice/lit-element'
 import { changedActionRows } from './actions-model.js'
 import { ask } from './ask.js'
@@ -45,6 +45,7 @@ import {
 import { LOSS_WORDS, lossRows } from './workspace-losses-model.js'
 import './workspace-losing-pages.js'
 import { readMarks } from './workspace-marks.js'
+import './workspace-notifications.js'
 import { withdrawWorkspace } from './workspace-request.js'
 import {
   onlyToAccept,
@@ -57,9 +58,11 @@ import {
 import {
   agreementOf,
   allSkipped,
+  decidesAsk,
   formButton,
   passedOverWords,
   publishingDoes,
+  readsAsk,
   schedulingButtons,
   schedulingLines,
   schedulingState,
@@ -69,6 +72,7 @@ import {
   untilWrong,
   SCHEDULING_WORDS as WORDS,
 } from './workspace-scheduling-model.js'
+import { schedulingStyles } from './workspace-scheduling-styles.js'
 import { workspacesChanged } from './workspaces-state.js'
 
 const NO_PLAN = { pages: [], pending: [], conflicts: [], linked: [] }
@@ -94,7 +98,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
     release: { attribute: false },
     /** Or one published at its time, or with a time to unpublish: `{ at, by, wentLive, until, passedOver }`. */
     published: { attribute: false },
-    /** Told what was done: `{ did: 'published' | 'scheduled' | 'sent' | 'rejected', changeId?, forApproval? }`. */
+    /** Told what was done: `{ did: 'published' | 'scheduled' | 'sent' | 'rejected' | 'requested' | 'withdrawn' | 'declined', changeId?, forApproval? }`. */
     done: { attribute: false },
     /**
      * Story 1149: `alone` is only the conflicts of a change from another site, a card of their
@@ -167,9 +171,36 @@ export class CromboloSchedulingElement extends UmbLitElement {
     const key = this.#one?.key
     const state = schedulingState(this.#about)
     // What was picked stays while the same one is read again, as it stood.
-    if (`${key} ${state}` !== this.#key) this.#clear()
+    if (`${key} ${state}` !== this.#key) {
+      this.#clear()
+      if (this.#decides) this.#asAsked()
+    }
     this.#key = `${key} ${state}`
     void this.#load()
+  }
+
+  /** Story 1138: asked to be published, and the reader may: its times are theirs to change. */
+  get #decides() {
+    return decidesAsk(this.workspace)
+  }
+
+  /** It is to be asked for, not published: the reader may not publish all of it. */
+  get #asking() {
+    return this.workspace?.mayAsk === true && schedulingState(this.#about) === 'open'
+  }
+
+  /** The times it was asked with, those still ahead. */
+  #asAsked() {
+    const { asks, until } = this.workspace
+    const ahead = (iso) => iso && new Date(iso).getTime() > Date.now()
+    if (ahead(asks.publishAt)) {
+      this._when = 'time'
+      this._picked = inputsOf(asks.publishAt)
+    }
+    if (ahead(until)) {
+      this._until = 'time'
+      this._untilPicked = inputsOf(until)
+    }
   }
 
   /** Brings it into view, once it is drawn; `when` `time` with *At a time* chosen. */
@@ -198,7 +229,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
       const found = await (this.release ? this.#ofRelease() : this.#ofWorkspace(state))
       if (read !== this.#reads) return
       this._read = found
-      if (!found.covered) this.#asks(found.losses)
+      if (!found.covered) this.#asks(found.losses, !this.#asking)
     } catch (error) {
       if (read !== this.#reads) return
       this._read = { plan: NO_PLAN, diff: {}, held: 1 }
@@ -212,17 +243,17 @@ export class CromboloSchedulingElement extends UmbLitElement {
       workspacesApi.plan(key),
       workspacesApi.diff(key).catch(() => ({})),
       heldIn(key),
-      this.workspace.sent
+      this.workspace.sent && state !== 'requested'
         ? workspacesApi.request(key).catch(() => undefined)
         : state === 'open' && covered
           ? this.#check()
           : undefined,
     ])
     const losses =
-      state === 'open'
+      state === 'open' || this.#decides
         ? toAccept(plan)
         : // An approval is what accepts what it approves.
-          this.workspace.approvedAt
+          this.workspace.approvedAt || state === 'requested'
           ? []
           : leftToAccept([{ toAccept: toAccept(plan) }])
     return {
@@ -327,7 +358,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
   }
 
   get #isOpen() {
-    return schedulingState(this.#about) === 'open'
+    return schedulingState(this.#about) === 'open' || this.#decides
   }
 
   /** Whether *At a time* is chosen with no time yet. */
@@ -401,7 +432,9 @@ export class CromboloSchedulingElement extends UmbLitElement {
         answer = await (this.#sends
           ? workspacesApi.send(key, this.#sending(this._asksSender ? accept : []), more.ahead)
           : (this.release ? releasesApi : workspacesApi).publish(key, {
-              at,
+              // Left out, one asked for goes at the time it was asked with.
+              at: this.#decides ? (at ?? null) : at,
+              ...(this.#decides ? { note: this.#note } : {}),
               until,
               accept,
               ...more,
@@ -443,6 +476,35 @@ export class CromboloSchedulingElement extends UmbLitElement {
     workspacesChanged()
     releasesChanged()
     readMarks()
+  }
+
+  /** Story 1138: asked for, of the groups chosen, with the times picked. */
+  #request({ groups, note }) {
+    return this.#does(async () => {
+      const at = this._when === 'time' ? pickedTime(this._picked) : undefined
+      const until = this.#untilAsked()
+      const wrong =
+        at && new Date(at).getTime() <= Date.now() ? GO_LIVE_WORDS.past : untilWrong(until, at)
+      if (wrong) {
+        this._says = wrong
+        return
+      }
+      await workspacesApi.requestPublish(this.workspace.key, { groups, note, at, until })
+      await this.#finished('requested')
+    })
+  }
+
+  #withdraw() {
+    return this.#does(async () => {
+      if (await withdrawWorkspace(this, this.workspace)) await this.#finished('withdrawn')
+    })
+  }
+
+  #decline() {
+    return this.#does(async () => {
+      await workspacesApi.decline(this.workspace.key, this.#note)
+      await this.#finished('declined')
+    })
   }
 
   #act(action) {
@@ -528,7 +590,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
 
   /** What stops whoever reads it from publishing; sent for approval, the check says it instead. */
   #stops() {
-    return this.#sends ? [] : (this._read.plan.refusals ?? [])
+    if (this.#sends || this.#asking) return []
+    return this._read.plan.refusals ?? []
   }
 
   /** Whether all there is to agree to is ticked. */
@@ -886,7 +949,9 @@ export class CromboloSchedulingElement extends UmbLitElement {
     const staged = this.workspace?.staged === true
     const part = this.release ? WORDS.publish : publishingDoes(plan, diff.files).part
     const asks = covered && !allSkipped(this._asked)
-    const may = covered ? this.workspace.member !== false : this.#one.mayPublish === true
+    const [asking, decides] = [this.#asking, this.#decides]
+    const may =
+      decides || (covered ? this.workspace.member !== false : this.#one.mayPublish === true)
     const timed = this._when === 'time'
     const toSettle = this.conflicts === 'apart' ? (plan.conflicts ?? []).length : 0
     // With every approval skipped there is nothing to hold it for.
@@ -905,7 +970,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
       ${this.#unpublishing()}
       ${covered ? this.#approval() : nothing}
       ${
-        asks
+        asks || decides
           ? this.#row(
               WORDS.note,
               '',
@@ -925,7 +990,9 @@ export class CromboloSchedulingElement extends UmbLitElement {
       ${
         this._met
           ? this.#meeting()
-          : html`${may ? nothing : html`<div class="row quiet">${this.#said(WORDS.notYours)}</div>`}
+          : asking
+            ? nothing
+            : html`${may ? nothing : html`<div class="row quiet">${this.#said(WORDS.notYours)}</div>`}
             ${may && toSettle > 0 ? html`<div class="row">${settleFirst(toSettle)}</div>` : nothing}
             ${this.#buttons(
               staged &&
@@ -943,6 +1010,12 @@ export class CromboloSchedulingElement extends UmbLitElement {
                   disabled: this._busy,
                   onClick: () => this.#sendBack(),
                 },
+              decides && {
+                kind: 'secondary',
+                label: WORDS.decline,
+                disabled: this._busy,
+                onClick: () => this.#decline(),
+              },
               {
                 kind: 'primary',
                 label: formButton({
@@ -978,7 +1051,9 @@ export class CromboloSchedulingElement extends UmbLitElement {
     const acts = buttons.some((b) => !['unschedule', 'withdraw'].includes(b.action))
     const asked = acts && (state !== 'scheduled' || this._changing)
     const ready = !asked || this.#agreed()
+    const refused = this.workspace?.asks?.told ? this.workspace.asks.refusals : []
     return html`${asked ? this.#inTheWay(false) : nothing}
+      ${refused.map((says) => html`<crombolo-callout kind="warning">${this.#said(says)}</crombolo-callout>`)}
       ${this.#row(
         this.release
           ? WORDS.publish
@@ -995,7 +1070,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
       ${
         this._changing
           ? this.#unpublishing()
-          : lines.until
+          : lines.until && (state !== 'requested' || takesDownAgain(this._read?.plan))
             ? this.#row(
                 WORDS.unpublish,
                 takesDownAgain(this._read?.plan),
@@ -1068,7 +1143,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
           : nothing
     }
     const content =
-      state === 'open'
+      state === 'open' || this.#decides
         ? this.#open()
         : state === 'in-release'
           ? html`${this.#conflicts()}${this.#row(inRelease(this.workspace.release), '', nothing)}${this.#wrong()}`
@@ -1076,218 +1151,32 @@ export class CromboloSchedulingElement extends UmbLitElement {
     return html`<section aria-label=${WORDS.title}>
       <h2>${WORDS.title}</h2>
       ${content}
-    </section>`
+    </section>
+    ${this.#notifications(state)}`
   }
 
-  static styles = [
-    ...routesSectionStyles,
-    css`
-      :host {
-        display: block;
-        scroll-margin-top: var(--uui-size-space-5);
-      }
-      section {
-        overflow: hidden;
-        border: 1px solid var(--uui-color-border);
-        border-radius: 14px;
-        background: var(--uui-color-surface);
-      }
-      h2 {
-        margin: 0;
-        padding: 12px 20px;
-        background: var(--crombolo-terracotta-tint, var(--uui-color-surface-alt));
-        font-size: inherit;
-        font-weight: 700;
-      }
-      h3 {
-        margin: 0;
-        font-size: inherit;
-        font-weight: 700;
-      }
-      p,
-      ul {
-        margin: 0;
-        padding: 0;
-        list-style: none;
-      }
-      crombolo-callout ul {
-        padding-left: 1.2em;
-        list-style: disc;
-      }
-      crombolo-callout {
-        padding: 12px 20px;
-      }
-      .row {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px 20px;
-        padding: 12px 20px;
-        border-top: 1px solid var(--uui-color-divider);
-      }
-      .row.top {
-        align-items: flex-start;
-      }
-      .row.ends {
-        justify-content: flex-end;
-        gap: 10px;
-      }
-      .row > .name {
-        flex: 0 0 190px;
-      }
-      .name {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
-        min-width: 0;
-        overflow-wrap: anywhere;
-      }
-      .also {
-        display: block;
-      }
-      .quiet {
-        color: var(--uui-color-text-alt);
-      }
-      .stands {
-        display: flex;
-        flex: 1 1 260px;
-        flex-direction: column;
-        gap: 2px;
-      }
-      .block {
-        display: grid;
-        gap: 10px;
-        padding: 12px 20px;
-        border-top: 1px solid var(--uui-color-divider);
-      }
-      .block ul,
-      .field {
-        display: grid;
-        gap: 10px;
-      }
-      .card {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        padding: 12px 16px;
-        border: 1px solid var(--uui-color-border);
-        border-radius: 8px;
-      }
-      .card.tick {
-        flex-direction: row;
-        align-items: flex-start;
-      }
-      .card.line {
-        flex-direction: row;
-        align-items: center;
-        justify-content: space-between;
-      }
-      .sides {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-        gap: 10px;
-      }
-      .side {
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        gap: 8px;
-        padding: 12px 14px;
-        border: 1px solid var(--uui-color-border);
-        border-radius: 8px;
-      }
-      .choice {
-        cursor: pointer;
-      }
-      .choice:has(input:checked) {
-        border-color: var(--uui-color-positive);
-        box-shadow: inset 0 0 0 1px var(--uui-color-positive);
-      }
-      .value,
-      pre {
-        max-height: 12rem;
-        max-width: 100%;
-        margin: 0;
-        overflow: auto;
-        overflow-wrap: anywhere;
-        white-space: pre-wrap;
-      }
-      fieldset {
-        min-width: 0;
-        margin: 0;
-        padding: 0;
-        border: 0;
-      }
-      .when {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 0 24px;
-      }
-      .pick {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        min-height: 44px;
-        cursor: pointer;
-      }
-      .time {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-      .asked {
-        flex: 1 1 300px;
-      }
-      .asked li {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 4px 16px;
-      }
-      textarea,
-      .time input {
-        box-sizing: border-box;
-        min-height: 44px;
-        padding: 8px 11px;
-        border: 1px solid var(--uui-color-border-standalone);
-        border-radius: 8px;
-        background: var(--uui-color-surface);
-        color: inherit;
-        font: inherit;
-      }
-      textarea {
-        flex: 1 1 300px;
-      }
-      input:is([type='radio'], [type='checkbox']) {
-        flex: none;
-        width: 20px;
-        height: 20px;
-        margin: 0;
-        accent-color: var(--uui-color-positive);
-      }
-      .warning,
-      .warned {
-        padding: 10px 14px;
-        border-radius: 8px;
-        background: #fdf1d6;
-        color: #5c4600;
-      }
-      .wrong {
-        padding: 12px 20px;
-        color: var(--uui-color-danger-standalone);
-        font-weight: 700;
-      }
-      .unseen {
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-      }
-    `,
-  ]
+  /** Story 1138: who is asked to publish it, or was. */
+  #notifications(state) {
+    if (
+      !this.#asking &&
+      (state !== 'requested' || !this.workspace.asks || readsAsk(this.workspace))
+    )
+      return nothing
+    return html`<crombolo-notifications
+      .workspace=${this.workspace}
+      ?ready=${this.workspace.asks ? !this._busy : this.#mayRequest()}
+      .request=${(asked) => this.#request(asked)}
+      .withdraw=${() => this.#withdraw()}
+    ></crombolo-notifications>`
+  }
+
+  /** Whether what is asked for is as it must be: settled, with each time there. */
+  #mayRequest() {
+    const timed = this._when === 'time'
+    return this.#ready() && !this.#untilMissing && !(timed && !pickedTime(this._picked))
+  }
+
+  static styles = [...routesSectionStyles, schedulingStyles]
 }
 
 if (!customElements.get('crombolo-scheduling'))

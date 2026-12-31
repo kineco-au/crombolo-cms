@@ -16,6 +16,7 @@ export const PAGE_WORDS = {
   undo: 'Undo',
   open: 'Open',
   bin: 'Recycle bin',
+  inbox: 'Back to Inbox',
 }
 
 /**
@@ -58,6 +59,7 @@ export function changeHead(change, at = {}) {
 export function changeButtons(change, view) {
   if (change.stands === 'published')
     return change.mayUndo ? [{ action: 'undo', label: PAGE_WORDS.undo }] : []
+  if (view?.requested) return []
   if (view?.sent) return [{ action: 'request', label: VIEW_REQUEST }]
   if (!view?.member) return []
   const work = { action: 'work', label: SCHEDULING_WORDS.workIn }

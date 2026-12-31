@@ -92,6 +92,10 @@ const go = (address, replace = false) => {
 /** Shows a change's page. */
 export const showChange = (id, replace) => go(changeAddress(id), replace)
 
+/** Story 1138: the address of the Inbox, and the way there. */
+export const inboxAddress = () => new URL('section/inbox/view/items', document.baseURI).pathname
+export const showInbox = () => go(inboxAddress())
+
 /** Shows the list of changes. */
 export const showChanges = () => go(changesAddress())
 
