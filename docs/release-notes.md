@@ -21,6 +21,11 @@ point at `docs/stories/`.
 
   *Upgrading:* an editor may be refused a deletion that went through before. Somebody who may delete every page below it can do it, or the page can be left where it is and the others deleted one by one.
 
+- **Deleting a Library folder with a workspace named no longer deletes it in Main (1120).** `crombolo content delete library:/<folder> --workspace <name>` didn't keep the deletion in the workspace. It moved the folder and everything in it to Main's recycle bin at once, and visitors stopped getting those items within seconds, though nothing had been published. Discarding the workspace didn't bring them back. So somebody who may delete in the Library could do it where a workflow covers the Library, or where Main takes changes only from workspaces, though both refuse the same deletion in Main. It has been so since 0.115.0. A folder with items in it is now refused there.
+  **Affected:** sites with Library folders, from 0.115.0 to 0.117.1. The back office and the Management API always refused it. Folders deleted so are in the recycle bin. No migration and no new command.
+
+  *Upgrading:* nothing to do.
+
 - **A page moved in a workspace stays closed to whom it was closed to there, whatever is deleted in Main (1247).** A group can be refused *Read* on a page and so on all below it. Where a workspace had moved another page in below there, and the page it was moved into was then moved to the recycle bin in Main, members of the workspace in that group could open the moved page in the workspace, with its unpublished changes. It has been so since 0.116.0. The refusal now goes on counting.
 
   **Affected:** sites that use workspaces and have permissions set on pages themselves that take *Read* away. Nothing to do on upgrading.
