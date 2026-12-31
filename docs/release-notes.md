@@ -125,7 +125,8 @@ point at `docs/stories/`.
   and a note. Those they take out stay unticked the next time.
   - The workspace says *Requested* and is read only until it is published, sent back or withdrawn. The people in the groups have it in their Inbox, and *Publish* it, with other times if they choose, or *Send back* with a note. Whoever asked is told in the Inbox and by e-mail.
   - **A request shares the workspace with each group told, from then on.** Its owner can unshare it as with any group.
-  - A change with no workspace is requested the same way from its page, and is shared with nobody.
+  - A change with no workspace is requested the same way from its page, and is shared with nobody. One that only takes pages down has *Request to unpublish* (1211).
+  - The workspace switch's menu, the message after a save and Main's list of workspaces say *Request to publish* too, for whoever may only ask (1211).
   - `crombolo workspace request`, with `--notify`, `--note`, `--at` and `--until`, `workspace send-back` and `changes request` are new, and MCP tools. `workspace withdraw` and `changes withdraw` take back a request too, `changes send-back` takes `--note` for one, and `crombolo inbox --kind request` lists them.
     `--at now` publishes at once what was requested for a time.
 
@@ -327,7 +328,7 @@ point at `docs/stories/`.
 
 - **A page is taken down or put up from Main (1118).** A page open in Main has *Unpublish…* where it is live and *Publish…* where it is down, beside *Edit in workspace* and in its menu in the tree. Each makes a change named after the page and opens it at *Scheduling*, to publish now, at a time or until one. Main stays as it is until then, and a change you leave waits in *Changes*.
   - A page in several languages asks which.
-  - Someone who may not publish the page is offered neither, unless a workflow approves it for them.
+  - Someone who may change the page and not publish it has *Request to unpublish…* and *Request to publish…* in their place (1211). The change it makes is requested of the people who may publish it, or sent for approval where a workflow covers it. Someone who may not change the page has neither.
   - *In workspaces*, at the top of a page, a media item or a Library item, takes the place of the line about drafts. It lists every workspace and change that changes the item, what each does to it, whose it is and its time. One left for more than a week is listed too.
   - `crombolo workspace list --page` says what each does and its time.
   - `GET workspaces/touched/{item}` has `does`, `state`, `stands` and `goLive` on each.

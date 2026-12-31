@@ -1164,6 +1164,7 @@ export class CromboloSchedulingElement extends UmbLitElement {
       return nothing
     return html`<crombolo-notifications
       .workspace=${this.workspace}
+      .part=${publishingDoes(this._read?.plan, this._read?.diff.files).part}
       ?ready=${this.workspace.asks ? !this._busy : this.#mayRequest()}
       .request=${(asked) => this.#request(asked)}
       .withdraw=${() => this.#withdraw()}

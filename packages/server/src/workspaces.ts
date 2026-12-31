@@ -222,7 +222,6 @@ import { nowLivePages } from './workspace-now-live.ts'
 import {
   type ApprovedActs,
   approvedActs,
-  approvesFromMain,
   asRequestRefused,
   coveredInMain,
   createWorkspaceRequests,
@@ -2002,7 +2001,7 @@ export function createWorkspacesApi(
     /** Story 703: whether Main takes changes only from a workspace. */
     workspaceOnly?: () => boolean
     /** Story 785: the page operations of Main, or of a workspace, for the publishing request. */
-    documents?: (workspace?: Workspace) => DocumentOperations | undefined
+    documents?: (workspace?: Workspace, toAsk?: boolean) => DocumentOperations | undefined
     /** Story 793: a workspace's Library operations, for bringing an item back. */
     elements?: (workspace: Workspace) => ElementOperations | undefined
     /** Story 855: hides the personal details in a table's rows from whoever may not see them. */
@@ -4491,7 +4490,6 @@ export function createWorkspacesApi(
     const ids = nodes.map((node) => node.id)
     const chains = await chainsOf(db, ids)
     const live = await new DocumentRepository(db).liveInMain(ids)
-    const approves = await approvesFromMain(db)
     const items = []
     for (const key of wanted) {
       const node = nodes.find((one) => sameKey(one.key, key))
@@ -4502,14 +4500,16 @@ export function createWorkspacesApi(
         hasCultureAccess(principal, [culture]),
       )
       const worksInIt = stands.cultures.length === 0 || cultures.length > 0
-      const may = async (act: 'publish' | 'unpublish') =>
-        worksInIt &&
-        (mayChangeAt(principal, 'document', chain, [act]) || (await approves(node.id, act)))
+      const changes = worksInIt && mayChangeAt(principal, 'document', chain, ['update'])
+      const may = (act: 'publish' | 'unpublish') =>
+        worksInIt && mayChangeAt(principal, 'document', chain, [act])
+      const [unpublish, bringBack] = [may('unpublish'), may('publish')]
       items.push({
         key,
         live: stands.live,
         cultures,
-        may: { unpublish: await may('unpublish'), bringBack: await may('publish') },
+        may: { unpublish, bringBack },
+        asks: { unpublish: changes && !unpublish, bringBack: changes && !bringBack },
       })
     }
     return items
@@ -4564,7 +4564,7 @@ export function createWorkspacesApi(
         ipAddress: client.ipAddress,
         forwardedFor: client.forwardedFor,
       },
-      documents: (workspace) => options.documents?.(workspace),
+      documents: (workspace, toAsk) => options.documents?.(workspace, toAsk),
       elements: (workspace) => options.elements?.(workspace),
       workspaceOnly: () => options.workspaceOnly?.() === true,
       withoutApprovalOn: () => options.withoutApproval?.() === true,

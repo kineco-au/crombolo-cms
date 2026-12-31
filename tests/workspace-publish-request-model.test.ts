@@ -10,6 +10,7 @@ import {
   rowOf,
   stateTag,
 } from '../packages/backoffice-host/plugin/inbox-model.js'
+import { savedInPublish } from '../packages/backoffice-host/plugin/saved-in-model.js'
 import {
   menuFor,
   mergeRows,
@@ -19,6 +20,7 @@ import {
   barLabel,
   besideName,
   readOnlyLine,
+  requestLabel,
   requestState,
 } from '../packages/backoffice-host/plugin/workspace-request-model.js'
 import {
@@ -112,6 +114,34 @@ describe('elsewhere in the back office', () => {
     expect(besideName({ view, changes: 0, state: 'open' }).main).toBeUndefined()
     const may = { ...view, mayAsk: false }
     expect(besideName({ view: may, changes: 3, state: 'open' }).main?.label).toBe('Publish')
+  })
+
+  test('so do the switch’s menu, Main’s list and what is said after a save', () => {
+    const view = { key: 'offer', name: 'Offer', state: 'open', member: true, mayPublish: true }
+    const inMenu = (more: object) =>
+      menuFor({ current: view, workspaces: [{ ...view, ...more }], changes: 3 }).find(
+        (item) => item.action === 'publish',
+      )?.label
+    expect(inMenu({})).toBe('Publish (3)')
+    expect(inMenu({ mayAsk: true })).toBe('Request to publish (3)')
+    const inList = (more: object) => mergeRows([{ ...view, ...more }])[0]
+    expect(inList({})).toMatchObject({
+      label: 'Publish',
+      merge: { enabled: true, why: 'Publish Offer' },
+    })
+    expect(inList({ mayAsk: true })).toMatchObject({
+      label: 'Request to publish',
+      merge: { enabled: true, why: 'Request to publish Offer' },
+    })
+    expect([savedInPublish({}), savedInPublish({ mayAsk: true })]).toEqual([
+      'Publish…',
+      'Request to publish…',
+    ])
+  })
+
+  test('one that only takes pages down is a request to unpublish', () => {
+    expect(requestLabel('Publish')).toBe('Request to publish')
+    expect(requestLabel('Unpublish')).toBe('Request to unpublish')
   })
 
   test('a change says so in the list, and its page has none of its buttons', () => {

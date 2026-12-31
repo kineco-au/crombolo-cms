@@ -21,6 +21,7 @@ import {
   currentWorkspace,
   heldIn,
   menuFor,
+  readAlone,
   rereading,
   tabWorkspace,
   WORKSPACES_CHANGED,
@@ -456,9 +457,13 @@ export default class CromboloWorkspaceSwitchElement extends UmbLitElement {
     this._state = (
       await requestOf(current ? this.#workspaces.find((w) => w.key === current.key) : undefined)
     ).state
+    const alone =
+      this._changes > 0
+        ? await readAlone(this.#workspaces.find((w) => w.key === current?.key))
+        : undefined
     this._items = menuFor({
       current,
-      workspaces: workspacesOnly(this.#workspaces),
+      workspaces: workspacesOnly(this.#workspaces).map((w) => withAsk(w, alone)),
       changes: this._changes,
       state: this._state,
     })
@@ -686,10 +691,7 @@ export class CromboloWorkspaceControlsElement extends UmbLitElement {
     this.#changes = current ? await heldIn(current.key) : 0
     const listed = current ? this.#workspaces.find((w) => w.key === current.key) : undefined
     this.#request = await requestOf(listed)
-    this.#alone =
-      listed && this.#changes > 0 && !listed.covered && !listed.sent
-        ? await workspacesApi.view(listed.key).catch(() => undefined)
-        : undefined
+    this.#alone = this.#changes > 0 ? await readAlone(listed) : undefined
     this.requestUpdate()
   })
 

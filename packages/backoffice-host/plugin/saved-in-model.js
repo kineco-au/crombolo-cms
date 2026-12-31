@@ -6,12 +6,15 @@
  */
 import { heldWrite } from './main-ask-model.js'
 import { openThereAddress, pageAddress } from './open-in.js'
+import { publishLabel } from './workspace-request-model.js'
 
 export const SAVED_IN_WORDS = {
   savedTo: (workspace) => `Saved to ${workspace}`,
   open: 'Open',
-  publish: 'Publish…',
 }
+
+/** What leads to the *Scheduling* of the workspace saved in, by its own view. Pure. */
+export const savedInPublish = (view) => `${publishLabel(view)}…`
 
 /**
  * The workspace a call made from Main left its change in, or undefined where it went live, was

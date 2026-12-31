@@ -6,8 +6,9 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { UserGroupRepository } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
-import { type Harness, V1 } from './support/harness.ts'
+import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
 import { DA, EN, languageSite } from './support/language-site.ts'
+import { askedView, askTo, groupLike, requestsIn } from './support/publish-requests.ts'
 import {
   API,
   closeSites,
@@ -59,9 +60,9 @@ const workspacesOf = async (who: Harness) =>
 
 const offered = async (who: Harness, ...pages: string[]) =>
   (
-    await who.json<{ items: Array<{ key: string; live: boolean; may: unknown }> }>(
-      `${WORKSPACES}/in-main?${new URLSearchParams(pages.map((page) => ['page', page]))}`,
-    )
+    await who.json<{
+      items: Array<{ key: string; live: boolean; cultures: unknown[]; may: unknown; asks: unknown }>
+    }>(`${WORKSPACES}/in-main?${new URLSearchParams(pages.map((page) => ['page', page]))}`)
   ).items
 
 /** All that publishing it asks to be accepted, accepted. */
@@ -120,6 +121,12 @@ describe(`a page of Main taken down or put up by a change (${dialectUnderTest})`
     const s = await site()
     const { editor, writer } = s.people
     const note = await s.page('note', 'Note')
+    const groups = new UserGroupRepository(s.db)
+    const writers = await groups.byAlias('writer')
+    await groups.save({
+      ...(writers as NonNullable<typeof writers>),
+      permissions: ['Umb.Document.Read'],
+    })
     for (const [who, action, page, reason] of [
       [writer, 'unpublish', note, 'You may not do that to this page.'],
       [editor, 'bring-back', note, 'This page is live already.'],
@@ -160,6 +167,65 @@ describe(`a page of Main taken down or put up by a change (${dialectUnderTest})`
   })
 })
 
+describe(`by someone who may change a page and not publish it (${dialectUnderTest})`, () => {
+  test('makes a change they request, which they can’t publish themselves', async () => {
+    const s = await site()
+    const { editor, writer } = s.people
+    const note = await s.page('note', 'Note')
+    for (const [action, stood, stands] of [
+      ['unpublish', LIVE, DOWN],
+      ['bring-back', DOWN, LIVE],
+    ] as const) {
+      const made = await asks(s, writer, action, note)
+      expect(made).toMatchObject({ outcome: 'done', change: { name: 'Note' } })
+      const key = made.change?.key as string
+      expect((await askedView(key, writer)).mayAsk).toBe(true)
+      for (const body of [{}, { at: new Date(Date.now() + 3_600_000).toISOString() }]) {
+        const refused = await s.merge(writer, key, body)
+        expect(refused.status).toBeGreaterThanOrEqual(400)
+        expect(await refused.text()).toContain('may not')
+      }
+      expect((await s.inMain(note)).state).toBe(stood)
+      await s.ok(await askTo(s, key, writer), 201)
+      expect((await requestsIn(editor)).map(({ workspace }) => workspace?.key)).toContain(key)
+      await publishes(s, editor, key)
+      expect((await s.inMain(note)).state).toBe(stands)
+    }
+  })
+
+  test('is refused in Main and in a workspace as before', async () => {
+    const s = await site()
+    const { writer } = s.people
+    const note = await s.page('note', 'Note')
+    const made = await s.ok(await s.call(writer, 'POST', WORKSPACES, { name: 'Sale' }), 201)
+    const { key } = (await made.json()) as { key: string }
+    for (const workspace of [undefined, key]) {
+      const body = { page: note }
+      const answer = await s.call(writer, 'POST', `${API}/publishing/unpublish`, body, workspace)
+      expect(await answer.json()).toMatchObject({
+        outcome: 'refused',
+        reasons: ['You may not do that to this page.'],
+      })
+    }
+    expect((await s.inMain(note)).state).toBe(LIVE)
+  })
+
+  test('sends it for approval where a workflow covers it', async () => {
+    const s = await site()
+    const { editor, writer, legal } = s.people
+    const policy = await s.page('policy', 'Policy')
+    // The workflow approves no taking down, so that is requested.
+    const down = (await asks(s, writer, 'unpublish', policy)).change?.key as string
+    await s.ok(await askTo(s, down, writer), 201)
+    await publishes(s, editor, down)
+    const up = (await asks(s, writer, 'bring-back', policy)).change?.key as string
+    expect((await askedView(up, writer)).mayAsk).toBe(false)
+    await s.ok(await s.call(writer, 'POST', `${WORKSPACES}/${up}/send`, {}), 201)
+    await s.approve(legal, up)
+    expect((await s.inMain(policy)).state).toBe(LIVE)
+  })
+})
+
 describe(`which of the two is offered (${dialectUnderTest})`, () => {
   test('by whether the page is live and what the person may do, for several at once', async () => {
     const s = await site()
@@ -169,14 +235,17 @@ describe(`which of the two is offered (${dialectUnderTest})`, () => {
     const all = { unpublish: true, bringBack: true }
     const none = { unpublish: false, bringBack: false }
     expect(await offered(editor, up, down, crypto.randomUUID())).toEqual([
-      { key: up, live: true, cultures: [], may: all },
-      { key: down, live: false, cultures: [], may: all },
-    ] as never)
-    expect((await offered(writer, up)).map(({ may }) => may)).toEqual([none])
-    // An approval stands in for the right, as it does in a workspace.
-    expect((await offered(writer, await s.page('policy', 'Policy'))).map(({ may }) => may)).toEqual(
-      [{ unpublish: false, bringBack: true }],
-    )
+      { key: up, live: true, cultures: [], may: all, asks: none },
+      { key: down, live: false, cultures: [], may: all, asks: none },
+    ])
+    const of = async (who: Harness, page: string) =>
+      (await offered(who, page)).map(({ may, asks }) => ({ may, asks }))
+    // With a workflow or without one.
+    for (const page of [up, await s.page('policy', 'Policy')])
+      expect(await of(writer, page)).toEqual([{ may: none, asks: all }])
+    await groupLike(s, 'writer', 'Readers', { permissions: ['Umb.Document.Read'] })
+    const reader = await signInAsGroup(s.admin, 'readers')
+    expect(await of(reader, up)).toEqual([{ may: none, asks: none }])
 
     const groups = new UserGroupRepository(s.db)
     const editors = await groups.byAlias('editor')
@@ -184,8 +253,11 @@ describe(`which of the two is offered (${dialectUnderTest})`, () => {
       ...(editors as NonNullable<typeof editors>),
       permissions: (editors?.permissions ?? []).filter((p) => p !== 'Umb.Document.Unpublish'),
     })
-    expect((await offered(editor, up)).map(({ may }) => may)).toEqual([
-      { unpublish: false, bringBack: true },
+    expect(await of(editor, up)).toEqual([
+      {
+        may: { unpublish: false, bringBack: true },
+        asks: { unpublish: true, bringBack: false },
+      },
     ])
   })
 
