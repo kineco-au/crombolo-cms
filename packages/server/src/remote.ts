@@ -54,11 +54,15 @@ import {
   BUNDLE_FORMAT_VERSION,
   type ContentSet,
   isResolution,
+  isRevertResolution,
   MEDIA_LANGUAGES,
   type NodeResolutions,
   OLDEST_BUNDLE_FORMAT_VERSION,
   PLAIN_BUNDLE_FORMAT_VERSION,
+  REVERT_RESOLUTIONS,
   type Resolution,
+  type RevertResolution,
+  revertResolutionsFor,
   rulesLeftBy,
   type SaidAccess,
   type SaidLive,
@@ -396,6 +400,27 @@ export const may = (principal: Principal, verb: RemoteVerb) =>
 const mayReadAudit = (principal: Principal) => hasSection(principal, 'settings')
 
 /** A cookie-authenticated write must come from this site; a bearer token is a client's own. */
+/** What a request answers the questions of an undo; undefined where an answer is none of them. */
+export function answersOf({
+  resolutions,
+  resolveAll,
+}: Record<string, unknown>):
+  | { resolutions: Record<string, RevertResolution>; resolveAll?: RevertResolution }
+  | undefined {
+  const known = (value: unknown): value is RevertResolution =>
+    typeof value === 'string' && isRevertResolution(value)
+  const given = typeof resolutions === 'object' && resolutions !== null ? resolutions : {}
+  const each = Object.entries(given).flatMap(([key, value]) =>
+    known(value) ? [[key, value] as const] : [],
+  )
+  if (each.length < Object.keys(given).length) return undefined
+  if (resolveAll !== undefined && !known(resolveAll)) return undefined
+  return {
+    resolutions: Object.fromEntries(each),
+    ...(resolveAll !== undefined ? { resolveAll } : {}),
+  }
+}
+
 const fromThisSiteOrBearer = (request: Request) => {
   if (request.headers.get('authorization')?.toLowerCase().startsWith('bearer ')) return true
   const site = request.headers.get('sec-fetch-site')
@@ -1987,7 +2012,17 @@ export function createRemote(options: RemoteOptions): Remote {
     if (!mayChange(principal))
       return problem(403, { code: 'forbidden', title: 'You may not change this environment' })
     if (!fromThisSiteOrBearer(request)) return new Response('Forbidden', { status: 403 })
-    const body = (await request.json().catch(() => ({}))) as { force?: unknown }
+    const body = (await request.json().catch(() => ({}))) as {
+      force?: unknown
+      resolutions?: unknown
+      resolveAll?: unknown
+    }
+    const given = answersOf(body)
+    if (!given)
+      return problem(400, {
+        code: 'unknown-answer',
+        title: `An answer is ${REVERT_RESOLUTIONS.join(' or ')}`,
+      })
     // An extension's content is put back by uninstalling it (story 306).
     const run = await new TransferRunRepository(db).byId(runId)
     if (run?.changeKind === 'members' || run?.changeKind === 'users')
@@ -2037,6 +2072,11 @@ export function createRemote(options: RemoteOptions): Remote {
       body.force === true
         ? { resolutions: { dictionary: 'discard' as const }, changedFiles: 'discard' as const }
         : {}
+    const answer = {
+      ...words,
+      ...given,
+      resolutions: { ...words.resolutions, ...given.resolutions },
+    }
     const cutShort = (await finishReverts(db, config)).find(({ of }) => of === runId)
     if (cutShort) {
       await audit(principal, request, 'RemoteBundleReverted', `${runId} as run ${cutShort.run}`)
@@ -2052,18 +2092,21 @@ export function createRemote(options: RemoteOptions): Remote {
       config,
       runId,
       {
+        ...given,
         force: body.force === true,
         nodeId: config.nodeId,
         backOfficePath: config.backOfficePath,
         mayOpen: mayOpenPage(db, userActor(principal)),
       },
-      words,
+      answer,
     )
     if (!result.runId)
       return problem(409, {
         code: 'revert-refused',
         title: 'The revert was refused; nothing was changed',
-        items: result.check.findings.map((f) => f.message),
+        items: result.check.findings.map(({ code, message }) =>
+          [message, ...revertResolutionsFor(code).map((how) => `  ${how}`)].join('\n'),
+        ),
       })
     await audit(principal, request, 'RemoteBundleReverted', `${runId} as run ${result.runId}`)
     await options.onApplied?.()

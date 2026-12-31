@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': 'Work on pages from the command line',
     'es-ES': 'Trabajar con páginas desde la línea de comandos',
   },
-  order: 37,
+  order: 38,
   values: {
     umbracoUrlName: 'work-on-pages-from-the-command-line',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/work-on-pages-from-the-command-line.md`,

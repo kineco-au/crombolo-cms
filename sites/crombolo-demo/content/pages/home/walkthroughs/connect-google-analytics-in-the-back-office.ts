@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'See what visitors read', 'es-ES': 'Ver qué leen los visitantes' },
-  order: 42,
+  order: 43,
   values: {
     umbracoUrlName: 'connect-google-analytics-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/connect-google-analytics-in-the-back-office.md`,

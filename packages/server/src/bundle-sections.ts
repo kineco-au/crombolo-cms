@@ -30,7 +30,7 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { isMemberTypeBefore, MEMBER_TYPES_BEFORE, MEMBER_TYPES_NOW } from '@crombolo/core'
-import { appendCacheInstruction, type Db, isListedSiteFile } from '@crombolo/data'
+import { appendCacheInstruction, type Db, isListedSiteFile, LEFT_OUT_PREFIX } from '@crombolo/data'
 import { effectiveProperties, loadSchemaDirectory, WORKFLOWS_DIR } from '@crombolo/schema'
 import type { BundleSection, CheckOptions, LoadedBundle } from '@crombolo/transfer'
 import { BUNDLE_SECTIONS } from '@crombolo/transfer'
@@ -45,6 +45,18 @@ import { RevertProgress } from './revert-progress.ts'
 import type { FileWrite } from './scheduled-in-main.ts'
 import { checkSchemaDirectory, syncSchemaDirectory } from './schema.ts'
 import { publishSchema } from './schema-store.ts'
+import {
+  type FileBack,
+  type FilePlace,
+  type FilesTold,
+  fileHash,
+  filesTold,
+  noteWritten,
+  putFilesBack,
+  textHash,
+  type WrittenFile,
+  writtenBy,
+} from './written-files.ts'
 
 /** What applying one carried file would do to the destination. */
 export type FileAction = 'create' | 'overwrite' | 'unchanged'
@@ -486,6 +498,7 @@ export async function applySections(
   const written: string[] = []
   const replaced: string[] = []
   const records: FileRecord[] = []
+  const wrote: Record<string, WrittenFile> = {}
 
   /**
    * Writes one file, keeping what was there.
@@ -503,6 +516,9 @@ export async function applySections(
       replaced.push(target)
     }
     records.push({ path: bundlePath, action })
+    const path = inSite(bundlePath)
+    if (path && action !== 'unchanged')
+      wrote[path] = { before: fileHash(target), after: fileHash(source) }
     mkdirSync(dirname(target), { recursive: true })
     copyFileSync(source, target)
     written.push(target)
@@ -554,6 +570,7 @@ export async function applySections(
   // Written last: a record that exists means the files beside it are complete.
   if (options.backupDir && records.length > 0) {
     mkdirSync(options.backupDir, { recursive: true })
+    noteWritten(options.backupDir, 'files', wrote)
     writeFileSync(join(options.backupDir, RECORD_FILE), `${JSON.stringify(records, null, 2)}\n`)
   }
 
@@ -621,88 +638,165 @@ export interface RestoredFiles {
   removed: string[]
 }
 
+/** What a run's change says of a file: its text as the run left it, or that it holds none of it. */
+export interface FileSaid {
+  path: string
+  after: string | null
+}
+
+/** Where undoing a run or, `again`, undoing that takes each file of the site's folders from. */
+export function sectionPlaces(
+  config: CromboloConfig,
+  runId: string,
+  again: boolean,
+): (path: string) => FilePlace {
+  const dir = join(config.siteDir, RUN_BACKUP_DIR, runId)
+  const swapped = swappedSections(config, runId).length > 0
+  const [before, taken] = [join(dir, REPLACED_DIR), join(dir, REVERTED_FILES_DIR)]
+  return (path) => {
+    const at = inSection(path)
+    if (!at) throw new Error(`${path} is in none of the site’s folders`)
+    const { section, inside } = at
+    const root = destinationOf(config, section) as string
+    const folders = swapped
+      ? swapFolders(dir, section, again)
+      : { from: again ? taken : before, to: again ? before : taken }
+    const kept = swapped ? inside : join(BUNDLE_SECTIONS[section], inside)
+    return {
+      target: join(root, inside),
+      from: join(folders.from, kept),
+      to: join(folders.to, kept),
+      root,
+    }
+  }
+}
+
+/** The files undoing a run, or `again` undoing that, would put back; `said` for a run before 0.118.0. */
+export function sectionFilesBack(
+  config: CromboloConfig,
+  runId: string,
+  again: boolean,
+  said: readonly FileSaid[] = [],
+): FileBack[] {
+  const dir = join(config.siteDir, RUN_BACKUP_DIR, runId)
+  const placeOf = sectionPlaces(config, runId, again)
+  const written = writtenBy(dir, 'files')
+  if (written)
+    return Object.entries(written).flatMap(([path, { before, after }]) => {
+      const { target, from } = placeOf(path)
+      if (before !== null && !existsSync(from)) return []
+      return [{ path, before, left: after, now: fileHash(target) }]
+    })
+  const files = filesKept(config, runId, again).flatMap((path) => {
+    const { target, from } = placeOf(path)
+    const [before, now] = [fileHash(from), fileHash(target)]
+    return before === now ? [] : [{ path, before, now }]
+  })
+  return filesOfOldRun(files, said)
+}
+
+/** The files a run before 0.118.0 may have written: all of a folder it swapped in, or those it lists. */
+function filesKept(config: CromboloConfig, runId: string, again: boolean): string[] {
+  const dir = join(config.siteDir, RUN_BACKUP_DIR, runId)
+  const swapped = swappedSections(config, runId)
+  if (swapped.length > 0)
+    return swapped.flatMap((section) => {
+      const back = swapBack(dir, section, again)
+      const here = destinationOf(config, section)
+      if (!back || !here) return []
+      return [...new Set([...filesUnder(back.from), ...filesUnder(here)])].map(
+        (inside) => `${IN_SITE[section]}${inside}`,
+      )
+    })
+  const record = join(dir, RECORD_FILE)
+  if (!existsSync(record)) return []
+  try {
+    return (JSON.parse(readFileSync(record, 'utf8')) as FileRecord[]).flatMap((entry) => {
+      const path = entry.action === 'unchanged' ? undefined : inSite(entry.path)
+      const kept = again && !existsSync(join(dir, REVERTED_FILES_DIR, entry.path))
+      return path && !kept ? [path] : []
+    })
+  } catch {
+    return []
+  }
+}
+
 /**
- * Puts back what an install replaced, for a run that is being reverted.
- *
- * Undoing an install is one action because of this: the content comes back
- * through the ledger, and the files come back from here. Nothing depends on the
- * site being a git checkout — these files are editable in the backoffice, so
- * assuming a repository would have been assuming somebody else's workflow.
- *
- * `again` puts back what reverting the run took out (story 957).
+ * Of the files that differ from what a run before 0.118.0 found, those it wrote, with how it left
+ * each where its change says. One its change could hold and doesn't came from somebody else.
+ */
+export function filesOfOldRun(
+  files: ReadonlyArray<Omit<FileBack, 'left'>>,
+  said: readonly FileSaid[],
+): FileBack[] {
+  const held = new Map(said.map(({ path, after }) => [path, after]))
+  const leftOut = new Set(
+    said.flatMap(({ path }) =>
+      path.startsWith(LEFT_OUT_PREFIX) ? [inSite(path.slice(LEFT_OUT_PREFIX.length))] : [],
+    ),
+  )
+  const tells = leftOut.size > 0 || said.some(({ path }) => inSection(path))
+  return files.flatMap((file): FileBack[] => {
+    const after = held.get(file.path)
+    if (after !== undefined) return [{ ...file, left: textHash(after) }]
+    // A replace took away what no change lists, and names none of it.
+    const taken = file.now === null && !isListedSiteFile(file.path, null)
+    return !tells || leftOut.has(file.path) || taken ? [{ ...file, left: undefined }] : []
+  })
+}
+
+export interface RestoredFiles {
+  /** Files put back to what they were before the install. */
+  restored: string[]
+  /** Files the install created, and which reverting therefore removes. */
+  removed: string[]
+}
+
+/**
+ * Puts back the files a run wrote or, `again`, what that took out (story 957), and leaves every
+ * other file alone. With nothing told, those changed since stay (story 1139).
  */
 export async function restoreSectionFiles(
   config: CromboloConfig,
   runId: string,
   again = false,
   progress = new RevertProgress('', undefined),
+  { put }: Pick<FilesTold, 'put'> = filesTold(sectionFilesBack(config, runId, again), undefined),
 ): Promise<RestoredFiles> {
-  const dir = join(config.siteDir, RUN_BACKUP_DIR, runId)
-  // A staged install swapped whole sections in; reverting swaps them back, and
-  // keeps what it takes out beside them so the revert can itself be reverted.
-  const swapped = swappedSections(config, runId)
-  if (swapped.length > 0) {
-    const restored: string[] = []
-    for (const section of swapped) {
-      const destination = destinationOf(config, section)
-      if (!destination) continue
-      const { from, to } = swapFolders(dir, section, again)
-      if (!progress.has(`taking ${section}`) && !swapBack(dir, section, again)) continue
-      await progress.step(`taking ${section}`, () => rmSync(to, { recursive: true, force: true }))
-      await progress.step(`taken ${section}`, () => moveContents(destination, to))
-      await progress.step(`put ${section}`, () => moveContents(from, destination))
-      restored.push(destination)
-    }
-    return { restored, removed: [] }
-  }
-  const record = join(dir, RECORD_FILE)
-  if (!existsSync(record)) return { restored: [], removed: [] }
-
-  let records: FileRecord[]
-  try {
-    records = JSON.parse(readFileSync(record, 'utf8')) as FileRecord[]
-  } catch {
-    return { restored: [], removed: [] }
-  }
-
-  const files = records.flatMap((entry) => {
-    const section = sectionFor(entry.path)
-    const destination = section && destinationOf(config, section)
-    if (!section || !destination || entry.action === 'unchanged') return []
-    const target = join(destination, withinSection(entry.path, section))
-    return [{ ...entry, target, taken: join(dir, REVERTED_FILES_DIR, entry.path) }]
-  })
-  // Every file is kept before the first is changed: gone on with, this sees only what was there.
-  if (!again)
-    await progress.step('taken files', () => {
-      for (const { target, taken } of files) if (existsSync(target)) copyInto(target, taken)
-    })
-  const restored: string[] = []
-  const removed: string[] = []
-  await progress.step('put files', () => {
-    for (const { path, action, target, taken } of files) {
-      const kept = again
-        ? taken
-        : action === 'overwrite'
-          ? join(dir, REPLACED_DIR, path)
-          : undefined
-      if (kept) {
-        if (!existsSync(kept)) continue
-        copyInto(kept, target)
-        restored.push(target)
-      } else if (existsSync(target)) {
-        // A file the install created: reverting takes it away again.
-        rmSync(target, { force: true })
-        removed.push(target)
-      }
-    }
-  })
-  return { restored, removed }
+  if (foldersMoving(config, runId, progress).length > 0)
+    return swapFoldersBack(config, runId, again, progress)
+  return putFilesBack('files', put, sectionPlaces(config, runId, again), progress)
 }
 
-function copyInto(source: string, target: string): void {
-  mkdirSync(dirname(target), { recursive: true })
-  copyFileSync(source, target)
+/** The folders an undo an earlier release began moves whole: it is finished as it was begun. */
+export function foldersMoving(
+  config: CromboloConfig,
+  runId: string,
+  progress: RevertProgress,
+): BundleSection[] {
+  const swapped = swappedSections(config, runId)
+  return swapped.some((section) => progress.has(`taking ${section}`)) ? swapped : []
+}
+
+async function swapFoldersBack(
+  config: CromboloConfig,
+  runId: string,
+  again: boolean,
+  progress: RevertProgress,
+): Promise<RestoredFiles> {
+  const dir = join(config.siteDir, RUN_BACKUP_DIR, runId)
+  const restored: string[] = []
+  for (const section of swappedSections(config, runId)) {
+    const destination = destinationOf(config, section)
+    if (!destination) continue
+    const { from, to } = swapFolders(dir, section, again)
+    if (!progress.has(`taking ${section}`) && !swapBack(dir, section, again)) continue
+    await progress.step(`taking ${section}`, () => rmSync(to, { recursive: true, force: true }))
+    await progress.step(`taken ${section}`, () => moveContents(destination, to))
+    await progress.step(`put ${section}`, () => moveContents(from, destination))
+    restored.push(destination)
+  }
+  return { restored, removed: [] }
 }
 
 /**
@@ -736,22 +830,10 @@ export function changedFileSections(
   return [...changed]
 }
 
-/** The file sections a run touched, for its revert to announce. */
-export function runFileSections(config: CromboloConfig, runId: string): BundleSection[] {
-  const swapped = swappedSections(config, runId)
-  const record = join(config.siteDir, RUN_BACKUP_DIR, runId, RECORD_FILE)
-  const paths =
-    swapped.length === 0 && existsSync(record)
-      ? (JSON.parse(readFileSync(record, 'utf8')) as FileRecord[]).map((entry) => entry.path)
-      : []
-  const sections = [
-    ...swapped,
-    ...paths.flatMap((path) => {
-      const section = sectionFor(path)
-      return section ? [section] : []
-    }),
-  ]
-  return [...new Set(sections)].filter((section) => FILE_SECTIONS.includes(section))
+/** The file sections of files by path in the site, for a revert to announce. */
+export function fileSectionsOf(paths: readonly string[]): BundleSection[] {
+  const sections = new Set(paths.flatMap((path) => inSection(path)?.section ?? []))
+  return FILE_SECTIONS.filter((section) => sections.has(section))
 }
 
 /**
@@ -832,27 +914,36 @@ function swapBack(dir: string, section: BundleSection, again: boolean) {
 }
 
 /**
- * Story 1041: the site's definitions as reverting a run leaves them, in copies to read before
+ * Story 1041: the site's definitions as putting `files` back leaves them, in copies to read before
  * it does. Beside each other under the run's folder, as a staged install's are.
  */
 export function definitionsReverted(
   config: CromboloConfig,
   runId: string,
   again: boolean,
+  files: readonly FileBack[],
 ): { config: CromboloConfig; close: () => void } {
-  const run = join(config.siteDir, RUN_BACKUP_DIR, runId)
-  const swapped = swappedSections(config, runId)
-  const dir = mkdtempSync(join(run, 'asked-'))
+  const placeOf = sectionPlaces(config, runId, again)
+  const dir = mkdtempSync(join(config.siteDir, RUN_BACKUP_DIR, runId, 'asked-'))
   const close = () => rmSync(dir, { recursive: true, force: true })
   try {
     const next: StagedSections['next'] = {}
     for (const section of ['schema', 'components'] as const) {
       const here = destinationOf(config, section)
       if (!here) continue
-      const from = (swapped.includes(section) && swapBack(run, section, again)?.from) || here
       const copy = join(dir, section)
       mkdirSync(copy)
-      if (existsSync(from)) cpSync(from, copy, { recursive: true })
+      if (existsSync(here)) cpSync(here, copy, { recursive: true })
+      for (const { path, before } of files) {
+        const at = inSection(path)
+        if (at?.section !== section) continue
+        const target = join(copy, at.inside)
+        if (before === null) rmSync(target, { force: true })
+        else {
+          mkdirSync(dirname(target), { recursive: true })
+          copyFileSync(placeOf(path).from, target)
+        }
+      }
       next[section] = copy
     }
     return { config: stagedConfig(config, { dir, next, written: [] }), close }
@@ -994,6 +1085,11 @@ export async function swapStaged(
   progress: RevertProgress,
 ): Promise<void> {
   if (sections.length === 0) return
+  // One an earlier release began to move is left to what its change says of it.
+  if (!sections.some((section) => existsSync(join(dir, PREVIOUS_DIR, section))))
+    await progress.step('wrote files', () =>
+      noteWritten(dir, 'files', filesSwapped(config, dir, sections)),
+    )
   for (const section of sections) {
     const destination = destinationOf(config, section) as string
     await progress.step(`took ${section}`, () =>
@@ -1008,6 +1104,23 @@ export async function swapStaged(
     join(dir, SWAP_FILE),
     `${JSON.stringify({ sections } satisfies SwapRecord, null, 2)}\n`,
   )
+}
+
+/** Each file a swap changes, as it is and as it will be. */
+function filesSwapped(
+  config: CromboloConfig,
+  dir: string,
+  sections: readonly BundleSection[],
+): Record<string, WrittenFile> {
+  const out: Record<string, WrittenFile> = {}
+  for (const section of sections) {
+    const [here, next] = [destinationOf(config, section) as string, join(dir, NEXT_DIR, section)]
+    for (const inside of new Set([...filesUnder(here), ...filesUnder(next)])) {
+      const [before, after] = [fileHash(join(here, inside)), fileHash(join(next, inside))]
+      if (before !== after) out[`${IN_SITE[section]}${inside}`] = { before, after }
+    }
+  }
+  return out
 }
 
 /** Story 789: the site's files as folders taking their place would leave them, those that differ. */
@@ -1030,17 +1143,25 @@ function sectionWrites(
 export const stagedWrites = (config: CromboloConfig, staged: StagedSections): FileWrite[] =>
   sectionWrites(config, staged.next)
 
-/** Story 789: the files reverting a run writes, before it does. */
-export function revertWrites(config: CromboloConfig, runId: string, again = false): FileWrite[] {
-  const dir = join(config.siteDir, RUN_BACKUP_DIR, runId, again ? REVERTED_DIR : PREVIOUS_DIR)
-  return sectionWrites(
-    config,
-    Object.fromEntries(
-      swappedSections(config, runId)
-        .filter((section) => !again || existsSync(join(dir, section)))
-        .map((section) => [section, join(dir, section)]),
-    ),
-  )
+/** Story 789: what putting `files` back writes, before it does. */
+export function revertWrites(
+  config: CromboloConfig,
+  runId: string,
+  again: boolean,
+  files: readonly FileBack[],
+): FileWrite[] {
+  const placeOf = sectionPlaces(config, runId, again)
+  return files.flatMap(({ path, before, now }) => {
+    if (inSection(path)?.section === 'public') return []
+    const { target, from } = placeOf(path)
+    return [
+      {
+        path,
+        before: now === null ? null : readFileSync(target, 'utf8'),
+        after: before === null ? null : readFileSync(from, 'utf8'),
+      },
+    ]
+  })
 }
 
 /** Of a run's dictionary: as it found it, as its revert found it, and as the last of them left it. */
@@ -1174,6 +1295,23 @@ const LISTED_AS: Partial<Record<BundleSection, string>> = {
   components: 'components/',
   styles: 'stylesheets/',
   scripts: 'scripts/',
+}
+
+/** The same, with the folder no list holds. */
+const IN_SITE: Partial<Record<BundleSection, string>> = { ...LISTED_AS, public: 'public/' }
+
+/** The folder a file of the site is in, by its path there. */
+function inSection(path: string): { section: BundleSection; inside: string } | undefined {
+  for (const [section, prefix] of Object.entries(IN_SITE) as [BundleSection, string][])
+    if (path.startsWith(prefix)) return { section, inside: path.slice(prefix.length) }
+  return undefined
+}
+
+/** A bundle's path, as the site has it. */
+function inSite(path: string): string | undefined {
+  const section = sectionFor(path)
+  const prefix = section && IN_SITE[section]
+  return prefix ? `${prefix}${withinSection(path, section)}` : undefined
 }
 
 /**

@@ -4,7 +4,7 @@ import { walkthroughPage } from '../../../../components/content-types/walkthroug
 
 export default page(walkthroughPage, {
   name: { 'en-US': 'Connect Google Analytics', 'es-ES': 'Conectar Google Analytics' },
-  order: 41,
+  order: 42,
   values: {
     umbracoUrlName: 'connect-google-analytics',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/connect-google-analytics.md`,

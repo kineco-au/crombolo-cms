@@ -7,7 +7,7 @@ export default page(walkthroughPage, {
     'en-US': "When the usual way won't do in the back office",
     'es-ES': 'Cuando lo habitual no sirve, en el panel',
   },
-  order: 12,
+  order: 13,
   values: {
     umbracoUrlName: 'when-the-usual-way-wont-do-in-the-back-office',
     editUrl: `https://github.com/kineco-au/crombolo-cms/edit/main/sites/crombolo-demo/docs/walkthroughs/when-the-usual-way-wont-do-in-the-back-office.md`,
