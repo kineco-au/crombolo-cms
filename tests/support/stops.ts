@@ -11,7 +11,7 @@ import type { Cleanup } from './one-language-sites.ts'
 import { expectUndamaged } from './undamaged.ts'
 
 /** How often a server that is to be killed says that it is at a job: one is silent after six. */
-export const JOB_BEAT_SECONDS = 0.5
+export const JOB_BEAT_SECONDS = 1
 
 export const BEGINS = 'It begins.'
 
