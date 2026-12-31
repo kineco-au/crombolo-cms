@@ -1565,7 +1565,7 @@ export function createRemote(options: RemoteOptions): Remote {
         : installsRefused(
             [...code, ...deleteFiles].map((file) => file.path),
             goes,
-            heldByChange,
+            (path) => heldByChange(path, carried.files.get(path)),
           )
       if (uninstallable.length > 0)
         return problem(409, {

@@ -1,7 +1,8 @@
 /** Story 1220: what a publish asks of the packages it changes: `package-trial.ts` for these workspaces. */
+import { join } from 'node:path'
 import { type Db, type Workspace, WorkspaceFileRepository, workspaceHolds } from '@crombolo/data'
 import { PACKAGES_CHANGED, packagesHere, TRIED_CHANGED, tryPackages } from './package-trial.ts'
-import { isPackageFile, type PackageTexts, packagesAfter, siteCodeIn } from './published-code.ts'
+import { type FoldersAfter, folderOf, packagesAfter, siteCodeIn } from './published-code.ts'
 import type { FileMergePlan, WorkspaceSchema } from './workspace-schema.ts'
 
 /** The packages a publish of some workspaces changes, as they stood before it. */
@@ -28,14 +29,14 @@ export function createPackageTrials(options: {
   signal?: AbortSignal
 }): PackageTrials {
   const { db, schema, siteDir, signal } = options
-  const here = () => packagesHere(siteDir)
+  const here = (folder: string) => packagesHere(join(siteDir, folder))
 
-  const textsOf = async (list: readonly Workspace[]): Promise<PackageTexts | undefined> => {
+  const textsOf = async (list: readonly Workspace[]): Promise<FoldersAfter | undefined> => {
     const files = new WorkspaceFileRepository(db)
     let any = false
     for (const one of list)
       any ||= siteCodeIn((await files.changes(one.id, 'site/')).map((c) => c.path)).some(
-        isPackageFile,
+        (path) => folderOf(path) !== undefined,
       )
     if (!any) return undefined
     await schema.reconcile()
@@ -43,8 +44,13 @@ export function createPackageTrials(options: {
     for (const one of list) plans.push(await schema.plan(one.id, db, [...plans]))
     return packagesAfter(plans, here)
   }
-  const refusedFor = (texts: PackageTexts | undefined) =>
-    texts ? tryPackages({ siteDir, texts, ...(signal ? { signal } : {}) }) : undefined
+  const refusedFor = async (after: FoldersAfter | undefined) => {
+    for (const [folder, texts] of Object.entries(after ?? {})) {
+      const why = await tryPackages({ siteDir, folder, texts, ...(signal ? { signal } : {}) })
+      if (why) return folder ? `${folder}: ${why}` : why
+    }
+    return undefined
+  }
 
   return {
     async before(list) {

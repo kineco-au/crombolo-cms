@@ -110,19 +110,12 @@ export const keyedRoots = ({ schemaDir, componentsDir }: FilesDirs) =>
 
 const siteOf = (dirs: FilesDirs) => dirs.siteDir ?? dirname(dirs.schemaDir)
 
-/** Every folder a publish may write in, by how a key in each begins; `deep` where its folders are too. */
+/** Every folder a publish may write in, by how a key in each begins. */
 export const publishedRoots = (dirs: FilesDirs) => [
-  ...keyedRoots(dirs).map(([prefix, dir]) => ({ prefix: prefix as string, dir, deep: true })),
-  ...(dirs.stylesheetsDir
-    ? [{ prefix: 'stylesheets/', dir: dirs.stylesheetsDir, deep: true }]
-    : []),
-  ...(dirs.scriptsDir ? [{ prefix: 'scripts/', dir: dirs.scriptsDir, deep: true }] : []),
-  ...['routes', 'jobs', 'middleware', 'handlers'].map((name) => ({
-    prefix: `site/${name}/`,
-    dir: join(siteOf(dirs), name),
-    deep: true,
-  })),
-  { prefix: 'site/', dir: siteOf(dirs), deep: false },
+  ...keyedRoots(dirs).map(([prefix, dir]) => ({ prefix: prefix as string, dir })),
+  ...(dirs.stylesheetsDir ? [{ prefix: 'stylesheets/', dir: dirs.stylesheetsDir }] : []),
+  ...(dirs.scriptsDir ? [{ prefix: 'scripts/', dir: dirs.scriptsDir }] : []),
+  { prefix: 'site/', dir: siteOf(dirs) },
 ]
 
 export function fileAt(dirs: FilesDirs, key: string): string {

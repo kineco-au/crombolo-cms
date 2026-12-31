@@ -157,6 +157,7 @@ import {
   TypeInUseRefused,
   typeWaitedFor,
 } from './file-merge-refused.ts'
+import { codePatternsHere, isSiteCode, mayHoldCode, textOfFile } from './held-code.ts'
 import { finishWork, noteWork, type WorkHands } from './journal.ts'
 import type { LanguageGone } from './language-refusals.ts'
 import { domainsWithout, type LanguageEdit } from './languages-in-files.ts'
@@ -176,7 +177,7 @@ import { type MiddlewareChange, middlewareChanges } from './middleware-changes.t
 import { endPrepared, NotPrepared, prepareFiles } from './prepared-files.ts'
 import { preparedId } from './prepared-names.ts'
 import { databaseId, recoverPublishes } from './publish-journal.ts'
-import { foldersInstalled, publishedCode } from './published-code.ts'
+import { foldersInstalled, isPackageFile, publishedCode } from './published-code.ts'
 import { markRestartPending } from './restart-pending.ts'
 import {
   addressesLost,
@@ -297,7 +298,7 @@ export interface FileArea {
   copied: boolean
 }
 
-/** What each area's files end in; `site/` is held to `SITE_FILES` instead. */
+/** What each area's files end in; `site/` is held to `mayHoldCode` instead. */
 const AREA_EXTENSIONS = {
   'components/': ['.tsx', '.ts'],
   'stylesheets/': ['.css'],
@@ -331,10 +332,6 @@ export function fileAreasOf(config: CromboloConfig): FileArea[] {
   ]
 }
 
-/** Files the site reads only as it starts, which a workspace carries to its merge (story 377). */
-export const SITE_FILES =
-  /^(package\.json|bun\.lockb?|crombolo\.config\.ts|(routes|jobs|middleware|handlers)\/.+\.(ts|tsx|js))$/
-
 /** A change made before 0.94 names a folder nothing reads now (story 521). */
 export const OLD_LAYOUT_PLACE =
   'is where releases before 0.94 kept definitions, which this release no longer reads'
@@ -367,7 +364,7 @@ export function changeFileProblem(key: string): string | undefined {
   if (!prefix) return 'is outside what a change carries'
   const rest = key.slice(prefix.length)
   if (prefix === 'site/')
-    return SITE_FILES.test(rest) ? undefined : 'is not a file the site reads as it starts'
+    return mayHoldCode(rest) ? undefined : 'is not a file the site reads as it starts'
   const takes: readonly string[] = AREA_EXTENSIONS[prefix]
   return takes.some((e) => rest.toLowerCase().endsWith(e))
     ? undefined
@@ -2172,9 +2169,14 @@ export function createWorkspaceSchema(
     startUpCode(): Map<string, string> {
       const out = new Map<string, string>()
       if (!existsSync(config.siteDir)) return out
-      for (const each of ['crombolo.config.ts', '{routes,jobs,middleware,handlers}/**/*'])
-        for (const path of new Bun.Glob(each).scanSync(config.siteDir))
-          if (SITE_FILES.test(path)) out.set(path, readFileSync(join(config.siteDir, path), 'utf8'))
+      const patterns = codePatternsHere(config.siteDir)
+      const places = ['crombolo.config.ts', '{routes,jobs,middleware,handlers}/**/*', ...patterns]
+      for (const each of places)
+        for (const path of new Bun.Glob(each).scanSync(config.siteDir)) {
+          if (out.has(path) || isPackageFile(path) || !isSiteCode(path, patterns)) continue
+          const text = textOfFile(join(config.siteDir, path))
+          if (text !== undefined) out.set(path, text)
+        }
       return out
     },
 
@@ -2278,7 +2280,8 @@ export function createWorkspaceSchema(
 
     /** Carries a file the site reads only as it starts to the merge (story 377). */
     async carry(workspaceId: number, path: string, text: string | null): Promise<boolean> {
-      if (!SITE_FILES.test(path)) return false
+      if (!isPlainFilePath(path) || !isSiteCode(path, codePatternsHere(config.siteDir)))
+        return false
       const store = new WorkspaceFileRepository(db)
       const key = `site/${path}`
       await db.locks.withLock(Locks.Schema, async () => {

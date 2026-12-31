@@ -165,7 +165,7 @@ describe(`a server killed as it installs packages (${dialectUnderTest})`, () => 
         const left = await cutShort(server.db, server.config)
         return { waiting: waiting.length, end, left: left.length }
       })
-    const DONE = { waiting: 1, end: 'done', left: 0 }
+    const DONE = { waiting: 1, end: 'done' as const, left: 0 }
 
     expect(
       await s.killed({
