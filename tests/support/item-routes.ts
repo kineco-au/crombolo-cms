@@ -9,6 +9,8 @@ export interface Way {
   route: string
   kinds: Kind[]
   taken?: Taken
+  /** Asked of an item in the recycle bin. */
+  binned?: true
   method?: string
   path: (id: string) => string
   body?: (id: string) => unknown
@@ -127,6 +129,35 @@ export const WAYS: Way[] = [
     path: (id) => `${REMOTE}/recycle-bin/${id}/restore`,
     body: () => ({}),
   },
+  ...['', '/restore', '/restore?to=top'].map(
+    (what): Way => ({
+      route: `${API}/recycle-bin/items/:key${what.replace(/[?].*/, '')}`,
+      kinds: ['page', 'media', 'element'],
+      binned: true,
+      path: (id) => `${API}/recycle-bin/items/${id}${what}`,
+    }),
+  ),
+  // Where one of their own in the bin, `:binned`, would be restored to.
+  {
+    route: `${API}/recycle-bin/items/:key/restore`,
+    kinds: ['page', 'media', 'element'],
+    path: (id) => `${API}/recycle-bin/items/:binned/restore?to=${id}`,
+  },
+  // It takes no id: it lists what they may open, and `Theirs` isn't in it.
+  ...(
+    [
+      ['page', 'content'],
+      ['media', 'media'],
+      ['element', 'library'],
+    ] as const
+  ).map(
+    ([kind, bin]): Way => ({
+      route: `${API}/recycle-bin/:kind`,
+      kinds: [kind],
+      binned: true,
+      path: () => `${API}/recycle-bin/${bin}`,
+    }),
+  ),
   ...['', '/body'].map(
     (part): Way => ({
       route: `${API}/file-item/*rest`,

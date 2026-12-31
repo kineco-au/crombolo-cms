@@ -18,8 +18,8 @@ export const acceptItemsFlag = Flags.string({
 })
 
 /** What is accepted of it, without `scheduled`. Pure. */
-export const itemsAccepted = (accept: readonly string[] | undefined): string[] =>
-  (accept ?? []).filter((item) => item !== SCHEDULED)
+export const itemsAccepted = (accept: string | readonly string[] | undefined): string[] =>
+  [accept ?? []].flat().filter((item) => item !== SCHEDULED)
 
 let accepted = false
 

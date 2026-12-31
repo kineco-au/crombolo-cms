@@ -286,15 +286,26 @@ describe(`append-only values (${dialectUnderTest})`, () => {
     if (!available) return
     const { db, typeKey } = await prepared()
     await appendSchemaState(db, { version: '3.2', revision: '77', status: 'current' })
-    const oldNode = new DocumentRepository(db, { nodeState: { version: '3.1', revision: '90' } })
-    try {
-      await oldNode.create(save(crypto.randomUUID(), typeKey, []))
-      throw new Error('expected rejection')
-    } catch (error) {
+    const refused = async (node: { ofCommand?: true }) => {
+      const nodeState = { version: '3.1', revision: '90', ...node }
+      const error = await new DocumentRepository(db, { nodeState })
+        .create(save(crypto.randomUUID(), typeKey, []))
+        .then(
+          () => undefined,
+          (e: unknown) => e,
+        )
       expect(error).toBeInstanceOf(WriteRejectedError)
-      expect((error as Error).message).toContain('3.1+90')
-      expect((error as Error).message).toContain('3.2+77')
+      expect(error).toMatchObject({
+        node: { version: '3.1', revision: '90' },
+        database: { version: '3.2', revision: '77' },
+      })
+      return (error as Error).message
     }
+    const said = await refused({ ofCommand: true })
+    expect(said).toContain('3.1+90')
+    expect(said).toContain('3.2+77')
+    // A server's says what to do about it instead (story 1109).
+    expect(await refused({})).toContain('has to be restarted')
   })
 })
 

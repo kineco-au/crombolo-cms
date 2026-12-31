@@ -28,6 +28,7 @@ import {
   siteFileSourceFor,
   syncSchemaDirectory,
   type TimeOff,
+  unopenedSays,
   webhookFileLeftSays,
 } from '@crombolo/server'
 import { CliError } from '../errors.ts'
@@ -267,6 +268,7 @@ export async function upgradeCheck(io: Io, config: CromboloConfig, set: Record<s
     io.say(
       `  workspace  files are left of a workspace that is gone (number ${number}): nothing uses them`,
     )
+  for (const held of report.unopened) io.say(`  secrets  ${unopenedSays(held)}`)
   if (report.recycleBin) {
     const { items, from } = report.recycleBin
     io.say(

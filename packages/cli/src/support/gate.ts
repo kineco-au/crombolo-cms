@@ -19,6 +19,7 @@ import { actAs } from './acting.ts'
 import { readSiteSignIn, resolveSiteSignIn, resolveSiteToken } from './local-sign-in.ts'
 import { hostedFlags } from './remote.ts'
 import { cwd, restoreSays, siteConfigAt } from './site.ts'
+import { thereFlags } from './site-flags.ts'
 
 type CommandClass = typeof BaseCommand
 
@@ -38,7 +39,9 @@ export async function sitesFor(
   // A site that cannot be chosen, or flags that do not parse, are the command's to
   // refuse in its own words: it chooses the same way before it does anything.
   try {
-    const site = chooseSite(await flags(), { mayDefault: false })
+    const given = await flags()
+    if (declared.profile === thereFlags.profile && given.profile === undefined) return [cwd()]
+    const site = chooseSite(given, { mayDefault: false })
     if (site?.kind === 'hosted') return []
     return [site ? siteFolder(site) : cwd()]
   } catch {

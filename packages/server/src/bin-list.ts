@@ -359,8 +359,14 @@ export async function binRestore(
         .sort((a, b) => a.level - b.level)
         .map((one) => normaliseUuid(one.key))
     : 'root'
-  // Of a place that is gone, who will see it waits for the one that is named.
-  const there = to === undefined ? (gone ? undefined : was) : await restoreOf(db, node.key, to)
+  const opens = async (at: NodeRow | undefined) =>
+    at !== undefined && (await opensInBin(db, person, [at])).has(at.id)
+  const named = to ? await nodes.byKey(normaliseUuid(to)) : undefined
+  // A place that isn't there is answered as one they may not open.
+  const closed = to ? !(await opens(named)) : false
+  // Who will see it waits for a place that is theirs to open.
+  const from = gone || (parent && !(await opens(parent))) ? undefined : was
+  const there = to === undefined ? from : closed ? undefined : await restoreOf(db, node.key, to)
   return {
     back: {
       key: gone ? null : (was.to ?? null),
@@ -368,7 +374,7 @@ export async function binRestore(
       gone,
       may: canChange(asked) && !gone && mayRestore(person as never, was.kind, chain, true),
     },
-    ...(to === undefined ? {} : { to: { names: await namesTo(db, person, to) } }),
+    ...(to === undefined ? {} : { to: { names: closed ? [null] : await namesTo(db, person, to) } }),
     below: await countBelow(db, node, undefined),
     ...(kind === 'media' ? { live: true as const } : {}),
     sees: there ? await seenBy(db, there) : null,
