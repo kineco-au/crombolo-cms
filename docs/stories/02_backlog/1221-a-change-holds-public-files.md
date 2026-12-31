@@ -15,7 +15,7 @@ Read in the code 2026-12-31, nothing run: staged media is kept in the media stor
 
 **To be decided by the maintainer:**
 
-1. **Who may publish a public file.** Proposed: whoever may publish a stylesheet or a script (*Code*), and a workflow that covers code covers them.
+1. **Who may publish a public file. Decided 2026-12-31:** whoever may publish a stylesheet or a script (*Code*), and a workflow that covers code covers them.
 2. **The largest file.** Proposed: the site's limit for an uploaded media file.
 3. **Whether the back office can add or replace one in a workspace,** or only an import, a push and the command line bring them in 0.118.0. Proposed: the command line and imports only; a screen is a later story with a design board.
 
