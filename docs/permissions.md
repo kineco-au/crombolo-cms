@@ -350,6 +350,7 @@ the publish of a workspace (story `887`, `packages/content/src/own-languages.ts`
   sent with no language, is a write to each language the save does not name.
 - **An item the same in every language** has none to name, and is as for anyone.
 - **Moving, copying, sorting, deleting and restoring** act on the whole item and ask no language.
+- **Restoring a page** asks *Create* on the page it goes under, where it was as well as where a place is chosen (story `1151`, decided 2026-12-31): a permission set on that page is asked, so *Move* alone does not put a page back beneath it.
 
 ## Who may publish a workspace
 
