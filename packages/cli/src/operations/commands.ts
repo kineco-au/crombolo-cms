@@ -112,6 +112,8 @@ import {
   olderServers,
   pendingTablesSteps,
   planTablesUpgrades,
+  type RemoveLanguageInput,
+  type RemoveLanguageResult,
   type ReplaceMode,
   type ReplaceSummary,
   RUN_BACKUP_DIR,
@@ -119,15 +121,22 @@ import {
   readBundle,
   readFormsBefore,
   recordAudit,
+  removeHostLanguage,
   replaceSchema,
   replaceSummary,
   revertMembers,
   revertUsers,
   routesBefore,
   type ServerHandle,
+  type SetDefinitionsInput,
+  type SetDefinitionsResult,
+  type SetLanguageInput,
+  type SetLanguageResult,
   type SettledMain,
   type SiteExportOptions,
   type SiteExportResult,
+  setHostDefinitions,
+  setHostLanguage,
   setting,
   settleMain,
   signedWithSiteKey,
@@ -257,6 +266,52 @@ export async function contentCheck(
     await db.close()
   }
 }
+
+const HOST_ONLY = 'Only the code that runs the site may set these: pass { vouchedBy: "host" }.'
+
+/** Runs a host's own change on the site, whose servers may be running elsewhere (stories 946, 1256). */
+async function asHost<T>(
+  config: CromboloConfig,
+  vouch: { vouchedBy: 'host' },
+  work: (db: Db, config: CromboloConfig) => Promise<T>,
+): Promise<T> {
+  if (vouch?.vouchedBy !== 'host') throw new CommandError(HOST_ONLY)
+  await useSchemaStore(config)
+  // Under a name of its own: a server passes over what it finds under its own.
+  const own = { ...config, nodeId: `${config.nodeId}:host:${process.pid}` }
+  const { db } = await bootstrapDatabase(own)
+  try {
+    return await work(db, own)
+  } finally {
+    await db.close()
+  }
+}
+
+/**
+ * Sets member types by name on a site in use, whole or not at all, and tells the servers running
+ * on its database. `check` answers what members would lose first; docs/api.md.
+ */
+export const setDefinitions = (
+  config: CromboloConfig,
+  input: SetDefinitionsInput,
+  vouch: { vouchedBy: 'host' },
+): Promise<SetDefinitionsResult> =>
+  asHost(config, vouch, (db, own) => setHostDefinitions(db, own, input))
+
+/** Adds a language to a site in use, or changes it; one that is there already as given is left. */
+export const setLanguage = (
+  config: CromboloConfig,
+  input: SetLanguageInput,
+  vouch: { vouchedBy: 'host' },
+): Promise<SetLanguageResult> => asHost(config, vouch, (db, own) => setHostLanguage(db, own, input))
+
+/** Removes a language from a site in use with all that is in it, once `check` was shown and accepted. */
+export const removeLanguage = (
+  config: CromboloConfig,
+  input: RemoveLanguageInput,
+  vouch: { vouchedBy: 'host' },
+): Promise<RemoveLanguageResult> =>
+  asHost(config, vouch, (db, own) => removeHostLanguage(db, own, input))
 
 /**
  * Back up, re-check, then apply in one transaction and record the run. Story 707: on `server`'s

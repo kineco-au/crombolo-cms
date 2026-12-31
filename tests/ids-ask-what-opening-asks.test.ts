@@ -117,6 +117,8 @@ describe(`an item's id asks what opening it asks (${dialectUnderTest})`, () => {
   let site: HostedContent
   let theirs: Items
   let ours: Items
+  /** In the recycle bin. */
+  let binned: { theirs: Items; ours: Items }
   let space: string
   const versions = new Map<string, string>()
   /** People kept from what is `theirs`: each by name, with the kinds they are kept from. */
@@ -142,6 +144,13 @@ describe(`an item's id asks what opening it asks (${dialectUnderTest})`, () => {
     const { h, db } = site
     theirs = await itemsCalled(site, 'Theirs')
     ours = await itemsCalled(site, 'Ours')
+    binned = { theirs: await itemsCalled(site, 'Theirs'), ours: await itemsCalled(site, 'Ours') }
+    for (const items of Object.values(binned))
+      for (const kind of ['page', 'media', 'element'] as const) {
+        const at = `${V1}/${kind === 'page' ? 'document' : kind}/${items[kind]}`
+        const gone = await h.put(`${at}/move-to-recycle-bin`, {})
+        expect(gone.status, await gone.text()).toBe(200)
+      }
     for (const kind of ['page', 'element'] as const) {
       const at = `${V1}/${kind === 'page' ? 'document' : 'element'}/${theirs[kind]}`
       const held = (await (await h.call(at)).json()) as Record<string, unknown>
@@ -184,7 +193,11 @@ describe(`an item's id asks what opening it asks (${dialectUnderTest})`, () => {
     await person('no-read', ['page', 'media', 'element'], {
       sections: all,
       permissions: (admins?.permissions ?? []).filter((p) => !kept.has(p)),
-      granular: [{ key: theirs.page, permission: D.Permissions, context: 'Document' }],
+      granular: [theirs.page, binned.theirs.page].map((key) => ({
+        key,
+        permission: D.Permissions,
+        context: 'Document',
+      })),
     })
     const opened = await ask(h, 'POST', `${BACKOFFICE}/crombolo/api/workspaces`, {
       name: 'Shared',
@@ -228,8 +241,9 @@ describe(`an item's id asks what opening it asks (${dialectUnderTest})`, () => {
     { who, token }: { who: Harness; token: string },
     way: Way,
     id: string,
+    kind: Kind,
   ): Promise<{ status: number; said: string }> => {
-    const path = way.path(id).replace(':key', space)
+    const path = way.path(id).replace(':key', space).replace(':binned', binned.ours[kind])
     const method = way.method ?? 'GET'
     const body = way.body && JSON.parse(JSON.stringify(way.body(id)).replaceAll(':key', space))
     const headers = body?.workspace ? { 'crombolo-workspace': space } : undefined
@@ -284,11 +298,12 @@ describe(`an item's id asks what opening it asks (${dialectUnderTest})`, () => {
     for (const way of WAYS)
       for (const kind of way.kinds) {
         const version = way.taken === 'version'
-        const id = version ? (versions.get(kind) as string) : theirs[kind]
+        const items = way.binned ? binned.theirs : theirs
+        const id = version ? (versions.get(kind) as string) : items[kind]
         const nowhere = version ? '987654321' : randomUUID()
         for (const person of people.filter((p) => p.kinds.includes(kind))) {
-          const none = await send(person, way, nowhere)
-          const said = tells(await send(person, way, id), id, none, nowhere)
+          const none = await send(person, way, nowhere, kind)
+          const said = tells(await send(person, way, id, kind), id, none, nowhere)
           if (said)
             told.add(
               `${person.name}: ${way.method ?? 'GET'} ${way.route} (${kind}${way.body ? `, ${JSON.stringify(way.body('it'))}` : ''}): ${said}`,
@@ -296,6 +311,17 @@ describe(`an item's id asks what opening it asks (${dialectUnderTest})`, () => {
         }
       }
     expect([...told]).toEqual([])
+  })
+
+  test('the recycle bin’s routes answer who may open what is in it', async () => {
+    const admin = { who: site.h, token: '' }
+    for (const way of WAYS.filter(({ route }) => route.startsWith(`${API}/recycle-bin/`)))
+      for (const kind of way.kinds) {
+        const id = way.binned ? binned.theirs[kind] : theirs[kind]
+        const { status, said } = await send(admin, way, id, kind)
+        expect(status, `${way.path(id)}: ${said}`).toBe(200)
+        if (!way.route.endsWith('/restore')) expect(said).toContain('Theirs')
+      }
   })
 
   test('of the contract too', async () => {
