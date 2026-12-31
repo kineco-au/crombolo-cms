@@ -30,8 +30,18 @@ No command and no operation is added.
 
 ## Acceptance criteria
 
-- [ ] Removing or renaming a field of a form that has entries, or the form’s type, is refused at a workspace’s publish until it is accepted, and says which.
-- [ ] The same holds for a type that entries were stored over with no form.
-- [ ] The entries and their answers are there after the publish.
-- [ ] A form with no entries still asks for nothing (`1166`).
-- [ ] The tests fail before the change, on SQLite and Postgres; the docs say it.
+- [x] Removing or renaming a field of a form that has entries, or the form’s type, is refused at a workspace’s publish until it is accepted, and says which.
+- [x] The same holds for a type that entries were stored over with no form.
+- [x] The entries and their answers are there after the publish.
+- [x] A form with no entries still asks for nothing (`1166`).
+- [x] The tests fail before the change, and pass after it on SQLite and Postgres; the docs say it.
+
+## Implementation
+
+**What failed first** (SQLite): the test of `392`, and two new ones beside it in `tests/workspace-designers.test.ts`, a field renamed with an entry of the form, and with one stored over its type with no form. Each publish went through with nothing asked. The same removal, published unasked in a trial that isn’t kept, left the entry and its answer as they were.
+
+- `typesWithEntries` (`packages/server/src/types-with-entries.ts`) reads the form keys that have entries and the site’s forms as Main has them; `entriesOver` decides which types they are over, a type composed of the one asked about included.
+- `withLosses` asks it only of the types nothing else is made of, and leaves the renames and removals of those, and of their fields, to be accepted by name. The words are what they were: “No pages” is still said, as entries aren’t counted there.
+- Nothing is read where no such type is touched, or the site has no entries.
+
+`types check` is as it was: it asks only about a field given another editor, which entries don’t lose anything by.
