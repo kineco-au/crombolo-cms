@@ -21,6 +21,7 @@ import { appendCacheInstruction, type Db, Locks, UnfinishedWorkRepository } from
 import { writeFileAtomic } from './atomic-write.ts'
 import { afterDatabaseFile } from './database-files.ts'
 import { removeEmptied } from './file-moves.ts'
+import { noteFiles } from './folder-note.ts'
 import { finishWork, type WorkHands, type WorkKind } from './journal.ts'
 import { nextForFile } from './journal-decisions.ts'
 import { logger } from './logging.ts'
@@ -254,6 +255,11 @@ export async function putFiles(
       await done(each)
     }
   tidy()
+  const { siteDir = siteOf(dirs) } = dirs
+  noteFiles(
+    { ...dirs, siteDir },
+    next.filter((file) => file.next !== 'leave').map(({ key, after }) => [key, after]),
+  )
 }
 
 /** The schema store given each definition that changed, where it still has the one from before. */

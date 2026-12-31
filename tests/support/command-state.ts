@@ -24,6 +24,7 @@ export const KEEPS_STATE: readonly string[] = [
   'packages/server/src/components.ts',
   'packages/server/src/cron.ts',
   'packages/server/src/editor-types.ts',
+  'packages/server/src/folder-note.ts',
   'packages/server/src/imaging.ts',
   'packages/server/src/island-builds.ts',
   'packages/server/src/middleware.ts',

@@ -532,6 +532,15 @@ point at `docs/stories/`.
 - **Every command says when a restore was cut short (1230).** Where `crombolo restore` was stopped partway the site didn't start, but a command that opens the database itself did as asked: `content show` answered from a site that was part one and part the other, and what `users`, `domains` or `maintenance` wrote was gone from the site once the restore was run again. It was in the backup that the second restore takes first, listed as “partly restored”. Now each is refused, those that only read too, with what to run.
   - `restore`, `backup`, `backup list`, `health` and `status` go on, change nothing in the site, and say so. A backup taken then is listed as “partly restored, …”.
   - *Upgrading:* a script that runs a command while a restore is running, or after one that was stopped, now fails there with `refused`. No migration and no new command. `docs/operations.md`, “Backing up and restoring”.
+- **A server on older files no longer takes away what was published since (1245).** A server with a disk of its own, or started again from its image, could lack a template, component, stylesheet or script published in the back office since. As it started, or as somebody opened a workspace there, the site recorded *Changed outside the back office*: the file deleted, or put back to its earlier text. Workspaces opened there then had the older files, and one opened on another server recorded the opposite. No file was removed from another server, and the texts are kept in those changes. This has been so in 0.117.1 and before. Such a server now records nothing of the files it is only behind on, and names them once in its log.
+  - A file changed, put back or deleted by hand in a site's folder is recorded as before. Each folder now keeps a note of the files it has had, `.crombolo/files.json`, which is in no change, export or deploy.
+  - **`crombolo types sync` now records the site's files,** as its documentation said and it didn't, by the same rule as a start: what is new in the folder, and nothing it is only behind on.
+
+  No migration and no new command. `docs/changes.md`, `docs/operations.md`.
+
+  *Upgrading:*
+  - The first start in each folder writes the note. Until it has, an earlier text or a missing file there is left and logged, not recorded; anything new is recorded as before. So start each site once on 0.118 before you put a file back or delete one by hand.
+  - If you deploy an image and count on a start to take a template away, or to put an earlier one back, make a change of it instead: delete it in a workspace, `crombolo site import … --delete-file`, or `crombolo site deploy` for an earlier text.
 
 ## v0.117.1 — 2026-12-31
 
