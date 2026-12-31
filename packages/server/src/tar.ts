@@ -164,6 +164,24 @@ const decoder = new TextDecoder()
 const field = (block: Uint8Array, offset: number, width: number) =>
   decoder.decode(block.subarray(offset, offset + width)).replace(/\0.*$/s, '')
 
+/** One small file out of a tarball held in memory, or undefined where it has none of that name. */
+export function fileInTarball(
+  bytes: Uint8Array<ArrayBuffer>,
+  path: string,
+): Uint8Array | undefined {
+  const tar = Bun.gunzipSync(bytes)
+  for (let at = 0; at + BLOCK <= tar.length; ) {
+    const block = tar.subarray(at, at + BLOCK)
+    if (block.every((byte) => byte === 0)) return undefined
+    const [name, prefix] = [field(block, 0, 100), field(block, 345, 155)]
+    const size = Number.parseInt(field(block, 124, 12).trim() || '0', 8)
+    if ((prefix ? `${prefix}/${name}` : name) === `package/${path}`)
+      return tar.subarray(at + BLOCK, at + BLOCK + size)
+    at += BLOCK + size + padding(size)
+  }
+  return undefined
+}
+
 /**
  * Unpacks a gzipped tarball into `dir`, streaming, and answers the paths it
  * wrote. npm's `package/` folder is dropped, so `dir` holds what the package

@@ -12,7 +12,6 @@ import {
   ChangeSourceRepository,
   type Db,
   DocumentRepository,
-  isDatabaseFile,
   isOrdered,
   type LinkedConflict,
   type LinkedPage,
@@ -51,6 +50,7 @@ import {
   StagingStopped,
   stateOf,
 } from './change-transfer.ts'
+import { heldOnceChanged } from './database-files.ts'
 import { IMPORT_SOURCE } from './import-source.ts'
 import {
   DELETED,
@@ -764,7 +764,7 @@ async function stageOn(
     live.set(page, [...(live.get(page) ?? []), { culture, up }])
   }
   for (const [page, changes] of live) await setLive(page, changes)
-  for (const path of back) if (isDatabaseFile(path)) await files.follow(workspace.id, path, null)
+  for (const path of back) if (heldOnceChanged(path)) await files.follow(workspace.id, path, null)
   await orders.settle()
 
   const incoming = new Map(change.pages.map((p) => [normaliseUuid(p.key), p]))

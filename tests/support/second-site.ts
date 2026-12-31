@@ -390,14 +390,14 @@ export async function secondSite(
     steps,
     parted: false,
     async takeOpen(workspace) {
-      if (!site.parted) open = await take(`workspaces/${workspace}/change`)
+      if (!site.parted) open = await take(`workspaces/${workspace}/change?files=true`)
     },
     async follow({ changes, writes }) {
       if (site.parted) return []
       const left: string[] = []
       const faults: string[] = []
       for (const change of changes) {
-        const taken = open ?? (await take(`changes/${change}/bundle`))
+        const taken = open ?? (await take(`changes/${change}/bundle?files=true`))
         open = undefined
         if (taken.faults.length > 0) {
           const now = await wholeSite(first)

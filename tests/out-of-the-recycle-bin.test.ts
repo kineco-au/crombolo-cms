@@ -266,6 +266,7 @@ for (const kind of ['document', 'element'] as const)
         'AddPublishRequests',
         'AddUnfinishedWork',
         'AddServerPlace',
+        'AddPublicBlobs',
       ])
       expect(await s.states(restored)).toEqual(DRAFT)
       expect(await s.states(restored, workspace)).toEqual(DRAFT)

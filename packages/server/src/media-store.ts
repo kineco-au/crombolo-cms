@@ -16,6 +16,7 @@
  *   `.remote/<job>/site.tgz`    a remote pull's or push's file (story 107), never public
  *   `.staged/<workspace>/<key>` a staged change's file until its merge (story 659), never public
  *   `.deleted/<uuid>/<key>`     a deleted media item's file, while an undo may want it (story 943)
+ *   `.public/<sha>/<own name>`  a public file's bytes a workspace or a change holds (story 1221), never public
  *
  * A site picks a store in `crombolo.config.ts` — `fileSystemMediaStore`,
  * `s3MediaStore` or `azureMediaStore` — or leaves it to the environment, which
@@ -44,7 +45,15 @@ export interface MediaStore {
   /** Named in the boot banner and in logs: `media/`, `s3://bucket`, … */
   readonly description: string
   get(key: string): Promise<StoredFile | undefined>
-  put(key: string, body: Uint8Array | Blob, options?: { contentType?: string }): Promise<void>
+  put(
+    key: string,
+    body: Uint8Array | Blob,
+    options?: {
+      contentType?: string
+      /** Readable through the site alone, in a store whose files are otherwise public. */
+      private?: boolean
+    },
+  ): Promise<void>
   delete(key: string): Promise<void>
   /** Every key under a prefix, which is how temporary uploads are swept. */
   list(prefix: string): Promise<string[]>
@@ -101,7 +110,7 @@ export function contentTypeFor(key: string): string {
   return CONTENT_TYPES[extension] ?? 'application/octet-stream'
 }
 
-const RESERVED = new Set(['.temp', '.cache', '.remote', '.staged', '.deleted'])
+const RESERVED = new Set(['.temp', '.cache', '.remote', '.staged', '.deleted', '.public'])
 
 /**
  * A key is `<segment>/<segment>`: no `..`, no leading dot except those the

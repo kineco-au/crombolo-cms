@@ -3124,7 +3124,8 @@ font, a favicon, a vendor's built files or a verification file go. Next.js has
 links. The folder is set by `CROMBOLO_PUBLIC_DIR`, and a site without one
 behaves as if the feature were not there.
 
-It belongs to the developer. The back office does not edit it, and it travels
+It belongs to the developer. The back office does not edit it. A workspace can add, replace and
+remove a file of it (story 1221, `docs/workspaces.md`, "Public files"), and it travels
 with the site in a bundle, a push and a pull (`docs/bundles.md`, "Public
 files").
 

@@ -40,12 +40,13 @@ describe(`what a seed found (${dialectUnderTest}, story 938)`, () => {
     once = false,
     until = false,
     asked = false,
+    files = false,
   } of KEPT)
     for (const tree of trees)
       test(`${name} (${tree})`, async () => {
         const sites = between && dialectUnderTest === 'postgres' ? { between } : {}
         const { steps: did, faults } = await played(
-          { tree, steps: fromWords(steps), ahead, once, until, asked, ...sites },
+          { tree, steps: fromWords(steps), ahead, once, until, asked, files, ...sites },
           { alone: !carried },
         )
         expect([...did, ...settled(`sequence ${name} (${tree})`, faults)]).toEqual(did)

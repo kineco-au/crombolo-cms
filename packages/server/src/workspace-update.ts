@@ -4,9 +4,10 @@
  * clashes the update view asks about): a page by field, a file by block of lines. Pure.
  * docs/workspaces.md.
  */
-import { sameValue, threeWay } from '@crombolo/core'
+import { isPublicFileKey, readPublicLine, sameValue, threeWay } from '@crombolo/core'
 import { type MergeField, shownAs } from '@crombolo/data'
 import { diff3Merge, diffIndices } from 'node-diff3'
+import { inWords } from './upload-limit.ts'
 
 /** One field or block of lines, as Main has it and as the workspace does. */
 export interface UpdateCard {
@@ -103,6 +104,22 @@ export function fileCards(theirs: string | null, mine: string | null): UpdateCar
     }
   })
 }
+
+const publicWords = (text: string): string => {
+  const bytes = readPublicLine(`${text.trimEnd()}\n`)
+  return bytes ? `${inWords(bytes.size)} (${bytes.sha256.slice(0, 8)})` : 'No file'
+}
+
+/** A file's cards as they are shown: a public file by its size, with enough to tell two apart. */
+export const shownCards = (path: string, cards: readonly UpdateCard[]): UpdateCard[] =>
+  isPublicFileKey(path)
+    ? cards.map((card) => ({
+        ...card,
+        field: 'File',
+        theirs: publicWords(card.theirs),
+        mine: publicWords(card.mine),
+      }))
+    : [...cards]
 
 type Region = ReturnType<typeof diff3Merge<string>>[number]
 

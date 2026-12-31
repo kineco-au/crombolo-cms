@@ -143,6 +143,7 @@ export async function deployingSite(
       mediaDir: join(root, 'media'),
       stylesheetsDir: join(root, 'css'),
       scriptsDir: join(root, 'scripts'),
+      publicDir: join(root, 'public'),
       schemaWritable: true,
       workspaces: true,
       runtimeInstalls: true,

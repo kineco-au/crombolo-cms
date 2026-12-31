@@ -104,6 +104,7 @@ async function started() {
         'AddPublishRequests',
         'AddUnfinishedWork',
         'AddServerPlace',
+        'AddPublicBlobs',
       ])
     },
     live: async (page: string) =>

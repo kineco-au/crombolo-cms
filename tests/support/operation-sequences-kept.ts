@@ -23,6 +23,8 @@ export interface Kept {
   until?: true
   /** Each workspace is asked for before it goes live (story 1138). */
   asked?: true
+  /** Each workspace has public files in it as it goes live (story 1221). */
+  files?: true
   /** Its publish goes through, though Main has changed since (story 1086). */
   publishes?: true
 }
@@ -1441,6 +1443,22 @@ export const KEPT: readonly Kept[] = [
       'Main: renameField the rare type',
       'Main: addFieldBesideMemberType the varied type',
       'Main: undo step 3',
+    ],
+  },
+  {
+    name: 'carried: public files with a page, then each workspace undone, and one of the undos (1221)',
+    trees: ['pages', 'media'],
+    carried: true,
+    files: true,
+    publishes: true,
+    steps: [
+      'one workspace: change Item',
+      'another: make Above',
+      'one workspace: go live',
+      'another: go live',
+      'Main: undo step 3',
+      'Main: undo step 4',
+      'Main: undo step 5',
     ],
   },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),

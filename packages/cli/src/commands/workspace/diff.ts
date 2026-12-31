@@ -1,6 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { problemOf } from '../../remote/client.ts'
+import { sendPublicFiles } from '../../support/change-public-files.ts'
 import { workSite } from '../../support/work-site.ts'
 import {
   type ChangedActions,
@@ -94,6 +95,9 @@ export default class WorkspaceDiff extends BaseCommand {
       const bytes = new Uint8Array(await taken.arrayBuffer())
       const there = await workSite({ profile: flags.to, env: flags.against })
       try {
+        await sendPublicFiles(this, { site, workspace: chosen?.key as string }, there, bytes, {
+          check: true,
+        })
         const checked = await there.call('PUT', 'changes?check=true', bytes, {
           'content-type': 'application/gzip',
           'crombolo-sha256': taken.headers.get('crombolo-sha256') ?? '',

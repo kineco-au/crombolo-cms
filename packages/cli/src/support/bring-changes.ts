@@ -2,6 +2,7 @@
  * What another site published that this one lacks, brought into this one's Main in the order it
  * was made there: `workspace pull --from` (story 386) and `workspace open --from` (story 732).
  */
+import { sendPublicFiles } from './change-public-files.ts'
 import type { Io } from './site.ts'
 import { jsonOf, type WorkSite } from './work-site.ts'
 
@@ -115,15 +116,12 @@ export async function bringChanges(
     for (const c of lacked) {
       const taken = await there.call('GET', `changes/${c.id}/bundle`)
       if (!taken.ok) await jsonOf(taken)
-      const answered = await here.call(
-        'PUT',
-        'changes',
-        new Uint8Array(await taken.arrayBuffer()),
-        {
-          'content-type': 'application/gzip',
-          'crombolo-sha256': taken.headers.get('crombolo-sha256') ?? '',
-        },
-      )
+      const bytes = new Uint8Array(await taken.arrayBuffer())
+      await sendPublicFiles(io, { site: there, change: c.id }, here, bytes, { check: false })
+      const answered = await here.call('PUT', 'changes', bytes, {
+        'content-type': 'application/gzip',
+        'crombolo-sha256': taken.headers.get('crombolo-sha256') ?? '',
+      })
       if (!answered.ok && answered.status !== 409) await jsonOf(answered)
       const answer = (await answered.json()) as {
         ok: boolean

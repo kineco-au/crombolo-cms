@@ -28,13 +28,13 @@ import {
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
   personPicturesMigration,
+  publicBlobsMigration,
   rejectionThreadsMigration,
   remoteTrustGroupsMigration,
   rolledBackToMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
-  serverPlaceMigration,
   translationServiceMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
@@ -210,7 +210,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        serverPlaceMigration.to,
+        publicBlobsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

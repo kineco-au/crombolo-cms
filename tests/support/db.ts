@@ -449,8 +449,15 @@ export const REJECTION_THREADS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddRejectionThreads'",
 ]
 
-/** The statements that undo 187 on SQLite and Postgres (story 1220): no server says its folder. */
+/** The statements that undo 188 on SQLite and Postgres (story 1221): no public file is held. */
+export const PUBLIC_BLOBS_REWIND: readonly string[] = [
+  'DROP TABLE IF EXISTS public_blob',
+  "DELETE FROM migration_history WHERE name = 'AddPublicBlobs'",
+]
+
+/** The statements that undo 187, and 188 after it, on SQLite and Postgres (story 1220): no server says its folder. */
 export const SERVER_PLACE_REWIND: readonly string[] = [
+  ...PUBLIC_BLOBS_REWIND,
   'ALTER TABLE server DROP COLUMN place',
   "DELETE FROM migration_history WHERE name = 'AddServerPlace'",
 ]
