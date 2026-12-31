@@ -402,9 +402,8 @@ it.
 | `1167` | In a workspace the history has its languages, and the trees their empty folders (0.118.0) | should | S | ready | 1115 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
 | `1146` | A site says where two items share a place in the order, and puts it right (0.118.0) | should | S | ready | 1133 |
-| `1152` | What is in the recycle bin goes by itself after a time (0.118.0) | must | M | in progress | 1150, 1151 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
-| `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | backlog | 1114, 1149, 1151, 1152 |
+| `1154` | The recycle bin is a list of what was deleted (0.118.0) | must | L | in progress | 1114, 1149, 1151, 1152 |
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |
 | `1156` | An undone deletion brings back the earlier versions (0.118.0) | should | M | backlog | 943, 1119, 1122, 1152 |
 | `1158` | What is kept of a deleted item is erased after a time (0.119.0) | should | M | backlog | 1036, 1152, 1156 |
@@ -416,6 +415,7 @@ it.
 | `1185` | Putting an item into a workspace, and taking it out, are written once (0.119.0) | should | M | backlog | 1088, 1195 |
 | `1204` | A change made in Main is sent without the member types it holds (0.118.0) | must | S | ready | — |
 | `1206` | A type arranged in Main is a finished change, told at once (0.118.0) | must | M | ready | — |
+| `1208` | Undoing a deletion in a workspace keeps a later name in Main (0.118.0) | must | S | ready | — |
 
 ### Epic T — Types and templates
 
