@@ -378,6 +378,11 @@ test(`servers stopped at any moment (${dialectUnderTest}, story 952)`, async () 
         await work(on, afterMs)
         const { s } = on
         await s.inDb((db) => mediaWhole(db, s.config.mediaDir))
+        // The server beside it takes no writes once another has started with the version this raised.
+        if (name === 'a definition made') {
+          while (on.cleanup.length > 0) await on.cleanup.pop()?.()
+          on = undefined
+        }
       } else {
         // On Postgres the site that is replaced takes the place of this one in the database.
         while (on && on.cleanup.length > 0) await on.cleanup.pop()?.()

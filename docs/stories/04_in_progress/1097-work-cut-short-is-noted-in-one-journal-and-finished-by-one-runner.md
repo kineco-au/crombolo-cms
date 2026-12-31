@@ -59,18 +59,18 @@ Two points go to the maintainer, and hold neither part. Each is in one place, ea
 
 ## Acceptance criteria
 
-- [ ] A note left by a server whose folder is gone is finished within a minute by another server of the site, in its own folder, with no wait and nobody asked. Nothing can dismiss a note.
-- [ ] A migration adds the journal's table, with `release: '0.118.0'`, and is undone wherever the tests rewind one.
-- [ ] A note is written in the transaction of its work and is gone once its last step is done. A test fails for a note written outside one. Work that has to write its files first notes it in a transaction of its own before the first of them, and is taken back unless its database part was made.
-- [ ] The runner finishes or takes back each note whose owner is gone, as a server starts and each minute, on SQLite and Postgres. Two servers that start together finish a note once.
-- [ ] A server that hasn't a note's files leaves it and says which server has them, in the log and in `crombolo health`.
-- [ ] Whatever saves, deletes or moves a definition in Main is noted, with every other writer that `docs/architecture.md` gives to this story, and each holds the `Schema` lock from its first write to its last. In a workspace it is one transaction and needs none. A server killed at each stop point of either leaves the definition whole or not changed once another has started.
-- [ ] What follows a publish is noted, and is done after the server that published has stopped.
-- [ ] `crombolo health` lists what the journal holds under “Work cut short”, with the restore's marker and, until `1098` and `1099`, the notes kept elsewhere.
-- [ ] A server of 0.117.0 beside one of 0.118.0 is not disturbed by the table, shown by the `beside` jobs.
-- [ ] `bun run test:stops` stops a server at random in the two kinds of work, and a run of five minutes on each database finds nothing.
-- [ ] `docs/architecture.md` says how a kind of work is put on the journal, and `docs/operations.md` what a person does about a note that stays.
-- [ ] No new `crombolo` command: `crombolo health` says it. No operation added, so nothing joins the pairs and sequences of `938`; the stop points join those of `952`.
+- [x] A note left by a server whose folder is gone is finished within a minute by another server of the site, in its own folder, with no wait and nobody asked. Nothing can dismiss a note. *(`tests/journal.test.ts`, “are put in the folder of whichever server finishes it”; `tests/server-stopped-halfway.test.ts`. `finishAll` runs at a start and each minute. Work outside a lock can take up to three minutes, above; nothing in part A is)*
+- [x] A migration adds the journal's table, with `release: '0.118.0'`, and is undone wherever the tests rewind one. *(186; `tests/migrations.test.ts`, `tests/upgrade-from-release.test.ts` and the first-boot integration tests)*
+- [x] A note is written in the transaction of its work and is gone once its last step is done. A test fails for a note written outside one. Work that has to write its files first notes it in a transaction of its own before the first of them, and is taken back unless its database part was made. *(`tests/journal.test.ts`)*
+- [x] The runner finishes or takes back each note whose owner is gone, as a server starts and each minute, on SQLite and Postgres. Two servers that start together finish a note once. *(`tests/journal.test.ts`, “is finished once by two servers that start together”; `tests/server-stopped-halfway.test.ts`, on both databases)*
+- [x] A server that hasn't a note's files leaves it and says which server has them, in the log and in `crombolo health`. *(`tests/journal.test.ts`, “that needs a folder is left to the server that has it, which is named”)*
+- [ ] Whatever saves, deletes or moves a definition in Main is noted, with every other writer that `docs/architecture.md` gives to this story, and each holds the `Schema` lock from its first write to its last. In a workspace it is one transaction and needs none. A server killed at each stop point of either leaves the definition whole or not changed once another has started. *(what writes the database first is done, in part A; what writes files first is part B)*
+- [x] What follows a publish is noted, and is done after the server that published has stopped. *(`tests/server-stopped-halfway.test.ts`, “what follows a publish is done after the server that published has stopped”)*
+- [x] `crombolo health` lists what the journal holds under “Work cut short”, with the restore's marker and, until `1098` and `1099`, the notes kept elsewhere. *(`cut-short.ts`)*
+- [ ] A server of 0.117.0 beside one of 0.118.0 is not disturbed by the table, shown by the `beside` jobs. *(the `beside` jobs run for the release commit)*
+- [ ] `bun run test:stops` stops a server at random in the two kinds of work, and a run of five minutes on each database finds nothing. *(both kinds are in it. SQLite: 665 stops, nothing found. Postgres: 409 stops, nothing found in them; five restores failed, as they do without this story, below)*
+- [x] `docs/architecture.md` says how a kind of work is put on the journal, and `docs/operations.md` what a person does about a note that stays. *(“The journal”; “Work cut short” and “Before going back to 0.117.0”)*
+- [x] No new `crombolo` command: `crombolo health` says it. No operation added, so nothing joins the pairs and sequences of `938`; the stop points join those of `952`. *(none added; `tests/command.test.ts`)*
 
 ## Implementation
 
@@ -89,6 +89,11 @@ Two points go to the maintainer, and hold neither part. Each is in one place, ea
 - **The runner** (`core.ts`, `server.ts`): before the definitions are read, once all is up, each minute, and before a publish or an undo.
 
 Not in it: a definition's change is recorded as its author's after its files are in place, as before. A server stopped between the two leaves the change whole, and recorded as made outside the back office.
+
+**Found by the random stops, and there before this story:**
+
+- A type saved in Main raises the version in `schema.ts` alone, and the hash kept in `schema_state` is taken with the new version in it. So `sameDefinitions` (`packages/schema/src/sync.ts`) is false at the next start of any server, the state is recorded as a deployment's, and the servers beside it refuse writes until they are restarted. No stop is needed. In `test:stops` a site where a definition was made is not used again, for this reason.
+- After a restore that was cut short, a command that only reads, such as `content show`, answers from the half-restored site; the next that writes is refused. `test:stops` finds it on Postgres in most runs.
 
 ### Part B, to be built
 
