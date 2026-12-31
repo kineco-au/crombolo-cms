@@ -50,6 +50,7 @@ import {
   writeAgentsFile,
   writeSiteProfiles,
 } from './agents.ts'
+import { databaseNamed } from './database-named.ts'
 import {
   counted,
   describeBytes,
@@ -66,6 +67,7 @@ import { confirm } from './prompt.ts'
 import { connectSite, needEnvironment, openInBrowser } from './remote.ts'
 import { startFromFile } from './serve.ts'
 import { hasSite, type Io, siteConfigAt } from './site.ts'
+import { useSettingsOf } from './site-env.ts'
 import { raiseVersionIfChanged, serversField } from './types.ts'
 
 /** A site on this machine: this folder's, or a folder profile's. */
@@ -360,6 +362,17 @@ export async function copySite(
     throw new CliError('not_found', 'There is no site here to copy.', {
       hint: 'Run it in a site folder, or name one with --from.',
     })
+  if (from.kind === 'local' && to.kind === 'local' && !(to.here && !hasSite())) {
+    const one = databaseNamed(await deps.configOf(from.dir))
+    if (one === databaseNamed(await deps.configOf(to.dir)))
+      throw new CliError(
+        'refused',
+        `${from.name} and ${to.name} keep their content in the same database, so nothing was copied.`,
+        { hint: 'Give each its own database in the settings in its folder.' },
+      )
+  }
+  // A hosted side is signed in to as from here, whichever folder is the other side.
+  useSettingsOf(process.cwd())
   const reached = async (side: HostedSite, direction: 'send' | 'receive') => {
     const connected = await deps.connect(side)
     const environment = needEnvironment(
@@ -533,6 +546,7 @@ export async function copySite(
         io.say(`\n  Nothing was changed: ${fromLabel} would start a new site here.`)
         return result
       }
+      useSettingsOf(into.dir)
       const started = await startFromFile(io, file, {
         postgres: false,
         install: true,

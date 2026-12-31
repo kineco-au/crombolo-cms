@@ -11,9 +11,9 @@ import { createServer, principalOf, REMOTE_API_PATH, type ServerHandle } from '@
 import { CliError } from '../errors.ts'
 import {
   chooseSite,
+  enterSite,
   type HostedSite,
   type ProfileFlagValues,
-  siteFolder,
 } from '../profiles/choose.ts'
 import { problemOf } from '../remote/client.ts'
 import { acceptHeaders, SCHEDULED_CHANGE } from './accept.ts'
@@ -23,6 +23,7 @@ import { SAYS_PUBLISH, throughNamesBefore } from './names-before.ts'
 import { notStagedNow } from './not-staged-now.ts'
 import { connectSite, needEnvironment } from './remote.ts'
 import { type Io, siteConfig } from './site.ts'
+import { useSettingsOf } from './site-env.ts'
 import { sayToRestart } from './types.ts'
 
 export interface WorkSite {
@@ -225,7 +226,7 @@ export async function workSite(
 ): Promise<WorkSite> {
   const chosen = chooseSite(flags, { mayDefault: false })
   if (chosen?.kind === 'hosted') return hostedWorkSite(chosen, flags)
-  if (chosen) process.chdir(siteFolder(chosen))
+  if (chosen) enterSite(chosen)
   if (flags.env !== undefined)
     throw new CliError('usage', '--env is for a hosted site.', { hint: 'Name one with --profile.' })
   if (options.needsPerson && !signedInPerson())
@@ -244,8 +245,10 @@ export async function workSite(
     path: string,
     body?: unknown,
     headers: Record<string, string> = {},
-  ) =>
-    server.remoteAs(
+  ) => {
+    // Another site's may have been in force since.
+    useSettingsOf(folder)
+    return server.remoteAs(
       new Request(`${origin}${REMOTE_API_PATH}/environments/${env}/${path}`, {
         method,
         headers: {
@@ -261,6 +264,7 @@ export async function workSite(
       }),
       person,
     )
+  }
   return {
     kind: 'local',
     site: config.siteName,
