@@ -14,7 +14,7 @@ import {
 } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import { quotedPath } from '@crombolo/core'
-import { type DiskWatch, isSameFolder, makeFolder, renameOnDisk } from './definition-folders.ts'
+import { type DiskWatch, isSameFolder, renameOnDisk } from './definition-folders.ts'
 
 const SPECIFIER = /((?:\bfrom|\bimport)\s*\(?\s*)(['"])(\.{1,2}\/(?:(?!\2)[^\n])*)\2/g
 const ENDINGS = ['', '.ts', '.tsx'] as const
@@ -129,11 +129,10 @@ export function moveFiles(
 }
 
 /** Takes away the folders under one that hold nothing, and it where it then holds nothing. */
-export function removeEmptied(dir: string, watch: DiskWatch = {}): void {
+export function removeEmptied(dir: string): void {
   for (const entry of readdirSync(dir, { withFileTypes: true }))
-    if (entry.isDirectory()) removeEmptied(join(dir, entry.name), watch)
+    if (entry.isDirectory()) removeEmptied(join(dir, entry.name))
   if (readdirSync(dir).length > 0) return
-  watch.undoing?.(() => mkdirSync(dir, { recursive: true }))
   rmdirSync(dir)
 }
 
@@ -147,12 +146,10 @@ export function moveFolderFiles(
   // One folder by both names, where a computer takes case for nothing: its files stay, and it is renamed.
   const same = isSameFolder(from, to)
   const changed = moveFiles(roots, movesUnder(from, to), watch)
-  if (same) {
-    watch.undoing?.(() => renameOnDisk(to, from))
-    renameOnDisk(from, to)
-  } else {
-    makeFolder(to, watch)
-    removeEmptied(from, watch)
+  if (same) renameOnDisk(from, to)
+  else {
+    mkdirSync(to, { recursive: true })
+    removeEmptied(from)
   }
   return changed
 }

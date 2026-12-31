@@ -50,17 +50,51 @@ Part 5 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 
 It does not make the folders of servers with disks of their own alike: a template published on one is on the others with a deploy, as `docs/operations.md` says today. Nor does it fill a folder that starts empty.
 
+**Agreed for the build, 2026-12-31.** Three kinds of work, not two: the database first, always finished; files first, noted before the first and taken back unless the database has its part; and minutes of work outside any lock, either of the two with a work mark. It is built in two parts: **A**, the journal and what writes the database first; **B**, what writes files first.
+
+Two points go to the maintainer, and hold neither part. Each is in one place, easy to change:
+
+1. *A note tied to a folder*, for an install (`1220`): the column and `needsPlace` are there and nothing uses them.
+2. *Up to about three minutes in one rare case:* work done outside a lock by a server on another machine that stopped. Its mark counts for two minutes (`AT_WORK_ELSEWHERE_MS`). All of part A is finished within one.
+
 ## Acceptance criteria
 
-- [ ] A note left by a server whose folder is gone is finished within a minute by another server of the site, in its own folder, with no wait and nobody asked. Nothing can dismiss a note.
-- [ ] A migration adds the journal's table, with `release: '0.118.0'`, and is undone wherever the tests rewind one.
-- [ ] A note is written in the transaction of its work and is gone once its last step is done. A test fails for a note written outside one. Work that has to write its files first notes it in a transaction of its own before the first of them, and is taken back unless its database part was made.
-- [ ] The runner finishes or takes back each note whose owner is gone, as a server starts and each minute, on SQLite and Postgres. Two servers that start together finish a note once.
-- [ ] A server that hasn't a note's files leaves it and says which server has them, in the log and in `crombolo health`.
-- [ ] Whatever saves, deletes or moves a definition in Main is noted, with every other writer that `docs/architecture.md` gives to this story, and each holds the `Schema` lock from its first write to its last. In a workspace it is one transaction and needs none. A server killed at each stop point of either leaves the definition whole or not changed once another has started.
-- [ ] What follows a publish is noted, and is done after the server that published has stopped.
-- [ ] `crombolo health` lists what the journal holds under “Work cut short”, with the restore's marker and, until `1098` and `1099`, the notes kept elsewhere.
-- [ ] A server of 0.117.0 beside one of 0.118.0 is not disturbed by the table, shown by the `beside` jobs.
-- [ ] `bun run test:stops` stops a server at random in the two kinds of work, and a run of five minutes on each database finds nothing.
-- [ ] `docs/architecture.md` says how a kind of work is put on the journal, and `docs/operations.md` what a person does about a note that stays.
-- [ ] No new `crombolo` command: `crombolo health` says it. No operation added, so nothing joins the pairs and sequences of `938`; the stop points join those of `952`.
+- [x] A note left by a server whose folder is gone is finished within a minute by another server of the site, in its own folder, with no wait and nobody asked. Nothing can dismiss a note. *(`tests/journal.test.ts`, “are put in the folder of whichever server finishes it”; `tests/server-stopped-halfway.test.ts`. `finishAll` runs at a start and each minute. Work outside a lock can take up to three minutes, above; nothing in part A is)*
+- [x] A migration adds the journal's table, with `release: '0.118.0'`, and is undone wherever the tests rewind one. *(186; `tests/migrations.test.ts`, `tests/upgrade-from-release.test.ts` and the first-boot integration tests)*
+- [x] A note is written in the transaction of its work and is gone once its last step is done. A test fails for a note written outside one. Work that has to write its files first notes it in a transaction of its own before the first of them, and is taken back unless its database part was made. *(`tests/journal.test.ts`)*
+- [x] The runner finishes or takes back each note whose owner is gone, as a server starts and each minute, on SQLite and Postgres. Two servers that start together finish a note once. *(`tests/journal.test.ts`, “is finished once by two servers that start together”; `tests/server-stopped-halfway.test.ts`, on both databases)*
+- [x] A server that hasn't a note's files leaves it and says which server has them, in the log and in `crombolo health`. *(`tests/journal.test.ts`, “that needs a folder is left to the server that has it, which is named”)*
+- [ ] Whatever saves, deletes or moves a definition in Main is noted, with every other writer that `docs/architecture.md` gives to this story, and each holds the `Schema` lock from its first write to its last. In a workspace it is one transaction and needs none. A server killed at each stop point of either leaves the definition whole or not changed once another has started. *(what writes the database first is done, in part A; what writes files first is part B)*
+- [x] What follows a publish is noted, and is done after the server that published has stopped. *(`tests/server-stopped-halfway.test.ts`, “what follows a publish is done after the server that published has stopped”)*
+- [x] `crombolo health` lists what the journal holds under “Work cut short”, with the restore's marker and, until `1098` and `1099`, the notes kept elsewhere. *(`cut-short.ts`)*
+- [ ] A server of 0.117.0 beside one of 0.118.0 is not disturbed by the table, shown by the `beside` jobs. *(the `beside` jobs run for the release commit)*
+- [ ] `bun run test:stops` stops a server at random in the two kinds of work, and a run of five minutes on each database finds nothing. *(both kinds are in it. SQLite: 665 stops, nothing found. Postgres: 409 stops, nothing found in them; five restores failed, as they do without this story, below)*
+- [x] `docs/architecture.md` says how a kind of work is put on the journal, and `docs/operations.md` what a person does about a note that stays. *(“The journal”; “Work cut short” and “Before going back to 0.117.0”)*
+- [x] No new `crombolo` command: `crombolo health` says it. No operation added, so nothing joins the pairs and sequences of `938`; the stop points join those of `952`. *(none added; `tests/command.test.ts`)*
+
+## Implementation
+
+### Part A
+
+- **Migration 186**, `AddUnfinishedWork` (`packages/data/src/schema/unfinished-work.ts`): the table, and `UnfinishedWorkRepository`. `writingIn` (`ambient.ts`) tells a transaction from a lock's own on Postgres, so a note under a lock alone is refused.
+- **The journal** (`packages/server/src/journal.ts`): `noteWork`, `noteWorkFirst`, `madeWork`, `atWork`, `leftWork`, `finishWork`, `createJournal`. What it decides is in `journal-decisions.ts`, with its table of cases in `tests/journal.test.ts`.
+- **The place**: `.crombolo/place`, made as a server that owns the site first starts.
+- **One kind, `main-files`** (`main-files.ts`), for definitions and for what follows a publish, as `1098` makes them one. A folder at another version of the definitions (`schema.ts` neither as before nor after) is left whole and named, so that it isn't brought halfway to this one.
+- **`savedWhole` turned round**: the change runs against a copy of `schema/`, `components/` and `content/` (`definition-copy.ts`); the difference is noted with the rows, and the site's own files are written once they are in, under `Schema`. Putting files back from memory is gone, `undoing` with it.
+  What can't be written, or a store that doesn't answer, is found before the commit and still refuses the change whole (`1005`, `1008`). A store that answers and then refuses a file no longer undoes the change: it is given it within a minute.
+  Until an earlier change has its files, no other is saved.
+- **Languages, the address setting and search engine fields** go through `savedWhole`, and so hold `Schema`. A deleted language's media files are in its note.
+- **After a publish or an undo**: emptied folders, settings, a restart pending, the schema store, the `components` instruction, workspaces told, a deleted language's media files. Approvals carried over are now written in the publish's own transaction, so they need no note.
+  Media put live, deleted media and redirects keep their own notes until `1099`, and `follow` their tries in memory.
+- **The runner** (`core.ts`, `server.ts`): before the definitions are read, once all is up, each minute, and before a publish or an undo.
+
+Not in it: a definition's change is recorded as its author's after its files are in place, as before. A server stopped between the two leaves the change whole, and recorded as made outside the back office.
+
+**Found by the random stops, and there before this story:**
+
+- A type saved in Main raises the version in `schema.ts` alone, and the hash kept in `schema_state` is taken with the new version in it. So `sameDefinitions` (`packages/schema/src/sync.ts`) is false at the next start of any server, the state is recorded as a deployment's, and the servers beside it refuse writes until they are restarted. No stop is needed. In `test:stops` a site where a definition was made is not used again, for this reason.
+- After a restore that was cut short, a command that only reads, such as `content show`, answers from the half-restored site; the next that writes is refused. `test:stops` finds it on Postgres in most runs.
+
+### Part B, to be built
+
+A workflow, a definition's own code, a type made another kind, the import in *Settings → Schema*, the sweep of an extension's types, a site file's definitions, and a component's files with a middleware moved. It waits for the mend of `designWorkflow`.

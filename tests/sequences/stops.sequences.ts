@@ -4,11 +4,16 @@
  * what the machine has done by then is its own, so a seed run again may stop at another point.
  */
 import { afterAll, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, readdirSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { MEDIA_JOBS } from '@crombolo/content'
 import { ObjectTypes } from '@crombolo/core'
-import { ContentTypeRepository, type Db } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  type Db,
+  LanguageRepository,
+  UnfinishedWorkRepository,
+} from '@crombolo/data'
 import { extractTarball } from '@crombolo/server'
 import { ok, postgresTools, removeSites, type Site, site } from '../support/backup-site.ts'
 import { dialectUnderTest } from '../support/db.ts'
@@ -75,7 +80,7 @@ const make = async (h: Harness, type: string, name: string, parent: string | nul
 
 async function served(): Promise<Served> {
   const cleanup: Cleanup = []
-  const s = await stoppable(cleanup, true)
+  const s = await stoppable(cleanup, true, {}, { schemaWritable: true })
   const { db } = s.h.server
   const type = (await new ContentTypeRepository(db).byAlias('contentPage'))?.key as string
   const fileType = (await new ContentTypeRepository(db, { kind: 'media' }).byAlias('File'))?.key
@@ -124,6 +129,17 @@ const renamed = async (on: Served, to: string, stopped: boolean) => {
     [301, `/${to.toLowerCase()}`],
   ])
   on.page.name = to
+}
+
+/** What the database has and what the files have are the same, with nothing left to do. */
+const inBoth = async (on: Served, row: (db: Db) => Promise<boolean>, file: () => boolean) => {
+  const seen = await on.s.started(async ({ server }) => ({
+    row: await row(server.db),
+    file: file(),
+    noted: (await new UnfinishedWorkRepository(server.db).all()).length,
+  }))
+  expect(seen).toEqual({ row: seen.row, file: seen.row, noted: 0 })
+  return seen.row
 }
 
 type Work = (on: Served, afterMs: (most: number) => number) => Promise<void>
@@ -199,6 +215,49 @@ const SERVED: Record<string, Work> = {
     })
     const status = await on.s.started(async (h) => (await h.call(`${V1}/media/${key}`)).status)
     expect(stopped ? [200, 404] : [404]).toContain(status)
+  },
+  async 'a definition made'(on, afterMs) {
+    const alias = `visitor${++on.count}`
+    const stopped = await on.s.killed({
+      afterMs: afterMs(300),
+      requests: [
+        {
+          method: 'POST',
+          path: `${V1}/member-type`,
+          body: {
+            ...{ alias, name: alias, icon: 'icon-user', allowedAsRoot: false, isElement: false },
+            ...{ variesByCulture: false, variesBySegment: false, collection: null },
+            ...{ properties: [], containers: [], compositions: [] },
+          },
+        },
+      ],
+    })
+    const made = await inBoth(
+      on,
+      async (db) =>
+        (await new ContentTypeRepository(db, { kind: 'member' }).byAlias(alias)) !== undefined,
+      () => existsSync(join(on.s.root, 'schema', 'member-types', `${alias}.type.ts`)),
+    )
+    if (!stopped) expect(made).toBe(true)
+  },
+  async 'a language added, then deleted'(on, afterMs) {
+    const path = `${V1}/language`
+    const body = { name: 'Danish', isDefault: false, isMandatory: false, fallbackIsoCode: null }
+    const most = afterMs(500)
+    await on.s.killed({
+      afterMs: most,
+      requests: [
+        { method: 'POST', path, body: { ...body, isoCode: 'da-DK' } },
+        { method: 'DELETE', path: `${path}/da-DK` },
+      ],
+    })
+    const file = join(on.s.root, 'schema', 'languages.ts')
+    const there = await inBoth(
+      on,
+      async (db) => (await new LanguageRepository(db).byIso('da-DK')) !== undefined,
+      () => existsSync(file) && readFileSync(file, 'utf8').includes('da-DK'),
+    )
+    if (there) await on.s.h.call(`${path}/da-DK`, { method: 'DELETE' })
   },
   async 'a background job'(on, afterMs) {
     const { key } = await mediaMaker(on.s.h).image(`Picture ${++on.count}`)
@@ -319,6 +378,11 @@ test(`servers stopped at any moment (${dialectUnderTest}, story 952)`, async () 
         await work(on, afterMs)
         const { s } = on
         await s.inDb((db) => mediaWhole(db, s.config.mediaDir))
+        // The server beside it takes no writes once another has started with the version this raised.
+        if (name === 'a definition made') {
+          while (on.cleanup.length > 0) await on.cleanup.pop()?.()
+          on = undefined
+        }
       } else {
         // On Postgres the site that is replaced takes the place of this one in the database.
         while (on && on.cleanup.length > 0) await on.cleanup.pop()?.()

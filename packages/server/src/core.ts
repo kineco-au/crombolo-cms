@@ -155,8 +155,10 @@ import { inBuildTurn } from './island-builds.ts'
 import { buildIslands, viteIslandsAddress } from './islands.ts'
 import { listenForJobs, runsJobs } from './job-wake.ts'
 import { createBackgroundJobs } from './jobs.ts'
+import { createJournal, ensurePlace } from './journal.ts'
 import { liveSiteFor } from './live-site.ts'
 import { logger } from './logging.ts'
+import { afterFilesHands, filesHands, MAIN_FILES, publishHands } from './main-files.ts'
 import { mainSettler } from './main-settled.ts'
 import { MediaFileStore } from './media-files.ts'
 import { mediaStoreFromEnvironment } from './media-store.ts'
@@ -180,6 +182,7 @@ import { removeUnsavedMedia } from './placed-media.ts'
 import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
 import { createRedirectTracker, finishRedirects } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
+import { markRestartPending } from './restart-pending.ts'
 import { finishReverts } from './revert-import.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
@@ -617,6 +620,20 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     )
   }
   const copied = await useSchemaStore(config)
+  // Story 1097: the files of a change that committed as its server stopped, before they are read.
+  const journal = createJournal(db, { place: owns ? ensurePlace(config.siteDir) : undefined })
+  const finishWork = () =>
+    journal.finishAll().catch((error: unknown) =>
+      logger('unfinished').error('What a server left unfinished could not be looked at: {error}', {
+        error: String(error),
+      }),
+    )
+  if (owns) {
+    const files = filesHands({ dirs: () => config, store: config.schemaStore })
+    // One that is starting reads the settings its code imports as they are now.
+    journal.register(MAIN_FILES, { steps: { ...files.steps, restart: async () => {} } })
+    await finishWork()
+  }
   if (config.schemaStore)
     schemaLog.info('Schema read from {store}: {count} files in {dir}', {
       store: config.schemaStore.description,
@@ -1835,6 +1852,26 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     webhooks,
     nudge: () => wake('events'),
   })
+  // Story 1097: and what follows those files, now there is what does it.
+  if (owns && !schema.compatibilityMode) {
+    const after = afterFilesHands({
+      db,
+      nodeId: schema.nodeId,
+      takeViews: () => snapshots.refresh(),
+      settingsPublished: () => hooks.onSearchSettingsChanged?.(),
+      restartPending: (extensions) =>
+        markRestartPending(config.siteDir, `Settings of ${extensions.join(', ')} changed`),
+    })
+    const { restart, ...most } = after.steps
+    const publishes = publishHands(
+      db,
+      operations.conflicts,
+      deletedMedia(db, mediaFiles, config.deletedMediaDays),
+    )
+    journal.register(MAIN_FILES, { steps: { ...most, ...publishes.steps } })
+    await finishWork()
+    journal.register(MAIN_FILES, { steps: { restart } })
+  }
   // As it starts too, so the days are counted from the upgrade and not from an hour after it.
   if (!db.readOnly && owns)
     await recycleBin.begin().catch((error: unknown) =>
@@ -2034,6 +2071,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     dispatcher,
     contentEvents,
     operations,
+    /** Work that stopped partway, finished as a server starts and each minute (story 1097). */
+    journal,
     bundles,
     /** Each bundle's declared media folders, as resolved at boot (story 198). */
     bundleMediaFolders: () => bundleMediaFolders,

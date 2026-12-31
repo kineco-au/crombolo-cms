@@ -370,11 +370,16 @@ function arranging(
     changed: (result: T) => boolean,
     write: (writer: SchemaFileWriter | undefined, tx: Db) => Promise<void> | undefined,
   ) =>
-    savedWhole(db, files, async (tx, on) => {
-      const value = await work(tx)
-      if (changed(value)) await write(writerOn(tx, on), tx)
-      return { ok: true as const, value }
-    })
+    savedWhole(
+      db,
+      files,
+      async (tx, on) => {
+        const value = await work(tx)
+        if (changed(value)) await write(writerOn(tx, on), tx)
+        return { ok: true as const, value }
+      },
+      { inRows: options.workspace !== undefined },
+    )
   const inMain = <T>(tx: Db, work: (handle: Db) => Promise<T>) =>
     definitionsSaved(tx, options.workspace ? undefined : files, work)
   const foldersOn = (handle: Db) => new FolderRepository(handle, folder.container, folder.item)
@@ -637,20 +642,25 @@ export function createContentTypePort(
     // Story 523: made from a folder, it is in that folder, which is made where it is
     // only on disk; a workspace has no folders of its own, only its file's.
     const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
-    const saved = await savedWhole(db, schemaFiles, async (tx, on) => {
-      const kept = await checked(tx, (own) => repoOn(own).save(aggregate, { isNew: true }))
-      if (!kept.ok) return kept
-      const writer = writerOn(tx, on)
-      // A new type can only be additive, and the version moves before the file is
-      // written so the file that lands carries the version it belongs to.
-      await writer?.bumpVersion('additive')
-      if (folder && !workspace) {
-        const within = new FolderRepository(tx, containerType, objectType)
-        await repoOn(tx).move(aggregate.key, await within.ensurePath(folder.split('/')))
-      }
-      await writer?.write(aggregate, undefined, place)
-      return kept
-    })
+    const saved = await savedWhole(
+      db,
+      schemaFiles,
+      async (tx, on) => {
+        const kept = await checked(tx, (own) => repoOn(own).save(aggregate, { isNew: true }))
+        if (!kept.ok) return kept
+        const writer = writerOn(tx, on)
+        // A new type can only be additive, and the version moves before the file is
+        // written so the file that lands carries the version it belongs to.
+        await writer?.bumpVersion('additive')
+        if (folder && !workspace) {
+          const within = new FolderRepository(tx, containerType, objectType)
+          await repoOn(tx).move(aggregate.key, await within.ensurePath(folder.split('/')))
+        }
+        await writer?.write(aggregate, undefined, place)
+        return kept
+      },
+      { inRows: workspace !== undefined },
+    )
     if (!saved.ok) return saved
     // Story 381: a direct edit of Main is a change, by its author.
     if (!workspace) {
@@ -684,20 +694,25 @@ export function createContentTypePort(
       db,
       workspace ? [] : [{ type: { ...aggregate, key }, properties: aggregate.properties }],
       () =>
-        savedWhole(db, schemaFiles, async (tx, on) => {
-          const kept = await checked(tx, (own) =>
-            repoOn(own).save({
-              ...keepingFormSettings(aggregate, before),
-              key,
-              parentKey: before?.parentKey ?? aggregate.parentKey,
-            }),
-          )
-          if (!kept.ok) return kept
-          const writer = writerOn(tx, on)
-          await writer?.bumpVersion(change)
-          await writer?.write({ ...aggregate, key }, before?.alias)
-          return kept
-        }),
+        savedWhole(
+          db,
+          schemaFiles,
+          async (tx, on) => {
+            const kept = await checked(tx, (own) =>
+              repoOn(own).save({
+                ...keepingFormSettings(aggregate, before),
+                key,
+                parentKey: before?.parentKey ?? aggregate.parentKey,
+              }),
+            )
+            if (!kept.ok) return kept
+            const writer = writerOn(tx, on)
+            await writer?.bumpVersion(change)
+            await writer?.write({ ...aggregate, key }, before?.alias)
+            return kept
+          },
+          { inRows: workspace !== undefined },
+        ),
       aggregate.properties.some((p) => {
         const was = before?.properties.find((b) => b.key.toLowerCase() === p.key.toLowerCase())
         return was?.dataTypeKey !== p.dataTypeKey
@@ -1126,32 +1141,37 @@ export function createDataTypePort(
     // Story 525: made from a folder, it is in that folder, made where it is only on disk.
     const folder = place?.folder === undefined ? undefined : folderPath(place.folder)
     const saving = () =>
-      savedWhole(db, schemaFiles, async (tx, on) => {
-        const kept = await savedIfValid(
-          tx,
-          schemaFiles,
-          (own) =>
-            new DataTypeRepository(own, workspace ? { workspace } : {}).save(
-              aliased,
-              undefined,
-              how,
-            ),
-          workspace && schemaFiles
-            ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
-            : undefined,
-          workspace,
-        )
-        if (!kept.ok) return kept
-        if (folder && !workspace) {
-          const within = new FolderRepository(tx, ObjectTypes.DataTypeContainer, objectType)
-          await new DataTypeRepository(tx).move(
-            kept.value.key,
-            await within.ensurePath(folder.split('/')),
+      savedWhole(
+        db,
+        schemaFiles,
+        async (tx, on) => {
+          const kept = await savedIfValid(
+            tx,
+            schemaFiles,
+            (own) =>
+              new DataTypeRepository(own, workspace ? { workspace } : {}).save(
+                aliased,
+                undefined,
+                how,
+              ),
+            workspace && schemaFiles
+              ? (handle) => workspaceSchemaProblems(handle, schemaFiles, workspace)
+              : undefined,
+            workspace,
           )
-        }
-        await writerOn(tx, on)?.writeDataType(kept.value, place)
-        return kept
-      })
+          if (!kept.ok) return kept
+          if (folder && !workspace) {
+            const within = new FolderRepository(tx, ObjectTypes.DataTypeContainer, objectType)
+            await new DataTypeRepository(tx).move(
+              kept.value.key,
+              await within.ensurePath(folder.split('/')),
+            )
+          }
+          await writerOn(tx, on)?.writeDataType(kept.value, place)
+          return kept
+        },
+        { inRows: workspace !== undefined },
+      )
     const now = await repo.byKey(model.key, { includeRetired: true })
     const converts =
       now !== undefined &&

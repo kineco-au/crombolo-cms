@@ -21,14 +21,14 @@ import {
 import { DefinitionWriteError, loadSchemaDirectory } from '@crombolo/schema'
 import { recordAudit } from './adapters/audit.ts'
 import { recordEdit } from './adapters/change-recording.ts'
-import { createSchemaFileWriter, schemaFiles } from './adapters/schema-files.ts'
+import { createSchemaFileWriter, savedWhole, schemaFiles } from './adapters/schema-files.ts'
 import { writeLanguagesFile } from './adapters/workspace-languages.ts'
 import { writeFileAtomic } from './atomic-write.ts'
 import type { CromboloConfig } from './config.ts'
 import { DOMAINS_TS_FILE } from './domains.ts'
 import { ADMINISTRATORS_ONLY, DEFAULT, FALLEN_BACK_TO } from './language-refusals.ts'
 import { domainsWithout, groupsWithout } from './languages-in-files.ts'
-import { logger } from './logging.ts'
+import { mediaHands } from './main-files.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { type Gate, read, routeTable, write } from './route-table.ts'
 import { type FileWrite, filesInTheWay } from './scheduled-in-main.ts'
@@ -70,7 +70,8 @@ export function languageDeleter(options: {
 }): DeleteLanguage {
   const { db, config } = options
   const repo = new LanguageRepository(db)
-  const files = createSchemaFileWriter(db, schemaFiles(config))
+  const site = schemaFiles(config)
+  const files = createSchemaFileWriter(db, site)
   const at = join(config.schemaDir, 'languages.ts')
   const languages = async () =>
     (await repo.all()).map(({ cultureName: name, ...language }) => ({ ...language, name }))
@@ -96,20 +97,42 @@ export function languageDeleter(options: {
         ...named,
       ])
       const before = await text()
-      const result = await repo.delete(isoCode, {
-        files: options.media,
-        seen,
-        left: (src, error) =>
-          logger('languages').error('Could not remove the file {src}: {error}', {
-            src,
-            error: String(error),
-          }),
-      })
+      const media: string[] = []
+      // Every lock it takes, in their order, before its transaction.
+      const saved = await db.locks.withLock(Locks.MediaTree, () =>
+        db.locks.withLock(Locks.ContentTree, () =>
+          savedWhole(
+            db,
+            site,
+            async (tx, on) => {
+              const value = await new LanguageRepository(tx).delete(isoCode, {
+                files: { remove: async (src) => void media.push(src) },
+                seen,
+              })
+              if (value === 'deleted' && on) {
+                for (const { path, after } of named)
+                  if (path !== DOMAINS_TS_FILE)
+                    writeFileAtomic(join(on.schemaDir, path.slice('schema/'.length)), after)
+                await createSchemaFileWriter(tx, on).writeLanguages()
+              }
+              return { ok: true as const, value }
+            },
+            {
+              also: () => ({
+                media,
+                files: named.flatMap(({ path, before, after }) =>
+                  path === DOMAINS_TS_FILE ? [{ key: path, before, after }] : [],
+                ),
+              }),
+              hands: mediaHands(options.media),
+            },
+          ),
+        ),
+      )
+      if (!saved.ok) return { refused: saved.reason }
+      const result = saved.value
       if (result !== 'deleted') return result
       options.changed()
-      // Those that import the language first, so each file reads at every step.
-      for (const edit of named) writeFileAtomic(edit.file, edit.after)
-      await files.writeLanguages()
       for (const edit of named) await recordEdit(db, by, edit.path, edit.before, edit.after)
       await recordEdit(db, by, LANGUAGES_FILE, before, await text())
       return result
