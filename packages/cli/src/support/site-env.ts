@@ -4,6 +4,7 @@
  * it would be in the folder of whichever site is asked.
  */
 import { realpathSync } from 'node:fs'
+import { CliError } from '../errors.ts'
 
 type Env = Record<string, string | undefined>
 
@@ -20,6 +21,19 @@ const THE_COMMANDS = [
   'CROMBOLO_DEBUG',
   'CROMBOLO_BUNDLE_PASSPHRASE',
 ]
+
+/** What names one site's database, or opens what one site seals: never two sites' at once. */
+const ONE_SITES = [
+  'CROMBOLO_DB',
+  'CROMBOLO_POSTGRES_URL',
+  'DATABASE_URL',
+  'CROMBOLO_SQLITE_FILE',
+  'CROMBOLO_SECRET_KEY',
+]
+
+/** Which of those the shell alone sets, and the other folder's files don't set the same. */
+export const nobodysOwn = (shell: Env, theirs: Env): string[] =>
+  ONE_SITES.filter((name) => shell[name] && shell[name] !== theirs[name])
 
 /**
  * What the shell alone gave: `env` without each value that is as this folder's files give it.
@@ -60,12 +74,50 @@ let current = real(process.cwd())
 /** The shell's own, and what the command started with; found once another folder is asked for. */
 let started: { shell: Env; env: Env } | undefined
 
-function shellAlone(dir: string, env: Env): Env {
+/** What a folder's files give by themselves. */
+function filesGive(dir: string, env: Env): Env {
   const mode = env.NODE_ENV === undefined ? {} : { NODE_ENV: env.NODE_ENV }
-  const named = readIn(dir, mode)
-  for (const name of Object.keys(mode)) delete named[name]
+  const given = readIn(dir, mode)
+  for (const name of Object.keys(mode)) delete given[name]
+  return given
+}
+
+function shellAlone(dir: string, env: Env): Env {
+  const named = filesGive(dir, env)
   const without = Object.entries(env).filter(([name]) => !(name in named))
   return shellsOwn(env, named, readIn(dir, Object.fromEntries(without)))
+}
+
+/** Asked before the first other folder is entered, while the environment is as it was at the start. */
+const asStarted = () => {
+  const env: Env = { ...process.env }
+  started ??= { shell: shellAlone(current, env), env }
+  return started
+}
+
+const clear = new Set<string>()
+
+/**
+ * Refuses another site's folder where the shell itself names a database or a secret key, as
+ * nobody can say which of the two sites it is for. Asked before anything is read of either.
+ */
+export function refuseShellsOwn(site: { name: string; path: string }): void {
+  const dir = real(site.path)
+  if (dir === current || clear.has(dir)) return
+  const { shell } = asStarted()
+  const names = ONE_SITES.some((name) => shell[name])
+    ? nobodysOwn(shell, filesGive(dir, shell))
+    : []
+  if (names.length === 0) {
+    clear.add(dir)
+    return
+  }
+  const one = names.length === 1
+  throw new CliError(
+    'refused',
+    `${names.join(' and ')} ${one ? 'is' : 'are'} set in the shell and ${site.name}'s own settings don't say the same, so it isn't clear which site ${one ? 'it is' : 'they are'} for.`,
+    { hint: `Unset ${one ? 'it' : 'them'} for this command, or run the command in ${site.path}.` },
+  )
 }
 
 /** Makes the environment what it is in the site's folder, until another's is asked for. */
@@ -73,8 +125,8 @@ export function useSettingsOf(site: string): void {
   const dir = real(site)
   if (dir === current) return
   const now: Env = { ...process.env }
-  started ??= { shell: shellAlone(current, now), env: now }
-  const env = environments.get(dir) ?? environmentFor(readIn(dir, started.shell), started.env)
+  const { shell, env: first } = asStarted()
+  const env = environments.get(dir) ?? environmentFor(readIn(dir, shell), first)
   environments.set(current, now)
   for (const name of Object.keys(process.env)) if (env[name] === undefined) delete process.env[name]
   for (const [name, value] of Object.entries(env))

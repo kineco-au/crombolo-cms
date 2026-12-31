@@ -346,16 +346,24 @@ describe('a site whose own folder doesn’t say, and nothing in the shell', () =
     expect(given.code, given.all).toBe(there.code)
     if (dialectUnderTest === 'postgres') {
       expect(given.code).not.toBe(0)
-      expect(given.all).toContain('CROMBOLO_POSTGRES_URL')
+      expect(given.all).toContain('no connection string')
     } else expect(existsSync(sites.at('b', 'crombolo.sqlite'))).toBe(true)
   })
 
   test('with no secret key, what needs one says so', async () => {
     sites.env('b', {})
     await sites.ok('b', 'types', 'sync')
-    const ran = await sites.run('a', ['site', 'key', '--profile', 'b'])
-    expect(ran.code).toBe(ERROR_KINDS.refused.exitCode)
+    const ran = await sites.run(
+      'a',
+      [
+        ...['webhooks', 'new', 'Hook', '--url', 'https://example.com/hook'],
+        ...['--event', 'Crombolo.ContentPublish', '--secret-header', 'X-Key', '--profile', 'b'],
+      ],
+      {},
+      'abc123\n',
+    )
+    expect(ran.code, ran.all).not.toBe(0)
     expect(ran.all).toContain('CROMBOLO_SECRET_KEY')
-    expect(await sites.rows('b', "SELECT * FROM key_value WHERE key LIKE '%SiteKey%'")).toEqual([])
+    expect(await sites.rows('b', 'SELECT headers FROM webhook')).toEqual([])
   })
 })

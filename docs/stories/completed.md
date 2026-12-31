@@ -643,6 +643,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `845` | Media is imported to and exported from a remote site (0.115.0) | could | M | done | 581 |
 | `852` | Search settings are changed on a hosted site (0.115.0) | should | S | done | — |
 | `831` | Content is changed on a hosted site from the command line (0.115.0) | must | XL | done | — |
+| `1264` | A command given another site's folder acts on that site, with that site's own settings (0.118.0) | must | M | done | — |
 
 ### Epic R — Architecture and reliability
 
