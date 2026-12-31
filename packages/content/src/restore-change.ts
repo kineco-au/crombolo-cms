@@ -45,11 +45,10 @@ export type RestoreAsChange = (
 ) => Promise<Result<Restored>>
 
 /**
- * What putting something back asks of where it goes, besides the right to restore: asked by every
- * way of restoring, and as its change is published. `back`: to where it was, and no place named.
+ * What putting a page back asks of where it goes, besides the right to restore: asked by every
+ * way of restoring, and as its change is published. `_back`: to where it was.
  */
-export const restoringAsks = (back: boolean): WriteKind | undefined =>
-  back ? undefined : 'intoTarget'
+export const restoringAsks = (_back: boolean): WriteKind => 'intoTarget'
 
 /** Whether a person may restore something to `to`, the keys down to it. Pure. */
 export function mayRestore(
@@ -61,10 +60,9 @@ export function mayRestore(
   if (kind === 'media') return mayChangeMedia(principal, 'bin')
   if (kind !== 'document')
     return mayInLibrary(principal, 'restore') && withinLibrary(principal, 'bin')
-  const asks = restoringAsks(back)
   return (
     mayAt(principal, WRITE_VERBS.restore, 'bin') &&
-    (asks === undefined || mayAt(principal, WRITE_VERBS[asks], to))
+    mayAt(principal, WRITE_VERBS[restoringAsks(back)], to)
   )
 }
 

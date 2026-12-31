@@ -2066,14 +2066,6 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     ): Promise<Result<{ change?: MadeChange }>> {
       if (!(await permits(actor, 'restore', 'bin'))) return forbidden()
       const original = await repo.originalParent(key)
-      const into = targetKey === undefined ? original : targetKey
-      const asks = restoringAsks(targetKey === undefined)
-      if (asks && !(await permits(actor, asks, into ?? 'root'))) return forbidden()
-      const nested = await binRefusal(actor, [key], 'remove')
-      if (nested) return nested
-      const binned = await nodes.byKey(key)
-      const waits = binned && (await repo.whyStaysInBin([binned]))
-      if (waits) return refuse('conflict', 409, waits)
       // Back where it was needs no type rule, as a restore with no target does: an
       // extension's root is placed under a parent whatever that parent allows (story 459).
       const backWhereItWas =
@@ -2081,6 +2073,14 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         (targetKey === null
           ? original === null
           : !!original && !!targetKey && normaliseUuid(targetKey) === normaliseUuid(original))
+      const asks = restoringAsks(targetKey === undefined || backWhereItWas)
+      const into = targetKey === undefined ? original : targetKey
+      if (!(await permits(actor, asks, into ?? 'root'))) return forbidden()
+      const nested = await binRefusal(actor, [key], 'remove')
+      if (nested) return nested
+      const binned = await nodes.byKey(key)
+      const waits = binned && (await repo.whyStaysInBin([binned]))
+      if (waits) return refuse('conflict', 409, waits)
       if (targetKey !== undefined && !backWhereItWas) {
         const misplaced = await misplacedAt(actor, key, targetKey)
         if (misplaced) return refuse('invalid', 400, misplaced)
