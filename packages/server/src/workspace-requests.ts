@@ -34,7 +34,6 @@ import {
   ApprovalRepository,
   type ChangeApproval,
   ChangeRepository,
-  changeWork,
   type Db,
   goingAhead,
   hasSide,
@@ -2241,11 +2240,6 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
     const through = throughWords(approvals)
     // Story 971: by the workflows that approved it, whatever they say since.
     const { approvedBy, skipped } = await approvedWith(request, principal)
-    // Approved already, whether or not it was known to be the last when the job began.
-    if (changeWork()) {
-      await workBegins()
-      await db.transaction((tx) => workHappened(tx, { request: request.id }))
-    }
     const merged = await options.merge(workspace, sender, {
       accepted: request.accepted,
       told: null,
@@ -2468,7 +2462,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       const asking = coverage.workflows.filter((w) => !skipped.includes(w.workflow.alias))
       const note = asked.note?.trim() || null
       const when = at ? `published at ${describeTime(at)}` : undefined
-      if (asking.length === 0 && !at && !asked.hold && !workspace.release) await workBegins()
+      await workBegins(asking.length > 0 || Boolean(at || asked.hold || workspace.release))
       const { request, complete } = await db.transaction(async (tx) => {
         await new WorkspaceGoLiveRepository(tx).locked(workspace.id)
         if (await new PublishRequestRepository(tx).waitingOn(workspace.id))
@@ -2497,7 +2491,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
           },
           tx,
         )
-        if (complete) await workHappened(tx, { request: request.id })
+        await workHappened(tx, { request: request.id })
         return { request, complete }
       })
       for (const { workflow } of coverage.workflows)
@@ -3188,6 +3182,27 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
 
     senderOf,
 
+    /** Story 1262: how a request stands for its person, and whether its publish is still to come. */
+    async decided(person: string, id: number) {
+      const request = (await records().byId(id)) as WorkspaceRequest
+      const parts = await new ApprovalRepository(db).ofWorkspaceRequest(id)
+      const waits =
+        request.heldBy || request.publishAt || (await releaseOf(request.workspaceId)) !== undefined
+      const principal = await senderOf(person)
+      const shown =
+        principal &&
+        (await this.inFull(principal, request.key).catch((error) => {
+          // Theirs to read no longer.
+          if (error instanceof ApprovalRefused) return undefined
+          throw error
+        }))
+      return {
+        publishes:
+          request.state === 'waiting' && !waits && parts.every((p) => PART_DONE.has(p.state)),
+        answer: { status: 200, body: { ok: true, ...shown } },
+      }
+    },
+
     /** Story 787: what of a workspace approved and waiting this person may not change. */
     async refusedToMerge(principal: Principal, workspace: Workspace): Promise<string[]> {
       const request = await records().openFor(workspace.id)
@@ -3346,7 +3361,7 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
         })
         if (!asked.hold) await askOfScheduled(principal, request, workspace, parts, [part])
         const waits = asked.hold || request.heldBy || request.publishAt || workspace.release
-        if (!waits && approvesWhole(parts, [part])) await workBegins()
+        await workBegins(Boolean(waits) || !approvesWhole(parts, [part]))
       }
       const about = await aboutOf(principal, request, workspace)
       const before = waitingIn(parts)

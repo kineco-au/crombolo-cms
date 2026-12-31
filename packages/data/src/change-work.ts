@@ -10,12 +10,12 @@ import type { Db } from './database.ts'
 export interface WorkMade {
   change?: string
   workspace?: string
-  /** The request it approved, whose publish comes next (story 1262). */
+  /** The request it sent or decided, whose publish may come next (story 1262). */
   request?: number
 }
 
 export interface ChangeWork {
-  begins(): Promise<void>
+  begins(brief: boolean): Promise<void>
   happened(tx: Db, made: WorkMade): Promise<void>
 }
 
@@ -27,8 +27,8 @@ export const asChangeWork = <T>(on: ChangeWork, run: () => Promise<T>): Promise<
 /** The work this chain is part of, where that is waited for as a job. */
 export const changeWork = (): ChangeWork | undefined => work.getStore()
 
-/** What can be refused at once has been: from here on it may take long. */
-export const workBegins = async (): Promise<void> => work.getStore()?.begins()
+/** What can be refused at once has been: from here on it may take long, unless it is `brief`. */
+export const workBegins = async (brief = false): Promise<void> => work.getStore()?.begins(brief)
 
 /**
  * The last thing on the work's transaction. It throws where the job was called failed meanwhile,

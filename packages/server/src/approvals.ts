@@ -871,7 +871,7 @@ export function createApprovals(options: ApprovalsOptions): Approvals {
         'Approved',
         `stage "${target}" of "${fresh.workflow.name}"`,
       )
-      if (merge && fresh.workspaceRequestId !== null)
+      if (fresh.workspaceRequestId !== null)
         await workHappened(tx, { request: fresh.workspaceRequestId })
       return { request: fresh, merge }
     })
