@@ -127,6 +127,7 @@ point at `docs/stories/`.
   - `crombolo content publish` brings a page back that is down, as `content bring-back` does, when its workspace is published. `content unpublish` takes one down then.
   - `types new`, `components new`, `assets new` and `forms new` make their files in the workspace, and publishing it writes them into the site's folder.
   - `crombolo site import` and `site apply` go into the workspace named or, with none, make a change to publish with `crombolo changes publish <id>`. A page live in the file goes live; one that is down here stays down, and is named.
+  - A media file the import brings with other bytes waits with the change too: the live file stays until it is published, and undoing the change brings it back.
   - `crombolo site deploy` makes a change, publishes it, restarts the site and says the change's id, which `crombolo revert` undoes. With a workspace named it stops there. Where it needs approval, or can't be published, nothing is live or restarted, and it ends with an error.
   - `crombolo start --bundle` on a site with content makes a change too, and needs `--owner`. A new site's first content is written, and live, as before.
   - With `--profile`, media, blueprints, menus, the forms, synonyms and settings a site keeps with its content now take `--workspace` too.
