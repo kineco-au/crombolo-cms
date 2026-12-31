@@ -70,12 +70,13 @@ import {
 import { createMediaPort } from './adapters/media.ts'
 import { groupNamesHere, namedGroups } from './adapters/public-access.ts'
 import { opensEverything, reachOf, resolveWithin } from './content-commands/reach.ts'
-import { type KeyedItem, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
+import { type KeyedItem, mergeKeyedLines, readKeyedLines, writeKeyedLines } from './keyed-lines.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { type ItemKind, kindOfItem, openable } from './openable.ts'
 import { FILE_PROPERTIES } from './seed/media-files.ts'
 import { schemaLookup, siteValueRefs, typedValue, valueWriter } from './seed/values.ts'
 import { recordSettingsEdit, settingsPlace } from './settings-edits.ts'
+import { mediaAccessFile } from './settings-files.ts'
 import { namedPath } from './undo.ts'
 import { currentWorkspace } from './workspaces.ts'
 
@@ -1265,6 +1266,19 @@ function itemInView(
   }
 }
 
+/** The media access file as a publish of the workspace leaves it, by key; undefined where it is Main's. */
+async function viewOncePublished(
+  db: Db,
+  workspace: number,
+): Promise<Map<string, KeyedItem> | undefined> {
+  const files = new WorkspaceFileRepository(db)
+  const own = (await files.changes(workspace, SETTINGS_MEDIA_ACCESS_FILE)).at(0)
+  if (!own) return undefined
+  const main = await mediaAccessFile.shared(db, SETTINGS_MEDIA_ACCESS_FILE)
+  const merged = mergeKeyedLines(own.base, own.now, main, { prefer: 'mine' })
+  return readKeyedLines(merged?.text ?? own.now)
+}
+
 /** Who may read an item of a workspace's, as its settings and its place will be once it is published. */
 export async function mediaOncePublished(
   db: Db,
@@ -1277,7 +1291,7 @@ export async function mediaOncePublished(
   const place = (await placesIn(db, workspace)).of(found)
   const node = { ...found, path: place.ids.join(',') }
   const repo = new MediaAccessRepository(db, { workspace })
-  const view = await workspaceView(db, workspace)
+  const view = await viewOncePublished(db, workspace)
   const rules = view ? undefined : new Map((await repo.allRules()).map((r) => [r.nodeId, r]))
   const own = view && ruleInView(view, node)
   const over = view && (await inheritedInView(view, node, nodes))
