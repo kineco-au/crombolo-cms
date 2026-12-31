@@ -14,7 +14,6 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
-import { whileNothingIsSent } from './change-requests.ts'
 import { PACKAGE_FILES, type PackageTexts } from './published-code.ts'
 
 export const TRIAL_LIMIT_MS = 10 * 60_000
@@ -191,7 +190,7 @@ export async function tryPackages(trial: PackageTrial): Promise<string | undefin
       else if (text !== null) writeFileSync(join(dir, file), text)
     }
     putBeside(siteDir, dir, json, named)
-    return await whileNothingIsSent(() => installIn(dir, trial))
+    return await installIn(dir, trial)
   } finally {
     rmSync(own, { recursive: true, force: true })
   }
