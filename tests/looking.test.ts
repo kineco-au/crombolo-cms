@@ -163,6 +163,23 @@ describe('a look (sqlite, story 1257)', () => {
     expect(await later).toEqual(['before', 'after'])
   })
 
+  test('what it leaves is written before the database closes', async () => {
+    const db = await database()
+    let written = false
+    await onlyLooking(
+      db,
+      async () => {
+        void besideLook('note', async () => {
+          await db.transaction((tx) => tx.exec("INSERT INTO line VALUES ('noted')"))
+          written = true
+        })
+      },
+      failed,
+    )
+    await db.close()
+    expect(written).toBe(true)
+  })
+
   test('in memory waits, as there is no second connection', async () => {
     const db = await database(true)
     const write = long(db, 'gives way')

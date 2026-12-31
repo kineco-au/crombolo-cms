@@ -863,8 +863,7 @@ export const workspacesApi = {
   publish: (key, { at, until, accept = [], answers, ahead } = {}, headers = {}) =>
     call(`/${key}/publish`, {
       method: 'POST',
-      headers,
-      ...aheadWith({ at, until, accept, answers }, ahead),
+      ...aheadWith({ at, until, accept, answers }, ahead, headers),
     }),
   unschedule: (key) => call(`/${key}/unschedule`, { method: 'POST' }),
   view: (key) => call(`/${key}`),

@@ -19,9 +19,11 @@ const ACCEPTED = 'scheduled'
  * What is sent to publish, or give a time to, a workspace or a release: with each conflict's
  * answer, and `ahead` once the reader goes ahead of what is scheduled. Pure.
  */
-export const aheadWith = (body, ahead = false) => ({
+export const aheadWith = (body, ahead = false, headers = undefined) => ({
   body,
-  ...(ahead ? { headers: { [ACCEPT_HEADER]: ACCEPTED } } : {}),
+  ...(ahead || headers
+    ? { headers: { ...headers, ...(ahead ? { [ACCEPT_HEADER]: ACCEPTED } : {}) } }
+    : {}),
 })
 
 const NEAR_MS = 330 * 86_400_000
