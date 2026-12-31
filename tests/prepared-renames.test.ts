@@ -27,15 +27,17 @@ afterEach(async () => {
 
 const TYPE = '0b1c8e3a-1111-4a5b-9c1d-000000001127'
 const key = (n: number) => `0b1c8e3a-1111-4a5b-9c1d-00000000112${n}`
+/** Its fields by name: a key's number, a key, or none for one of its own. */
+type Fields = Record<string, number | string | undefined>
 const at = (version: string) => ({ nodeId: 'node-a', version, revision: '1' })
 
-/** A site's files, whose page type has these fields: a key's number, or none for a key of its own. */
-function files(version: string, properties: Record<string, number | undefined>) {
+/** A site's files, whose page type has these fields. */
+function files(version: string, properties: Fields) {
   const root = mkdtempSync(join(tmpdir(), 'crombolo-prepared-'))
   dirs.push(root)
   const lines = Object.entries(properties).map(
     ([alias, n]) =>
-      `    ${alias}: { ${n === undefined ? '' : `key: '${key(n)}', `}type: textstring, name: '${alias}' },`,
+      `    ${alias}: { ${n === undefined ? '' : `key: '${typeof n === 'number' ? key(n) : n}', `}type: textstring, name: '${alias}' },`,
   )
   writeFiles(root, {
     'schema/schema.ts': schemaTs(version),
@@ -55,7 +57,7 @@ ${lines.join('\n')}
 }
 
 /** A site with a page whose every field holds its own first name. */
-async function site(before: Record<string, number | undefined>) {
+async function site(before: Fields) {
   const db = await migratedDb()
   open.push(db)
   await seedIdentity(db, {
@@ -64,11 +66,8 @@ async function site(before: Record<string, number | undefined>) {
     passwordConfig: passwordConfigJson(),
   })
   await seedContent(db)
-  const sync = (
-    version: string,
-    properties: Record<string, number | undefined>,
-    options: Partial<SyncOptions> = {},
-  ) => syncSchema(db, files(version, properties), at(version), { mode: 'production', ...options })
+  const sync = (version: string, properties: Fields, options: Partial<SyncOptions> = {}) =>
+    syncSchema(db, files(version, properties), at(version), { mode: 'production', ...options })
   expect((await sync('1.0.0', before)).action).toBe('applied')
   const docs = () => new DocumentRepository(db, { nodeState: { version: '1.0.0', revision: '1' } })
   const typeKey = (await new ContentTypeRepository(db).byAlias('article'))?.key as string
@@ -97,7 +96,7 @@ async function site(before: Record<string, number | undefined>) {
       ]),
     )
   }
-  return { sync, values }
+  return { db, sync, values }
 }
 
 describe(`a prepared sync, then the cut-over (${dialectUnderTest})`, () => {
@@ -165,5 +164,19 @@ describe(`a prepared sync, then the cut-over (${dialectUnderTest})`, () => {
     expect(await values()).toEqual({ summary: 'summary', more: null })
     await sync('1.0.2', next)
     expect(await values()).toEqual({ lead: 'summary', summary: null, more: null })
+  })
+
+  test('a new field whose name gives the key the renamed one has is refused, naming it', async () => {
+    const { sync, values, db } = await site({ summary: undefined })
+    const type = await new ContentTypeRepository(db).byAlias('article')
+    const next = { intro: type?.properties[0]?.key, summary: undefined }
+    for (const status of ['prepared', 'current'] as const) {
+      const { action, problems } = await sync('1.0.1', next, { status })
+      expect([action, problems.map(({ message }) => message)]).toEqual([
+        'refused',
+        ['key already used by "article.intro"'],
+      ])
+    }
+    expect(await values()).toEqual({ summary: 'summary' })
   })
 })

@@ -368,6 +368,9 @@ point at `docs/stories/`.
   *Upgrading:* nothing to do.
 - **A workspace's trees have Main's empty folders** (story `1167`), so a type can be made in one. They are made, renamed and
   deleted in Main: a folder of forms made in a workspace was answered as made and not kept, and is now refused. *History* of a page made in a workspace offers its languages, and a field that is read only takes nothing from the keyboard.
+- **A field renamed in an upgrade keeps its old name for the servers still running** (story `1127`), also where the new files
+  use that name for another field. The other field waits for the cut-over, and `crombolo upgrade` lists it. A field retired
+  because a renamed one took its name is now reported.
 
 ## v0.117.0 — 2026-12-31
 

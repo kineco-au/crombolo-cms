@@ -67,6 +67,7 @@ import {
 import { areaKeyIn, compileBlocks } from './blocks.ts'
 import { BUILTIN_DATA_TYPES } from './builtin.ts'
 import { type ReferenceKind, resolveConfig } from './config-references.ts'
+import { fieldsSaved } from './fields-saved.ts'
 import {
   areaKeyFor,
   dataTypeKeyFor,
@@ -913,81 +914,74 @@ async function syncOnce(
                   for (const p of g.properties) properties.push(...resolveProperty(p, groupKey))
                 }
               }
-              aggregates.push({
-                file,
-                type: t,
-                aggregate: {
-                  key,
-                  alias: t.alias,
-                  name: t.name,
-                  description: t.description ?? null,
-                  icon: t.icon,
-                  allowedAsRoot: t.allowAtRoot,
-                  variesByCulture: t.variesByCulture,
-                  variesBySegment: t.variesBySegment,
-                  isElement: t.isElement,
-                  allowedInLibrary: t.allowInLibrary,
-                  collectionKey: t.collection
-                    ? (dataTypeKeyByAlias.get(t.collection) ?? null)
-                    : null,
-                  sinceVersion: t.since ?? null,
-                  siteSearch: t.siteSearch !== false,
-                  siteSettings: t.siteSettings === true,
-                  leaveOutWhereMissing: t.leaveOutWhereMissing === true,
-                  formType: t.formType ?? null,
-                  seo: t.seo ?? null,
-                  cleanup: {
-                    preventCleanup: t.cleanup.prevent,
-                    keepAllVersionsNewerThanDays: t.cleanup.keepAllNewerThanDays ?? null,
-                    keepLatestVersionPerDayForDays: t.cleanup.keepLatestPerDayForDays ?? null,
-                  },
-                  properties,
-                  containers,
-                  compositions: t.compositions.map((alias) => ({
-                    contentTypeKey: typeKeyByAlias.get(alias) ?? '',
-                    compositionType: 'Composition' as const,
-                  })),
-                  allowedContentTypes: [],
-                  parentKey:
-                    t.folder !== undefined
-                      ? await folderKey(kind.folders, t.folder)
-                      : (existing?.parentKey ?? null),
-                },
-              })
               const before = existing?.properties ?? []
+              const ofType = {
+                key,
+                alias: t.alias,
+                name: t.name,
+                description: t.description ?? null,
+                icon: t.icon,
+                allowedAsRoot: t.allowAtRoot,
+                variesByCulture: t.variesByCulture,
+                variesBySegment: t.variesBySegment,
+                isElement: t.isElement,
+                allowedInLibrary: t.allowInLibrary,
+                collectionKey: t.collection ? (dataTypeKeyByAlias.get(t.collection) ?? null) : null,
+                sinceVersion: t.since ?? null,
+                siteSearch: t.siteSearch !== false,
+                siteSettings: t.siteSettings === true,
+                leaveOutWhereMissing: t.leaveOutWhereMissing === true,
+                formType: t.formType ?? null,
+                seo: t.seo ?? null,
+                cleanup: {
+                  preventCleanup: t.cleanup.prevent,
+                  keepAllVersionsNewerThanDays: t.cleanup.keepAllNewerThanDays ?? null,
+                  keepLatestVersionPerDayForDays: t.cleanup.keepLatestPerDayForDays ?? null,
+                },
+                containers,
+                compositions: t.compositions.map((alias) => ({
+                  contentTypeKey: typeKeyByAlias.get(alias) ?? '',
+                  compositionType: 'Composition' as const,
+                })),
+                allowedContentTypes: [],
+                parentKey:
+                  t.folder !== undefined
+                    ? await folderKey(kind.folders, t.folder)
+                    : (existing?.parentKey ?? null),
+              }
               if (existing) report.updated.types += 1
               else report.created.types += 1
-              const nowAt = new Map(properties.map((p) => [p.key.toLowerCase(), p.alias]))
-              const stays = new Set<string>()
-              const renamed = new Map<string, string>()
-              for (const { key, alias } of before) {
-                const now = nowAt.get(key.toLowerCase())
-                if (now === undefined || now === alias) stays.add(alias)
-                else renamed.set(alias, now)
+              const does = fieldsSaved(properties, before, status === 'prepared')
+              const said = (alias: string) => `${t.alias}.${alias}`
+              report.created.properties += does.created
+              if (status === 'prepared') {
+                // Old nodes keep editing each until the cut-over renames or retires it.
+                const now = new Map(does.renamed)
+                for (const { alias } of before)
+                  if (now.has(alias))
+                    report.deferred.push(`${said(alias)} (rename to ${now.get(alias)})`)
+                  else if (does.retired.includes(alias))
+                    report.deferred.push(`${said(alias)} (retire)`)
+                const waits = new Set(does.waiting.map(({ alias }) => said(alias)))
+                report.deferred.push(...[...waits].map((field) => `${field} (new)`))
+                report.revived = report.revived.filter((field) => !waits.has(field))
+                report.assignedKeys = report.assignedKeys.filter(
+                  ({ typeAlias, propertyAlias }) => !waits.has(`${typeAlias}.${propertyAlias}`),
+                )
+              } else {
+                report.renamed.push(...does.renamed.map(([from, to]) => `${said(from)} to ${to}`))
+                report.retired.push(...does.retired.map(said))
               }
-              const beforeKeys = new Set(before.map((p) => p.key.toLowerCase()))
-              report.created.properties += properties.filter(
-                (p) => !beforeKeys.has(p.key.toLowerCase()) && !stays.has(p.alias),
-              ).length
-              for (const live of before) {
-                const { alias } = live
-                const now = renamed.get(alias)
-                const taken = allProperties(t).some((p) => p.alias === alias)
-                if (now === undefined && taken) continue
-                if (status === 'prepared') {
-                  // Old nodes keep editing it until the cut-over renames or retires it.
-                  if (!taken) properties.push({ ...live, sortOrder: sortOrder++ })
-                  report.deferred.push(
-                    `${t.alias}.${alias} (${now === undefined ? 'retire' : `rename to ${now}`})`,
-                  )
-                } else if (now === undefined) report.retired.push(`${t.alias}.${alias}`)
-                else report.renamed.push(`${t.alias}.${alias} to ${now}`)
-              }
+              // What the new files don't have stands after what they do.
+              const filed = new Set<PropertyTypeModel>(properties)
+              const fields = does.saved.map((p) =>
+                filed.has(p) ? p : { ...p, sortOrder: sortOrder++ },
+              )
+              aggregates.push({ file, type: t, aggregate: { ...ofType, properties: fields } })
             }
             for (const { type, aggregate } of aggregates)
               for (const { key, alias } of aggregate.properties) {
                 const owner = claimed.get(key.toLowerCase())
-                // One renamed in a prepared sync is there twice, under both its names.
                 if (owner && !owner.startsWith(`${type.alias}.`))
                   throw new SchemaSyncRefused(
                     `property "${alias}" of "${type.alias}": key already used by "${owner}"`,
