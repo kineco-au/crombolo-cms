@@ -1,7 +1,7 @@
 # 1222 — Push, pull, an import and a deploy are each one change with everything in it
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1220, 1221, 1255, 1256, 1257
+**Depends on:** 1220, 1221, 1255, 1256, 1257, 1258, 1259
 
 ## Story
 
@@ -104,7 +104,7 @@ An outline; the builder brings a plan before building.
 
 **A host sets them in its own process** with a function of `1256`, before a replace or after it. What people who host asked of it is kept there.
 
-**A site nobody has used. Decided by the maintainer, 2026-12-31:** packages never carry anything that belongs to the site as a whole, with no exception for an empty site. A named set-up step brings those things once, for an administrator or a host, in this order: environments and languages, how addresses are built, user groups, member types, member groups, workflows. It is refused once the site has been used. It is `1258`, not written yet: where the step is defined is with the maintainer.
+**A site nobody has used. Decided by the maintainer, 2026-12-31:** packages never carry anything that belongs to the site as a whole, with no exception for an empty site. A named set-up step brings those things once, for an administrator or a host, in this order: environments and languages, how addresses are built, user groups, member types, member groups, workflows. It is refused once the site has been used. It is defined in a file of its own, which a package may carry and nothing but the step reads. That is `1258`.
 
 **A site that refuses a change with no workspace** answers 409 `workspace-required`. The command says so and asks for `--workspace <name>`.
 

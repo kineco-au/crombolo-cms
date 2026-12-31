@@ -414,10 +414,11 @@ it.
 | `1241` | Public files are changed in the back office (0.119.0) | could | M | ready | 1221 |
 | `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
 | `1220` | A change holds the site’s own code and settings files, and its publish installs them (0.118.0) | must | L | in progress | 1098, 1120 |
-| `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | in progress | 1220, 1221, 1255, 1256, 1257 |
+| `1222` | Push, pull, an import and a deploy are each one change with everything in it (0.118.0) | must | L | in progress | 1220, 1221, 1255, 1256, 1257, 1258, 1259 |
 | `1255` | User groups on a hosted site are set from the command line (0.118.0) | must | M | backlog | — |
 | `1256` | Workflows and member types on a hosted site are set from the command line (0.118.0) | must | L | backlog | — |
 | `1257` | Making, publishing and undoing a change are waited for as jobs (0.118.0) | must | M | backlog | 1098 |
+| `1258` | A new site is set up from a file of its own (0.118.0) | must | L | backlog | 1098, 1255, 1256 |
 | `1227` | `components new` and `assets new` in a workspace ask who you are (0.118.0) | should | S | ready | — |
 | `1243` | `workspace pull` and `workspace push` say without `--yes` what they would do (0.119.0) | should | S | ready | — |
 

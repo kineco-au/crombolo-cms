@@ -53,6 +53,8 @@ folder and have no `--profile`; `remove` has one. None has `--workspace`, so a w
 
 Settled here: what every language shares comes in as it would. A language left out is not touched here: what this site has in it stays as it is, a replace included. The report lists the languages left out, and any page or Library item left out because it has none of those named. A language named that the file has nothing in, or that this site doesn't have, is refused. The refusal for a language the site lacks gives both ways on: add it, or name the others with `--languages`. An empty site still takes its languages from its first file, only those named where the flag is given, and `site deploy` changes them as now.
 
+**Since then, 2026-12-31,** the maintainer decided that no package brings what belongs to the whole site, an empty site being no exception. So a new site has its languages from its set-up (`1258`) and not from its first file, and `--languages` chooses among those the site has. Whether `site deploy` still changes them is a question in `1258`.
+
 **Decided by the maintainer, 2026-12-30:** a language not shown yet can be mandatory, and counts as mandatory only once it is shown. Until then nothing is refused for want of it. Showing it says first how many live pages have nothing published in it; they stay live in their other languages, and need it at their next publish. `crombolo languages update --shown` says the number too.
 
 **Drawn on a design board first:** the *Languages* list with the mark of one not shown; the language's editor with the switch, for an ordinary, a mandatory and the default language; showing it, with how many pages
@@ -81,4 +83,6 @@ an upgrade with an open, an approved and a scheduled workspace, and the commands
 - [ ] A language change held in a workspace from before the upgrade is handled as decided, and never lost unsaid. `crombolo upgrade check` names those workspaces.
 - [ ] Undoing a publish made before the upgrade that added or removed a language still does what it says, or is refused with why.
 - [ ] `crombolo languages add` and `update` set the switch, and `list` shows it, here and with `--profile`, which `add`, `update` and `list` don’t have today. An older site says that it can’t.
+- [ ] *To be decided by the maintainer:* people who host can add a language to a site in use in their own process, as `languages add` does from the command line. They bring them with content today, which this story ends. Proposed: yes, in the function of `1256` where that is approved.
+- [ ] *To be decided by the maintainer:* `contentImport()` takes the choice that `--languages` gives, with the same refusals. Proposed: yes.
 - [ ] The docs and release notes say what a script does instead, with tests on SQLite and Postgres.

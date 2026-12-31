@@ -42,6 +42,8 @@ They have no command line in their own process. Proposed: `setDefinitions(config
 - **A member type** raises the version. The other servers take it up as they run, within 5 seconds, where a running server or an import raised it, which says so beside it (`1066`). `crombolo types sync` says nothing, and they wait for a deploy. So this function has to say so, from a task beside the servers too.
 - **The files** are written in the folder of whoever makes the call. A server with a folder of its own goes on, and starts, on the files it has. A deploy with a newer version whose files lack the change puts it back, so the files a host builds from have to take it in.
 
+**They have no other way.** A replace is the only call that changes member types on a live site for them today, and `1222` ends that. The set-up of `1258` is for a site nobody has used. A language added to a site in use would come in here too, where it is approved (`946`).
+
 **To be decided by the maintainer: whether the host's function is wanted,** as the command that brought both was refused. Proposed: yes, as it sets what it is given by name.
 
 **The pairs of `938`:** a member type and a workflow aren't among the kinds tried there. Proposed: a workflow set while a request waits, and a member type's field removed while a member is saved, each as a race of its own.
