@@ -1061,6 +1061,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1239` | A workspace’s code isn’t saved while editing is paused (0.118.0) | must | S | done | — |
 | `1242` | A field renamed in a workspace is told as a rename (0.118.0) | should | S | done | — |
 | `1251` | A type takes the name another leaves in the same publish (0.118.0) | must | S | done | 1242 |
+| `1261` | A site taken to an earlier version keeps drawing what it has (0.118.0) | must | S | done | — |
 
 
 ### Epic U — The Components tab
