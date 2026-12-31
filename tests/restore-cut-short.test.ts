@@ -207,12 +207,12 @@ test.skipIf(dialectUnderTest === 'postgres' && !postgresTools)(
 
     const there = ['--workspace', 'Since']
     // As a server that ran on saves it: a command is refused while the note is there (story 1230).
-    const aside = join(s.dir, 'restoring.json')
-    renameSync(note, aside)
+    const notes = [note, `${s.env.CROMBOLO_SQLITE_FILE}-restoring`].filter(existsSync)
+    for (const file of notes) renameSync(file, `${file}.aside`)
     ok(s, 'content', 'new', '/Since', '--type', 'contentPage', '--set', 'title=Since', ...there)
     ok(s, 'maintenance', 'pause', '--reason', 'Since')
     writeFileSync(since(s), 'export default () => null\n')
-    renameSync(aside, note)
+    for (const file of notes) renameSync(`${file}.aside`, file)
     const again = s.json<{ before: string; partly: string | null }>('restore', name, '--yes')
     expect(again.before).toBe(before)
     expect(s.run('content', 'show', '/Since', ...there).code).not.toBe(0)
