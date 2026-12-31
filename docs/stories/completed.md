@@ -960,6 +960,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1121` | At the upgrade each person’s drafts in Main move into a workspace of their own (0.118.0) | must | L | done | 1114 |
 | `1118` | Publish… and Unpublish… on a page in Main make a change with no workspace (0.118.0) | must | M | done | 1114, 1116, 1117, 1149 |
 | `1152` | What is in the recycle bin goes by itself after a time (0.118.0) | must | M | done | 1150, 1151 |
+| `1141` | A publish keeps Main’s order for an item both moved alike, and a move to another workspace takes the moves into it (0.118.0) | should | M | done | — |
 
 
 ### Epic T — Types and templates
