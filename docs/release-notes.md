@@ -356,6 +356,8 @@ point at `docs/stories/`.
   No migration and no new command. `docs/workspaces.md`.
 
   *Upgrading:* nothing to do.
+- **A workspace's trees have Main's empty folders** (story `1167`), so a type can be made in one. They are renamed and
+  deleted in Main. *History* of a page made in a workspace offers its languages, and a field that is read only takes nothing from the keyboard.
 
 ## v0.117.0 — 2026-12-31
 

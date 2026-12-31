@@ -3,6 +3,7 @@
  * Registered by `workspaces.js`: the rule and the buttons on every site, *Edit in workspace*
  * where the person may work in one.
  */
+import { holdCoveredFields } from './covered-fields.js'
 import { UNPUBLISHES_ONE } from './made-for-page-model.js'
 import {
   editInWorkspaceManifests,
@@ -29,6 +30,7 @@ export const IN_WORKSPACE_MANIFEST = {
 }
 
 export function registerMainReadOnly(extensionRegistry) {
+  holdCoveredFields()
   extensionRegistry.register(IN_WORKSPACE_MANIFEST)
   extensionRegistry.register(MAIN_READ_ONLY)
   for (const alias of [...SAVES, UNPUBLISHES_ONE])

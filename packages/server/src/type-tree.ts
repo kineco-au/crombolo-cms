@@ -41,10 +41,12 @@ import type { CromboloConfig } from './config.ts'
 import {
   createFolder,
   deleteFolder,
+  emptyIsMains,
   type FolderResult,
   foldersIn,
   foldersOnDisk,
   isSameFolder,
+  layEmptyFolders,
   nameFolder,
   standingFolder,
 } from './definition-folders.ts'
@@ -529,6 +531,11 @@ export async function typeTreeAction(
     return change.inWorkspace
       ? refused('invalid', 'In a workspace, a folder is made by moving a type into it.')
       : inTurn(change, (own) => createFolder(dir, body.path, place(own)))
+  if (change.inWorkspace) {
+    const base = place(change).componentsDir
+    const mains = emptyIsMains(base, dir, method === 'PUT' ? body.from : body.path)
+    if (mains) return mains
+  }
   if (method === 'PUT') return renameTypeFolder(change, kind, body.from, body.to)
   if (method === 'DELETE')
     return inTurn(change, async (own) => {
@@ -571,6 +578,10 @@ export async function inWorkspaceTypes<T>(
     componentsDir: componentsDirOf(files),
   })
   try {
+    layEmptyFolders(
+      { schemaDir: files.schemaDir, componentsDir: componentsDirOf(files) },
+      tree.dirs,
+    )
     const result = await use({
       ...files,
       schemaDir: tree.dirs.schemaDir,

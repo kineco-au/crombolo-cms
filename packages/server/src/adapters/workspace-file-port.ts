@@ -2,7 +2,7 @@
  * A workspace's components, stylesheets or scripts (story 377), as the Management
  * API sees them with the `Crombolo-Workspace` header: the workspace's own copy,
  * taken from Main's files as it opened, read and written in its file list.
- * Folders are the paths' own; making or removing one is done in Main.
+ * Folders are the paths' own, with Main's empty ones; making or removing one is done in Main.
  */
 import type { FileEntry, FileResult, FileSystemPort } from '@crombolo/api-management/domain'
 import { type Db, isPlainKey, WorkspaceFileRepository } from '@crombolo/data'
@@ -25,6 +25,8 @@ export interface WorkspaceFileAreaOptions {
    * (story 674), changed in Main only, so the workspace neither lists nor writes anything under them.
    */
   mainOnly?: Readonly<Record<string, (key: string) => string>>
+  /** Main's files, whose empty folders the workspace has too (story 1167). */
+  main?: FileSystemPort
 }
 
 /** Story 674: what a workspace is told when it tries to change a workflow, naming it. */
@@ -176,24 +178,59 @@ export function createWorkspaceFilePort(
     const problem = options.compiles ? compileProblem(content) : undefined
     return problem ? { ok: false, status: 'DoesNotCompile', detail: problem } : undefined
   }
+  /** Main's folders with nothing in them in one, or undefined where it holds a file. */
+  const emptyIn = async (folder: string | null): Promise<string[] | undefined> => {
+    const out: string[] = []
+    let holds = false
+    for (const entry of (await options.main?.children(folder)) ?? []) {
+      const below = entry.isFolder ? await emptyIn(entry.path) : undefined
+      if (below) out.push(entry.path, ...below)
+      else holds = true
+    }
+    return holds && folder !== null ? undefined : out
+  }
+  /** Main's empty folders that are in one the workspace has. */
+  const emptyFolders = async (own: ReadonlySet<string>): Promise<string[]> => {
+    const paths = [...own].map(toPath)
+    const out: string[] = []
+    const walk = async (folder: string | null) => {
+      for (const entry of (await options.main?.children(folder)) ?? []) {
+        if (!entry.isFolder) continue
+        const empty = await emptyIn(entry.path)
+        if (empty) out.push(entry.path, ...empty)
+        else if (paths.some((path) => path.startsWith(`${entry.path}/`))) await walk(entry.path)
+      }
+    }
+    await walk(null)
+    return out
+  }
   const entriesUnder = async (parentPath: string | null): Promise<FileEntry[]> => {
     const parent = folderPath(parentPath)
     const out = new Map<string, FileEntry>()
-    for (const key of await files()) {
+    const own = await files()
+    for (const key of own) {
       const path = toPath(key)
       if (parent && !path.startsWith(`${parent}/`)) continue
       const rest = path.slice(parent.length + 1).split('/')
       const name = rest[0] as string
-      const own = `${parent}/${name}`
+      const at = `${parent}/${name}`
       const isFolder = rest.length > 1
-      if (!out.has(own))
-        out.set(own, {
-          path: own,
+      if (!out.has(at))
+        out.set(at, {
+          path: at,
           name,
           parentPath: parent || null,
           isFolder,
           hasChildren: isFolder,
         })
+    }
+    const empty = await emptyFolders(own)
+    for (const path of empty) {
+      if (path.slice(0, path.lastIndexOf('/')) !== parent) continue
+      const name = path.slice(parent.length + 1)
+      const hasChildren = empty.some((other) => other.startsWith(`${path}/`))
+      if (!out.has(path))
+        out.set(path, { path, name, parentPath: parent || null, isFolder: true, hasChildren })
     }
     return [...out.values()].sort(
       (a, b) =>

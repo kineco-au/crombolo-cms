@@ -386,7 +386,7 @@ wrote it.
   Main's answer (`types-as-placed.ts`).
 - **A type written from the command line with `--workspace` is there at once** (story `912`): the workspace's
   types are built with it, so a page of it can be made next, and definitions that would not build are refused.
-- **A type stays in its folder there** (story `997`). A workspace has no folders of its own, only its files', so a save writes a
+- **A type stays in its folder there** (story `997`). A workspace has the folders its files are in and Main's empty ones (below), so a save writes a
   definition where its file is. One made, copied or imported into a folder is published there however often it was saved.
 - **What is in use is not deleted there,** 409, as in Main: a type while anything there uses it (story `972`):
   an item of it or with a block of it, its own or Main's, leaving out those it deletes too, or a definition that names it; a data type while a type there names it (story `892`).
@@ -458,6 +458,10 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
 - **A move is the workspace's** until its publish: the type's file and its template leave
   one folder and arrive in another, and the files that import it follow. A folder is
   made there by moving a type into it.
+- **A folder with nothing in it is Main's alone** (story `1167`): it has no file for a workspace to hold. It is made,
+  renamed and deleted in Main at once, and each workspace's trees show it: types, forms, actions, routes, middleware,
+  components, stylesheets and scripts (`withEmptyFolders`, `createWorkspaceFilePort`). A folder of types or forms
+  renamed or deleted in a workspace while empty is refused, 409. One inside a folder the workspace renamed or emptied isn't shown there.
 - **A type publishes as a type:** the three sides are read against Main's
   definitions, published as above (story 474), and the result is written into
   Main's file in place. A side that does not read there is left to the line publish.
@@ -2628,6 +2632,9 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   is in Main, before the site has answered anything, so nothing is open to typing meanwhile. Fields
   show as text. A type's *Template* and *Source* go by the same place (`filesInMain`, `type-tabs.js`),
   and the plugin's own screens ask `howMainStands()` (`main-read-only.js`).
+- **By the keyboard.** The client lays a cover over an editor with no read-only state of its own, which stops the mouse
+  alone. `covered-fields.js` stops what would change such a field: typing, pasting, dropping, the arrows. It is left
+  readable, by a screen reader too, and passed with Tab (story `1167`).
 - **The bar.** *Save* and *Save and preview* have the condition `Crombolo.Condition.InWorkspace`, and
   *Save and publish*, *Schedule* and *Publish* are gone from both places. *Edit in workspace*
   (`crombolo-edit-in-workspace`) lists the workspaces the person may work in that can still be

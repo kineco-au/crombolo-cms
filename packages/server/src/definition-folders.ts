@@ -196,6 +196,53 @@ export function folderHoldsFiles(
   )
 }
 
+/**
+ * Story 1167: the folders of a workspace with Main's empty ones, which no file of its own makes:
+ * not one in a folder the workspace no longer has.
+ */
+export function withEmptyFolders(
+  folders: readonly string[],
+  mainDir: string,
+  kind: DefinitionKind,
+): string[] {
+  const here = new Set(folders)
+  for (const path of foldersIn(mainDir, kind)) {
+    const above = path.split('/').slice(0, -1).join('/')
+    if (!folderHoldsFiles(mainDir, kind, path) && (!above || here.has(above))) here.add(path)
+  }
+  return [...here].sort((a, b) => a.localeCompare(b))
+}
+
+const LAID: ReadonlyArray<readonly ['schemaDir' | 'componentsDir', DefinitionKind]> = [
+  ['componentsDir', 'pages'],
+  ['componentsDir', 'media-types'],
+  ['componentsDir', 'data-types'],
+  ['componentsDir', 'forms'],
+  ['schemaDir', 'member-types'],
+]
+
+type Dirs = { schemaDir: string; componentsDir: string }
+
+/** Lays Main's empty folders in a workspace's copy of its definitions. */
+export function layEmptyFolders(main: Dirs, own: Dirs): void {
+  for (const [base, kind] of LAID)
+    for (const path of withEmptyFolders(foldersIn(own[base], kind), main[base], kind))
+      mkdirSync(join(rootOf(own[base], kind), path), { recursive: true })
+}
+
+/** Why a workspace doesn't rename or delete a folder, or undefined. An empty one is Main's alone. */
+export function emptyIsMains(
+  componentsDir: string,
+  kind: DefinitionKind,
+  raw: unknown,
+): FolderResult | undefined {
+  const root = rootOf(componentsDir, kind)
+  const path = standingFolder(root, raw)
+  return path && existsSync(join(root, path)) && !folderHoldsFiles(componentsDir, kind, path)
+    ? refused('conflict', `${path} is empty, so it is renamed or deleted in Main.`)
+    : undefined
+}
+
 /** The folder a definition's file sits in, `''` at the top. */
 export const folderOf = (componentsDir: string, kind: DefinitionKind, file: string): string => {
   const folder = relative(rootOf(componentsDir, kind), dirname(file))
@@ -295,11 +342,15 @@ export async function folderAction(
   kind: DefinitionKind,
   path: string,
   request: Request,
-  options: FolderOptions,
+  options: FolderOptions & { inWorkspace?: boolean },
 ): Promise<Response | undefined> {
   if (path !== 'tree-folders') return undefined
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>
   if (request.method === 'POST') return folderResponse(await createFolder(kind, body.path, options))
+  const mains = options.inWorkspace
+    ? emptyIsMains(options.componentsDir, kind, request.method === 'PUT' ? body.from : body.path)
+    : undefined
+  if (mains) return folderResponse(mains)
   if (request.method === 'PUT')
     return folderResponse(await renameFolder(kind, body.from, body.to, options))
   if (request.method === 'DELETE')
