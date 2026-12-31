@@ -275,6 +275,8 @@ describe(`a replace of a site in use (story 1222, ${dialectUnderTest})`, () => {
       replace: 'replace',
       installTemplates: true,
       backupTaken: true,
+      // Before 1222 the workflow here covered the member types that came in.
+      skipWorkflows: true,
     })
     expect(done.problems).toEqual([])
     expect(done.runId).toBeString()
@@ -303,5 +305,88 @@ describe(`a replace of a site in use (story 1222, ${dialectUnderTest})`, () => {
       'components/workflows/theirs.ts',
     ])
       expect(existsSync(join(here.dir, path)), path).toBe(false)
+  })
+
+  for (const [what, needs, files] of [
+    [
+      'a member type',
+      'components/data-types/shelf.type.ts',
+      {
+        'components/data-types/shelf.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+
+export const shelf = dataType({ name: 'Shelf', editor: 'Umbraco.TextBox' })
+`,
+        'schema/member-types/customer.type.ts': `import { memberType } from '@crombolo/crombolo/schema'
+import { shelf } from '../../components/data-types/shelf.type.ts'
+
+export const customer = memberType({
+  name: 'customer',
+  properties: { nickname: { type: shelf, name: 'Nickname' } },
+})
+`,
+      },
+    ],
+    [
+      'a workflow',
+      'components/content-types/offer.type.ts',
+      {
+        'components/content-types/offer.type.ts': `import { pageType } from '@crombolo/crombolo/schema'
+
+export const offer = pageType({ name: 'Offer', allowAtRoot: true })
+`,
+        'components/workflows/offers.ts': `import { workflow } from '@crombolo/crombolo/schema'
+import { offer } from '../content-types/offer.type.ts'
+
+export const offers = workflow({
+  name: 'Offers',
+  appliesTo: { contentTypes: [offer] },
+  stages: [{ alias: 'review', name: 'Review', approvers: ['admin'], sendBack: 'editor' }],
+})
+`,
+      },
+    ],
+  ] as const)
+    test(`is refused, changing nothing, where ${what} here uses what the file lacks`, async () => {
+      const file = await siteFile(THEIRS)
+      const here = folder('answers-ours', {
+        ...typed('customer', { nickname: 'Nickname' }),
+        ...files,
+      })
+      const h = await started(here, false)
+      const ports = await siteMemberPorts(h.server.db, h.server.config)
+      await newMember(ports, ADMIN, {
+        email: 'ana@example.com',
+        type: 'customer',
+        sets: [['nickname', 'Annie']],
+      })
+      const done = await installBundleContent(h.server.db, h.server.config, {
+        bundle: file,
+        replace: 'replace',
+        installTemplates: true,
+        backupTaken: true,
+        skipWorkflows: true,
+      })
+      expect(done.runId).toBeUndefined()
+      expect(done.problems.join()).toContain(needs.slice(needs.lastIndexOf('/') + 1))
+      for (const [path, text] of Object.entries(files))
+        expect(readFileSync(join(here.dir, path), 'utf8'), path).toBe(text)
+      expect(await shown(here, h, ports, 'ana@example.com')).toEqual(both({ nickname: 'Annie' }))
+    })
+
+  test('a new site has its first member types, workflows and user groups from the file', async () => {
+    const files = { ...THEIRS, ...workflowOf('theirs'), ...groupOf('theirs') }
+    const file = await siteFile(files)
+    const here = folder('answers-new', {})
+    const h = await started(here, false)
+    const done = await installBundleContent(h.server.db, h.server.config, {
+      bundle: file,
+      replace: 'replace',
+      installTemplates: true,
+      backupTaken: true,
+      firstContent: true,
+    })
+    expect(done.problems).toEqual([])
+    expect(done.left).toBeUndefined()
+    for (const path of Object.keys(files)) expect(existsSync(join(here.dir, path)), path).toBe(true)
   })
 })
