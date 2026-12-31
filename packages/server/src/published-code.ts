@@ -161,7 +161,7 @@ export function foldersRefused(
   if (shared === 'unsaid')
     return `A server of this site still runs an earlier release, ${what} yet. Upgrade or stop that server, then publish a minute later.`
   return shared === 'apart'
-    ? `This site’s servers don’t share a folder, ${what}. Put it on each server with the site’s code.`
+    ? `This site’s servers don’t share a folder, ${what}. Put it on each server, as you do the rest of the site’s code.`
     : undefined
 }
 

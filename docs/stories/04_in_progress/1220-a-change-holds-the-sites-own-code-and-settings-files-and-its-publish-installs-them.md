@@ -73,6 +73,8 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 
 **All the code a package carries** (decision 1) comes with the install, since extensions' `package.json` files are among it.
 
+**The sentences are approved by the maintainer, 2026-12-31:** those of `published-code.ts`, of an import and a deploy that leave code out, and of a trial that refuses a publish. The one for servers that share no folder now ends “Put it on each server, as you do the rest of the site’s code.”
+
 ## Acceptance criteria
 
 - [ ] `crombolo site import` and `site apply` of a package with a changed `package.json`, config and a route stage all three in the change, and name none as left out.
