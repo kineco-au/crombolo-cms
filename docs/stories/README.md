@@ -243,6 +243,7 @@ cannot, what is left out and why, and how the rest splits into stories.
 | `1169` | A command a site doesn’t offer says so, and not that the site is too old (0.119.0) | should | S | ready | — |
 | `1177` | A command works the same in a folder and on a hosted site (0.119.0) | should | L | backlog | 1120 |
 | `1179` | A refusal is written one way (0.119.0) | should | M | backlog | 1091, 1187 |
+| `1299` | A hosted site’s languages are added, changed and listed from the command line (0.120.0) | should | S | ready | — |
 
 ### Epic Q — A site from the command line
 
