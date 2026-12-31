@@ -58,8 +58,9 @@ After `1136` is in `main`. It shares nothing with `1097` but the line in health.
 - The note is `{backup, before?, by?, locks?}`, on SQLite beside the database too. It has no `before` until the backup is taken: nothing is written until then, so one that was stopped there keeps nobody off. `locks` says that whoever wrote it holds a lock; a note of 0.117 hasn't it, and its process is asked after instead.
 - A server takes the Postgres lock shared until it is in the list of servers (`keepRestoresOff` in `createCore`). A restore waits up to 15 seconds for it. On SQLite nothing is taken: the server looks at the note again once it is listed, so either the restore sees the server or the server sees the restore.
 - The servers are looked for again once the site is held. The command names those it hadn't named before it asked, and `servers` in `-o json` is what was found then.
+- `restore-hold.ts` joins the lock managers that `scripts/check-sql.ts` lets write SQL themselves: advisory locks, `pg_locks` and a transaction's own settings are none of Kysely's.
 - `restoreInTheWay(site)` asks the same once, for other work that mustn't open the database (`1230`).
-- Bun closes a reserved connection that nothing refers to, and its transaction with it, so the connection is kept in a map until it is let go. A test collects garbage while a restore holds the site.
+- Bun closes a reserved connection that nothing refers to, and its transaction with it, so what lets the site go refers to the connection. A test collects garbage while a restore holds the site.
 
 **The publishing request:** `startless` in `publishing.ts` asks `blueprintGone` of a dry run that makes a page, in Main and in a workspace. An id is read with `storedUuid`, so one in capitals or braces is taken as before.
 

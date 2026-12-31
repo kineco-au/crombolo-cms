@@ -31,9 +31,6 @@ const HOLDER = `SELECT a.application_name AS said, a.xact_start AS at
 const holderIn = (rows: ReadonlyArray<{ said: string; at: string | Date }>) =>
   rows[0] && { backup: rows[0].said.replace(SAID, ''), at: new Date(rows[0].at) }
 
-/** A reserved connection nothing refers to is closed as garbage, its transaction with it. */
-const holding = new Map<unknown, unknown>()
-
 /** The restore that has this Postgres database now, wherever it runs. */
 export async function restoreHolder(db: Db): Promise<RestoreHolder | undefined> {
   return db.dialect.name === 'postgres' ? holderIn(await db.query(HOLDER)) : undefined
@@ -50,13 +47,15 @@ export async function holdPostgres(
 ): Promise<Hold> {
   const { SQL } = await import('bun')
   const pool = new SQL({ url, max: 1, idleTimeout: 0, maxLifetime: 0 })
-  const release = () => {
-    holding.delete(pool)
-    return pool.close({ timeout: 0 })
+  let own: Awaited<ReturnType<typeof pool.reserve>> | undefined
+  // Refers to the connection too: Bun closes a reserved one that nothing does, as garbage.
+  const release = async () => {
+    own?.release()
+    own = undefined
+    await pool.close({ timeout: 0 })
   }
   try {
-    const own = await pool.reserve()
-    holding.set(pool, own)
+    own = await pool.reserve()
     await own.unsafe('BEGIN')
     await own.unsafe('SET LOCAL idle_in_transaction_session_timeout = 0')
     await own.unsafe(
