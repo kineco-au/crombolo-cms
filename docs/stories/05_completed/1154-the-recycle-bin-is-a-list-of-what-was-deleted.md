@@ -72,3 +72,5 @@ As an editor, I want the recycle bin to show what was deleted, by whom, when, an
 - **The item's *Actions* menu** has *Restore* and *Delete* too.
 
 **In the pairs and sequences of `938`:** nothing, as no operation is added. Restoring, deleting and emptying are in them already.
+
+**Found after it closed.** `recycle-bin/items/{key}/restore?to=` told of the place named without asking whether it may be opened: that a page of that id is there, and the member groups that may see it. It told the groups of the place the item was in too, where that is closed. Neither was in a release. A place that may not be opened is now answered as one that isn't there, with nothing on who will see it, and *Restore* leaves that line out. Restoring to one was refused already. The three routes are in the walk of `ids-ask-what-opening-asks.test.ts`, and `recycle-bin-list.test.ts` has both answers.
