@@ -182,7 +182,7 @@ import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
 import { createRedirectTracker, finishRedirects } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
 import { markRestartPending } from './restart-pending.ts'
-import { keepRestoresOff } from './restoring.ts'
+import { keepRestoresOff, restoreNoted } from './restoring.ts'
 import { finishReverts } from './revert-import.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
@@ -655,6 +655,9 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
   const schema = await bootSchema(db, owns ? config : { ...config, syncSchemaAtBoot: false }, {
     listed,
   })
+  // On SQLite nothing kept a restore off: one that looked before this was listed left its note first.
+  const restoring = restoreNoted(config)
+  if (restoring) throw new Error(restoring)
   // Story 1066: what another server published is taken up from here on, its files included.
   const follower = schema.compatibilityMode
     ? undefined

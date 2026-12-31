@@ -73,6 +73,13 @@ export async function restoreSaid(db: Db, site: Site): Promise<string | undefine
 const runningSaid = ({ backup, at }: { backup: string; at: Date | number }) =>
   `${began(backup, at)} and is still running. The site can start once it is done.`
 
+/** The restore that a note of this site says began, unless it was stopped before it wrote anything. */
+export function restoreNoted(site: Site): string | undefined {
+  const note = noted(site)
+  const at = note?.before || (note && onFile(site) && fileHeld(lockOf(site)))
+  return note && at ? restoreCutShortSaid(note) : undefined
+}
+
 /** Keeps restores off while a server starts; `refused` says which one is there, or was cut short. */
 export async function keepRestoresOff(
   site: Site,
@@ -88,9 +95,10 @@ export async function keepRestoresOff(
           ? runningSaid(hold.heldBy)
           : 'A backup is being restored on this database. The site can start once that is done.',
     }
-  if (!note || (!note.before && !(onFile(site) && fileHeld(lockOf(site))))) return hold
+  const refused = restoreNoted(site)
+  if (refused === undefined) return hold
   await hold.release()
-  return { refused: restoreCutShortSaid(note) }
+  return { refused }
 }
 
 /** Why nothing may open the site's database now, as a restore is at it or was cut short. */
