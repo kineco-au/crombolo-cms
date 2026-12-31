@@ -88,6 +88,11 @@ export type Actor =
       kind: 'user'
       principal: ContentPrincipal
       origin: ActorOrigin
+      /**
+       * The site's own code writes as them, or it is an extension acting as itself: they write in
+       * Main where no workspace is named (stories 298, 308).
+       */
+      siteCode?: true
       skipApproval?: boolean
       withoutApproval?: WithoutApproval
     }
@@ -148,14 +153,18 @@ export const memberActor = (
   }
 }
 
+/** What the id of an extension acting as itself starts with; a person's is a UUID. */
+export const EXTENSION_ACTOR = 'extension:'
+
 export const userActor = (
   principal: ContentPrincipal,
   origin: Partial<ActorOrigin> = {},
-  options: WithoutApprovalAsked = {},
+  options: WithoutApprovalAsked & { siteCode?: true } = {},
 ): Actor => ({
   kind: 'user',
   principal,
   origin: { source: 'request', ...origin },
+  ...(options.siteCode || principal.id.startsWith(EXTENSION_ACTOR) ? { siteCode: true } : {}),
   ...(options.skipApproval ? { skipApproval: true } : {}),
   ...withoutApprovalOf(options),
 })

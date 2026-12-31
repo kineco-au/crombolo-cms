@@ -429,8 +429,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     refusalReason,
     checkItem,
     protectedPage,
-    coveredBy: async (writes) =>
-      options.mainWritten?.() ? undefined : onlyFromWorkspace(db, writes),
+    coveredBy: async (writes, siteCode) => {
+      if (options.mainWritten?.()) return undefined
+      return siteCode ? coveredInMain(db, writes) : onlyFromWorkspace(db, writes)
+    },
   }
   // Story 1151: what restores something in Main makes a change of its own.
   const restoring: RestoreAsChange = (actor, asked, run) => restoreOne(actor, asked, run)

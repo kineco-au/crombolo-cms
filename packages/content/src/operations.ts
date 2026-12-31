@@ -167,6 +167,18 @@ export interface CoveredBy {
   mainOnly?: boolean
 }
 
+/** What code is told where it changes a page that is live in Main, whose draft Main doesn't keep. */
+export const LIVE_NOT_CHANGED =
+  "This page is live, so the site's code cannot change it here. It can change one that is not published."
+
+/** What code is told where it changes a media item in Main, where every one is live. */
+export const MEDIA_NOT_CHANGED =
+  "This media item is live, so the site's code cannot change it here. It can add one, and delete one."
+
+/** The pages a write alters as they stand, which code does in Main only where they aren't live. */
+export const alteredBy = (writes: readonly CoveredWrite[]): string[] =>
+  writes.flatMap((write) => (write.does === 'change' || write.does === 'move' ? [write.key] : []))
+
 /** Why every direct write to Main is refused. */
 export const MAIN_MERGE_ONLY_WORDS =
   'Main takes changes only from a workspace: make this change in one.'
@@ -275,8 +287,11 @@ export interface DocumentOperationsOptions {
     key: string,
     act: 'publish' | 'unpublish',
   ): Promise<boolean>
-  /** In Main, why a write is refused, naming what it is about: it is made in a workspace. */
-  coveredBy?(writes: readonly CoveredWrite[]): Promise<CoveredBy | undefined>
+  /**
+   * In Main, why a write is refused, naming what it is about: it is made in a workspace. The
+   * site's own code is refused only what a workflow covers.
+   */
+  coveredBy?(writes: readonly CoveredWrite[], siteCode?: boolean): Promise<CoveredBy | undefined>
   /**
    * Story 726: every check a write makes, and nothing written: a write a wrapped action makes
    * off the live site is checked as the real one is, then kept in the scratch store instead.
@@ -712,7 +727,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
 
   /**
    * The one refusal of a write to Main, for a person and the command line alike, administrators
-   * included. The site itself acts on what was already decided.
+   * included, but for the site's own code. The site itself acts on what was already decided.
    */
   const coveredRefusal = async (
     actor: Actor,
@@ -720,9 +735,13 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   ): Promise<Refusal | undefined> => {
     if (workspace !== undefined || !options.coveredBy) return undefined
     if (actor.kind !== 'user' && actor.kind !== 'operator') return undefined
-    const by = writes.length > 0 ? await options.coveredBy(writes) : undefined
-    if (!by) return undefined
-    return { ...refuse('covered', 409, coveredWords(by)), covered: by }
+    const siteCode = actor.kind === 'user' && actor.siteCode === true
+    const by = writes.length > 0 ? await options.coveredBy(writes, siteCode) : undefined
+    if (by) return { ...refuse('covered', 409, coveredWords(by)), covered: by }
+    if (siteCode)
+      for (const key of alteredBy(writes))
+        if ((await repo.byKey(key))?.published) return refuse('invalid', 400, LIVE_NOT_CHANGED)
+    return undefined
   }
 
   /** A user may not change a property their groups only read (story 088). */

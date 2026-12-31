@@ -956,6 +956,9 @@ if (made.isOk()) await site().content.publish(made.value.key)
 - **Where it writes:** a route, an action, a job or an event handler. A page render only reads,
   and a write from one answers `forbidden`. A bundle's routes do not act as the site.
   On a workspace's site a route's and an action's writes are the workspace's changes.
+- **In Main it doesn't change a live page** (story 1119): where the site names no workspace, `create`,
+  `publish`, `unpublish`, `delete` and an `update` of a page that isn't live are written there. An
+  `update` of a live one answers `badRequest`, saying so.
 - **Audited** as the API user, the entry naming the code: `Through route POST /listings`,
   `Through action listings.publish`, `Through job imports.nightly`,
   `Through event Crombolo.ContentPublish`. Notifications say the same.
