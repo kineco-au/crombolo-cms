@@ -37,9 +37,25 @@ Seen while `1133` was built, 2026-12-30. Until 0.117.0 an undo of a change of or
 
 ## Acceptance criteria
 
-- [ ] A test makes such a site and shows that `crombolo content check` says nothing of it, or shows what it says and corrects this doc.
-- [ ] `crombolo content check` names the parent and the items that share a place, for pages, media and the Library, in Main and in a workspace.
-- [ ] In Main, `crombolo content check --repair order` gives each a place of its own, in the order they are shown in now, and says so.
-- [ ] A sound site gets no such finding, one with items in the recycle bin or an order given in a workspace among them.
-- [ ] No new `crombolo` command: `content check`, with `--repair`, does it. No operation added, so nothing joins the pairs and sequences of `938`.
-- [ ] `docs/operations.md`, and release notes. SQLite and Postgres.
+- [x] A test makes such a site and shows that `crombolo content check` says nothing of it, or shows what it says and corrects this doc.
+- [x] `crombolo content check` names the parent and the items that share a place, for pages, media and the Library, in Main and in a workspace.
+- [x] In Main, `crombolo content check --repair order` gives each a place of its own, in the order they are shown in now, and says so.
+- [x] A sound site gets no such finding, one with items in the recycle bin or an order given in a workspace among them.
+- [x] No new `crombolo` command: `content check`, with `--repair`, does it. No operation added, so nothing joins the pairs and sequences of `938`.
+- [x] `docs/operations.md`, and release notes. SQLite and Postgres.
+
+## Implementation
+
+- **Shown first.** `tests/stored-damage.test.ts` and `tests/cli-content-damage.test.ts` made such a site, and `content check` said nothing of it.
+- **`packages/data/src/repositories/shared-places.ts`** finds the places. It goes through Main's items a slice at a time and asks of each whether another has its number, wherever that one is. Each place found is then read whole. What it decides, `atOnePlace` and `numberedAfresh`, and what it says, `sharedPlaceSaid`, are functions of what was read, tried by cases in `tests/shared-places.test.ts`.
+- **`same-place`** is said of what holds the items. At the top of a tree nothing does, so it is said of the first of them. Three are named, then how many more. All of them are in `sharing`.
+- **`--repair order`** writes the numbers as the other repairs write theirs: under the locks of both trees, in one transaction, with a backup first and an instruction for each item changed, so caches and other servers hear of it.
+- **Who is told:** only somebody who may open each of the items.
+
+**Differs from the plan**
+
+- The repair doesn't go through the repository's `sort`, but the path of the other two repairs, which takes the same locks and tells the same caches.
+- For a workspace, `asPlaced` isn't what its publish leaves: one of Main's items at a number the workspace gives makes way (`1133`), and what it made goes last. What stays at one place is two the workspace itself gives one number, so that is what is named.
+- What the check is, is told in `docs/diagnostics.md`, where the other kinds are. `docs/operations.md` points there.
+
+**Pairs and sequences.** No operation is added. What they leave is looked at by `content check`, so they now fail where one leaves two items at one place, the Library's too.

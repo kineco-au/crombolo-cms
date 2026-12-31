@@ -1391,6 +1391,8 @@ it does in a site's own folder, and says the same.
 - **The site has to offer it.** One on an older crombolo is told apart before anything is sent.
 - **A lost connection** is asked again once by the command itself where that is safe, saying so.
   Otherwise it says the change may have gone in, and which command shows whether it did.
+- **`content check --repair order`** gives items that share a place in the order one each, on a hosted site too (story `1146`,
+  [Checking the content](diagnostics.md#checking-the-content)).
 - **CI cannot do any of this,** as each acts for a person. `content check`, `dictionary list` and
   the other reads it may.
 
@@ -2519,7 +2521,9 @@ A flag in `key_value`, read by the write gate inside every editor's write
 transaction, so it takes effect on every node at once rather than at the next
 poll. Everything an editor does to pages, media, the Library, types, templates, code
 and the dictionary is refused, in Main and in a workspace: moving to the recycle bin, deleting and undoing
-too (stories 1028 and 1239). Comments, approvals, members, users and settings are not. A refused save is a 409 like any other, naming the reason; a change staged, or
+too (stories 1028 and 1239). Comments, approvals, members, users and settings are not. A command
+that changes types, components or settings (`types update`, `components new`, `seo set`) goes ahead too, so that what keeps a site
+from starting can be put right; what it saves while a backup is put back may be lost. A refused save is a 409 like any other, naming the reason; a change staged, or
 a site pushed, is refused whole with a 503 (story 860). Readers are
 unaffected and no node drains; `/health` reports `paused`, with `until`. A content
 import writes pages as an editor does, so it is refused too: resume before importing

@@ -56,7 +56,7 @@ What was taken out is kept in the run's `reverted/` folder, so it can be got bac
 - [x] A type made since is never retired by an undo.
 - [x] Where the types can't be brought in line at the end, the undo says so and doesn't count as done.
 - [x] Removing an extension with its content, and undoing a code install, go by the same rules.
-- [x] `crombolo site revert` asks and answers the same from the command line, with `--resolve`. No operation added: the undo of an import is in the pairs and sequences of `938`, and a file saved between import and undo joins them.
+- [x] `crombolo site revert` asks and answers the same from the command line, with `--resolve`. No operation added: the undo of an import is in the pairs and sequences of `938`, and a file saved between import and undo joins them with `1082`, which has them undo files.
 - [x] `docs/content-transfer.md`, and release notes.
 
 ## Implementation

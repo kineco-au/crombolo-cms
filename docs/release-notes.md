@@ -368,6 +368,14 @@ point at `docs/stories/`.
 
   *Upgrading:* a script that undoes an import may be asked about a file where it wasn't before. An import made before 0.118.0 doesn't say what file it put there, so its undo asks nothing of one replaced since.
 
+- **`crombolo content check` says where two items share a place in the order (1146).** Before 0.118.0 an undo of a change of order, and a publish of an order given in a workspace, could leave two pages, media items or Library items with one number, so that either could come first. The check said nothing of it.
+  - It names what holds them and the items, as `same-place`, in Main and in a workspace. With `-o json` the items are in `sharing`.
+  - `crombolo content check --repair order` gives each a place of its own, in the order they are shown now, with a backup first. Two in a workspace are put right by putting them in order there.
+
+  No migration and no new command. `docs/diagnostics.md`, "Checking the content".
+
+  *Upgrading:* run `crombolo content check` once. A script that goes by its exit code may now find something on a site it passed before.
+
 - **An undo of an import puts back the files the import wrote, and no others (1139).** `crombolo site revert` put back whole folders. A template, type or style saved after the import went back to before it, and one made since was lost, with nothing said. The same went for code an import installed. Now:
   - Files the import didn't write stay as they are. A type made since stays, and so does one the import brought that an item made since uses.
   - A file the import wrote that was changed since is asked about by name. `--resolve <path>=skip` keeps it, and `--resolve <path>=discard` puts back the one from before the import. `package.json` and its `bun.lock` are one question.

@@ -26,6 +26,11 @@ Read in the code 2026-12-31, nothing run: staged media is kept in the media stor
 - They upgrade one site some minutes before the other, so the format number rises only for a change that holds public files, or every publish stops in that gap; and the refusal has a code of its own, so that it can be tried again after the upgrade.
 - A route for the bytes is listed in the protocol and has a capability name in discovery: a remote passes on only the routes it lists.
 
+**Also decided by the maintainer, 2026-12-31:**
+
+- The bytes a publish replaces or removes are kept for good, as the texts of a published change are, so that any change can be undone.
+- Public files have no limit of their own, though people who host Crombolo asked for one: the 8 GB of `CROMBOLO_REMOTE_MAX_UPLOAD_GB` holds them as it holds a push and a media file.
+
 ## Plan
 
 An outline; the builder brings a plan before building.
