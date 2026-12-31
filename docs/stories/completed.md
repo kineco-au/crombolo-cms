@@ -1021,6 +1021,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1027` | A release asks about what its workspaces do to each other (0.117.0) | should | S | done | — |
 | `977` | A sync’s smaller faults (0.117.0) | could | S | done | — |
 | `1109` | A server that waits for a restart after types are published says so (0.118.0) | should | S | done | 1111 |
+| `1205` | A template deleted in a workspace is deleted where Main moved it (0.118.0) | should | S | done | — |
 
 
 ### Epic U — The Components tab
