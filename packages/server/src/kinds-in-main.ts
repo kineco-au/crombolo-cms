@@ -41,7 +41,7 @@ export interface KindItem {
   does: KindDoing
   /** Story 906: it only arranges things, as a folder or a move in a tree does: Main takes it. */
   arranges?: boolean
-  /** Story 906: a member type's, which no workspace holds (story 540), so Main alone may take it. */
+  /** What no workspace holds, a member type (story 540) or an earlier version of media, so Main alone may take it. */
   mainOnly?: boolean
 }
 
@@ -142,7 +142,7 @@ export async function kindCoveredInMain(
     workflow: first.name,
     page: await nameOf(db, item),
     key: item.key,
-    kind: 'types',
+    ...(item.kind === 'blueprint' ? {} : { kind: item.kind }),
     mainOnly: true,
   }
   const principal = actor.kind === 'user' ? actor.principal : undefined
@@ -234,7 +234,7 @@ export function kindGate(
 ) {
   return async (
     actor: MediaActor,
-    write: { key: string | null; name?: string; does: KindDoing },
+    write: { key: string | null; name?: string; does: KindDoing; mainOnly?: boolean },
   ): Promise<KindGateAnswer> => {
     const verdict = await kindCoveredInMain(db, actor, [{ kind, ...write }], {
       on: options.on(),

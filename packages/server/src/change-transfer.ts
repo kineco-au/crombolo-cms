@@ -189,7 +189,7 @@ import {
   stageFoldersOut,
   withoutFoldersOut,
 } from './change-folders.ts'
-import { setInMainAlone, withoutSetInMain } from './change-left-out.ts'
+import { holdsNothingElse, setInMainAlone, withoutSetInMain } from './change-left-out.ts'
 import { openPagesOf } from './changes-api.ts'
 import { heldOnceChanged } from './database-files.ts'
 import { DefinitionsRefused, isDefinitionKey, isWorkflowKey } from './definition-tree.ts'
@@ -4795,7 +4795,11 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       }
     }
     // Story 695: what a workflow covers here goes through it, rather than being refused.
-    const sent = await orNothing(async () => options.sendStaged?.(workspace, principal))
+    // With nothing in it to publish or approve, it is only recorded (story 1204).
+    const nothing = bundles.every(({ change }) => holdsNothingElse(change))
+    const sent = nothing
+      ? undefined
+      : await orNothing(async () => options.sendStaged?.(workspace, principal))
     if (sent)
       return {
         ok: true,

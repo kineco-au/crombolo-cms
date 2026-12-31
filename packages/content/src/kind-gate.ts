@@ -16,6 +16,8 @@ export interface KindWrite {
   does: KindDoing
   /** Story 845: asked whether it would be taken, writing nothing, so there is nothing to record. */
   checkOnly?: boolean
+  /** What no workspace holds, so Main alone may take it. */
+  mainOnly?: boolean
 }
 
 /** The gate's answer: refused, or allowed with what follows a write it let past its workflows. */
