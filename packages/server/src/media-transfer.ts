@@ -130,7 +130,12 @@ export function lastingMediaTypes() {
     asked: ImportInto & Pick<ImportFile, 'fileName' | 'shown'>,
     type: { key: string; name: string } | undefined,
   ): void => {
-    const like = JSON.stringify([asked.parent, extname(asked.fileName).toLowerCase()])
+    const like = JSON.stringify([
+      asked.parent,
+      // On a dry run, a folder not made yet has the parent of the one it would be in.
+      asked.below === true,
+      extname(asked.fileName).toLowerCase(),
+    ])
     const was = made.get(like)
     if (!was) {
       if (type) made.set(like, type)

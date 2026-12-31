@@ -27,6 +27,36 @@ setDefaultTimeout(120_000)
 
 type Site = Awaited<ReturnType<typeof mediaLanguageSite>>
 
+/** Two media types for one kind of file: one for the top, the other, which Folder takes, for folders. */
+const TWO_TYPES = {
+  'components/data-types/planFile.type.ts': `import { dataType } from '@crombolo/crombolo/schema'
+
+export const planFile = dataType({
+  name: 'Plan file',
+  editor: 'Umbraco.UploadField',
+  editorUi: 'Umb.PropertyEditorUi.UploadField',
+  config: { fileExtensions: ['plan'] },
+})
+`,
+  ...Object.fromEntries(
+    [
+      ['sitePlan', 'Site plan', true],
+      ['umbracoMediaArticle', 'Filed plan', false],
+    ].map(([alias, name, top]) => [
+      `components/media-types/${alias}.type.ts`,
+      `import { mediaType } from '@crombolo/crombolo/schema'
+import { planFile } from '../data-types/planFile.type.ts'
+
+export const ${alias} = mediaType({
+  name: '${name}',
+  allowAtRoot: ${top},
+  properties: { umbracoFile: { type: planFile, name: 'File' } },
+})
+`,
+    ]),
+  ),
+}
+
 let version = 1
 /** Gives the page type `plain` a field more, as types published or deployed do: the site's version goes up. */
 const saveAType = async (s: Site) => {
@@ -55,6 +85,7 @@ describe(`an import of media in this folder (${dialectUnderTest}, story 1074)`, 
       whole: true,
       files: {
         ...MEDIA_TRANSFER_TYPES,
+        ...TWO_TYPES,
         'components/content-types/note.type.ts': `import { blockType, textstring } from '@crombolo/crombolo/schema'
 
 export const note = blockType({
@@ -119,6 +150,49 @@ export const note = blockType({
     )
   const REFUSED =
     'was not imported. The media type "Guide", which others like it were made as, was changed or removed while the import ran.'
+
+  test('says on a dry run the types it then makes the files as (story 1128)', async () => {
+    const { config } = s.h.server
+    const site = createMediaImport(
+      {
+        db,
+        media: await siteMediaOperations(db, config, { asked: true }),
+        files: new MediaFileStore(await mediaStoreFor(config)),
+        anyPlace: true,
+      },
+      commandActor(),
+    )
+    const run = async (dryRun: boolean) => {
+      const said: string[] = []
+      const file = async (into: { parent: string | null; below?: true }, shown: string) => {
+        const bytes = new TextEncoder().encode(shown)
+        const name = shown.split('/').at(-1) as string
+        const asked = { ...into, name, fileName: name, shown, size: bytes.length, culture: null }
+        const { action, type } = await site.file(
+          { ...asked, dryRun },
+          async () => new Bun.CryptoHasher('sha256').update(bytes).digest('hex'),
+          new Blob([bytes]),
+        )
+        said.push(`${shown} ${action} ${type}`)
+      }
+      const folder = async (into: { parent: string | null; below?: true }, name: string) => {
+        const { key } = await site.folder({ ...into, name, shown: name, dryRun })
+        return key === null ? { parent: into.parent, below: true as const } : { parent: key }
+      }
+      await file({ parent: null }, 'a.plan')
+      const sub = await folder({ parent: null }, 'plans')
+      await file(sub, 'plans/b.plan')
+      await file(await folder(sub, 'deep'), 'plans/deep/c.plan')
+      return said
+    }
+    const dry = await run(true)
+    expect(dry).toEqual([
+      'a.plan created Site plan',
+      'plans/b.plan created Filed plan',
+      'plans/deep/c.plan created Filed plan',
+    ])
+    expect(await run(false)).toEqual(dry)
+  })
 
   test('refuses by name a file whose type was changed so that it takes it no more', async () => {
     const file = await importing()
@@ -198,6 +272,33 @@ describe(`an import of media into a hosted site (${dialectUnderTest}, story 1074
   const cleanup: Array<() => Promise<unknown> | unknown> = []
   afterEach(async () => {
     while (cleanup.length > 0) await cleanup.pop()?.()
+  })
+
+  test('says on a dry run the types it then makes the files as (story 1128)', async () => {
+    const h = await hostedMedia(cleanup, { files: TWO_TYPES })
+    for (const path of ['a.plan', 'sub/b.plan', 'sub/deep/c.plan']) h.put(`plans/${path}`, path)
+    h.put('kept/Kept/a.plan', 'a')
+    expect((await h.run('media', 'import', 'kept')).code).toBe(0)
+    const said = async (...args: string[]) => {
+      const done = await h.run('media', 'import', 'plans', ...args)
+      expect(done.code, done.err).toBe(0)
+      return Object.fromEntries(
+        [...done.out.matchAll(/(\S+\.plan) {2}\((.*)\)/g)].map(([, path, type]) => [path, type]),
+      )
+    }
+    for (const [where, top] of [
+      [['--under', '/Kept'], 'Filed plan'],
+      [['--workspace', 'Plans'], 'Site plan'],
+      [[], 'Site plan'],
+    ] as const) {
+      const dry = await said(...where, '--dry-run')
+      expect(dry).toEqual({
+        'a.plan': top,
+        'sub/b.plan': 'Filed plan',
+        'sub/deep/c.plan': 'Filed plan',
+      })
+      expect(await said(...where)).toEqual(dry)
+    }
   })
 
   test('goes on though a type is saved between and as its files arrive', async () => {

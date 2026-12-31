@@ -54,6 +54,8 @@ export interface HostedOptions {
   remote?: Partial<CromboloConfig['remote']>
   /** Whether a workflow covers media. */
   covered?: boolean
+  /** More of the site's files. */
+  files?: Record<string, string>
 }
 
 export async function hostedMedia(
@@ -65,6 +67,7 @@ export async function hostedMedia(
     whole: true,
     files: {
       ...MEDIA_TRANSFER_TYPES,
+      ...options.files,
       ...(options.covered ? { 'components/workflows/brand.ts': REVIEW } : {}),
     },
     config: {
