@@ -203,12 +203,12 @@ const KEYS = [1, 2, 3].map((n) => `0b1c8e3a-1251-4a5b-9c1d-00000000125${n}`)
 type Named = Record<string, number>
 
 /** A site synced from files that name the keys one way, then another. */
-async function fromFiles(filesOf: (named: Named) => Record<string, string>) {
+async function fromFiles<N>(filesOf: (named: N) => Record<string, string>) {
   const db = await migratedDb()
   open.push(db)
   await seedContent(db)
   let n = 0
-  const sync = (named: Named, options: Partial<SyncOptions> = {}) => {
+  const sync = (named: N, options: Partial<SyncOptions> = {}) => {
     const root = mkdtempSync(join(tmpdir(), 'crombolo-names-'))
     dirs.push(root)
     const version = `1.${n++}.0`
@@ -355,4 +355,108 @@ export const ${alias} = dataType({
     for (const [alias, n] of Object.entries(after))
       expect(all.find((one) => one.alias === alias)?.name).toBe(`Of ${n}`)
   })
+})
+
+/** Files that state no key, changed to ones that state those the site has, and put back as they were. */
+const UNDONE: ReadonlyArray<[string, string[], Record<string, string | undefined>]> = [
+  ['two that changed names', ['alpha', 'bravo'], { alpha: 'bravo', bravo: 'alpha' }],
+  ['one renamed, another under its name', ['alpha'], { bravo: 'alpha', alpha: undefined }],
+  ['one renamed, another under its name, last', ['bravo'], { alpha: 'bravo', bravo: undefined }],
+  ['one renamed to a removed one’s', ['alpha', 'bravo'], { alpha: 'bravo' }],
+  ['one renamed to a removed one’s, last', ['alpha', 'bravo'], { bravo: 'alpha' }],
+  [
+    'three that changed names round',
+    ['alpha', 'bravo', 'charlie'],
+    { alpha: 'bravo', bravo: 'charlie', charlie: 'alpha' },
+  ],
+]
+const NEW_KEY = '0b1c8e3a-1251-4a5b-9c1d-000000001259'
+const keyLine = (key: string | undefined) => (key ? `key: '${key}', ` : '')
+
+/** What is told apart in files: how it is written, and what the site has, by name. */
+const WRITTEN: ReadonlyArray<
+  [
+    string,
+    (all: Record<string, string | undefined>) => Record<string, string>,
+    (db: Db) => Promise<ReadonlyArray<{ alias?: string | null | undefined; key: string }>>,
+  ]
+> = [
+  [
+    'types',
+    (all) =>
+      Object.fromEntries(
+        Object.entries(all).map(([alias, key]) => [
+          `components/content-types/${alias}.type.ts`,
+          `import { pageType } ${FROM}\n\nexport const ${alias} = pageType({ ${keyLine(key)}name: 'A' })\n`,
+        ]),
+      ),
+    (db) => new ContentTypeRepository(db).all(),
+  ],
+  [
+    'fields',
+    (all) => ({
+      'components/content-types/article.type.ts': `import { pageType, textstring } ${FROM}
+
+export const article = pageType({
+  name: 'Article',
+  properties: {
+${Object.entries(all)
+  .map(([alias, key]) => `    ${alias}: { ${keyLine(key)}type: textstring, name: 'A' },`)
+  .join('\n')}
+  },
+})
+`,
+    }),
+    async (db) => (await new ContentTypeRepository(db).byAlias('article'))?.properties ?? [],
+  ],
+  [
+    'data types',
+    (all) =>
+      Object.fromEntries(
+        Object.entries(all).map(([alias, key]) => [
+          `components/data-types/${alias}.type.ts`,
+          `import { dataType } ${FROM}
+
+export const ${alias} = dataType({
+  ${keyLine(key)}name: 'A',
+  editor: 'Umbraco.TextBox',
+  editorUi: 'Umb.PropertyEditorUi.TextBox',
+})
+`,
+        ]),
+      ),
+    (db) => new DataTypeRepository(db).all(),
+  ],
+]
+
+describe(`names put back in files that state no key (${dialectUnderTest})`, () => {
+  for (const [what, write, read] of WRITTEN)
+    test.each(UNDONE)(`${what}: %s`, async (_, names, after) => {
+      const { db, sync } = await fromFiles(write)
+      const all = async () =>
+        Object.fromEntries(
+          (await read(db)).flatMap(({ alias, key }) =>
+            alias && ['alpha', 'bravo', 'charlie'].includes(alias) ? [[alias, key]] : [],
+          ),
+        )
+      const applied = async (named: Record<string, string | undefined>) => {
+        const report = await sync(named)
+        expect(report.action, report.reason).toBe('applied')
+        expect(report.assignedKeys).toEqual([])
+      }
+      const plain = Object.fromEntries(names.map((alias) => [alias, undefined]))
+      await applied(plain)
+      const before = await all()
+      expect(Object.keys(before).sort()).toEqual(names)
+      const stated = Object.fromEntries(
+        Object.entries(after).map(([alias, was]) => [
+          alias,
+          was === undefined ? NEW_KEY : before[was],
+        ]),
+      )
+      await applied(stated)
+      expect(await all()).toEqual(stated as Record<string, string>)
+      await applied(plain)
+      expect(await all()).toEqual(before)
+    })
 })
