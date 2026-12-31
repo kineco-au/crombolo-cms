@@ -74,9 +74,6 @@ export function beforeEditBegins(db: Db, hook: ((db: Db) => Promise<void>) | und
 /** How long a person's direct edits keep gathering in one change. */
 export const EDIT_WINDOW_MS = 10 * 60 * 1000
 
-/** Where a change keeps a page's schedule among its items (story 395): `schedules/<page key>`. */
-export const SCHEDULE_PREFIX = 'schedules/'
-
 /** Story 411: where a change keeps a page's place and whether it was published: `places/<key>`. */
 export const PLACE_PREFIX = 'places/'
 

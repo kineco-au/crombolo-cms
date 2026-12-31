@@ -8,11 +8,14 @@ import {
   type Db,
   DocumentRepository,
   UserRepository,
+  WorkspaceRepository,
 } from '@crombolo/data'
 import { aboutMain } from './support/about-main.ts'
 import { command } from './support/command.ts'
+import { timeHeldInWorkspace, timesInMain } from './support/page-times.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
+const PAGE = '00000000-0000-4000-8000-00000000000'
 let site: string
 const ok = (args: string[], stdin?: string) => {
   const run = command(args, {
@@ -63,7 +66,7 @@ export const contentPage = pageType({
 }, 180_000)
 afterAll(() => rmSync(site, { recursive: true, force: true }))
 
-test('upgrade check and --plan say how many drafts move, and upgrade moves them', async () => {
+test('upgrade check and --plan say how many drafts and times move, and upgrade moves them', async () => {
   aboutMain('1123')
   await database(async (db) => {
     const type = await db.q
@@ -78,7 +81,7 @@ test('upgrade check and --plan say how many drafts move, and upgrade moves them'
     const repo = new DocumentRepository(db, { nodeState: { version, revision } })
     for (const [n, userId] of users.entries()) {
       const input = (value: string) => ({
-        key: `00000000-0000-4000-8000-00000000000${n}`,
+        key: `${PAGE}${n}`,
         contentTypeKey: String(type.unique_id),
         parentKey: null,
         userId,
@@ -89,16 +92,31 @@ test('upgrade check and --plan say how many drafts move, and upgrade moves them'
       await repo.publish(input('').key, null)
       await repo.update(input('draft'), { answer: false })
     }
+    await timesInMain(db, `${PAGE}0`, { unpublish: '2099-02-01T09:00:00Z' })
+    const old = await new WorkspaceRepository(db).open({
+      name: 'Old',
+      ownerId: admin?.id as number,
+    })
+    await timeHeldInWorkspace(db, old.key, `${PAGE}1`, '2099-03-01T09:00:00Z')
   })
-  const drafts = { drafts: 2, workspaces: 2 }
-  expect(json('upgrade', 'check')).toMatchObject({ drafts })
-  expect(ok(['upgrade', 'check'])).toContain('moves 2 drafts in Main into 2 workspaces')
+  const drafts = { drafts: 2, workspaces: 2, scheduled: 1 }
+  const off = { name: 'Page 1', does: 'publish', at: '2099-03-01T09:00:00.000Z', workspace: 'Old' }
+  expect(json('upgrade', 'check')).toMatchObject({ drafts, timesOff: [off] })
+  const said = ok(['upgrade', 'check'])
+  expect(said).toContain('moves 2 drafts in Main into 2 workspaces')
+  expect(said).toContain('makes 1 scheduled change of the times')
+  expect(said).toContain('"Page 1" in the workspace "Old" was to go live on 2099-03-01 09:00 UTC')
   expect(json('upgrade', '--plan')).toMatchObject({ plan: { drafts } })
   expect(json('upgrade', '--backup-taken')).toMatchObject({
     changed: true,
     drafts: { moved: 2, workspaces: [expect.any(String), expect.any(String)], left: [] },
+    timesOff: [off],
   })
-  expect(json('upgrade', 'check')).toMatchObject({ drafts: { drafts: 0, workspaces: 0 } })
+  expect(json('upgrade', 'check')).toMatchObject({
+    drafts: { drafts: 0, workspaces: 0, scheduled: 0 },
+    timesOff: [],
+  })
+  expect(ok(['changes', '--state', 'scheduled'])).toContain('2099-02-01T09:00')
   const listed = ok(['workspace', 'list'])
   expect(listed).toContain("'s drafts, ")
   expect(listed).toContain('Drafts of people who have left')

@@ -147,9 +147,6 @@ const REFUSED: Record<string, string[]> = {
   ],
 }
 
-/** Refused together, where one after the other drops the time with its page and says nothing. */
-const MORE = ['document delete, then time']
-
 for (const kind of ['document', 'media', 'element'] as const)
   describe(`${kind} (${dialectUnderTest}, story 967)`, () => {
     const names = Object.keys(acts(kind))
@@ -164,8 +161,7 @@ for (const kind of ['document', 'media', 'element'] as const)
             async () => [await s.seen(kind), await s.standing()],
           )
           if (after.length > 0) refused.push(`${one}, then ${two}`)
-          const expected = after.length > 0 || MORE.includes(`${kind} ${one}, then ${two}`)
-          expect(preview.length > 0, [...preview, '|', ...after].join('\n')).toBe(expected)
+          expect(preview.length > 0, [...preview, '|', ...after].join('\n')).toBe(after.length > 0)
         })
     test('which of them are refused', () => {
       expect(refused).toEqual(REFUSED[kind] as string[])
