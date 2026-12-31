@@ -14,7 +14,6 @@ interface Carried {
   kept: readonly Kept[]
 }
 
-const EACH: readonly SequenceTree[] = ['pages', 'media', 'library']
 const ITS = /^carried: /
 
 export const CARRIED: readonly Carried[] = [
@@ -44,23 +43,6 @@ export const CARRIED: readonly Carried[] = [
         trees: ['mixed'],
         ahead: true,
         steps: ['one workspace: removeField the rare type', 'one workspace: bin Rare'],
-      },
-    ],
-  },
-  {
-    // What an import makes again after it was deleted for good is left out, unsaid.
-    story: 1082,
-    fault: /^carried: ([^:]*: (bin|in) is |.* is not there$)/,
-    after: [/ in Main: import/, / in Main: delete/],
-    kept: [
-      {
-        name: 'carried: imported again after a deletion',
-        trees: ['media'],
-        steps: [
-          'Main: import Below',
-          'Main: delete what is below what step 1 made',
-          'Main: import what step 1 made',
-        ],
       },
     ],
   },
@@ -224,24 +206,6 @@ export const CARRIED: readonly Carried[] = [
     after: [/^library in .*: (bin|delete)/],
     kept: [
       { name: 'carried: a Library folder binned', trees: ['library'], steps: ['Main: bin Below'] },
-    ],
-  },
-  {
-    // The undo of an import can’t be taken to another site.
-    story: 1082,
-    fault: /^carried: (the change was not given: .*bundle-before-files|[^:]*: (bin|in) is )/,
-    after: [/: import/, / in Main: undo/],
-    kept: [
-      {
-        name: 'carried: an import undone',
-        trees: EACH,
-        steps: ['Main: import Spare', 'Main: undo step 1'],
-      },
-      {
-        name: 'carried: an import by a workspace undone',
-        trees: ['library'],
-        steps: ['one workspace: import Below', 'one workspace: go live', 'Main: undo step 2'],
-      },
     ],
   },
   {

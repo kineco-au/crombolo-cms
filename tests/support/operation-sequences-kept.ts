@@ -1443,5 +1443,27 @@ export const KEPT: readonly Kept[] = [
       'Main: undo step 3',
     ],
   },
+  {
+    name: 'carried: imported again after a deletion (1082)',
+    carried: true,
+    trees: ['media'],
+    steps: [
+      'Main: import Below',
+      'Main: delete what is below what step 1 made',
+      'Main: import what step 1 made',
+    ],
+  },
+  {
+    name: 'carried: an import undone (1082)',
+    carried: true,
+    trees: ALL,
+    steps: ['Main: import Spare', 'Main: undo step 1'],
+  },
+  {
+    name: 'carried: an import by a workspace undone (1082)',
+    carried: true,
+    trees: ['library'],
+    steps: ['one workspace: import Below', 'one workspace: go live', 'Main: undo step 2'],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]
