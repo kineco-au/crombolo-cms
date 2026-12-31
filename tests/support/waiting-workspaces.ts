@@ -3,7 +3,7 @@
 import { expect } from 'bun:test'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { UserGroupRepository } from '@crombolo/data'
+import { readAllWorkflows, UserGroupRepository, WORKFLOWS_KEY } from '@crombolo/data'
 import { type EmailMessage, REMOTE_API_PATH } from '@crombolo/server'
 import type { webhookPayload } from '../../packages/server/src/webhooks.ts'
 import { BACKOFFICE, type Harness, ORIGIN, signedInServer, signInAsGroup, V1 } from './harness.ts'
@@ -292,3 +292,31 @@ export async function site(
 }
 
 export type Site = Awaited<ReturnType<typeof site>>
+
+/** A workflow synced since, over this type. */
+export async function cover(s: Site, typeAlias: string, name: string) {
+  const all = await readAllWorkflows(s.db)
+  const [like] = all
+  if (!like) throw new Error('No workflow is synced.')
+  const text = JSON.stringify(like)
+  const {
+    alias,
+    name: called,
+    appliesTo,
+  } = like.workflow as unknown as {
+    alias: string
+    name: string
+    appliesTo: { contentTypes: string[] }
+  }
+  const made = JSON.parse(
+    text
+      .replaceAll(`"${alias}"`, '"notesReview"')
+      .replaceAll(`"${called}"`, JSON.stringify(name))
+      .replaceAll(`"${appliesTo.contentTypes[0]}"`, `"${typeAlias}"`),
+  )
+  await s.db.q
+    .updateTable('key_value')
+    .set({ value: JSON.stringify([...all, made]) })
+    .where('key', '=', WORKFLOWS_KEY)
+    .execute()
+}
