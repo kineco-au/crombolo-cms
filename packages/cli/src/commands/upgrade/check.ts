@@ -365,6 +365,13 @@ export default class UpgradeCheck extends BaseCommand {
         },
       },
       {
+        name: 'filesLeft',
+        type: 'array',
+        description:
+          'the number of each workspace that is gone and left its files, which nothing uses (story 1263)',
+        items: { type: 'integer' },
+      },
+      {
         name: 'recycleBin',
         type: 'object',
         nullable: true,
@@ -578,6 +585,7 @@ export default class UpgradeCheck extends BaseCommand {
         webhookChanges: report.webhookChanges,
         webhookFiles: report.webhookFiles,
         sameNames: report.sameNames,
+        filesLeft: report.filesLeft,
         recycleBin: report.recycleBin,
         unstatedSkip,
         retiredSettings: retired,

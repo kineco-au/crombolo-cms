@@ -75,6 +75,19 @@ export const keptText = (
   change: Pick<WorkspaceFileChange, 'base' | 'now' | 'lost'>,
 ): string | null => textIfKept(change, 'now') ?? textIfKept(change, 'base') ?? null
 
+/** The numbers of workspaces that have files and aren't there (story 1263). */
+export async function filesOfNoWorkspace(db: Db): Promise<number[]> {
+  const rows = await db.q
+    .selectFrom('workspace_file as f')
+    .leftJoin('workspace as w', 'w.id', 'f.workspace_id')
+    .select('f.workspace_id')
+    .distinct()
+    .where('w.id', 'is', null)
+    .orderBy('f.workspace_id')
+    .execute()
+  return rows.map((row) => Number(row.workspace_id))
+}
+
 export class WorkspaceFileRepository {
   #db: Db
 
@@ -126,6 +139,8 @@ export class WorkspaceFileRepository {
     workspaceId: number,
     files: ReadonlyArray<readonly [string, string]>,
   ): Promise<void> {
+    // A workspace lost as it was opened left its files under a number SQLite gives again (story 1263).
+    await tx.q.deleteFrom('workspace_file').where('workspace_id', '=', workspaceId).execute()
     for (const some of inChunks(files))
       await tx.q
         .insertInto('workspace_file')

@@ -29,6 +29,7 @@ import {
   dataTypeSettingsMigration,
   describeRefFailure,
   diagnosticsMigration,
+  filesOfNoWorkspace,
   type GroupLosing,
   goesFromBin,
   groupsLosing,
@@ -732,6 +733,7 @@ export async function upgradeCheck(
       webhookFiles: webhookFilesLeft(config.schemaDir),
       // Before the first migration there is nothing to read.
       sameNames: await pagesOfOneName(db).catch(() => []),
+      filesLeft: await filesOfNoWorkspace(db).catch(() => []),
       recycleBin: await binGoing(db, config.recycleBinDays).catch(() => null),
       bundles: bundles.map((bundle) => ({
         id: bundle.id,
