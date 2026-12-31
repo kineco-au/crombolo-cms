@@ -367,6 +367,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1224` | A site in production starts again after a workflow is changed in Settings (0.117.1) | must | S | done | — |
 | `1236` | A workflow that lacks a part is refused in words (0.118.0) | should | S | done | — |
 | `1250` | A page goes only where all below it is theirs to delete (0.118.0) | must | S | done | 1223 |
+| `1292` | A place that is closed to somebody, or of another kind, is answered as one that isn't there (0.118.0) | should | S | done | — |
 | `1253` | A remote import’s option of the wrong kind is refused (0.118.0) | should | S | done | 1210 |
 
 ### Epic J — Forms
@@ -691,6 +692,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1144` | A restore keeps servers and other restores off for all of the time it runs (0.118.0) | should | S | done | 1136 |
 | `1230` | Commands say when a restore was cut short (0.118.0) | should | S | done | 1144 |
 | `1245` | A server started on older files doesn’t take away what was published since (0.118.0) | must | M | done | — |
+| `1260` | The types' version is the server's once its publish commits (0.118.0) | must | S | done | 1098 |
 
 ### Epic S — Workspaces and changes
 
