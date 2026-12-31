@@ -3,8 +3,10 @@ import { describe, expect, test } from 'bun:test'
 import {
   codeRefused,
   codeWaits,
+  folderShared,
   foldersRefused,
   installsRefused,
+  packagesAfter,
   publishedCode,
   restartReason,
   sentCodeRefused,
@@ -112,6 +114,9 @@ describe('what a publish of the site’s own code asks', () => {
   ])('a server %s', (_what, here, servers, says) => {
     const code = { restarts: ['routes/a.ts'], installs: [] }
     const refused = foldersRefused(code, here, servers)
+    expect(folderShared(here, servers)).toBe(
+      says === undefined ? 'shared' : says === 'don’t share a folder' ? 'apart' : 'unsaid',
+    )
     if (says === undefined) expect(refused).toBeUndefined()
     else expect(refused).toContain(says)
     expect(foldersRefused({ restarts: [], installs: [] }, here, servers)).toBeUndefined()
@@ -124,5 +129,35 @@ describe('what a publish of the site’s own code asks', () => {
       'crombolo.config.ts and routes/a.ts published',
     )
     expect(restartReason(['a', 'b', 'c', 'd'])).toBe('4 files of the site’s own code published')
+  })
+
+  const plan = (writes: Record<string, string | null>, befores: Record<string, string | null>) => ({
+    writes,
+    befores,
+  })
+  const JSON_FILE = 'site/package.json'
+  const LOCK = 'site/bun.lock'
+  test.each([
+    ['none', [], undefined],
+    ['no package file', [plan({ 'site/routes/a.ts': 'a' }, {})], undefined],
+    ['one changed', [plan({ [LOCK]: 'new' }, { [LOCK]: 'lock' })], ['json', 'new']],
+    ['one taken away', [plan({ [LOCK]: null }, { [LOCK]: 'lock' })], ['json', null]],
+    [
+      'two after one another',
+      [
+        plan({ [LOCK]: 'first' }, { [LOCK]: 'lock' }),
+        plan({ [LOCK]: 'second', [JSON_FILE]: 'more' }, { [LOCK]: 'first', [JSON_FILE]: 'json' }),
+      ],
+      ['more', 'second'],
+    ],
+  ])('the packages after changes: %s', (_what, plans, after) => {
+    const here = () => ({ 'package.json': 'json', 'bun.lock': 'lock', 'bun.lockb': null })
+    expect(packagesAfter(plans, here)).toEqual(
+      after && {
+        'package.json': after[0] as string | null,
+        'bun.lock': after[1] as string | null,
+        'bun.lockb': null,
+      },
+    )
   })
 })

@@ -984,6 +984,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     // Story 672: the approvers an administrator's publish without approval passed over.
     tell: (tx, told) => tellApprovers(tx, { email, backOfficeUrl: backOfficeUrl(config) }, told),
   })
+  const stopping = new AbortController()
   const operations = createNodeOperations({
     db,
     config,
@@ -1002,6 +1003,7 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
     background: (queuedBy) => jobRunner.jobsFor(CORE_JOB_OWNER, queuedBy),
     takeViews: () => snapshots.refresh(),
     settingsPublished: () => hooks.onSearchSettingsChanged?.(),
+    stopping: stopping.signal,
     // Story 600: each try at the service is a core job, on the node that runs them.
     ...(config.translation
       ? {
@@ -2117,6 +2119,8 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
         })
     },
     /** Stops listening, the jobs and the runner, letting what is running finish or go back; then the extensions' processes. */
+    /** Gives up the packages being tried before a publish (story 1220). */
+    stopTrials: () => stopping.abort(),
     async stopJobs(): Promise<void> {
       await memory?.stop()
       workerWatch.stop()

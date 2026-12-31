@@ -762,6 +762,16 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
   - Where `runtimeInstalls` is off, a change to what is installed (the lockfile, or anything in `package.json` but its name,
     scripts and the like) is refused, with nothing written, as it is published, tried or undone. Where it is on, the files are
     written and nothing is installed yet: run `bun install` before the restart.
+  - **Packages are tried before the publish.** One that changes them installs them first in a folder of its own,
+    `.crombolo/trying/`, as `bun install --frozen-lockfile --ignore-scripts` would: ten minutes at most, outside any
+    transaction, and the folder is taken away after. Where that fails the publish is refused with what the install said, and
+    nothing is written. What else refuses the publish is said first, without the wait. A rehearsal and an undo don't try them.
+    Where the site's packages, or what the workspace holds, changed meanwhile, it is refused and can be published again.
+  - **Given a time,** they are tried as the time is set, which is refused where they can't be installed; again within the hour
+    before, telling whoever set it if they can't be; and at the time, before it goes live, so it may be minutes late. Meanwhile
+    others due go live, unless they change packages too or change something it changes. Those wait for it, and the hour after
+    which a publish counts as missed starts from then. A release is tried once, with all it holds. A server that stops gives
+    the trial up, and the publish is taken up again by the next look. (`server/src/package-trial.ts`, `trials-beside.ts`)
   - Where the host delivers the code (`codeFromHost`, [`bundles.md`](bundles.md#where-the-host-delivers-the-code)), no workspace
     is given one, and one that holds some from before is refused at its publish, naming them.
   - **On servers that don't share a folder** a publish, or an undo, that holds one of these files is refused, saying why, as it

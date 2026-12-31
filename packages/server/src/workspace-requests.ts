@@ -959,6 +959,8 @@ export interface WorkspaceRequestsOptions {
     /** Story 920: who is told what it meets, that person by default. */
     told?: Principal,
   ): Promise<{ refusals: string[]; blockers: string[]; outcome?: WorkspaceMergeOutcome }>
+  /** Story 1220: why the packages it changes can't be installed, tried as it is sent with a time. */
+  packagesRefused?(workspace: Workspace): Promise<string | undefined>
   /** Story 789: refuses giving it this time before a scheduled one it clashes with. */
   clashesAt?(workspace: Workspace, at: Date, reader: Principal): Promise<void>
   /** Story 787: whether this person may merge the workspace, approved: as they may any other. */
@@ -1001,7 +1003,7 @@ export interface WorkspaceRequestsOptions {
       /** Story 788: the last thing in it, once the change it made is known. */
       closing?: (tx: Db, change: { id: string; key: string }) => Promise<void>
       /** Story 788: the time it was scheduled for, and what is said of it in the audit log. */
-      scheduled?: { at: Date; said: string }
+      scheduled?: { at: Date; said: () => string }
       /** Story 1117: when what it puts up comes down again; as it has it otherwise. */
       until?: WorkspaceUntil | null | undefined
     },
@@ -1036,7 +1038,7 @@ export interface ScheduledApproval {
   merge(
     setter: Principal,
     run: {
-      scheduled: { at: Date; said: string }
+      scheduled: { at: Date; said: () => string }
       still(tx: Db): Promise<string | undefined>
       closing(tx: Db): Promise<void>
     },
@@ -2465,6 +2467,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       asked: SendAsked & { note?: string },
     ): Promise<WorkspaceRequestView> {
       const { coverage, at, accepted, skipped } = await sendable(principal, workspace, asked)
+      const unpacked = at ? await options.packagesRefused?.(workspace) : undefined
+      if (unpacked) throw new RequestRefused(SAID.sendBlocked, 409, [unpacked])
       const asking = coverage.workflows.filter((w) => !skipped.includes(w.workflow.alias))
       const note = asked.note?.trim() || null
       const when = at ? `published at ${describeTime(at)}` : undefined

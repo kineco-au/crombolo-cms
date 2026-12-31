@@ -50,6 +50,7 @@ import {
 } from '@crombolo/data'
 import { ApprovalRefused, describeTime } from './approvals.ts'
 import { logger } from './logging.ts'
+import { triedAgain } from './package-trial.ts'
 import type { AskerTold } from './publish-requests.ts'
 import {
   ACCEPT_SCHEDULED,
@@ -63,6 +64,7 @@ import {
   touchesIn,
   waysWords,
 } from './scheduled-in-main.ts'
+import { createTrialsBeside, turnOf } from './trials-beside.ts'
 import {
   RequestRefused,
   type ScheduledApproval,
@@ -147,6 +149,12 @@ const asReason = (blocker: string) => blocker.replace(/\.\s*$/, '')
 export function lateBy(at: Date, now: Date): string | undefined {
   const minutes = Math.floor((now.getTime() - at.getTime()) / 60_000)
   return minutes < 2 ? undefined : `${minutes} minutes late`
+}
+
+/** What the audit log says of one published at its time. */
+export function scheduledSaid(at: Date, now: Date): string {
+  const late = lateBy(at, now)
+  return `scheduled for ${describeTime(at)}${late ? `, ${late}` : ''}`
 }
 
 /** The workflows changed between the check and the merge: looked at again on the next run. */
@@ -258,6 +266,11 @@ export interface GoLiveOptions {
     /** Story 920: who is told what it meets, that person by default; null where it is kept. */
     told?: Principal | null,
   ): Promise<Met>
+  /** Story 1220: the packages these change, together: whether they do, and why they can't be installed. */
+  packages: {
+    changed(those: readonly Workspace[]): Promise<boolean>
+    refused(those: readonly Workspace[]): Promise<string | undefined>
+  }
   /** Story 789: tried after those going live before it, all undone; what stands in its way. */
   rehearseAfter(
     before: readonly Workspace[],
@@ -285,7 +298,7 @@ export interface GoLiveOptions {
     principal: Principal,
     run: {
       accepted: readonly string[]
-      scheduled: { at: Date; said: string }
+      scheduled: { at: Date; said: () => string }
       still(tx: Db): Promise<string | undefined>
       closing(tx: Db): Promise<void>
     },
@@ -313,7 +326,10 @@ export interface GoLiveOptions {
 export interface ReleaseTimer {
   /** What follows one published by a server that stopped there. */
   settle(stale: Date): Promise<void>
-  publish(id: number, now: Date): Promise<{ key: string; reason?: string } | undefined>
+  publish(
+    id: number,
+    now: Date,
+  ): Promise<{ key: string; reason?: string; trying?: true } | undefined>
   /** `soon` looks at it however lately it was. */
   check(id: number, now: Date, soon: boolean): Promise<void>
   /** Those scheduled with no workspace left in them. */
@@ -332,6 +348,8 @@ export interface GoLiveTold {
 /** What a run of the timer did, by workspace key. */
 export interface GoLiveRun {
   published: string[]
+  /** Those whose packages are being tried, to be published once they have been (story 1220). */
+  trying: string[]
   failed: Array<{ key: string; reason: string }>
   checked: Array<{ key: string; reason: string | null }>
 }
@@ -355,6 +373,26 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
   const log = logger('go-live')
   // What follows a request is not cut off with it, nor holds its locks.
   const outside = AsyncLocalStorage.snapshot()
+
+  const trials = createTrialsBeside(LATE_AT_MOST_MS)
+
+  /** Story 1220: done beside the timer's loop, with nothing of what started it, and once at a time. */
+  const beside = (key: string, what: string, name: string, work: () => Promise<void>): void =>
+    outside(() => trials.start(key, () => quietly(() => each(what, name, work))))
+
+  /** Story 1220: whether these go live now, past those due before them, or wait; `heldUp` by a trial. */
+  const turnFor = async (those: readonly Workspace[], before: readonly Workspace[]) => {
+    const heldUp = before.length > 0 && (await options.packages.changed(before))
+    const packages = heldUp && (await options.packages.changed(those))
+    let inCommon = false
+    if (heldUp && !packages)
+      for (const one of those) {
+        const { open, addresses } = await clashesBefore(one, before, [])
+        inCommon ||= open.length > 0 || addresses.length > 0
+      }
+    const turn = turnOf({ before: before.length, packagesBefore: heldUp, packages, inCommon })
+    return { turn, heldUp }
+  }
 
   const nameOf = async (key: string): Promise<string> =>
     (await new UserRepository(db).byKeys([key]))[0]?.name ?? 'Its scheduler'
@@ -602,6 +640,25 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     const near = goLive.at.getTime() - now.getTime() <= TRIED_BEFORE_MS
     const whole = near && goLive.trial !== 'passed'
     const { reason, about = null } = await wrongWith(workspace, goLive, whole)
+    if (whole && reason === null && (await options.packages.changed([workspace]))) {
+      beside(`check:${workspace.key}`, 'Trying', workspace.name, async () => {
+        const why = await options.packages.refused([workspace])
+        if (!why || !triedAgain([why]))
+          await found(workspace, goLive, why ? asReason(why) : null, true)
+      })
+      return goLive.reason
+    }
+    return found(workspace, goLive, reason, whole, about)
+  }
+
+  /** Keeps what a look at one found, and tells its scheduler what is new. */
+  const found = async (
+    workspace: Workspace,
+    goLive: WorkspaceGoLive,
+    reason: string | null,
+    whole: boolean,
+    about: WorkspaceGoLive['about'] = null,
+  ): Promise<string | null> => {
     const trial = !whole ? undefined : reason === null ? 'passed' : 'failed'
     const news = await db.transaction(async (tx) => {
       const fresh = await times(tx).found(workspace.id, goLive.token, reason, trial, about)
@@ -657,22 +714,37 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
   }
 
   /** Publishes one that is due, or says why not; undefined where another server has it. */
-  const publish = async (workspace: Workspace, now: Date): ReturnType<typeof publishClaimed> => {
+  const publish = async (
+    workspace: Workspace,
+    now: Date,
+  ): Promise<Awaited<ReturnType<typeof publishClaimed>> | { trying: true }> => {
     const goLive = workspace.goLive
-    if (goLive?.state !== 'scheduled') return undefined
+    const trying = `publish:${workspace.key}`
+    if (goLive?.state !== 'scheduled' || trials.has(trying)) return undefined
     // Story 789: after those due before it, which another server may be publishing now.
     const { before } = await othersOf(workspace, goLive.at, goLive.setAt)
-    if (before.length > 0) return undefined
+    const { turn, heldUp } = await turnFor([workspace], before)
+    if (turn === 'waits') {
+      if (heldUp) trials.heldUp(workspace.key, goLive.at, now)
+      return undefined
+    }
     const claim = await times().claim(
       workspace.id,
       goLive.token,
       new Date(Date.now() - CLAIM_STALE_MS),
     )
     if (!claim) return undefined
-    return keepingClaim(
-      () => times().renew(workspace.id, claim),
-      () => publishClaimed(workspace, goLive, claim, now),
-    )
+    const work = () =>
+      keepingClaim(
+        () => times().renew(workspace.id, claim),
+        () => publishClaimed(workspace, goLive, claim, now, turn === 'passes'),
+      )
+    if (!(await options.packages.changed([workspace]))) return work()
+    beside(trying, 'Publishing', workspace.name, async () => {
+      const done = await work()
+      if (done && 'published' in done) await options.untils()
+    })
+    return { trying: true }
   }
 
   const publishClaimed = async (
@@ -680,19 +752,29 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
     goLive: WorkspaceGoLive,
     claim: string,
     now: Date,
+    /** Ahead of those due before it: what stops it may be that they aren't live yet, so it waits. */
+    passes: boolean,
   ): Promise<{ published: true } | { reason: string } | undefined> => {
-    const failed = async (reason: string, about?: WorkspaceGoLive['about']) =>
-      (await notPublished(workspace, goLive, claim, reason, about)) ? { reason } : undefined
+    const started = Date.now()
+    const failed = async (reason: string, about?: WorkspaceGoLive['about']) => {
+      if (passes) {
+        trials.heldUp(workspace.key, goLive.at, now)
+        await times().release(workspace.id, claim)
+        return undefined
+      }
+      return (await notPublished(workspace, goLive, claim, reason, about)) ? { reason } : undefined
+    }
     try {
-      if (now.getTime() - goLive.at.getTime() > LATE_AT_MOST_MS)
-        return await failed(GO_LIVE_REASONS.siteDown)
+      if (trials.missed(workspace.key, goLive.at, now)) {
+        const reason = GO_LIVE_REASONS.siteDown
+        return (await notPublished(workspace, goLive, claim, reason)) ? { reason } : undefined
+      }
       const workflows = await workflowsNow(db)
       const { reason, about, setter, approval } = await wrongWith(workspace, goLive, true)
       if (reason !== null || !setter) return await failed(reason ?? GO_LIVE_REASONS.failed, about)
-      const late = lateBy(goLive.at, now)
       const scheduled = {
         at: goLive.at,
-        said: `scheduled for ${describeTime(goLive.at)}${late ? `, ${late}` : ''}`,
+        said: () => scheduledSaid(goLive.at, new Date(now.getTime() + Date.now() - started)),
       }
       const run = {
         scheduled,
@@ -717,7 +799,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         ? await approval.merge(setter, run)
         : await options.merge(workspace, setter, { accepted: goLive.accepted, ...run })
       if (!merged.ok) {
-        if (merged.blockers.includes(AGAIN)) {
+        if (merged.blockers.includes(AGAIN) || triedAgain(merged.blockers)) {
           await times().release(workspace.id, claim)
           return undefined
         }
@@ -729,6 +811,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         )
       }
       options.nudge()
+      trials.over(workspace.key)
       await times().settled(workspace.id)
       return { published: true }
     } catch (error) {
@@ -757,7 +840,7 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
   let running: Promise<GoLiveRun> | undefined
 
   const runOnce = async (now: Date): Promise<GoLiveRun> => {
-    const run: GoLiveRun = { published: [], failed: [], checked: [] }
+    const run: GoLiveRun = { published: [], trying: [], failed: [], checked: [] }
     const stale = new Date(Date.now() - CLAIM_STALE_MS)
     await each('Recovering', 'publishes', () => options.recover())
     for (const id of await times().unsettled(stale)) {
@@ -789,14 +872,16 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         seen.add(release)
         await each('Publishing', name, async () => {
           const done = await releases?.publish(release, now)
-          if (done?.reason) run.failed.push({ key: done.key, reason: done.reason })
+          if (done?.trying) run.trying.push(done.key)
+          else if (done?.reason) run.failed.push({ key: done.key, reason: done.reason })
           else if (done) run.published.push(done.key)
         })
         continue
       }
       await each('Publishing', workspace.name, async () => {
         const done = await publish(workspace, now)
-        if (done && 'published' in done) run.published.push(workspace.key)
+        if (done && 'trying' in done) run.trying.push(workspace.key)
+        else if (done && 'published' in done) run.published.push(workspace.key)
         else if (done) run.failed.push({ key: workspace.key, reason: done.reason })
       })
     }
@@ -926,7 +1011,14 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
       recheckOthers,
       outside,
       quietly,
+      packages: options.packages,
+      beside,
+      turnFor,
+      trials,
     },
+
+    /** Story 1220: once the packages being tried here have been, or were given up. */
+    trialsSettled: () => trials.settled(),
 
     mayTakeOff,
 
@@ -1038,6 +1130,8 @@ export function createWorkspaceGoLive(options: GoLiveOptions) {
         await recheckOthers(workspace.id)
         return { outcome: met.outcome, reopened: true }
       }
+      const unpacked = await options.packages.refused([workspace])
+      if (unpacked) throw new RequestRefused(GO_LIVE_SAID.cannot, 409, [unpacked])
       const asker = await db.transaction(async (tx) => {
         const ended = workspace.asks && (await options.asked.still(tx, workspace.asks))
         if (ended) throw new ApprovalRefused(ended, 409)
