@@ -56,7 +56,7 @@ export const settleFirst = (n) => `Settle ${count(n, 'conflict')} first.`
 /** A page's name, with its languages where they do not all go the same way. */
 const namedIn = (page, which) => {
   const { cultures } = page[which] ?? {}
-  const ways = ['publish', 'unpublish', 'stays', 'scheduled'].filter((way) => page[way])
+  const ways = ['publish', 'unpublish', 'stays'].filter((way) => page[way])
   return cultures && ways.length > 1 ? `${page.name} (${cultures.join(', ')})` : page.name
 }
 
@@ -99,7 +99,6 @@ export function publishingDoes(plan, files = []) {
   const also = [
     named('unpublish', 'comes down', 'come down'),
     named('stays', 'stays down', 'stay down'),
-    named('scheduled', 'waits for its own time', 'wait for their own times'),
     alsoWords({
       images: media.filter((p) => p.image).length,
       files: media.filter((p) => !p.image).length,
@@ -111,8 +110,7 @@ export function publishingDoes(plan, files = []) {
   const onlyDown =
     down.length > 0 &&
     down.length === pages.length &&
-    live.length + pending.length + files.length === 0 &&
-    going('scheduled').length === 0
+    live.length + pending.length + files.length === 0
   return {
     part: onlyDown ? SCHEDULING_WORDS.unpublish : SCHEDULING_WORDS.publish,
     does: counts || (also.shift() ?? ''),

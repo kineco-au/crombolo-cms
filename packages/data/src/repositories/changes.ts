@@ -987,32 +987,6 @@ export class ChangeRepository {
   }
 
   /**
-   * A page's schedule a person set or cleared straight in Main (story 395): in their
-   * open change with the page, kept as an item of its own, as the change carries it.
-   */
-  async scheduleOf(
-    madeBy: string,
-    page: { key: string; kind: string },
-    entries: readonly unknown[],
-    stood: PageMarkers,
-    now = new Date(),
-  ): Promise<void> {
-    const id = await this.#openEdit(madeBy, now, { page: page.key })
-    if (!(await this.#recordPage(id, page, stood))) return
-    const path = `${SCHEDULE_PREFIX}${normaliseUuid(page.key)}`
-    const after = JSON.stringify(entries)
-    const found = await this.#db.q
-      .selectFrom('change_item')
-      .select('id')
-      .where('run_id', '=', id)
-      .where('path', '=', path)
-      .execute()
-    if (found[0]) await this.#nowAfter(found[0].id, after)
-    else await this.item(id, { path, kind: 'page', class: 'none', before: null, after })
-    await this.#touch(id, now)
-  }
-
-  /**
    * A page a person moved, restored or unpublished straight in Main (story 411): in
    * their open change, with where it stood before their first such change and now.
    */
@@ -1407,7 +1381,7 @@ export class ChangeRepository {
   /**
    * Story 593: what an approval did to a page, as a change of its own, made by the editor
    * and applied by the approver: the page as the approval left it, from where the editor's
-   * change left it; a take-down's place, and a timed approval's times. Finished when made.
+   * change left it; and a take-down's place. Finished when made.
    */
   async approvalOf(
     approval: {
@@ -1415,7 +1389,6 @@ export class ChangeRepository {
       approver: string | null
       page: { key: string; kind: string; name: string | null }
       place?: { before: PagePlace; after: PagePlace }
-      schedule?: readonly unknown[]
       stood: PageMarkers
     },
     now = new Date(),
@@ -1431,8 +1404,6 @@ export class ChangeRepository {
     const key = normaliseUuid(page.key)
     if (approval.place)
       await this.#keepItem(id, `${PLACE_PREFIX}${key}`, approval.place.before, approval.place.after)
-    if (approval.schedule)
-      await this.#keepItem(id, `${SCHEDULE_PREFIX}${key}`, null, approval.schedule)
     return { id, ...(await this.#close(id, now)) }
   }
 

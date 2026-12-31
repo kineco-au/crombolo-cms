@@ -50,7 +50,6 @@ import {
   type StageOutcome,
   StagingStopped,
   stateOf,
-  timesOf,
 } from './change-transfer.ts'
 import { IMPORT_SOURCE } from './import-source.ts'
 import {
@@ -65,7 +64,6 @@ import {
   type Reading,
   readAs,
   reconcile,
-  SCHEDULE,
 } from './linked-state.ts'
 import { atMainsVersion } from './mains-version.ts'
 import { holdStaged, openStaged, stagedKey, stagedKeys, sweepStaged } from './staged-media.ts'
@@ -74,7 +72,6 @@ import { STAGED_WHOLE, sentWords } from './workspaces.ts'
 
 type Difference = Pick<ChangeBundle, 'files' | 'pages'>
 type PageKind = ChangeBundlePage['kind']
-type Schedules = NonNullable<StagedChange['schedules']>
 
 export interface AgainInput {
   /** The open workspace it is staged into, which the person may work in. */
@@ -137,7 +134,6 @@ function liveFields(state: ChangePageState): Map<string, boolean> {
 function snapshotField(page: SitePage, field: string): unknown {
   if (field === MADE) return true
   if (field === PLACE) return page.parentKey ? normaliseUuid(page.parentKey) : null
-  if (field === SCHEDULE) return timesOf(page.state)
   if (isLiveField(field)) return liveFields(page.state).get(field)
   return pageFields(page.state).get(field) ?? null
 }
@@ -366,8 +362,6 @@ function readings(options: ChangeTransferOptions, db: Db, workspace: Workspace, 
               delete into.fields[field]
         }
       }
-      const times = timesOf(page.after)
-      if (!sameValue(times, page.before ? timesOf(page.before) : [])) into.fields[SCHEDULE] = times
       if (Object.keys(into.fields).length > 0) state.pages[key] = into
       else delete state.pages[key]
     }
@@ -378,12 +372,6 @@ function readings(options: ChangeTransferOptions, db: Db, workspace: Workspace, 
   const read = async (...also: LinkedState[]): Promise<End> => {
     const now = (await workspaces.byId(workspace.id)) as Workspace
     const end = await endOf(now, ...also)
-    const schedules = new Map(
-      (now.stagedChanges ?? []).flatMap((c) =>
-        (c.schedules ?? []).map((s) => [normaliseUuid(s.key), s.entries] as const),
-      ),
-    )
-    const own = new Map(end.change.pages.map((p) => [normaliseUuid(p.key), p]))
     const rebased = imported ? await workspaces.allStagedBases(now.id) : undefined
     for (const [key, reading] of end.read) {
       const page = end.state.pages[key]
@@ -404,8 +392,6 @@ function readings(options: ChangeTransferOptions, db: Db, workspace: Workspace, 
           } else if (live.live !== live.was) fields[PUBLISHED] = live.live
         }
       }
-      const times = own.get(key)?.after?.schedule ?? schedules.get(key)
-      if (times && !(DELETED in fields)) fields[SCHEDULE] = timesOf({ schedule: times } as never)
       // Story 877: what an import brought over a later change in Main is its change still, though
       // the page began the same.
       if (rebased && reading.exists)
@@ -767,7 +753,6 @@ async function stageOn(
   }
   const live = new Map<string, Array<{ culture: string | null; up: boolean }>>()
   for (const { page, field, take } of reconciled.beside) {
-    if (field === SCHEDULE) continue
     const culture = field === PUBLISHED ? null : field.slice(LIVE.length)
     const stands = await pagesOf((own.read.get(page) as Reading).kind, workspace).workspaceLiveness(
       page,
@@ -782,33 +767,17 @@ async function stageOn(
   for (const path of back) if (isDatabaseFile(path)) await files.follow(workspace.id, path, null)
   await orders.settle()
 
-  // When its pages go live and come down is the staged change's to say.
-  const now = (await workspaces.byId(workspace.id)) as Workspace
-  const times = new Map<string, Schedules[number]>()
-  for (const one of entries) for (const s of one.schedules ?? []) times.set(normaliseUuid(s.key), s)
   const incoming = new Map(change.pages.map((p) => [normaliseUuid(p.key), p]))
-  const timed = [
-    ...delta.pages.flatMap((p) => (p.after?.schedule ? [normaliseUuid(p.key)] : [])),
-    ...reconciled.beside.flatMap((b) => (b.field === SCHEDULE ? [b.page] : [])),
-  ]
-  for (const key of timed) {
-    const page = incoming.get(key)
-    if (page?.after?.schedule)
-      times.set(key, { key, kind: page.kind, entries: page.after.schedule })
-    else times.delete(key)
-  }
-  for (const key of unmade) times.delete(key)
+  const now = (await workspaces.byId(workspace.id)) as Workspace
   const stagedNow = (now.stagedChanges ?? []).map((one) => {
     const { schedules: _, filed: __, replaced: ___, ...rest } = one
     const filed = one.filed?.filter((f) => !unmade.has(f.key))
-    const mine = normaliseUuid(one.key) === normaliseUuid(staging.key) ? [...times.values()] : []
     const bases = structuredClone(one.bases)
     for (const { page, field } of reconciled.undone) delete bases?.[page]?.[field]
     return {
       ...rest,
       ...(bases ? { bases } : {}),
       ...(filed?.length ? { filed } : {}),
-      ...(mine.length > 0 ? { schedules: mine } : {}),
       ...(normaliseUuid(one.key) !== normaliseUuid(staging.key)
         ? one.replaced && { replaced: one.replaced }
         : input.replacing?.length && { replaced: input.replacing }),
@@ -820,9 +789,7 @@ async function stageOn(
   const settled = await read(asked, came)
   for (const key of new Set(reconciled.undone.map((u) => u.page))) {
     const fields = Object.keys(settled.state.pages[key]?.fields ?? {})
-    const node = fields.some((f) => f !== PLACE && f !== SCHEDULE)
-      ? undefined
-      : await nodes.byKey(key)
+    const node = fields.some((f) => f !== PLACE) ? undefined : await nodes.byKey(key)
     if (node && node.workspaceId === null) await workspaces.dropPage(workspace.id, node.id)
   }
 
@@ -933,7 +900,7 @@ async function stageOn(
       if (!main || !from) continue
       const [mainHas, fromHas] = [pageFields(main), pageFields(from)]
       for (const [field, value] of Object.entries(page.fields)) {
-        if (field === PLACE || field === SCHEDULE || isLiveField(field)) continue
+        if (field === PLACE || isLiveField(field)) continue
         if (!sameValue(valueIn(after, key, field), value)) continue
         settled.add(`${key}#${field}`)
         const base = mainHas.get(field) ?? null

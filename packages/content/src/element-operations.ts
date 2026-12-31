@@ -40,7 +40,6 @@ import {
   type DocumentInput,
   ITEM_LIVE_WITH_WORKSPACE,
   ITEM_MADE_IN_WORKSPACE,
-  ITEM_SCHEDULE_THE_WORKSPACE,
   type Refusal,
   type Result,
 } from './operations.ts'
@@ -62,7 +61,6 @@ import {
   withinLibrary,
 } from './policy.ts'
 import type { MadeChange, RestoreAsChange } from './restore-change.ts'
-import { type ScheduleEntry, scheduleDid } from './schedule.ts'
 
 /** An element as a save sends it; it has no template, whatever `componentKey` says. */
 export type ElementInput = DocumentInput
@@ -106,11 +104,7 @@ export interface ElementStore extends LanguageReads {
     cultures: string[] | null,
     author: ElementAuthor,
   ): Promise<{ ok: true } | StoreFailure>
-  publish(
-    key: string,
-    cultures: string[] | null,
-    schedules?: readonly ScheduleEntry[],
-  ): Promise<{ ok: true; scheduledOnly: boolean } | StoreFailure>
+  publish(key: string, cultures: string[] | null): Promise<{ ok: true } | StoreFailure>
   unpublish(key: string, cultures: string[] | null): Promise<{ ok: true } | StoreFailure>
   /** Story 793: one taken down, live again with its workspace. */
   bringBack(key: string, cultures: string[] | null): Promise<{ ok: true } | StoreFailure>
@@ -398,10 +392,8 @@ export function createElementOperations(options: ElementOperationsOptions) {
   const namesLacking = async (
     store: ElementStore,
     cultures: readonly string[] | null,
-    schedules: readonly ScheduleEntry[] = [],
   ): Promise<StoreFailure | undefined> => {
-    const named = [...(cultures ?? []), ...schedules.map((s) => s.culture)]
-    const lacking = await store.cultureLacking(named)
+    const lacking = await store.cultureLacking(cultures ?? [])
     return lacking && { ok: false, status: 400, reason: lacking.message }
   }
 
@@ -412,14 +404,13 @@ export function createElementOperations(options: ElementOperationsOptions) {
     key: string,
     act: LanguageAct,
     cultures: readonly string[] | null,
-    schedules: readonly ScheduleEntry[] = [],
   ): Promise<StoreFailure | undefined> => {
-    const lacking = await namesLacking(store, cultures, schedules)
+    const lacking = await namesLacking(store, cultures)
     if (lacking) return lacking
     if (actor.kind !== 'user' || actor.principal.hasAccessToAllLanguages) return undefined
     const name = (await new NodeRepository(db).byKey(key))?.text ?? key
     const item = { name, ...(await store.languagesOf(key)) }
-    const asked = languagesAsked(act, cultures, schedules)
+    const asked = languagesAsked(act, cultures)
     const refused = languageRefusal(actor.principal, item, asked)
     if (!refused) return undefined
     return refused.reason ? { ...forbidden, reason: refused.reason, ...refused } : forbidden
@@ -460,11 +451,6 @@ export function createElementOperations(options: ElementOperationsOptions) {
   /** Story 793: a publish in a workspace, which publishes nothing. */
   const liveWithIt: StoreFailure | undefined = options.inWorkspace
     ? { ok: false, status: 409, reason: ITEM_LIVE_WITH_WORKSPACE }
-    : undefined
-
-  /** Story 788: nor has an item times of its own there. */
-  const timedWithIt: StoreFailure | undefined = options.inWorkspace
-    ? { ok: false, status: 409, reason: ITEM_SCHEDULE_THE_WORKSPACE }
     : undefined
 
   /** Story 1151: restored through a change of its own, where these are Main's. */
@@ -562,26 +548,15 @@ export function createElementOperations(options: ElementOperationsOptions) {
         { key },
       ),
 
-    /** Publishes now, or sets or clears times, as a page's publish does. */
-    publish: (
-      actor: Actor,
-      key: string,
-      cultures: string[] | null,
-      schedules: readonly ScheduleEntry[] = [],
-    ) =>
+    publish: (actor: Actor, key: string, cultures: string[] | null) =>
       commit(
         actor,
         'publish',
         async (store) =>
-          (schedules.some((s) => s.publishTime !== null || s.unpublishTime !== null)
-            ? timedWithIt
-            : liveWithIt) ??
-          (await languagesRefused(store, actor, key, 'publish', cultures, schedules)) ??
-          store.publish(key, cultures, schedules),
-        (done) =>
-          done.scheduledOnly
-            ? { type: 'scheduled', key, did: scheduleDid(schedules) }
-            : { type: 'published', key },
+          liveWithIt ??
+          (await languagesRefused(store, actor, key, 'publish', cultures)) ??
+          store.publish(key, cultures),
+        () => ({ type: 'published', key }),
         [key],
         { key },
       ),

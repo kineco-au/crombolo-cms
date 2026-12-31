@@ -92,7 +92,6 @@ import {
   writesEveryProperty,
 } from './policy.ts'
 import { type MadeChange, type RestoreAsChange, restoringAsks } from './restore-change.ts'
-import { publishesNow, type ScheduleEntry, scheduleDid } from './schedule.ts'
 import { typesAsPlaced } from './types-as-placed.ts'
 
 /** A page as a save sends it. */
@@ -278,7 +277,7 @@ export interface DocumentOperationsOptions {
   protectedPage?(keys: readonly string[], action: ProtectedAction): Promise<string | undefined>
   /**
    * Story 665: in a workspace, whether a covering workflow approves this person publishing
-   * (or scheduling) or taking down the page, which then needs Update rather than Publish or
+   * or taking down the page, which then needs Update rather than Publish or
    * Unpublish: nothing goes live until its approvers decide.
    */
   approvedHere?(
@@ -335,37 +334,6 @@ export const LIVE_WITH_WORKSPACE =
 /** Story 793: what taking down a page made in the workspace is answered. */
 export const MADE_IN_WORKSPACE =
   'This page is made in the workspace, so it goes live with it and can’t be taken down there. Delete it to leave it out.'
-
-/** Story 788: what scheduling a page in a workspace is answered. */
-export const SCHEDULE_THE_WORKSPACE =
-  'A workspace goes live whole, so its pages are not scheduled on their own. Schedule the workspace instead.'
-export const ITEM_SCHEDULE_THE_WORKSPACE =
-  'A workspace goes live whole, so its Library items are not scheduled on their own. Schedule the workspace instead.'
-
-/** Whether these times only keep or clear those already set, as one set before story 788 may be. Pure. */
-export function onlyClears(
-  entries: ReadonlyArray<{
-    culture: string | null
-    publishTime: Date | null
-    unpublishTime: Date | null
-  }>,
-  set: ReadonlyArray<{
-    culture: string | null
-    publishTime: string | null
-    unpublishTime: string | null
-  }>,
-): boolean {
-  const same = (time: Date | null, was: string | null | undefined) =>
-    time === null || (!!was && new Date(was).getTime() === time.getTime())
-  return entries.every((entry) => {
-    const was = set.find(
-      (s) => (s.culture ?? '').toLowerCase() === (entry.culture ?? '').toLowerCase(),
-    )
-    return (
-      same(entry.publishTime, was?.publishTime) && same(entry.unpublishTime, was?.unpublishTime)
-    )
-  })
-}
 
 /** The same of a Library item. */
 export const ITEM_LIVE_WITH_WORKSPACE =
@@ -498,11 +466,6 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       ? refuse('conflict', 409, MADE_IN_WORKSPACE)
       : undefined
   }
-  /** Story 788: a workspace's pages have no times of their own; one set before that can be cleared. */
-  const timeRefusal = async (key: string, entries: readonly ScheduleEntry[]) =>
-    whole && !onlyClears(entries, await repo.scheduleEntries(key))
-      ? refuse('conflict', 409, SCHEDULE_THE_WORKSPACE)
-      : undefined
   // Story 436: a key the workspace holds its own of answers its own.
   const nodes = new NodeRepository(db, { workspace })
   const types = typesAsPlaced(db, repo.kind === 'media' ? 'media' : 'document', workspace)
@@ -719,12 +682,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
   /** Why an act that names a language the site lacks is refused (story 897). */
   const languageLacking = async (
     cultures: readonly string[] | null,
-    schedules: readonly ScheduleEntry[] = [],
   ): Promise<Refusal | undefined> => {
-    const lacking = await repo.cultureLacking([
-      ...(cultures ?? []),
-      ...schedules.map((s) => s.culture),
-    ])
+    const lacking = await repo.cultureLacking(cultures ?? [])
     return lacking && refuse('invalid', 400, lacking.message)
   }
 
@@ -737,12 +696,11 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
     keys: readonly string[],
     act: LanguageAct,
     cultures: readonly string[] | null,
-    schedules: readonly ScheduleEntry[] = [],
   ): Promise<Refusal | undefined> => {
-    const lacking = await languageLacking(cultures, schedules)
+    const lacking = await languageLacking(cultures)
     if (lacking) return lacking
     if (actor.kind !== 'user' || actor.principal.hasAccessToAllLanguages) return undefined
-    const asked = languagesAsked(act, cultures, schedules)
+    const asked = languagesAsked(act, cultures)
     for (const key of keys) {
       const name = (await nodes.byKey(key))?.text ?? key
       const item = { name, ...(await repo.languagesOf(key)) }
@@ -1558,39 +1516,25 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
     },
 
-    /**
-     * Publishes a page now, or sets or clears its times: an entry that carries a schedule
-     * publishes nothing, unless its publish time has passed (story 911).
-     */
+    /** Publishes a page now. */
     async publish(
       actor: Actor,
       key: string,
       request: {
         cultures: string[] | null
-        schedules?: readonly ScheduleEntry[]
-        now?: number
         /** Checked when sent: a publish from a stale copy would publish what its sender never saw. */
         expectedRevision?: string
         /** The event an approval was given for; a later one is not published. */
         expectedHead?: number
-        /** Run first in its transaction (story 962): what it throws undoes the publish, and is thrown. */
-        first?: (tx: Db) => Promise<void>
       },
-    ): Promise<Result<{ scheduledOnly: boolean; revision?: string }>> {
+    ): Promise<Result<{ revision?: string }>> {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'publish', key))) return forbidden()
       const binned = await binRefusal(actor, [key])
       if (binned) return binned
-      const schedules = request.schedules ?? []
-      const timed = schedules.some((s) => s.publishTime !== null || s.unpublishTime !== null)
-      // Story 793: in a workspace a time set on it is cleared, and it goes live with the workspace.
-      const timesOnly =
-        whole && schedules.length > 0 && (timed || (await repo.schedules(key)).length > 0)
-      const inWhole = timesOnly
-        ? await timeRefusal(key, schedules)
-        : await wholeRefusal(key, 'publish')
+      const inWhole = await wholeRefusal(key, 'publish')
       if (inWhole) return inWhole
-      const barred = await languagesRefused(actor, [key], 'publish', request.cultures, schedules)
+      const barred = await languagesRefused(actor, [key], 'publish', request.cultures)
       if (barred) return barred
       const covered = await coveredRefusal(actor, { key, does: 'publish' })
       if (covered) return covered
@@ -1604,19 +1548,8 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         const blocked = page && (await repo.publishBlocked(page, request.cultures))
         if (blocked) return refusalFrom(blocked)
       }
-      const now = request.now ?? Date.now()
-      const later = (s: ScheduleEntry) => s.publishTime !== null && s.publishTime.getTime() > now
+      const { cultures } = request
       try {
-        const immediate = schedules.filter((s) => publishesNow(s, now))
-        const scheduledOnly = timesOnly || (schedules.length > 0 && immediate.length === 0)
-        const cultures = immediate.some((s) => s.culture !== null)
-          ? immediate.flatMap((s) => (s.culture === null ? [] : [s.culture]))
-          : request.cultures
-        // Story 417: a time given, or one there to clear; a plain publish sends neither.
-        const touchesSchedule =
-          schedules.some((s) => s.publishTime !== null || s.unpublishTime !== null) ||
-          (schedules.length > 0 && (await repo.schedules(key)).length > 0)
-        // The schedule and the publish are one change: neither lands without the other.
         const { done: published, settle } = await publishing(
           () => [{ key }],
           cultures,
@@ -1624,43 +1557,19 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
             commit(
               actor,
               async (tx, txDb) => {
-                await request.first?.(txDb)
-                if (!scheduledOnly) await ask(tx, txDb)
-                if (schedules.length > 0)
-                  await tx.setSchedule(
-                    key,
-                    schedules.map((s) => ({ ...s, publishTime: later(s) ? s.publishTime : null })),
-                  )
-                if (scheduledOnly) return 'scheduled' as const
+                await ask(tx, txDb)
                 return tx.publish(key, cultures, {
                   expectedRevision: request.expectedRevision,
                   expectedHead: request.expectedHead,
                 })
               },
-              (done): DocumentEvent[] =>
-                done === 'scheduled'
-                  ? [{ type: 'scheduled', key, did: scheduleDid(schedules) }]
-                  : done
-                    ? [
-                        {
-                          type: 'published',
-                          key,
-                          cultures,
-                          // Story 417: it set or cleared a time too, for its change to carry.
-                          ...(touchesSchedule ? { scheduled: true } : {}),
-                        },
-                      ]
-                    : [],
+              (done): DocumentEvent[] => (done ? [{ type: 'published', key, cultures }] : []),
               [key],
             ),
         )
-        if (published === 'scheduled') {
-          changed()
-          return { ok: true, scheduledOnly: true }
-        }
         if (!published) return refuse('notFound', 404, NOT_FOUND)
         await settle()
-        return { ok: true, scheduledOnly: false, revision: published.revision }
+        return { ok: true, revision: published.revision }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
       }
@@ -1695,13 +1604,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       }
     },
 
-    async unpublish(
-      actor: Actor,
-      key: string,
-      cultures: string[] | null,
-      /** Run first in its transaction, as a publish's is. */
-      first?: (tx: Db) => Promise<void>,
-    ): Promise<Result> {
+    async unpublish(actor: Actor, key: string, cultures: string[] | null): Promise<Result> {
       if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
       if (!(await permits(actor, 'unpublish', key))) return forbidden()
       const binned = await binRefusal(actor, [key])
@@ -1720,10 +1623,7 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
       try {
         const result = await commit(
           actor,
-          async (tx, txDb) => {
-            await first?.(txDb)
-            return tx.unpublish(key, cultures)
-          },
+          (tx) => tx.unpublish(key, cultures),
           (done) => (done ? [{ type: 'unpublished', key, cultures }] : []),
           [key],
         )
@@ -1830,40 +1730,6 @@ export function createDocumentOperations(options: DocumentOperationsOptions) {
         )
         await settle()
         return { ok: true, changed: done }
-      } catch (error) {
-        return refusalFrom(error, options.refusalReason)
-      }
-    },
-
-    /** Sets when a page goes live or comes down, without publishing anything now. */
-    async schedule(actor: Actor, key: string, entries: readonly ScheduleEntry[]): Promise<Result> {
-      if (!(await repo.byKey(key))) return refuse('notFound', 404, NOT_FOUND)
-      if (!(await permits(actor, 'publish', key))) return forbidden()
-      const binned = await binRefusal(actor, [key])
-      if (binned) return binned
-      const timed = await timeRefusal(key, entries)
-      if (timed) return timed
-      const barred =
-        entries.length > 0
-          ? await languagesRefused(actor, [key], 'publish', null, entries)
-          : undefined
-      if (barred) return barred
-      const covered = await coveredRefusal(actor, { key, does: 'publish' })
-      if (covered) return covered
-      const gate = gateFor(actor)
-      if (!gate.skip) {
-        const refusal = await options.approvals?.publishRefusal(gate.who, key, 'publish')
-        if (refusal) return needsApproval(refusal)
-      }
-      try {
-        await commit(
-          actor,
-          (tx) => tx.setSchedule(key, entries),
-          () => [{ type: 'scheduled', key, did: scheduleDid(entries) }],
-          [key],
-        )
-        changed()
-        return { ok: true }
       } catch (error) {
         return refusalFrom(error, options.refusalReason)
       }

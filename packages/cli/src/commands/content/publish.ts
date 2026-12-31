@@ -6,8 +6,8 @@ import { publishArgs, publishAsked, publishFlags, publishSpec } from '../../supp
 export default class ContentPublish extends BaseCommand {
   static override summary = 'take a page live; --descendants for the branch below it'
   static override description = [
-    '--culture per culture; --at and --until schedule it instead.',
-    'In a workspace nothing is published: its pages go live when it is, and `content bring-back` brings back one taken down. `workspace publish --at` schedules the whole of it.',
+    '--culture per culture.',
+    'In a workspace nothing is published: its pages go live when it is, and `content bring-back` brings back one taken down. A page has no time of its own: `workspace publish --at` schedules the whole of a workspace.',
     'A Library element, named `library:/…`, is published now. A menu reaches templates and the Delivery API only once it is published.',
     '--to-main, where Main takes changes only from a workspace, publishes it in a workspace named after the page and publishes that at once; refused, writing nothing, where a workflow covers it or you may not publish it.',
   ].join('\n\n')

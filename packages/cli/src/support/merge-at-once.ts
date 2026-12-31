@@ -92,7 +92,7 @@ export type PublishingDone = Extract<PublishingAnswer, { outcome: 'done' }>
 
 /** One action asked of the site in one request, and what the command says once it is done. */
 export interface PublishingRequest<T> {
-  action: 'save-draft' | 'publish' | 'schedule' | 'unpublish'
+  action: 'save-draft' | 'publish' | 'unpublish'
   body: Record<string, unknown>
   done(io: Io, answer: PublishingDone): T | Promise<T>
   /** What a dry run says once the site has answered that it would do it; `work` says it by default. */

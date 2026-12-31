@@ -200,7 +200,7 @@ async function languagesHeld(
 
 /** What a language takes that its pages, media and Library items as they are now do not say. */
 const saysMore = (use: LanguageUse, n: AffectedItems): boolean =>
-  use.words + use.hostNames + use.schedules + use.groups.length > 0 ||
+  use.words + use.hostNames + use.groups.length > 0 ||
   use.pages > n.pages ||
   use.media > n.media ||
   use.libraryItems > n.libraryItems

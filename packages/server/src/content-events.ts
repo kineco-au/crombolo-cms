@@ -146,27 +146,6 @@ export const outboxActor = (actor: MediaActor) => {
   }
 }
 
-/** A page's schedule as a change carries it: per language, when it goes live and comes down. */
-export const scheduleEntries = (
-  rows: ReadonlyArray<{ culture: string | null; action: 'Release' | 'Expire'; date: Date }>,
-) => {
-  const byCulture = new Map<
-    string | null,
-    { culture: string | null; publishTime: string | null; unpublishTime: string | null }
-  >()
-  for (const row of rows) {
-    const entry = byCulture.get(row.culture) ?? {
-      culture: row.culture,
-      publishTime: null,
-      unpublishTime: null,
-    }
-    if (row.action === 'Release') entry.publishTime = row.date.toISOString()
-    else entry.unpublishTime = row.date.toISOString()
-    byCulture.set(row.culture, entry)
-  }
-  return [...byCulture.values()]
-}
-
 /** Story 395: a person, or a tool acting for one (a sign-in exchanged with an actor, 364). */
 async function madeBy(): Promise<{ by: 'person' | 'tool'; tool?: { id: string; name: string } }> {
   const actor = currentAuditContext()?.exchange?.actor
@@ -183,8 +162,8 @@ async function needsOf(tx: Db, key: string) {
   return page ? { needs: neededBy(view, page) } : {}
 }
 
-/** Story 411: what a change did, as `Change.Kind` says; a publish or a schedule says none. */
-export type ChangeKind = 'unpublish' | 'move' | 'reorder' | 'delete' | 'schedule' | 'access'
+/** Story 411: what a change did, as `Change.Kind` says; a publish says none. */
+export type ChangeKind = 'unpublish' | 'move' | 'reorder' | 'delete' | 'access'
 
 /**
  * Story 594: where a page stood before the write an event tells of: as the event says, as
@@ -197,9 +176,6 @@ const stoodBefore = async (
   event.type === 'created' || event.type === 'createdAndPublished'
     ? NOTHING_BEFORE
     : (event.stood ?? (await docs.eventMarkers(event.key)) ?? NOTHING_BEFORE)
-
-/** A schedule's times as the event carries them (story 417). */
-type ScheduleTimes = ReturnType<typeof scheduleEntries>
 
 /** A parent's children in order, by key. */
 const childKeys = async (docs: DocumentRepository, parentKey: string | null) =>
@@ -327,7 +303,6 @@ function changeAnnouncer(options: { webhooks?: Pick<WebhookService, 'factsFor'> 
       name: string | null
       kind?: ChangeKind
       page?: { key: string; name: string | null }
-      schedule?: ScheduleTimes
       approvedBy?: { key: string; name: string }
       workflow?: string
     },
@@ -540,30 +515,9 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       if (made)
         await changes.amongSiblings(userKey, made.parentKey, await childKeys(docs, made.parentKey))
     }
-    // Story 395: setting or clearing a schedule is passed on as a publish is.
-    const scheduled = event.type === 'scheduled'
-    if (!PUBLISHES.has(event.type) && !scheduled) return
-    const schedule = await new DocumentRepository(tx).schedules(key)
-    const times = scheduleEntries(schedule)
-    // Story 417: a publish that cleared a time carries the clearing too.
-    const setTimes =
-      scheduled || schedule.length > 0 || ('scheduled' in event && event.scheduled === true)
-    if (setTimes) await changes.scheduleOf(userKey, { key, kind: 'document' }, times, stood)
+    if (!PUBLISHES.has(event.type)) return
     const closed = await changes.publishedBy(userKey, { key, kind: 'document' }, stood)
-    // Story 414: the schedule names the change that set it, for when it fires.
-    if (closed && setTimes) await new DocumentRepository(tx).scheduleSetBy(key, closed.key)
-    // Story 417: one that only scheduled says so; a publish that also set a time carries it.
-    if (closed)
-      await announceChange(
-        tx,
-        key,
-        {
-          ...closed,
-          ...(scheduled ? { kind: 'schedule' as const } : {}),
-          ...(setTimes ? { schedule: times } : {}),
-        },
-        actor,
-      )
+    if (closed) await announceChange(tx, key, closed, actor)
   }
 
   /**
@@ -613,8 +567,7 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
   /**
    * Story 413: what an approval did, passed on. Story 593: as two changes, announced in
    * order: the editor's, the newest holding the page, closed if open, as their work left
-   * it; then the approval's own, the page as the approval left it (live, taken down, or
-   * its times), naming the approver and the workflow.
+   * it; then the approval's own, the page as the approval left it (live or taken down), naming the approver and the workflow.
    */
   async function passOnApproval(
     tx: Db,
@@ -622,15 +575,12 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
     actor: Actor,
     approval: { editorKey: string; workflow: string },
   ) {
-    if (event.type !== 'published' && event.type !== 'unpublished' && event.type !== 'scheduled')
-      return
+    if (event.type !== 'published' && event.type !== 'unpublished') return
     const changes = new ChangeRepository(tx)
     const docs = new DocumentRepository(tx)
     const doc = await docs.byKey(event.key)
     if (!doc) return
     const held = await changes.closeHolding(approval.editorKey, event.key)
-    const timed = event.type === 'scheduled' || (event.type === 'published' && event.scheduled)
-    const times = timed ? scheduleEntries(await docs.schedules(event.key)) : undefined
     const by = actor.kind === 'system' ? actor.user : undefined
     const name = (doc.variants.find((v) => v.culture === null) ?? doc.variants[0])?.name ?? null
     const approved = await changes.approvalOf({
@@ -638,19 +588,13 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       approver: by?.id ?? null,
       page: { key: event.key, kind: 'document', name },
       // Story 411's places: what the approval published, or took down, beside the content.
-      ...(event.type === 'unpublished' || (event.type === 'published' && !times)
-        ? {
-            place: {
-              before: { parentKey: doc.parentKey, published: event.type === 'unpublished' },
-              after: { parentKey: doc.parentKey, published: event.type === 'published' },
-            },
-          }
-        : {}),
-      ...(times ? { schedule: times } : {}),
+      place: {
+        before: { parentKey: doc.parentKey, published: event.type === 'unpublished' },
+        after: { parentKey: doc.parentKey, published: event.type === 'published' },
+      },
       stood: await stoodBefore(docs, event),
     })
     if (!approved) return
-    if (times) await docs.scheduleSetBy(event.key, approved.key)
     // The editor's change goes out first: the outbox sends by time, and two at once in any order.
     const now = Date.now()
     // A change closed and passed on before, by an earlier publish of the editor's, is not again.
@@ -669,8 +613,6 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
         key: approved.key,
         name: approved.name,
         ...(event.type === 'unpublished' ? { kind: 'unpublish' as const } : {}),
-        ...(event.type === 'scheduled' ? { kind: 'schedule' as const } : {}),
-        ...(times ? { schedule: times } : {}),
         ...(by ? { approvedBy: { key: by.id, name: by.name } } : {}),
         workflow: approval.workflow,
       },
@@ -755,19 +697,6 @@ export function createContentEventSink(options: ContentEventSinkOptions): EventS
       // Story 413: an approval's publish, unpublish or times pass the editor's change on.
       const approval = actor.kind === 'system' ? actor.approval : undefined
       if (options.changes && approval) await passOnApproval(tx, event, actor as Actor, approval)
-      // Story 414: a schedule firing names the change that set it.
-      const fired = actor.kind === 'system' ? actor.change : undefined
-      if (options.changes && fired && (event.type === 'published' || event.type === 'unpublished'))
-        await announceChange(
-          tx,
-          event.key,
-          {
-            key: fired.key,
-            name: fired.name,
-            ...(event.type === 'unpublished' ? { kind: 'unpublish' as const } : {}),
-          },
-          actor as Actor,
-        )
       const { entry, outbox } = await saidOf(tx, event, actor as Actor)
       await new AuditLog(tx).record(entry)
       if (outbox) await new ContentEventRepository(tx).record(outbox)

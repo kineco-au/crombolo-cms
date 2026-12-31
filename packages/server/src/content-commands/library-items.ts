@@ -456,18 +456,12 @@ export function bringBackElement(
 /** One element published or taken down, now; a menu changes the site once published. */
 export function publishElement(
   asked: ContentAsked,
-  { ref, publishing, descendants, cultures, at, until, dryRun }: PublishContent,
+  { ref, publishing, descendants, cultures, dryRun }: PublishContent,
 ): Promise<Published> {
   if (descendants)
     throw new CommandRefusal(
       'usage',
       'A Library element has nothing below it: leave out --descendants.',
-    )
-  if (at !== undefined || until !== undefined)
-    throw new CommandRefusal(
-      'usage',
-      `A Library element is ${publishing ? 'published' : 'unpublished'} now from here: leave out --at and --until.`,
-      "Its Publish dialog in the back office's Library schedules it.",
     )
   needSection(asked.person, true)
   return withLibrary(asked, async (site) => {
@@ -495,9 +489,6 @@ export function publishElement(
       library: true,
       pages: [{ key, name: nameOf(element.node), changed: true }],
       path: element.path,
-      scheduled: false,
-      publishAt: null,
-      unpublishAt: null,
       cultures: [...cultures],
       workspace: null,
     }

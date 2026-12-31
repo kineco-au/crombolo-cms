@@ -64,7 +64,6 @@ import {
   restoreOf,
   type SaveDocumentInput,
   type ScheduledAnswer,
-  type ScheduleEntryAt,
   type StagedChange,
   SystemNodes,
   settleTwins,
@@ -90,7 +89,7 @@ import {
 } from './access-pages.ts'
 import type { Actor } from './actor.ts'
 import type { DocumentEvent, EventSink } from './events.ts'
-import { mergedPages, type PageOutcome, scheduledOutcomes } from './merged-pages.ts'
+import { mergedPages, type PageOutcome } from './merged-pages.ts'
 import { outOfTheBin, restoreHeld } from './restore-change.ts'
 import {
   changedInBin,
@@ -164,7 +163,7 @@ export interface WorkspaceMergeOptions {
   changeKey?: string
   /**
    * The changes from other sites this merge applies, recorded so each is applied once
-   * (story 383). The schedules each one staged are set with it (story 423). One `linked`
+   * (story 383). One `linked`
    * (story 730) goes on changing where it came from, so it is not recorded as held.
    */
   appliedChanges?: ReadonlyArray<{ key: string; name: string | null; linked?: true }>
@@ -331,8 +330,6 @@ export type WorkspaceMergeOutcome =
         unpublished: boolean
         /** Story 793: changed and still not live. */
         down?: boolean
-        /** Story 793: goes live, or comes down, at a time of its own. */
-        scheduled?: boolean
         /** Story 793: the languages of each, for a page that varies by language. */
         languages?: { published?: string[]; unpublished?: string[]; down?: string[] }
       }>
@@ -362,46 +359,6 @@ export interface AskedInTurn {
   /** Its plan after them, with these findings alone. */
   plan: MergePlan
   files: Array<{ id: string; kind: string; says: string; counts?: LossCounts }>
-  schedules: Array<{ key: string; name: string }>
-}
-
-/** A page whose schedule a workspace set, as its merge carries it (story 414). */
-interface ScheduledPage {
-  nodeId: number
-  key: string
-  name: string
-  entries: ScheduleEntryAt[]
-}
-
-/** Whether two schedules are the same, entry by entry. Pure. */
-const sameSchedule = (a: unknown, b: unknown) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
-
-/** Accepting that a page's schedule is set as the workspace has it, over what Main changed since. */
-export const SCHEDULE_CHANGED = 'schedule-changed'
-
-/** A page's schedule as the workspace set it, and whether Main has changed it to another since. */
-async function scheduleAgainst(
-  shared: DocumentRepository,
-  workspaceId: number,
-  row: { key: string; base: unknown[] },
-) {
-  const entries = await shared.inWorkspace(workspaceId).scheduleEntries(row.key)
-  const now = await shared.scheduleEntries(row.key)
-  return { entries, changed: !sameSchedule(now, row.base) && !sameSchedule(now, entries) }
-}
-
-/** The pages whose schedule both a workspace and Main changed. */
-export async function schedulesChanged(
-  db: Db,
-  repository: DocumentRepositoryOptions | undefined,
-  workspaceId: number,
-): Promise<Array<{ key: string; name: string }>> {
-  const shared = new DocumentRepository(db, repository)
-  const out: Array<{ key: string; name: string }> = []
-  for (const row of await new WorkspaceRepository(db).scheduled(workspaceId))
-    if ((await scheduleAgainst(shared, workspaceId, row)).changed)
-      out.push({ key: row.key, name: row.name })
-  return out
 }
 
 /** Story 492: the finding for the pages a staged change places where its type is not allowed. */
@@ -583,20 +540,6 @@ async function planFor(
         livenessSettled(page, settled),
       ),
     )
-  // Story 793: a page with a publish time of its own goes live then, not with the merge.
-  const times = new Map<string, ScheduleEntryAt[]>()
-  for (const row of await workspaces.scheduled(workspace.id))
-    times.set(
-      normaliseUuid(row.key),
-      await shared.inWorkspace(workspace.id).scheduleEntries(row.key),
-    )
-  for (const change of workspace.stagedChanges ?? [])
-    for (const page of change.schedules ?? [])
-      if (!times.has(normaliseUuid(page.key))) times.set(normaliseUuid(page.key), page.entries)
-  for (const page of pages) {
-    const schedule = times.get(normaliseUuid(page.key))
-    if (schedule) page.schedule = schedule
-  }
   const pending = await workspaces.pending(workspace.id)
   // Story 789: one another took to the bin, settled as its own, comes back where it was.
   for (const page of pages)
@@ -1201,32 +1144,6 @@ export async function runWorkspaceMerge(
             if (planned.conflicts.includes(c)) hardFiles.push(words)
           }
         }
-        // Story 414: the schedules each workspace set, and any Main changed since.
-        const schedulesOf = async (workspace: Workspace) => {
-          const planned: ScheduledPage[] = []
-          const blockers: MergeBlocker[] = []
-          const changedSince: AskedInTurn['schedules'] = []
-          for (const row of await workspaces.scheduled(workspace.id)) {
-            const { entries, changed } = await scheduleAgainst(shared, workspace.id, row)
-            if (changed) changedSince.push({ key: row.key, name: row.name })
-            if (changed && !(options.accepted ?? []).includes(SCHEDULE_CHANGED))
-              blockers.push({
-                key: row.key,
-                says: `"${row.name}": its schedule was changed in Main since. Accept "schedule-changed" to set it as the workspace has it.`,
-              })
-            planned.push({ nodeId: row.nodeId, key: row.key, name: row.name, entries })
-          }
-          return { planned, blockers, changedSince }
-        }
-        const schedules: ScheduledPage[][] = []
-        const changedAlone: Array<Set<string>> = []
-        const scheduleBlockers: string[] = []
-        for (const workspace of list) {
-          const { planned, blockers, changedSince } = await schedulesOf(workspace)
-          schedules.push(planned)
-          changedAlone.push(new Set(changedSince.map((s) => s.key)))
-          scheduleBlockers.push(...blockers.map((b) => b.says))
-        }
         // Story 816: those of a workspace merged after another are asked once that one is in Main.
         const madeHere = new Set(
           first.flatMap(({ plan }) =>
@@ -1266,12 +1183,7 @@ export async function runWorkspaceMerge(
           ...accessNow,
           ...betweenThem(first, (w) => settledBy(options.answers?.get(w.id) ?? [])),
         ]
-        const blockers = [
-          ...never,
-          ...scheduleBlockers,
-          ...fileBlockers,
-          ...firstBlockers(() => true),
-        ]
+        const blockers = [...never, ...fileBlockers, ...firstBlockers(() => true)]
         const hard =
           never.length + hardFiles.length + firstBlockers((f) => f.blocking === true).length > 0
         /** What is still to be accepted, where a rehearsal goes on past it. */
@@ -1306,7 +1218,6 @@ export async function runWorkspaceMerge(
         /** What stops the workspace being written, naming it, and those published before it. */
         let inIts = (blocker: MergeBlocker) => blocker.says
         const refuse = (says: string) => void refusals.push(inIts({ says, key: null }))
-        const scheduled: string[] = []
         const done: Done['done'] = []
         const named: NameTaken[] = []
         const pages: PageChange[] = []
@@ -1317,67 +1228,6 @@ export async function runWorkspaceMerge(
         const said: PageOutcome[][] = []
         const pagesDone = new Map<number, { up: PutUp[]; down: ReadonlySet<string> }>()
         let saying: PageOutcome[] = []
-        /**
-         * A page's schedule set in Main and held by the merge's change. Story 423: one a
-         * workflow covers is not set: its times go with the approval its publish waits for.
-         */
-        const schedule = async (
-          repo: DocumentRepository,
-          page: { key: string; name: string; kind: ContentKind; entries: ScheduleEntryAt[] },
-        ): Promise<boolean> => {
-          if (!merged.some((m) => m.key === page.key))
-            merged.push({ key: page.key, name: page.name, published: false, unpublished: false })
-          const action = page.entries.some((e) => e.publishTime)
-            ? 'publish'
-            : page.entries.some((e) => e.unpublishTime)
-              ? 'unpublish'
-              : undefined
-          const why = action ? await options.publishRefusal?.(page.key, action) : undefined
-          if (why) {
-            refuse(`"${page.name}": ${why}`)
-            return false
-          }
-          const had = await repo.scheduleEntries(page.key)
-          const set = await repo.setSchedule(page.key, [
-            ...had
-              .filter((h) => !page.entries.some((e) => e.culture === h.culture))
-              .map((h) => ({ culture: h.culture, publishTime: null, unpublishTime: null })),
-            ...page.entries.map((e) => ({
-              culture: e.culture,
-              publishTime: e.publishTime ? new Date(e.publishTime) : null,
-              unpublishTime: e.unpublishTime ? new Date(e.unpublishTime) : null,
-            })),
-          ])
-          if (!set) {
-            refuse(`"${page.name}": its schedule could not be set, as it is not in Main.`)
-            return false
-          }
-          await record({ type: 'scheduled', key: page.key }, page.kind)
-          if (page.kind === 'document') saying.push(...scheduledOutcomes(page, page.entries))
-          const path = `schedules/${page.key}`
-          const held = items.findIndex((i) => i.path === path)
-          if (held >= 0) items.splice(held, 1)
-          items.push({
-            path,
-            kind: 'page',
-            class: 'none',
-            before: null,
-            after: JSON.stringify(page.entries),
-          })
-          if (!pages.some((p) => p.key === page.key)) {
-            const at = await repo.eventMarkers(page.key)
-            pages.push({
-              key: page.key,
-              kind: page.kind,
-              action: 'update',
-              beforeEventId: at?.head ?? null,
-              beforePublishedEventId: at?.published ?? null,
-              servedBefore: at?.served,
-              eventId: at?.head ?? null,
-            })
-          }
-          return true
-        }
         for (const [n, workspace] of list.entries()) {
           saying = []
           said.push(saying)
@@ -1429,7 +1279,6 @@ export async function runWorkspaceMerge(
             const findings = plan.findings.filter(
               (f) => !ofAccessPages(f) && !settledAsDeleted(f, before.plan, settled),
             )
-            const times = await schedulesOf(workspace)
             const asksItself = new Set(before.plan.findings.map((f) => askedAs(before.plan, f)))
             const turn: AskedInTurn = {
               workspace,
@@ -1440,10 +1289,8 @@ export async function runWorkspaceMerge(
                 findings: findings.filter((f) => !f.blocking && !asksItself.has(askedAs(plan, f))),
               },
               files: fileAsks[n] ?? [],
-              schedules: times.changedSince.filter((s) => !changedAlone[n]?.has(s.key)),
             }
-            if (turn.plan.findings.length + turn.files.length + turn.schedules.length > 0)
-              inTurn.push(turn)
+            if (turn.plan.findings.length + turn.files.length > 0) inTurn.push(turn)
             const accepted = options.accepted ?? []
             const found = [
               ...(await accessBlockers(plan.findings)).map((says) => ({ says, key: null })),
@@ -1451,15 +1298,13 @@ export async function runWorkspaceMerge(
                 { ...plan, findings: goesOn ? findings.filter((f) => f.blocking) : findings },
                 accepted,
               ),
-              ...(goesOn ? [] : times.blockers),
             ]
             refusals.push(...found.map(inIts))
             if (goesOn)
               unagreed.push(
-                ...[
-                  ...mergeBlockersOf({ ...turn.plan, pending: [], linked: [] }, accepted),
-                  ...times.blockers.filter((b) => turn.schedules.some((s) => s.key === b.key)),
-                ].map(inIts),
+                ...[...mergeBlockersOf({ ...turn.plan, pending: [], linked: [] }, accepted)].map(
+                  inIts,
+                ),
               )
           }
           if (refusals.length > 0) break
@@ -1566,23 +1411,6 @@ export async function runWorkspaceMerge(
               ),
             })
           }
-          // Story 423: the schedules of the changes staged in it, each naming its change.
-          for (const change of workspace.stagedChanges ?? []) {
-            if (!applying.has(change.key)) continue
-            for (const page of change.schedules ?? []) {
-              const repo = shared.ofKind(page.kind as ContentKind)
-              const here = await repo.byKey(page.key)
-              if (!here || here.isTrashed) continue
-              const name =
-                (here.variants.find((v) => v.culture === null) ?? here.variants[0])?.name ??
-                page.key
-              if (await schedule(repo, { ...page, kind: page.kind as ContentKind, name }))
-                await repo.scheduleSetBy(page.key, change.key)
-            }
-          }
-          // Story 414: its schedules set in Main, and held by its change.
-          for (const page of schedules[n] ?? [])
-            if (await schedule(shared, { ...page, kind: 'document' })) scheduled.push(page.key)
           Object.assign(brought, await new ChangeSourceRepository(tx).broughtIn(workspace.id))
           await workspaces.closeMerged(workspace.id, options.userKey)
           // Story 1039: what another workspace has under the key of one made here is its change of it.
@@ -1616,8 +1444,6 @@ export async function runWorkspaceMerge(
         )
         const made = await new ChangeRepository(tx).byId(changeId)
         if (made) {
-          // Story 414: each schedule it set names it, for when it fires.
-          for (const key of scheduled) await shared.scheduleSetBy(key, made.key)
           // Story 400: each workspace the merge closed, announced with the change it made.
           for (const [n, workspace] of list.entries())
             await workspaces.announceMerged(
@@ -2130,7 +1956,6 @@ async function apply(
         published,
         unpublished,
         ...(pagePlan.stays ? { down: true } : {}),
-        ...(pagePlan.later ? { scheduled: true } : {}),
         ...(page.cultures.length > 0
           ? {
               languages: {

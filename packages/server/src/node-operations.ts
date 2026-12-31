@@ -35,7 +35,6 @@ import {
   type RestoreAsChange,
   runWorkspaceMerge,
   SILENT,
-  schedulesChanged,
   systemActor,
   userActor,
   type WorkspaceFileMerging,
@@ -826,7 +825,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       return lossesOf(
         { ...plan, findings: [...plan.findings, ...found] },
         (await workspaceSchema?.plan(workspace.id))?.items ?? [],
-        await schedulesChanged(db, repository, workspace.id),
       )
     },
     async pagesOf(workspace, id) {

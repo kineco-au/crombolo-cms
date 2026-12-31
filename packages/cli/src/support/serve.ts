@@ -743,6 +743,7 @@ async function importStartupBundles(
         )
       for (const failure of result.publishFailures)
         io.warning(`  not published  ${failure.key}: ${failure.reason}`)
+      for (const says of result.timesLeft) io.warning(`  left out  ${says}`)
       await recordInLedger(db, {
         name: `site apply ${set.manifest.id}`,
         kind: 'transfer',

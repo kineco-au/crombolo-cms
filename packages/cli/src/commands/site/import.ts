@@ -309,6 +309,7 @@ export default class SiteImport extends BaseCommand {
     sayHeldChanges(this, imported.bundle)
     for (const failure of imported.publishFailures)
       this.warning(`  not published  ${failure.key}: ${failure.reason}`)
+    for (const says of imported.timesLeft ?? []) this.warning(`  left out  ${says}`)
     if (imported.siteData) {
       this.say(
         `  site data  ${imported.siteData.tables} table(s), ${imported.siteData.rows} row(s) replaced; a revert leaves them, the backup has what was here`,

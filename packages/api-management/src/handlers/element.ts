@@ -16,7 +16,7 @@
  * user, so it is checked and audited as one from the command line is.
  */
 import type { ElementOperations, MadeChange } from '@crombolo/content'
-import { SCHEDULE_SAID, scheduleDid } from '@crombolo/content/rules'
+import { ITEM_HAS_NO_TIME } from '@crombolo/content/rules'
 import type { DocumentAggregate, ElementTreeItem } from '@crombolo/core'
 import {
   hasPathAccess,
@@ -31,14 +31,13 @@ import type { ElementPort, PortFailure, ReferencePort } from '../ports-content.t
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { created, deleteFolder, paging, refOf, registerFolderHandlers } from './content-type.ts'
 import {
+  asksTime,
   coveredResponse,
   failureResponse,
   readBody,
-  readSchedules,
   requestActor,
   toSaveDocument,
 } from './document.ts'
-import { itemFlags, variantFlags } from './flags.ts'
 import {
   type TreeSource,
   visibleChildren,
@@ -81,11 +80,11 @@ export function toElementResponse(element: DocumentAggregate) {
       createDate: v.createDate.toISOString(),
       updateDate: v.updateDate.toISOString(),
       publishDate: v.publishDate?.toISOString() ?? null,
-      scheduledPublishDate: v.scheduledPublishDate?.toISOString() ?? null,
-      scheduledUnpublishDate: v.scheduledUnpublishDate?.toISOString() ?? null,
-      flags: variantFlags(v),
+      scheduledPublishDate: null,
+      scheduledUnpublishDate: null,
+      flags: [],
     })),
-    flags: itemFlags(element.variants),
+    flags: [],
   }
 }
 
@@ -95,7 +94,7 @@ const variantItems = (item: ElementTreeItem) =>
     name: v.name,
     culture: v.culture,
     state: v.state,
-    flags: variantFlags(v),
+    flags: [],
   }))
 
 /** One shape serves the tree and the recycle bin; the contract's models match. */
@@ -112,7 +111,7 @@ function toElementTreeItem(item: ElementTreeItem, noAccess = false) {
       ? null
       : typeRef(item.contentTypeKey, item.icon, item.contentTypeCollectionKey),
     variants: variantItems(item),
-    flags: itemFlags(item.variants),
+    flags: [],
   }
 }
 
@@ -126,14 +125,14 @@ function toElementItem(item: ElementTreeItem) {
       ? null
       : typeRef(item.contentTypeKey, item.icon, item.contentTypeCollectionKey),
     variants: variantItems(item),
-    flags: itemFlags(item.variants),
+    flags: [],
   }
 }
 
 const toNamedItem = (item: ElementTreeItem) => ({
   id: item.key,
   name: item.variants[0]?.name ?? '',
-  flags: itemFlags(item.variants),
+  flags: [],
 })
 
 const readCultures = (body: Record<string, unknown>): string[] | null => {
@@ -402,17 +401,11 @@ export function registerElementHandlers(
     const key = ctx.params.id as string
     if (!(await port.byKey(key))) return problemResponse(notFound('The element could not be found'))
     const body = await readBody(ctx)
-    const schedules = readSchedules(body)
-    if (schedules === 'invalid')
-      return problemResponse(
-        problemDetails({ title: 'A schedule date is not a valid date', status: 400 }),
-      )
-    const result = await operations.publish(actorOf(ctx), key, readCultures(body), schedules)
+    if (asksTime(body))
+      return problemResponse(problemDetails({ title: ITEM_HAS_NO_TIME, status: 409 }))
+    const result = await operations.publish(actorOf(ctx), key, readCultures(body))
     if (!result.ok) return failed('Could not publish the element', result)
-    return done(
-      ctx,
-      result.scheduledOnly ? SCHEDULE_SAID[scheduleDid(schedules)] : 'Element published',
-    )
+    return done(ctx, 'Element published')
   })
 
   handle('PutElementByIdUnpublish', async (ctx) => {

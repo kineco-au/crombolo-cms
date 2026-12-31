@@ -65,7 +65,6 @@ import {
   type RemovedItem,
   type RemovedTop,
   type RemovedWith,
-  SCHEDULE_PREFIX,
   type ServedLanguage,
   sameIso,
   type TransferChange,
@@ -204,8 +203,6 @@ export interface ChangeUndo {
     before: string[]
     after: string[]
   }>
-  /** The pages it set a schedule for, with the languages of each. */
-  scheduled: Map<string, string[]>
   /** It holds what only an administrator undoes: people, or a whole site brought over. */
   administratorsOnly: boolean
   /** What it deleted that does not come back (story 931). */
@@ -509,12 +506,7 @@ export async function readUndo(
         .filter((i) => i.path.startsWith(prefix))
         .map((i) => [normaliseUuid(i.path.slice(prefix.length)), i]),
     )
-  const [places, rules, kept, schedules] = [
-    PLACE_PREFIX,
-    ACCESS_PREFIX,
-    'pages/',
-    SCHEDULE_PREFIX,
-  ].map(under) as [
+  const [places, rules, kept] = [PLACE_PREFIX, ACCESS_PREFIX, 'pages/'].map(under) as [
     Map<string, ChangeItem>,
     Map<string, ChangeItem>,
     Map<string, ChangeItem>,
@@ -756,14 +748,6 @@ export async function readUndo(
     ),
     places: [...places.values()],
     orders,
-    scheduled: new Map(
-      [...schedules].map(([key, item]) => [
-        key,
-        (parsed<Array<{ culture: string | null }>>(item.after) ?? []).flatMap((e) =>
-          e.culture ? [e.culture] : [],
-        ),
-      ]),
-    ),
     administratorsOnly:
       change.kind === 'replace' ||
       rows.some((r) => r.action !== 'skip' && !KINDS.has(r.kind) && !isFolderRow(r)),
@@ -975,11 +959,7 @@ async function askedOf(
       const langs = [...new Set(some.flatMap((a) => a.cultures ?? []))]
       return { cultures: langs.length > 0 ? langs : null }
     }
-    const times = undo.scheduled.get(key)
-    const publish = both([
-      ...publishes,
-      times ? { cultures: times.length > 0 ? times : null } : null,
-    ])
+    const publish = both(publishes)
     const unpublish = page.staysDraft
       ? { cultures: culturesOf(liveOf(page.now)) }
       : both(unpublishes)
@@ -1004,7 +984,6 @@ async function askedOf(
         publish,
         unpublish,
         stays: null,
-        later: null,
       })
     const waits = (does: 'move' | 'sort' | 'trash', targetParentId: number | null = null) =>
       plan.pending.push({
@@ -1622,23 +1601,18 @@ export class UndoRefused extends Error {}
 /** What does not go back as it was. */
 export interface NotBack {
   name: string
-  what: 'draft' | 'schedule'
+  what: 'draft'
 }
 
 /**
- * What undoing it, in Main or in a workspace, does not put back. What it scheduled keeps its
- * times, as no change keeps the ones before; a page it made had none.
+ * What undoing it, in Main or in a workspace, does not put back.
  */
 export async function notBackOf(
   db: Db,
   undo: ChangeUndo,
   inWorkspace: boolean,
 ): Promise<NotBack[]> {
-  const out: NotBack[] = undo.pages.flatMap((p) =>
-    (undo.scheduled.has(p.key) && p.row.action !== 'create') || (p.remake && p.limits?.scheduled)
-      ? [{ name: p.name, what: 'schedule' }]
-      : [],
-  )
+  const out: NotBack[] = []
   if (!inWorkspace) return out
   const documents = new DocumentRepository(db, { nodeState: undo.nodeState })
   for (const page of undo.pages)
@@ -1707,22 +1681,6 @@ async function losesDraft(documents: DocumentRepository, page: UndoPage): Promis
     if (part.eventId !== draft && (await apart(part.eventId, part.cultures)).cultures.length > 0)
       return true
   return false
-}
-
-/** Takes away the times the change set on what stays as a draft, or it would go live by itself. */
-export async function unscheduleDrafts(
-  documents: DocumentRepository,
-  undo: ChangeUndo,
-): Promise<void> {
-  for (const page of undo.pages) {
-    if (!page.staysDraft) continue
-    const repo = documents.ofKind(page.kind)
-    const cultures = new Set((await repo.schedules(page.key)).map((s) => s.culture))
-    await repo.setSchedule(
-      page.key,
-      [...cultures].map((culture) => ({ culture, publishTime: null, unpublishTime: null })),
-    )
-  }
 }
 
 /** Why a file cannot be held in a workspace, for the first that cannot. */
@@ -1836,7 +1794,6 @@ export async function undoInWorkspace(
       const free = names.get(page.key)
       if (free) await repo.rename(page.key, free)
     }
-    await unscheduleDrafts(own, undo)
     await backInPlace(own, undo.pages)
     for (const { kind, parentKey, before } of undo.orders)
       await sortBack(own.ofKind(kind), parentKey, before)

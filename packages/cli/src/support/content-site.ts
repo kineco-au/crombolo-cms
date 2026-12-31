@@ -27,7 +27,6 @@ const OPERATIONS = {
   sortContent: shared.sortContent,
   publishContent: shared.publishContent,
   bringBack: shared.bringBack,
-  unscheduleContent: shared.unscheduleContent,
   addBlock: shared.addBlock,
   moveBlock: shared.moveBlock,
   removeBlock: shared.removeBlock,
@@ -178,12 +177,6 @@ const ROUTES: { [K in Name]: Route<Input<K>> } = {
     look: ({ ref }) => pageShown(ref),
   },
   bringBack: { capability: 'content-publish', path: 'content-changes/bring-back' },
-  unscheduleContent: {
-    capability: 'content-publish',
-    path: 'content-changes/unschedule',
-    again: always,
-    look: ({ ref }) => pageShown(ref),
-  },
   addBlock: {
     capability: 'content-blocks',
     path: 'content-blocks/add',

@@ -120,7 +120,7 @@ export const RELEASE_SAID = {
 } as const
 
 /** What a workspace is asked only because of those published before it. */
-const lossesInTurn = ({ plan, files, schedules }: AskedInTurn) =>
+const lossesInTurn = ({ plan, files }: AskedInTurn) =>
   lossesOf(
     plan,
     files.map((file) => ({
@@ -129,7 +129,6 @@ const lossesInTurn = ({ plan, files, schedules }: AskedInTurn) =>
       says: withoutAccept(file.says),
       accept: true,
     })),
-    schedules,
   )
 
 /** A release refused until what its workspaces do to each other is accepted (story 1027). */

@@ -184,6 +184,11 @@ const RETIRED: ReadonlyArray<[command: RegExp, release: string, hint: string]> =
     '0.110.0',
     'What visitors sent is under `crombolo entries list|show|export|approve|reject|delete`.',
   ],
+  [
+    /^content:unschedule\b/,
+    '0.118.0',
+    'A page has no time of its own. `crombolo workspace unschedule <name>` takes the time off a workspace.',
+  ],
 ]
 
 /** What is said of a command that has gone; undefined for one there never was. */

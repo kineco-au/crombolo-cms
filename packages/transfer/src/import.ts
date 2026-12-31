@@ -68,7 +68,6 @@ import {
   PublicAccessRepository,
   PublishBlockedError,
   RedirectRepository,
-  SCHEDULE_PREFIX,
   settleTwins,
   systemContentTypeAggregate,
   type TransferAction,
@@ -96,6 +95,7 @@ import {
   isBundleFolder,
 } from './model.ts'
 import { asShown, inBundleOrder, inTheirPlaces, placedIn } from './order.ts'
+import { timeLeftWords, timesOfNode } from './times-left.ts'
 
 /** A page's earlier addresses, as what a change leaves out is named. */
 export const earlierAddressesOf = (node: BundleNode): string =>
@@ -168,8 +168,10 @@ export interface ImportResult {
   published: string[]
   /** Set when `--publish` was asked for and a business rule refused one. */
   publishFailures: Array<{ key: string; reason: string }>
-  /** Protected pages, schedules and redirects written. */
-  rules: { access: number; schedules: number; redirects: number }
+  /** Protected pages and redirects written. */
+  rules: { access: number; redirects: number }
+  /** Story 1122: the times the bundle gives its pages and Library items, which are left out. */
+  timesLeft: string[]
 }
 
 /** Parents before children, for whatever the bundle carries. */
@@ -273,7 +275,8 @@ async function applyBundle(
         applied: [],
         published: [],
         publishFailures: [],
-        rules: { access: 0, schedules: 0, redirects: 0 },
+        rules: { access: 0, redirects: 0 },
+        timesLeft: [],
       }
 
     const nodeState = { version: state.version, revision: state.revision }
@@ -638,7 +641,8 @@ async function applyBundle(
     )
 
     // The rules a node carries, once every node they name exists.
-    const rules = { access: 0, schedules: 0, redirects: 0 }
+    const rules = { access: 0, redirects: 0 }
+    const timesLeft: string[] = []
     const access = new PublicAccessRepository(tx)
     const mediaAccess = new MediaAccessRepository(tx)
     const redirects = new RedirectRepository(tx)
@@ -652,53 +656,15 @@ async function applyBundle(
         before: JSON.stringify(was),
         after: JSON.stringify(now),
       })
-    /**
-     * The times a node is to be published and unpublished at, as the bundle has them. A replace
-     * leaves none it lacks (story 836). Answers how many it carried.
-     */
-    const takeTimes = async (node: BundleNode, kind: 'document' | 'element'): Promise<number> => {
-      const pages = repoFor(kind)
-      const was = await pages.scheduleEntries(node.key)
-      const byCulture = new Map<
-        string | null,
-        { publishTime: Date | null; unpublishTime: Date | null }
-      >()
-      const says =
-        kind === 'document' ||
-        set.manifest.saysLibraryTimes ||
-        planByKey.get(node.key)?.takeDown !== undefined
-      if (options.replace && says)
-        for (const { culture } of was)
-          byCulture.set(culture, { publishTime: null, unpublishTime: null })
-      for (const entry of node.schedule ?? []) {
-        const at = byCulture.get(entry.culture) ?? { publishTime: null, unpublishTime: null }
-        if (entry.action === 'publish') at.publishTime = new Date(entry.date)
-        else at.unpublishTime = new Date(entry.date)
-        byCulture.set(entry.culture, at)
-      }
-      if (byCulture.size === 0) return 0
-      await pages.setSchedule(
-        node.key,
-        [...byCulture].map(([culture, times]) => ({ culture, ...times })),
-      )
-      const now = await pages.scheduleEntries(node.key)
-      const cleared = [...byCulture.keys()].filter((c) => !now.some((e) => e.culture === c))
-      await keep(`${SCHEDULE_PREFIX}${normaliseUuid(node.key)}`, was, [
-        ...now,
-        ...cleared.map((culture) => ({ culture, publishTime: null, unpublishTime: null })),
-      ])
-      return node.schedule?.length ?? 0
-    }
     for (const { kind, parentKey, before } of ordersWere)
       await keep(orderPath(orderedUnder(kind, parentKey)), before, await childKeys(kind, parentKey))
     for (const each of ordered) {
-      // Story 979: of one kept, who may see it, its times and its earlier addresses stay as they are.
+      // Story 979: of one kept, who may see it and its earlier addresses stay as they are.
       const node: BundleNode = planByKey.get(each.key)?.keepsRest
         ? {
             ...each,
             access: undefined,
             mediaAccess: undefined,
-            schedule: undefined,
             redirects: undefined,
           }
         : each
@@ -742,8 +708,8 @@ async function applyBundle(
         if (JSON.stringify(was) !== JSON.stringify(now))
           await keep(`${MEDIA_ACCESS_PREFIX}${normaliseUuid(node.key)}`, was, now)
       }
-      if ((node.kind === 'document' || node.kind === 'element') && node === each)
-        rules.schedules += await takeTimes(node, node.kind)
+      if (node === each)
+        timesLeft.push(...timesOfNode(node).map((time) => timeLeftWords(time, 'main')))
       const answered = new Set(
         node.redirects?.length
           ? (await redirects.byDocument(node.key, { take: 1000 })).items.map((r) => r.pattern)
@@ -903,6 +869,6 @@ async function applyBundle(
       by: options.nodeId,
     })
 
-    return { runId, check, applied, published, publishFailures, rules }
+    return { runId, check, applied, published, publishFailures, rules, timesLeft }
   }
 }

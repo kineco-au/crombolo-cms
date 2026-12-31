@@ -332,7 +332,6 @@ const stood = (stamp: MainStamp, going: boolean): MainItemThen => ({
   trashed: stamp.trashed,
   live: stamp.live,
   cultures: Object.entries(stamp.cultures).flatMap(([iso, c]) => (c.live ? [iso] : [])),
-  schedule: stamp.schedule,
   ...(going ? { head: stamp.head } : {}),
 })
 
@@ -350,7 +349,6 @@ function movedOn(
     (now.parentId !== was.parentId && now.parentId !== own.moves) ||
     (was.live && !now.live && !own.going && stays('')) ||
     (now.live && !own.going && was.cultures.some((c) => !now.cultures.includes(c) && stays(c))) ||
-    (now.schedule !== null && now.schedule !== was.schedule) ||
     now.head !== was.head
   )
 }
@@ -717,9 +715,6 @@ const checkpoint: MainCheckpoint = {
               before: now ? await mainFields(tx, documents, was) : new Map(),
               after: now ? await mainFields(tx, documents, now) : new Map(),
             },
-            ...(now && was.schedule !== now.schedule && now.schedule?.includes('"Release"')
-              ? { toServe: await mainFields(tx, documents, now, true) }
-              : {}),
           }))()
           read.set(id, made)
           return made

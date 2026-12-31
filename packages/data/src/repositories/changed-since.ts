@@ -11,7 +11,6 @@ import {
   ORDER_PREFIX,
   type PagePlace,
   PLACE_PREFIX,
-  SCHEDULE_PREFIX,
   SIBLINGS_PREFIX,
 } from './changes.ts'
 
@@ -42,7 +41,6 @@ export interface ChangedSince {
   deleted: Map<string, DocumentAggregate & { kind?: string }>
   /** What the log says was moved, restored or deleted, by name. */
   logged: Map<string, { name: string; moved: boolean; restored: boolean; made: boolean }>
-  schedules: Map<string, unknown>
   /** A parent's children, by its key or `root`: as they stood then, and as last put in order. */
   orders: Map<string, { before: string[]; after: string[] }>
   siblings: Map<string, string[]>
@@ -50,7 +48,7 @@ export interface ChangedSince {
 
 export async function itemsChangedSince(db: Db, at: Date): Promise<ChangedSince> {
   const from = DbDate.toDb(at)
-  const prefixes = [PLACE_PREFIX, DELETED_PREFIX, SCHEDULE_PREFIX, ORDER_PREFIX, SIBLINGS_PREFIX]
+  const prefixes = [PLACE_PREFIX, DELETED_PREFIX, ORDER_PREFIX, SIBLINGS_PREFIX]
   const holding = await db.q
     .selectFrom('content_transfer_run as r')
     .select(['r.id', 'r.started_at'])
@@ -87,7 +85,6 @@ export async function itemsChangedSince(db: Db, at: Date): Promise<ChangedSince>
     stood: new Map(),
     deleted: new Map(),
     logged: new Map(),
-    schedules: new Map(),
     orders: new Map(),
     siblings: new Map(),
   }
@@ -102,8 +99,7 @@ export async function itemsChangedSince(db: Db, at: Date): Promise<ChangedSince>
       if (!prefix) continue
       const key = item.path.slice(prefix.length)
       const [before, after] = [item.before, item.after].map((text) => JSON.parse(text ?? 'null'))
-      if (prefix === SCHEDULE_PREFIX) out.schedules.set(normaliseUuid(key), after)
-      else if (prefix === SIBLINGS_PREFIX) out.siblings.set(key, after)
+      if (prefix === SIBLINGS_PREFIX) out.siblings.set(key, after)
       else if (prefix === ORDER_PREFIX)
         out.orders.set(key, { before: out.orders.get(key)?.before ?? before, after })
       else if (before && prefix === PLACE_PREFIX) {

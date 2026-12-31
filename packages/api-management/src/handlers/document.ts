@@ -5,9 +5,8 @@
 import type { DocumentOperations, MadeChange, Precondition, Refusal } from '@crombolo/content'
 import {
   DRAFT_IN_MAIN_HEADER,
+  PAGE_HAS_NO_TIME,
   reasonFromHeader,
-  SCHEDULE_SAID,
-  scheduleDid,
   userActor,
   WITHOUT_APPROVAL_HEADER,
   WITHOUT_APPROVAL_REASON_HEADER,
@@ -40,11 +39,11 @@ import {
   PREVIEW_IN_APP,
   type PreviewPort,
 } from '../ports.ts'
-import type { DocumentPort, PortFailure, PublishSchedule, SaveDocument } from '../ports-content.ts'
+import type { DocumentPort, PortFailure, SaveDocument } from '../ports-content.ts'
 import type { ManagementApiRouter, RequestContext } from '../router.ts'
 import { isWithheld } from '../withheld.ts'
 import { created, paging } from './content-type.ts'
-import { itemFlags, variantFlags, WORKSPACE_CHANGED } from './flags.ts'
+import { WORKSPACE_CHANGED } from './flags.ts'
 import {
   type TreeSource,
   visibleChildren,
@@ -59,11 +58,12 @@ const ref = (value: unknown): string | null =>
 function toVariantResponse(aggregate: DocumentAggregate) {
   return aggregate.variants.map((variant) => ({
     id: aggregate.key,
-    flags: variantFlags(variant),
+    flags: [],
     state: variant.state,
     publishDate: variant.publishDate?.toISOString() ?? null,
-    scheduledPublishDate: variant.scheduledPublishDate?.toISOString() ?? null,
-    scheduledUnpublishDate: variant.scheduledUnpublishDate?.toISOString() ?? null,
+    // Umbraco's client requires both; a page has no times of its own (story 1122).
+    scheduledPublishDate: null,
+    scheduledUnpublishDate: null,
     createDate: variant.createDate.toISOString(),
     updateDate: variant.updateDate.toISOString(),
     culture: variant.culture,
@@ -87,7 +87,7 @@ export function toDocumentResponse(
         : null,
     },
     template: hasTemplate ? { id: typeTemplateKey(aggregate.contentTypeKey) } : null,
-    flags: itemFlags(aggregate.variants),
+    flags: [],
     // The editor edits the shared value; each environment's is edited beside it (story 387).
     values: aggregate.values
       .filter((value) => !value.environment)
@@ -119,9 +119,9 @@ function toDocumentItemResponse(item: DocumentTreeItem) {
       name: v.name,
       culture: v.culture,
       state: v.state,
-      flags: variantFlags(v),
+      flags: [],
     })),
-    flags: itemFlags(item.variants),
+    flags: [],
   }
 }
 
@@ -221,29 +221,10 @@ function readCultures(body: unknown): string[] | null {
   return null
 }
 
-/** `publishSchedules` as dates, a language given no schedule marked `now`; 'invalid' when one does not parse. */
-export function readSchedules(body: Record<string, unknown>): PublishSchedule[] | 'invalid' {
-  if (!Array.isArray(body.publishSchedules)) return []
-  const parse = (value: unknown): Date | null | 'invalid' => {
-    if (value === null || value === undefined || value === '') return null
-    const date = new Date(String(value))
-    return Number.isNaN(date.getTime()) ? 'invalid' : date
-  }
-  const result: PublishSchedule[] = []
-  for (const entry of body.publishSchedules as Array<Record<string, unknown>>) {
-    const schedule = (entry.schedule ?? null) as Record<string, unknown> | null
-    const publishTime = parse(schedule?.publishTime)
-    const unpublishTime = parse(schedule?.unpublishTime)
-    if (publishTime === 'invalid' || unpublishTime === 'invalid') return 'invalid'
-    result.push({
-      culture: typeof entry.culture === 'string' ? entry.culture : null,
-      publishTime,
-      unpublishTime,
-      ...(schedule === null ? { now: true } : {}),
-    })
-  }
-  return result
-}
+/** Whether a publish asks for a time, or to clear one: only a workspace has a time (story 1122). */
+export const asksTime = (body: Record<string, unknown>): boolean =>
+  Array.isArray(body.publishSchedules) &&
+  body.publishSchedules.some((entry) => entry?.schedule !== undefined && entry?.schedule !== null)
 
 export async function readBody(ctx: RequestContext): Promise<Record<string, unknown>> {
   try {
@@ -339,12 +320,9 @@ export function toDocumentTreeItemResponse(item: DocumentTreeItem, noAccess = fa
       name: v.name,
       culture: v.culture,
       state: v.state,
-      flags: variantFlags(v),
+      flags: [],
     })),
-    flags: [
-      ...itemFlags(item.variants),
-      ...(item.workspaceChanged ? [{ alias: WORKSPACE_CHANGED }] : []),
-    ],
+    flags: [...(item.workspaceChanged ? [{ alias: WORKSPACE_CHANGED }] : [])],
   }
 }
 
@@ -709,26 +687,16 @@ export function registerDocumentHandlers(
     if (!(await port.byKey(key)))
       return problemResponse(notFound('The document could not be found'))
     const body = await readBody(ctx)
-    const schedules = readSchedules(body)
-    if (schedules === 'invalid')
-      return problemResponse(
-        problemDetails({ title: 'A schedule date is not a valid date', status: 400 }),
-      )
+    if (asksTime(body))
+      return problemResponse(problemDetails({ title: PAGE_HAS_NO_TIME, status: 409 }))
     const result = await operations.publish(actorOf(ctx), key, {
       cultures: readCultures(body),
-      schedules,
       expectedRevision: preconditionOf(ctx).expectedRevision,
     })
     if (!result.ok)
       return refused(result, 'Could not publish the document', {
         approval: 'The document needs approval before it is published',
         operationStatus: 'PathNotPublished',
-      })
-    if (result.scheduledOnly)
-      ctx.notifications.push({
-        message: SCHEDULE_SAID[scheduleDid(schedules)],
-        category: 'Content',
-        type: 'Success',
       })
     return okWith(result.revision)
   })

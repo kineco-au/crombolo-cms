@@ -1,19 +1,15 @@
 /**
- * Background jobs, as Umbraco runs them: scheduled publishing every minute and
- * version cleanup every hour when it is enabled, plus the search indexer
+ * Background jobs, as Umbraco runs them: version cleanup every hour when it is enabled, plus the search indexer
  * draining its queue, the audit log ageing out old entries hourly, and the
  * webhook and content notification queues. Each run can also be called
  * directly, which is how tests drive them. Every node that owns writes (`all`
- * and `api`) runs them; each schedule and queued item is claimed atomically, so
+ * and `api`) runs them; each queued item is claimed atomically, so
  * it runs once.
  */
 
-import { type DocumentOperations, systemActor } from '@crombolo/content'
 import type { NodeSchemaState } from '@crombolo/data'
 import {
   AuditLog,
-  assertNodeMayWrite,
-  ContentBusyError,
   ContentEventRepository,
   type Db,
   DocumentRepository,
@@ -26,11 +22,9 @@ import {
   sweepDeveloperReports,
   sweepScratchRecords,
   WebhookDeliveryRepository,
-  WriteRejectedError,
 } from '@crombolo/data'
 import type { PublishedCache } from '@crombolo/render'
 import { auditRetainedSince } from './adapters/audit.ts'
-import { createElementPort } from './adapters/elements.ts'
 import type { ContentDispatcher } from './content-dispatch.ts'
 import type {
   ContentNotificationRunner,
@@ -60,7 +54,6 @@ export interface JobsOptions {
   nodeId: string
   /** Told about each document a job changed, for the server event hub. */
   onDocumentChanged?: (key: string) => void
-  scheduledPublishingMs?: number
   versionCleanup: {
     enabled: boolean
     keepAllVersionsNewerThanDays: number
@@ -96,30 +89,11 @@ export interface JobsOptions {
   /** Content notifications (story 045): queued by changes, sent here. Absent without e-mail. */
   contentNotifications?: ContentNotificationRunner
   contentNotificationsMs?: number
-  /**
-   * Publishes what a schedule says, as the site (story 170): recorded, tracked and
-   * announced as an editor's publish is.
-   */
-  operations: DocumentOperations
   /** Story 699: whether the jobs that can wait do, while the site is short of memory. */
   waiting?: () => boolean
 }
 
-export interface ScheduledRun {
-  published: string[]
-  unpublished: string[]
-  failed: Array<{ key: string; reason: string }>
-  /** Not possible now: each keeps its time, and is tried again at the next run (story 962). */
-  waiting: string[]
-}
-
-type DueSchedule = Awaited<ReturnType<DocumentRepository['dueSchedules']>>[number]
-
-/** Another server did what a time says first. */
-class TakenByAnother extends Error {}
-
 export interface BackgroundJobs {
-  runScheduledPublishing(now?: Date): Promise<ScheduledRun>
   /** Delivers the webhook and bundle events that are due. */
   runWebhooks(now?: Date): Promise<RunReport>
   /** Dispatches the content events waiting in the outbox (story 171). */
@@ -167,11 +141,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
     nodeState: options.nodeState,
     nodeId: options.nodeId,
   })
-  const elementRows = new DocumentRepository(options.db, {
-    nodeState: options.nodeState,
-    nodeId: options.nodeId,
-    kind: 'element',
-  })
   const timers: Array<ReturnType<typeof setInterval>> = []
   const search = new SearchIndex(options.db, { hasTemplate: options.hasTemplate })
   let indexing: Promise<number> | undefined
@@ -181,101 +150,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
   const tracked = <T>(run: Promise<T>): Promise<T> => {
     inFlight.add(run)
     void run.finally(() => inFlight.delete(run)).catch(() => {})
-    return run
-  }
-
-  /** Story 414: a change by the key it travels by, with the name it was given. */
-  async function changeNamed(key: string): Promise<{ key: string; name: string | null }> {
-    const row = await options.db.q
-      .selectFrom('content_transfer_run')
-      .select('name')
-      .where('change_key', '=', key)
-      .orderBy('started_at', 'desc')
-      .executeTakeFirst()
-    return { key, name: (row?.name as string | null | undefined) ?? null }
-  }
-
-  /** Does what one time says, giving it up once it is done or refused for good. */
-  async function meetSchedule(
-    rows: DocumentRepository,
-    due: DueSchedule,
-    does: (first: (tx: Db) => Promise<void>) => Promise<{
-      ok: boolean
-      reason?: string
-      passing?: true
-    }>,
-    run: ScheduledRun,
-  ): Promise<void> {
-    try {
-      const result = await does(async (tx) => {
-        if (!(await rows.claimSchedule(due.id, tx))) throw new TakenByAnother()
-      })
-      if (result.ok) (due.action === 'Release' ? run.published : run.unpublished).push(due.key)
-      else if (result.passing) run.waiting.push(due.key)
-      else if (await rows.claimSchedule(due.id))
-        run.failed.push({ key: due.key, reason: result.reason ?? '' })
-    } catch (error) {
-      if (error instanceof TakenByAnother) return
-      run.waiting.push(due.key)
-      if (!(error instanceof ContentBusyError))
-        logger('jobs').error('The scheduled {what} of {key} failed, and is tried again: {error}', {
-          what: due.action === 'Release' ? 'publish' : 'unpublish',
-          key: due.key,
-          error: String(error),
-        })
-    }
-  }
-
-  async function runScheduledPublishingUntraced(now = new Date()): Promise<ScheduledRun> {
-    const run: ScheduledRun = { published: [], unpublished: [], failed: [], waiting: [] }
-    // Paused, or behind the database: every time is left, to a server that may write or to later.
-    const may = await assertNodeMayWrite(options.db, options.nodeState).catch((error: unknown) => {
-      if (error instanceof WriteRejectedError) return undefined
-      throw error
-    })
-    if (!may) return run
-    for (const due of await documents.dueSchedules(now)) {
-      // One that waits holds back what is due after it for the same page.
-      if (run.waiting.includes(due.key)) continue
-      const cultures = due.culture ? [due.culture] : null
-      await meetSchedule(
-        documents,
-        due,
-        async (first) => {
-          const actor = systemActor('The schedule', {
-            note: `scheduled${due.culture ? ` (${due.culture})` : ''}`,
-            // Story 414: the change that set it, named as it fires.
-            ...(due.changeKey ? { change: await changeNamed(due.changeKey) } : {}),
-          })
-          return due.action === 'Release'
-            ? options.operations.publish(actor, due.key, { cultures, first })
-            : options.operations.unpublish(actor, due.key, cultures, first)
-        },
-        run,
-      )
-    }
-    // Library elements: no approvals and no redirects, so the port publishes them directly.
-    for (const due of await elementRows.dueSchedules(now)) {
-      if (run.waiting.includes(due.key)) continue
-      const cultures = due.culture ? [due.culture] : null
-      await meetSchedule(
-        elementRows,
-        due,
-        (first) => {
-          const elements = createElementPort(options.db, {
-            nodeState: options.nodeState,
-            nodeId: options.nodeId,
-            onChange: () => options.cache.invalidate(),
-            first,
-          })
-          return due.action === 'Release'
-            ? elements.publish(due.key, cultures)
-            : elements.unpublish(due.key, cultures)
-        },
-        run,
-      )
-    }
-    // The operations recorded, announced and refreshed what they did themselves.
     return run
   }
 
@@ -456,7 +330,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
   // Story 262: each run a span and a count, on the role that ran it. The search
   // indexing tick and the queue's upkeep, every few seconds whether or not there
   // is work, are left out, so a quiet site sends nothing.
-  const runScheduledPublishing = tracedJob('scheduled publishing', runScheduledPublishingUntraced)
   const runEvents = tracedJob('events', runEventsUntraced)
   const runContentNotifications = tracedJob(
     'content notifications',
@@ -472,7 +345,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
   const runWebhooks = tracedJob('webhooks', runWebhooksUntraced)
 
   return {
-    runScheduledPublishing,
     runVersionCleanup,
     runAuditRetention,
     runSearchesRetention,
@@ -491,7 +363,6 @@ export function createBackgroundJobs(options: JobsOptions): BackgroundJobs {
       kicked.unref()
     },
     start() {
-      every(options.scheduledPublishingMs ?? 60_000, runScheduledPublishing)
       // The queue is shared, so this also picks up what other nodes wrote.
       const searchTimer = setInterval(indexQuietly, options.searchIndexingMs ?? 5_000)
       searchTimer.unref()

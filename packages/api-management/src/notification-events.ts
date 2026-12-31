@@ -18,8 +18,6 @@ export interface RaisedContentChange {
 interface Mapping {
   actions: string[]
   from: 'created' | 'id' | 'body-parent'
-  /** A publish that only sets a schedule publishes nothing yet: the job notifies when it does. */
-  scheduleOnly?: boolean
   keyKind?: 'document' | 'version'
   withDescendants?: boolean
 }
@@ -33,7 +31,7 @@ const BY_OPERATION: Record<string, Mapping> = {
   PostDocumentCreateAndPublish: { actions: [CREATE, PUBLISH], from: 'created' },
   PutDocumentById: { actions: [UPDATE], from: 'id' },
   PutDocumentByIdUpdateAndPublish: { actions: [UPDATE, PUBLISH], from: 'id' },
-  PutDocumentByIdPublish: { actions: [PUBLISH], from: 'id', scheduleOnly: true },
+  PutDocumentByIdPublish: { actions: [PUBLISH], from: 'id' },
   PutDocumentByIdPublishWithDescendants: {
     actions: [PUBLISH],
     from: 'id',
@@ -59,24 +57,7 @@ const BY_OPERATION: Record<string, Mapping> = {
 
 /** Whether the router has to keep the request body for this operation. */
 export const changeReadsBody = (operationId: string): boolean =>
-  BY_OPERATION[operationId]?.from === 'body-parent' ||
-  BY_OPERATION[operationId]?.scheduleOnly === true
-
-/** Whether a publish request only sets or clears times, publishing no language now (story 911). */
-const onlySchedules = (body: unknown): boolean => {
-  const schedules = (
-    body as { publishSchedules?: Array<{ schedule?: { publishTime?: unknown } | null }> }
-  )?.publishSchedules
-  return (
-    Array.isArray(schedules) &&
-    schedules.length > 0 &&
-    schedules.every((entry) => {
-      if (!entry?.schedule) return false
-      const at = entry.schedule.publishTime
-      return !at || new Date(String(at)).getTime() > Date.now()
-    })
-  )
-}
+  BY_OPERATION[operationId]?.from === 'body-parent'
 
 /** The change a successful operation made, if it is one anybody can subscribe to. */
 export function contentChangeFor(
@@ -88,7 +69,6 @@ export function contentChangeFor(
   if (response.status < 200 || response.status >= 300) return undefined
   const mapping = BY_OPERATION[operationId]
   if (!mapping) return undefined
-  if (mapping.scheduleOnly && onlySchedules(body)) return undefined
   const key =
     mapping.from === 'created'
       ? response.headers.get('umb-generated-resource')

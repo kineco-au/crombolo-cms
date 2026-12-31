@@ -337,6 +337,7 @@ export default class SiteApply extends BaseCommand {
     if (result.published > 0) this.say(`  published ${result.published} node(s)`)
     for (const failure of result.publishFailures)
       this.warning(`  not published  ${failure.key}: ${failure.reason}`)
+    for (const says of result.timesLeft ?? []) this.warning(`  left out  ${says}`)
     for (const finding of result.check.findings.filter((f) => f.kind === 'auto'))
       this.say(`  [auto    ] ${finding.message}`)
     sayCovered(this, result.withoutApproval ?? [], true)

@@ -19,7 +19,6 @@ import {
   ChangeRepository,
   type ChangeSource,
   type Db,
-  DocumentRepository,
   heldSchemaState,
   LanguageRepository,
   LEFT_OUT_PREFIX,
@@ -61,7 +60,6 @@ import {
   undoInTheWay,
   undoInWorkspace,
   undoItems,
-  unscheduleDrafts,
 } from './change-undo.ts'
 import { belowIn, countsOf, type HoldsFile, leftSaid, topOfEach } from './change-undo-below.ts'
 import type { DeletedMedia } from './deleted-media.ts'
@@ -844,7 +842,6 @@ export function createChangesApi(
           undoing.pages.flatMap((p) => (p.row.action === 'recycle' || p.backTo ? [p.key] : [])),
         )
         await putRulesLater(tx, reverting, rulesLater)
-        await unscheduleDrafts(new DocumentRepository(tx), undoing)
         await applied?.typesFree()
         await applied?.atEnd()
 
@@ -953,7 +950,6 @@ export function createChangesApi(
       ...(shared ? { shared } : {}),
       left: [
         ...leftSaid(undo.left, true),
-        ...(lost('schedule') ? [`Reopened without their schedule: ${lost('schedule')}.`] : []),
         ...(lost('draft') ? [`Reopened without their draft: ${lost('draft')}.`] : []),
       ],
     }

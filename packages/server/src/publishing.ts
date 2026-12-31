@@ -17,9 +17,8 @@ import {
   inBinRefusal,
   LIVE_WITH_WORKSPACE,
   MADE_IN_WORKSPACE,
+  PAGE_HAS_NO_TIME,
   type Refusal,
-  SCHEDULE_THE_WORKSPACE,
-  type ScheduleEntry,
   userActor,
 } from '@crombolo/content'
 import { type DocumentValue, normaliseUuid, ObjectTypes } from '@crombolo/core'
@@ -40,7 +39,6 @@ import { coveredInMain, withoutApprovalInMain } from './workspace-requests.ts'
 export const PUBLISHING_ACTIONS = [
   'save-draft',
   'publish',
-  'schedule',
   'unpublish',
   'bring-back',
   'workspace',
@@ -114,10 +112,8 @@ export interface PublishingAsked {
   values: Record<string, unknown> | null
   cultures: string[] | null
   below: boolean
+  /** When a workspace is published. */
   publishAt: Date | null
-  unpublishAt: Date | null
-  /** The back office's *Schedule publish*: each language's own times, as Umbraco's publish takes them. */
-  schedules: ScheduleEntry[] | null
   /** The back office's *Publish with descendants*: a branch publish, its drafts below included or not. */
   includeUnpublished: boolean | null
   into: { key: string } | { name: string } | null
@@ -139,23 +135,6 @@ const timeOf = (value: unknown): Date | null | 'invalid' => {
   return Number.isNaN(at.getTime()) ? 'invalid' : at
 }
 
-/** Each language's times, as the back office's schedule dialog gives them. Pure. */
-function schedulesOf(value: unknown): ScheduleEntry[] | null | 'invalid' {
-  if (!Array.isArray(value) || value.length === 0) return null
-  const out: ScheduleEntry[] = []
-  for (const item of value as Array<Record<string, unknown>>) {
-    const publishTime = timeOf(item?.publishAt)
-    const unpublishTime = timeOf(item?.unpublishAt)
-    if (publishTime === 'invalid' || unpublishTime === 'invalid') return 'invalid'
-    out.push({
-      culture: typeof item?.culture === 'string' && item.culture ? item.culture : null,
-      publishTime,
-      unpublishTime,
-    })
-  }
-  return out
-}
-
 /** The request's body as what it asks, or why it cannot be read. Pure. */
 export function publishingAsked(
   action: PublishingAction,
@@ -171,17 +150,10 @@ export function publishingAsked(
   if (!page && values && action !== 'workspace' && !values.documentType)
     return 'A new page needs its type.'
   const publishAt = timeOf(body.publishAt)
-  const unpublishAt = timeOf(body.unpublishAt)
-  if (action === 'workspace' && unpublishAt)
+  if (action === 'workspace' && body.unpublishAt)
     return 'A workspace is not taken down at a time: leave out unpublishAt.'
-  if (publishAt === 'invalid' || unpublishAt === 'invalid')
-    return 'Give the time as an ISO date and time.'
-  for (const at of [publishAt, unpublishAt])
-    if (at && at.getTime() <= now) return 'Pick a time in the future.'
-  const schedules = schedulesOf(body.schedules)
-  if (schedules === 'invalid') return 'Give the time as an ISO date and time.'
-  if (action === 'schedule' && !publishAt && !unpublishAt && !schedules)
-    return 'Say when, with publishAt or unpublishAt.'
+  if (publishAt === 'invalid') return 'Give the time as an ISO date and time.'
+  if (publishAt && publishAt.getTime() <= now) return 'Pick a time in the future.'
   const into = body.into as Record<string, unknown> | undefined
   const workspace = typeof body.workspace === 'string' ? body.workspace : null
   if (action === 'workspace' && (!workspace || !UUID.test(workspace)))
@@ -198,8 +170,6 @@ export function publishingAsked(
       : null,
     below: body.below === true,
     publishAt,
-    unpublishAt,
-    schedules: action === 'schedule' ? schedules : null,
     includeUnpublished:
       typeof body.includeUnpublished === 'boolean' ? body.includeUnpublished : null,
     into:
@@ -571,10 +541,6 @@ export function createPublishing(deps: PublishingDeps) {
       if (!result.ok) return { ok: false, saved, refusal: result }
       changed = new Set(result.published.map(normaliseUuid))
       warnings.push(...result.failed.map((f) => f.reason))
-    } else if (action === 'schedule' && asked.schedules) {
-      const result = await ops.publish(actor, pageKey, { cultures, schedules: asked.schedules })
-      if (!result.ok) return { ok: false, saved, refusal: result }
-      changed.add(pageKey)
     } else if (!done && action === 'publish' && !asked.below) {
       const result = await ops.publish(actor, pageKey, { cultures })
       if (!result.ok) return { ok: false, saved, refusal: result }
@@ -605,17 +571,6 @@ export function createPublishing(deps: PublishingDeps) {
         if (!one.ok) return { ok: false, saved, refusal: one }
         changed.add(pageKey)
       }
-    } else if (action === 'schedule') {
-      const entries: ScheduleEntry[] = (cultures ?? [null]).map((culture) => ({
-        culture,
-        publishTime: asked.publishAt,
-        unpublishTime: asked.unpublishAt,
-      }))
-      for (const target of targets) {
-        const result = await ops.schedule(actor, target.key, entries)
-        if (!result.ok) return { ok: false, saved, refusal: result }
-        changed.add(target.key)
-      }
     }
     return {
       ok: true,
@@ -641,7 +596,6 @@ export function createPublishing(deps: PublishingDeps) {
       keys,
       action === 'unpublish' ? 'unpublish' : 'publish',
       asked.cultures,
-      action === 'schedule' ? (asked.schedules ?? []) : [],
     )
     return refused && languageAnswer(refused, dry)
   }
@@ -916,7 +870,7 @@ export function createPublishing(deps: PublishingDeps) {
     action: PublishingAction,
     asked: PublishingAsked,
   ): Promise<{ pages: Place[]; refusal?: string }> {
-    if (action !== 'publish' && action !== 'schedule') return { pages: [] }
+    if (action !== 'publish') return { pages: [] }
     const docs = new DocumentRepository(db)
     const out: Place[] = []
     for (const [n, page] of pages.entries()) {
@@ -1066,8 +1020,6 @@ export function createPublishing(deps: PublishingDeps) {
       return refusedAnswer([NO_PAGE], 'check', { ...dry, kind: 'notFound' })
     const refusal = await inWhole(action, workspace, pages?.map((p) => p.key) ?? [])
     if (refusal) return refusedAnswer([refusal], 'check', { ...dry, kind: 'conflict' })
-    if (action === 'schedule' && (asked.publishAt || asked.unpublishAt))
-      return refusedAnswer([SCHEDULE_THE_WORKSPACE], 'check', { ...dry, kind: 'conflict' })
     if (await mayNotAt(deps.documents(workspace), principal, action, asked, pages ?? []))
       return refusedAnswer([NOT_YOURS], 'check', { ...dry, kind: 'forbidden' })
     const barred = await languagesRefused(
@@ -1318,6 +1270,11 @@ export function createPublishing(deps: PublishingDeps) {
     ): Promise<Response> {
       if (action === 'merge')
         return Response.json({ message: 'This is now publishing/workspace.' }, { status: 410 })
+      if (
+        action === 'schedule' ||
+        (action !== 'workspace' && (body.publishAt || body.unpublishAt || body.schedules))
+      )
+        return Response.json({ message: PAGE_HAS_NO_TIME }, { status: 409 })
       if (!(PUBLISHING_ACTIONS as readonly string[]).includes(action))
         return Response.json({ message: 'There is no such action.' }, { status: 404 })
       const asked = publishingAsked(action as PublishingAction, body)

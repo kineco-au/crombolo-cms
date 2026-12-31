@@ -140,7 +140,6 @@ export interface Goes {
   goesLive: GoesPage[]
   comesDown: GoesPage[]
   staysDown: GoesPage[]
-  scheduled: GoesPage[]
 }
 interface GoesPage {
   key: string
@@ -172,19 +171,12 @@ export const goesFields = [
     items: goesPage,
     description: 'the pages it changes that stay down',
   },
-  {
-    name: 'scheduled',
-    type: 'array',
-    items: goesPage,
-    description: 'the pages with a time of their own',
-  },
 ] as const
 
 const GOES: Array<[keyof Goes, string]> = [
   ['goesLive', 'goes live'],
   ['comesDown', 'comes down'],
   ['staysDown', 'stays down'],
-  ['scheduled', 'scheduled'],
 ]
 
 /** Says each page publishing makes live, takes down or leaves down, a line for each that has any. */
@@ -202,7 +194,6 @@ interface PublishedAnswer {
   published: boolean
   unpublished: boolean
   down?: boolean
-  scheduled?: boolean
   languages?: { published?: string[]; unpublished?: string[]; down?: string[] }
 }
 
@@ -219,7 +210,6 @@ function goesOf(pages: readonly PublishedAnswer[]): Goes {
     goesLive: of((m) => m.published, 'published'),
     comesDown: of((m) => m.unpublished, 'unpublished'),
     staysDown: of((m) => m.down, 'down'),
-    scheduled: of((m) => m.scheduled),
   }
 }
 
@@ -233,12 +223,11 @@ export interface PlannedPage {
   publish: Languages
   unpublish: Languages
   stays?: Languages
-  scheduled?: Languages
 }
 
 /** What publishing by a plan makes live, takes down and leaves down. */
 export function goesOfPlan(pages: readonly PlannedPage[]): Goes {
-  const of = (which: 'publish' | 'unpublish' | 'stays' | 'scheduled') =>
+  const of = (which: 'publish' | 'unpublish' | 'stays') =>
     pages.flatMap((p): GoesPage[] => {
       const languages = p[which]
       if (!languages) return []
@@ -249,7 +238,6 @@ export function goesOfPlan(pages: readonly PlannedPage[]): Goes {
     goesLive: of('publish'),
     comesDown: of('unpublish'),
     staysDown: of('stays'),
-    scheduled: of('scheduled'),
   }
 }
 

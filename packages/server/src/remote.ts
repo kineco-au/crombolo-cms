@@ -1605,6 +1605,7 @@ export function createRemote(options: RemoteOptions): Remote {
           mediaReplaced: result.mediaReplaced ?? [],
           published: result.published,
           notPublished: result.publishFailures,
+          timesLeft: result.timesLeft ?? [],
           withoutApproval: result.withoutApproval ?? [],
         },
         { status: result.runId ? 200 : 409 },

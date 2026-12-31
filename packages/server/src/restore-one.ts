@@ -200,7 +200,7 @@ async function userIdOf(db: Db, key: string): Promise<{ userId?: number }> {
   return row ? { userId: Number(row.id) } : {}
 }
 
-/** Whether a change holds a restore and nothing else: no file, no time and no other item. */
+/** Whether a change holds a restore and nothing else: no file and no other item. */
 export async function onlyRestores(
   db: Db,
   workspace: Pick<Workspace, 'id'> & Partial<Workspace>,
@@ -210,9 +210,7 @@ export async function onlyRestores(
   if (!held?.key) return undefined
   const files = new WorkspaceFileRepository(db)
   const more =
-    (await files.changes(workspace.id)).length +
-    (await files.leftBehind(workspace.id)).length +
-    (await new WorkspaceRepository(db).scheduled(workspace.id)).length
+    (await files.changes(workspace.id)).length + (await files.leftBehind(workspace.id)).length
   return more > 0 ? undefined : { ...held, key: held.key }
 }
 

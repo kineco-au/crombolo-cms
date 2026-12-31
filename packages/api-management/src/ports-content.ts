@@ -20,15 +20,6 @@ import type {
 } from '@crombolo/core'
 import type { Principal } from './router.ts'
 
-/** When a culture (null: the invariant variant) goes live and comes down. */
-export interface PublishSchedule {
-  culture: string | null
-  publishTime: Date | null
-  unpublishTime: Date | null
-  /** The request gave this language no schedule, so it is published now. */
-  now?: true
-}
-
 /** A failed port call; `status` overrides the handler's default 400 (409 for a write gate). */
 export type PortFailure = {
   ok: false
@@ -69,7 +60,7 @@ export type TreeItemKind = 'All' | 'Item' | 'Folder'
  * The Library section: Umbraco 18's Elements.
  *
  * Publishable, versioned content with no URL and no template — so this is the
- * document port without URLs, templates, schedules or domains, plus the folders
+ * document port without URLs, templates or domains, plus the folders
  * elements are gathered in. `folders` and the four tree reads stay as they were,
  * because a folder is a plain node and the generic folder port already carries it.
  */
@@ -114,15 +105,7 @@ export interface ElementPort {
     cultures: string[] | null,
     author: ElementAuthor,
   ): Promise<{ ok: true } | PortFailure>
-  /**
-   * Publishes now, or sets or clears times: an entry that carries a schedule
-   * publishes nothing, unless its publish time has passed, as a document's does.
-   */
-  publish(
-    key: string,
-    cultures: string[] | null,
-    schedules?: readonly PublishSchedule[],
-  ): Promise<{ ok: true; scheduledOnly: boolean } | PortFailure>
+  publish(key: string, cultures: string[] | null): Promise<{ ok: true } | PortFailure>
   unpublish(key: string, cultures: string[] | null): Promise<{ ok: true } | PortFailure>
   copy(
     key: string,
@@ -447,15 +430,6 @@ export interface DocumentPort extends TreePort {
   ): Promise<{ items: DocumentTreeItem[]; totalBefore: number; totalAfter: number } | undefined>
   /** null at the root; undefined when the document does not exist. */
   originalParent(key: string): Promise<string | null | undefined>
-  /** Replaces the scheduled publish/unpublish of each culture given. */
-  schedule(
-    key: string,
-    entries: ReadonlyArray<{
-      culture: string | null
-      publishTime: Date | null
-      unpublishTime: Date | null
-    }>,
-  ): Promise<boolean>
   domains(key: string): Promise<DocumentDomains | undefined>
   /** Every action the user may subscribe to on the document, and whether they have. */
   notifications(

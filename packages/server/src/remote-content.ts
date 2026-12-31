@@ -449,15 +449,7 @@ export function createRemoteContent(options: RemoteContentOptions): RemoteConten
         post('content-changes/bring-back', CONTENT, (asked, a) =>
           commands.bringBack(asked, { ref: a.text('ref'), cultures: a.texts('cultures') }),
         ),
-        post('content-changes/unschedule', ['site'], (asked, a) =>
-          commands.unscheduleContent(asked, {
-            ref: a.text('ref'),
-            descendants: a.flag('descendants'),
-            cultures: a.texts('cultures'),
-            ...given('only', a.one('only', ['publish', 'unpublish'] as const)),
-            dryRun: a.flag('dryRun'),
-          }),
-        ),
+        post('content-changes/unschedule', ['site'], () => commands.unscheduleContent()),
 
         post('content-blocks/add', ['site'], (asked, a) =>
           commands.addBlock(asked, {

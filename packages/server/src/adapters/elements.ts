@@ -13,7 +13,7 @@
  */
 
 import type { ElementAuthor, ElementPort } from '@crombolo/api-management/domain'
-import { branchKeys, type ElementStore, type LibraryStood, publishesNow } from '@crombolo/content'
+import { branchKeys, type ElementStore, type LibraryStood } from '@crombolo/content'
 import {
   type ElementTreeItem,
   IdInUse,
@@ -88,8 +88,6 @@ export function createElementPort(
     valueIntake?: ValueIntake
     /** Told after every change, so pages that resolved an element refresh. */
     onChange?: () => void | Promise<void>
-    /** Run first in the transaction of a publish or unpublish (story 962): what it throws undoes it. */
-    first?: (tx: Db) => Promise<void>
     /** A workspace's Library (story 390): its changes are announced nowhere else. */
     workspace?: number
   } = {},
@@ -373,32 +371,11 @@ export function createElementPort(
       }
     },
 
-    async publish(key, cultures, schedules = []) {
-      const now = Date.now()
-      const later = (s: { publishTime: Date | null }) =>
-        s.publishTime !== null && s.publishTime.getTime() > now
-      const immediate = schedules.filter((s) => publishesNow(s, now))
-      // Story 793: in a workspace only its times are set: it goes live with it, or by them.
-      const scheduledOnly =
-        options.workspace !== undefined || (schedules.length > 0 && immediate.length === 0)
-      const publishing = immediate.some((s) => s.culture !== null)
-        ? immediate.flatMap((s) => (s.culture === null ? [] : [s.culture]))
-        : cultures
+    async publish(key, cultures) {
       try {
-        // The schedule and the publish are one change: neither lands without the other.
-        const published = await repo.atomically(async (tx, txDb) => {
-          await options.first?.(txDb)
-          if (schedules.length > 0)
-            await tx.setSchedule(
-              key,
-              schedules.map((s) => ({ ...s, publishTime: later(s) ? s.publishTime : null })),
-            )
-          if (scheduledOnly) return true
-          return tx.publish(key, publishing)
-        })
-        if (!published) return notFound()
+        if (!(await repo.publish(key, cultures))) return notFound()
         await changed()
-        return { ok: true as const, scheduledOnly }
+        return { ok: true as const }
       } catch (error) {
         return failure(error)
       }
@@ -425,11 +402,7 @@ export function createElementPort(
 
     async unpublish(key, cultures) {
       try {
-        const result = await repo.atomically(async (tx, txDb) => {
-          await options.first?.(txDb)
-          return tx.unpublish(key, cultures)
-        })
-        if (!result) return notFound()
+        if (!(await repo.unpublish(key, cultures))) return notFound()
         await changed()
         return { ok: true as const }
       } catch (error) {

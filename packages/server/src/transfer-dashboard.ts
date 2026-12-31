@@ -275,6 +275,7 @@ async function transferAction(
           name: names.get(failure.key) ?? failure.key,
           reason: failure.reason,
         })),
+        timesLeft: result.timesLeft ?? [],
         outstanding: result.check.outstanding.length,
         problems: result.problems,
         withoutApproval: result.withoutApproval ?? [],

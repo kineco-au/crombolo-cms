@@ -68,8 +68,6 @@ export interface PageMergePlan {
   unpublish: { cultures: string[] | null } | null
   /** Story 793: changed and not live, so it stays down. */
   stays: { cultures: string[] | null } | null
-  /** Story 793: goes live at the time its own schedule gives, not with the merge. */
-  later: { cultures: string[] | null } | null
 }
 
 /** How a plan is made, where it is not a whole workspace's. */
@@ -79,7 +77,6 @@ export interface MergePlanOptions {
    * the publishing request opened for one page and merges at once.
    */
   asPublished?: boolean
-  now?: Date
   /** Story 913: how many items go with each it deletes, by its node. */
   goesWith?: ReadonlyMap<number, number>
   /** Story 926: a mark of the newer drafts in Main that go for good with each it deletes, by its node. */
@@ -202,7 +199,7 @@ function liveness(
   take: readonly MergeField[],
   asked: ReadonlySet<string>,
   options: MergePlanOptions & { going?: boolean },
-): Pick<PageMergePlan, 'publish' | 'unpublish' | 'stays' | 'later'> {
+): Pick<PageMergePlan, 'publish' | 'unpublish' | 'stays'> {
   const pages = page.kind === 'document' || page.kind === 'element'
   const whole = pages && !options.asPublished && !options.going
   const taken = new Set(take.map((f) => f.field))
@@ -218,23 +215,13 @@ function liveness(
           !sameValue(f.mine ?? null, f.base ?? null) &&
           sameValue(f.mine ?? null, f.theirs ?? null))),
   )
-  const now = (options.now ?? new Date()).getTime()
-  const waits = (iso: string | null) =>
-    (page.schedule ?? []).some(
-      (e) =>
-        (e.culture === null || iso === null || e.culture.toLowerCase() === iso.toLowerCase()) &&
-        e.publishTime !== null &&
-        new Date(e.publishTime).getTime() > now,
-    )
-
   if (page.cultures.length === 0) {
     const one = { cultures: null }
-    const none = { publish: null, unpublish: null, stays: null, later: null }
+    const none = { publish: null, unpublish: null, stays: null }
     const { base, mine, theirs, here } = page.published
     if (here) return { ...none, publish: one }
     if (!mine && base === true) return theirs ? { ...none, unpublish: one } : none
     if (!whole || (!page.made && changed.length === 0)) return none
-    if (waits(null)) return { ...none, later: one }
     return (page.made ? base === null : theirs)
       ? { ...none, publish: one }
       : { ...none, stays: one }
@@ -254,7 +241,6 @@ function liveness(
   const on: string[] = []
   const off: string[] = []
   const stays: string[] = []
-  const later: string[] = []
   for (const c of page.cultures) {
     if (c.here) on.push(c.iso)
     else if (down(c)) {
@@ -268,15 +254,13 @@ function liveness(
       const added =
         c.base === null &&
         (page.made || page.fields.some((f) => f.field === `@name:${c.iso}` && f.theirs === null))
-      if (waits(c.iso)) later.push(c.iso)
-      else if (added ? pageLive : theirs(c)) on.push(c.iso)
+      if (added ? pageLive : theirs(c)) on.push(c.iso)
       else stays.push(c.iso)
     }
   }
-  if (whole && everywhere)
-    for (const { iso } of page.liveElsewhere ?? []) (waits(iso) ? later : on).push(iso)
+  if (whole && everywhere) for (const { iso } of page.liveElsewhere ?? []) on.push(iso)
   const some = (cultures: string[]) => (cultures.length > 0 ? { cultures } : null)
-  return { publish: some(on), unpublish: some(off), stays: some(stays), later: some(later) }
+  return { publish: some(on), unpublish: some(off), stays: some(stays) }
 }
 
 /** Where Main has an item a workspace moves, sorts or removes, and its latest event. */
@@ -580,7 +564,6 @@ export function takingDown(plan: MergePlan, pages: readonly PutUp[]): MergePlan 
               publish: null,
               unpublish: { cultures: own.cultures },
               stays: null,
-              later: null,
             },
           ]
         : []
@@ -598,7 +581,6 @@ export function fieldWords(field: string): string {
   if (field === '@access') return 'who may see it'
   if (field === '@published') return 'whether it is published'
   if (field === '@place') return 'where it is'
-  if (field === '@schedule') return 'when it is published'
   if (field === '@order') return 'the order of the pages below it'
   if (field === '@deleted') return 'whether it is deleted'
   if (field.startsWith('@name:')) return `its name in ${field.slice(6)}`

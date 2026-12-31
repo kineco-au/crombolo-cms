@@ -13,7 +13,6 @@ import {
   MEDIA_ACCESS_PREFIX,
   type PagePlace,
   PLACE_PREFIX,
-  SCHEDULE_PREFIX,
 } from './changes.ts'
 import type { DocumentRepository } from './documents.ts'
 import { type FamilyRun, familyOf } from './run-family.ts'
@@ -155,21 +154,6 @@ const SAID: ReadonlyArray<readonly [prefix: string, read: (text: string | null) 
     (text) => {
       const place = JSON.parse(asSaid(text)) as PagePlace | null
       return JSON.stringify(place && [place.parentKey, place.trashed === true])
-    },
-  ],
-  [
-    SCHEDULE_PREFIX,
-    (text) => {
-      const times = (JSON.parse(asSaid(text)) ?? []) as Array<
-        Record<'culture' | 'publishTime' | 'unpublishTime', string | null>
-      >
-      const ahead = (time: string | null) => (time && Date.parse(time) > Date.now() ? time : null)
-      return JSON.stringify(
-        times
-          .map((each) => [each.culture, ahead(each.publishTime), ahead(each.unpublishTime)])
-          .filter(([, publish, unpublish]) => publish || unpublish)
-          .sort(),
-      )
     },
   ],
 ]
