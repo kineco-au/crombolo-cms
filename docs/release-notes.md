@@ -8,6 +8,14 @@ point at `docs/stories/`.
 
 ### Security
 
+- **A page is deleted only by somebody who may delete every page below it (1250).** Moving a page to the recycle bin, or deleting it, asked *Delete* of that page alone, and the pages below went with it. So an editor could delete pages that they may not delete, or not even open, by deleting the page they are in. *Empty*, a delete from the recycle bin and `crombolo recycle-bin empty` did the same with what was already there. It has been so since 0.3.0. Now:
+  - Where a page below isn't theirs to delete, nothing goes, and the refusal says how many there are and names none. It is asked in Main and in a workspace, in the back office, both APIs and `crombolo`, and again when a workspace that deletes a page is published.
+  - *Empty* and `recycle-bin empty` leave a page with one below it that the person may not open or delete, and count it as staying (`hidden` with `-o json`).
+
+  **Affected:** sites where a group has permissions set on pages themselves that take *Delete* or *Read* away. Pages deleted so are brought back by an administrator who undoes the change that deleted them. No migration and no new command. `docs/permissions.md`.
+
+  *Upgrading:* an editor may be refused a deletion that went through before. Somebody who may delete every page below it can do it, or the page can be left where it is and the others deleted one by one.
+
 - **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
   `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
   **Affected:** sites where some editors may open only part of the content. No migration and no new command. `docs/permissions.md`.
@@ -541,6 +549,8 @@ point at `docs/stories/`.
   *Upgrading:*
   - The first start in each folder writes the note. Until it has, an earlier text or a missing file there is left and logged, not recorded; anything new is recorded as before. So start each site once on 0.118 before you put a file back or delete one by hand.
   - If you deploy an image and count on a start to take a template away, or to put an earlier one back, make a change of it instead: delete it in a workspace, `crombolo site import … --delete-file`, or `crombolo site deploy` for an earlier text.
+- **A remote import whose options can’t be read is refused (1210).** A package sent to a site with a `Crombolo-Options` header that was cut short or wasn’t JSON was imported as if it had no options, even where it was sent only as a check. It is now refused with a 400 and nothing is written. The same holds for a members or users file whose options are JSON but not an object. What `crombolo` sends was right already; this is for other clients, and for what is changed on the way.
+- **A remote import’s option of the wrong kind is refused (1253).** An option sent with a value of the wrong kind, such as `"dryRun": "true"`, was taken as not given, so a check sent that way was imported. A package, a members file or a users file sent so is now refused with a 400 that names the option, and nothing is written. `null` is refused too: leave the option out instead. An option the site doesn’t know is still ignored. What `crombolo` sends was right already.
 
 ## v0.117.1 — 2026-12-31
 

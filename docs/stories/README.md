@@ -167,6 +167,7 @@ requests, only server-side and build-time front ends can call it.
 | `1031` | No route answers odd input with a server error | should | M | ready | — |
 | `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
+| `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.118.0) | must | M | backlog | — |
 
 ### Epic J — Forms
 
@@ -187,7 +188,6 @@ requests, only server-side and build-time front ends can call it.
 | `1095` | An import is planned once (0.119.0) | should | L | backlog | 1094, 1189, 1192 |
 | `1168` | A site that lacks a media file itself can still be copied (0.119.0) | should | S | ready | — |
 | `1181` | Replacing a site is one operation (0.119.0) | should | M | backlog | 1095, 1119 |
-| `1210` | A remote import whose options can’t be read is refused (0.118.0) | must | S | ready | — |
 
 ### Epic L — Routing
 
@@ -298,7 +298,6 @@ Every story in this epic is done: see [`completed.md`](completed.md).
 | `1093` | Moving, ordering, binning and deleting are written once for all three trees (0.119.0) | should | L | backlog | 1092, 1202 |
 | `1097` | Work cut short is noted in one journal and finished by one runner (0.118.0) | must | L | in progress | 1096 |
 | `1098` | A publish writes its files after it commits (0.118.0) | must | M | in progress | 1097 |
-| `1245` | A server started on older files doesn’t take away what was published since (0.118.0) | must | M | in progress | — |
 | `1099` | Every note of work cut short is in the journal (0.119.0) | should | L | backlog | 1097 |
 | `1157` | Every server has a publish's files before it draws by them (0.119.0) | should | L | backlog | 1097, 1098, 1099 |
 | `1104` | What each operation records is listed (0.119.0) | should | S | backlog | 1093 |
@@ -395,7 +394,6 @@ it.
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
 | `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
-| `1246` | A deletion undone in a workspace leaves what is shown there as it was (0.118.0) | should | S | ready | — |
 | `1247` | A page can be deleted in a workspace after the page it was moved into is deleted in Main (0.118.0) | should | S | ready | — |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
 | `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |

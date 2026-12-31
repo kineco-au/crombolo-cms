@@ -18411,7 +18411,7 @@
         {
           "name": "hidden",
           "type": "integer",
-          "description": "ones you may not open, which stay"
+          "description": "ones you may not open, or not delete with all below them, which stay"
         },
         {
           "name": "files",

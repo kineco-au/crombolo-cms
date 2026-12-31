@@ -164,8 +164,10 @@ by its hash (`file_blob`) and never shows them as files. Between the two is a li
   copies (definitions, `.tsx` and `.ts` under components, `.css` under stylesheets,
   `.js` under scripts, each up to 1 MB), the dictionary as a workspace holds it
   (`content/dictionary.jsonl`) and the settings a change carries (story 544, below), these
-  up to 16 MB. A public file is listed once a publish or an undo has written it, by a line that names its bytes ([workspaces](workspaces.md#public-files-story-1221)). Media and the site's own code are not listed,
-  and neither is any other file in those folders.
+  up to 16 MB. Media, the site's own code and public files are not listed,
+  and neither is any other file in those folders. So a start records nothing of a public file that is missing or
+  was changed by hand. A change that has one holds a line that names its bytes, which are kept in the media store and listed in
+  `public_blob` ([workspaces](workspaces.md#public-files-story-1221)).
 - **Every recorded change keeps it.** A file item recorded for a change (a publish's, a
   direct edit's, a revert's) sets the list to what the change wrote, in the same
   transaction.

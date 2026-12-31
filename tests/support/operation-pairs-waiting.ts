@@ -28,19 +28,6 @@ export const EXCEPTED: readonly Excepted[] = []
 
 export const WAITING: readonly Waits[] = [
   {
-    story: 1246,
-    fault: /^undone: .* serves (nothing, not “.*”|“.*”, not nothing)$/,
-    pairs: [
-      'sequence taken down with what it is in, deleted and undone in a workspace (1246) (pages)',
-      'sequence taken down, what it is in deleted and undone in a workspace (1246) (pages)',
-    ],
-    after: [
-      /^pages in a workspace: unpublish/,
-      /^pages in a workspace: (bin|delete)/,
-      /^pages in a workspace: undo/,
-    ],
-  },
-  {
     story: 1247,
     fault: /^refused: (bin|delete) was refused: .* was deleted with /,
     pairs: [
