@@ -126,6 +126,18 @@ describe(`media on a workspace's site (${dialectUnderTest})`, () => {
     expect(await byLink(moved)).toBe(404)
   })
 
+  test('a folder Main closed since the workspace set another counts too', async () => {
+    const [later, other] = [await folder(OPEN), await folder(OPEN)]
+    const { workspace, byLink } = await shared()
+    await settings(other, { rule: { ...OPEN, newRead: 'members' } }, workspace)
+    const [kept, open] = [await picture(later, workspace), await picture(null, workspace)]
+    const members = await picture(other, workspace)
+    expect(await byLink(kept.src)).toBe(200)
+    await settings(later, { rule: CLOSED })
+    expect([await byLink(kept.src), await byLink(members.src)]).toEqual([404, 404])
+    expect(await byLink(open.src)).toBe(200)
+  })
+
   test('a published file is served by the setting it has', async () => {
     const [open, closed] = [await folder(OPEN), await folder(CLOSED)]
     const [shown, kept] = [await picture(open), await picture(closed)]
