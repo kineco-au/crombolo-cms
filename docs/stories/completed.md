@@ -159,6 +159,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1067` | Media moved by hand is judged by where it was, too (0.117.0) | should | S | done | 908 |
 | `1086` | What a workspace made in something it deleted doesn't stop its publish (0.117.0) | should | S | done | 1054 |
 | `1074` | An import of media goes on though a type is saved beside it (0.117.0) | should | S | done | 1069 |
+| `1282` | Where another site holds the members, a member is made only of what that site has (0.118.0) | should | M | done | 444 |
 
 ### Epic E — Cross-cutting
 

@@ -9,7 +9,7 @@ As someone who looks after members on a site whose members another site holds, I
 
 ## Context
 
-Reported by people who host Crombolo, 2027-01-01, on 0.117.1: seen on two sites on Postgres, the cause read from the code and not yet reproduced here.
+Reported by people who host Crombolo, 2027-01-01, on 0.117.1: seen on two sites on Postgres, the cause read from the code, and reproduced here since.
 
 A site can keep its members at another site (`444`). Member types are schema, and `createRemoteMemberPort` (`packages/server/src/members-remote.ts`) takes them to be the same on both: it validates with this site's types and sends the member to the other site. No change carries member types, so the two can differ.
 
@@ -33,7 +33,7 @@ How a member type gets to B is not this story: it is set there by its own comman
 **What the property case does,** by the code: since 0.98.0 (`558`) the site holding the members never drops such a value. It throws, nothing in its member routes catches that, and it answers 500. The other site takes any 5xx for a site that is down, so the person is told "Members are kept at …, which isn't answering.", and the whole save is refused. Only a site holding members on 0.83.0 to 0.97 dropped the value without a word.
 
 - **A site says what member types it has:** `members-held/member-types` on the remote protocol, offered as `member-types-held`, gives each type's key and its fields' aliases, its compositions' included. For an account with Members, like the rest of `members-held`.
-- **What is offered:** `member-type/allowed-at-root`, which the back office asks for a new member's types each time Members opens, leaves out a type the other site lacks. Nothing is kept, so one added there is offered without a restart. Settings still lists every type.
+- **What is offered:** `member-type/allowed-at-root`, which the back office asks for a new member's types each time Members opens, leaves out a type the other site lacks. Nothing is kept, so one added there is offered without a restart. Settings still lists every type. A type from a file is offered only where it says `allowAtRoot`, as before.
 - **Why:** the Members section says under where its members are kept which types and fields aren't there yet (`lacking` of `members-source`). A field is still shown on the member's form, and a value for it is refused.
 - **What is refused:** `remoteMembers` (`members-remote.ts`) asks before it sends a save, so the Management API, the remote protocol, `crombolo members` and `site().members` are refused in the same words. A field left empty isn't sent and refuses nothing. The decisions are in `member-types-held.ts`, pure.
 - **A site before 0.118.0 holding the members** can't be asked. Its 404 for a type is put in the same words. Its failure on a field is told from its being down by asking whether it answers, and names the fields that were filled in, as it doesn't say which.
@@ -45,11 +45,11 @@ How a member type gets to B is not this story: it is set there by its own comman
 
 ## Acceptance criteria
 
-- [ ] With two sites, a member type only A has is not offered for a new member, or is shown as not there yet with why.
-- [ ] Adding a member of such a type by the API or the command is refused by name, saying which site lacks it.
-- [ ] A property only A has: saving a member with a value for it is refused by name, and no value is dropped without a word.
-- [ ] Once B has the type, A offers it with no restart.
-- [ ] The same against a B that is 0.117.x: refused in words that name the type.
-- [ ] A `crombolo` command for each: `crombolo members new` and `members update` against A are refused in the same words, with a test.
-- [ ] The pairs of `938`: a member made while the two sites' member types differ is added, or the doc says why not.
-- [ ] The release notes say in which releases it was so, under *Fixed*.
+- [x] With two sites, a member type only A has is not offered for a new member, or is shown as not there yet with why.
+- [x] Adding a member of such a type by the API or the command is refused by name, saying which site lacks it.
+- [x] A property only A has: saving a member with a value for it is refused by name, and no value is dropped without a word.
+- [x] Once B has the type, A offers it with no restart.
+- [x] The same against a B that is 0.117.x: refused in words that name the type. Tried against a site made to answer as one, not against that release itself.
+- [x] A `crombolo` command for each: `crombolo members new` and `members update` against A are refused in the same words, with a test.
+- [x] The pairs of `938`: a member made while the two sites' member types differ is added, or the doc says why not.
+- [x] The release notes say in which releases it was so, under *Fixed*.
