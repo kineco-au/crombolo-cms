@@ -95,7 +95,7 @@ test('upgrade check and --plan say how many drafts and times move, and upgrade m
     await timesInMain(db, `${PAGE}0`, { unpublish: '2099-02-01T09:00:00Z' })
     const old = await new WorkspaceRepository(db).open({
       name: 'Old',
-      ownerId: admin?.id as number,
+      ownerKey: String(admin?.key),
     })
     await timeHeldInWorkspace(db, old.key, `${PAGE}1`, '2099-03-01T09:00:00Z')
   })
