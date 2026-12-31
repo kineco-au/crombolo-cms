@@ -947,7 +947,8 @@ crombolo push [--from <profile>] [--to <profile>] [--force [--auto-approve]] [--
   folder's site to the default, `pull` from the default to this folder's site,
   and `--from` and `--to` name either side, a folder or hosted, so
   `crombolo push --from copy --to staging` works from any folder. Between two
-  folders the copy is checked and backed up as `site apply` is; between two
+  folders the copy is checked and backed up as `site apply` is, each side with
+  the settings in its own `.env` (story 1264); between two
   hosted sites it passes through this machine, media included.
 - **`pull`:**
   - In an empty folder it starts the site, as `start --from` does. In a
