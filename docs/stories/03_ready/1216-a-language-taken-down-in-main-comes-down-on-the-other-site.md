@@ -41,5 +41,5 @@ Found 2026-12-31 while mending `1207`. A page or Library item is live in two lan
 - [ ] A language brought back is live there.
 - [ ] A language taken down before that time, and live on the other site, stays as it is there.
 - [ ] The tests fail before the change and pass after, on SQLite and Postgres.
-- [ ] A Library item whose languages can't be told is named in `leftOut`, and `crombolo changes export --since`, or the command that asks for it, says so.
+- [ ] A Library item whose languages can't be told is named in `leftOut`, and a `crombolo` command that takes what was done since a time says so, or the doc says that none does.
 - [ ] The release notes of 0.118.0 have it, with what to look for on a site that took changes from 0.117 or before.
