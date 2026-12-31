@@ -1,5 +1,6 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
+import { workspaceFlag } from '../../support/in-workspace.ts'
 import {
   cultureFlag,
   listFields,
@@ -27,6 +28,7 @@ export default class MediaFind extends BaseCommand {
     skip: Flags.integer({ summary: 'how many to skip', min: 0, default: 0 }),
     take: Flags.integer({ summary: 'how many to show', min: 1, max: 100, default: 25 }),
     ...profileFlags,
+    workspace: workspaceFlag,
   }
   static override access = 'site' as const
   static override section = 'media' as const

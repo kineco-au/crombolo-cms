@@ -170,6 +170,15 @@ describe(`lists and searches in a workspace (${dialectUnderTest}, story 1120)`, 
     expect(found.items.map((item) => item.id)).toContain(at.fresh as string)
   })
 
+  test('an item moved there is named by its place there', async () => {
+    const actor = operatorActor('test')
+    const { items } = await findMedia(db, actor, { name: 'photo one' }, workspace.id)
+    expect(items.map(({ path }) => path)).toEqual(['/Photo one'])
+    expect(
+      (await findMedia(db, actor, { name: 'photo one' })).items.map(({ path }) => path),
+    ).toEqual(['/Album/Photo one'])
+  })
+
   test('someone who may not see a page there isn’t told of it', async () => {
     const parsed = parseContentQuery({
       entity: 'document',

@@ -189,8 +189,10 @@ export async function withMediaLibrary<T>(
     try {
       return await work({
         hosted: false,
-        list: (query) => listMedia(db, commandActor(), query),
-        find: (query) => findMedia(db, commandActor(), query),
+        list: async (query) =>
+          listMedia(db, commandActor(), query, (await placeOf({ reading: true }))?.id),
+        find: async (query) =>
+          findMedia(db, commandActor(), query, (await placeOf({ reading: true }))?.id),
         show: async (ref, references, paging) =>
           showMedia(db, commandActor(), ref, {
             references,

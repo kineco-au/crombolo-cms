@@ -33,8 +33,8 @@ crombolo components intercept trade.applyApproved name=Ada email=ada@example.tes
 crombolo components intercept account.rename name=&quot;Ada L&quot; --scratch visit.json --member ada@example.test</code></pre>
 <h2 id="components-list"><code>crombolo components list</code></h2>
 <p>What is in components/, and which type declares each. Changes nothing.</p>
-<pre><code>crombolo components list [--actions] [--routes] [--middleware]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr><tr><td><code>--routes</code></td><td>Every address the site answers: its own routes, and its extensions’.</td></tr><tr><td><code>--middleware</code></td><td>Every middleware in the order it runs: the site’s files’, and the config’s.</td></tr></tbody></table>
+<pre><code>crombolo components list [--actions] [--routes] [--middleware] [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr><tr><td><code>--routes</code></td><td>Every address the site answers: its own routes, and its extensions’.</td></tr><tr><td><code>--middleware</code></td><td>Every middleware in the order it runs: the site’s files’, and the config’s.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components list
 crombolo components list --actions
@@ -71,7 +71,8 @@ crombolo components new middleware/oldShop --stage request
 crombolo components new commerceCart/temporaryOrder</code></pre>
 <h2 id="assets-list"><code>crombolo assets list</code></h2>
 <p>The stylesheets and scripts this site has. Changes nothing.</p>
-<pre><code>crombolo assets list</code></pre>
+<pre><code>crombolo assets list [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published.</td></tr></tbody></table>
 <h2 id="assets-new"><code>crombolo assets new</code></h2>
 <p>Write an empty stylesheet or script in the place the backoffice edits. Each run acts again.</p>
 <pre><code>crombolo assets new &lt;kind&gt; &lt;name&gt; [--workspace &lt;workspace&gt;] [--new] [--accept &lt;accept&gt;]</code></pre>
@@ -104,8 +105,8 @@ crombolo components intercept trade.applyApproved name=Ada email=ada@example.tes
 crombolo components intercept account.rename name=&quot;Ada L&quot; --scratch visit.json --member ada@example.test</code></pre>
 <h2 id="components-list"><code>crombolo components list</code></h2>
 <p>What is in components/, and which type declares each. Changes nothing.</p>
-<pre><code>crombolo components list [--actions] [--routes] [--middleware]</code></pre>
-<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr><tr><td><code>--routes</code></td><td>Every address the site answers: its own routes, and its extensions’.</td></tr><tr><td><code>--middleware</code></td><td>Every middleware in the order it runs: the site’s files’, and the config’s.</td></tr></tbody></table>
+<pre><code>crombolo components list [--actions] [--routes] [--middleware] [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--actions</code></td><td>Each server action: what uses it, and what it has intercepted off the live site.</td></tr><tr><td><code>--routes</code></td><td>Every address the site answers: its own routes, and its extensions’.</td></tr><tr><td><code>--middleware</code></td><td>Every middleware in the order it runs: the site’s files’, and the config’s.</td></tr><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published.</td></tr></tbody></table>
 <p>For example:</p>
 <pre><code>crombolo components list
 crombolo components list --actions
@@ -142,7 +143,8 @@ crombolo components new middleware/oldShop --stage request
 crombolo components new commerceCart/temporaryOrder</code></pre>
 <h2 id="assets-list"><code>crombolo assets list</code></h2>
 <p>The stylesheets and scripts this site has. Changes nothing.</p>
-<pre><code>crombolo assets list</code></pre>
+<pre><code>crombolo assets list [--workspace &lt;workspace&gt;]</code></pre>
+<table><thead><tr><th>Argument</th><th>What it is</th></tr></thead><tbody><tr><td><code>--workspace</code></td><td>In this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published.</td></tr></tbody></table>
 <h2 id="assets-new"><code>crombolo assets new</code></h2>
 <p>Write an empty stylesheet or script in the place the backoffice edits. Each run acts again.</p>
 <pre><code>crombolo assets new &lt;kind&gt; &lt;name&gt; [--workspace &lt;workspace&gt;] [--new] [--accept &lt;accept&gt;]</code></pre>

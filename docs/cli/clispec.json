@@ -2238,6 +2238,13 @@
           "type": "string"
         }
       ],
+      "args": [
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
+        }
+      ],
       "errors": ["usage", "internal"]
     },
     {
@@ -4799,6 +4806,11 @@
           "name": "--middleware",
           "type": "boolean",
           "description": "every middleware in the order it runs: the site’s files’, and the config’s"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         }
       ],
       "errors": ["usage", "internal"]
@@ -7738,6 +7750,11 @@
           "type": "integer",
           "default": 25,
           "description": "how many to return"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         },
         {
           "name": "--profile",
@@ -15008,6 +15025,11 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]
@@ -15653,6 +15675,11 @@
           "name": "--env",
           "type": "string",
           "description": "a hosted site's environment"
+        },
+        {
+          "name": "--workspace",
+          "type": "string",
+          "description": "in this workspace, by its name or key, rather than the one in CROMBOLO_WORKSPACE; main, to read what is published"
         }
       ],
       "errors": ["usage", "internal", "not_found", "refused", "unavailable"]

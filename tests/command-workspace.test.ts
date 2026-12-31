@@ -131,7 +131,7 @@ for (const [where, start] of WAYS)
         }
         const unknown = await way.run([...json, '--workspace', 'Nowhere'])
         expect(unknown.code).toBe(5)
-        expect(unknown.err).toContain('There is no open workspace "Nowhere".')
+        expect(JSON.parse(unknown.err).error.message).toBe('There is no open workspace "Nowhere".')
       }
     })
 

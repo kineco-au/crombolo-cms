@@ -45,6 +45,7 @@ import {
   type Db,
   DocumentRepository,
   describeRefFailure,
+  heldIn,
   IMAGE_ALT_TEXT_ALIAS,
   isOfType,
   LanguageRepository,
@@ -57,6 +58,8 @@ import {
   NodeRepository,
   type NodeRow,
   nodePlaces,
+  notHeld,
+  pageTogether,
   ReferenceRepository,
   ruleOf,
   SETTINGS_MEDIA_ACCESS_FILE,
@@ -272,9 +275,10 @@ async function pageOf(
   actor: Actor,
   query: MediaQuery,
   below: 'children' | 'descendants',
+  workspace?: number,
 ): Promise<MediaPage> {
   const { skip, take } = mediaPaging(query.skip, query.take)
-  const folder = query.under ? await mediaNode(db, actor, query.under) : undefined
+  const folder = query.under ? await mediaNode(db, actor, query.under, workspace) : undefined
   const culture = await mediaLanguage(db, query.culture)
   const principal = mediaPrincipal(actor)
   const start = principal?.startNodes.media
@@ -293,6 +297,9 @@ async function pageOf(
     .innerJoin('content_type as ct', 'ct.node_id', 'c.content_type_id')
     .where('n.node_object_type', '=', ObjectTypes.Media)
     .where('n.trashed', '=', db.dialect.boolValue(false))
+  const held =
+    workspace === undefined ? undefined : await heldIn(db, workspace, 'media', ObjectTypes.Media)
+  if (held) q = q.where(notHeld(db, held, 'n.id'))
   if (below === 'children') q = q.where('n.parent_id', '=', folder?.id ?? SystemNodes.Root)
   else if (folder) q = q.where('n.path', 'like', `${folder.path},%`)
   if (query.type) q = q.where('ct.alias', '=', query.type)
@@ -327,20 +334,67 @@ async function pageOf(
       ),
     )
   }
+  const own = (held?.items ?? []).filter(({ node, place, doc }) => {
+    if (place.binned) return false
+    const above = place.ids.slice(0, -1)
+    if (below === 'children' ? above.at(-1) !== folder?.id : folder && !above.includes(folder.id))
+      return false
+    if (query.type && doc.contentTypeAlias !== query.type) return false
+    if (startIds && !startIds.some((id) => place.ids.includes(id))) return false
+    if (!name) return true
+    const named = culture ? Object.values(doc.languages?.names ?? {}).some(Boolean) : false
+    const called = named ? doc.languages?.names[culture as string] : node.text
+    return (called ?? '').toLowerCase().includes(name)
+  })
   const counted = await q.select((eb) => eb.fn.countAll().as('n')).execute()
-  const rows = await q
-    .select(['n.unique_id', 'n.text', 'n.path', 'ct.alias', 'c.content_type_id'])
+  const listed = q
+    .select(['n.id', 'n.unique_id', 'n.text', 'ct.alias', 'c.content_type_id'])
     .orderBy('n.text')
     .orderBy('n.id')
-    .offset(skip)
-    .limit(take)
-    .execute()
+  type Listed = Awaited<ReturnType<typeof listed.execute>>[number]
+  let rows: Listed[]
+  if (held) {
+    const ids = await pageTogether(
+      db,
+      q.select(['n.id', 'n.text as k']),
+      own.map(({ node }) => [node.id, node.text ?? ''] as const),
+      { as: 'text', dir: 'asc', skip, take },
+    )
+    const found = new Map<number, Listed>()
+    if (ids.length > 0)
+      for (const row of await listed.where('n.id', 'in', ids).execute())
+        found.set(Number(row.id), row)
+    const typeIds = await db.q
+      .selectFrom('content')
+      .select(['node_id', 'content_type_id'])
+      .where('node_id', 'in', [0, ...ids])
+      .execute()
+    for (const { node, doc } of own)
+      found.set(node.id, {
+        id: node.id,
+        unique_id: node.key,
+        text: node.text,
+        alias: doc.contentTypeAlias,
+        content_type_id: Number(
+          typeIds.find((each) => Number(each.node_id) === node.id)?.content_type_id ?? 0,
+        ),
+      })
+    rows = ids.flatMap((id) => found.get(id) ?? [])
+  } else rows = await listed.offset(skip).limit(take).execute()
   const withFile = await fileTypeIds(db)
-  const repo = await mediaDocuments(db)
+  const repo = await mediaDocuments(db, workspace)
+  const nodes = new NodeRepository(db, { workspace })
+  const placed = new Map(own.map(({ node, place }) => [node.id, place.ids]))
+  /** Where the workspace has it, by the names it has there. */
+  const placeOf = async (ids: readonly number[]) => {
+    const above = (await Promise.all(ids.map((id) => nodes.byId(id)))).flatMap((row) => row ?? [])
+    return `/${(await nodes.namedIn(above, workspace)).map((row) => row.text ?? row.key).join('/')}`
+  }
   const items: MediaListItem[] = []
   for (const row of rows) {
     const key = normaliseUuid(String(row.unique_id))
     const folderType = !withFile.has(Number(row.content_type_id))
+    const ids = placed.get(Number(row.id))
     const doc = folderType ? undefined : await repo.byKey(key)
     const shown =
       doc &&
@@ -349,24 +403,29 @@ async function pageOf(
     items.push({
       key,
       name: (culture && shown?.name) || (row.text ?? ''),
-      path: await pathOf(db, key),
+      path: ids ? await placeOf(ids) : await pathOf(db, key, workspace),
       type: row.alias,
       folder: folderType,
       size: shown ? numberOf(propertyValue(shown.values, 'umbracoBytes')) : null,
       languages: languagesOf(doc),
     })
   }
-  return { total: Number(counted[0]?.n ?? 0), items }
+  return { total: Number(counted[0]?.n ?? 0) + own.length, items }
 }
 
-/** The items in a folder, or at the top, by name, a page at a time. */
-export const listMedia = (db: Db, actor: Actor, query: MediaQuery = {}) =>
-  pageOf(db, actor, query, 'children')
+/** The items in a folder, or at the top, by name, a page at a time: Main's, or a workspace's. */
+export const listMedia = (db: Db, actor: Actor, query: MediaQuery = {}, workspace?: number) =>
+  pageOf(db, actor, query, 'children', workspace)
 
 /** The items whose names hold `name`, anywhere below `under`, a page at a time. */
-export async function findMedia(db: Db, actor: Actor, query: MediaQuery & { name: string }) {
+export async function findMedia(
+  db: Db,
+  actor: Actor,
+  query: MediaQuery & { name: string },
+  workspace?: number,
+) {
   if (!query.name.trim()) throw new MediaLibraryError('usage', 'Give some of the name to find.')
-  return pageOf(db, actor, query, 'descendants')
+  return pageOf(db, actor, query, 'descendants', workspace)
 }
 
 /** What uses a page or media item: its name, what it is, where and of which type. */
