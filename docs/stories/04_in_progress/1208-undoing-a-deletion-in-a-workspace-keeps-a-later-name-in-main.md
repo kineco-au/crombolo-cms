@@ -34,7 +34,20 @@ No operation is added.
 
 ## Acceptance criteria
 
-- [ ] The sequence of seed 878932324 is kept and passes on SQLite and Postgres.
-- [ ] The same steps for a page and for a Library item keep Main's later change, or ask.
-- [ ] What caused it is written here.
-- [ ] The release notes have it.
+- [x] The sequence of seed 878932324 is kept and passes on SQLite and Postgres: `tests/support/operation-sequences-kept.ts`, for pages, media and the Library.
+- [x] The same steps for a page and for a Library item keep Main's later change, or ask: `tests/imported-in-both.test.ts`, which reads the name after the publish.
+- [x] What caused it is written here.
+- [ ] The release notes have it: nothing changed for a site, so there is nothing to note.
+
+## Implementation
+
+**No name was lost.** The fault's words say what is there first: "name is "Changed 1", not "Imported"" is that Main has "Changed 1" after the publish, which is Main's later name, where the check expected "Imported". The publish was right and the check was wrong, so nothing in the product changed.
+
+**The cause** is in how the sequences keep what Main had when a workspace first changed an item (`tests/support/operation-sequences.ts`):
+
+- What was imported into Item in the workspace was noted as going along with Item. Undoing Item then forgot it, as if the import were undone too, and Main's later name was taken for the one it began from.
+- Once Main has imported the same item, the two are one and what both have alike is what each began from (`1039`). The check couldn't see that for an item deleted in the workspace at that moment, as it had nothing there to compare.
+
+**Mended:** what a workspace made is its own, and undoing what it was made in leaves it. What Main gains while the workspace has it deleted is compared with how it last was there, for when the deletion is undone.
+
+**Tests.** The seed's steps failed for pages and media before the mend and passed for the Library. A second sequence has the same without a deletion. `tests/imported-in-both.test.ts` does the seed's steps for a page and a media item, and a deletion undone for a Library item, and reads the name in Main. These passed as soon as they were written. No operation is added.
