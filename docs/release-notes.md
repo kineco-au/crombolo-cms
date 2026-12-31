@@ -311,6 +311,11 @@ point at `docs/stories/`.
 
   *Upgrading:* a workspace that says a template is *already gone from Main* before the upgrade goes on saying so. Delete the template in a new workspace.
 
+- **The order of a very large folder is recorded whole (1215).** A change recorded the order of only the first 10,000 items below a page or folder, so undoing it, or taking it to another site, put the rest in their places by guess. It records and puts back all of them now, and undoing a change to a very large order is faster.
+  No migration and no new command.
+
+  *Upgrading:* nothing to do. A change made before the upgrade still holds the first 10,000 alone.
+
 ### Content files and imports
 
 - **An export of content files leaves one file for each item (1110).** `crombolo content export --all` after a page was moved wrote its file in the new folder and left the one in the old, and the next `crombolo site apply` stopped on the same page in two files. The same went for media, for the Library, and for what was renamed or deleted.
