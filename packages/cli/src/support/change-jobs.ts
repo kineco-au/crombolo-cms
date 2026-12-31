@@ -139,9 +139,12 @@ const saysWhy = async (answered: Response): Promise<boolean> => {
 
 /** Its answer; of one whose server stopped after its change was in Main, what is known of it. */
 export async function answerOf(job: ChangeJobShown, nameOf: JobSends['nameOf']): Promise<Response> {
-  if (job.answer) return Response.json(job.answer.body, { status: job.answer.status })
-  if (job.state !== 'done')
+  const { body, status } = job.answer ?? {}
+  if (job.state === 'failed' && !body)
     throw new CliError('unavailable', job.problem?.title ?? 'The job failed')
+  // Answered with no body, it is as empty here.
+  if (job.answer)
+    return body === null ? new Response(null, { status }) : Response.json(body, { status })
   const { change, workspace } = job
   if (job.kind === 'undo')
     return Response.json(
