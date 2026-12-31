@@ -3,14 +3,21 @@
  * servers running share the folder it is written in.
  */
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test'
-import { existsSync } from 'node:fs'
+import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { DbDate, type ServerIdentity, touchServer } from '@crombolo/data'
 import { VERSION } from '@crombolo/server'
 import { ensurePlace } from '../packages/server/src/journal.ts'
 import { dialectUnderTest } from './support/db.ts'
-import { CARD, type DeployingSite, deployingSite, deployment } from './support/deploying-site.ts'
+import {
+  type Applied,
+  CARD,
+  type DeployingSite,
+  deployingSite,
+  deployment,
+} from './support/deploying-site.ts'
 import { BACKOFFICE } from './support/harness.ts'
+import { writeFiles } from './support/schema-files.ts'
 
 const ROUTE = `export default { path: '/api/hello', GET: () => new Response('hello') }\n`
 const APART = 'This site’s servers don’t share a folder'
@@ -110,5 +117,110 @@ describe(`the site's own code on several servers (${dialectUnderTest})`, () => {
     expect(status, JSON.stringify(body)).toBe(200)
     const done = await publish(body.workspace?.key as string)
     expect(done.status, JSON.stringify(done)).toBe(200)
+  })
+})
+
+const LEFT =
+  'This site’s servers don’t share a folder, so its code was left out. Put it on each server.'
+const CODE = {
+  'code/crombolo.config.ts': "export default { siteName: 'Deployed' }\n",
+  'code/routes/deployed.ts': ROUTE,
+  'code/package.json': '{ "name": "site", "dependencies": { "ky": "^1.0.0" } }\n',
+}
+type Answer = Applied & {
+  notStaged?: string[]
+  notes?: string[]
+  publishedToMain?: unknown
+  rest?: unknown
+  code?: unknown
+  codeLeftOut?: { files: string[]; says: string } | null
+}
+
+describe(`a deploy to several servers (${dialectUnderTest})`, () => {
+  const card = (says: string) => `export const Card = () => <p>${says}</p>\n`
+  const sent = (files: Record<string, string>) =>
+    deployment(site.h, (all) => {
+      for (const [path, text] of Object.entries(files)) all.set(path, text)
+    })
+  const deploy = async (files: Record<string, string>, more: Record<string, unknown> = {}) => {
+    const { status, body } = await site.apply(await sent(files), {
+      workspace: undefined,
+      new: undefined,
+      deploys: true,
+      publish: true,
+      ...more,
+    })
+    return { status, body: body as Answer }
+  }
+
+  test('beside one in another folder it publishes the rest and names the code it leaves out', async () => {
+    await running('other', { place: crypto.randomUUID() })
+    const packages = site.text('package.json')
+    const files = { [CARD]: card('Deployed'), ...CODE }
+    const left = { files: Object.keys(CODE).sort(), says: LEFT }
+    const checked = await deploy(files, { dryRun: true })
+    expect(checked.status, JSON.stringify(checked.body)).toBe(200)
+    expect(checked.body.codeLeftOut).toEqual(left)
+    expect(checked.body.code).not.toContainEqual(
+      expect.objectContaining({ path: 'code/crombolo.config.ts' }),
+    )
+
+    const { status, body } = await deploy(files)
+    expect(status, JSON.stringify(body)).toBe(200)
+    expect(body.publishedToMain).toBeTruthy()
+    expect(body.codeLeftOut).toEqual(left)
+    expect(body.rest).toBeUndefined()
+    expect(site.text(CARD)).toBe(card('Deployed'))
+    expect(site.text('package.json')).toBe(packages)
+    expect(existsSync(join(site.root, 'crombolo.config.ts'))).toBe(false)
+    expect(existsSync(join(site.root, 'routes', 'deployed.ts'))).toBe(false)
+  })
+
+  test('an import into a workspace leaves it out too, by name and with the reason', async () => {
+    await running('other', { place: crypto.randomUUID() })
+    const { status, body } = await site.apply(await sent({ [CARD]: card('Imported'), ...CODE }), {
+      workspace: 'Imported',
+      aside: true,
+    })
+    expect(status, JSON.stringify(body)).toBe(200)
+    const answer = body as Answer
+    expect(answer.notStaged?.sort()).toEqual(Object.keys(CODE).sort())
+    expect(answer.notes).toContain(LEFT)
+    const held = (await site.diff(body.workspace?.key as string)).files.map((f) => f.path)
+    expect(held).toEqual([CARD])
+  })
+
+  test('one with nothing but code says that it left it out', async () => {
+    await running('other', { place: crypto.randomUUID() })
+    const { status, body } = await deploy({ 'code/routes/deployed.ts': ROUTE })
+    expect(status, JSON.stringify(body)).toBe(200)
+    expect(body.publishedToMain).toBeFalsy()
+    expect(body.codeLeftOut).toEqual({ files: ['code/routes/deployed.ts'], says: LEFT })
+    expect(body.notes).toContain(LEFT)
+  })
+
+  test('code already on the server that takes it is not in the change, so nothing is left out', async () => {
+    await running('other', { place: crypto.randomUUID() })
+    writeFiles(site.root, { 'routes/deployed.ts': ROUTE })
+    const { status, body } = await deploy({
+      [CARD]: card('Code first'),
+      'code/routes/deployed.ts': ROUTE,
+    })
+    expect(status, JSON.stringify(body)).toBe(200)
+    expect(body.publishedToMain).toBeTruthy()
+    expect(body.codeLeftOut).toBeNull()
+    expect(site.text(CARD)).toBe(card('Code first'))
+    rmSync(join(site.root, 'routes', 'deployed.ts'))
+  })
+
+  test('beside one of an earlier release it is refused whole', async () => {
+    await running('other', { cromboloVersion: '0.1.0' })
+    const { body } = await deploy({
+      [CARD]: card('Too early'),
+      'code/routes/deployed.ts': ROUTE,
+    })
+    expect(body.publishedToMain).toBeFalsy()
+    expect(JSON.stringify(body.notSent)).toContain(EARLIER)
+    expect(site.text(CARD)).toBe(card('Code first'))
   })
 })

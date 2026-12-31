@@ -10,9 +10,10 @@ import {
   ChangeRepository,
   changeKeyOf,
   DocumentRepository,
+  touchServer,
   WorkspaceRepository,
 } from '@crombolo/data'
-import { seedKey } from '@crombolo/server'
+import { seedKey, VERSION } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
 import { commandBeside } from './support/command.ts'
 import { signInAsGroup } from './support/harness.ts'
@@ -137,6 +138,44 @@ describe('site deploy (story 1120)', () => {
     commit('From CI')
     const back = await deploy(site.token)
     expect(back.code, back.out + back.err).toBe(0)
+  }, 120_000)
+
+  test('to servers that share no folder it says which code it left out (story 1220)', async () => {
+    await touchServer(site.db, {
+      nodeId: 'in-another-folder',
+      version: '1',
+      revision: '1',
+      role: 'all',
+      cromboloVersion: VERSION,
+      place: crypto.randomUUID(),
+    })
+    const left =
+      'This site’s servers don’t share a folder, so its code was left out. Put it on each server.'
+    try {
+      commit('Without its code', {
+        'crombolo.config.ts': "export default { siteName: 'Deployed' }\n",
+      })
+      const ran = await deploy(site.token)
+      expect(ran.code, ran.out + ran.err).toBe(0)
+      const said = JSON.parse(ran.out) as Deployed & { notStaged: string[]; notes: string[] }
+      expect(said.change).toBeTruthy()
+      expect(said.notStaged).toEqual(['code/crombolo.config.ts'])
+      expect(said.notes).toContain(left)
+      expect(await live()).toBe('Without its code')
+      expect(existsSync(join(site.root, 'crombolo.config.ts'))).toBe(false)
+
+      commit('Said in words')
+      const read = await run(site.token, ['site', 'deploy', '--yes', '--no-restart'])
+      expect(read.code, read.out + read.err).toBe(0)
+      expect(read.out + read.err).toContain('code/crombolo.config.ts')
+      expect(read.out + read.err).toContain(left)
+    } finally {
+      await site.db.q.deleteFrom('server').where('node_id', '=', 'in-another-folder').execute()
+      git('rm', '--quiet', 'crombolo.config.ts')
+      commit('From CI')
+      const back = await deploy(site.token)
+      expect(back.code, back.out + back.err).toBe(0)
+    }
   }, 120_000)
 
   test('a CI job whose rule lacks one of them publishes nothing', async () => {
