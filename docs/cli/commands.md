@@ -9983,7 +9983,7 @@ crombolo workspace public set "Spring sale" public/fonts/body.woff2 --profile ri
 Publish workspaces, all or none: a dry run says what it would do and runs the checks. Each run acts again.
 
 ```
-crombolo workspace publish [<workspaces>] [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--at <at>] [--until <until>] [--accept-lossy <accept-lossy>] [--settle <settle>] [--without-approval] [--reason <reason>]
+crombolo workspace publish [<workspaces>] [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--timeout <timeout>] [--dry-run] [--yes] [--at <at>] [--until <until>] [--accept-lossy <accept-lossy>] [--settle <settle>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -9993,6 +9993,7 @@ crombolo workspace publish [<workspaces>] [--accept <accept>] [--profile <profil
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--timeout` | integer | With --profile, seconds to wait for a hosted site; it carries on after that. Default `1800`. |
 | `--dry-run` | boolean | Say what it would do, changing nothing. |
 | `--yes` | boolean | Publish, rather than only saying what would. |
 | `--at` | string | Schedule it for this time instead, as an ISO date and time; now for one requested for a time. |
@@ -10059,7 +10060,7 @@ crombolo workspace publish "Recall notice" --without-approval --reason "Product 
 - `warnings` (array of string)
 - `nothingToDo` (boolean)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`, `timeout`, `unavailable`.
 
 **Outcomes:** `conflicts_found`, `lossy_unaccepted`.
 
@@ -10920,7 +10921,7 @@ crombolo release new "January launch" --add "Spring sale,New pricing" --take "Ne
 Publish a release, all of it or none: a dry run says what it would do and runs the checks. Each run acts again.
 
 ```
-crombolo release publish <release> [--accept <accept>] [--profile <profile>] [--env <env>] [--dry-run] [--yes] [--at <at>] [--accept-lossy <accept-lossy>] [--settle <settle>]
+crombolo release publish <release> [--accept <accept>] [--profile <profile>] [--env <env>] [--timeout <timeout>] [--dry-run] [--yes] [--at <at>] [--accept-lossy <accept-lossy>] [--settle <settle>]
 ```
 
 | Argument | Type | What it is |
@@ -10929,6 +10930,7 @@ crombolo release publish <release> [--accept <accept>] [--profile <profile>] [--
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
+| `--timeout` | integer | With --profile, seconds to wait for a hosted site; it carries on after that. Default `1800`. |
 | `--dry-run` | boolean | Say what it would do, changing nothing. |
 | `--yes` | boolean | Publish, rather than only saying what would. |
 | `--at` | string | Schedule it for this time instead, as an ISO date and time. |
@@ -10970,7 +10972,7 @@ crombolo release publish "January launch" --at 2027-03-01T09:00:00Z --yes
 - `warnings` (array of string)
 - `nothingToDo` (boolean)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`, `timeout`, `unavailable`.
 
 **Outcomes:** `conflicts_found`, `lossy_unaccepted`.
 
@@ -11294,7 +11296,7 @@ crombolo changes expect --cancel
 Publish a change with no workspace: a dry run says what it would do and runs the checks. Each run acts again.
 
 ```
-crombolo changes publish <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--dry-run] [--yes] [--at <at>] [--until <until>] [--accept-lossy <accept-lossy>] [--settle <settle>] [--without-approval] [--reason <reason>]
+crombolo changes publish <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--timeout <timeout>] [--dry-run] [--yes] [--at <at>] [--until <until>] [--accept-lossy <accept-lossy>] [--settle <settle>] [--without-approval] [--reason <reason>]
 ```
 
 | Argument | Type | What it is |
@@ -11304,6 +11306,7 @@ crombolo changes publish <change> [--accept <accept>] [--profile <profile>] [--e
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--timeout` | integer | With --profile, seconds to wait for a hosted site; it carries on after that. Default `1800`. |
 | `--dry-run` | boolean | Say what it would do, changing nothing. |
 | `--yes` | boolean | Publish, rather than only saying what would. |
 | `--at` | string | Schedule it for this time instead, as an ISO date and time; now for one requested for a time. |
@@ -11369,7 +11372,7 @@ crombolo changes publish "Recall notice" --without-approval --reason "Product re
 - `warnings` (array of string)
 - `nothingToDo` (boolean)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `conflict`, `confirmation_required`, `timeout`, `unavailable`.
 
 **Outcomes:** `conflicts_found`, `lossy_unaccepted`.
 
@@ -11530,7 +11533,7 @@ crombolo changes send-back "Change: Spring sale" --out sent-back.tgz --profile r
 Stage a site bundle, or a site's checkout, into a workspace there as a change, measured from what was last published from its source. Each run acts again.
 
 ```
-crombolo changes stage <path> [--profile <profile>] [--env <env>] [--include-private] --into <into> --source <source> [--base <base>] [--prune] [--keep-edits] [--dry-run]
+crombolo changes stage <path> [--profile <profile>] [--env <env>] [--include-private] [--timeout <timeout>] --into <into> --source <source> [--base <base>] [--prune] [--keep-edits] [--dry-run]
 ```
 
 | Argument | Type | What it is |
@@ -11539,6 +11542,7 @@ crombolo changes stage <path> [--profile <profile>] [--env <env>] [--include-pri
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--timeout` | integer | With --profile, seconds to wait for a hosted site; it carries on after that. Default `1800`. |
 | `--into` | string | The workspace it goes into, by name or key; one by that name is opened if none is. Required. |
 | `--source` | string | Where it comes from, as the site remembers it: its base is what was last published from here. Required. |
 | `--base` | string | What it is measured from the first time: now, or a change's key. |
@@ -11570,7 +11574,7 @@ crombolo changes stage site.tgz --into "CI" --source ci/main --keep-edits
 - `workflows` (array of string)
 - `notes` (array of object)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `refused`, `unavailable`, `timeout`.
 
 **Outcomes:** `conflicts_found`.
 
@@ -11656,7 +11660,7 @@ crombolo changes withdraw "Spring offer"
 Undo a change as a change of its own, in Main or in a workspace, or reopen its work to carry on with. Each run acts again.
 
 ```
-crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--in-workspace] [--to-workspace <to-workspace>] [--yes]
+crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>] [--include-private] [--timeout <timeout>] [--in-workspace] [--to-workspace <to-workspace>] [--yes]
 ```
 
 | Argument | Type | What it is |
@@ -11666,6 +11670,7 @@ crombolo revert <change> [--accept <accept>] [--profile <profile>] [--env <env>]
 | `--profile` | string | A hosted site, by its profile, rather than this folder’s. |
 | `--env` | string | The hosted site’s environment, named whenever --profile is. |
 | `--include-private` | boolean | An administrator: read a workspace you are not in, a person’s own included. |
+| `--timeout` | integer | With --profile, seconds to wait for a hosted site; it carries on after that. Default `1800`. |
 | `--in-workspace` | boolean | Put the undo in a workspace, leaving Main as it is until that is published. |
 | `--to-workspace` | string | Undo it, and reopen its work in a workspace of this name. |
 | `--yes` | boolean | Revert it, rather than only saying what would change. |
@@ -11690,7 +11695,7 @@ crombolo revert 6f1c… --to-workspace "Spring sale, again" --yes
 - `left` (array of string)
 - `drafts` (array of object)
 
-**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `confirmation_required`.
+**Fails with:** `usage`, `internal`, `auth`, `not_found`, `conflict`, `confirmation_required`, `timeout`, `unavailable`.
 
 ## Users and access
 
@@ -14024,6 +14029,8 @@ crombolo jobs list --owner site --profile production
   - `queuedBy` (string)
   - `createdAt` (string)
   - `finishedAt` (string)
+  - `change` (string)
+  - `workspace` (string)
 - `total` (integer)
 - `offset` (integer)
 - `truncated` (boolean)
@@ -14068,6 +14075,8 @@ crombolo jobs retry 1a2b3c4d --profile production
 - `queuedBy` (string)
 - `createdAt` (string)
 - `finishedAt` (string)
+- `change` (string)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`, `unavailable`.
 
@@ -14108,6 +14117,8 @@ crombolo jobs show 1a2b3c4d
 - `queuedBy` (string)
 - `createdAt` (string)
 - `finishedAt` (string)
+- `change` (string)
+- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `conflict`, `refused`, `unavailable`.
 

@@ -143,7 +143,8 @@ down notices (story 365).
     can delete files it names (story 837); `import-keeps-edits` that one can update a workspace and keep what people
     changed there (story 877); `import-into-change` that a bundle can go into a workspace or a change of its own whatever covers
     it, and that a deploy is published there (story 1120); `change-public-files` that a change may hold public files, and that the routes
-    for their bytes are there (story 1221).
+    for their bytes are there (story 1221); `change-jobs` that making, publishing and undoing a change can be waited for as
+    jobs (story 1257, "Jobs for changes" below).
   - `workspace-new` means a request that changes content, media, synonyms, the menus or the blueprints takes `new`, and that what
     could not be done in a workspace before 0.118.0 can be (story 1120, see below).
   - `workspace-holds` means a workspace can be held once approved, and published or opened
@@ -414,7 +415,56 @@ it's also visible to whoever may approve it. Anyone else gets 404.
   an approval that expired.
 
 A job whose worker stopped is reported `failed` with `interrupted`; it never
-stays running forever.
+stays running forever. A server says every 10 seconds that a job is alive, and one
+not heard of for 60 seconds has stopped. A job begun by a server before 0.118.0 keeps
+10 minutes, as that server says nothing between two steps.
+
+### Jobs for changes
+
+Capability `change-jobs`, story 1257. Making, publishing and undoing a change can take longer
+than a proxy keeps a silent connection. Asked with `Prefer: respond-async`, each of these is
+answered with a job, and without it as it always was:
+
+| Request | `kind` |
+| --- | --- |
+| `PUT changes/from-site`, `PUT changes?stage=true` or `?check=true` | `stage` |
+| `PUT changes` | `publish` |
+| `POST workspaces/{key}/publish`, `workspaces/publish`, `workspaces/{key}/without-approval`, `releases/{key}/publish` | `publish` |
+| `POST changes/{id}/revert` | `undo` |
+
+- **What can be refused at once is,** with the status it always had: rights, a wrong name, a file cut
+  short. So is a publish for a later time. A job begins once a file is received and its hash is right.
+- **Then 202** with the job, `Preference-Applied: respond-async`, and `Location`, the path of the job.
+- **`Crombolo-Job: <key>`** is the client's own name for the job: 8 to 64 letters, digits, `-` or `_`. The same
+  request sent again with it, by the same person, is answered with the job there is and starts nothing. So a client
+  whose connection closed before the 202 sends it again. Another request with a key that is taken answers
+  409 `job-key-used`.
+
+`GET <api>/environments/{id}/changes/jobs/{job}` answers it, and `changes/jobs` lists the caller's as `{ items }`,
+without `answer`:
+
+| Field | |
+| --- | --- |
+| `id`, `kind`, `requestedBy`, `createdAt`, `key` | |
+| `state` | `running`, `done`, `refused`, `failed` |
+| `stage` | `staging`, `publishing`, `undoing`; `finishing` with `done`, where the change is in Main and its server stopped before what follows was finished; else `null` |
+| `pollAfter` | seconds until it is worth asking again, while it runs |
+| `change`, `workspace` | the change it published or made, the workspace it staged or undid into |
+| `answer` | once it has ended, `{ status, body }`: what the request would have been answered. A refusal or a question is here, with `refused` |
+| `problem` | a failed one: `code`, `title` |
+
+- **`failed` changed nothing.** The last write of the work's own transaction marks the job, only while it is still
+  called running. A server that was only slow, and whose job was called failed meanwhile, rolls its work back.
+- **`done` with no `answer`** is one whose server stopped after its commit. Read the change, or the workspace, instead.
+- **Only whoever started it reads it.** Anyone else, an administrator too, is answered 404.
+- **It is kept for a day** after it ended.
+- **While servers of two versions run,** an older one answers 404 for a job. A client asks on for a minute before it
+  believes that.
+- **A host that passes requests on** lets `Prefer`, `Crombolo-Job`, `Location`, `Preference-Applied` and
+  `changes/jobs/*` through.
+
+The Management API takes the same headers for the same requests, and answers `changes/jobs` and
+`changes/jobs/{id}` under `/umbraco/management/api/v1/crombolo/api`.
 
 ## Pulling
 

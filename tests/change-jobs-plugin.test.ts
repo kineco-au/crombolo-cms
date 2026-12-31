@@ -85,7 +85,7 @@ describe('a screen that waits for a job (story 1257)', () => {
     })
     expect(answer).toEqual({ ok: 1 })
     expect(sent).toBe(2)
-    expect(s.lines).toEqual([JOB_WORDS.lost, ''])
+    expect(s.lines).toEqual([JOB_WORDS.lost, JOB_WORDS.undo, ''])
   })
 
   test('a job no server knows of a minute later is gone', async () => {

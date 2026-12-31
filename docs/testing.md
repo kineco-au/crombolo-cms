@@ -1564,6 +1564,12 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.
 
+- `tests/staging-stopped.test.ts` does it to a staging into a new workspace and an undo made in one, at `staging:part-written`, and `tests/change-jobs-stopped.test.ts`
+  to a publish, an undo and a staging that are waited for as jobs (story 1257).
+
+**With every change as a job.** `CROMBOLO_CHANGES_AS_JOBS=1` has the tests' client ask for each publish, undo and staging as a job and wait for it
+(`tests/support/as-jobs.ts`), so any test, and `test:stops`, can be run that way.
+
 **To add a stop:** name the point in `StopPoint` where a stop would leave one place written and another not, call `reached` there, and kill a server at it in the first of
 those files. What the site is afterwards is the work done, or not begun.
 

@@ -903,9 +903,25 @@ what each of them would do send nothing until they are done. The server doesn't 
 first: a request from somebody signed in, to the back office's, the remote's or the content API, is waited
 for up to an hour (story 1237). A visitor's request, and one from nobody signed in, keeps the server's usual 10
 seconds without a word. A proxy or load balancer in front of the site has a limit of its own, often 60
-seconds: raise it where changes are large. When a connection closes first, the work goes on at the
-site, whatever the screen or the command says of it: look at *Changes*, `crombolo workspace list` or
-`crombolo changes` before trying again.
+seconds: raise it where changes are large.
+
+**Making, publishing and undoing a change don't depend on that limit** (story 1257). The back office and
+`crombolo` ask for a job and then how it went, every two seconds, so no connection is silent for long.
+
+- In the back office a line says that it goes on, and the page may be left. The command shows what it is doing,
+  asks on through a restart of the site, and stops waiting after 30 minutes (`--timeout`). The work goes on.
+- `crombolo jobs list --profile <name>` lists yours of the last day, and `crombolo jobs show <id> --profile <name>` how one went.
+- One whose server stopped is called failed within a minute, and then nothing was changed. One that was
+  committed is done, whatever became of its server.
+- A server that is stopped finishes the changes it has in hand first. Give it time before it is killed.
+- On SQLite, a site goes on answering while a publish that is a job runs. What needs the database waits a little, and a
+  save lands once the publish is done.
+- A proxy that filters headers has to let `Prefer` and `Crombolo-Job` through. Without them the request is answered on
+  its own connection, as before.
+
+Importing and deleting, a site before 0.118.0 and a client that doesn't ask for a job still wait on the connection. When
+that closes first, the work goes on at the site, whatever the screen or the command says of it: look at *Changes*,
+`crombolo workspace list` or `crombolo changes` before trying again.
 
 The permissions are under "Moving whole sites" in a user group. A bundle of
 content needs Push, and Push protected as well on a protected environment. A
