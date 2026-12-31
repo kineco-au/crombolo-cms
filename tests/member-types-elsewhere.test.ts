@@ -38,6 +38,7 @@ const memberType = (alias: string, name: string, fields: Record<string, string>)
 
 export const ${alias} = memberType({
   name: '${name}',
+  allowAtRoot: true,
   properties: {
 ${Object.entries(fields)
   .map(([field, said]) => `    ${field}: { type: textstring, name: '${said}' },\n`)
@@ -309,6 +310,8 @@ describe('`crombolo members` where the member types differ', () => {
       CROMBOLO_LIVE_SITE_CLIENT_ID: CLIENT.id,
       CROMBOLO_LIVE_SITE_CLIENT_SECRET: CLIENT.secret,
     })
+    const synced = await commandBeside(['types', 'sync'], { cwd: here.dir, env })
+    expect(synced.code, synced.err).toBe(0)
     const run = (...args: string[]) => commandBeside(['members', ...args], { cwd: here.dir, env })
     const refusedWith = async (said: string, ...args: string[]) => {
       const done = await run(...args)
