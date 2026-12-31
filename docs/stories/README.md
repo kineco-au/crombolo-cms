@@ -169,6 +169,7 @@ requests, only server-side and build-time front ends can call it.
 | `1034` | Every route is tried as every kind of person (0.118.0) | must | L | backlog | 1091 |
 | `1091` | Every route says what it asks of the person (0.118.0) | must | L | backlog | 1119, 1120, 1123 |
 | `1254` | A test says which database it runs on, and a Postgres run is on Postgres (0.118.0) | must | M | backlog | — |
+| `1300` | A workflow’s switch pressed twice quickly does what was asked (0.118.0) | should | S | ready | — |
 
 ### Epic J — Forms
 
@@ -243,6 +244,7 @@ cannot, what is left out and why, and how the rest splits into stories.
 | `1169` | A command a site doesn’t offer says so, and not that the site is too old (0.119.0) | should | S | ready | — |
 | `1177` | A command works the same in a folder and on a hosted site (0.119.0) | should | L | backlog | 1120 |
 | `1179` | A refusal is written one way (0.119.0) | should | M | backlog | 1091, 1187 |
+| `1299` | A hosted site’s languages are added, changed and listed from the command line (0.120.0) | should | S | ready | — |
 
 ### Epic Q — A site from the command line
 

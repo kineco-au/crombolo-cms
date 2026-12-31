@@ -33,6 +33,7 @@ import {
   RedirectRepository,
   readUrlOptions,
   SITE_REDIRECTS_FILE,
+  stateIn,
   WorkspaceFileRepository,
 } from '@crombolo/data/store'
 import type {
@@ -437,7 +438,7 @@ export function createPublishedContentSource(
       db.readSnapshot(async (reader) => {
         const checkpoint = await latestCheckpoint(reader)
         await options.follow?.(reader)
-        const state = options.nodeState
+        const state = options.nodeState && (await stateIn(reader, options.nodeState))
         return fn(
           createPublishedContentSource(reader, options),
           checkpoint,
