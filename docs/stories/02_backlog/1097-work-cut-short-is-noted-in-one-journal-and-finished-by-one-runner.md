@@ -28,16 +28,18 @@ Part 5 of [`docs/proposals/one-place-for-each-rule.md`](../../proposals/one-plac
 
 ## Plan
 
-**What is so today.** A workspace's types are rows, written in the transaction that saves them, so they are whole without a note. Main's are files. After `1119` a type changes in Main only by a publish, and `savedWhole` is left with what Main alone holds, such as member types and workflows. Built after `1119` and `946`.
+**What is so today.** A workspace's types are rows, written in the transaction that saves them, so they are whole without a note. Main's are files. After `1119` a type changes in Main only by a publish, and `savedWhole` is left with what Main alone holds, such as member types. Built before `1119`, `946` and `1222` (2026-12-31), which each take their writers off the list in `docs/architecture.md`, “Work that writes the database and files”. So it covers those writers as they are now.
 
 **In order**
 
 1. **The table** `unfinished_work`, an expand migration in `packages/data/src/schema/`: id, kind, payload (JSON), steps done, work mark, place, at, touched. Undone in `tests/support/db.ts`, `upgrade-from-release.test.ts` and each test that names the last migration.
 2. **The place** is an id kept in a file in `.crombolo/`, made at the first start. A host's name won't do: a container has a new one at each start. Servers that share a folder share the id.
 3. **`packages/server/src/journal.ts`.** `register(kind, { lock, steps, words, needsPlace })`; `note(tx, kind, payload)`, which throws outside a transaction; `finish(id)`; `finishAll()`. A finisher takes the kind's lock and reads the row again, so two servers do it once. `finishAll` runs where `recoverPublishes` does in `core.ts`, again once the caches and the media store are up, and in the minute's timer in `server.ts`. Not in a `web` server, a command's own site, or a server that is behind, holding or paused.
-4. **Whose owner is gone.** The owner holds the kind's lock while it works. A free lock means nobody is at it, and the work mark is asked only of work done outside a lock, as an import's. By itself the mark takes a process on another host as alive for an hour, which would break “within a minute”.
+4. **Whose owner is gone.** The owner holds the kind's lock while it works. Seven of the writers hold none today (`1096`), and take `Schema` from here. A free lock means nobody is at it, and the work mark is asked only of work done outside a lock, as an import's. By itself the mark takes a process on another host as alive for an hour, which would break “within a minute”.
 5. **Kind: a definition saved in Main.** `savedWhole` and the writers `1096` found without a note. The new texts go in the note, in the transaction; the files are written after the commit. The texts are in the row because a backup leaves `.crombolo` out.
+   **Those that write the files first,** as the sync reads them to say whether it takes them (a workflow, a definition's own code, a type made another kind, the import in *Settings → Schema*, the sweep of an extension's types, a site file's definitions), note it in a transaction of its own before the first file, and mark it as made in the sync's. One not marked is taken back: each file still as the work left it is put as it was before.
 6. **Kind: what follows a publish.** Each closure given to `follow` becomes a step with its data: approvals carried, conflicts told, held files put live, redirects.
+   **What comes after asks for more of it.** An install of packages (`1220`) runs for minutes outside any lock, so it has a work mark, and a way back where it can't be finished. Public files (`1221`) are too large for a row, so a note may name bytes in the media store by their sha.
 7. **Health.** `cutShort` lists the journal, and the older notes until `1099`.
 
 **An older server beside it.** 0.117.0 never reads, finishes or deletes a row here. It keeps its own notes and finishes them. If the 0.118.0 server dies first, its rows wait for the next one of 0.118.0, so going back to 0.117.0 with rows waiting leaves them undone: `docs/operations.md` says to read `crombolo health` first.
@@ -52,10 +54,10 @@ It does not make the folders of servers with disks of their own alike: a templat
 
 - [ ] A note left by a server whose folder is gone is finished within a minute by another server of the site, in its own folder, with no wait and nobody asked. Nothing can dismiss a note.
 - [ ] A migration adds the journal's table, with `release: '0.118.0'`, and is undone wherever the tests rewind one.
-- [ ] A note is written in the transaction of its work and is gone once its last step is done. A test fails for a note written outside one.
+- [ ] A note is written in the transaction of its work and is gone once its last step is done. A test fails for a note written outside one. Work that has to write its files first notes it in a transaction of its own before the first of them, and is taken back unless its database part was made.
 - [ ] The runner finishes or takes back each note whose owner is gone, as a server starts and each minute, on SQLite and Postgres. Two servers that start together finish a note once.
 - [ ] A server that hasn't a note's files leaves it and says which server has them, in the log and in `crombolo health`.
-- [ ] Whatever saves, deletes or moves a definition in Main, with every writer `1096` found without a note, is noted. In a workspace it is one transaction and needs none. A server killed at each stop point of either leaves the definition whole or not changed once another has started.
+- [ ] Whatever saves, deletes or moves a definition in Main is noted, with every other writer that `docs/architecture.md` gives to this story, and each holds the `Schema` lock from its first write to its last. In a workspace it is one transaction and needs none. A server killed at each stop point of either leaves the definition whole or not changed once another has started.
 - [ ] What follows a publish is noted, and is done after the server that published has stopped.
 - [ ] `crombolo health` lists what the journal holds under “Work cut short”, with the restore's marker and, until `1098` and `1099`, the notes kept elsewhere.
 - [ ] A server of 0.117.0 beside one of 0.118.0 is not disturbed by the table, shown by the `beside` jobs.
