@@ -523,7 +523,6 @@ export async function typeTreeAction(
     componentsDir: isRowKind(kind) ? rowBase(files, kind) : componentsDirOf(files),
     writable: true,
     onChanged: files.onChanged?.bind(files),
-    undoing: files.undoing?.bind(files),
   })
   if (method === 'POST')
     return change.inWorkspace

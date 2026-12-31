@@ -3622,6 +3622,7 @@ export async function createServer(
     tellGoLive: (told) => tellGoLive(db, { email, backOfficeUrl: backOfficeUrl(config) }, told),
     recoverPublishes: async () => {
       try {
+        await core.journal.finishAll()
         await recoverPublishes(db, config, schema.nodeId)
       } finally {
         await finishPuttingLive(db, mediaStore)
@@ -3707,6 +3708,7 @@ export async function createServer(
   const finishCutShort = async () => {
     if (schema.compatibilityMode || poller.behind || poller.holding || poller.paused) return
     try {
+      await core.journal.finishAll()
       const done = [...(await finishImports(db, config)), ...(await finishReverts(db, config))]
       if (done.length > 0) core.cache.invalidate()
     } catch (error) {
@@ -4023,7 +4025,10 @@ export async function createServer(
     locked: () => contentLocked(config),
     gate: pluginGate,
     media: deletedMedia(db, mediaFiles, config.deletedMediaDays),
-    recover: () => recoverPublishes(db, config, schema.nodeId),
+    recover: async () => {
+      await core.journal.finishAll()
+      await recoverPublishes(db, config, schema.nodeId)
+    },
     follow: async (name, work) =>
       (await core.operations.merge.follow?.(name, work)) ?? (await work().then(() => true)),
   })

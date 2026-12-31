@@ -24,10 +24,9 @@ export type DefinitionKind =
   | 'member-types'
   | 'data-types'
 
-/** Told of what is about to change on disk, so that it can be put back (story 1008). */
+/** Told of each file that is about to change. */
 export interface DiskWatch {
   changing?(file: string): void
-  undoing?(undo: () => void): void
 }
 
 export interface FolderOptions {
@@ -36,7 +35,6 @@ export interface FolderOptions {
   writable: boolean
   /** Publishes the directory to a shared store, when there is one. */
   onChanged?: () => Promise<void>
-  undoing?: DiskWatch['undoing']
 }
 
 export type FolderResult =
@@ -120,18 +118,14 @@ export function standingFolder(root: string, raw: unknown): string | undefined {
  * Gives a folder on disk the name `folder` has, where the disk takes the case of a name, or how an
  * accent is written, for nothing and holds it by another (story 1007).
  */
-export function nameAsAsked(root: string, folder: string, undoing?: DiskWatch['undoing']): void {
+export function nameAsAsked(root: string, folder: string): void {
   let at = root
   for (const part of folder.split('/').filter(Boolean)) {
     const names = foldersOnDisk(at)('')
     const was = names.includes(part)
       ? undefined
       : names.find((one) => isSameFolder(join(at, one), join(at, part)))
-    if (was) {
-      const [before, after] = [join(at, was), join(at, part)]
-      undoing?.(() => renameOnDisk(after, before))
-      renameOnDisk(before, after)
-    }
+    if (was) renameOnDisk(join(at, was), join(at, part))
     at = join(at, part)
   }
 }
@@ -207,16 +201,6 @@ async function changed(options: FolderOptions, path?: string): Promise<FolderRes
   return path === undefined ? { ok: true } : { ok: true, path }
 }
 
-/** Makes a folder, and those it is in. */
-export function makeFolder(dir: string, watch: DiskWatch = {}): void {
-  const made: string[] = []
-  for (let at = dir; !existsSync(at); at = dirname(at)) made.push(at)
-  watch.undoing?.(() => {
-    for (const at of made) if (existsSync(at) && readdirSync(at).length === 0) rmdirSync(at)
-  })
-  mkdirSync(dir, { recursive: true })
-}
-
 export async function createFolder(
   kind: DefinitionKind,
   raw: unknown,
@@ -230,7 +214,7 @@ export async function createFolder(
   if (!path) return refused('invalid', 'Give the folder a name.')
   const target = join(root, path)
   if (existsSync(target)) return refused('conflict', alreadyThere(path))
-  makeFolder(target, options)
+  mkdirSync(target, { recursive: true })
   return changed(options, path)
 }
 
@@ -274,7 +258,6 @@ export async function deleteFolder(
     return { ok: false, status: 'notFound', message: `There is no folder ${path}.` }
   if (readdirSync(target).some((name) => !name.startsWith('.')))
     return { ok: false, status: 'conflict', message: `${path} is not empty.` }
-  options.undoing?.(() => mkdirSync(target, { recursive: true }))
   rmdirSync(target)
   return changed(options)
 }
