@@ -132,7 +132,10 @@ test('sent from the bar, it waits read only under its banner, is withdrawn, and 
     await expect(asked).toContainText('1 page')
     await section.getByLabel('Note').fill('Ready for Monday.')
     await expect(section.getByLabel('Now')).toBeChecked()
-    await section.getByLabel('At a time').check()
+    await section
+      .getByRole('group', { name: 'Publish', exact: true })
+      .getByLabel('At a time')
+      .check()
     await expect(section.getByLabel('Publish, time')).toBeVisible()
     await section.getByLabel('Now').check()
     await section.getByRole('button', { name: 'Send for approval', exact: true }).click()
