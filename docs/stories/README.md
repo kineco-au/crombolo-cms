@@ -419,6 +419,7 @@ it.
 | `1206` | What is done straight in Main is a finished change, told at once (0.118.0) | must | L | backlog | 1119 |
 | `1209` | One person’s changes in a row are shown as one (0.119.0) | should | M | backlog | 1206 |
 | `1211` | On a page in Main, someone who may not publish asks for it (0.118.0) | should | S | backlog | 1138 |
+| `1219` | Whether an agent may publish is the site’s choice, and then the person’s (0.118.0) | must | M | backlog | 1120 |
 | `1208` | Undoing a deletion in a workspace keeps a later name in Main (0.118.0) | must | S | ready | — |
 | `1213` | A page still used in Main isn’t staged for deletion (0.118.0) | must | S | ready | — |
 | `1214` | A loss with a long title can be approved (0.118.0) | should | S | ready | — |
