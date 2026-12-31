@@ -937,6 +937,8 @@ export interface CoreTables {
     token_hash: string
   }
   remote_job: {
+    answer: string | null
+    beat_seconds: number | null
     create_date: Timestamp
     decided_at: Timestamp | null
     decided_by: string | null
@@ -948,9 +950,13 @@ export interface CoreTables {
     heartbeat_at: Timestamp
     id: string
     kind: string
+    made: string | null
+    marked_at: Timestamp | null
     options: string
     problem: string | null
     progress: number | null
+    request: string | null
+    request_key: string | null
     requested_by: string
     requested_by_name: string
     run_id: string | null

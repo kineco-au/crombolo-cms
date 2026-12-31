@@ -8,6 +8,7 @@ import { join } from 'node:path'
 import { deniedSharedWrite, sharedPart } from '@crombolo/content/rules'
 import {
   ContentTypeRepository,
+  changeJobsMigration,
   compositionOrderMigration,
   cromboloPlan,
   entryAnswersMarkedMigration,
@@ -19,7 +20,6 @@ import {
   linkedWorkspacesMigration,
   migrate,
   personPicturesMigration,
-  publicBlobsMigration,
   rejectionThreadsMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
@@ -459,7 +459,7 @@ test('an upgrade keeps what each group could do', async () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        publicBlobsMigration.to,
+        changeJobsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

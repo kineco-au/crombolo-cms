@@ -4,11 +4,11 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
+  changeJobsMigration,
   cromboloPlan,
   extensionJobsMigration,
   mediaLanguagesMigration,
   migrate,
-  publicBlobsMigration,
 } from '@crombolo/data'
 import { dialectUnderTest, MEDIA_LANGUAGES_REWIND } from './support/db.ts'
 import { V1 } from './support/harness.ts'
@@ -27,7 +27,7 @@ const rewind = async (s: MediaLanguageSite) => {
   for (const statement of MEDIA_LANGUAGES_REWIND) await s.db.exec(statement)
   await s.db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
     extensionJobsMigration.to,
-    publicBlobsMigration.to,
+    changeJobsMigration.to,
   ])
 }
 const upgrade = async (s: MediaLanguageSite) => {
@@ -49,6 +49,7 @@ const upgrade = async (s: MediaLanguageSite) => {
     'AddUnfinishedWork',
     'AddServerPlace',
     'AddPublicBlobs',
+    'AddChangeJobs',
   ])
   await s.h.server.poll()
 }

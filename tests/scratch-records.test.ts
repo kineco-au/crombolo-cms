@@ -7,6 +7,7 @@
  */
 import { afterEach, describe, expect, test } from 'bun:test'
 import {
+  changeJobsMigration,
   clearScratchOf,
   clearScratchVisit,
   clearScratchWorkspace,
@@ -17,7 +18,6 @@ import {
   jobPlacesMigration,
   keepScratchRecord,
   migrate,
-  publicBlobsMigration,
   SCRATCH_LASTS_MS,
   scratchMemberBy,
   scratchRecord,
@@ -72,7 +72,7 @@ describe(`migration 155, before and after (${dialectUnderTest})`, () => {
     await undoScratchRecords(db)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       jobPlacesMigration.to,
-      publicBlobsMigration.to,
+      changeJobsMigration.to,
     ])
     await expect(db.query('SELECT * FROM scratch_record')).rejects.toThrow()
     await migrate(db, cromboloPlan, { by: 'test' })
@@ -172,7 +172,7 @@ describe('migration 156 (story 734)', () => {
     await undoScratchRecordPeople(db)
     await db.exec('UPDATE key_value SET value = ? WHERE value = ?', [
       scratchRecordsMigration.to,
-      publicBlobsMigration.to,
+      changeJobsMigration.to,
     ])
     await db.exec(
       "INSERT INTO scratch_record (visit, workspace, kind, record_key, data, made_at, seen_at) VALUES (?, 'spring', 'page', 'p', '{}', ?, ?)",

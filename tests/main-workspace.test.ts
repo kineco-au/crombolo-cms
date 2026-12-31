@@ -9,6 +9,7 @@ import {
   analyticsFiguresMigration,
   approvalNoticesMigration,
   areaNamesMigration,
+  changeJobsMigration,
   compositionOrderMigration,
   cromboloPlan,
   type Db,
@@ -28,7 +29,6 @@ import {
   ownWorkspacesNamedMigration,
   pageRequestsRemovedMigration,
   personPicturesMigration,
-  publicBlobsMigration,
   rejectionThreadsMigration,
   remoteTrustGroupsMigration,
   rolledBackToMigration,
@@ -210,7 +210,7 @@ describe(`migration 137 (${dialectUnderTest})`, () => {
         compositionOrderMigration.to,
         valuesAsTheyAreMigration.to,
         workspaceUntilMigration.to,
-        publicBlobsMigration.to,
+        changeJobsMigration.to,
       ],
     )
     await migrate(db, cromboloPlan, { by: 'test' })

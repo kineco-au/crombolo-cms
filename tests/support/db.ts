@@ -449,8 +449,18 @@ export const REJECTION_THREADS_REWIND: readonly string[] = [
   "DELETE FROM migration_history WHERE name = 'AddRejectionThreads'",
 ]
 
-/** The statements that undo 188 on SQLite and Postgres (story 1221): no public file is held. */
+/** The statements that undo 189 on SQLite and Postgres (story 1257): a change's job isn't there. */
+export const CHANGE_JOBS_REWIND: readonly string[] = [
+  'DROP INDEX ux_remote_job_request',
+  ...['made', 'marked_at', 'beat_seconds', 'request', 'request_key', 'answer'].map(
+    (column) => `ALTER TABLE remote_job DROP COLUMN ${column}`,
+  ),
+  "DELETE FROM migration_history WHERE name = 'AddChangeJobs'",
+]
+
+/** The statements that undo 188, and 189 after it, on SQLite and Postgres (story 1221): no public file is held. */
 export const PUBLIC_BLOBS_REWIND: readonly string[] = [
+  ...CHANGE_JOBS_REWIND,
   'DROP TABLE IF EXISTS public_blob',
   "DELETE FROM migration_history WHERE name = 'AddPublicBlobs'",
 ]
