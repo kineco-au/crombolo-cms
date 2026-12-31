@@ -85,6 +85,8 @@ Migrations: none.
 - **Two changes of a site’s definitions made at the same moment can leave the smaller one out of the site (1097).** Where an edit sent to a hosted site by a command is saved at the moment another change raises the definitions’ version further than it does, such as a field’s editor changed where something is filled in, the first is answered as saved and its file is there, and the site does not have it: `schema/schema.ts` then holds an older version than the database. Sending it again answers that nothing changed, and `crombolo types sync` says it is in compatibility mode and names both versions. It needs no second server. Seen on SQLite for an edit; by the code an import applied in the back office goes the same way. Meant for 0.118.0.
   Raise `version` in `schema/schema.ts` above the database’s and run `crombolo types sync`. It takes everything in the files, so look first that they hold both changes.
 
+- **A change of a site’s definitions can be refused with “This site is being updated, so nothing was changed. Try again shortly.” when nothing else is updating it (1297).** A server looks every second or two for definitions another server has raised; where its own change goes in at the moment it looks, it takes that change for another server’s and refuses the next one. It is rare: it needs the database to be slow to answer at that moment, as when every connection is busy. Nothing is lost, and the same change sent again is taken. In 0.117.0 and 0.117.1. Meant for 0.118.0.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.
