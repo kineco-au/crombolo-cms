@@ -1443,5 +1443,62 @@ export const KEPT: readonly Kept[] = [
       'Main: undo step 3',
     ],
   },
+  {
+    name: 'taken down with what it is in, deleted and undone in a workspace (1246)',
+    trees: ['pages'],
+    steps: [
+      'another: unpublish Below',
+      'another: move Below',
+      'another: delete Deep',
+      'another: undo Deep',
+    ],
+  },
+  {
+    name: 'taken down, what it is in deleted and undone in a workspace (1246)',
+    trees: ['pages'],
+    once: true,
+    until: true,
+    steps: [
+      'one workspace: unpublish Deep',
+      'one workspace: delete Below',
+      'one workspace: undo Below',
+    ],
+  },
+  {
+    name: 'deleted in a workspace, what it was moved into deleted in Main (1247)',
+    trees: ['pages'],
+    once: true,
+    steps: [
+      'one workspace: move Below',
+      'another: bin Target',
+      'another: go live',
+      'one workspace: bin Deep',
+    ],
+  },
+  {
+    name: 'made and deleted in Main with what it was in, then deleted in a workspace (1247)',
+    trees: ['media'],
+    asked: true,
+    steps: [
+      'another: move Below',
+      'Main: make Below',
+      'Main: bin Target',
+      'Main: make what step 2 made',
+      'another: bin what step 4 made',
+    ],
+  },
+  {
+    name: 'changed in two workspaces, asked at a publish that was refused, then restored in Main (1248)',
+    trees: ['media'],
+    steps: [
+      'another: move Deep',
+      'another: change Deep',
+      'one workspace: change Deep',
+      'Main: bin Deep',
+      'one workspace: go live',
+      'another: go live',
+      'Main: restore Deep',
+    ],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]
