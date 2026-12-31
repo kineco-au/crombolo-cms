@@ -297,7 +297,8 @@ export function createChangeJobs(options: {
           isOver = true
           // Sent twice, this one may be refused for what the other's job did meanwhile.
           if (!id) return (await there()) ?? response
-          const text = await response.text()
+          // It may still be the answer itself, where the work was brief.
+          const text = await response.clone().text()
           let body: unknown = text === '' ? null : text
           try {
             body = JSON.parse(text)

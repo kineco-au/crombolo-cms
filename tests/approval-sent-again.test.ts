@@ -2,7 +2,7 @@
  * An approval, or a send, whose answer was lost and that is sent again with its key (story 1262):
  * it is the one there is, and decides nothing more. One not asked for so is answered as ever.
  */
-import { afterEach, expect, setDefaultTimeout, test } from 'bun:test'
+import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { ContentTypeRepository } from '@crombolo/data'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
@@ -36,7 +36,8 @@ interface Shown {
   workflows: Array<{ stages: Array<{ state: string }> }>
 }
 
-test(`sent again with its key, it decides nothing more (${dialectUnderTest}, story 1262)`, async () => {
+/** A workspace with a page, an editor who may send it, and ways to ask. */
+async function site() {
   const { h, close } = await contentSite({}, TWO_STAGES)
   closing.push(close)
   const editor = await signInAsGroup(h, 'editor')
@@ -72,23 +73,30 @@ test(`sent again with its key, it decides nothing more (${dialectUnderTest}, sto
     (
       await h.json<{ request: Shown }>(`${API}/workspaces/${key}/request`)
     ).request.workflows[0]?.stages.map((stage) => stage.state)
+  return { h, editor, ask, again, stages, send: `workspaces/${key}/send` }
+}
 
-  const send = `workspaces/${key}/send`
-  const sent = await ask(editor, send, 'sent-by-the-editor')
-  expect(sent.status, await sent.clone().text()).toBe(201)
-  const request = (await sent.json()) as Shown
-  expect(await again(await ask(editor, send, 'sent-by-the-editor'))).toEqual({
-    status: 201,
-    body: request,
+describe(`sent again with its key (${dialectUnderTest}, story 1262)`, () => {
+  test('a workspace is sent once, and both are answered the same', async () => {
+    const { editor, ask, again, send } = await site()
+    const sent = await ask(editor, send, 'sent-by-the-editor')
+    expect(sent.status, await sent.clone().text()).toBe(201)
+    expect(await again(await ask(editor, send, 'sent-by-the-editor'))).toEqual({
+      status: 201,
+      body: await sent.json(),
+    })
   })
 
-  const approve = `approvals/workspace/${request.key}/approve`
-  const approved = await ask(h, approve, 'the-first-stage')
-  expect(approved.status, await approved.clone().text()).toBe(200)
-  expect(await stages()).toEqual(['approved', 'waiting'])
-  expect(await again(await ask(h, approve, 'the-first-stage'))).toEqual({
-    status: 200,
-    body: await approved.json(),
+  test('an approval doesn’t approve the next stage', async () => {
+    const { h, editor, ask, again, send, stages } = await site()
+    const sent = await editor.post(`${API}/${send}`, {})
+    expect(sent.status, await sent.clone().text()).toBe(201)
+    const approve = `approvals/workspace/${((await sent.json()) as Shown).key}/approve`
+    const approved = await ask(h, approve, 'the-first-stage')
+    expect(approved.status, await approved.clone().text()).toBe(200)
+    expect(await stages()).toEqual(['approved', 'waiting'])
+    const second = await ask(h, approve, 'the-first-stage')
+    expect(await stages()).toEqual(['approved', 'waiting'])
+    expect(await again(second)).toEqual({ status: 200, body: await approved.json() })
   })
-  expect(await stages()).toEqual(['approved', 'waiting'])
 })
