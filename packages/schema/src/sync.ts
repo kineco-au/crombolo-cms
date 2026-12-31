@@ -27,6 +27,7 @@ import {
   type Db,
   DbDate,
   DEFAULT_URL_OPTIONS,
+  DeclaredGroupsRefused,
   EMAIL_DATA_TYPE_KEY,
   ensureSystemMediaTypes,
   type FieldForms,
@@ -1139,7 +1140,7 @@ async function syncOnce(
           action: 'would-apply' as const,
           ...(removed.length > 0 ? { removed } : {}),
         }
-      if (error instanceof AliasOfDeletedType)
+      if (error instanceof AliasOfDeletedType || error instanceof DeclaredGroupsRefused)
         return emptySyncReport('refused', { reason: error.message })
       if (error instanceof FieldsNotKept)
         return emptySyncReport('refused', {

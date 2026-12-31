@@ -148,6 +148,9 @@ export interface UserGroupInput {
   startsAsGiven?: boolean
 }
 
+/** The groups a site's files declare cannot be kept here, and why. */
+export class DeclaredGroupsRefused extends Error {}
+
 /** A group as a site's files declare it (story 228). */
 export interface DeclaredUserGroup {
   alias: string
@@ -1429,11 +1432,13 @@ export class UserGroupRepository {
       if (existing && sameDeclared(existing, input)) continue
       const saved = await this.save(input)
       if (saved === 'missing-language')
-        throw new Error(
+        throw new DeclaredGroupsRefused(
           `The user group "${group.alias}" names a language the site does not have: ${languages.join(', ')}.`,
         )
       if (saved !== 'saved')
-        throw new Error(`The user group "${group.alias}" keeps a start node that no longer exists.`)
+        throw new DeclaredGroupsRefused(
+          `The user group "${group.alias}" keeps a start node that no longer exists.`,
+        )
       ;(existing ? updated : created).push(group.alias)
     }
     // Owners second, once every group they name exists.
@@ -1445,7 +1450,7 @@ export class UserGroupRepository {
       for (const alias of group.owners) {
         const owner = await this.byAlias(alias)
         if (!owner)
-          throw new Error(
+          throw new DeclaredGroupsRefused(
             `The user group "${group.alias}" names an owner the site does not have: ${alias}.`,
           )
         keys.push(owner.key)

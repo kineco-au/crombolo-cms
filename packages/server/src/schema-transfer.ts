@@ -412,23 +412,18 @@ export function createSchemaTransfer(
       return []
     })
     if (moved.length > 0) return changedHere(moved)
-    const putBack = () =>
-      db.locks.withLock(Locks.Schema, async () => {
+    const result = await importSchema(db, config, options.boot, {
+      materialise: false,
+      forceRetireTypes: how.retire === true,
+    })
+    if (result.report?.action === 'refused') {
+      await db.locks.withLock(Locks.Schema, async () => {
         for (const [path, text] of before) {
           const target = join(config.schemaDir, path)
           if (text === undefined) rmSync(target, { force: true })
           else writeFileSync(target, text)
         }
       })
-    const result = await importSchema(db, config, options.boot, {
-      materialise: false,
-      forceRetireTypes: how.retire === true,
-    }).catch(async (error: unknown) => {
-      await putBack()
-      throw error
-    })
-    if (result.report?.action === 'refused') {
-      await putBack()
       return refused(
         409,
         `The ${how.what ?? 'change'} was refused, and the schema is as it was: ${result.report.reason ?? 'see the server log'}.`,
