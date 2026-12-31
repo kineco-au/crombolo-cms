@@ -21,14 +21,13 @@ A restore is a finished act since `1015` and an import since `1025`: each is a c
 
 ## Decision
 
-Put to the maintainer before it is built.
+**Decided by the maintainer, 2026-12-31: a change of its own.** Moving, or putting in a folder, a type, a data type or a folder of them in Main makes a change that is closed and announced at once, as a restore and an import are. Nothing waits ten minutes. Several moves by one person are several changes in the list.
 
-- **A. A change of its own (recommended).** Moving, or putting in a folder, a type, a data type or a folder of them in Main makes a change that is closed and announced at once, as a restore and an import are. Nothing waits ten minutes. Several moves by one person are several changes in the list.
-- **B. Closed by what needs it.** The edit still gathers; publishing a workspace closes and announces first any open edit that holds a file its own files import. Fewer changes in the list; the order is right only where an import says so, and the alias case above isn't covered.
+Not taken: the edit still gathering, with a published workspace closing first any open edit that holds a file its own files import. The order would be right only where an import says so, and the alias case above isn't covered.
 
 ## Plan
 
-An outline, for A.
+An outline.
 
 1. Each such act in Main records and closes its own change, with the words a list of changes has for it, and announces `Crombolo.ChangePublished`.
 2. A move arriving on a site that already has the type in that folder, by a later change, is taken as done and not refused over the alias.
