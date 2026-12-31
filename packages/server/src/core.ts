@@ -70,7 +70,6 @@ import { createMediaSource, createPublishedContentSource } from './adapters/docu
 import { createBackOfficeWatch } from './back-office-nodes.ts'
 import { backOfficeUrl, documentEditUrl } from './back-office-url.ts'
 import { BACKOFFICE_EXTERNAL_PATH } from './backoffice-external.ts'
-import { restoreCutShort, restoreCutShortSaid } from './backup.ts'
 import { createBinExpiry } from './bin-expiry.ts'
 import { createBundleApi, extensionPrincipal } from './bundle-api.ts'
 import { createBundleFiles, extensionDataDir } from './bundle-files.ts'
@@ -183,6 +182,7 @@ import { ensureDatabaseId, recoverPublishes } from './publish-journal.ts'
 import { createRedirectTracker, finishRedirects } from './redirects.ts'
 import { withRemoteMedia } from './remote-media.ts'
 import { markRestartPending } from './restart-pending.ts'
+import { keepRestoresOff } from './restoring.ts'
 import { finishReverts } from './revert-import.ts'
 import { lockGate } from './route-table.ts'
 import { bootSchema, CacheInstructionPoller, type CachePollerOptions } from './schema.ts'
@@ -309,6 +309,18 @@ export interface ExtensionRunning {
  * office, the APIs and the site; `createWorker` adds `/health`.
  */
 export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
+  // Stories 952 and 1136: started on half of one site and half of another, it would write to both.
+  const kept = await keepRestoresOff(config)
+  if ('refused' in kept) throw new Error(kept.refused)
+  try {
+    return await startCore(config, hooks)
+  } finally {
+    // It is in the list of servers by now, which a restore reads.
+    await kept.release()
+  }
+}
+
+async function startCore(config: CromboloConfig, hooks: CoreHooks) {
   const log = logger('server')
   const schemaLog = logger('schema')
   const renderLog = logger('render')
@@ -410,9 +422,6 @@ export async function createCore(config: CromboloConfig, hooks: CoreHooks) {
   // Every node opens every owner's tables: a `web` node answers extensions' public routes
   // and their writes to their own tables too (story 459). Only an owner migrates them.
   let opened = chains
-  // Stories 952 and 1136: started on half of one site and half of another, it would write to both.
-  const restoring = restoreCutShort(config)
-  if (restoring) throw new Error(restoreCutShortSaid(restoring))
   let booted: Awaited<ReturnType<typeof bootstrapDatabase>>
   for (;;) {
     try {

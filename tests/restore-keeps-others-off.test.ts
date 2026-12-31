@@ -1,7 +1,8 @@
 /** Story 1144: nothing starts on a site, or restores over it, for all of the time a restore runs. */
 import { afterAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { copyFileSync, existsSync, readdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { beginRestore, keepRestoresOff, restoreInTheWay } from '@crombolo/server'
 import { ok, postgresTools, removeSites, type Site, site, tempDir } from './support/backup-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 
@@ -73,6 +74,38 @@ async function again(s: Site, name: string, folder: string) {
   ])
   return { err, code }
 }
+
+test(`a restore has its site until it lets go (${dialectUnderTest})`, async () => {
+  const dir = tempDir('held')
+  const at = (backups: string) => ({
+    dialect: dialectUnderTest,
+    sqliteFile: join(dir, 'site.sqlite'),
+    backupsDir: join(dir, backups),
+  })
+  for (const backups of ['own', 'other']) mkdirSync(at(backups).backupsDir)
+  const begun = await beginRestore(at('own'), 'one.tgz')
+  if (begun.refused !== undefined) throw new Error(begun.refused)
+  Bun.gc(true)
+  await Bun.sleep(500)
+  for (const backups of ['own', 'other']) {
+    expect(await restoreInTheWay(at(backups))).toContain('Restoring one.tgz began at')
+    const { refused } = await beginRestore(at(backups), 'two.tgz')
+    expect(refused).toContain('Restoring one.tgz began at')
+  }
+  await begun.end({ partly: false })
+  for (const backups of ['own', 'other']) expect(await restoreInTheWay(at(backups))).toBeUndefined()
+
+  const starting = await keepRestoresOff(at('own'))
+  if ('refused' in starting) throw new Error(starting.refused)
+  const waits = beginRestore(at('other'), 'two.tgz')
+  await Bun.sleep(500)
+  await starting.release()
+  const next = await waits
+  if (next.refused !== undefined) throw new Error(next.refused)
+  next.backedUp('before.tgz')
+  await next.end({ partly: true })
+  expect(await restoreInTheWay(at('other'))).toContain('Restoring two.tgz was cut short')
+})
 
 const cannot = dialectUnderTest === 'postgres' && !postgresTools
 
