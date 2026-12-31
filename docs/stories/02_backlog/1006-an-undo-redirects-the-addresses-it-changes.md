@@ -1,6 +1,6 @@
 # 1006 — An undo redirects the addresses it changes
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.120.0
 **Depends on:** 945, 957, 1119, 1120
 
 ## Story
@@ -8,6 +8,8 @@
 As someone who undoes a change, I want the addresses it takes away to lead to the pages, so that a link sent out meanwhile still works.
 
 ## Context
+
+**Moved to 0.120.0 by the maintainer, 2027-01-01.** The redirect an undo's own publish writes, from the address the undone change gave to the one that is back, is built with `1119`. What is left here is the other places named below.
 
 Found in the review of `945`, 2026-12-28, by reading. Not yet reproduced.
 

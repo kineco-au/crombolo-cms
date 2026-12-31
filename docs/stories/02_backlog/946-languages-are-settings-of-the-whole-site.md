@@ -1,6 +1,6 @@
 # 946 — Languages are settings of the whole site
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** L · **Release:** 0.120.0
 **Depends on:** 888, 897, 1119, 1120
 
 ## Story

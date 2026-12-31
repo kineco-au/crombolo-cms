@@ -369,20 +369,20 @@ it.
 | `885` | Slack tells of pages, form entries and problems (0.120.0) | should | M | backlog | 880, 883, 884 |
 | `896` | Two workspaces can each add a language | should | M | abandoned | superseded by 946 |
 | `898` | Pages are written in a language before it is published | should | L | abandoned | superseded by 946 |
-| `918` | A dictionary file is imported into a workspace (0.118.0) | should | L | backlog | 895, 1119, 1120 |
+| `918` | A dictionary file is imported into a workspace (0.120.0) | should | L | backlog | 895, 1119, 1120 |
 | `938` | Operations are tried one after another (0.117.0) | must | L | in progress | 892, 926, 930, 931, 934, 935 |
 | `939` | Operations are tried on sites set up as real ones are (0.118.0) | must | M | backlog | 938, 1124 |
-| `946` | Languages are settings of the whole site (0.118.0) | should | L | backlog | 888, 897, 1119, 1120 |
+| `946` | Languages are settings of the whole site (0.120.0) | should | L | backlog | 888, 897, 1119, 1120 |
 | `949` | Both databases end the same (0.118.0) | must | S | backlog | 938, 1124 |
 | `950` | A site comes back the same (0.118.0) | must | S | backlog | 938, 940, 949, 1124 |
 | `953` | Operations are tried two at once (0.118.0) | must | M | backlog | 938, 940, 1124 |
-| `1006` | An undo redirects the addresses it changes (0.118.0) | should | M | backlog | 945, 957, 1119, 1120 |
-| `1036` | Something can be deleted permanently (0.118.0) | should | M | backlog | 943, 1097, 1148, 1152 |
+| `1006` | An undo redirects the addresses it changes (0.120.0) | should | M | backlog | 945, 957, 1119, 1120 |
+| `1036` | Something can be deleted permanently (0.120.0) | should | M | backlog | 943, 1097, 1148, 1152 |
 | `1057` | The back office says what a restored item comes back without | could | S | ready | 1041 |
 | `1078` | What a change puts in the bin is in the bin on the other site (0.118.0) | must | L | backlog | 1049, 1119, 1123, 1124 |
-| `1079` | Pages and media keep their order on the other site (0.118.0) | should | M | backlog | 1049, 1078, 1119, 1124 |
-| `1080` | What a change stops using can be deleted by the same change on the other site (0.118.0) | should | S | backlog | 1049, 1078, 1119, 1124 |
-| `1081` | A copy or a move isn't refused on the other site over a name (0.118.0) | should | S | backlog | 1049, 1119, 1123, 1124 |
+| `1079` | Pages and media keep their order on the other site (0.120.0) | should | M | backlog | 1049, 1078, 1119, 1124 |
+| `1080` | What a change stops using can be deleted by the same change on the other site (0.120.0) | should | S | backlog | 1049, 1078, 1119, 1124 |
+| `1081` | A copy or a move isn't refused on the other site over a name (0.120.0) | should | S | backlog | 1049, 1119, 1123, 1124 |
 | `1087` | What happens to an item’s place is written down once (0.118.0) | must | M | backlog | 1123, 1124 |
 | `1088` | A workspace reads an item’s place from one module (0.118.0) | must | L | backlog | 1087, 1141 |
 | `1089` | An undo puts an item back by the same rules (0.119.0) | should | M | backlog | 1088, 1119 |
@@ -397,10 +397,10 @@ it.
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | M | backlog | 1118, 1119, 1123, 1149 |
 | `1126` | The tests set a site up the way a site is changed (0.118.0) | must | L | in progress | — |
 | `1143` | A page a taken change brings out of this site’s bin goes live in the languages it is live in there (0.118.0) | should | S | backlog | 1076, 1078, 1119, 1124 |
-| `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.118.0) | should | S | backlog | 1121, 1123 |
+| `1145` | A page with a draft in Main that the other site was never sent can still be changed there (0.120.0) | should | S | backlog | 1121, 1123 |
 | `1153` | What is restored on one site comes back on the other (0.118.0) | must | M | backlog | 1078, 1143, 1151, 1152 |
-| `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1036, 1124, 1151, 1152, 1153 |
-| `1156` | An undone deletion brings back the earlier versions (0.118.0) | should | M | backlog | 943, 1119, 1122, 1152 |
+| `1155` | Everything that names the recycle bin still answers after the upgrade (0.118.0) | must | M | backlog | 1124, 1151, 1152, 1153 |
+| `1156` | An undone deletion brings back the earlier versions (0.120.0) | should | M | backlog | 943, 1119, 1122, 1152 |
 | `1158` | What is kept of a deleted item is erased after a time (0.119.0) | should | M | backlog | 1036, 1152, 1156 |
 | `1173` | Publishing is one act, however it was asked for (0.119.0) | should | L | backlog | 1119, 1138, 1193 |
 | `1174` | A time belongs to a release alone (0.119.0) | should | L | ready | 1122 |

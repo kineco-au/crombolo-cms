@@ -1,6 +1,6 @@
 # 1079 — Pages and media keep their order on the other site
 
-**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.118.0
+**Epic:** S — Workspaces and changes · **Priority:** should · **Size:** M · **Release:** 0.120.0
 **Depends on:** 1049, 1078, 1119, 1124
 
 ## Story
