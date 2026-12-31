@@ -22,13 +22,13 @@ On Postgres requests are answered during every publish, so this was so on any si
 
 ## Acceptance criteria
 
-- [ ] During a publish that changes a type, `/health` and the pages read say the version from before, and still do after the publish fails. The test fails first, on both databases.
-- [ ] The same for an undo.
-- [ ] A page saved beside the publish is saved, not refused as if the server were behind.
-- [ ] What the publish itself runs sees the new version, and a request that arrives meanwhile never does: shown for a timer, for work after an await, and for one begun outside.
-- [ ] Every reader and writer of the version, and each settings file's own `apply`, is read and listed here.
+- [x] During a publish that changes a type, `/health` and the pages read say the version from before, and still do after the publish fails. The test fails first, on both databases. *`version-once-committed`. Failed first on both.*
+- [x] The same for an undo. *`version-once-committed`.*
+- [x] A page saved beside the publish is saved, not refused as if the server were behind. *`version-once-committed`.*
+- [x] What the publish itself runs sees the new version, and a request that arrives meanwhile never does: shown for a timer, for work after an await, and for one begun outside. *`version-once-committed`.*
+- [x] Every reader and writer of the version, and each settings file's own `apply`, is read and listed here. *Below.*
 - [ ] The tests of types, definitions and publishing pass on both databases, with the pairs of `938` for types in a workspace, and `test:stops` for five minutes on each.
-- [ ] The release notes say it.
+- [x] The release notes say it.
 
 ## Implementation
 

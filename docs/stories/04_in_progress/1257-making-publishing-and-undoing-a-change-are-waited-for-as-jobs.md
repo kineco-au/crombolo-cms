@@ -115,19 +115,19 @@ A host that passes requests on lets `Prefer`, `Crombolo-Job` and `changes/jobs/*
 
 ## Acceptance criteria
 
-- [ ] A push with one step longer than the limit is never shown as failed while it runs. The test fails first.
-- [ ] Each of the writes, asked with the header, is answered 202 within 5 seconds of its last byte, and its job ends with what the request alone would have been answered, a refusal and a question included.
-- [ ] Without the header each is answered as before.
-- [ ] The job is read from a second server, on Postgres; by whoever started it, and nobody else.
+- [x] A push with one step longer than the limit is never shown as failed while it runs. The test fails first. *`remote`: "one whose step takes longer than a job may be silent is never shown as failed". Failed first.*
+- [x] Each of the writes, asked with the header, is answered 202 within 5 seconds of its last byte, and its job ends with what the request alone would have been answered, a refusal and a question included. *`change-jobs`, `change-jobs-cli`, `site-staging`; the page pairs and kept sequences with every change as a job.*
+- [x] Without the header each is answered as before. *`change-jobs`, and the statements of a publish and an undo compared with those before: the same in the same order, but for `returning` on one delete and a second read of the types' state after the commit (`1260`).*
+- [x] The job is read from a second server, on Postgres; by whoever started it, and nobody else. *`change-jobs`, "another server of the site shows it, and to nobody else".*
 - [ ] A server stopped at each stop point of a publish and an undo: the job is `done` where the change is in Main, and `failed` within a minute, with nothing changed, where it isn't. The same for a staging, as decided in step 4.
-- [ ] A job called failed while its server was only slow doesn't commit.
-- [ ] The same request sent twice with one key does its work once.
-- [ ] On SQLite, a poll is answered within 5 seconds while the undo of `1215` with 50,000 items runs.
-- [ ] Behind a proxy that closes after 60 silent seconds and reads bodies whole, the command and the back office each say how a longer publish and undo ended.
-- [ ] The command goes on through a poll that isn't answered and a restart. `crombolo jobs show` shows the job; `retry` and `drop` refuse it.
-- [ ] Against a site without `change-jobs`, an undo that is cut off says that it may still be going on.
-- [ ] A migration for what the row gains, with its undo in every rewind.
-- [ ] `docs/remote-protocol.md`, `docs/operations.md`, the guides, the command reference and the release notes say it.
+- [x] A job called failed while its server was only slow doesn't commit. *`change-jobs`, "called failed while its server was only slow, it changes nothing".*
+- [x] The same request sent twice with one key does its work once. *`change-jobs`, two cases.*
+- [x] On SQLite, a poll is answered within 5 seconds while the undo of `1215` with 50,000 items runs. *50,000 items on a database file: the longest poll took 37 ms in the publish (12.8 s) and 46 ms in the undo (110.7 s). In memory a poll waits.*
+- [x] Behind a proxy that closes after 60 silent seconds and reads bodies whole, the command and the back office each say how a longer publish and undo ended. *The command: `change-jobs-cli`, behind a proxy that reads bodies whole and gives up after 2.5 seconds, not 60. The back office: `change-jobs-plugin`, by its waiting alone; not tried in a browser.*
+- [x] The command goes on through a poll that isn't answered and a restart. `crombolo jobs show` shows the job; `retry` and `drop` refuse it. *`change-jobs-cli`.*
+- [x] Against a site without `change-jobs`, an undo that is cut off says that it may still be going on. *`change-jobs-cli`.*
+- [x] A migration for what the row gains, with its undo in every rewind. *189; `migrations` and `upgrade-from-release` on both databases.*
+- [x] `docs/remote-protocol.md`, `docs/operations.md`, the guides, the command reference and the release notes say it.
 
 **The pairs of `938`:** no operation is added, and none does anything else than before. The kept sequences are run once with every publish and undo asked for as a job, on both databases, to show it.
 
@@ -148,6 +148,7 @@ What a client may ask and is answered is in `docs/remote-protocol.md`, "Jobs for
 
 **SQLite, measured before building:** the undo of 50,000 items took 108 seconds there and the publish 14, and in all of it no timer ran and no request was answered. So a job's work lets go of the thread between two statements once it has held it for 200 ms (`giving-way.ts`), in the SQLite driver alone.
 
+- **This holding goes when `1263` lands.** That story has every statement of another chain wait in the driver until an open transaction ends, giving way or not, and then there is one queue. Until then nothing outside a giving-way is held by this.
 - Nobody gets at its connection then. Every statement, another job's too, waits until the work has ended: it neither reads half of it nor is undone with it.
 - A look at a job reads on a read-only connection of its own (`looking.ts`; `docs/data-model.md`, "Looking on"). At first its whole request, sign-in included, was let through on the shared one. That could have put a token's last use inside the publish and lost it with a rollback, and a look was still held where another statement waited before it in the query builder: up to 56 seconds with 50,000 items.
 - A request sent again with its key looks for its job in the same way, and is given it however far that has got.
