@@ -2288,7 +2288,7 @@ protocol CI is refused each but `workspace` (story `831`).
 - **The body:** `page` (none for a new one, whose `values.id` is its key), `values` (the
   Management API's model of a page, languages and uploads included, and for a new page started from one, `blueprint: { id }`, whose rule on who may see it the page keeps), `cultures`, `below`,
   `publishAt` and `unpublishAt` for `schedule`, `into`, `workspace` for `publish`, `send`, `note`,
-  `withoutApproval`, `dryRun`, and `ifCovered: 'refuse'`, which the command line sends so a page
+  `withoutApproval`, `dryRun`, `asChange` ([Main in the back office](#main-in-the-back-office-story-1114)), and `ifCovered: 'refuse'`, which the command line sends so a page
   a workflow covers is refused rather than sent. Two more are the back
   office's, so its buttons write as Umbraco's did: `schedules`, each language's
   `{ culture, publishAt, unpublishAt }`, publishes with those times as Umbraco's *Schedule
@@ -2546,7 +2546,20 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
 - **A new workspace** is named after the item, or *New page* and its like for one being made.
   `POST /` with `free: true` adds a number where an open workspace has the name (`freeName`); without
   it a name is taken as given, as before.
-- **The trees and lists.** Copying, moving, sorting, deleting, unpublishing, renaming a file, putting
+- ***Unpublish…* and *Publish…* (story 1118)** are left of it on a page: the first where the page is
+  live, the second where it is down, both where some languages are live and some down. The page's menu
+  in the tree has the same in place of Umbraco's *Unpublish* (`made-for-page.js`,
+  `made-for-page-model.js`).
+  - Each makes a change with no workspace, named after the page, by one request:
+    `publishing/unpublish` or `publishing/bring-back` with `asChange: true`. It is done as in a
+    workspace, with the same checks. Refused, nothing is left. The answer has `change`, its key and
+    name, and Main is as it was until the change is published from its page, which opens.
+  - A page in several languages asks which first, with Umbraco's dialogs.
+  - `GET /in-main?page=<key>&page=<key>`, a hundred at most, says of each page the reader may open
+    whether it is `live`, in which of the languages they work in, and what they `may` do, by the rule
+    `GET /{key}/live/{page}` has: a workflow whose approval covers the act stands in for the right to
+    it. A tree's rows are asked for together (`main-standing.js`).
+- **The trees and lists.** Copying, moving, sorting, deleting, unpublishing several, renaming a file, putting
   back a version, and setting who may see a page ask the same before anything is sent
   (`main-ask.js`), and the request goes to the workspace chosen. What is asked for together is asked
   once. The tab follows once the last is answered; *Cancel* sends nothing, and a workspace made for
@@ -2591,37 +2604,28 @@ sharing, synonyms and media permissions. Main is changed by publishing a workspa
   naming the group. Discarding the workspace, or deleting the group, removes its rows.
   `GET /share-options` answers who may be chosen to anyone who may use workspaces, so an
   owner without the Users section can still choose.
-- **Someone opening an item another workspace changed is told** "Also changed in a
-  workspace by …", never what changed (`GET /touched/{page}`), where that change was made
-  in the last seven days (`TOUCHED_WITHIN_MS`). A change with no workspace is under `changes` instead, however old: `{ owner, mine, does, state, goLive?, change?, at }`, where `does` is what it does to that item and
-  `change`, with its name, is only for who may act on it (story 1148). No screen shows it yet (`1118`). Nobody chooses it: `tellOthers` is no longer
-  taken or answered, and the column that held it is kept, unused.
-- **An item leads back to the person's own drafts of it (story 784).** A page, media item or
-  Library item open in Main or a workspace has a line at the top of its screen
-  (`workspace-drafts-line.js`, drawn by `screen-banner.js`): "You changed this in *Spring
-  sale*, 2 days ago" with *Open it there*, which switches the tab to that workspace in place,
-  and the rest of the person's own behind "2 more". Below it, who else changed it: one named
-  with their workspace and *Open it there* where the person may open the workspace, else
-  "Tom Reed changed this in a workspace"; several behind "3 others changed this in
-  workspaces" and *Who*. The workspace the tab is in is left out.
-  - **One read.** `GET /touched/{item}` answers `items`, other people's as before with `at`,
-    and `mine`, each workspace the person is in that changes the item, `{ workspace, owned,
-    at }`. `at` is when it last changed the item: its latest version there, or the latest
-    move, reorder or delete waiting for its publish. The person's own are answered however old,
-    those they own first, then those shared with them, each latest first; other people's for
-    seven days, latest first (`WorkspaceRepository.drafts`, which `touching` now reads). Info
-    and the line share the one request an opening makes (`draftsOf`, kept five seconds).
-  - **Who is told what.** Someone else's workspace is named, and linked, only where the
-    reader may open it: shown to every editor, or to an administrator. A private one names
-    its owner alone, in the back office, the API and the command line alike. Nothing is
-    opened, renamed or published by asking, and a workspace published or discarded is no longer
-    said, as only open ones are read.
-  - **Several drafts are allowed.** Nothing holds a person to one: two drafts of a page
-    publish as any two workspaces do, the second shown the conflict.
-  - **From the command line**, `crombolo workspace list --page <page>`, by key or path, says
-    the same, here and with `--profile`, `mine` and `others` with `-o json`. A path is
-    resolved by the route itself (`GET /touched/Home/Visit`). A draft is opened with
-    `--workspace <name>` on the content commands.
+- **An item lists what changes it (stories 384, 784, 1118).** A page, media item or Library item has
+  *In workspaces* at the top of its screen (`in-workspaces.js`, drawn by `screen-banner.js`): each
+  workspace, and each change with no workspace, that changes it, however long ago. A row has its
+  name, what it does to the item and who has it, a tag for how it stands, its time where it has one,
+  and *Open*, which puts the tab in the workspace or shows the change's page. The person's own are
+  first. In a workspace, the one the tab is in is left out. With nothing to list it isn't there.
+  - **One read.** `GET /touched/{item}` answers `mine`, the workspaces the person is in, `items`,
+    other people's, and `changes`, those with no workspace. Each has `owner`, `does` (one of
+    `change-does.ts`'s: edited, brought back, moved, unpublished, deleted), `state`, `stands`,
+    `goLive` where it has a time, and `at`. `mine` has `owned` and `workspace`; `items` has
+    `workspace` only where the reader may open it; `changes` has `mine`, and `change` only for who
+    may act on it. `at` is when it last changed the item, or for one only taken down or brought back
+    there, when the workspace was opened. *Info* and the list share one request
+    (`draftsOf`, kept five seconds or until something is changed).
+  - **Who is told what.** Someone else's workspace is named, and linked, only where the reader may
+    open it: shown to every editor, or to an administrator. Any other says whose it is, what it does
+    and its time, in the back office, the API and the command line alike. Only open ones are read.
+  - **Several drafts are allowed.** Two drafts of a page publish as any two workspaces do, the
+    second shown the conflict.
+  - **From the command line**, `crombolo workspace list --page <page>`, by key or path, says the
+    same, here and with `--profile`, as `mine`, `others` and `changes` with `-o json`. A path is
+    resolved by the route itself (`GET /touched/Home/Visit`).
 - **What a workspace is for** (migration 099): a description beside its name, said as it
   opens (`POST /` `{ name, description }`) and changed by its owner (`PATCH /{key}`
   `{ description }`, empty to clear it), answered with it.

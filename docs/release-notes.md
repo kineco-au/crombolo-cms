@@ -203,6 +203,15 @@ point at `docs/stories/`.
 
   *Upgrading:* nothing to do.
 
+- **A page is taken down or put up from Main (1118).** A page open in Main has *Unpublish…* where it is live and *Publish…* where it is down, beside *Edit in workspace* and in its menu in the tree. Each makes a change named after the page and opens it at *Scheduling*, to publish now, at a time or until one. Main stays as it is until then, and a change you leave waits in *Changes*.
+  - A page in several languages asks which.
+  - Someone who may not publish the page is offered neither, unless a workflow approves it for them.
+  - *In workspaces*, at the top of a page, a media item or a Library item, takes the place of the line about drafts. It lists every workspace and change that changes the item, what each does to it, whose it is and its time. One left for more than a week is listed too.
+  - `crombolo workspace list --page` says what each does and its time.
+  - `GET workspaces/touched/{item}` has `does`, `state`, `stands` and `goLive` on each.
+
+  No migration and no new command: `content unpublish` and `content bring-back` with `--workspace`, then `workspace publish`, do the same. `docs/workspaces.md`, "Main in the back office".
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

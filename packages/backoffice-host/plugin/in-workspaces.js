@@ -7,7 +7,7 @@ import { css, html, LitElement, nothing } from '@umbraco-cms/backoffice/external
 import { changesStyles } from './changes-styles.js'
 import { tagged } from './release-parts.js'
 import { switchWorkspace } from './workspace-choosing.js'
-import { tabWorkspace } from './workspace-client.js'
+import { tabWorkspace, WORKSPACES_CHANGED } from './workspace-client.js'
 import { WORKSPACE_CHOSEN } from './workspace-contract.js'
 import {
   DRAFT_ENTITY_TYPES,
@@ -18,6 +18,7 @@ import {
 import { longMoment } from './workspace-go-live-model.js'
 import { changeAddress } from './workspaces-state.js'
 
+const READ_AGAIN = [WORKSPACE_CHOSEN, WORKSPACES_CHANGED]
 const KEY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 export class CromboloInWorkspacesElement extends LitElement {
@@ -31,21 +32,22 @@ export class CromboloInWorkspacesElement extends LitElement {
 
   connectedCallback() {
     super.connectedCallback()
-    globalThis.window?.addEventListener(WORKSPACE_CHOSEN, this.#reread)
+    for (const event of READ_AGAIN) window.addEventListener(event, this.#reread)
   }
 
   disconnectedCallback() {
     super.disconnectedCallback()
-    globalThis.window?.removeEventListener(WORKSPACE_CHOSEN, this.#reread)
+    for (const event of READ_AGAIN) window.removeEventListener(event, this.#reread)
   }
 
   willUpdate(changed) {
-    if (changed.has('unique') || changed.has('entityType')) this.#read()
+    if (!changed.has('unique') && !changed.has('entityType')) return
+    this._answer = undefined
+    this.#read()
   }
 
   async #read() {
     const item = String(this.unique ?? '')
-    this._answer = undefined
     if (!DRAFT_ENTITY_TYPES.includes(this.entityType) || !KEY.test(item)) return
     const answer = await draftsOf(item)
     if (String(this.unique ?? '') === item) this._answer = answer ?? undefined

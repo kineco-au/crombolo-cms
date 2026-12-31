@@ -4,7 +4,7 @@
  * makes, shared by everything that asks.
  */
 import { CHANGE_TAGS, moment } from './changes-list-model.js'
-import { workspacesApi } from './workspace-client.js'
+import { WORKSPACES_CHANGED, workspacesApi } from './workspace-client.js'
 
 export const DRAFT_WORDS = {
   title: 'In workspaces',
@@ -51,6 +51,7 @@ export function inWorkspaceRows(answer, at = {}) {
 
 const READ_FOR_MS = 5000
 const asked = new Map()
+globalThis.window?.addEventListener(WORKSPACES_CHANGED, () => asked.clear())
 
 /**
  * The answer for an item, read once however many parts of its screen ask as it opens; null

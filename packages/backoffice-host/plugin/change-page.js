@@ -135,6 +135,8 @@ export class CromboloChangePageElement extends UmbLitElement {
       } else if (action === 'discard') {
         const items = itemsOf(change).map((item) => itemRow(item))
         if (!(await discardChange(name, items, () => workspacesApi.discard(view.key)))) return
+        // It has gone: there is nothing to read again.
+        this.#stop?.()
         showChanges()
         workspacesChanged()
       } else {
