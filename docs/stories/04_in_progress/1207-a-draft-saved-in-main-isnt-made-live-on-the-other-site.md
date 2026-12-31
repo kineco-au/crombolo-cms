@@ -29,13 +29,18 @@ Library items have the same check, so they are tried too. A draft of one saved i
 
 No command, setting or operation is added, and no migration.
 
+## Implementation
+
+- **`liveOn`** uses how an item made in the workspace goes live with it for a draft as well, and for a language that wasn't live where the change was made. What it leaves is noted by the same words as one at a time.
+- **Library items** were right already for a draft alone, as what is sent is what is live.
+
 ## Acceptance criteria
 
-- [ ] A draft saved in Main after the change that made its page, both staged into one workspace, is not live once that is published, and the answer says it was left.
-- [ ] The same in several languages; and where the change also takes a language down, that language is down.
-- [ ] The same after a page was taken down and brought back.
-- [ ] A draft of a page that was taken down arrives as a draft, and one that is published by a later change goes live.
-- [ ] Library items end the same way.
-- [ ] Each of these staged and published one at a time ends the same as staged together.
-- [ ] The tests fail before the change and pass after, on SQLite and Postgres.
-- [ ] The release notes of 0.117.1 have it, with what to look for.
+- [x] A draft saved in Main after the change that made its page, both staged into one workspace, is not live once that is published, and the answer says it was left. `tests/staged-draft-stays-behind.test.ts`, “a draft”.
+- [x] The same in several languages; and where the change also takes a language down, that language is down. “a draft in two languages” and “…, one of them taken down”.
+- [x] The same after a page was taken down and brought back. “taken down, brought back, then a draft”.
+- [x] A draft of a page that was taken down arrives as a draft, and one that is published by a later change goes live. “taken down, then a draft” and “a draft that is then published”.
+- [x] Library items end the same way. The same cases, but for a draft with a language taken down, which is one change of a page’s only.
+- [x] Each of these staged and published one at a time ends the same as staged together. Each case has both.
+- [x] The tests fail before the change and pass after, on SQLite and Postgres. Before either fix, the 6 cases of a page failed on SQLite, staged together; they were not run on Postgres then. After, all 22 pass on both.
+- [x] The release notes of 0.117.1 have it, with what to look for. Under `## Unreleased`.

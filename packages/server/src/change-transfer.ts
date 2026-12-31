@@ -706,7 +706,7 @@ const cultureOf = (field: string) =>
 export function liveOn(
   page: ChangeBundlePage,
   now: DocumentAggregate,
-  /** Story 1203: how one made in the same workspace is to go live with it. */
+  /** Stories 1203 and 1207: how one made in the same workspace is to go live with it. */
   made?: Awaited<ReturnType<DocumentRepository['workspaceLiveness']>>,
 ) {
   const after = page.after as ChangePageState
@@ -721,12 +721,16 @@ export function liveOn(
   const goes = after.published && !page.draft
   const was = page.before?.published === true
   const here = stateOf(now)
+  const isLive = made?.live ?? here.published
+  const goesLive = made
+    ? new Set(made.cultures.flatMap((c) => (c.live ? [c.culture.toLowerCase()] : [])))
+    : liveIn(here)
   if (!goes) {
     // Taken down by the change, it comes down with what the change leaves.
-    if ((made?.live ?? here.published) && was && !page.draft) return { ...none, off: null }
-    if (!here.published) return none
+    if (isLive && was && !page.draft) return { ...none, off: null }
+    if (!isLive) return none
     // Story 1044: what isn't live in either is the change's; the rest stays as it is here.
-    const [there, before, live] = [liveIn(after), liveIn(page.before), liveIn(here)]
+    const [there, before, live] = [liveIn(after), liveIn(page.before), goesLive]
     const known = new Set(now.variants.flatMap((v) => v.culture?.toLowerCase() ?? []))
     const languages = Object.keys(after.names ?? {})
     const off = languages.filter((culture) => {
@@ -749,9 +753,6 @@ export function liveOn(
   const languages = Object.keys(after.names ?? {})
   if (languages.length === 0) return { ...none, back: !here.published && !was ? null : undefined }
   const [liveThere, wasThere, liveHere] = [liveIn(after), liveIn(page.before), liveIn(here)]
-  const goesLive = new Set(
-    made ? made.cultures.flatMap((c) => (c.live ? [c.culture.toLowerCase()] : [])) : liveHere,
-  )
   const known = new Set(now.variants.flatMap((v) => v.culture?.toLowerCase() ?? []))
   const back: string[] = []
   const off: string[] = []
@@ -763,8 +764,10 @@ export function liveOn(
       if (!liveThere.has(c)) arrives.push(culture)
     } else if (liveThere.has(c)) {
       if (!liveHere.has(c) && !wasThere.has(c)) back.push(culture)
-    } else if (goesLive.has(c) && wasThere.has(c)) off.push(culture)
-    else if (liveHere.has(c)) keep.add(c)
+    } else if (goesLive.has(c)) {
+      if (wasThere.has(c)) off.push(culture)
+      else keep.add(c)
+    }
   }
   return {
     kept: keep.size > 0,

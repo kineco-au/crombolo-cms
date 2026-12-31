@@ -902,6 +902,8 @@ Management API's (above, "Moving a change without the remote").
   imported into it put in them, go with it, each item in its own. A workspace makes no other Library folder, and renames, moves and bins none: those are Main's.
 - **What a publish makes live goes whole** (story `1075`), though an earlier change saved it. `before` and `after` are the page as it was live before and after, each language as it was served, and what languages share as last published. A draft that isn't live
   is left where it was written, as before (story `793`).
+- **Several changes staged into one workspace** end the same as staged and published one at a time (stories `1203` and `1207`). A page or Library item that one of them made is weighed as it goes live with the workspace, in each language: a later change that takes it down
+  has it arrive down, and a later draft of it is left where it was written, and named in `notes`.
 - **What the other site may have instead** goes as `foundAs`: the draft that stood beside `before`, or what was live where `before` is the draft, as in a deletion; for one that is down, how it was last published; each draft that a change found or left here since the last publish, the newest 10; and for an item in the bin, how it was when it was put there. A field there that is as any of them has it was left so by an earlier change, so it
   is no conflict. One that somebody wrote there still is.
 - **An undo that puts an earlier version live again** sends what is live, and the draft it leaves beside it as `draftAfter` (story `1076`). The other site publishes the one and then saves the other over it, as part of the same publish, so its change undoes both. The draft

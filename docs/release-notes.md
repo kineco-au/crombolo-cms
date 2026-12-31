@@ -6,6 +6,14 @@ point at `docs/stories/`.
 
 ## Unreleased
 
+- **A page made and then taken down stays down on the other site (1203).** Where one change made a page or a Library item and a later one took it down, and both were staged into one workspace on another site, it was live there once that was published, and the preview said it would be. So was one language of several that was taken down.
+  It now arrives down, as it does where the changes are published one at a time, and the preview says so. 0.116.0 got this right only by luck: a change fetched once the page was down said it was never live. No migration and no new command. `docs/changes.md`, “Several changes staged into one workspace”.
+
+- **A draft saved in Main isn’t made live on the other site (1207).** Where one change made a page and a later one was a draft of it that nobody had published, and both were staged into one workspace on another site, the draft was live there once that was published.
+  The draft is now left where it was written, and the answer says so, as it does where the changes are published one at a time. 0.116.0 had the same fault. No migration and no new command. `docs/changes.md`, “Several changes staged into one workspace”.
+
+  *Upgrading, for 1203 and 1207:* if you staged several changes into one workspace on 0.117.0 or before, look on the other site for a page or Library item that is live there and is down, or a draft, on the first. Unpublish it there, or publish there the text that is live on the first.
+
 ## v0.117.0 — 2026-12-31
 
 Tried beside 0.116.0.

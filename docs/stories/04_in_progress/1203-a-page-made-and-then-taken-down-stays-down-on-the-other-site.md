@@ -37,13 +37,20 @@ Read in the code of both, not run on 0.116.0. How a page made in a workspace is 
 - **0.116.0:** `exportChange` read a page at a change's version, but said whether it was live *as it is now*. The change that made the page, fetched once the page was down, said it was not live, so it arrived down (793), and the second change had nothing to do. Fetched before the page was taken down, it would have arrived live there too.
 - **0.117.0:** `4afadca83` (story 1076) made a change say what was live as it left it (`liveOf`, `standingAfter`). That is right, and the first change now always says the page goes live. The check in `liveOn` then matters.
 
+## Implementation
+
+- **`liveOn`** (`packages/server/src/change-transfer.ts`) is told how an item made in the workspace is to go live with it (`workspaceLiveness`), and decides by that whether the change takes it down, whole or by language.
+- **`stagePage`** also unpublishes one that a change before this one brought back: it is published in the workspace by then, and `arrivesDown` alone left it live.
+- **Library items** had the same fault, by the same line, and are mended with pages. One deleted rather than taken down was right already.
+- **The second site's sequences** are left for a story of 0.118.0: the second site stages and publishes each change by itself, and compares the two sites after each.
+
 ## Acceptance criteria
 
-- [ ] A page made by one change and taken down by a later one, both staged into one workspace, is down once the workspace is published, and the merge preview says it will be.
-- [ ] The same for one language of several: that language is down and the others live.
-- [ ] A page made, taken down and brought back by three changes staged into one workspace is live.
-- [ ] Each of these staged and published one at a time ends the same as staged together.
+- [x] A page made by one change and taken down by a later one, both staged into one workspace, is down once the workspace is published, and the merge preview says it will be. `tests/staged-made-then-down.test.ts`, “taken down” and “in two languages, taken down in both”, for a page and a Library item.
+- [x] The same for one language of several: that language is down and the others live. “in two languages, taken down in one”.
+- [x] A page made, taken down and brought back by three changes staged into one workspace is live. “taken down and brought back”; and taken down once more, it is down.
+- [x] Each of these staged and published one at a time ends the same as staged together. Each case has “each staged and published in turn”.
 - [x] What differs from 0.116.0 is found and written here, or it is said that it wasn't found and what was ruled out. Above.
-- [ ] The tests fail before the change and pass after, on SQLite and Postgres.
-- [ ] The second site's sequences can stage two changes into one workspace.
-- [ ] The release notes of 0.117.1 have it, with what somebody who staged two such changes on 0.117.0 should look for: a page live on the other site that is down on the first.
+- [x] The tests fail before the change and pass after, on SQLite and Postgres. Before, 8 of 20 failed on SQLite; they were not run on Postgres then. After, all 20 pass on both.
+- [ ] The second site's sequences can stage two changes into one workspace. Not done: the second site stages and publishes each change by itself. It goes to a story of 0.118.0.
+- [x] The release notes of 0.117.1 have it, with what somebody who staged two such changes on 0.117.0 should look for: a page live on the other site that is down on the first. Under `## Unreleased`.
