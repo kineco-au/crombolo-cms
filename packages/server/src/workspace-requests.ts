@@ -77,6 +77,7 @@ import {
 import type { ReadyToMerge } from './approved-ready.ts'
 import { areaOfFile, type FileArea } from './change-areas.ts'
 import { isWorkflowKey } from './definition-tree.ts'
+import { stagedByImport } from './import-source.ts'
 import { CommentRefused, type PageComments } from './page-comments.ts'
 import { principalOf } from './principal.ts'
 import { onlyRestores } from './restore-one.ts'
@@ -2588,7 +2589,8 @@ export function createWorkspaceRequests(options: WorkspaceRequestsOptions) {
       if (refused) throw new ApprovalRefused(refused, 403)
       if (workspace.state !== 'open')
         throw new ApprovalRefused('This workspace was published already.', 409)
-      if (workspace.stagedAsCame) throw new ApprovalRefused(SAID.staged, 409)
+      if (workspace.stagedAsCame && !(await stagedByImport(db, workspace.id)))
+        throw new ApprovalRefused(SAID.staged, 409)
       const release = await releaseOf(workspace.id)
       if (release) throw new ApprovalRefused(inReleaseWords(release), 409)
       if (workspace.approvedAt) throw new ApprovalRefused(SAID.approved, 409)

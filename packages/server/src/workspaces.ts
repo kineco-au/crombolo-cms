@@ -135,6 +135,7 @@ import { imagesAmong } from './changes-api.ts'
 import { resolveNamed, resolveWithin } from './content-commands/reach.ts'
 import { DefinitionsRefused, isWorkflowKey } from './definition-tree.ts'
 import { typeKept } from './file-merge-refused.ts'
+import { stagedByImport } from './import-source.ts'
 import { workflowsCovering } from './kinds-in-main.ts'
 import { languageRefusals } from './language-refusals.ts'
 import { LIBRARY_FOLDER } from './library-folder-change.ts'
@@ -2510,9 +2511,13 @@ export function createWorkspacesApi(
     return merging.losses ? agreedNow(await merging.losses(one), named) : named
   }
 
+  /** Whether it is another site's change still as it came. An import's is asked as a workspace is. */
+  const cameFromSite = async (one: Workspace): Promise<boolean> =>
+    one.stagedAsCame && !(await stagedByImport(db, one.id))
+
   /** The workflows covering a workspace now. */
   const coveringNow = async (one: Workspace) => {
-    if (one.stagedAsCame) return []
+    if (await cameFromSite(one)) return []
     const workflows = await readWorkflows(db)
     if (workflows.length === 0) return []
     const coverage = await workspaceCoverage(db, one, await mergingHere().preview(one), workflows)
@@ -3009,15 +3014,15 @@ export function createWorkspacesApi(
 
   /**
    * Story 664: whether a workflow covers what this workspace would merge, so it goes to Main
-   * only by being sent for approval. A staged change applied whole is not asked: it is applied
-   * as it came. Story 672 lets an administrator past this.
+   * only by being sent for approval. A change staged from another site and applied whole is not
+   * asked: it is applied as it came. Story 672 lets an administrator past this.
    */
   const coveredByWorkflow = async (
     one: Workspace,
     stored?: readonly StoredWorkflow[],
     plan?: MergePlan,
   ): Promise<boolean> => {
-    if (one.state !== 'open' || one.stagedAsCame) return false
+    if (one.state !== 'open' || (await cameFromSite(one))) return false
     const merging = options.merge?.()
     if (!merging) return false
     const workflows = stored ?? (await readWorkflows(db))

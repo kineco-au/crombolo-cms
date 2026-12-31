@@ -80,6 +80,8 @@ describe('what may be done', () => {
       'Edit in workspace',
     ])
     expect(labels({ stands: 'staged' }, { ...mine, staged: true, mayPublish: false })).toEqual([])
+    const covered = { ...mine, staged: true, mayPublish: false, covered: true }
+    expect(labels({ stands: 'staged' }, covered)).toEqual(['Edit in workspace'])
     expect(labels({ stands: 'waiting' }, { ...mine, sent: true })).toEqual(['View request'])
     expect(labels({}, { ...mine, member: false })).toEqual([])
     expect(labels({}, undefined)).toEqual([])

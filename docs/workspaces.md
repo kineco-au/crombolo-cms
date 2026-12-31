@@ -1600,8 +1600,8 @@ tree's lock:
   from the back office, the remote protocol or `crombolo workspace publish`, is refused, *A
   workflow covers this workspace: send it for approval.*, and the view's `mayPublish` is
   `false` and `covered` `true`. It reaches Main by being [sent for
-  approval](#sent-for-approval-story-664). A staged change applied as it came is not asked
-  for its workspace's approval, but one that publishes or takes down a covered page no
+  approval](#sent-for-approval-story-664). An import's change is asked for the same approval. One from
+  another site applied as it came is not asked for its workspace's approval, but one that publishes or takes down a covered page no
   workflow let through where it was made is refused, naming the workflow (stories 669, 676);
   one opened to work in is sent.
 - **A covered change starts in a workspace** (story 669): Main refuses it

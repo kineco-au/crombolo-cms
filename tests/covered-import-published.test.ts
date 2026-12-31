@@ -52,7 +52,7 @@ const run = (...args: string[]) =>
   })
 const live = async () => {
   const page = await new DocumentRepository(site.db, {
-    nodeState: { version: '1.0.0', revision: '0' },
+    nodeState: site.h.server.schema.nodeState,
   }).byKey(seedKey('content/privacy'))
   return page?.published ? page.values.find((v) => v.alias === 'title')?.value : undefined
 }
@@ -140,5 +140,15 @@ export const note = pageType({ name: 'Notice' })
     )
     expect(approved.status, await approved.clone().text()).toBe(200)
     expect(await live()).toBe('As imported')
+  }, 120_000)
+
+  test('is published by an administrator without approval, who says why', async () => {
+    commit('Put right')
+    const change = await deployed()
+    expect(await live()).toBe('As imported')
+    const why = ['--without-approval', '--reason', 'Wrong phone number']
+    const published = await run('changes', 'publish', change, ...why, '--yes')
+    expect(published.code, published.out + published.err).toBe(0)
+    expect(await live()).toBe('Put right')
   }, 120_000)
 })

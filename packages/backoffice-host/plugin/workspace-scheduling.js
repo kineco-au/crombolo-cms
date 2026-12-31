@@ -677,7 +677,8 @@ export class CromboloSchedulingElement extends UmbLitElement {
   #conflicts() {
     const { conflicts = [], linked = [] } = this._read.plan
     // A change from another site is answered by whoever may apply it.
-    const mayKeep = this.workspace?.staged !== true || this.workspace.mayPublish === true
+    const { staged, mayPublish, covered } = this.workspace ?? {}
+    const mayKeep = staged !== true || mayPublish === true || covered === true
     const settled = (site) => this._settled.filter((one) => Boolean(one.site) === site)
     const block = (title, open, done, other) =>
       open.length + done.length === 0
