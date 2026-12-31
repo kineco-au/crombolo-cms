@@ -134,19 +134,19 @@ const ANY = [
 ]
 /**
  * Those one after the other refuses or asks about; what it lets through, so does together: what
- * Main has binned since can be deleted (1021), so "bin, then delete" is not among them.
+ * Main has binned since can be deleted (1021) and is left out of an order (1141), so "bin, then
+ * delete" and "bin, then order" are not among them.
  */
 const REFUSED: Record<string, string[]> = {
   document: [
     ...ANY,
-    'bin, then order',
     'delete, then edit',
     'delete, then move',
     'delete, then take down',
     'move, then move',
     'time, then time',
   ],
-  media: [...ANY, 'bin, then order', 'delete, then edit', 'delete, then move', 'move, then move'],
+  media: [...ANY, 'delete, then edit', 'delete, then move', 'move, then move'],
   element: [
     ...ANY,
     'delete, then edit',
