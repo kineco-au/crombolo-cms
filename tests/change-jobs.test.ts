@@ -4,8 +4,16 @@
  */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import type { Principal } from '@crombolo/api-management/domain'
 import { atStopPoints, type StopPoint } from '@crombolo/core'
-import { ChangeJobRepository, ContentTypeRepository, connect, DbDate } from '@crombolo/data'
+import {
+  ChangeJobRepository,
+  ContentTypeRepository,
+  connect,
+  DbDate,
+  workBegins,
+} from '@crombolo/data'
+import { createChangeJobs } from '../packages/server/src/change-jobs.ts'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, resumed, signInAsGroup, V1 } from './support/harness.ts'
@@ -223,6 +231,42 @@ describe(`a change published and undone as a job (${dialectUnderTest}, story 125
     const change = await changeNamed(s, 'Spring')
     expect((await s.ask(`changes/${change}/revert`, {}, 'spring-goes-live')).status).toBe(409)
     expect(await s.title()).toBe('Spring')
+  })
+
+  test('one sent again and refused because of the first is given the first’s job', async () => {
+    const s = await site()
+    const { db } = s.h.server
+    const jobs = createChangeJobs({ db, environment: 'live' })
+    closing.push(() => jobs.stop())
+    const person = { id: crypto.randomUUID(), name: 'Ada' } as Principal
+    const path = `workspaces/${crypto.randomUUID()}/publish`
+    const asked = (answer: () => Promise<Response>) =>
+      jobs.asked(
+        new Request(`http://site/${path}`, {
+          method: 'POST',
+          headers: { prefer: 'respond-async', 'crombolo-job': 'sent-again' },
+          body: '{}',
+        }),
+        { path, base: '', person: async () => person },
+        answer,
+      )
+    const looked = Promise.withResolvers<void>()
+    const published = Promise.withResolvers<void>()
+    // Both have looked for a job of their key, and found none, before either begins.
+    const again = asked(async () => {
+      looked.resolve()
+      await published.promise
+      return Response.json({ message: 'It was published already.' }, { status: 409 })
+    })
+    await looked.promise
+    const first = await s.begun(
+      await asked(async () => {
+        await workBegins()
+        return Response.json({ ok: true })
+      }),
+    )
+    published.resolve()
+    expect((await s.begun(await again)).id).toBe(first.id)
   })
 
   test('only whoever started it reads it', async () => {
