@@ -7660,6 +7660,7 @@ crombolo site apply site.tgz --workspace "Deploy" --new --keep-edits
 - `staysDown` (array of object)
   - `key` (string)
   - `name` (string)
+- `notStaged` (array of string)
 - `notes` (array of string)
 - `opened` (boolean)
 - `replaced` (boolean)
@@ -7792,6 +7793,7 @@ crombolo site check ./acme-site --profile production
 - `staysDown` (array of object)
   - `key` (string)
   - `name` (string)
+- `notStaged` (array of string)
 - `notes` (array of string)
 - `opened` (boolean)
 - `replaced` (boolean)
@@ -7876,6 +7878,8 @@ crombolo site deploy --yes
 - `workspace` (string)
 - `remote` (string)
 - `restarted` (boolean)
+- `notStaged` (array of string)
+- `notes` (array of string)
 - `counts` (object)
 
 **Fails with:** `usage`, `internal`, `auth`, `refused`, `not_found`, `unavailable`, `confirmation_required`.
@@ -7987,6 +7991,7 @@ crombolo site import site.tgz --workspace "Deploy" --new --keep-edits
 - `staysDown` (array of object)
   - `key` (string)
   - `name` (string)
+- `notStaged` (array of string)
 - `notes` (array of string)
 - `opened` (boolean)
 - `replaced` (boolean)

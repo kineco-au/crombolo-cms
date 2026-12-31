@@ -1029,6 +1029,12 @@ It is about the site's own code: `crombolo.config.ts`, `package.json`, the lockf
 - A workspace that held one before the setting was turned on is refused at its publish, naming what to undo in it. So is
   undoing a published change that holds one.
 
+**Servers that share no folder** (story `1220`). Where the servers seen in the last minute run in more than one folder,
+an import, an apply and a deploy leave the code out in the same way and publish the rest, whatever `codeFromHost` says:
+each file that differs from the one on the server taking it is named, with why. The deploy still ends with success, as
+it does with `codeFromHost`; `-o json` has the files in `notStaged` and the reason in `notes`. Beside a server of an
+earlier release nothing is left out, and the publish is refused until that server has stopped.
+
 `installsElsewhere` is only a message and a link, and `installsThrough` is about extensions: neither says this.
 
 ### The Marketplace through the host

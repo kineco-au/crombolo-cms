@@ -209,7 +209,13 @@ import {
   readableNodes,
   waitsTold,
 } from './openable.ts'
-import { isPackageFile, sentCodeRefused, siteCodeIn } from './published-code.ts'
+import {
+  CODE_LEFT_OUT,
+  type CodeLeftOut,
+  isPackageFile,
+  sentCodeRefused,
+  siteCodeIn,
+} from './published-code.ts'
 import { mediaGroupsSet, mediaPoliciesIn } from './settings-files.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
@@ -355,6 +361,8 @@ export type SiteStageOutcome =
       actions: ChangedActions[]
       /** What the bundle carries that this does not stage, by its path in the bundle. */
       leftOut: string[]
+      /** Why the site's own code is among them. */
+      codeLeftOut?: string
       /** Story 981: how many items an import left for a draft of them in Main. */
       draftsLeft: number
       /** Story 680: the member types it carries, by name, which a change never stages. */
@@ -926,6 +934,8 @@ export interface ChangeTransferOptions {
   groupsManaged?: () => boolean
   /** Story 1220: whether the host delivers the site's own code, so no change holds any. */
   codeFromHost?: () => boolean
+  /** Why an import leaves the site's own code out, or undefined where it takes it. */
+  codeLeftOut?: () => Promise<CodeLeftOut | undefined>
   /** Story 460: the member groups a rule here may name; by default the site's own. */
   memberGroups?: () => Promise<readonly string[]>
   /** Story 494: the site that holds the members, where another does. */
@@ -5279,13 +5289,16 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const memberTypes = new Set<string>()
     const workflows = new Set<string>()
     const after: SiteSnapshot = { files: {}, pages: {}, saysLive: true }
-    const codeFromHost = options.codeFromHost?.() === true
+    const leavesCode = await options.codeLeftOut?.()
+    let codeLeft = false
     for (const [path, onDisk] of loaded.files) {
       const key = siteFileKey(path)
-      if (codeFromHost && path.startsWith(`${CODE_DIR}/`)) {
+      if (leavesCode && path.startsWith(`${CODE_DIR}/`)) {
         const own = `site/${path.slice(CODE_DIR.length + 1)}`
-        if ((await options.schema()?.textNow?.(own)) !== (await Bun.file(onDisk).text()))
+        if ((await options.schema()?.textNow?.(own)) !== (await Bun.file(onDisk).text())) {
           leftOut.push(path)
+          codeLeft = true
+        }
         continue
       }
       // Story 657: held to what any change may carry, or the whole site is refused.
@@ -5521,8 +5534,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     const versioned = await atVersion()
     const versionSays = versionNotTaken(after.files[SITE_SETTINGS_FILE] ?? null, versioned.main)
     versioned.record(after.files)
-    // Staged from its source before the host delivered the code, it would be deleted.
-    if (codeFromHost)
+    // Staged from its source before its code was left out, it would be deleted.
+    if (leavesCode)
       for (const own of siteCodeIn(Object.keys(base.files))) delete base.files[`site/${own}`]
     versioned.record(base.files)
 
@@ -5837,6 +5850,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
       ...(brought ? { brought } : {}),
       actions: changedActions(change.files),
       leftOut,
+      ...(leavesCode && codeLeft ? { codeLeftOut: CODE_LEFT_OUT[leavesCode] } : {}),
       draftsLeft: draftsHere.length,
       ...(staysDown.length > 0 ? { staysDown } : {}),
       memberTypes: [...memberTypes].sort(),

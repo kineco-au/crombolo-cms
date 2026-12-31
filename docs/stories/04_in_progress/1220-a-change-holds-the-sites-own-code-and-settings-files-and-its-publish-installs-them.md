@@ -69,14 +69,7 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 
 **Servers without a shared folder.** Each server's row says its folder's id (`placeOf`, `1097`), in a column of its own: migration `187`. A publish holding one of these files is refused where the servers now running name more than one folder. A server not seen within the time `liveNodes` uses doesn't count. One of an earlier release, or a `web` server, names no folder: what that means is to be settled with the tests for it.
 
-**A deploy to servers that don't share a folder: for the maintainer to choose.** Such a deploy is refused whole today, its pages with it, where it would change the config or a route on the server that takes it. In 0.117.0 it published the pages. One whose code is already on that server isn't refused: files that are the same are not in the change.
-
-- *As it is:* the deploy says what to do, and nothing of it is live until somebody does it. Nobody finds pages live that rest on code which isn't there. But a page can't be corrected by a deploy until the code is on that server.
-- *Publish the rest, and leave the code out, named,* as an import does under `codeFromHost`. **Proposed.** `stageSite` leaves out what is under `code/` on one question, whether `codeFromHost` is set; it would ask of the servers running too, by what `foldersRefused` decides, which `codeNotTaken` already reads. The import's answer lists those files as *not staged*, and would say why: a line of its own, which the maintainer approves. The next deploy names them again until that server has them.
-  - *It covers* `site import`, `site apply` and `site deploy`. A change sent from another copy of the site is still refused, since it is recorded there as applied whole; so is a workspace someone put such a file in.
-  - *Beside a server of an earlier release it should still refuse.* That passes within minutes, and a file left out then would be missed by a deploy that says it succeeded.
-  - *Which servers run is asked as the deploy is staged.* One started later, in a folder of its own, is met by the publish, which refuses as now.
-  - *Cost:* small. The question in `stageSite`, the reason in the answer and the command, and tests of a deploy with its pages published and its config named, of a check saying the same, and of an earlier release's server.
+**A deploy to servers that don't share a folder** publishes the rest and leaves the code out, named, as under `codeFromHost`. Built: see Implementation, part two.
 
 **All the code a package carries** (decision 1) comes with the install, since extensions' `package.json` files are among it.
 
@@ -93,7 +86,7 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 - [ ] An undo installs an extension's own folder again as well as the site's.
 - [ ] What decision 1 adds is held and published the same way.
 - [x] A site whose host installs its code: as decision 3 says, with a test of an import, a push and a workspace's own `site/` file. (`code-from-host`: an import, a deploy, a workspace pushed, a change sent, a workspace's file, and one held from before)
-- [ ] Several servers without a shared folder: as decision 2 says, with a test.
+- [x] Several servers without a shared folder: as decision 2 says, with a test. (`servers-without-a-shared-folder`, `site-deploy-cli`)
 - [ ] The pairs and sequences of `938` publish and undo a change with a start-up file in it.
 - [ ] `docs/workspaces.md`, `docs/content-transfer.md`, the release notes and their upgrade note say it.
 
@@ -111,3 +104,14 @@ Read in the code, nothing of it built. It waits for `1097` and `1098`.
 - **An extension's own folder.** The test written first showed the fault: after `site revert`, the folder's `package.json` named the earlier package and the import's was still installed. The install and its undo now share `installFolders` (`bundle-code-install.ts`). It has been so since `326` (0.61.0). A change's own undo comes with the install.
 
 **What a publish asked before,** tested before anything was changed: an administrator in a workspace, *Apply changes* and *Install code* for an import left as it came, and a CI rule published its own deploy with the config in it. An undo asked for an administrator.
+
+**Part two, so far.** The trial and the install are still to come.
+
+- **Migration `187`,** `server.place`: the id of the folder each server runs in. `serverPlaces` reads it apart from `liveNodes`, which `crombolo upgrade` calls before the column is there.
+- **Servers that share no folder.** `folderShared` in `published-code.ts` says `shared`, `apart` or `unsaid` of the servers seen in the last minute. One of this release that names no folder counts as another folder; one of an earlier release makes it `unsaid`. A publish, its rehearsal and an undo that hold the site's own code are refused in the last two (`codeNotTaken`), each in its own words.
+- **An import, an apply and a deploy** leave the code out where it is `apart` and publish the rest (`codeLeftOut` in `code-taken.ts`): `package.json` and all else under `code/` with it, as under `codeFromHost`. The answer has `codeLeftOut`, the files and the reason, on a dry run too. Beside a server of an earlier release (`unsaid`) nothing is left out and the publish refuses: it passes within minutes, and a file left out then would be missed by a deploy that says it succeeded.
+- **The command** names each file and says why, and ends with success as it does with `codeFromHost`. A deploy that published said nothing of files left out under `codeFromHost` before this; it does now.
+- **A change sent from another copy** is refused as a whole, since it is recorded there as applied whole, and so is a workspace someone put such a file in.
+- **`crombolo workspace push` to a linked workspace, without `--yes`,** says what is held elsewhere: user groups and the site's own code (`heldElsewhere`). The check answered 200 before, where the push was then refused.
+
+*What the tests written first showed:* publishes beside a server in another folder answered 200 and wrote the file; the linked check answered 200; a deploy there made a change that could not be published, its pages with it. A deploy whose code is already on the server that takes it was published before too (`servers-without-a-shared-folder`).

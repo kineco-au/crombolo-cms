@@ -21045,6 +21045,14 @@
           }
         },
         {
+          "name": "notStaged",
+          "type": "array",
+          "description": "the files it carries that were left out, by their path in it",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "notes",
           "type": "array",
           "items": {
@@ -21504,6 +21512,14 @@
           }
         },
         {
+          "name": "notStaged",
+          "type": "array",
+          "description": "the files it carries that were left out, by their path in it",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
           "name": "notes",
           "type": "array",
           "items": {
@@ -21777,6 +21793,22 @@
         {
           "name": "restarted",
           "type": "boolean"
+        },
+        {
+          "name": "notStaged",
+          "type": "array",
+          "description": "the files of the site’s code it left out, by their path in the package",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "notes",
+          "type": "array",
+          "description": "why, and what else it says of the deploy",
+          "items": {
+            "type": "string"
+          }
         },
         {
           "name": "counts",
@@ -22128,6 +22160,14 @@
                 "type": "string"
               }
             ]
+          }
+        },
+        {
+          "name": "notStaged",
+          "type": "array",
+          "description": "the files it carries that were left out, by their path in it",
+          "items": {
+            "type": "string"
           }
         },
         {

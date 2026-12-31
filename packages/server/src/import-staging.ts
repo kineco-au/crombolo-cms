@@ -94,6 +94,8 @@ export interface NothingStaged {
   edits?: KeepingEdits
   /** Story 877: with `check`, the workspace it would go into. */
   into?: string | null
+  /** What the import carries that no change does, by its path in the bundle. */
+  notStaged?: string[]
   notes?: string[]
 }
 
@@ -379,7 +381,10 @@ export function createImportStaging(options: ImportStagingOptions) {
       )
     letGo(staged.pages.length)
     const notStaged = [...staged.leftOut]
-    const notes = [...(input.says ?? []), ...(staged.notes ?? [])].map((n) => n.says)
+    const notes = [
+      ...[...(input.says ?? []), ...(staged.notes ?? [])].map((n) => n.says),
+      ...(staged.codeLeftOut ? [staged.codeLeftOut] : []),
+    ]
     const said = {
       ...(notes.length > 0 ? { notes } : {}),
       ...(staged.deletes ? { deletes: staged.deletes } : {}),
@@ -400,7 +405,7 @@ export function createImportStaging(options: ImportStagingOptions) {
       : {}
     const nothing =
       staged.deletes || input.keepEdits || said.notes
-        ? { workspace: null, ...said, ...edits }
+        ? { workspace: null, notStaged, ...said, ...edits }
         : undefined
     if (staged.conflicts.length > 0 && !staged.workspace && (!input.check || staged.refused))
       throw new ImportStagingRefused(
