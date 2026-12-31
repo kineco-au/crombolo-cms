@@ -119,6 +119,7 @@ import {
   WorkspaceRepository,
   type WorkspaceScope,
   WriteRejectedError,
+  workHappened,
 } from '@crombolo/data'
 import { parseDefinition, typeKeyFor } from '@crombolo/schema'
 import {
@@ -2609,6 +2610,8 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
             const done = await run(createChangeTransfer({ ...options, db: tx, within: held }), tx)
             if (done.refused) throw new StagedNothing(done)
             await reached('staging:files-held')
+            const filled = (done as { workspace?: Workspace }).workspace
+            if (filled) await workHappened(tx, { workspace: filled.key })
             return done
           }),
         ),

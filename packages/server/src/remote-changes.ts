@@ -31,6 +31,7 @@ import {
   type Workspace,
   WorkspaceFileRepository,
   WorkspaceRepository,
+  workBegins,
 } from '@crombolo/data'
 import {
   CHANGE_FILE,
@@ -61,6 +62,7 @@ import {
 } from './change-transfer.ts'
 import { closedSince } from './changed-since-access.ts'
 import type { CromboloConfig } from './config.ts'
+import { fillingWorkspaces } from './filling-workspaces.ts'
 import {
   type LinkAsked,
   type LinkedOutcome,
@@ -811,8 +813,9 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             code: 'bad-keep-edits',
             title: 'Give keep-edits as true or false',
           })
-        const answered = await receiveSite(request, (dir) =>
-          transfer.stageSite(
+        const answered = await receiveSite(request, async (dir) => {
+          await workBegins()
+          return transfer.stageSite(
             {
               dir,
               source,
@@ -826,8 +829,8 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             (change) =>
               codeFilesOf(change, options.config).length === 0 ||
               options.may(principal, RemotePermissions.InstallCode),
-          ),
-        )
+          )
+        })
         if (answered instanceof Response) return answered
         if (!answered.ok)
           return problem(answered.status, {
@@ -878,6 +881,7 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
             title: 'Name the workspace it is linked to, and its site, as `link`',
           })
         const checking = url.searchParams.get('check') === 'true'
+        await workBegins()
         if (link && linked && (link.to !== undefined || !checking)) {
           const done = await throughLink(async () =>
             checking
@@ -981,13 +985,16 @@ export function createChangeRoutes(options: ChangeRouteOptions) {
               { status: done.ok ? 200 : 409 },
             )
           }
-          const outcome = await transfer.stage([received], principal, into, false, false, !into)
-          // Story 386: a workspace pulled to work on, rather than a change to look at.
-          if (url.searchParams.get('editable') === 'true' && outcome.workspace)
-            await workspaces.setStaged(outcome.workspace.id, outcome.workspace.stagedChanges, false)
-          // Story 416: shown to the site's editors, to look at before it is applied.
-          if (url.searchParams.get('visibility') === 'editors' && outcome.workspace)
-            await workspaces.setPrivacy(outcome.workspace.id, { visibility: 'editors' })
+          const outcome = await fillingWorkspaces(options.db, principal.id, async () => {
+            const staged = await transfer.stage([received], principal, into, false, false, !into)
+            // Story 386: a workspace pulled to work on, rather than a change to look at.
+            if (url.searchParams.get('editable') === 'true' && staged.workspace)
+              await workspaces.setStaged(staged.workspace.id, staged.workspace.stagedChanges, false)
+            // Story 416: shown to the site's editors, to look at before it is applied.
+            if (url.searchParams.get('visibility') === 'editors' && staged.workspace)
+              await workspaces.setPrivacy(staged.workspace.id, { visibility: 'editors' })
+            return staged
+          })
           return Response.json(
             {
               workspace: outcome.workspace?.key ?? null,

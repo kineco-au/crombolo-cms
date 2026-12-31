@@ -45,6 +45,8 @@ export interface RemoteJob {
   /** Story 240: what the person who approved or declined it said. */
   decisionComment: string | null
   heartbeatAt: Date
+  /** How often the server running it says that it is alive; null for one before 0.118.0. */
+  beatSeconds: number | null
   expiresAt: Date
   createdAt: Date
 }
@@ -80,6 +82,7 @@ function mapJob(row: Record<string, unknown>): RemoteJob {
     decidedAt: DbDate.fromDb(row.decided_at),
     decisionComment: str(row.decision_comment),
     heartbeatAt: DbDate.fromDb(row.heartbeat_at) ?? new Date(0),
+    beatSeconds: row.beat_seconds === null ? null : Number(row.beat_seconds),
     expiresAt: DbDate.fromDb(row.expires_at) ?? new Date(0),
     createdAt: DbDate.fromDb(row.create_date) ?? new Date(0),
   }
@@ -136,6 +139,7 @@ export class RemoteJobRepository {
     options: Record<string, unknown>
     state: RemoteJobState
     expiresAt: Date
+    beatSeconds?: number
   }): Promise<void> {
     const now = DbDate.toDb(new Date())
     await this.#db.q
@@ -148,6 +152,7 @@ export class RemoteJobRepository {
         requested_by_name: job.requestedByName,
         options: JSON.stringify(job.options),
         state: job.state,
+        beat_seconds: job.beatSeconds ?? null,
         heartbeat_at: now,
         expires_at: DbDate.toDb(job.expiresAt),
         create_date: now,
@@ -162,6 +167,29 @@ export class RemoteJobRepository {
       .where('id', '=', id)
       .executeTakeFirst()
     return row ? mapJob(row) : undefined
+  }
+
+  /** Says that the server running it is alive. */
+  async beat(id: string): Promise<void> {
+    await this.#db.q
+      .updateTable('remote_job')
+      .set({ heartbeat_at: DbDate.toDb(new Date()) })
+      .where('id', '=', id)
+      .where('state', 'in', ['queued', 'running'])
+      .execute()
+  }
+
+  /** Calls one failed that was last heard from before `since`; false where it was heard from again. */
+  async stopped(id: string, since: Date, problem: RemoteJob['problem']): Promise<boolean> {
+    const rows = await this.#db.q
+      .updateTable('remote_job')
+      .set({ state: 'failed', problem: JSON.stringify(problem) })
+      .where('id', '=', id)
+      .where('state', 'in', ['queued', 'running'])
+      .where('heartbeat_at', '<', DbDate.toDb(since))
+      .returning('id')
+      .execute()
+    return rows.length > 0
   }
 
   /** Records progress, and that the node running it is still alive. */

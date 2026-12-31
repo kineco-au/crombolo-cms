@@ -26,6 +26,7 @@ import {
   WorkspaceGoLiveRepository,
   WorkspaceRepository,
   WorkspaceRequestRepository,
+  workHappened,
 } from '@crombolo/data'
 import {
   type ChangeBundle,
@@ -451,6 +452,7 @@ export async function stageAgain(
             if (staged.replaced) {
               const { delta: _, ...outcome } = staged
               done = outcome
+              await workHappened(tx, { workspace: input.workspace.key })
               return
             }
             // A file under a key the workspace lacks is held before the commit, one it has after,
@@ -473,6 +475,7 @@ export async function stageAgain(
             }
             const { delta: _, ...outcome } = staged
             done = outcome
+            await workHappened(tx, { workspace: input.workspace.key })
           } catch (error) {
             await letGo()
             throw error

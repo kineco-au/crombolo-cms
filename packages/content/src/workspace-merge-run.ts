@@ -78,6 +78,7 @@ import {
   WorkspaceReleaseRepository,
   WorkspaceRepository,
   whyNotOutOfBin,
+  workHappened,
 } from '@crombolo/data'
 import {
   accessFindings,
@@ -1442,7 +1443,10 @@ export async function runWorkspaceMerge(
             await options.closing?.(tx, { id: changeId, key: made.key, pages: pagesDone })
         }
         for (const each of written) await each.atEnd?.()
-        if (!options.rehearse) await reached('publish:all-written')
+        if (!options.rehearse) {
+          await reached('publish:all-written')
+          await workHappened(tx, { change: changeId })
+        }
         outcome = {
           ok: true,
           merged,

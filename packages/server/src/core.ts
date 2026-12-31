@@ -282,6 +282,8 @@ export interface CoreHooks {
   onExtensionsChanged?: () => void
   /** A job the site's host carries out moved, on another server (story 824). */
   onExtensionJobs?: () => void
+  /** How many changes this server makes, publishes or undoes with no request open (story 1257). */
+  changesInHand?: () => number
   /** Story 699: how the site leaves for its supervisor to start it again, and what a test gives. */
   memory?: MemoryHooks
 }
@@ -1950,7 +1952,7 @@ async function startCore(config: CromboloConfig, hooks: CoreHooks) {
     config,
     nodeId: schema.nodeId,
     holding: () => poller.holding,
-    busy: () => diagnostics.busy(),
+    busy: () => diagnostics.busy() || (hooks.changesInHand?.() ?? 0) > 0,
     extensions: () => extensionProcesses,
     dropCaches: () => mediaCache.clear(),
     resumeJobs: () => {

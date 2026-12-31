@@ -4,6 +4,7 @@
  * docs/operations.md.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { tellingHeld } from '@crombolo/data'
 
 /** Seconds a signed-in request is waited for before it is held to a limit again. */
 export const LONGEST_SECONDS = 3600
@@ -15,10 +16,15 @@ const waiting = new AsyncLocalStorage<() => void>()
 /** Says the request being answered is from somebody signed in to the site. */
 export const askedBySignedIn = (): void => waiting.getStore()?.()
 
-/** Answers a request, waited for once it is found to be somebody's; `limit` sets its limit, 0 for none. */
+/**
+ * Answers a request, waited for once it is found to be somebody's; `limit` sets its limit, 0 for
+ * none. Whoever it is from, it is waited for while a job's work holds the database (story 1257);
+ * with `onlyHeld`, for that alone.
+ */
 export async function mayWait<T>(
   limit: (seconds: number) => void,
   answer: () => T | Promise<T>,
+  { onlyHeld = false }: { onlyHeld?: boolean } = {},
 ): Promise<T> {
   let longest: Timer | undefined
   const wait = () => {
@@ -29,7 +35,7 @@ export async function mayWait<T>(
     longest.unref()
   }
   try {
-    return await waiting.run(wait, answer)
+    return await tellingHeld(wait, () => (onlyHeld ? answer() : waiting.run(wait, answer)))
   } finally {
     if (longest) limit(IDLE_SECONDS)
     clearTimeout(longest)

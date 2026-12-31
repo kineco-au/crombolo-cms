@@ -98,6 +98,7 @@ import {
   stylesheetCodeChanges,
   swappedSections,
 } from './bundle-sections.ts'
+import { CHANGE_JOBS, type ChangeJobs } from './change-jobs.ts'
 import { codeLeftOut } from './code-taken.ts'
 import {
   type CromboloConfig,
@@ -131,6 +132,7 @@ import {
   type ImportToStage,
 } from './import-staging.ts'
 import { answerInbox, createInbox, INBOX, INBOX_FILTERS, INBOX_TRANSLATIONS } from './inbox.ts'
+import { BEAT_SECONDS, jobStands, silentSince } from './job-decisions.ts'
 import { LANGUAGE_DELETION, type LanguageDeletionHost } from './language-deletion.ts'
 import { letGo } from './let-go.ts'
 import type { InstallOutcome } from './marketplace.ts'
@@ -224,13 +226,14 @@ import type { UserPorts } from './user-admin.ts'
 import { workspaceHeaderOf } from './workspace-header.ts'
 import { lockedRefusal, mayUse, sentReadOnly, takenWhole } from './workspaces.ts'
 
+/** A pull or a push: a change's job is read at `changes/jobs/{id}`, by its own person alone. */
+const isTransferJob = (job: RemoteJob) => job.kind === 'pull' || job.kind === 'push'
+
 export const REMOTE_PROTOCOL_VERSION = '1'
 export { REMOTE_API_PATH, REMOTE_DISCOVERY_PATH }
 
 /** How long a finished job's file stays downloadable, and its row with it. */
 const JOB_FILE_SECONDS = 60 * 60
-/** A running job not heard from in this long is reported failed. */
-const STALE_SECONDS = 10 * 60
 /** How long a protected push may wait for its approval. */
 const APPROVAL_SECONDS = 24 * 60 * 60
 const MIN_PASSPHRASE = 12
@@ -338,6 +341,8 @@ export interface RemoteOptions {
   closedInChange: ChangeRouteOptions['closedInChange']
   /** A change's detail and revert (story 386). */
   changeRoutes?: ChangeRouteOptions['changeRoutes']
+  /** Story 1257: changes made, published and undone as jobs. */
+  changeJobs?: ChangeJobs
   /** Story 549: the site's own tables and its extensions', for its working copy's Data. */
   siteTables?: TablesSource
 }
@@ -369,6 +374,8 @@ export interface Remote {
   handle(request: Request, url: URL): Promise<Response | undefined>
   /** A request as someone already known, on this site, as a local command makes it (story 386). */
   handleAs(request: Request, url: URL, principal: Principal): Promise<Response | undefined>
+  /** Who a request is from, by a CI token or as the back office knows them; nobody where it is no remote. */
+  personOf(request: Request): Promise<Principal | undefined>
   /** Whether a request is an upload the remote takes beyond the usual body limit. */
   isUpload(request: Request, url: URL): boolean
   /**
@@ -559,6 +566,9 @@ export function createRemote(options: RemoteOptions): Remote {
       ...(schemaRoutes?.capabilities() ?? []),
       ...(workspaceRoutes?.capabilities() ?? []),
       ...(changeRoutes?.capabilities() ?? []),
+      ...(options.changeJobs && changeRoutes?.capabilities().length && atLeast('content')
+        ? [CHANGE_JOBS]
+        : []),
       ...(settings.approvals ? ['approvals'] : []),
       ...(options.bundles && atLeast('read')
         ? ['bundle-manage', EXTENSION_JOBS, EXTENSION_OFFER]
@@ -1080,18 +1090,21 @@ export function createRemote(options: RemoteOptions): Remote {
     return new Response(null, { status: 405 })
   }
 
+  /** The jobs this process has in hand: each says every few seconds that it is alive. */
+  const atIt = new Set<string>()
+
   /** A job as the protocol shows it; a running one gone quiet is reported as failed. */
   const describe = async (job: RemoteJob, origin: string) => {
     let current = job
     const live = job.state === 'running' || job.state === 'queued'
-    if (live && Date.now() - job.heartbeatAt.getTime() > STALE_SECONDS * 1000) {
+    if (jobStands(job, { runsHere: atIt.has(job.id) }) === 'stopped') {
       const stopped: Problem = {
         code: 'interrupted',
         title: 'The job stopped',
         detail: 'The server running it stopped before it finished. Start it again.',
       }
-      await jobs.update(job.id, { state: 'failed', problem: stopped })
-      current = { ...job, state: 'failed', problem: stopped }
+      if (await jobs.stopped(job.id, silentSince(job.beatSeconds), stopped))
+        current = { ...job, state: 'failed', problem: stopped }
     }
     const done = current.state === 'done'
     let download:
@@ -1148,6 +1161,9 @@ export function createRemote(options: RemoteOptions): Remote {
 
   /** Runs a job's work in the background, recording a failure as the job's state. */
   const run = (id: string, work: () => Promise<void>) => {
+    atIt.add(id)
+    const beating = setInterval(() => void jobs.beat(id).catch(() => {}), BEAT_SECONDS * 1000)
+    beating.unref()
     void (async () => {
       try {
         await work()
@@ -1173,6 +1189,9 @@ export function createRemote(options: RemoteOptions): Remote {
                 },
           )
           .catch(() => {})
+      } finally {
+        clearInterval(beating)
+        atIt.delete(id)
       }
     })()
   }
@@ -1332,6 +1351,7 @@ export function createRemote(options: RemoteOptions): Remote {
       requestedByName: principal.name,
       options: { anonymised, media },
       state: 'queued' as const,
+      beatSeconds: BEAT_SECONDS,
       expiresAt: new Date(Date.now() + JOB_FILE_SECONDS * 1000),
     }
     await jobs.create(job)
@@ -2239,6 +2259,7 @@ export function createRemote(options: RemoteOptions): Remote {
         requestedByName: principal.name,
         options: {},
         state: waits ? 'approval-required' : 'queued',
+        beatSeconds: BEAT_SECONDS,
         expiresAt: new Date(Date.now() + (waits ? APPROVAL_SECONDS : JOB_FILE_SECONDS) * 1000),
       })
       await jobs.update(id, {
@@ -2746,6 +2767,11 @@ export function createRemote(options: RemoteOptions): Remote {
     mount('', publishedRoutes.routes),
     mount('', receivedRoutes.routes),
     ...(siteTablesRoutes ? [mount('', siteTablesRoutes.routes)] : []),
+    // Story 1257: before a change by its id, as `jobs` is none.
+    read('changes/jobs', ({ principal }) => options.changeJobs?.list(principal)),
+    read('changes/jobs/:id', ({ principal }, { id }) =>
+      JOB.test(id ?? '') ? options.changeJobs?.show(principal, id as string) : undefined,
+    ),
     ...(changeRoutes ? [mount('', changeRoutes.routes)] : []),
     ...(workspaceRoutes ? [mount('', workspaceRoutes.routes)] : []),
     ...(schemaRoutes ? [mount('', schemaRoutes.routes)] : []),
@@ -2870,6 +2896,7 @@ export function createRemote(options: RemoteOptions): Remote {
       // A job is its requester's, and an approver's to look at.
       if (
         !found ||
+        !isTransferJob(found) ||
         (found.requestedBy !== principal.id && !may(principal, RemotePermissions.PushProtected))
       )
         return problem(404, { code: 'not-found', title: 'There is no such job' })
@@ -2915,7 +2942,12 @@ export function createRemote(options: RemoteOptions): Remote {
     return (await routes.handle(request, rest, { request, url, principal }, gate)) ?? nothingHere()
   }
 
+  const personOf = async (request: Request) =>
+    (await ci.principalOf(request)) ?? (await options.authenticate(request))
+
   return {
+    personOf: async (request) => (settings.enabled ? personOf(request) : undefined),
+
     trust: trustRoute,
 
     routes,
@@ -2964,7 +2996,7 @@ export function createRemote(options: RemoteOptions): Remote {
       }
       if (!settings.enabled) return notEnabled()
       // A CI token is good here and nowhere else; a person's is the back office's own.
-      const principal = (await ci.principalOf(request)) ?? (await options.authenticate(request))
+      const principal = await personOf(request)
       askFor(principal)
       if (principal) askedBySignedIn()
       if (!principal)

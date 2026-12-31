@@ -115,6 +115,7 @@ import {
   asEdit,
   asMainWriter,
   assertNodeMayWrite,
+  besideWork,
   byActor,
   ContentTypeRepository,
   classifyContention,
@@ -312,6 +313,7 @@ import { CommandError, installBundleContent } from './bundle-install.ts'
 import { BUNDLES_CHANGED_EVENT, type BundleReload, createBundleReloader } from './bundle-reload.ts'
 import { BUNDLE_API_SEGMENT, bundleRouteGroups } from './bundles.ts'
 import { busyResponse } from './busy.ts'
+import { createChangeJobs } from './change-jobs.ts'
 import { takesPublicFile } from './change-public-files.ts'
 import { codeLeftOut, codeNotTaken } from './code-taken.ts'
 import { handleCommerceApi } from './commerce-api.ts'
@@ -976,6 +978,8 @@ export interface ServerHandle {
    * nothing is mounted, and a `web` node, which serves no back office, does nothing.
    */
   reloadBundles(): Promise<BundleReload>
+  /** How many changes it makes, publishes or undoes with nobody's request open (story 1257). */
+  changesInHand(): number
   /** Stops the watcher and the poll, then closes the database. */
   close(): Promise<void>
   /** Where workspaces that changed their views render (story 378); none on a database in memory. */
@@ -1031,6 +1035,8 @@ export interface ServerOptions {
    * isn't counted among the site's servers, and logs to stderr, as stdout is the command's answer.
    */
   besideSite?: boolean
+  /** How often a server says that it is still at a job, in seconds; shorter for a test. */
+  jobBeatSeconds?: number
   /** Shorter waits on a host that installs (story 824), for a test. */
   hostTimes?: HostOptions['times']
   /** Opens the database in place of connecting to the configured one. */
@@ -1170,6 +1176,13 @@ export async function createServer(
       try {
         bundleAdmin.hostJobs?.wake()
       } catch {}
+    },
+    changesInHand: () => {
+      try {
+        return changeJobs.running()
+      } catch {
+        return 0
+      }
     },
   })
   const {
@@ -2173,9 +2186,21 @@ export async function createServer(
     closedIn(db, principal, workspace, personal.mayWrite)
   const closedOfChange = (principal: Principal, id: string) =>
     closedInChange(db, principal, id, personal.mayWrite)
+  const changeJobs = createChangeJobs({
+    db,
+    environment: config.remote.environment,
+    ...(serverOptions.jobBeatSeconds === undefined
+      ? {}
+      : { beatSeconds: serverOptions.jobBeatSeconds }),
+    onRewritten: (from, to) => {
+      const peer = peers.get(from)
+      if (peer) peers.set(to, peer)
+    },
+  })
   const remote = createRemote({
     db,
     config,
+    changeJobs,
     holdingPages: () => collectCurrentHoldingPages(),
     email: () => email,
     membersSource: core.membersSource,
@@ -4126,7 +4151,23 @@ export async function createServer(
 
   /** Story 772: what its code gives `after()` waits for the answer that leaves here. */
   function fetch(request: Request): Promise<Response> {
-    return afters.answering(request, () => answerRequest(request))
+    return afters.answering(request, () => waitedFor(request))
+  }
+
+  const pluginApi = `${paths.pluginPath}/api`
+  const remoteApi = `${REMOTE_API_PATH}/environments/${config.remote.environment}`
+
+  /** Story 1257: a change made, published or undone is answered as a job where that is asked for. */
+  function waitedFor(request: Request): Promise<Response> {
+    const { pathname } = new URL(request.url)
+    const base = [pluginApi, remoteApi].find((one) => pathname.startsWith(`${one}/`))
+    if (!servesBackOffice || !base || poller.holding || actingPrincipalOf(request))
+      return answerRequest(request)
+    const path = pathname.slice(base.length + 1)
+    if (path === 'changes/jobs' || path.startsWith('changes/jobs/'))
+      return besideWork(() => answerRequest(request))
+    const person = () => (base === remoteApi ? remote.personOf(request) : authenticate(request))
+    return changeJobs.asked(request, { path, base, person }, answerRequest)
   }
 
   /** Story 1028: asked of a request with the lock had that it writes types, files or content under. */
@@ -7937,6 +7978,13 @@ export async function createServer(
     if (!principal) return new Response('Unauthorized', { status: 401 })
     return workspacesApi.publishing(request, principal, action, clientAddress(request))
   }
+  /** Story 1257: the jobs a person started, for them alone. */
+  const apiChangeJobs: PluginApiHandler = async ({ request, pathname }) => {
+    const principal = await authenticate(request)
+    if (!principal) return new Response('Unauthorized', { status: 401 })
+    const id = pathname.slice(`${changesPath}/jobs/`.length)
+    return id ? changeJobs.show(principal, id) : changeJobs.list(principal)
+  }
   const apiChanges: PluginApiHandler = async ({ request, pathname }) => {
     // Story 381: the site's changes, their files' versions, and reverting one.
     if (pathname === changesPath || pathname.startsWith(`${changesPath}/`)) {
@@ -9333,6 +9381,8 @@ export async function createServer(
     read('changes/files/:sha256', apiManagementChange),
     read('workspaces/:key/change', apiManagementChange),
     read('workspaces/processes', apiWorkspaceProcesses),
+    read('changes/jobs', apiChangeJobs),
+    read('changes/jobs/:id', apiChangeJobs),
     // classified inside workspaces
     any('workspaces/*rest', 'allowed', apiWorkspaces),
     // classified inside releases
@@ -11366,12 +11416,21 @@ export async function createServer(
             (seconds) => bunServer.timeout(request, seconds),
             () => fetch(request),
           )
+        // Story 1257: held while a job's work has the database, a visitor's is waited for too.
+        if (config.dialect === 'sqlite')
+          return mayWait(
+            (seconds) => bunServer.timeout(request, seconds),
+            () => fetch(request),
+            { onlyHeld: true },
+          )
         return fetch(request)
       }),
       websocket: combineHubs([events, previewHub]),
     },
+    changesInHand: () => changeJobs.running(),
     async close() {
       stopHeldWarnings()
+      changeJobs.stop()
       clearInterval(goLiveTimer)
       core.stopTrials()
       await goingLive

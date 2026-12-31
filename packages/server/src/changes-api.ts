@@ -34,6 +34,8 @@ import {
   UserRepository,
   WorkspaceRefusedError,
   WorkspaceRepository,
+  workBegins,
+  workHappened,
 } from '@crombolo/data'
 import { importsForgotten, putRulesLater, type RuleBack, revertRun } from '@crombolo/transfer'
 import { changedActions } from './action-modules.ts'
@@ -501,6 +503,8 @@ export function createChangesApi(
       }
     if (change.status !== 'applied')
       return { no: refused('This change was reverted already.', 409) }
+    // Reading a large one takes a while itself.
+    await workBegins()
     const undo = await readUndo(db, change, principal, holds)
     if (undo.administratorsOnly && !principal.isAdmin)
       return { no: refused('Only an administrator reverts this change.', 403) }
@@ -898,6 +902,7 @@ export function createChangesApi(
           reopened = await (applied ? applied.withFiles(open) : open())
         }
         await reached('publish:all-written')
+        await workHappened(tx, { change: reverting })
         written = true
       }
       const undoing = (ready?: ReadyPublicFiles) => {

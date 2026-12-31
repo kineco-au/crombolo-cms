@@ -22,8 +22,8 @@ const work = new AsyncLocalStorage<ChangeWork>()
 export const asChangeWork = <T>(on: ChangeWork, run: () => Promise<T>): Promise<T> =>
   work.run(on, run)
 
-/** Whether what this chain does is waited for as a job. */
-export const isChangeWork = (): boolean => work.getStore() !== undefined
+/** The work this chain is part of, where that is waited for as a job. */
+export const changeWork = (): ChangeWork | undefined => work.getStore()
 
 /** What can be refused at once has been: from here on it may take long. */
 export const workBegins = async (): Promise<void> => work.getStore()?.begins()

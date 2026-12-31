@@ -121,6 +121,7 @@ import {
   WorkspaceReleaseRepository,
   WorkspaceRepository,
   type WorkspaceUntil,
+  workBegins,
 } from '@crombolo/data'
 import { isActionPath } from './action-modules.ts'
 import { recordAudit } from './adapters/audit.ts'
@@ -6186,6 +6187,7 @@ export function createWorkspacesApi(
         const until = await untilAsked(found, principal, asked, at)
         if (until instanceof Response) return until
         if (at) return scheduleOne(found, principal, asked, at, until)
+        await workBegins()
         return found.approvedAt
           ? mergeApproved(found, principal, asked, until)
           : mergeNow(merging, [found], principal, asked, client, until)

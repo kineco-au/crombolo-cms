@@ -7,6 +7,7 @@ import { doAfter } from './after-commit.ts'
 import { type AmbientTransaction, ambient, ambientFor, cutOffs, untilCutOff } from './ambient.ts'
 import { ContentBusyError } from './busy.ts'
 import { type Dialect, type DialectName, dialectFor } from './dialect.ts'
+import { Turns } from './giving-way.ts'
 import { createLockManager, DEFAULT_LOCK_TIMEOUT_MS, type LockManager, locksHeld } from './locks.ts'
 import { throughCheckpoint } from './main-checkpoint.ts'
 import { type Query, queryFor } from './query.ts'
@@ -107,6 +108,13 @@ export function resolveLockTimeoutMs(options: ConnectOptions = {}): number {
 /** Handles opened read-only, which cannot take the write lock a transaction begins with. */
 const readOnlyHandles = new WeakSet<BunSqlite>()
 
+/** What a connection's handles share: whose transaction is next, and who may use it now. */
+interface Gate {
+  tail: Promise<void>
+  turns: Turns
+}
+const newGate = (): Gate => ({ tail: Promise.resolve(), turns: new Turns() })
+
 class SqliteDb implements Db {
   readonly dialect = dialectFor('sqlite')
   get readOnly(): boolean {
@@ -118,10 +126,10 @@ class SqliteDb implements Db {
   }
   #db: BunSqlite
   #inTransaction: boolean
-  #gate: { tail: Promise<void> }
+  #gate: Gate
   /** The database file, for a read-only connection beside this one; absent in memory. */
   #file: string | undefined
-  #reader: { db: BunSqlite; gate: { tail: Promise<void> } } | undefined
+  #reader: { db: BunSqlite; gate: Gate } | undefined
   /** A transaction's handle refuses statements once it has ended (story 559). */
   #ended: { ended: boolean } | undefined
 
@@ -129,7 +137,7 @@ class SqliteDb implements Db {
     db: BunSqlite,
     locks?: LockManager,
     inTransaction = false,
-    gate: { tail: Promise<void> } = { tail: Promise.resolve() },
+    gate: Gate = newGate(),
     lockTimeoutMs?: number,
     file?: string,
   ) {
@@ -145,6 +153,8 @@ class SqliteDb implements Db {
   }
 
   async query<T = Record<string, unknown>>(sql: string, params: unknown[] = []): Promise<T[]> {
+    const turn = this.#gate.turns.before()
+    if (turn) await turn
     this.#open()
     return this.#db.query(this.dialect.render(sql)).all(...(params as never[])) as T[]
   }
@@ -190,11 +200,15 @@ class SqliteDb implements Db {
   }
 
   async exec(sql: string, params: unknown[] = []): Promise<void> {
+    const turn = this.#gate.turns.before()
+    if (turn) await turn
     this.#open()
     this.#db.query(this.dialect.render(sql)).run(...(params as never[]))
   }
 
   async run(sql: string, params: unknown[] = []): Promise<number> {
+    const turn = this.#gate.turns.before()
+    if (turn) await turn
     this.#open()
     return this.#db.query(this.dialect.render(sql)).run(...(params as never[])).changes
   }
@@ -214,6 +228,8 @@ class SqliteDb implements Db {
       release = resolve
     })
     await previous
+    const turn = this.#gate.turns.before()
+    if (turn) await turn
     const store: AmbientTransaction<unknown> = { owner: this.#db, tx }
     let value: T
     try {
@@ -256,7 +272,7 @@ class SqliteDb implements Db {
     if (this.#inTransaction || !this.#file || this.#file === ':memory:') return this.transaction(fn)
     this.#reader ??= {
       db: new BunSqlite(this.#file, { readonly: true }),
-      gate: { tail: Promise.resolve() },
+      gate: newGate(),
     }
     const reader = this.#reader
     const previous = reader.gate.tail
