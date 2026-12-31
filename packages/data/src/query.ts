@@ -96,20 +96,10 @@ class DbDriver implements Driver {
   async destroy(): Promise<void> {}
 }
 
-/**
- * Kysely sends SQLite one statement at a time, each waiting for the one before. A `Db` keeps its
- * own order, and lets a look at a job past a statement that is held (`giving-way.ts`).
- */
-class DbSqliteAdapter extends SqliteAdapter {
-  override get supportsMultipleConnections(): boolean {
-    return true
-  }
-}
-
 function kyselyDialect(db: Db): KyselyDialect {
   const postgres = db.dialect.name === 'postgres'
   return {
-    createAdapter: () => (postgres ? new PostgresAdapter() : new DbSqliteAdapter()),
+    createAdapter: () => (postgres ? new PostgresAdapter() : new SqliteAdapter()),
     createDriver: () => new DbDriver(db),
     createQueryCompiler: () => (postgres ? new PlaceholderCompiler() : new SqliteQueryCompiler()),
     createIntrospector: (k: Kysely<unknown>): DatabaseIntrospector =>
