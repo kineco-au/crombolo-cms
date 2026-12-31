@@ -71,3 +71,7 @@ Made on 2026-12-31, before anything was built, in `tests/restore-is-a-change.tes
 - **Nothing in Main differs until the publish,** and undoing the change puts the site back as the deletion left it.
 
 It did not try media, Library items or folders, an item no change says anything of, a rule that has to be put back, a named place, or versions and comments, which `wholeSite` does not compare. Those are for the tests of the build.
+
+## The tests before the build
+
+Made on 2026-12-31 and run on SQLite: 17 pass, 31 fail. What fails is that no change is made: nothing is listed, named or undone, nothing can wait, and the item comes back last. Two that were not about the change failed as well: a page’s own rule and that of a page below it, lost since the deletion, are not put back, and one whose place was opened to more people since comes back open to them, with nothing said. Going to a place that is named, two at once, the refusals and *Publish…* after it are as they should be already.
