@@ -58,6 +58,7 @@ import {
   shownProblems,
   withDefinitionTree,
 } from './definition-tree.ts'
+import { definitionsNotReady } from './definitions-waiting.ts'
 import { settingsAt } from './mains-version.ts'
 import { filesInTheWay } from './scheduled-in-main.ts'
 import { checkSchemaDirectory } from './schema.ts'
@@ -540,6 +541,8 @@ export function createSchemaTransfer(
     answers: readonly AnswersLost[]
     workflows: readonly SchemaWorkflow[]
     settings?: { path: string; text: string }
+    /** The version of the files it was checked against. */
+    at: string
   }> {
     const definitions = definitionsWith(files)
     const current = currentSettings()
@@ -551,7 +554,8 @@ export function createSchemaTransfer(
         ),
       ),
     )
-    if (problems.length > 0) return { problems, findings: [], answers: [], workflows: [] }
+    if (problems.length > 0)
+      return { problems, findings: [], answers: [], workflows: [], at: current.version }
     const set = withDefinitionTree(definitions, layout, (tree) => tree.loaded.set)
     const settingsAt = (version: string) => ({
       path: current.path,
@@ -582,6 +586,7 @@ export function createSchemaTransfer(
       findings: [...findings],
       answers,
       workflows: set.workflows ?? [],
+      at: current.version,
       ...(settings.text === current.text ? {} : { settings }),
     }
   }
@@ -598,21 +603,24 @@ export function createSchemaTransfer(
       .sort()
 
   /**
-   * Syncs the files, which are the site's own where the sync takes them; `base`, when given, is
-   * checked again under the lock.
+   * Syncs the files, which are the site's own where the sync takes them; `base`, when given, and
+   * the version they were `checkedAt` are asked again under the lock.
    */
   async function commit(
     writes: SchemaWrites,
     how: {
+      checkedAt: string
       retire?: boolean
       base?: Record<string, string | null>
       what?: string
       answersAccepted?: readonly string[]
-    } = {},
+    },
   ): Promise<SchemaOutcome<{ action?: string }>> {
     const edit = async (copy: DefinitionDirs) => {
       const moved = how.base ? movedOn(how.base) : []
-      if (moved.length > 0) throw new NotTaken(changedHere(moved))
+      // The version it would be raised to was worked out from the one there then.
+      if (moved.length > 0 || currentSettings().version !== how.checkedAt)
+        throw new NotTaken(changedHere(moved))
       const files = Object.entries(writes).map(([path, after]) => {
         const target = inCopy(layout, copy, fileAt(path))
         const before = existsSync(target) ? readFileSync(target, 'utf8') : null
@@ -648,8 +656,10 @@ export function createSchemaTransfer(
           holdsMembers: Object.keys(writes).some(isMemberTypePath),
         },
       )
-      if ('failure' in saved) return notTaken(saved.failure.reason)
+      if ('failure' in saved) return refused(saved.failure.status ?? 409, saved.failure.reason)
       const { report } = saved
+      if (report.action === 'skipped-older')
+        return refused(409, FILES_BEHIND, undefined, 'files-behind')
       if (!wasTaken(report))
         return report.answers ? losesAnswers(report.answers) : notTaken(report.reason)
       await options.afterApply?.(report)
@@ -692,11 +702,17 @@ export function createSchemaTransfer(
     return { unknown: [...new Set(named)].filter((alias) => !known.has(alias)), withdraws }
   }
 
+  /** Refused while the site's files lack what an earlier change is still to write there. */
+  const notReady = async () => {
+    const why = await definitionsNotReady(db, config)
+    return why === undefined ? undefined : refused(409, why, undefined, 'files-waiting')
+  }
+
   const changedHere = (paths: string[]) =>
     refused(
       409,
       'The schema here has changed since those files were read.',
-      paths.map((path) => `${path}: changed here`),
+      paths.length > 0 ? paths.map((path) => `${path}: changed here`) : undefined,
       'changed-here',
     )
 
@@ -809,8 +825,10 @@ export function createSchemaTransfer(
           409,
           "This site's schema changes only with a deploy, so it can't be imported here.",
         )
+      const early = await notReady()
+      if (early) return early
       // Checked again: the site may have changed since the upload.
-      const { problems, findings, settings } = await check(pending.files)
+      const { problems, findings, settings, at } = await check(pending.files)
       if (problems.length > 0)
         return refused(409, 'The site has changed, and these files no longer fit it.', problems)
       await writeReport(db, findings, { source: 'import', scope: SCOPE })
@@ -824,7 +842,7 @@ export function createSchemaTransfer(
         ...pending.files,
         ...(settings ? { [settings.path]: settings.text } : {}),
       }
-      const committed = await commit(writes, { what: 'import' })
+      const committed = await commit(writes, { what: 'import', checkedAt: at })
       if (!committed.ok) return committed
       await write(undefined)
       await writeReport(db, [], { source: 'import', scope: SCOPE })
@@ -875,6 +893,8 @@ export function createSchemaTransfer(
         return refused(409, NOT_WRITABLE[by], undefined, 'not-writable')
       const asksWrongly = editProblem(asked, by)
       if (asksWrongly) return asksWrongly
+      const early = await notReady()
+      if (early) return early
       if (by !== 'schema') await workflowsLevel()
       if (asked.base) {
         const moved = movedOn(asked.base)
@@ -908,7 +928,7 @@ export function createSchemaTransfer(
         if (compareStates(here, await currentSchemaState(db)) < 0)
           return refused(409, FILES_BEHIND, undefined, 'files-behind')
       }
-      const { problems, findings, settings, answers, workflows } = await check(edits)
+      const { problems, findings, settings, answers, workflows, at } = await check(edits)
       const { unknown, withdraws } =
         problems.length === 0 && Object.keys(edits).some(isWorkflowPath)
           ? await workflowsAsked(workflows)
@@ -932,7 +952,7 @@ export function createSchemaTransfer(
 
       const committed = await commit(
         { ...edits, ...(settings ? { [settings.path]: settings.text } : {}) },
-        { retire, base: asked.base, answersAccepted: accept },
+        { checkedAt: at, retire, base: asked.base, answersAccepted: accept },
       )
       if (!committed.ok) return committed
       await audit(

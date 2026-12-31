@@ -56,7 +56,7 @@ export async function savedSynced(
   const held = filesHeldBack(config)
   if (held) return { report: emptySyncReport('refused', { reason: held }) }
   let report: SyncReport | undefined
-  const was = node.state && { version: node.state.version, revision: node.state.revision }
+  let was: Pick<NodeSchemaState, 'version' | 'revision'> | undefined
   const files = schemaFiles(config)
   const done = await savedWhole(
     db,
@@ -64,6 +64,7 @@ export async function savedSynced(
     { ...files, writable: true },
     async (tx, on) => {
       const copy = on as DefinitionDirs & SchemaFiles
+      was = node.state && { version: node.state.version, revision: node.state.revision }
       report = await syncSchemaDirectory(
         tx,
         { ...config, schemaDir: copy.schemaDir, componentsDir: copy.componentsDir },
@@ -88,17 +89,17 @@ export async function savedSynced(
     },
     {
       holdsMembers: change.holdsMembers === true,
+      // The sync moves the server's state on before it is known to be kept.
+      undone: () => {
+        if (node.state && was) Object.assign(node.state, was)
+      },
       async first(on) {
         const copy = on as DefinitionDirs
         await change.edit(copy)
         return loadSchemaDirectory(copy.schemaDir, { componentsDir: copy.componentsDir }).set
       },
     },
-  ).catch((error: unknown) => {
-    if (node.state && was) Object.assign(node.state, was)
-    throw error
-  })
+  )
   if (done.ok) return { report: report as SyncReport }
-  if (node.state && was) Object.assign(node.state, was)
   return report && !wasTaken(report) ? { report } : { failure: done }
 }

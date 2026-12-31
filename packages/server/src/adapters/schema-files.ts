@@ -468,6 +468,8 @@ export async function savedWhole<T extends { ok: true }>(
     first?: (on: SchemaFiles) => Promise<SchemaSet>
     /** With no member saved meanwhile. */
     holdsMembers?: boolean
+    /** After each try that kept nothing, with its transaction undone. */
+    undone?: () => void
     also?: () => Partial<MainFiles>
     hands?: WorkHands<MainFiles>
   } = {},
@@ -528,6 +530,7 @@ export async function savedWhole<T extends { ok: true }>(
       }
       done = await holding(() => db.transaction(save))
     } catch (error) {
+      how.undone?.()
       if (!(error instanceof FilesChanging) || tries <= 1) return refusedWhole(error)
     } finally {
       copy?.close()
