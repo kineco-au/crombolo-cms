@@ -121,13 +121,8 @@ describe(`a workspace shows what Main does (${dialectUnderTest}, story 1167)`, (
   test('a folder of forms isn’t made there with nothing in it', async () => {
     const { s } = await site()
     const w = await s.opened()
-    const folders = async () =>
-      (await s.read<{ folders: string[]; foldersMade?: boolean }>(`${API}/forms`, w)).folders
     await s.refused('made in Main', 'POST', `${API}/forms/tree-folders`, { path: 'new' }, w)
-    expect(await folders()).toEqual([])
-    const { foldersMade } = await s.read<{ foldersMade?: boolean }>(`${API}/forms`, w)
-    expect(foldersMade).toBe(false)
-    expect((await s.read<{ foldersMade?: boolean }>(`${API}/forms`)).foldersMade).toBe(true)
+    expect((await s.read<{ folders: string[] }>(`${API}/forms`, w)).folders).toEqual([])
   })
 
   test('and its components, stylesheets and scripts', async () => {

@@ -88,7 +88,7 @@ reviewed is taken by the workspace; what only arranges things is taken by Main, 
 | A page, media or data type made, changed or deleted; copied; a page or media type imported | yes | refused |
 | A page type given its template; a type made another kind | yes | refused |
 | Folders of the Library, blueprints, types, templates, scripts and stylesheets made, renamed, moved or deleted | no | yes |
-| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
+| Folders of forms, actions, routes and middleware made, renamed or deleted | forms: renamed or deleted, yes; the rest: no | yes, but renaming a folder with forms or actions in it is refused |
 | A type moved in its tree | on the Components screen, yes | yes |
 | A member type, by any act but a folder or a move | no | yes under the setting; where a workflow covers types, an administrator goes ahead with a reason |
 | An import in *Settings → Schema*, which brings `schema.ts`, languages, member types and user groups | no | yes under the setting; where a workflow covers types, one bringing a member type takes an administrator's reason |
@@ -461,7 +461,7 @@ of either, and Main's are laid in wherever its definitions are opened (`withMain
 - **A folder with nothing in it is Main's alone** (story `1167`): it has no file for a workspace to hold. It is made,
   renamed and deleted in Main at once, and each workspace's trees show it: types, forms, actions, routes, middleware,
   components, stylesheets and scripts (`withEmptyFolders`, `createWorkspaceFilePort`). A folder of types or forms
-  renamed or deleted in a workspace while empty is refused, 409. One inside a folder the workspace renamed or emptied isn't shown there.
+  renamed or deleted in a workspace while empty is refused, 409, and one made there, 400. One inside a folder the workspace renamed or emptied isn't shown there.
 - **A type publishes as a type:** the three sides are read against Main's
   definitions, published as above (story 474), and the result is written into
   Main's file in place. A side that does not read there is left to the line publish.
