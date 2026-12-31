@@ -1,11 +1,13 @@
 /** Story 1273: a Library folder is deleted in one step with what is in it, where nothing in it is in use. */
 
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { folderInUse, type ItemInUse } from '@crombolo/content'
+import { FOLDER_HOLDS_ITEMS, folderInUse, type ItemInUse } from '@crombolo/content'
 import { DocumentPermissions as D, ElementPermissions as E } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
+import type { ChangeBundle } from '@crombolo/transfer'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, signInAsGroup, V1 } from './support/harness.ts'
+import { untar } from './support/tar.ts'
 import { API, closeSites, site, sitesUndamaged, WORKSPACES } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(60_000)
@@ -266,6 +268,38 @@ describe(`what stands in the way (${dialectUnderTest}, story 1273)`, () => {
     await s.ok(await s.edit(contact, 'Contact', undefined, s.admin))
     await s.ok(await publish())
     expect(await all()).toEqual(BINNED)
+  })
+
+  test('one that waits is named to another site, and may be opened as a workspace', async () => {
+    const s = await library(COVERED)
+    const { box, inner, all } = await s.stocked()
+    await s.ok(await s.bin(box))
+    const [change] = await s.waiting()
+    const packed = await s.ok(await s.remote(s.admin, 'GET', `workspaces/${change?.key}/change`))
+    const sent = untar(new Uint8Array(await packed.arrayBuffer())).get('change.json')
+    const { foldersBinned } = JSON.parse(new TextDecoder().decode(sent)) as ChangeBundle
+    expect(foldersBinned?.map(({ key }) => key).sort()).toEqual([box, inner].sort())
+
+    await s.ok(await s.call(s.admin, 'POST', `${WORKSPACES}/${change?.key}/editable`, {}))
+    expect(await all()).toEqual(OUT)
+    await s.ok(
+      await s.call(s.admin, 'POST', `${WORKSPACES}/${change?.key}/without-approval`, {
+        reason: 'Tidying',
+        accept: ['page-deleted'],
+      }),
+    )
+    expect(await all()).toEqual(BINNED)
+  })
+
+  test('from a workspace it is refused with items in it, and nothing goes', async () => {
+    const s = await library()
+    const { box, all } = await s.stocked()
+    const { key } = (await (
+      await s.ok(await s.call(s.admin, 'POST', WORKSPACES, { name: 'Spring' }), 201)
+    ).json()) as { key: string }
+    const path = `${FOLDER}/${box}/move-to-recycle-bin`
+    expect(await s.refused(await s.call(s.admin, 'PUT', path, {}, key))).toBe(FOLDER_HOLDS_ITEMS)
+    expect(await all()).toEqual(OUT)
   })
 
   test('it is kept, and named, where something was put in it since', async () => {
