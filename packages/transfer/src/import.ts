@@ -455,10 +455,8 @@ async function applyBundle(
     // which is a hash order, not an editor's — a site's navigation arrives
     // shuffled. Only the nodes this run created are placed, and only into the
     // slots they already occupy, so siblings that were here keep theirs.
-    const childKeys = async (kind: OrderedKind, parentKey: string | null) =>
-      (await repoFor(kind).children(parentKey, 0, 1_000_000)).items.map((row) =>
-        normaliseUuid(row.key),
-      )
+    const childKeys = (kind: OrderedKind, parentKey: string | null) =>
+      repoFor(kind).childOrder(parentKey)
     /** Each parent whose children were put in another order, with the order they stood in. */
     const ordersWere: Array<{ kind: OrderedKind; parentKey: string | null; before: string[] }> = []
     /** Puts `nodes` in the bundle's order beneath each parent, in the places they hold. */

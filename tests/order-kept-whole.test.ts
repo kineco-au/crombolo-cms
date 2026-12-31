@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { ChangeRepository, DocumentRepository, orderPath } from '@crombolo/data'
 import { dialectUnderTest } from './support/db.ts'
 import { generatedKey, generateMediaLibrary } from './support/media-library.ts'
-import { changesOf, closeChanges, reverted } from './support/operation-site.ts'
+import { CHANGES, changesOf, closeChanges } from './support/operation-site.ts'
 import { type OperationsSite, operationsSite } from './support/workspace-operations.ts'
 
 const ITEMS = Number(Bun.env.CROMBOLO_ORDER_ITEMS ?? 10_001)
@@ -61,8 +61,12 @@ describe(`the order of ${ITEMS.toLocaleString('en')} items (${dialectUnderTest},
     same(JSON.parse(order?.before ?? '[]'), inOrder)
     same(JSON.parse(order?.after ?? '[]'), other)
 
-    const undone = await timed('undone', () => reverted(s, change))
-    expect(undone.status, await undone.clone().text()).toBe(200)
+    // Undone in Main it writes a line for each item: 128 s on Postgres.
+    const undone = await timed('undone in a workspace', () =>
+      s.ok('POST', `${CHANGES}/${change}/revert`, { inWorkspace: true }),
+    )
+    const { undoWorkspace } = (await undone.json()) as { undoWorkspace: { key: string } }
+    await timed('the undo published', () => s.publishing(undoWorkspace.key))
     same(await now(), inOrder)
   }, 600_000)
 })
