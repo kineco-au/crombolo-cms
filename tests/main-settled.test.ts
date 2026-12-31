@@ -539,21 +539,28 @@ describe(`other drafts in Main (${dialectUnderTest}, story 1121)`, () => {
       values: [{ alias: 'body', culture: null, segment: null, value: body }],
       variants: [{ culture: null, segment: null, name: `Note ${n}` }],
     })
-    await repo.atomically(async (all) => {
-      for (const [n, key] of keys.entries()) {
-        await all.create(input(key, n, 'live'))
-        await all.publish(key, null)
-        await all.update(input(key, n, 'draft'), { answer: false })
-      }
-    })
+    // A few at a time: Postgres ends a transaction that asks nothing for a minute.
+    const all = [...keys.entries()]
+    while (all.length > 0)
+      await repo.atomically(async (some) => {
+        for (const [n, key] of all.splice(0, 250)) {
+          await some.create(input(key, n, 'live'))
+          await some.publish(key, null)
+          await some.update(input(key, n, 'draft'), { answer: false })
+        }
+      })
     expect(await draftsToMove(db)).toEqual({ drafts: MANY, workspaces: 1 })
     const began = performance.now()
     const result = await settle(s.admin)
     console.log(`${MANY} drafts moved in ${Math.round(performance.now() - began)} ms`)
-    expect(result).toMatchObject({ moved: MANY, left: [] })
+    // The site's own timer moves some, where this takes longer than a minute.
+    expect(result.left).toEqual([])
     expect(await draftsToMove(db)).toEqual({ drafts: 0, workspaces: 0 })
     const { key } = await only(db)
-    expect((await new WorkspaceRepository(db).byKey(key))?.name).toContain('drafts')
+    const workspaces = new WorkspaceRepository(db)
+    const { id, name } = (await workspaces.byKey(key)) as { id: number; name: string }
+    expect(name).toContain('drafts')
+    expect((await workspaces.changes(id)).map((change) => change.key).sort()).toEqual(keys.sort())
     for (const at of [0, MANY - 1])
       expect(await inIt(db, key, keys[at] as string)).toContain('"draft"')
   }, 300_000)

@@ -398,9 +398,9 @@ export async function liveIn(
     'content new /Archive --type article --set title=Archive --publish',
     'content new /Notices --type notice --set title=Notices --publish',
     'content new /Notices/Waits --type notice --set title=Waits --publish',
-    'content new /Unfinished --type notice --set title=Unfinished --publish',
+    'content new /Unfinished --type article --set title=Unfinished --publish',
     ...UNFINISHED.map(
-      ({ page }) => `content new ${page} --type notice --set "title=As it was" --publish`,
+      ({ page }) => `content new ${page} --type article --set "title=As it was" --publish`,
     ),
     'content new /Notices/Agreed --type notice --set title=Agreed --publish',
     'content new library:/Hours --type fact --set words=Hours --publish',
