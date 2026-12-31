@@ -299,6 +299,8 @@ export type UserGroupStatus =
   | 'UserNotFound'
   /** Crombolo: the group comes from the site's files, and this change is the files' to make (story 228). */
   | 'DeclaredInFiles'
+  /** Crombolo: a group in the site's files names it as an owner (story 1255). */
+  | 'OwnerInFiles'
   /** Crombolo: only an administrator creates, changes or deletes a group (story 302). */
   | 'AdministratorsOnly'
   /** Crombolo: the caller is not in any of the group's owners (story 302). */

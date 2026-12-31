@@ -221,6 +221,21 @@ describe('a declared group', () => {
     ).rejects.toThrow('names an owner the site does not have: nobody')
   })
 
+  test('a group a file names as its owner is not deleted in Users (story 1255)', async () => {
+    const { h, groups } = await site(true, subEditors('editor'))
+    const remove = async (alias: string) =>
+      h.call(`${V1}/user-group`, {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ userGroupIds: [{ id: (await groups.byAlias(alias))?.key }] }),
+      })
+    const refused = await remove('editor')
+    expect(refused.status).toBe(409)
+    expect(await refused.json()).toMatchObject({ operationStatus: 'OwnerInFiles' })
+    expect(await groups.byAlias('editor')).toBeDefined()
+    expect((await remove('writer')).status).toBe(200)
+  })
+
   test("owners are the environment's unless the file names them (story 302)", async () => {
     const { root, group, groups, read, put } = await site(false)
     const editor = (await groups.byAlias('editor'))?.key as string

@@ -1364,6 +1364,10 @@ function createUserGroupPort(
       if (!principal.isAdmin) return 'AdministratorsOnly'
       if (found.some((g) => SYSTEM_GROUPS.has(g.alias))) return 'IsSystemUserGroup'
       if (found.some((g) => fileOf(g.alias))) return 'DeclaredInFiles'
+      // Story 1255: the next sync would not follow a file whose owner is gone.
+      const owners = [...(deps.declared?.().groups.values() ?? [])].flatMap((g) => g.owners ?? [])
+      if (found.some((g) => owners.some((o) => o.toLowerCase() === g.alias.toLowerCase())))
+        return 'OwnerInFiles'
       for (const group of found) await groups.delete(group.key)
       return 'Success'
     },

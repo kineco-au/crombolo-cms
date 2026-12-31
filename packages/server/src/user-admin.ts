@@ -124,6 +124,10 @@ const REFUSALS: Partial<Record<UserStatus | UserGroupStatus, [UserAdminKind, str
   CannotDisableSelf: ['refused', "You can't disable yourself."],
   CannotDelete: ['refused', "The site's built-in administrator can't be removed."],
   AdministratorsOnly: ['refused', 'Only an administrator can change a group.'],
+  OwnerInFiles: [
+    'refused',
+    "A group in the site's files names this group as its owner. Take it off that group first.",
+  ],
   DeclaredInFiles: [
     'refused',
     "That is kept in the group's file: change it in the site's files and deploy it.",
