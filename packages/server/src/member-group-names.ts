@@ -11,6 +11,7 @@ import {
   asMainWriter,
   ChangeRepository,
   type Db,
+  type DocumentRepositoryOptions,
   groupsRenamed,
   Locks,
   limitsRenamed,
@@ -107,8 +108,12 @@ export interface Standing {
   versions: ReadonlyMap<string, string>
 }
 
-export async function standingOf(tx: Db, workspace: Workspace): Promise<Standing> {
-  const plan = await previewWorkspaceMerge(tx, undefined, workspace)
+export async function standingOf(
+  tx: Db,
+  workspace: Workspace,
+  repository?: DocumentRepositoryOptions,
+): Promise<Standing> {
+  const plan = await previewWorkspaceMerge(tx, repository, workspace)
   const { workflows, uncovered } = await workspaceCoverage(tx, workspace, plan)
   return {
     holds: await workspaceHolds(tx, workspace.id),
@@ -150,7 +155,12 @@ async function remembered(tx: Db): Promise<Workspace[]> {
 }
 
 /** What was true of a workspace as it was stays true of it: only a group's name has moved. */
-export async function stillStands(tx: Db, id: number, before: Standing, after: Standing): Promise<void> {
+export async function stillStands(
+  tx: Db,
+  id: number,
+  before: Standing,
+  after: Standing,
+): Promise<void> {
   await holdsStillStand(tx, id, before.holds, after.holds)
   for (const mark of await tx.q
     .selectFrom('workspace_mark')

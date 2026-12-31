@@ -1083,6 +1083,16 @@ export class WorkspaceRepository {
     return this.byIds(rows.map((row) => Number(row.id)))
   }
 
+  /** Someone has been told where what they had in Main went (story 1121). */
+  async toldOfMoved(id: number, userKey: string): Promise<void> {
+    await this.#db.locks.withLock(Locks.ContentTree, async () => {
+      const moved = (await this.byId(id))?.movedFromMain
+      const key = normaliseUuid(userKey)
+      if (moved && !moved.told.includes(key))
+        await this.movedFrom(id, { ...moved, told: [...moved.told, key] })
+    })
+  }
+
   /** Story 793: a workspace open at the upgrade has said which pages now go live with it. */
   async saidNowLive(id: number): Promise<void> {
     const row = await this.#db.q

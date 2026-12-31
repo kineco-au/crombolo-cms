@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { previewWorkspaceMerge } from '@crombolo/content'
 import {
   ContentTypeRepository,
+  currentSchemaState,
   type Db,
   DocumentRepository,
   draftOver,
@@ -33,13 +34,20 @@ afterEach(async () => {
 })
 
 type Fields = { name?: string; body?: string; more?: string }
-const docs = (db: Db, kind: 'document' | 'element' = 'document') =>
-  new DocumentRepository(db, { kind })
+type Kind = 'document' | 'element'
+/** Reading as a server on the site's own types does: at no state, no values are read at all. */
+const reading = async (db: Db) => {
+  const { version, revision } = await currentSchemaState(db)
+  return { nodeState: { version, revision } }
+}
+const docs = async (db: Db, kind: Kind = 'document') =>
+  new DocumentRepository(db, { ...(await reading(db)), kind })
 
 /** An item as a visitor is given it, and as it is live. */
 const live = async (db: Db, key: string, kind: 'document' | 'element' = 'document') => {
-  const served = (await docs(db, kind).loadPublished()).find((p) => p.key === key)
-  const one = await docs(db, kind).byKeyLive(key)
+  const served = (await (await docs(db, kind)).loadPublished()).find((p) => p.key === key)
+  const one = await (await docs(db, kind)).byKeyLive(key)
+  expect(served?.values.length).toBeGreaterThan(0)
   return {
     served: served && { ...served, values: sorted(served.values) },
     live: one && draftOver(one),
@@ -48,7 +56,7 @@ const live = async (db: Db, key: string, kind: 'document' | 'element' = 'documen
 const sorted = (values: ReadonlyArray<{ alias: string; culture: string | null }>) =>
   values.map((v) => JSON.stringify(v)).sort()
 const says = async (db: Db, key: string, kind: 'document' | 'element' = 'document') => {
-  const one = await docs(db, kind).byKey(key)
+  const one = await (await docs(db, kind)).byKey(key)
   return one && draftOver(one)
 }
 const inIt = async (
@@ -58,9 +66,7 @@ const inIt = async (
   kind: 'document' | 'element' = 'document',
 ) => {
   const one = await new WorkspaceRepository(db).byKey(workspace)
-  const page = await docs(db, kind)
-    .inWorkspace(one?.id as number)
-    .byKey(key)
+  const page = await (await docs(db, kind)).inWorkspace(one?.id as number).byKey(key)
   return page && draftOver(page)
 }
 const settle = (h: Harness, more: Partial<Parameters<typeof settleMain>[1]> = {}) =>
@@ -303,11 +309,11 @@ describe(`a workspace open over a draft in Main (${dialectUnderTest}, story 1121
       await save(s, page, s.people.editor, { name: 'Home page', body: 'draft', more: 'draft' })
     const conflicts = async () => {
       const one = await new WorkspaceRepository(db).byKey(key)
-      const plan = await previewWorkspaceMerge(db, undefined, one as never)
+      const plan = await previewWorkspaceMerge(db, await reading(db), one as never)
       return { conflicts: plan.conflicts.map((c) => c.field), asks: plan.findings.map((f) => f.id) }
     }
     const fields = async (): Promise<Record<string, unknown>> => {
-      const page_ = await docs(db).byKey(page)
+      const page_ = await (await docs(db)).byKey(page)
       return {
         name: page_?.variants[0]?.name,
         ...Object.fromEntries((page_?.values ?? []).map((v) => [v.alias, v.value])),
@@ -364,8 +370,8 @@ describe(`a workspace open over a draft in Main (${dialectUnderTest}, story 1121
     const result = await settle(s.admin)
     await nothingLeft(s.admin, result)
     expect(await approved()).toBe(was as string)
-    await s.ok(await s.merge(s.people.legal, key))
-    const now = await docs(db).byKey(page)
+    await s.ok(await s.merge(s.people.editor, key))
+    const now = await (await docs(db)).byKey(page)
     expect(Object.fromEntries((now?.values ?? []).map((v) => [v.alias, v.value]))).toEqual({
       body: 'Terms sale',
       more: 'draft',
@@ -450,7 +456,7 @@ describe(`a draft in languages (${dialectUnderTest}, story 1121)`, () => {
     const spring = await s.workspace()
     await spring.docs.update(s.input(home, NAMES, { [EN]: 'Spring', [DA]: 'Hej' }))
     await settles(s, home)
-    const plan = await previewWorkspaceMerge(db, undefined, spring)
+    const plan = await previewWorkspaceMerge(db, await reading(db), spring)
     expect([plan.conflicts, plan.findings]).toEqual([[], []])
     await s.merge(spring)
     expect(await s.live(home)).toMatchObject({

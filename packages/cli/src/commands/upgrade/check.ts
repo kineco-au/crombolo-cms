@@ -309,6 +309,16 @@ export default class UpgradeCheck extends BaseCommand {
         },
       },
       {
+        name: 'drafts',
+        type: 'object',
+        description:
+          'the drafts in Main the upgrade moves, and into how many workspaces, one for each person (story 1121)',
+        fields: [
+          { name: 'drafts', type: 'integer' },
+          { name: 'workspaces', type: 'integer' },
+        ],
+      },
+      {
         name: 'webhookChanges',
         type: 'array',
         description:
@@ -520,6 +530,7 @@ export default class UpgradeCheck extends BaseCommand {
         perPageRequests: report.perPageRequests,
         workflowChanges: report.workflowChanges,
         nowLive: report.nowLive,
+        drafts: report.drafts,
         webhookEvents: report.webhookEvents,
         webhookChanges: report.webhookChanges,
         webhookFiles: report.webhookFiles,

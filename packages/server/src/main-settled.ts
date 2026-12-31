@@ -12,12 +12,14 @@ import {
   type Db,
   DbDate,
   DocumentRepository,
+  type DocumentRepositoryOptions,
   draftOfMain,
   draftOver,
   draftSavedIn,
   type ItemWithDraft,
   itemsEdited,
   type MainDraft,
+  type NodeSchemaState,
   OPEN_REQUEST_STATES,
   recordFiles,
   settledOnLive,
@@ -30,6 +32,7 @@ import { recordAudit } from './adapters/audit.ts'
 import type { CromboloConfig } from './config.ts'
 import { logger } from './logging.ts'
 import { standingOf, stillStands } from './member-group-names.ts'
+import { olderServers } from './upgrade-holding.ts'
 import { createWorkspaceSchema } from './workspace-schema.ts'
 
 const log = logger('Upgrade')
@@ -170,10 +173,10 @@ async function workspaceFor(
   })
   await workspaces.movedFrom(opened.id, { what: 'drafts', who, whose: {}, told: [] })
   if (admin) await workspaces.addGroup(opened.id, admin.group)
-  const state = await currentSchemaState(tx)
+  const { nodeState } = await readingNow(tx)
   await createWorkspaceSchema(tx, options.config, {
     nodeId: options.config.nodeId,
-    nodeState: { version: state.version, revision: state.revision },
+    nodeState: nodeState as NodeSchemaState,
   }).snapshot(opened.id, tx)
   await recordAudit(tx, {
     category: 'content',
@@ -240,12 +243,18 @@ const conflictsOver = (plan: MergePlan, key: string) => [
     .map(({ pending }) => pending.kind),
 ]
 
+/** Items as they are now: read at no state, they have none of the values of a type changed since. */
+async function readingNow(db: Db): Promise<DocumentRepositoryOptions> {
+  const { version, revision } = await currentSchemaState(db)
+  return { nodeState: { version, revision } }
+}
+
 /** A workspace that holds the item, moved onto what is live. */
-async function over(tx: Db, draft: MainDraft, id: number) {
+async function over(tx: Db, reading: DocumentRepositoryOptions, draft: MainDraft, id: number) {
   const workspaces = new WorkspaceRepository(tx)
   const one = (await workspaces.byId(id)) as Workspace
-  const before = await previewWorkspaceMerge(tx, undefined, one)
-  const standing = await standingOf(tx, one)
+  const before = await previewWorkspaceMerge(tx, reading, one)
+  const standing = await standingOf(tx, one, reading)
   const accepted = await acceptedBy(tx, one)
   const finding = before.findings.find(
     (each) => each.id.startsWith(`${SHARED_DRAFT}:`) && normaliseUuid(each.key ?? '') === draft.key,
@@ -258,7 +267,7 @@ async function over(tx: Db, draft: MainDraft, id: number) {
     const page = before.pages.find((each) => normaliseUuid(each.page.key) === draft.key)?.page
     await begunFromLive(tx, draft, event, id, page, agreed)
     const now = (await workspaces.byId(id)) as Workspace
-    const after = await previewWorkspaceMerge(tx, undefined, now)
+    const after = await previewWorkspaceMerge(tx, reading, now)
     const were = new Set(conflictsOver(before, draft.key))
     if (conflictsOver(after, draft.key).some((field) => !were.has(field)))
       throw new Error(`"${one.name}" would have a conflict it did not have.`)
@@ -270,7 +279,7 @@ async function over(tx: Db, draft: MainDraft, id: number) {
       )
         throw new Error(`"${one.name}" would not publish what was agreed.`)
     }
-    await stillStands(tx, id, standing, await standingOf(tx, now))
+    await stillStands(tx, id, standing, await standingOf(tx, now, reading))
   }
 }
 
@@ -286,7 +295,8 @@ async function settleOne(
   options: SettleOptions,
   item: ItemWithDraft,
 ): Promise<{ workspace?: Workspace } | undefined> {
-  const repo = new DocumentRepository(db, { kind: item.kind })
+  const reading = await readingNow(db)
+  const repo = new DocumentRepository(db, { ...reading, kind: item.kind })
   return asMainWriter({ goesAhead: true, silent: true, since: new Date() }, () =>
     repo.atomically(async (main, tx) => {
       const draft = await movable(tx, item)
@@ -297,7 +307,7 @@ async function settleOne(
       ]
       const others = []
       for (const id of await workspacesOver(tx, draft.nodeId))
-        others.push(await over(tx, draft, id))
+        others.push(await over(tx, reading, draft, id))
       const owner = draft.differs ? await ownerOf(tx, draft) : undefined
       const workspace = owner && (await workspaceFor(tx, options, draft, owner))
       const event = await settledOnLive(tx, draft, options.config.nodeId)
@@ -354,4 +364,23 @@ export async function settleMain(db: Db, options: SettleOptions): Promise<Settle
       workspaces: into.size,
     })
   return out
+}
+
+/**
+ * `settleMain` for a running server's timer: answers true once there is nothing more to do, and
+ * waits while an older server could still save a draft in Main. An item left is tried again, and
+ * said again only as the reason changes.
+ */
+export function mainSettler(db: Db, config: CromboloConfig) {
+  let before = ''
+  return async (stopped?: () => boolean): Promise<boolean> => {
+    if ((await olderServers(db)).length > 0) return false
+    const { moved, same, left } = await settleMain(db, { config, stopped })
+    const now = JSON.stringify(left)
+    if (left.length > 0 && now !== before)
+      for (const { name, reason } of left)
+        log.warning('The draft of {name} is still in Main: {reason}', { name, reason })
+    before = now
+    return moved + same + left.length === 0
+  }
 }

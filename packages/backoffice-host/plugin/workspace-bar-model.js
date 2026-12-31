@@ -24,6 +24,17 @@ export const LIVE_WORDS = {
     `${names.length} arrive${names.length === 1 ? 's' : ''} not live: ${names.join(', ')}`,
 }
 
+/** Story 1121: what someone is told once, whose drafts in Main were moved at the upgrade. */
+export const MOVED_WORDS = {
+  title: 'Your drafts have moved',
+  holds: ({ items, pages }) => {
+    const [n, one] = items === pages ? [pages, 'page'] : [items, 'item']
+    return `Workspace · ${n} ${one}${n === 1 ? '' : 's'}`
+  },
+  open: 'Open',
+  close: 'Close',
+}
+
 /**
  * Story 906: the back office's own actions no workspace takes, shown in Main alone: folders made,
  * renamed, moved and deleted, a type moved in its tree, and what is done to a member type.
