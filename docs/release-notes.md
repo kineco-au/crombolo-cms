@@ -413,12 +413,17 @@ point at `docs/stories/`.
 - **A hosted site's user groups are set from the command line (1255).** `crombolo users groups list`, `show`, `new`, `update`, `export` and `remove` take `--profile`, and do on that site at once what they do in a site's folder. Before, only where a group starts and who owns it could be changed there, and the rest needed a deploy.
   - A group's file and the group change together, and everything that can refuse is asked first: a page or language that isn't there, or the open workspaces of people who would lose rights.
   - For an administrator signed in as themselves, never CI or an API client. Each change is in the audit log, by the group's name. `--dry-run` says what would change.
-  - `users groups export` makes a file of the groups a site starts with, *Editors* and *Writers* too, which it refused before: they hold old permissions that allow nothing, and the file leaves those out.
-  - A group that another group's file names as its owner is not removed until that is changed. Before, the site's next sync stopped on it.
+  - `users groups export` makes a file of the groups a site starts with, *Editors* and *Writers* too. From 0.46.0 to 0.117.1 it refused those (“`":"` is not a permission verb”) and wrote no file: they hold old permissions that allow nothing, and the file now leaves those out.
+
+  **What was wrong:**
+  - **A site could be left unable to start.** From 0.63.0 to 0.117.1, a group that another group's file names as its owner could be deleted, in *Users* or with `users groups remove`. The site ran on, and didn't start on the next new version of its definitions: `The user group "…" names an owner the site does not have: …`. Such a group is now not removed until the file no longer names it. On the command line the refusal says which group's file that is.
+  - Where a group's file names an owner or a language the site hasn't got, a change to its schema ended in a server error. It is now refused in words, by a dry run and `crombolo upgrade check` too. The site's files were as before in either case.
 
   No migration. A site older than 0.118 says that it needs a newer crombolo. `docs/schema-as-code.md` and `docs/remote-protocol.md`.
 
-  *Upgrading:* a change made this way is in the hosted site's own files. Bring it into the site's code, as for a change made in the back office, or the next deploy of older files puts the group back.
+  *Upgrading:*
+  - A site that doesn't start for this is not mended by the upgrade. Take the missing group out of `owners` in the file the error names, in `schema/user-groups/`, and start it again.
+  - A change made this way is in the hosted site's own files. Bring it into the site's code, as for a change made in the back office, or the next deploy of older files puts the group back.
 
 ### Hosting and upgrades
 

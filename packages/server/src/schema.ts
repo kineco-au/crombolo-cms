@@ -308,8 +308,9 @@ export async function bootSchema(
   if (!config.development) {
     // A rolling deploy expands; anything needing data refuses and names the command.
     const check = await checkSchemaDirectory(db, config, node)
-    if (check.sync.action === 'would-apply' && check.outstanding.length > 0)
-      throw new UpgradeRequiredError(check)
+    // What the sync itself refuses is said by it, below: no data work settles that.
+    const work = check.outstanding.some((finding) => finding.code !== 'sync-refused')
+    if (check.sync.action === 'would-apply' && work) throw new UpgradeRequiredError(check)
   }
   const report = await syncSchemaDirectory(db, config, node, { redirects: true })
   if (report.action === 'refused') throw new SchemaBootError(report)

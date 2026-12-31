@@ -657,7 +657,9 @@ export function createSchemaTransfer(
       if (stopping.length > 0)
         return refused(
           409,
-          "It would change the site's content.",
+          stopping.every((f) => f.code === 'sync-refused')
+            ? 'The site would not accept it.'
+            : "It would change the site's content.",
           stopping.map((f) => f.message),
           stopping.some((f) => f.code === 'type-removed-with-content')
             ? 'removed-with-content'

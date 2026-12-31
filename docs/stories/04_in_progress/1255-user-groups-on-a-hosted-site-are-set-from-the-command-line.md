@@ -38,7 +38,12 @@ The remote takes a group's file today, from an administrator signed in as themse
 
 - Two people at once: the file and the settings are compared by hash as they are written, and the one who comes second is decided again on what the first left.
 - Open workspaces are handed over just before the file is written. If that write is then refused, which takes somebody else's change in between six times, they stay with the new owner named.
-- Found on the way: the starter groups couldn't be exported, in a folder either, for four old verbs that allow nothing. They are left out of the file. A group another's file names as owner could be removed, and the next sync stopped on it: refused now. A schema edit whose sync failed with an error left its files written: they are put back.
+
+**Found on the way, and mended:**
+
+- **The starter groups couldn't be exported,** in a site's folder either, in 0.46.0 to 0.117.1. The export failed in words and wrote no file. They hold four old verbs that allow nothing, which are left out of the file now.
+- **A group another group's file names as owner could be removed,** in *Users* or from the command line, in 0.63.0 to 0.117.1. The site then didn't start on its next new version of its definitions. Seen by a test on the commit before the mend, not on a release; the releases are read from the code. The removal is refused now, in both places.
+- **A group's file naming an owner or a language the site hasn't got** ended an edit of the schema in a server error. The files were as before: the check before the write is what failed. It is refused in words now, and by a dry run and `upgrade check`.
 
 **The pairs of `938`:** none. No page, media item, Library item or type is changed by a group. Tried with two people changing one group at once instead.
 
@@ -48,5 +53,6 @@ The remote takes a group's file today, from an administrator signed in as themse
 - [ ] Removing one with people asks where they go; nothing is left half done where a step is refused.
 - [ ] CI, an API client and a tool acting for a person are each refused, and so is somebody who isn't an administrator.
 - [ ] Each is in the audit log. A dry run changes nothing.
-- [ ] An older remote is said in words. No sentence says to deploy a group.
+- [x] An older remote is said in words.
+- [ ] No sentence says to deploy a group. **Open:** a site where `schemaWritable` is false still says its schema "changes only with a deploy", until the maintainer approves the sentence above.
 - [ ] On SQLite and Postgres; the guides, `docs/remote-protocol.md`, `docs/schema-as-code.md` and the release notes say it.

@@ -231,7 +231,7 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
     expect((await edit(h, { edits: {} })).status).toBe(200)
   }, 30_000)
 
-  test('story 1255: an edit the sync stops on leaves a new, a changed and a removed file as they were', async () => {
+  test('story 1255: an edit the groups stop is refused in words, by a dry run too, and leaves every file as it was', async () => {
     const { h, schemaDir } = await site()
     const add = await edit(h, { edits: { [DIAGRAM]: hook('diagram', DIAGRAM_URL) } })
     expect(add.status).toBe(200)
@@ -248,13 +248,15 @@ describe(`a site's schema through the remote protocol (${dialectUnderTest})`, ()
     const files = async () => ((await (await read(h)).json()) as { files: unknown }).files
     const before = await files()
     const OWNED = 'user-groups/owned.ts'
-    const answer = await edit(h, {
-      edits: {
-        [OWNED]: `import { userGroup, writer } from '@crombolo/crombolo/schema'\n\nexport const owned = userGroup({\n  name: 'Owned',\n  sections: ['site'],\n  permissions: ['Umb.Document.Read'],\n  languages: 'all',\n  get owners() {\n    return [writer]\n  },\n})\n`,
-        [POSTER]: hook('poster', 'Changed partner'),
-        [DIAGRAM]: null,
-      },
-    })
+    const edits = {
+      [OWNED]: `import { userGroup, writer } from '@crombolo/crombolo/schema'\n\nexport const owned = userGroup({\n  name: 'Owned',\n  sections: ['site'],\n  permissions: ['Umb.Document.Read'],\n  languages: 'all',\n  get owners() {\n    return [writer]\n  },\n})\n`,
+      [POSTER]: hook('poster', 'Changed partner'),
+      [DIAGRAM]: null,
+    }
+    const tried = await edit(h, { edits, dryRun: true })
+    expect(tried.status).toBe(409)
+    expect(await tried.text()).toContain('names an owner the site does not have: writer')
+    const answer = await edit(h, { edits })
     const said = await answer.text()
     expect(await files()).toEqual(before)
     expect(existsSync(join(schemaDir, OWNED))).toBe(false)
