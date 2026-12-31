@@ -29,3 +29,30 @@ On Postgres requests are answered during every publish, so this was so on any si
 - [ ] Every reader and writer of the version, and each settings file's own `apply`, is read and listed here.
 - [ ] The tests of types, definitions and publishing pass on both databases, with the pairs of `938` for types in a workspace, and `test:stops` for five minutes on each.
 - [ ] The release notes say it.
+
+## Implementation
+
+**The rule** is in `schema-state.ts`. A publish, an undo, or types taken in from files says what the server moves on to (`movesOn`), and the server's own version stays as it is until `made`, just after the commit and before what follows it. Meanwhile it is found moved on in two cases only:
+
+1. **By what the transaction itself runs** (`stateHere`). It is known by the open transaction that its async context carries (`ambient`), the one its statements use. Work it begins on a timer, in a hook or in branches carries that too, for as long as the transaction is open. A request has a context of its own, so one that arrives or waits meanwhile never does.
+2. **By whoever compares it with a state the database shows them** (`compareStates`). The new state can be read there only once it has committed. So a page saved at that very moment, or the minute's look, doesn't take the server for behind before it has moved on. This holds what `1046` made for types saved in Main.
+
+`MergeUndo` runs `made` for a publish and an undo alike, also where the commit's answer was lost and it is found to have been made.
+
+**A staging** never set the server's version: a workspace's types are built beside Main's. One applied at once goes through the publish.
+
+**What writes the version,** each read:
+
+| Where | What it does |
+| --- | --- |
+| `workspace-schema.ts`, `applyOf` | a publish and an undo: mended here |
+| `schema.ts`, `syncSchemaDirectory` (`movedOn`, `1046`) | types saved in Main, and files taken in: set it before the commit in the same way, so it is on the same rule now |
+| `schema-follow.ts`, `follow`; `followRaised` | moves on to what another server committed: right as it was, but for the copy it compares, which now says what is coming |
+| `schema.ts`, `bootSchema` | as a server starts, before it answers |
+| `followingState` | a command's own, read from the database at each write |
+
+**What reads it:** `compareStates` with a state from the database, everywhere a server asks whether it is behind (the poll, `/health`'s checks, saving, scheduled publishing, a workspace's copy of the files, reading values as of a state, a property that waits for a version). By its text: `/health`, a worker's health, the list of servers, Settings' system information, an import's answer and the log, all of which now say the old one until the commit. Three needed the version of whoever asks: the definitions of a site with no `schema/` folder, a workspace's types built inside an undo that reopens its work, and which types the published pages are of. A workspace's own process is given it as it starts, and follows the database.
+
+**Each settings file's `apply`** (the dictionary, search and sharing, an extension's settings, media access, redirects, synonyms, and rows of the site's tables) writes rows on the publish's transaction and nothing in memory. What tells servers of them is written in it or follows it.
+
+**Shown failing first** by `version-once-committed`, on SQLite: the server said 1.1.0, and held pages as of 1.1.0, with 1.0.0 in the database.

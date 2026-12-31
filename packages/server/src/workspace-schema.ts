@@ -65,6 +65,7 @@ import {
   languageAdded,
   leavingIn,
   lostTextWords,
+  movesOn,
   type NodeSchemaState,
   remadeIn,
   SETTINGS_MEDIA_ACCESS_FILE,
@@ -72,6 +73,7 @@ import {
   SiteFileRepository,
   sameIso,
   shownAs,
+  stateHere,
   textIfKept,
   UnfinishedWorkRepository,
   type WorkspaceFileChange,
@@ -514,7 +516,7 @@ export function createWorkspaceSchema(
 
   /** The database's definitions as the site's files, by key, for a site with no schema folder. */
   async function databaseDefinitions(handle: Db): Promise<Map<string, string>> {
-    const all = await exportSchemaSet(handle, boot.nodeState.version)
+    const all = await exportSchemaSet(handle, stateHere(boot.nodeState).version)
     const unfiled = await unfiledTypes(handle)
     const filed = (types: readonly SchemaContentType[] = []) =>
       types.filter(({ key }) => !key || !unfiled.has(normaliseUuid(key)))
@@ -998,8 +1000,8 @@ export function createWorkspaceSchema(
         tree.loaded,
         {
           nodeId: boot.nodeId,
-          version: boot.nodeState.version,
-          revision: boot.nodeState.revision,
+          version: stateHere(boot.nodeState).version,
+          revision: stateHere(boot.nodeState).revision,
         },
         {
           ...syncOptionsFor(config),
@@ -2003,16 +2005,11 @@ export function createWorkspaceSchema(
         throw new FileMergeRefused(
           `Main's definitions would not take the workspace's: ${refusalWords(report).join(' ')}`,
         )
-      // This node runs the new state from here, or its own page writes are refused;
-      // an undone merge puts it back.
+      // The merge runs the new state from here, or its own page writes are refused; everybody
+      // else does once it has committed (story 1260).
       undo.keep(() => {
-        const was = { version: boot.nodeState.version, revision: boot.nodeState.revision }
-        boot.nodeState.version = next
-        boot.nodeState.revision = config.schemaRevision
-        return () => {
-          boot.nodeState.version = was.version
-          boot.nodeState.revision = was.revision
-        }
+        const moves = movesOn(boot.nodeState, { version: next, revision: config.schemaRevision })
+        return Object.assign(moves.back, { made: moves.made })
       })
       if (existsSync(config.schemaDir) && config.schemaWritable) {
         const raised = files.get(settings) ?? null

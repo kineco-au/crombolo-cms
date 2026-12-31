@@ -240,8 +240,11 @@ export interface WorkspaceFileMerging {
   }>
 }
 
-/** What puts something a merge did back; `file` where a server that starts does too. */
-export type Restore = (() => void) & { file?: true }
+/**
+ * What puts something a merge did back; `file` where a server that starts does too. `made` is run
+ * in its place once the merge has committed.
+ */
+export type Restore = (() => void) & { file?: true; made?: () => void }
 
 /**
  * What a merge did outside its transaction, and how to put each back (story 559): an undone merge,
@@ -290,6 +293,7 @@ export class MergeUndo {
         throw error
       }
     }
+    for (const restore of this.#restores) restore.made?.()
     await how.follow()
   }
 

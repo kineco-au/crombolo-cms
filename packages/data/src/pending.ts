@@ -3,7 +3,7 @@
  * than the node, or its file says `since` a version the node has not reached.
  * The one place the rule lives. docs/schema-as-code.md, "since".
  */
-import { compareStates, compareVersions, type NodeSchemaState } from './schema-state.ts'
+import { compareStates, compareVersions, type NodeSchemaState, stateHere } from './schema-state.ts'
 
 export interface SinceMarkers {
   /** The `(version, revision)` of the state that created the row, when known. */
@@ -14,7 +14,7 @@ export interface SinceMarkers {
 
 /** The state the element goes live in, or null when it is live on this node. */
 export function pendingUntil(markers: SinceMarkers, node: NodeSchemaState): NodeSchemaState | null {
-  if (markers.sinceVersion && compareVersions(markers.sinceVersion, node.version) > 0)
+  if (markers.sinceVersion && compareVersions(markers.sinceVersion, stateHere(node).version) > 0)
     return { version: markers.sinceVersion, revision: '0' }
   if (markers.since && compareStates(markers.since, node) > 0) return markers.since
   return null

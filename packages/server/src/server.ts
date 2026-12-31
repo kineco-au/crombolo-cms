@@ -119,6 +119,7 @@ import {
   ContentTypeRepository,
   classifyContention,
   compareStates,
+  copyOfState,
   currentAuditContext,
   currentSchemaState,
   type Db,
@@ -3304,7 +3305,7 @@ export async function createServer(
   /** Asked as `/health` is, as a poll may be seconds away. */
   const publishedElsewhere = async (): Promise<boolean> => {
     if (poller.holding || schema.compatibilityMode) return false
-    return followRaised(db, { ...schema.nodeState }, VERSION).catch(() => false)
+    return followRaised(db, copyOfState(schema.nodeState), VERSION).catch(() => false)
   }
 
   const contentFreshness = (catchingUp: boolean) => {

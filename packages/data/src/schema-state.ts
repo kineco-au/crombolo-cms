@@ -8,6 +8,7 @@
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import manifest from '../package.json' with { type: 'json' }
+import { ambient } from './ambient.ts'
 import type { Db } from './database.ts'
 import { DbDate } from './dialect.ts'
 import { putKeyValue } from './key-value.ts'
@@ -54,8 +55,65 @@ export function compareVersions(a: string, b: string): number {
   return 0
 }
 
-export function compareStates(a: NodeSchemaState, b: NodeSchemaState): number {
-  return compareVersions(a.version, b.version) || compareVersions(a.revision, b.revision)
+const compared = (a: NodeSchemaState, b: NodeSchemaState): number =>
+  compareVersions(a.version, b.version) || compareVersions(a.revision, b.revision)
+
+/** What a server moves on to once a transaction has committed (story 1260). */
+interface Coming {
+  to: NodeSchemaState
+  /** That transaction, where it was open already. */
+  on: { tx: unknown } | undefined
+}
+const comings = new WeakMap<NodeSchemaState, Coming>()
+
+/**
+ * Says what `node` moves on to with the transaction this chain is in, or the one it is about to
+ * begin. Until `made`, only that transaction finds the server there.
+ */
+export function movesOn(
+  node: NodeSchemaState,
+  to: { version: string; revision: string },
+): { made(): void; back(): void } {
+  const before = comings.get(node)
+  const coming: Coming = { to, on: ambient.getStore() }
+  comings.set(node, coming)
+  return {
+    made() {
+      Object.assign(node, to)
+      if (comings.get(node) === coming) comings.delete(node)
+    },
+    back() {
+      if (before) comings.set(node, before)
+      else comings.delete(node)
+    },
+  }
+}
+
+/** The state `node` is at for this chain: in the transaction that moves it on, the one it moves to. */
+export function stateHere(node: NodeSchemaState): NodeSchemaState {
+  const coming = comings.get(node)
+  return coming?.on?.tx && ambient.getStore() === coming.on ? coming.to : node
+}
+
+/** `state` too where the database shows what it moves on to, which it does once that has committed. */
+function stateBeside(state: NodeSchemaState, other: NodeSchemaState): NodeSchemaState {
+  const to = comings.get(state)?.to
+  return to && compared(state, other) < 0 && compared(to, other) >= 0 ? to : stateHere(state)
+}
+
+export const compareStates = (a: NodeSchemaState, b: NodeSchemaState): number =>
+  compared(stateBeside(a, b), stateBeside(b, a))
+
+/** The state `node` is at for whoever reads on `db`: on, where what it moves on to is there. */
+export const stateIn = async (db: Db, node: NodeSchemaState): Promise<NodeSchemaState> =>
+  stateBeside(node, await currentSchemaState(db))
+
+/** Another of the same state, to be moved on by itself. */
+export function copyOfState(node: NodeSchemaState): NodeSchemaState {
+  const copy = { ...node }
+  const coming = comings.get(node)
+  if (coming) comings.set(copy, coming)
+  return copy
 }
 
 /** Whether a server behind its database takes the newer types up by itself, or only once restarted. */
@@ -290,7 +348,7 @@ export async function whyBehind(
 ): Promise<WhyBehind | undefined> {
   const current = await currentSchemaState(db)
   if (compareStates(node, current) >= 0) return undefined
-  const at = { version: node.version, revision: node.revision }
+  const at = copyOfState(node)
   await followRaised(db, at, release)
   return compareStates(at, current) < 0 ? 'restart' : 'catching-up'
 }
