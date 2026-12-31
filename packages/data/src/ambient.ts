@@ -23,6 +23,16 @@ export function insideTransaction(): boolean {
   return ambient.getStore()?.tx !== undefined
 }
 
+/**
+ * The transaction this chain is writing in on `db`'s connections, which a lock's own on Postgres is
+ * not: what is done under that alone commits by itself.
+ */
+export function writingIn(db: { locks: unknown }): AmbientTransaction<unknown> | undefined {
+  const store = ambient.getStore()
+  const tx = store?.tx as { locks: unknown } | undefined
+  return store && tx && !store.lockOnly && tx.locks === db.locks ? store : undefined
+}
+
 /** Aborted when the lock this chain holds was held past its bound (story 559). */
 export const cutOffs = new AsyncLocalStorage<AbortSignal>()
 

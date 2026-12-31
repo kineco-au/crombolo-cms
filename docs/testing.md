@@ -1552,6 +1552,8 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
 - `tests/server-stopped-halfway.test.ts` does it to a page's publish and move, a workspace's publish and its undo, an upload, media deleted, each background job on
   media, an import and a replace; each with the server alone and beside a second one that runs throughout. `stoppable` (`tests/support/stops.ts`) gives a site,
   `killed({ point, requests | job | install })` and `started(look)`, which starts it again, looks for damage and asks both servers the same.
+- `tests/server-stopped-halfway.test.ts` also does it to what the journal notes (story 1097): a member type made, a page type moved to a folder, a language, the address setting, a type's search fields, and what follows a publish.
+  The journal itself, with its cases, is `tests/journal.test.ts`.
 - `tests/restore-cut-short.test.ts` does it to `crombolo backup` and `restore`, alone and with another server running (`tests/support/server-beside.ts`),
   `tests/upgrade-killed.test.ts` to an upgrade's steps, with a server starting beside it on Postgres, and
   `tests/revert-cut-short.test.ts` to an import's undo.
@@ -1562,7 +1564,8 @@ those files. What the site is afterwards is the work done, or not begun.
 **Stops nobody named.** `bun run docker:test:stops` kills a server or a `crombolo restore` at moments chosen by a seed, one after another for ten minutes or
 `--minutes <n>`, and asks the same of the site. What fails is printed with its seed, the work and the milliseconds into it. `--seed <n>` does the same work and the same
 wait again; how far the server has got by then is the machine's, so run it a few times. Then name the point and add it above. It runs each
-night for ten minutes on each database, after the sequences.
+night for ten minutes on each database, after the sequences. A site where a definition was made is not used for the next stop, as the server beside the one
+killed has to be restarted by then (`1097`, “Found by the random stops”).
 
 ## When a test may read source
 
@@ -1965,7 +1968,6 @@ harness's own calls, which is held to server errors but not to refusals.
 | `tests/form-posts.test.ts` | is run by … | the site's action throws, to see that nothing of its post is kept off the live site |
 | `tests/type-refused-whole.test.ts` | leaves no … | a type's file cannot be written, to see that no type is left |
 | `tests/type-refused-whole.test.ts` | leaves no data type | a data type's file cannot be written, to see that none is left |
-| `tests/type-refused-whole.test.ts` | leaves nothing in the store a site keeps its schema in | the schema store refuses a file, to see that no type is left |
 | `tests/type-refused-whole.test.ts` | leaves no type in a workspace | a workspace's file cannot be written, to see that no type is left |
 | `tests/type-moved-whole.test.ts` | leaves a … | the schema store fails, or a file is where a folder would go, to see nothing deleted or moved |
 | `tests/type-moved-whole.test.ts` | leaves a workspace’s … | a workspace's files cannot be written, to see its type kept |

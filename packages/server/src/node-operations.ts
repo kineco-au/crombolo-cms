@@ -88,6 +88,7 @@ import { FileMergeRefused, TypeInUseRefused } from './file-merge-refused.ts'
 import { kindGate } from './kinds-in-main.ts'
 import { letGo } from './let-go.ts'
 import { logger } from './logging.ts'
+import { publishHands } from './main-files.ts'
 import type { MediaFileStore } from './media-files.ts'
 import { typeKeptTold } from './openable.ts'
 import { createPageComments, type PageComments } from './page-comments.ts'
@@ -659,25 +660,17 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
             ? new FileMergeRefused(await typeKeptTold(tx, told, error.inUse))
             : error
         }
-        const applied = await workspaceSchema.apply(tx, ready as FileMergePlan, undo).catch(inUse)
-        const written = Object.keys((ready as FileMergePlan).writes)
+        const applied = await workspaceSchema
+          .apply(tx, ready as FileMergePlan, undo, {
+            told: true,
+            hands: publishHands(db, conflicts, options.mediaFiles),
+          })
+          .catch(inUse)
         return {
           ...applied,
           async afterPages() {
             await applied.typesFree().catch(inUse)
             await applied.afterPages()
-          },
-          // Story 400: once Main's files are in place, the workspaces still open hear of them.
-          async after() {
-            await applied.after()
-            for (const path of written) await conflicts.fileWritten(db, path)
-            for (const src of applied.left)
-              await options.mediaFiles.remove(src).catch((error: unknown) =>
-                logger('languages').error('Could not remove the file {src}: {error}', {
-                  src,
-                  error: String(error),
-                }),
-              )
           },
         }
       },
@@ -944,6 +937,17 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
               )
           }
           await run.closing?.(tx, made)
+          // Story 676: who let its staged changes through where they were made, unless approved here.
+          const carried = list
+            .flatMap((w) => w.stagedChanges ?? [])
+            .flatMap((c) => c.approvals ?? [])
+          const changes = new ChangeRepository(tx)
+          if (
+            carried.length > 0 &&
+            !run.approved &&
+            !(await changes.byId(made.id))?.approvals?.length
+          )
+            await changes.setApprovals(made.id, carried)
         },
         ...(run.scheduledFor ? { scheduledFor: run.scheduledFor } : {}),
         ...(run.answers ? { answers: run.answers } : {}),
@@ -982,15 +986,6 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       if (!outcome.ok) return { ...outcome, plan: await saidTo(outcome.plan, principal) }
       if (outcome.rehearsed) return outcome
       if (nudge) options.nudgeEvents?.()
-      // Story 676: who let its staged changes through where they were made, unless approved here.
-      const carried = list.flatMap((w) => w.stagedChanges ?? []).flatMap((c) => c.approvals ?? [])
-      const { changeId } = outcome
-      if (carried.length > 0 && changeId && !run.approved)
-        await after(async () => {
-          const changes = new ChangeRepository(db)
-          if (!(await changes.byId(changeId))?.approvals?.length)
-            await changes.setApprovals(changeId, carried)
-        })
       // Story 659: what a staged change carried goes live with its merge, and only then.
       for (const w of list) await after(() => putHeldFilesLive(db, options.mediaFiles.store, w.key))
       await after(media.finishDeleting)

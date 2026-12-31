@@ -62,7 +62,7 @@ export const UNDO_CHANGE = [
     weight: 50,
     api: () => import('./workspace-undo-action.js'),
     meta: { icon: 'icon-undo', label: 'Undo change' },
-    conditions: [{ alias: CHANGED_IN_WORKSPACE }],
+    conditions: [{ alias: CHANGED_IN_WORKSPACE, whileOpen: true }],
   },
   // Story 678: beside it, above.
   {

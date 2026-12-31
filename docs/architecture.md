@@ -301,8 +301,25 @@ fails on any `501` that is neither a deliberate divergence nor planned in a stor
 ## Work that writes the database and files
 
 The database's part of a piece of work is one transaction, whole or not there. Its files are neither, so a server stopped between
-the two has to leave word of what is left. This lists each piece of work that writes both, as the code was on 2026-12-31 (story
-`1096`). Story `1097` puts the work that leaves no word on one journal, `1098` turns a publish round, and `1099` moves the older notes there.
+the two has to leave word of what is left. This lists each piece of work that writes both (story `1096`). New work goes on the
+journal below; `1098` turns a publish round, and `1099` moves the older notes there.
+
+**The journal** (story `1097`) is a table, `unfinished_work`, and what finishes its rows, `journal.ts`. To put a kind of work on it:
+
+1. Declare a `WorkKind`: its name, the lock whoever does it holds, the steps a piece of it has, and its words for `crombolo health`. Add it to the list in `cut-short.ts`.
+   Each step has to bear being done twice, and reads all it needs from the payload: the full text of its files, so that any server can do it in its own folder.
+2. Note it. Where the database comes first, call `noteWork` in the work's own transaction; it throws outside one, and under a lock alone. Where the files have to come first, call `noteWorkFirst` before the
+   first is touched and `madeWork` in the transaction; what isn't made is taken back (`takeBack`), once its server is gone or has said `leftWork`. Work that takes minutes outside a lock calls `atWork` as it goes.
+3. Once it has committed, call `finishWork` with what this process can do. The row goes with the last step.
+4. Register the same steps with the server's `journal` (`core.ts`). It finishes what is there as a server starts, once before the definitions are read and again when all is up, then each minute and before a publish or an undo.
+   A step nobody registered waits for a server that has it.
+
+What is done about a row, and about a file that isn't as either text has it, is in `journal-decisions.ts`. A mark left on another machine counts as work going on for two minutes (`AT_WORK_ELSEWHERE_MS`).
+Work that needs one server's folder says `needsPlace`: it is left to that server, which health names. Nothing uses it yet.
+
+The one kind so far, `main-files` (`main-files.ts`), is the files of a change of Main and what follows them: files, folders, settings kept in caches, the mark that the site waits for a restart, the schema store, templates, open workspaces told, and media files nothing names.
+`savedWhole` runs a change against a copy of the site's definitions (`definition-copy.ts`), notes what it changed there, and touches the site's own files only once the rows are in. A disk that can't be written, or a store that doesn't answer, still refuses the
+change beforehand. One that fails after it leaves the change saved and its note waiting.
 
 **With a note that outlasts the server.** Each step of these bears being done twice.
 
@@ -318,21 +335,13 @@ the two has to leave word of what is left. This lists each piece of work that wr
 | The undo of an import (`revert-progress.ts`) | `Crombolo.RevertToFinish:<run>`, in the content's transaction: the folder. How far it got is in it (`reverting.json`) | Files, types, dictionary and the list of files, then code and media files | `finishReverts`: at a start, each minute, or by the same command again | As an import | As an import | “Work cut short”, with the folder |
 | A restore (`backup.ts`) | `backups/.restoring.json`, on disk before anything is put back | Database, files, media | A person, who restores again. The site doesn't start until then | None: no server runs | It is one folder's | “Work cut short” |
 | An extension installed, upgraded or removed by its host (`host-installs.ts`) | A row of `extension_job`: its state, and what is done of it | Its grant, settings, content, pages and tables | Any server, once the lease of the one at it has run out | The job's lease | Brings its own copy up to date | Nothing |
-
-**In memory alone.** It is put back or tried again while the server runs, and forgotten if it stops.
-
-| Work | What is so today | Stopped halfway | Goes in |
-| --- | --- | --- | --- |
-| A definition saved, deleted, moved or put in a folder in Main: `savedWhole` (`adapters/schema-files.ts`), used by `adapters/content.ts` and `type-tree.ts` | The files are written inside the transaction, under `Schema`, and put back from memory where it fails | Some files are new and the database is as it was. The next start takes what the files then say, half of it if only half was written | `1097` |
-| What follows a publish or an undo: `follow` and `finish` (`node-operations.ts`, `changes-api.ts`) | The schema store, workspaces told of a conflict, a deleted language's files, approvals carried over. Media and redirects have notes too. One that fails is tried each minute under `Schema` | What has no note of its own is never done | `1097` |
+| A definition saved, deleted, moved or put in a folder in Main (`savedWhole`), a language added, changed or deleted, the address settings, a type's search engine fields | A row of `unfinished_work`, in the change's transaction: each file's text before and after | Files, the schema store, a deleted language's media files | `journal`: at a start, each minute, before the next such change, publish or undo | `Schema` | Puts them in its own folder | “Work cut short” |
+| What follows a publish or an undo | The same, in the publish's transaction | Emptied folders, settings, the mark of a restart, the schema store, the `components` instruction, open workspaces told of a conflict, a deleted language's media files | The same | `Schema` | Does it | “Work cut short” |
 
 **No note at all.**
 
 | Work | Order, and lock | Stopped halfway | Goes in |
 | --- | --- | --- | --- |
-| A language added, changed or deleted (`ports.ts`, `language-deletion.ts`) | Database, then `schema/languages.ts` and the files that name it; `Schema` | The files still have it as it was, and the next sync takes the change back | `1097` |
-| The address settings (`url-settings.ts`) | Database, then `schema/schema.ts`; no lock around the two | The same | `1097` |
-| A type's search engine fields (`seo.ts`, `saveType`) | Database, then the type's file; no lock | The same | `1097` |
 | A workflow saved, deleted, or turned off and on (`approvals-api.ts`, `workflows-switch.ts`) | One file or several, then the database; no lock | The files are ahead until the next sync | `1097` |
 | A definition's own code saved (`type-files.ts`), a type made another kind (`type-kind-change.ts`) | One file, or a type, its template and each file that imports it, then the sync; no lock around the two. Put back from memory where the sync refuses | The files are ahead, and may be ones the sync would have refused | `1097` |
 | *Settings → Schema*, *Import* (`schema-transfer.ts`) | Files, then the sync. `Schema` is let go between | The same | `1097` |
@@ -352,7 +361,7 @@ the two has to leave word of what is left. This lists each piece of work that wr
 
 **What the tables ask of a journal.** Three shapes, not one:
 
-1. **The database, then files.** The note goes in the work's own transaction and holds the texts, or names bytes kept elsewhere. It is always finished, never taken back. Languages, address settings, search engine fields, what follows a publish, and, once turned round, `savedWhole` and a publish.
+1. **The database, then files.** The note goes in the work's own transaction and holds the texts, or names bytes kept elsewhere. It is always finished, never taken back. Definitions, languages, address settings, search engine fields, what follows a publish, and, once turned round, a publish.
 2. **Files, then the database,** because the sync reads the files to say whether it takes them. The note has to be committed before the first file, by itself, and marked as made in the sync's transaction. Unmarked, it is taken back.
 3. **Work outside any lock,** for minutes, such as installing packages. A free lock says nothing of it, so it needs a work mark, and a way back where it can't be finished.
 

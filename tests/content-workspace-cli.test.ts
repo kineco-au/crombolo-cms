@@ -27,12 +27,12 @@ import {
   ownWorkspaceName,
   pageRequestsRemovedMigration,
   personPicturesMigration,
-  publishRequestsMigration,
   rejectionThreadsMigration,
   rolledBackToMigration,
   scheduledClashesMigration,
   scratchRecordPeopleMigration,
   scratchRecordsMigration,
+  unfinishedWorkMigration,
   userHandlesMigration,
   valuesAsTheyAreMigration,
   WorkspaceRepository,
@@ -387,7 +387,7 @@ describe('content commands in a named workspace', () => {
           compositionOrderMigration.to,
           valuesAsTheyAreMigration.to,
           workspaceUntilMigration.to,
-          publishRequestsMigration.to,
+          unfinishedWorkMigration.to,
         ],
       )
       await migrate(db, cromboloPlan, { by: 'test' })
