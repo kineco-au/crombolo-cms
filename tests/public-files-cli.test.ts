@@ -150,7 +150,10 @@ describe('public files from the command line', () => {
     expect(bytesAt('a', 'public/later.png')).toBeUndefined()
     ok('b', 'workspace', 'publish', 'Later', '--yes')
     ok('a', 'workspace', 'discard', 'Later', '--yes')
+    // What the first change removes there is gone here too, so nothing is left to accept.
+    rmSync(at('a', 'public/old.png'))
     ok('a', 'workspace', 'pull', '--from', 'b', '--yes')
+    expect(bytesAt('a', 'public/images/logo.png')).toEqual(SECOND)
     expect(bytesAt('a', 'public/later.png')).toEqual(new Uint8Array([9, 9, 9]))
   })
 })
