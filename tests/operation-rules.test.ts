@@ -9,6 +9,7 @@ import { dialectUnderTest } from './support/db.ts'
 import { publish, type Run, step, visited } from './support/operation-pairs.ts'
 import { closedText, RULES, type Rule, stateOf } from './support/operation-rules.ts'
 import { type SequenceSite, sequenceSite } from './support/operation-site.ts'
+import { broughtBack } from './support/operations.ts'
 import { expectUndamaged } from './support/undamaged.ts'
 
 let s: SequenceSite
@@ -313,13 +314,13 @@ describe(`rules that were wrong once, held to a fault (${dialectUnderTest}, stor
         if (wrongly)
           harmed(
             (method, path) => method === 'DELETE' && path.endsWith('/changes'),
-            async () =>
-              void (await s.ok(
-                'PUT',
-                `/document/${deep}/${publishes ? 'publish' : 'unpublish'}`,
-                publishes ? { publishSchedules: [{ culture: null }] } : { cultures: null },
-                run.workspace,
-              )),
+            async () => {
+              const { workspace } = run
+              if (!publishes)
+                await s.ok('PUT', `/document/${deep}/unpublish`, { cultures: null }, workspace)
+              else expect((await broughtBack(s, deep, workspace as string)).status).toBe(200)
+              return undefined
+            },
           )
         await step(run, { ...on, operation: 'undo', key: s.keys[removed] })
         expect(said()).toEqual(wrongly ? [fault] : [])
