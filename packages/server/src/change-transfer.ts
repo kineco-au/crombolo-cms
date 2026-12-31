@@ -221,7 +221,7 @@ import {
   sentCodeRefused,
   siteCodeIn,
 } from './published-code.ts'
-import { mediaGroupsSet, mediaPoliciesIn } from './settings-files.ts'
+import { mediaGroupsSet, mediaPoliciesIn, withMediaAccessOf } from './settings-files.ts'
 import { type FilesHeld, filesHeld, openStaged, sweepStaged } from './staged-media.ts'
 import {
   IMPORT_SOURCE,
@@ -5433,10 +5433,16 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         })
         continue
       }
-      // Story 604: what a page's or a media item's file says that no change carries.
+      // Story 604: what a page's file says that no change carries.
       if (node.redirects?.length && !keepsRest(node.key)) leftOut.push(earlierAddressesOf(node))
-      if (node.mediaAccess && !keepsRest(node.key))
-        leftOut.push(`who may see the media ${JSON.stringify(node.variants[0]?.name ?? node.key)}`)
+      const uploader = node.mediaAccess?.creator
+      if (uploader && !keepsRest(node.key)) {
+        const here = (await new MediaAccessRepository(db).itemAccess(node.key))?.creatorMemberKey
+        if (!here || normaliseUuid(here) !== normaliseUuid(uploader))
+          leftOut.push(
+            `the member who uploaded the media ${JSON.stringify(node.variants[0]?.name ?? node.key)}`,
+          )
+      }
       const parentKey = parentIn(node, node.kind)
       if (isOrdered(node.kind))
         placing.push({
@@ -5486,6 +5492,13 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
     // What it is measured from.
     const sources = new ChangeSourceRepository(db)
     const fileKeys = new Set(Object.keys(after.files))
+    const mediaRuled = set.nodes.filter(
+      (node) =>
+        node.mediaAccess &&
+        after.pages[normaliseUuid(node.key)] !== undefined &&
+        !keepsRest(node.key),
+    )
+    if (mediaRuled.length > 0) fileKeys.add(SETTINGS_MEDIA_ACCESS_FILE)
     const pageKeys = new Set(Object.keys(after.pages))
     let base: SiteSnapshot
     const stored = input.asImport ? undefined : await sources.base(input.source)
@@ -5540,6 +5553,12 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         `Nothing has been published from ${input.source} yet: name its base`,
         'Give base=now to measure from the site as it is, or base=<change key> to measure from the site as that change left it.',
       )
+
+    // Never less than it was measured from, or a rule the file doesn't say would be taken away.
+    const rulesWere = base.files[SETTINGS_MEDIA_ACCESS_FILE] ?? null
+    const rules = withMediaAccessOf(rulesWere, mediaRuled)
+    if (rules !== rulesWere) after.files[SETTINGS_MEDIA_ACCESS_FILE] = rules ?? ''
+    else if (rules !== null) after.files[SETTINGS_MEDIA_ACCESS_FILE] = rules
 
     // Story 927: a `schema.ts` says nothing by its version, which is Main's.
     const versioned = await atVersion()

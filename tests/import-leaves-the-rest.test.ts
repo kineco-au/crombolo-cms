@@ -156,6 +156,43 @@ for (const way of WAYS)
         expect(await s.served(login)).toBeNull()
       })
 
+    for (const replace of [false, true])
+      test(`who may see media arrives with it${replace ? ', replacing the site' : ''}, and an undo puts back what it had (story 1222)`, async () => {
+        const s = await importingSite(way)
+        const [album, photo, plain] = [
+          await s.make('album', { name: 'Album' }),
+          await s.make('photo', { name: 'Photo', title: 'From the file' }),
+          await s.make('photo', { name: 'Plain' }),
+        ]
+        await s.mediaAccess.save({ nodeKey: album, ...MEDIA_RULE })
+        await s.mediaAccess.setItemAccess(photo, { readPolicy: 'members', writePolicy: 'groups' })
+        const file = await s.file()
+        await s.remove(photo)
+        await s.mediaAccess.save({
+          nodeKey: album,
+          ...MEDIA_RULE,
+          groups: [{ name: 'Silver', read: true, write: true }],
+        })
+        await s.mediaAccess.save({ nodeKey: plain, ...MEDIA_RULE })
+        const seen = async () => ({
+          album: (await s.mediaAccess.byNodeKey(album))?.groups,
+          photo: await s.mediaAccess.itemAccess(photo),
+          plain: (await s.mediaAccess.byNodeKey(plain))?.publicRead,
+        })
+        const taken = await s.take(file, replace ? { replace: 'replace' } : {})
+        expect(taken.staged?.notStaged ?? []).toEqual([])
+        expect(await seen()).toMatchObject({
+          album: MEDIA_RULE.groups,
+          photo: { readPolicy: 'members', writePolicy: 'groups' },
+          plain: false,
+        })
+        await undone(s, taken)
+        expect(await seen()).toMatchObject({
+          album: [{ name: 'Silver', read: true, write: true }],
+          plain: false,
+        })
+      })
+
     for (const type of ['plain', 'quote', 'photo'] as const)
       test(`a field the file lacks stays (${type})`, async () => {
         const s = await importingSite(way)

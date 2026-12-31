@@ -13,7 +13,7 @@ As someone who moves a site between places, I want `push`, `pull`, `site import`
 
 Today `push` and `pull` replace one whole site with another at once (`copySite`, `installBundleContent`), and `site deploy` writes what no change holds beside its change (`deployRest`, `unheldOf`).
 
-**What stays outside a change,** by rule: member types, workflows, hostnames, users and groups, and members. A push leaves them as they are and says so once. The builder checks the list against `docs/changes.md` and `docs/workspaces.md` first: a change already holds redirects, media access and extensions' settings; webhooks and blueprints are in neither list, and `1120` lets blueprint commands take a workspace where `docs/workspaces.md` says none holds them; and whether a change holds a value migration (`schema/migrations`) hasn't been checked.
+**What stays outside a change,** by rule: member types, workflows, hostnames, users and groups, members, and webhooks. A push leaves them as they are and says so once. The builder checks the list against `docs/changes.md` and `docs/workspaces.md` first: a change already holds redirects, media access and extensions' settings; blueprints are in neither list, and `1120` lets blueprint commands take a workspace where `docs/workspaces.md` says none holds them; and whether a change holds a value migration (`schema/migrations`) hasn't been checked.
 
 **To be decided by the maintainer:**
 
@@ -55,3 +55,8 @@ An outline; the builder brings a plan before building.
 - [ ] An extension's content: as decided.
 - [ ] The pairs and sequences of `938` include a push published and undone.
 - [ ] The guides and walkthroughs that push, pull or deploy are corrected, their words approved by the maintainer first, and the upgrade notes say what a script that pushes must now do.
+
+## Implementation
+
+- **Who may see a media item** is staged with a whole site: `withMediaAccessOf` in `settings-files.ts` lays what the file says over the site's `settings/media-access.jsonl`, by the rules an import straight to Main has (`tests/media-access-file.test.ts` has the cases). Tried both ways in `tests/import-leaves-the-rest.test.ts`.
+- **Webhooks** stay outside a change (story `708`): the export has none and an import takes none.

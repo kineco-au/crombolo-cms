@@ -10,6 +10,8 @@ import { join } from 'node:path'
 import { RemotePermissions, typeTemplateKey } from '@crombolo/core'
 import {
   ContentTypeRepository,
+  DocumentRepository,
+  MediaAccessRepository,
   PublicAccessRepository,
   UserGroupRepository,
   WorkspaceRepository,
@@ -309,6 +311,52 @@ describe(`a site bundle staged as a change (${dialectUnderTest})`, () => {
     expect(next.status, JSON.stringify(next.body)).toBe(200)
     await s.merge(next.body.workspace as string)
     expect(await access.ruleOf(home)).toBeNull()
+  }, 60_000)
+
+  test('carries who may see a media item, and leaves what it does not say (story 1222)', async () => {
+    const s = await site()
+    const { db } = s.h.server
+    const types = new ContentTypeRepository(db, { kind: 'media' })
+    const contentTypeKey = (await types.byAlias('Folder'))?.key as string
+    const media = new DocumentRepository(db, {
+      kind: 'media',
+      nodeState: s.h.server.schema.nodeState,
+    })
+    const album = async (name: string) =>
+      (
+        await media.create({
+          key: crypto.randomUUID(),
+          contentTypeKey,
+          parentKey: null,
+          values: [],
+          variants: [{ culture: null, segment: null, name }],
+        })
+      ).key
+    const [shut, other] = [await album('Shut'), await album('Other')]
+    const access = new MediaAccessRepository(db)
+    const rule = (group: string) => ({
+      publicRead: false,
+      groups: [{ name: group, read: true, write: false }],
+      newRead: null,
+      newWrite: null,
+    })
+    await access.save({ nodeKey: shut, ...rule('Gold') })
+    const bundle = await s.checkout()
+    await access.remove(shut)
+    await access.save({ nodeKey: other, ...rule('Silver') })
+    const staged = await s.stage(bundle, 'source=ci&into=CI&base=now')
+    expect(staged.status, JSON.stringify(staged.body)).toBe(200)
+    expect(staged.body.leftOut).toEqual([])
+    await s.merge(staged.body.workspace as string)
+    const groups = async (key: string) =>
+      (await access.byNodeKey(key))?.groups.map(({ name }) => name)
+    expect(await groups(shut)).toEqual(['Gold'])
+    expect(await groups(other)).toEqual(['Silver'])
+    // The same again changes nothing, and with prune takes away nothing it doesn't name.
+    const again = await s.stage(bundle, 'source=ci&into=CI&prune=true&check=true')
+    expect(again.status, JSON.stringify(again.body)).toBe(200)
+    expect(again.body.files).toEqual([])
+    expect(await groups(other)).toEqual(['Silver'])
   }, 60_000)
 
   test('a checkout with no database is staged as its files: a definition changed, no page touched', async () => {
