@@ -38,7 +38,7 @@ point at `docs/stories/`.
   - `codeFromHost: true` in `crombolo.config.ts` is for a site whose host delivers its config, packages and server code. They stay out of every change there: an import and a deploy name what they leave out. `docs/bundles.md`, "Where the host delivers the code".
 
   - **On several servers that don't share a folder, a publish or an undo of these files is refused**, saying why, and nothing of it is published, its pages included. In 0.117.0 publishing a config or a route there worked, and put it on one server only. Put the site's code on each server the way you deploy it, and undo the change to those files in the workspace, or set `codeFromHost` so that an import and a deploy leave them out. Pages, templates and components are published as before.
-  - `crombolo workspace push --check` to a workspace it is linked to says so when the other site would refuse the push for user groups or code that are held outside it. It said nothing before, and the push was then refused.
+  - `crombolo workspace push` without `--yes`, to a workspace it is linked to, says so when the other site would refuse the push for user groups or code that are held outside it. It said nothing before, and the push was then refused.
 
   Migration 187, `AddServerPlace`, adds a column to `server` and rewrites nothing. No new command. `docs/workspaces.md`, `docs/content-transfer.md`.
 
