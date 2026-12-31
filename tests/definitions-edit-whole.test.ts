@@ -27,6 +27,7 @@ import {
   type Site,
   site,
   sitesUndamaged,
+  type,
   workflow,
 } from './support/waiting-workspaces.ts'
 
@@ -42,11 +43,11 @@ afterEach(async () => {
 const FILE = 'schema/member-types/customer.type.ts'
 const NEWS = 'components/workflows/noteReview.ts'
 const customer = (...fields: Array<[string, string]>) =>
-  `import { memberType, ${[...new Set(fields.map(([, type]) => type))].join(', ')} } from '@crombolo/crombolo/schema'
+  `import { memberType, ${[...new Set(fields.map(([, editor]) => editor))].join(', ')} } from '@crombolo/crombolo/schema'
 
 export const customer = memberType({
   name: 'Customer',
-  properties: { ${fields.map(([field, type]) => `${field}: { type: ${type}, name: '${field}' }`).join(', ')} },
+  properties: { ${fields.map(([field, editor]) => `${field}: { type: ${editor}, name: '${field}' }`).join(', ')} },
 })
 `
 const BOTH = customer(['nickname', 'textstring'], ['city', 'textstring'])
@@ -57,6 +58,8 @@ export const enUS = language({ iso: 'en-US', name: 'English (US)', default: true
 
 export const daDK = language({ iso: 'da-DK', name: 'Danish', fallback: enUS })
 `
+const OLDER =
+  "The files here are older than the site's definitions, so nothing was changed. Bring what was changed since into them first."
 const ADMIN = {
   id: crypto.randomUUID(),
   name: 'Someone',
@@ -233,7 +236,7 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
         if (inEdit && trees.includes(id)) editHolds.resolve()
         if (!inEdit && id === Locks.ContentTree) {
           pagesHeld.resolve()
-          await Promise.race([editHolds.promise, Bun.sleep(3_000)])
+          await Promise.race([editHolds.promise, Bun.sleep(1_000)])
         }
         return run()
       })
@@ -241,11 +244,18 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
     undo.push(() => {
       locks.withLock = withLock
     })
-    const other = holdingEveryItem(s.db, async () => 'held')
-    await pagesHeld.promise
+    let other: Promise<string> | undefined
     // A field given another type writes items again, so the edit holds them all.
     const area = customer(['nickname', 'textarea'], ['city', 'textstring'])
-    const [answer, ended] = await Promise.all([edits(s, { edits: { [FILE]: area } }), other])
+    const answer = await meanwhile(
+      'definitions:copied',
+      async () => {
+        other = holdingEveryItem(s.db, async () => 'held')
+        await pagesHeld.promise
+      },
+      () => edits(s, { edits: { [FILE]: area } }),
+    )
+    const ended = await other
     expect(answer.status, await answer.clone().text()).toBe(200)
     expect(ended).toBe('held')
     expect(held).toEqual([Locks.Schema, Locks.MediaTree, Locks.ContentTree, Locks.MemberTree])
@@ -323,15 +333,29 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
     ] as const) {
       const answer = await ask()
       expect(answer.status).toBe(409)
-      expect(((await answer.json()) as Record<string, string>)[words]).toBe(
-        "The files here are older than the site's definitions, so nothing was changed. Bring what was changed since into them first.",
-      )
+      expect(((await answer.json()) as Record<string, string>)[words]).toBe(OLDER)
       expect(await stateOf(s)).toEqual(before)
     }
     writeFileSync(join(s.root, 'schema/schema.ts'), schemaTs('99.0.0'))
     await s.ok(await byFile())
     await s.ok(await apply())
     expect(new Map((await stateOf(s)).files).get(FILE)).toBe(CITY)
+  })
+
+  test('and a type’s file saved in the back office on them is refused in the same words', async () => {
+    const s = await site()
+    const { revision } = await currentSchemaState(s.db)
+    await s.db.transaction((tx) =>
+      appendSchemaState(tx, { version: '99.0.0', revision, status: 'current' }),
+    )
+    const before = await stateOf(s)
+    const note = await new ContentTypeRepository(s.db).byAlias('note')
+    const answer = await s.call(s.admin, 'PUT', `${API}/types/${note?.key}/source`, {
+      content: type('note', 'Memo'),
+    })
+    expect(answer.status).toBe(409)
+    expect(((await answer.json()) as { message: string }).message).toBe(OLDER)
+    expect(await stateOf(s)).toEqual(before)
   })
 
   test('is refused where another change got in since it was checked, and goes in when sent again', async () => {

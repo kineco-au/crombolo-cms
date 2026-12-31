@@ -206,7 +206,7 @@ export function workflowsChanged(
 }
 
 /** The rest of these files would undo what was changed since: the edit is of them all. */
-const FILES_BEHIND =
+export const FILES_BEHIND =
   "The files here are older than the site's definitions, so nothing was changed. Bring what was changed since into them first."
 
 const NOT_WRITABLE = {

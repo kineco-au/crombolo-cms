@@ -506,7 +506,7 @@ import { createPeopleExchange } from './remote-people.ts'
 import { createRemoteSeo } from './remote-seo.ts'
 import { createUndoRoutes } from './remote-undo.ts'
 import { createRemoteWebhooks } from './remote-webhooks.ts'
-import { createSchemaTransfer, UPLOAD_LIMITS } from './schema-transfer.ts'
+import { createSchemaTransfer, FILES_BEHIND, UPLOAD_LIMITS } from './schema-transfer.ts'
 import { createServedApi } from './served-api.ts'
 import {
   isSchemaWrite,
@@ -6913,7 +6913,12 @@ export async function createServer(
               return { applied: false, reason: saved.failure.reason, problems: [] }
             const { report } = saved
             await afterSync(report)
-            return { applied: wasTaken(report), reason: report.reason, problems: report.problems }
+            const older = report.action === 'skipped-older'
+            return {
+              applied: wasTaken(report),
+              reason: older ? FILES_BEHIND : report.reason,
+              problems: report.problems,
+            }
           },
           by: principal.id,
         })
