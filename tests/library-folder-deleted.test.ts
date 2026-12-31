@@ -352,6 +352,18 @@ describe(`its undo (${dialectUnderTest}, story 1273)`, () => {
     expect(await all()).toEqual(OUT)
   })
 
+  test('is undone in turn, which deletes the folder with all in it again, and so on', async () => {
+    const s = await library()
+    const { box, all } = await s.stocked()
+    await s.ok(await s.bin(box))
+    await s.ok(await s.revert((await s.changes())[0]?.id))
+    const [undo] = await s.waiting(s.admin)
+    await s.ok(await s.merge(s.admin, undo?.key as string))
+    expect(await all()).toEqual(OUT)
+    await s.ok(await s.revert((await s.changes())[0]?.id))
+    expect(await all()).toEqual(BINNED)
+  })
+
   test('is done at once by an administrator once it was deleted for good', async () => {
     const s = await library()
     const { box, all } = await s.stocked()
