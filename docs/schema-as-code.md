@@ -159,8 +159,8 @@ export const subEditors = userGroup({
 - **Over the remote, a group's file is an administrator's to bring** (story 482). A
   change, a schema edit or a bundle carrying one that is new, or differs from the site's,
   is taken only from an administrator signed in as themselves, never from CI or an API
-  client: the file sets what the group's members may do. A pipeline moves groups with the
-  site's own files, as a deploy or a whole-site push does.
+  client: the file sets what the group's members may do. A whole-site push to a site in use
+  leaves its groups as they are (story 1222).
 
 ## Definitions in TypeScript
 

@@ -1097,8 +1097,8 @@ Management API's (above, "Moving a change without the remote").
   fitted to the site as an import's is ([`content-transfer.md`](content-transfer.md#media)), and a
   language changed on both sides is a conflict that leaves the others alone.
 - **Definitions go too** (story `505`): `schema.ts`, `languages.ts`, a
-  data, media or member type's `.type.ts` in `schema/`, and `.ts` set-up in
-  `user-groups/`, `forms/` and `workflows/`. A webhook is not: it is each environment's
+  data or media type's `.type.ts`, and `.ts` set-up in `user-groups/` and `forms/`. A member
+  type and a workflow don't: no change holds one (stories 680, 1204). Nor does a webhook: it is each environment's
   own (story 708), and a file in `schema/webhooks/` is never carried. A page
   type, block type or composition is its `.type.ts` under `components/`, which is code
   and needs *Install code*, as its template does.

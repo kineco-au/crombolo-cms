@@ -377,6 +377,17 @@ point at `docs/stories/`.
 
 ### Content files and imports
 
+- **Replacing a site leaves its member types, and what members filled in, as they are (1222).** Since 0.14.0, putting one site in place of another took each member type, and each field of one, that the other site didn't have, and said nothing of it. What members had filled in there was no longer shown. That was so for a push of a whole site, a copy into a folder that has a site, `site import --replace` written straight to Main, and a host's `contentImport()` with `replace`. A replace of a site that has a member or a page now leaves its member types, workflows and user groups, and the file's don't come in. `contentImport()` names those that differ, as `left`.
+
+  **Nothing members filled in was deleted.** Put the field, or the type, back under the same alias and the answers are shown again. `crombolo types purge` is what deletes them, so don't run it before you have looked.
+
+  No migration and no new command. `docs/content-transfer.md`, "Replacing a site".
+
+  *Upgrading:*
+  - Look at the fields of your member types on each site that was replaced. Where one is missing, add it again under the alias it had.
+  - A replace no longer brings member types, workflows or user groups to a site in use. Set them there.
+  - A replace is refused where a workflow or a member type here uses a type or data type that the file lacks. Change or remove that workflow or field first.
+
 - **An export of content files leaves one file for each item (1110).** `crombolo content export --all` after a page was moved wrote its file in the new folder and left the one in the old, and the next `crombolo site apply` stopped on the same page in two files. The same went for media, for the Library, and for what was renamed or deleted.
   - A file whose item is somewhere else now, or is gone, is removed, with a folder that is left empty. The command names each, and lists them as `removed` with `-o json`.
   - A file that names nothing on the site is left and named, as `left`. So is one that can't be read as a content file.
