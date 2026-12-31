@@ -21,7 +21,8 @@ const closed = async () => {
 afterEach(closed)
 
 const KEYS = new Map([...'ABCD'].map((name) => [name, crypto.randomUUID()]))
-const keyOf = (name: string) => KEYS.get(name) as string
+const X = crypto.randomUUID()
+const keyOf = (name: string) => (name === 'X' ? X : KEYS.get(name)) as string
 
 /** A site with A, B, C and D at the top of a tree. */
 async function letters(kind: Kind) {
@@ -32,15 +33,21 @@ async function letters(kind: Kind) {
     document: { documentType: { id: site.pageType } },
     media: { mediaType: { id: SYSTEM_MEDIA_TYPE_KEYS.Folder } },
   }[kind]
-  for (const [name, id] of KEYS)
-    await site.ok('POST', `/${kind}`, {
-      id,
-      parent: null,
-      ...type,
-      values:
-        kind === 'media' ? [] : [{ alias: 'title', culture: null, segment: null, value: name }],
-      variants: [{ culture: null, segment: null, name }],
-    })
+  const make = (name: string, workspace?: string) =>
+    site.ok(
+      'POST',
+      `/${kind}`,
+      {
+        id: keyOf(name),
+        parent: null,
+        ...type,
+        values:
+          kind === 'media' ? [] : [{ alias: 'title', culture: null, segment: null, value: name }],
+        variants: [{ culture: null, segment: null, name }],
+      },
+      workspace,
+    )
+  for (const name of KEYS.keys()) await make(name)
   const remote = async (path: string, init: RequestInit = {}) => {
     const answer = await site.h.server.fetch(
       new Request(`${ORIGIN}${REMOTE_API_PATH}/environments/production/${path}`, {
@@ -53,7 +60,7 @@ async function letters(kind: Kind) {
   }
   const order = async () =>
     (await new DocumentRepository(site.db).ofKind(kind).children(null, 0, 100)).items
-      .flatMap(({ key }) => [...KEYS].find(([, each]) => each === key)?.[0] ?? [])
+      .flatMap(({ key }) => [...'ABCDX'].find((name) => keyOf(name) === key) ?? [])
       .join('')
   /** The newest change of Main's, as it is taken from here. */
   const newest = async () => {
@@ -73,7 +80,40 @@ async function letters(kind: Kind) {
     await site.publishing(workspace)
     return newest()
   }
-  return { site, remote, order, changed, newest }
+  const inOrder = (names: string) =>
+    changed(async (w) => {
+      const repository = new DocumentRepository(site.db, {
+        nodeState: site.h.server.schema.nodeState,
+      })
+      const id = (await new WorkspaceRepository(site.db).byKey(w))?.id as number
+      const sorting = [...names].map((name, sortOrder) => ({ key: keyOf(name), sortOrder }))
+      expect(await repository.ofKind(kind).inWorkspace(id).sort(null, sorting)).toBe('sorted')
+    })
+  const binned = () =>
+    changed((w) => site.ok('PUT', `/${kind}/${keyOf('B')}/move-to-recycle-bin`, undefined, w))
+  const restored = async () => {
+    await site.ok('PUT', `/recycle-bin/${kind}/${keyOf('B')}/restore`, { target: null })
+    return newest()
+  }
+  const made = () => changed((w) => make('X', w))
+  return { site, remote, order, binned, inOrder, restored, made }
+}
+
+type Letters = Awaited<ReturnType<typeof letters>>
+type Taken = Awaited<ReturnType<Letters['binned']>>
+
+/** Stages each in one workspace, publishes it, and says the order then. */
+async function taken(to: Letters, changes: readonly Taken[]): Promise<string> {
+  let into = ''
+  for (const change of changes) {
+    const query = into ? `&into=${into}` : ''
+    const answer = await to.remote(`changes?stage=true${query}`, { method: 'PUT', ...change })
+    const said = (await answer.json()) as { workspace: string; conflicts: unknown[] }
+    expect(said.conflicts).toEqual([])
+    into = said.workspace
+  }
+  await to.site.publishing(into)
+  return to.order()
 }
 
 describe(`a deletion taken back by a change staged after it (${dialectUnderTest}, story 1164)`, () => {
@@ -83,39 +123,42 @@ describe(`a deletion taken back by a change staged after it (${dialectUnderTest}
   ]))
     test(`${kind}${between}: it is where it is on the site the changes are from`, async () => {
       const from = await letters(kind)
-      const changes = [
-        await from.changed((w) =>
-          from.site.ok('PUT', `/${kind}/${keyOf('B')}/move-to-recycle-bin`, undefined, w),
-        ),
-      ]
-      if (between)
-        changes.push(
-          await from.changed(async (w) => {
-            const repository = new DocumentRepository(from.site.db, {
-              nodeState: from.site.h.server.schema.nodeState,
-            })
-            const id = (await new WorkspaceRepository(from.site.db).byKey(w))?.id as number
-            const sorting = [...'DCA'].map((name, sortOrder) => ({ key: keyOf(name), sortOrder }))
-            const sorted = await repository.ofKind(kind).inWorkspace(id).sort(null, sorting)
-            expect(sorted).toBe('sorted')
-          }),
-        )
-      await from.site.ok('PUT', `/recycle-bin/${kind}/${keyOf('B')}/restore`, { target: null })
-      changes.push(await from.newest())
+      const changes = [await from.binned()]
+      if (between) changes.push(await from.inOrder('DCA'))
+      changes.push(await from.restored())
       const should = await from.order()
       expect([...should].sort().join('')).toBe('ABCD')
       await closed()
-
-      const to = await letters(kind)
-      let into = ''
-      for (const change of changes) {
-        const query = into ? `&into=${into}` : ''
-        const answer = await to.remote(`changes?stage=true${query}`, { method: 'PUT', ...change })
-        const said = (await answer.json()) as { workspace: string; conflicts: unknown[] }
-        expect(said.conflicts).toEqual([])
-        into = said.workspace
-      }
-      await to.site.publishing(into)
-      expect(await to.order()).toBe(should)
+      expect(await taken(await letters(kind), changes)).toBe(should)
     })
+})
+
+describe(`what is placed after an order staged in the same workspace (${dialectUnderTest}, story 1164)`, () => {
+  for (const kind of KINDS) {
+    test(`${kind}: one restored that is in the recycle bin there`, async () => {
+      const from = await letters(kind)
+      const deletion = await from.binned()
+      const changes = [await from.inOrder('DCA'), await from.restored()]
+      const should = await from.order()
+      await closed()
+      const to = await letters(kind)
+      expect(await taken(to, [deletion])).toBe('ACD')
+      expect(await taken(to, changes)).toBe(should)
+    })
+
+    test(`${kind}: one made`, async () => {
+      const from = await letters(kind)
+      const changes = [await from.inOrder('DCAB'), await from.made()]
+      expect(await from.order()).toBe('DCABX')
+      await closed()
+      expect(await taken(await letters(kind), changes)).toBe('DCABX')
+    })
+
+    test(`${kind}: another order`, async () => {
+      const from = await letters(kind)
+      const changes = [await from.inOrder('DCBA'), await from.inOrder('DCAB')]
+      await closed()
+      expect(await taken(await letters(kind), changes)).toBe('DCAB')
+    })
+  }
 })
