@@ -74,14 +74,14 @@ What they asked for, 2026-12-31:
 
 ## Acceptance criteria
 
-- [ ] Every part of a workflow and of a member type can be made, changed and removed on a hosted site with no folder of it here.
-- [ ] Removing a field says the type, the field and how many members have filled it in; more by then is refused, and nothing is written.
-- [ ] Two servers, one with files of its own: both take each change with no restart, and that one starts again in production.
-- [ ] The host's function sets and removes member types by name with `runtimeInstalls` off and content locked, before a replace and after, whole or nothing. It is in the audit log as the host's. A workflow's file is refused by name.
-- [ ] Called from a process beside a running server, on SQLite and on Postgres: that server shows the new field, and no longer a removed one, within 5 seconds (`1066`) and with no restart.
-- [ ] `check` names the type, the field, its type and how many members have an answer. The call made later takes what was shown, and is refused where more would go.
-- [ ] A call that only adds needs neither `check` nor `accept`.
-- [ ] Tried on a site whose version of the definitions was lowered by a replace (`1261`): a required field set there is required.
-- [ ] Refused for anyone but an administrator. Each is in the audit log. A dry run changes nothing.
-- [ ] An older remote, and a site where `schemaWritable` is false, are each said in words that are true.
-- [ ] On SQLite and Postgres; the guides, `docs/remote-protocol.md`, `docs/api.md` and the release notes say it.
+- [x] Every part of a workflow and of a member type can be made, changed and removed on a hosted site with no folder of it here.
+- [x] Removing a field says the type, the field and how many members have filled it in; more by then is refused, and nothing is written.
+- [x] Two servers, one with files of its own: both take each change with no restart, and that one starts again in production.
+- [x] The host's function sets and removes member types by name with `runtimeInstalls` off and content locked, before a replace and after, whole or nothing. It is in the audit log as the host's. A workflow's file is refused by name.
+- [x] Called from a process beside a running server, on SQLite and on Postgres: that server shows the new field, and no longer a removed one, within 5 seconds (`1066`) and with no restart.
+- [x] `check` names the type, the field, its type and how many members have an answer. The call made later takes what was shown, and is refused where more would go.
+- [x] A call that only adds needs neither `check` nor `accept`.
+- [x] Tried on a site whose version of the definitions was lowered by a replace (`1261`): a required field set there is required.
+- [x] Refused for anyone but an administrator. Each is in the audit log. A dry run changes nothing.
+- [x] An older remote, and a site where `schemaWritable` is false, are each said in words that are true.
+- [x] On SQLite and Postgres; the guides, `docs/remote-protocol.md`, `docs/api.md` and the release notes say it.

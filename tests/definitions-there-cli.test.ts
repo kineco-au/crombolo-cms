@@ -10,6 +10,7 @@ import { CliTokenPermissions } from '@crombolo/core'
 import { UserGroupRepository } from '@crombolo/data'
 import { newMember, type ServerHandle, siteMemberPorts } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { REMOTE_DISCOVERY_PATH } from '../packages/server/src/remote-paths.ts'
 import { commandBeside } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, V1 } from './support/harness.ts'
@@ -63,6 +64,7 @@ describe(`with --profile (${dialectUnderTest})`, () => {
   let s: Site
   let other: ServerHandle
   let listening: ReturnType<typeof Bun.serve>
+  let older = false
   let dir: string
   let admin: (...args: string[]) => ReturnType<typeof commandBeside>
   let editor: typeof admin
@@ -101,7 +103,18 @@ describe(`with --profile (${dialectUnderTest})`, () => {
   beforeAll(async () => {
     s = await site({ files: { [FILE]: CUSTOMER }, cliTokens: true })
     other = await secondServer(s.admin.server)
-    listening = Bun.serve({ port: 0, fetch: (request) => s.admin.server.fetch(request) })
+    listening = Bun.serve({
+      port: 0,
+      async fetch(request) {
+        const answer = await s.admin.server.fetch(request)
+        if (!older || !request.url.endsWith(REMOTE_DISCOVERY_PATH)) return answer
+        const found = (await answer.json()) as { capabilities: string[] }
+        const capabilities = found.capabilities.filter(
+          (one) => !/^(member-type|workflow)-edits$/.test(one),
+        )
+        return Response.json({ ...found, capabilities })
+      },
+    })
     dir = mkdtempSync(join(process.cwd(), 'output', 'definitions-there-'))
     writeFileSync(join(dir, 'profiles'), `[prod]\nurl = "http://localhost:${listening.port}"\n`)
     const groups = new UserGroupRepository(s.db)
@@ -130,6 +143,25 @@ describe(`with --profile (${dialectUnderTest})`, () => {
       const refused = await editor(...args)
       expect(refused.code, refused.out).toBe(ERROR_KINDS.refused.exitCode)
       expect((await done(...args, '--dry-run')).changed).toBe(false)
+    }
+    expect(files()).toEqual(before)
+  })
+
+  test('a site of an earlier release is said to be one, and keeps what it has', async () => {
+    const before = files()
+    older = true
+    try {
+      for (const [kind, ...args] of [
+        ['member types', 'types', 'update', 'customer', '--name', 'People'],
+        ['workflows', 'workflows', 'update', 'legalReview', '--name', 'Theirs'],
+      ]) {
+        const refused = await admin(...args)
+        expect(refused.code, refused.out).toBe(ERROR_KINDS.refused.exitCode)
+        expect(refused.err).toContain(`The ${kind} of prod can't be changed from the command line.`)
+        expect(refused.err).toContain('needs a newer crombolo')
+      }
+    } finally {
+      older = false
     }
     expect(files()).toEqual(before)
   })
