@@ -57,7 +57,9 @@ import {
   RedirectRepository,
   readWorkflows,
   type ScheduledAnswer,
+  SETTINGS_EXTENSIONS_PREFIX,
   type Workspace,
+  WorkspaceFileRepository,
   type WorkspaceUntil,
   WorkspaceUntilRepository,
 } from '@crombolo/data'
@@ -82,6 +84,11 @@ import {
   protectedPageReason,
   sweepExtensionTypes,
 } from './extension-root.ts'
+import {
+  type ExtensionSettingsPublished,
+  settingsSaid,
+  settingsWritten,
+} from './extension-settings-tried.ts'
 import { installedExtensions, upgradedSince, waitingIn } from './extension-versions.ts'
 import { createFileIntake, TemporaryFileMissingError } from './file-intake.ts'
 import { createFileItemCheck, type FileWinners } from './file-items.ts'
@@ -279,6 +286,8 @@ export interface NodeOperationsOptions {
   /** Who a redirect's cache instruction says it is from; the node, unless said otherwise. */
   instructedBy?: string
   mediaFiles: MediaFileStore
+  /** How extensions start with the settings a publish writes; absent where no server runs. */
+  extensionSettings?: ExtensionSettingsPublished
   /** Story 943: media deleted for good is recorded, where nothing else is. */
   deletionsRecorded?: 'deletions'
   email?: EmailPort
@@ -834,6 +843,14 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
     if (moves.size > 0) return { before: await tracker.capture([...moves]), kept: false }
     return { before: [], kept: !opens }
   }
+  /** The extensions whose settings publishing these workspaces writes. */
+  const extensionSettingsIn = async (workspaces: readonly Workspace[]) => {
+    const files = new WorkspaceFileRepository(db)
+    const all = []
+    for (const { id } of workspaces)
+      all.push(...(await files.changes(id, SETTINGS_EXTENSIONS_PREFIX)))
+    return settingsWritten(all.map(({ path, now }) => ({ path, after: now ?? null })))
+  }
   // Story 1151: what a restore is told as, its change being the publish's own.
   const mediaTold = createMediaEventSink({ webhooks: options.webhooks })
   const libraryTold = createElementEventSink({ webhooks: options.webhooks })
@@ -946,6 +963,7 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         db,
         list.map((w) => w.id),
       )
+      const settings = await extensionSettingsIn(list)
       const mediaFrom = await latestCheckpoint(db)
       let late = false
       let nudge = false
@@ -1069,7 +1087,11 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
         if (back.length > 0 && !outcome?.ok) await deleted.putAway(back)
       }
       if (!outcome.ok) return { ...outcome, plan: await saidTo(outcome.plan, principal) }
-      if (outcome.rehearsed) return outcome
+      const { extensionSettings } = options
+      if (outcome.rehearsed)
+        return extensionSettings
+          ? warned(outcome, await settingsSaid(settings, extensionSettings.tried))
+          : outcome
       if (nudge) options.nudgeEvents?.()
       // Story 659: what a staged change carried goes live with its merge, and only then.
       for (const w of list) await after(() => putHeldFilesLive(db, options.mediaFiles.store, w.key))
@@ -1080,7 +1102,10 @@ export function createNodeOperations(options: NodeOperationsOptions): NodeOperat
       const shown = cache?.media
       if (shown) await after(() => mediaToldSince(db, shown, mediaFrom))
       await after(() => tracker.commit(before))
-      const made = warned(outcome, late ? [PUBLISHED_NOT_FINISHED] : [])
+      const made = warned(outcome, [
+        ...(late ? [PUBLISHED_NOT_FINISHED] : []),
+        ...(extensionSettings ? await settingsSaid(settings, extensionSettings.settled) : []),
+      ])
       await run.made?.(made)
       if (!tried?.changes) return made
       return warned(made, await packagesSaid(db, options.config.siteDir, options.stopping))

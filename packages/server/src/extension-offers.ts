@@ -47,7 +47,7 @@ export const offerOf = (bundle: Pick<ServerBundle, 'id' | 'fields' | 'functions'
 /** Why one that is not granted, or is turned off, cannot be asked. */
 export const NOT_GRANTED = 'it is not granted'
 
-const quiet: BundleLog = { info: () => {}, warn: () => {}, error: () => {} }
+export const quiet: BundleLog = { info: () => {}, warn: () => {}, error: () => {} }
 
 /** One extension asked something: what it `told`, or `unknown`, why it could not be asked. */
 export interface AskedExtension<T> {
