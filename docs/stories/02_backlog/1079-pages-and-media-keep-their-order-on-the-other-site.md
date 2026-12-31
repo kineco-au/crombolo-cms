@@ -50,8 +50,11 @@ Found by the second site of `1049`, 2026-12-30, by random runs, and reproduced b
 
 **Seen 2026-12-31 while `1138` was built,** by a sequence of the second site, tree `pages`, with no request in it: `one workspace: move Item`, `one workspace: bin Spare`, `one workspace: go live`, `Main: undo step 3`. It ends "in Above the order is Before, After, Item, not Before, Item, After": undoing a published move leaves another order on the second site. Moving Item with a change to Spare shows it too.
 
+**Decided by the maintainer, 2026-12-31,** for when an open workspace carries its orders: an order given by hand in a workspace, met by a staged change that orders the same items differently, is a conflict to settle, and is never written over. It can't come about before this story: a workspace holding a staged change takes no order by hand, one opened for editing can't be staged into (`into` answers 404), and an open workspace is sent without its orders. Staging the same source again has its own check (`ordersOf`, `staging-again.ts`), tried for pages and not for media.
+
 ## Acceptance criteria
 
+- [ ] An order given by hand in a linked workspace and one that arrives for the same items are a conflict, for pages and media, and each answer works; staging again over a hand order of media is tried as it is for pages.
 - [ ] A published move that is undone leaves the same order on both sites: the sequence above is kept and passes.
 - [ ] A test shows each fault first, committed failing.
 - [ ] After each of these the order is the same on both sites, for pages, media and Library items.
