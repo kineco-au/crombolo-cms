@@ -708,6 +708,16 @@ export function createSchemaTransfer(
     return why === undefined ? undefined : refused(409, why, undefined, 'files-waiting')
   }
 
+  /** Refused where the files here are older than Main's definitions, or are held back from them. */
+  const filesBehind = async () => {
+    const held = filesHeldBack(config)
+    if (held) return refused(409, held, undefined, 'server-behind')
+    const here = { version: currentSettings().version, revision: config.schemaRevision }
+    return compareStates(here, await currentSchemaState(db)) < 0
+      ? refused(409, FILES_BEHIND, undefined, 'files-behind')
+      : undefined
+  }
+
   const changedHere = (paths: string[]) =>
     refused(
       409,
@@ -825,7 +835,7 @@ export function createSchemaTransfer(
           409,
           "This site's schema changes only with a deploy, so it can't be imported here.",
         )
-      const early = await notReady()
+      const early = (await notReady()) ?? (await filesBehind())
       if (early) return early
       // Checked again: the site may have changed since the upload.
       const { problems, findings, settings, at } = await check(pending.files)
@@ -921,13 +931,8 @@ export function createSchemaTransfer(
             'in-workspace',
           )
       }
-      if (by !== 'schema') {
-        const behind = filesHeldBack(config)
-        if (behind) return refused(409, behind, undefined, 'server-behind')
-        const here = { version, revision: config.schemaRevision }
-        if (compareStates(here, await currentSchemaState(db)) < 0)
-          return refused(409, FILES_BEHIND, undefined, 'files-behind')
-      }
+      const behind = await filesBehind()
+      if (behind) return behind
       const { problems, findings, settings, answers, workflows, at } = await check(edits)
       const { unknown, withdraws } =
         problems.length === 0 && Object.keys(edits).some(isWorkflowPath)

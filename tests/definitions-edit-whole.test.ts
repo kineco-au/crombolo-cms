@@ -186,10 +186,9 @@ describe(`an edit of member types and workflows (${dialectUnderTest})`, () => {
       throw new Error('stopped here')
     }
     expectServerError('definitions/edits')
-    const answer = await edits(s, accepted)
+    await expect(edits(s, accepted)).rejects.toThrow('stopped here')
     back()
     expect(threw).toBe(true)
-    expect(answer.status).toBe(500)
     expect(await stateOf(s)).toEqual(before)
 
     await s.ok(await edits(s, accepted))
