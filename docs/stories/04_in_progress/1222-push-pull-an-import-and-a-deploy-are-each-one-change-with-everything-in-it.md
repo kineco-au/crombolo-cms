@@ -1,7 +1,7 @@
 # 1222 — Push, pull, an import and a deploy are each one change with everything in it
 
 **Epic:** S — Workspaces and changes · **Priority:** must · **Size:** L · **Release:** 0.118.0
-**Depends on:** 1220, 1221, 1255, 1256
+**Depends on:** 1220, 1221, 1255, 1256, 1257
 
 ## Story
 
@@ -85,12 +85,7 @@ An outline; the builder brings a plan before building.
 
 **Made again from the file the site has.** The file is kept, sealed as it came, until the change is published or discarded. Its passphrase is sent again, and never kept. It counts towards nothing the site shows, and goes with the change.
 
-**Jobs.** Today only a pull and a push are jobs. A publish and an undo are answered on their own connection, for up to an hour (`1237`); a proxy may close it before that, and the site carries on. `crombolo` then says that a publish or a staging *may still be* going on and how to look, and says nothing of the kind for an undo.
-
-- A job is a row in the database, so every server of the site answers for it.
-- One whose server went away ends as failed. For a push that takes up to 10 minutes today, and a step longer than that is called failed while it still runs, as nothing says in between that it is alive. These jobs say so each few seconds, and are failed after a minute of silence.
-- **A stopped publish has happened or not** (`1098`), so its job ends as what the change is, published or not, and never as failed where the change is live.
-- The back office and the command both use it for a whole-site change.
+**Jobs** are `1257`, a story of its own (the maintainer, 2026-12-31): the command and the back office both ask for one, for a whole-site change as for any other.
 
 **A host's own refusal** is shown in the host's words, a 413 for a file larger than it takes among them.
 
@@ -109,10 +104,7 @@ An outline; the builder brings a plan before building.
 
 **A host sets them in its own process** with a function of `1256`, before a replace or after it. What people who host asked of it is kept there.
 
-**To be decided by the maintainer: a site with neither content nor members.** People who host would like both kinds to come in the same act as first content there, decided by what the site holds and never by the option passed: their `firstContent` may go into a site that has content, where left out and named is right.
-
-- *What it takes:* one question asked under the import's lock, whether the site has any page, media item, Library item or member, the bin included; and both kinds written in the import's transaction. It is small. The same rule would serve a whole-site push into such a site, and `crombolo pull` into an empty folder, which starts a site.
-- *What it risks:* a workflow arrives with nobody having looked at it, and covers what is made from then on. One that names a user group the site lacks would refuse first content, or has to be left out and named, which is proposed. No member and no content can be lost, as there is none. An open workspace or a waiting request doesn't count as content, so a site with one should count as used.
+**A site nobody has used. Decided by the maintainer, 2026-12-31:** packages never carry anything that belongs to the site as a whole, with no exception for an empty site. A named set-up step brings those things once, for an administrator or a host, in this order: environments and languages, how addresses are built, user groups, member types, member groups, workflows. It is refused once the site has been used. It is `1258`, not written yet: where the step is defined is with the maintainer.
 
 **A site that refuses a change with no workspace** answers 409 `workspace-required`. The command says so and asks for `--workspace <name>`.
 
@@ -138,7 +130,7 @@ The second and third rows are to be decided by the maintainer. People who host f
 - [ ] A push to a 0.117.x site, and from one, does what the plan says, with a test.
 - [ ] A whole site put in place of another as one change: what the receiving site has and the other lacks goes; a failed publish leaves the site as it was; a site changed since the change was made is said, and published only where asked; tried on the large site of `945`.
 - [ ] `accept: ["whole-site@<mark>"]` publishes exactly what `toAccept` and `losing` showed, and nothing where the change, its losses or Main are another by then; each thing that counts as a change of Main, and each that doesn't, is tried.
-- [ ] Making, publishing and undoing such a change are jobs where asked, read from another server, and never failed where the change is live; a job whose server went away ends within a minute.
+- [ ] Making, publishing and undoing a whole-site change are waited for as jobs (`1257`), from the command and the back office.
 - [ ] The change is made again from the file the site has, and needs approval again.
 - [ ] A push, a pull, a replace and a deploy leave workflows and member types, and name those that differ and the commands that set them.
 - [ ] A replace leaves a member type and a workflow the file lacks, and every field of a member type the file holds differently, with the values members have in it. `contentImport` names each that differs. A test for each.
