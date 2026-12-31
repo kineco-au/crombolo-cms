@@ -475,6 +475,9 @@ ledger row then (`ledger`), and a count the upgrade moves on every ten seconds (
 - *With none*, a server that has seen the count stand still for three minutes by its own clock drops it for every
   server, and what stood before it (`before`) stands again. Any server on 0.117.0 or later does so,
   holding or not.
+- *On SQLite, behind a transaction of minutes* in a server (a large undo), the upgrade can write neither its count nor
+  its steps. It fails as busy with nothing changed, and is run again once that has ended. The count that stood still
+  can have its announcement dropped too, which starts no upgrade: only `crombolo upgrade` does.
 - *Who is running* is judged by whether a server's row in `server` moves on while the upgrade watches, and an
   answer is taken for this upgrade by the `id` it names, so no two clocks are compared. One not seen for
   a minute by the upgrade's clock is watched for two polls first, and not named if it says nothing.

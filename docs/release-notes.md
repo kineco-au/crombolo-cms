@@ -8,6 +8,15 @@ point at `docs/stories/`.
 
 ### Security
 
+- **A command-line token that was revoked is revoked (1263).** On SQLite, what one person did could be undone without a word when it met another person's trial of a publish, or a publish that was refused. The first had been told it was done. Three of these matter most:
+  - a command-line token that was revoked went on working;
+  - somebody who had signed out was still signed in, in that browser;
+  - an account that was disabled was active again, and its sessions went on.
+
+  What one person asks now waits until the other's work has ended. Both have to happen in the same moment, so a site with few people would seldom meet it; it is likelier where changes are large.
+  **Affected:** sites on SQLite, from 0.113.0 to 0.117.1. Sites on Postgres were never affected. No migration and no new command. `docs/architecture.md`, "One queue for SQLite".
+
+  *Upgrading:* on SQLite, look for what should be gone: `crombolo tokens list --user <who>` for command-line tokens, `crombolo users list` for accounts that should be disabled, and `crombolo users sessions <who>` for browsers that should be signed out. Revoke, disable or end them again.
 - **A command given another site's folder asks for that site's sign-in, and uses its secret key (1264).** With `--profile`, `--to` or `--from` naming a site folder, `crombolo` read the settings of the folder it was run in. So from a development folder it didn't ask for the sign-in that the other site asks for, and what it kept sealed there was sealed under the wrong `CROMBOLO_SECRET_KEY`. The first is a safeguard that was skipped without a word, for somebody who can already read and write that folder, and not a new power.
   **Affected:** people with more than one site folder on a machine, from 0.66.0 to 0.117.1. No migration and no new command.
 
@@ -365,7 +374,7 @@ point at `docs/stories/`.
   - A CI job sets only the site's own fields with `seo set`. What travels with the content needs a workspace, which a job can't open.
   - An agent allowed the *content* tools changes things in a workspace and sends it for approval. Publishing it is among *all*.
   - Commands of 0.117.0 against a site of this release change Main as they did, but for `site import --to-main`, which is refused.
-- **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again.
+- **Restoring something is a change (1151).** An item taken out of the recycle bin came back last in its place, in whatever change was open. *Restore* now makes a change named after the item and publishes it at once, for pages, media, Library items and Library folders. It is listed with the changes, and undoing it deletes the item again. Taken by another site, it stands there where it does on the first, also with an order, another item restored or one made in the same workspace (1298).
   - One item is restored out of several that were deleted together, with all that went with it, and the others stay in the bin.
   - It comes back where it was among its siblings, as a draft in every language, with its versions and comments. In another place it is last, and so is media deleted by hand in Main, as nothing keeps its place.
   - Who may see it is as it was when it was deleted: a rule taken off or widened while it was in the bin is put back, on it and on what is below it. Where it would still be open to more people than before, that is said.
@@ -488,6 +497,13 @@ point at `docs/stories/`.
 
 ### Hosting and upgrades
 
+- **On SQLite, one person's work is not undone with another's (1263).** While one person tried a publish out, or had one refused, what somebody else did in the same moment was done inside it, and undone with it. A workspace they had opened or a page's old address was gone, though the site had said it was done.
+  - What is asked while a publish, an undo or an import writes now waits until that has ended, and is then done. Behind a very long one a save can wait as long as that takes; it isn't refused for it.
+  - A workspace lost as it was opened left its files, and the next to be opened could answer a server error. They are cleared as a workspace opens, and `crombolo content check` and `crombolo upgrade check` name what is left.
+
+  **Affected:** sites on SQLite, from 0.113.0 to 0.117.1. No migration and no new command. `docs/architecture.md`, "One queue for SQLite".
+
+  *Upgrading:* nothing to do. What was lost so isn't brought back. A proxy in front of the site may give up on a save that waits: it is still done, so look before saving again.
 - **A site that can't open its own keys and secrets says so (1267).** What a site keeps secret is sealed with its `CROMBOLO_SECRET_KEY`. After that key was changed, or a command was run on the site with another site's key (1264), `site key` and `site export` said only "unable to authenticate data", and `status` and `health` said nothing.
   - `status`, `health` and `upgrade check` name each thing that can't be opened, and what to do: the signing key, webhook headers, extensions' secret settings, the e-mail key, a sign-in provider's client secret, two-factor sign-ins and shop customers' sign-ins.
   - **`crombolo site key --reseal`** seals the signing key again, given the secret it was sealed with. It is the same key, so the sites that trust it still do. **`crombolo site key --new`** makes another, and says which sites must be given it.

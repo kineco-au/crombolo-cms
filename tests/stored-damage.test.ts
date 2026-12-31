@@ -14,6 +14,7 @@ import {
   namedInValue,
   planRepair,
   storedDamage,
+  WorkspaceFileRepository,
   writeRepair,
 } from '@crombolo/data'
 import {
@@ -204,6 +205,19 @@ describe(`damage is found (${dialectUnderTest})`, () => {
     )
     expect(await said()).toContain('workspace-change-gone Draft')
   })
+
+  test('the files of a workspace that is gone, which the next of its number clears', async () => {
+    const file = (id: string) =>
+      `INSERT INTO workspace_file (workspace_id, path, base_hash, hash) VALUES (${id}, 'schema/lost.type.ts', 'x', 'x')`
+    await damage(s.db, file('999999'))
+    expect(await said()).toEqual(['workspace-change-gone number 999999'])
+    const told = async (person: Principal) => (await checkContent(askedOf(s, person))).findings
+    expect(await told(someone({ sections: ['pages'] }))).toEqual([])
+    await new WorkspaceFileRepository(s.db).snapshot(999999, new Map([['schema/a.ts', 'a']]))
+    expect([...(await new WorkspaceFileRepository(s.db).hashes(999999)).keys()]).toEqual([
+      'schema/a.ts',
+    ])
+  })
 })
 
 test('a test that leaves damage behind is told of it in words', async () => {
@@ -348,6 +362,22 @@ describe(`two items at one place (${dialectUnderTest}, story 1146)`, () => {
     ])
     const plan = await repairContent(askedOf(s, undefined), { repair: 'order', dryRun: true })
     expect(plan.changes).toEqual([])
+  })
+
+  test('one a workspace brings back from the bin to the place it gives another is named (story 1298)', async () => {
+    const work = `(SELECT id FROM workspace WHERE key = '${s.keys.work}')`
+    const back = await s.page('Back')
+    expect((await s.send('PUT', `/document/${back}/move-to-recycle-bin`, {})).status).toBe(200)
+    const waits = async (key: string, kind: string, into: string) =>
+      damage(
+        s.db,
+        `INSERT INTO workspace_pending (workspace_id, node_id, kind, target_parent_id, sort_order, recorded_at) VALUES (${work}, ${await id(key)}, '${kind}', ${into}, 3, '2026-01-01T00:00:00.000Z')`,
+      )
+    await waits(s.keys.about, 'sort', 'NULL')
+    await waits(back, 'move', '-1')
+    expect((await shared()).map(({ sharing, workspace }) => [sharing?.sort(), workspace])).toEqual([
+      [['About', 'Back'], 'Spring'],
+    ])
   })
 
   test('someone who may not open all of them isn’t told', async () => {
