@@ -127,11 +127,11 @@ export class ChangeJobRepository {
     return rows.map(jobFrom)
   }
 
-  /** Says that the server running it is alive. */
-  async beat(id: string): Promise<void> {
+  /** Says that the server running it was alive as this was asked. */
+  async beat(id: string, asked = new Date()): Promise<void> {
     await this.#db.q
       .updateTable('remote_job')
-      .set({ heartbeat_at: DbDate.toDb(new Date()) })
+      .set({ heartbeat_at: DbDate.toDb(asked) })
       .where('id', '=', id)
       .where('state', '=', 'running')
       .execute()
