@@ -22395,7 +22395,7 @@
         {
           "name": "--resolve",
           "type": "string[]",
-          "description": "answer a finding: <key>=discard|skip"
+          "description": "answer a finding, by its item’s key or its file’s path: <key>=discard|skip"
         },
         {
           "name": "--resolve-all",
