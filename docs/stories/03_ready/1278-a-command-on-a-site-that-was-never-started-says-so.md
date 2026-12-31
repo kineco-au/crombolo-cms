@@ -9,9 +9,9 @@ As someone who has just made a site, I want a command that needs the site's data
 
 ## Context
 
-Tried on SQLite at land-118 (e4a3fe628), each command on a site folder of its own that was never started.
+Tried on SQLite and Postgres at land-118 (e4a3fe628), each command on a site folder of its own that was never started.
 
-**Wrong.** Each ends with 1, saying "This node runs as 'web' and does not migrate, but the database has 188 migration(s) pending. Start the `api` node first, or run `crombolo upgrade`." Each also leaves a SQLite file with nothing in it:
+**Wrong.** Each ends with 1, saying "This node runs as 'web' and does not migrate, but the database has 188 migration(s) pending. Start the `api` node first, or run `crombolo upgrade`." On SQLite each also leaves a file with nothing in it:
 
 - `workspace list`, `workspace open`, `changes`, `changes check`, `release list`
 - `webhooks list`, `search`, `synonyms list`, `site-searches list`, `translation list`, `analytics show`
@@ -20,7 +20,7 @@ They ask the site through the remote protocol's routes in their own process (`wo
 
 **Right, and to be left:**
 
-- `status` says that there is no database, and makes none. So do `backup` and `audit list`, which are refused in words.
+- `status` says that there is no database, or that nothing is installed in it, and makes none. `audit list` is refused in words, and so is `backup` on SQLite. On Postgres `backup` writes a file of the empty database.
 - What reads the site's files alone: `types list`, `forms list`, `workflows list`, `languages`, `components list`, `assets list`, `site show`, `webhooks events`.
 - What needs a person says so first: `inbox`, `approvals list`, `tokens list`, `entries list`.
 
@@ -28,7 +28,7 @@ They ask the site through the remote protocol's routes in their own process (`wo
 
 **`components intercept`** tries an action on an empty site in memory where there is no database (story 728, 0.108.0). It looks only for a missing SQLite file (`siteToTry`, `packages/server/src/site-to-try.ts`), so on Postgres it meets the same message. This is by reading.
 
-**On Postgres** the database is there and empty, so "never started" can't be told by a missing file. It is told by a database with no migration run. The same commands are still to be tried there.
+**On Postgres** the same eleven commands gave the same message. The database is there and empty, so "never started" can't be told by a missing file. It is told by a database with no migration run.
 
 ## To settle before it is built
 
