@@ -31,6 +31,10 @@ point at `docs/stories/`.
 
 ### Changes and workspaces
 
+- **A workspace whose losses have long titles can be approved (1214).** On Postgres, approving one failed where the title of something it loses was over 255 characters, as for a deleted page with a very long name. The approver's mark now keeps the first 255 characters of the title. No migration and no new command.
+
+  *Upgrading:* nothing to do. Approve such a workspace again.
+
 - **The recycle bin is a list of what was deleted (1154).** In Content, Media and the Library, *Recycle bin* opens a list, newest first: what each item is, where it was, who deleted it and when, how many went with it and how many days are left. It can be searched by name.
   - An item opens read only, with what was deleted with it. *Restore* puts it back where it was or in another place, and says first that it comes back unpublished and who will see it. *Delete* and *Empty* say what goes.
   - Media has no draft, so it comes back live, and *Restore* says so.
