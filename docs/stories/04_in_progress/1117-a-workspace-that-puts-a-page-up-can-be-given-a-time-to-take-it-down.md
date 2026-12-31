@@ -43,17 +43,59 @@ A workspace still has one time of its own. The page it takes down isn't in Main 
 
 ## Acceptance criteria
 
-- [ ] A workspace sent with *Hold once approved* and a time to come down keeps that time through its approval. Published before it, the pages come down at it. Published after it, the publish is refused until the time is changed or taken off.
-- [ ] *Scheduling* has a part named *Unpublish* where the workspace puts at least one page up, new or brought back, and not otherwise. It offers *No time*, as it starts, or *At a time*.
-- [ ] The time to unpublish is after the time to publish, and after now. One that isn't is refused, saying so.
-- [ ] When the workspace is published, now or at its time, a second change is made, with no workspace (`1148`), named after the first with “, until” added. It takes down, in each language, the pages the first put up, and is scheduled for the second time by whoever set it.
-- [ ] From then on the second is a scheduled change like any other: its time can be changed, it can be unscheduled or published early, and it is published on the rights of whoever set it as they are then.
-- [ ] What the first workspace edited on pages that were already live is as the first left it after the second is published.
-- [ ] A page the first put up that was deleted, or taken down, before the second time is passed over, and the second says so. An edit of the page in between is not in the way of taking it down.
-- [ ] *Unschedule* on the first, before it is published, takes both times off. A first workspace that isn't published, missed or discarded, leaves no second.
-- [ ] Where a workflow covers the page, both times are shown when it is sent, one approval is for both, and the second is published without a second approval.
-- [ ] While the first waits, its row in *Releases*, *Scheduled* says until when. Once it is published the second has a row of its own.
-- [ ] `crombolo workspace publish <name> --until <time>`, alone or with `--at`, does the same, and `crombolo workspace status` says both times.
-- [ ] A workspace published with a time to unpublish joins the pairs and sequences of `938`, on one site and with the second site of `1049`.
-- [ ] Tested on SQLite and Postgres, and a browser test sets both times and finds both rows.
-- [ ] Release notes, and `bun run generate`.
+- [x] A workspace sent with *Hold once approved* and a time to come down keeps that time through its approval. Published before it, the pages come down at it. Published after it, the publish is refused until the time is changed or taken off.
+  `workspace-until.test.ts`, “is kept while it is held, and refused once passed until it is changed or taken off”.
+- [x] *Scheduling* has a part named *Unpublish* where the workspace puts at least one page up, new or brought back, and not otherwise. It offers *No time*, as it starts, or *At a time*.
+  `takesDownAgain` in `workspace-scheduling-model.test.ts`, and the browser test, which finds no *Unpublish* for a workspace that only edits a live page.
+- [x] The time to unpublish is after the time to publish, and after now. One that isn't is refused, saying so.
+  “comes after now and after the time to publish, for a workspace that puts a page up”, the command line's tests, and the browser test's refusal.
+- [x] When the workspace is published, now or at its time, a second change is made, with no workspace (`1148`), named after the first with “, until” added. It takes down, in each language, the pages the first put up, and is scheduled for the second time by whoever set it.
+  “puts its page up now, and a second change takes that page alone down”, “does the same published at its time”, “takes down one it brought back”, “takes down the one language it put up”.
+- [x] From then on the second is a scheduled change like any other: its time can be changed, it can be unscheduled or published early, and it is published on the rights of whoever set it as they are then.
+  “has its time changed and taken off, and is published early”, “is not published where whoever set the time may not any more”.
+- [x] What the first workspace edited on pages that were already live is as the first left it after the second is published.
+  The first two tests of `workspace-until.test.ts`, and each of `operation-until.test.ts`, where the workspace also changes a live page.
+- [x] A page the first put up that was deleted, or taken down, before the second time is passed over, and the second says so. An edit of the page in between is not in the way of taking it down.
+  “passes over a page that was deleted, for good or not, or is down, and says so”, and *change*, *move*, *bin*, *delete* and *unpublish* in `operation-until.test.ts`.
+- [x] *Unschedule* on the first, before it is published, takes both times off. A first workspace that isn't published, missed or discarded, leaves no second.
+  “goes with the time to publish when that is taken off”, “is not made of a workspace that was not published at its time”.
+- [x] Where a workflow covers the page, both times are shown when it is sent, one approval is for both, and the second is published without a second approval.
+  “is approved with the workspace, and the second needs no approval of its own”; what is shown, in `workspace-scheduling-model.test.ts` and `workspace-backoffice.test.ts`.
+- [x] While the first waits, its row in *Releases*, *Scheduled* says until when. Once it is published the second has a row of its own.
+  `releases-model.test.ts`, and the browser test.
+- [x] `crombolo workspace publish <name> --until <time>`, alone or with `--at`, does the same, and `crombolo workspace status` says both times.
+  `workspace-go-live-cli.test.ts`.
+- [x] A workspace published with a time to unpublish joins the pairs and sequences of `938`, on one site and with the second site of `1049`.
+  `operation-until.test.ts`, and `until` of a sequence: one seed in seven.
+- [x] Tested on SQLite and Postgres, and a browser test sets both times and finds both rows.
+  Below, “Tests”.
+- [x] Release notes, and `bun run generate`.
+  `docs/release-notes.md`; `docs/cli` made again.
+
+## Implementation
+
+How it works is in `docs/workspaces.md`, "Until a time". Migration 183, `AddWorkspaceUntil`.
+
+**Where it is kept.** On `workspace` alone. The plan gave `workspace_request` the second time too; it isn't needed, as `until_with` names the time or the request it was set with, and it counts only while that stands. A release publishes its workspaces from the same rows, so the time is in one place, and a server of 0.117.0 that takes the first time off takes this off too.
+
+**Chosen while building:**
+
+- The second change's approval is a copy of the first's request, so it is seen among the requests that are over. It holds for that change only while it has no workspace.
+- The second change is in the way of nobody's edit in Main, and none is in its way. It is left out of what is asked before a write to Main.
+- Once approved, an earlier time, or a first one, needs a new approval only where a workflow covers unpublishing those pages.
+- Published by a server of 0.117.0, whoever set the time is told once in their Inbox that it can't be published, by the notice there was already.
+- A page is down in all languages where a mandatory language of it comes down, as with any *Unpublish*.
+- A workspace published late, with its second time past, has its second published at the next run of the timer.
+- On the screen of a workspace once published, *Unpublish* says the second change's time as it is then.
+
+**Known limits.** A page kept up by an answer to a conflict over whether it is live isn't counted as put up.
+
+**The failing test first.** `workspace-until.test.ts` on what was there: 4 passed and 15 failed. The 15 found no second change, no `until`, or a publish where a refusal was due. The 4 only check that nothing is left behind.
+
+**Tests.**
+
+- `workspace-until.test.ts`, 19, on SQLite and Postgres.
+- `operation-until.test.ts`, 18, on both: pages put up until a time, with each operation done to one of them in between, then taken by a second site, then undone. A sequence takes `until` too, one seed in seven.
+- `workspace-go-live-cli.test.ts`, 4 more; the models in `workspace-scheduling-model.test.ts`, `releases-model.test.ts` and `workspace-backoffice.test.ts`.
+- `workspace-go-live.browser.ts`, “a workspace that puts a page up is given a time to unpublish it”: both times set, and both rows found.
+- Each test that rewinds the last migration undoes 183 first.

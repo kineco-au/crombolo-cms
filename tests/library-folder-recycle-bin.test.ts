@@ -367,6 +367,7 @@ test(`the upgrade puts right a folder an earlier release moved out (${dialectUnd
     'AddCompositionOrder',
     'KeepValuesAsTheyAre',
     'AddChangesOnly',
+    'AddWorkspaceUntil',
   ])
   expect(await s.inFolder(shelf)).toEqual([box])
   expect((await s.inFolder(box)).sort()).toEqual([inner, autumn].sort())

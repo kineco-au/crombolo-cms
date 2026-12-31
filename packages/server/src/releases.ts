@@ -43,6 +43,7 @@ import {
   WorkspaceReleaseRepository,
   WorkspaceRepository,
   WorkspaceRequestRepository,
+  WorkspaceUntilRepository,
   workspaceHolds,
 } from '@crombolo/data'
 import { ApprovalRefused, describeTime } from './approvals.ts'
@@ -267,6 +268,8 @@ export interface ReleasesOptions {
   ): Promise<string[]>
   rightsRefusals(workspace: Workspace, principal: Principal): Promise<string[]>
   covering(workspace: Workspace): Promise<SchemaWorkflow[]>
+  /** Story 1117: how many pages a workspace puts up. */
+  putsUp(workspace: Workspace): Promise<number>
   /** Why this person may not change what the conflict is about in that workspace; none if they may. */
   mayNotChange(
     workspace: Workspace,
@@ -813,6 +816,7 @@ export function createReleases(options: ReleasesOptions) {
         )
       }
       if (sentFor && request) await records.dropTime(request.id)
+      await new WorkspaceUntilRepository(tx).clear(one.id)
       if (await releases(tx).add(release.id, one.id)) continue
       const held = (await releases(tx).openFor([one.id])).get(one.id)
       throw new ApprovalRefused(
@@ -1510,6 +1514,7 @@ export function createReleases(options: ReleasesOptions) {
     releaseReason: async ({ goLive }, reader) =>
       goLive ? reasonTo(goLive.reason, goLive.about, reader) : null,
     workspaceReason: (one, reader) => options.goLive().reasonFor(one, reader),
+    putsUp: options.putsUp,
   })
 
   return {

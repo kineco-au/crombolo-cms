@@ -19,6 +19,8 @@ export interface Kept {
   ahead?: true
   /** Each workspace is published as a change with no workspace (story 1148). */
   once?: true
+  /** What each workspace puts up comes down at a time, after the last step (story 1117). */
+  until?: true
   /** Its publish goes through, though Main has changed since (story 1086). */
   publishes?: true
 }

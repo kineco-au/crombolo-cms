@@ -1,12 +1,13 @@
 /**
  * Story 788 at the command line: a workspace given a time with `publish --at`, read back in
  * `list --scheduled` and `status`, and taken off with `unschedule`; a page in one refused a time.
+ * Story 1117: one that puts a page up given a time to take it down with `--until`.
  */
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
-import { needsSchedules } from '../packages/cli/src/support/workspace-requests.ts'
+import { needsSchedules, needsUntil } from '../packages/cli/src/support/workspace-requests.ts'
 import { cli, type LocalSite, localSite } from './support/local-site.ts'
 import { writeFiles } from './support/schema-files.ts'
 
@@ -110,4 +111,61 @@ describe('a workspace scheduled at the command line (story 788)', () => {
         'Schedule the workspace instead',
       )
   }, 60_000)
+})
+
+describe('a time to unpublish at the command line (story 1117)', () => {
+  const UNTIL = '2090-02-01T17:00:00Z'
+  const UNTIL_ISO = '2090-02-01T17:00:00.000Z'
+  const until = () => json<{ until: string | null }>('workspace', 'status', 'Offer').until
+  const publish = (...args: string[]) => ['workspace', 'publish', 'Offer', ...args]
+
+  test('a site on an earlier release is refused one, never asked to publish', () => {
+    expect(() => needsUntil({ offers: () => false, site: 'production' } as never)).toThrow(
+      'This site needs a newer crombolo to unpublish a workspace’s pages at a time.',
+    )
+  })
+
+  test('is after the time to publish and only for a workspace that puts a page up', () => {
+    ok('workspace', 'open', 'Offer')
+    ok('content', 'new', '/Offer', '--type', 'contentPage', '--workspace', 'Offer')
+    refused(publish('--until', 'soon', '--yes'), 'usage', '--until')
+    refused(publish('--until', '2001-01-01', '--yes'), 'usage', 'future')
+    refused(publish('--at', UNTIL, '--until', AT, '--yes'), 'usage', 'after the time to publish')
+    refused(
+      ['workspace', 'publish', 'Offer,Spring', '--until', UNTIL, '--yes'],
+      'usage',
+      'one workspace at a time',
+    )
+    const none = run('workspace', 'publish', 'Spring', '--until', UNTIL, '--yes')
+    expect(none.out + none.err).toContain('It puts no page up')
+    expect(ok(...publish('--until', UNTIL, '--dry-run'))).toContain('2090-02-01')
+    expect(until()).toBeNull()
+  }, 180_000)
+
+  test('goes with --at, is said by status, and is taken off with none', () => {
+    expect(json<object>(...publish('--at', AT, '--until', UNTIL, '--yes'))).toMatchObject({
+      goesLiveAt: AT_ISO,
+      until: UNTIL_ISO,
+    })
+    expect(until()).toBe(UNTIL_ISO)
+    expect(ok('workspace', 'status', 'Offer')).toContain('unpublished again 2090-02-01')
+    ok(...publish('--at', AT, '--until', 'none', '--yes'))
+    expect(until()).toBeNull()
+    ok('workspace', 'unschedule', 'Offer', '--yes')
+  }, 180_000)
+
+  test('published now with it alone, a second change is scheduled to take the page down', () => {
+    expect(json<object>(...publish('--until', UNTIL, '--yes'))).toMatchObject({
+      published: true,
+      until: UNTIL_ISO,
+    })
+    const { items } = json<{ items: Array<{ id: string; name: string; goLive: { at: string } }> }>(
+      ...['changes', '--state', 'scheduled'],
+    )
+    expect(items.map(({ name, goLive }) => [name, goLive.at])).toEqual([
+      ['Offer, until', UNTIL_ISO],
+    ])
+    ok('changes', 'publish', items[0]?.id as string, '--yes')
+    expect(json<{ items: unknown[] }>('changes', '--state', 'scheduled').items).toEqual([])
+  }, 180_000)
 })

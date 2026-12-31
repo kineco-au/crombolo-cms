@@ -65,6 +65,17 @@ point at `docs/stories/`.
   - `--workspace` naming one is refused for a write, saying the command to use.
   - A server of 0.117.0 beside this one still shows them as workspaces, and lets their owner edit one that isn't scheduled. What it then holds is what is published.
 
+- **A workspace that puts pages up can be given a time to take them down (1117).** *Scheduling* has *Unpublish* beneath *Publish*, at *No time* unless you pick one. The pages the workspace put up come down then, each in the languages it put up. What it changed on pages that were live already stays.
+  - Once the workspace is published, a change named after it, such as "Summer offer, until", is scheduled to take the pages down. It can be given another time, unscheduled or published early.
+  - A page deleted or taken down before then is passed over, and the change says so.
+  - Under a workflow both times are shown to its approvers, and one approval covers both.
+  - *Scheduled* says until when, and lists the second change once the first is published.
+  - `--until <time>` on `crombolo workspace publish`, `workspace send`, `changes publish` and `changes send` sets it, alone or with `--at`, and `--until none` takes it off. `crombolo workspace status` says both times.
+
+  Migration 183, `AddWorkspaceUntil`, adds columns to `workspace` and rewrites nothing. `docs/workspaces.md`, "Until a time".
+
+  *Upgrading:* set no time to unpublish until every server is on this release. A workspace that a server on an earlier release publishes keeps its pages up, and whoever set the time is told in their Inbox.
+
 - **What is in the recycle bin stays as it was deleted (1150).** An item in the bin could still be edited, renamed, moved, put in order, given an earlier version, a hostname or a members-only rule, or taken down: through the Management API, with the commands,
   or from a workspace. So what came back was not always what went. Each is now refused, in Main and in a workspace, for pages, media, Library items and Library folders: *"About" is in the recycle bin. Restore it first.* `crombolo content`, `media` and `library` say the same, here and with `--profile`.
   One item can no longer be restored, or deleted for good, out of a branch that was deleted whole: *"Team" was deleted with "About".* Restore the branch, then move the item. What a workspace put in the bin itself is taken back by undoing that in the workspace.
