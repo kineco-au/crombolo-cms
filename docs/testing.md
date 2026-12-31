@@ -1828,6 +1828,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/support/operation-site.ts` | `1124` | The pairs and sequences of operations done in Main |
 | `tests/support/operation-type-pairs.ts` | `1124` | The pairs and sequences of operations done in Main |
 | `tests/support/second-site.ts` | `1124` | The pairs and sequences of operations done in Main |
+| `tests/support/staged-together.ts` | `1123` | A draft in Main beside what is live, or never published |
 | `tests/support/stops-serving.ts` | `1119` | What a change made straight to Main does, records or refuses |
 | `tests/support/two-copies.ts` | `1124` | The pairs and sequences of operations done in Main |
 | `tests/support/workspace-operations.ts` | `1123` | A draft in Main beside what is live, or never published |
