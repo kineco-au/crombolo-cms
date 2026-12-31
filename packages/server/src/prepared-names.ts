@@ -1,4 +1,4 @@
-/** The names a publish's files are kept under until it has committed, and what a start does with one it finds (story 1098). Pure. */
+/** The names a publish's files are kept under until it has committed, and what is done with one that is found (story 1098). Pure. */
 
 export interface PreparedName {
   /** The file it is to be. */
@@ -51,7 +51,7 @@ export type NextForPrepared =
   /** Its publish was never made, or the site has gone on since. */
   | 'remove'
 
-/** What a start does with a prepared file, as hashes: what it says, what is there now, and what the site lists. */
+/** What is done with a prepared file that is found, as hashes: what it says, what is there now, and what the site lists. */
 export function nextForPrepared(
   file: Pick<PreparedName, 'id' | 'before' | 'as'> & { hash: string },
   here: {

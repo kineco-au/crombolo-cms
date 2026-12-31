@@ -177,7 +177,7 @@ import {
 } from './main-files.ts'
 import { settingsAt } from './mains-version.ts'
 import { type MiddlewareChange, middlewareChanges } from './middleware-changes.ts'
-import { NotPrepared, prepareFiles } from './prepared-files.ts'
+import { endPrepared, NotPrepared, prepareFiles } from './prepared-files.ts'
 import { preparedId } from './prepared-names.ts'
 import { databaseId, recoverPublishes } from './publish-journal.ts'
 import { markRestartPending } from './restart-pending.ts'
@@ -2079,6 +2079,7 @@ export function createWorkspaceSchema(
   const reconcile = async (): Promise<boolean> => {
     await recoverPublishes(db, config, boot.nodeId)
     await finishEarlierFiles(db, handsWith(undefined))
+    await endPrepared(db, config)
     if ((await new SiteFileRepository(db).currentTree()) === undefined) return false
     await reconcileSiteFiles(
       db,

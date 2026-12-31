@@ -1968,7 +1968,7 @@ several together, and a change undone:
 **Stopped after it,** the publish was made. The next server to start, publish, undo or run the timer puts its files in place, from the note where the prepared ones are gone.
 A file someone has changed since is left alone, and the log names it.
 
-**A server with a folder of its own** finishes the note there. When the stopped one starts again there is no note, so it puts a prepared file in place where its text is what the site lists for that path and the file there is as it was before
+**A server with a folder of its own** finishes the note there. When the stopped one starts again, or another in its folder next compares the files with the site's list, there is no note, so it puts a prepared file in place where its text is what the site lists for that path and the file there is as it was before
 (`nextForPrepared`, `prepared-names.ts`). The name holds the start of the database's id, and another database's on the same folder is left alone.
 
 **Between the commit and the last rename** the database has the new types and a template can still be the old one: for milliseconds, or until the next server after a stop.

@@ -813,7 +813,13 @@ for (const beside of [false, true])
       expect(await new UnfinishedWorkRepository(h.server.db).all()).toEqual([])
       await h.db.close()
       expect(s.at(elsewhere)).toEqual(IS)
-      expect({ ...s.at(s.root), folder: false }).toEqual(WAS)
+      // One running beside it may have brought the type by itself.
+      expect({ ...s.at(s.root), folder: false, type: false }).toEqual(WAS)
+      if (beside) {
+        const opened = await s.h.post(WORKSPACES, { name: 'Next' })
+        expect(opened.status, await opened.clone().text()).toBe(201)
+        expect(s.at(s.root)).toMatchObject({ heading: IS.heading, added: true, old: false })
+      }
       expect(await s.after()).toEqual({ ...IS, ...left, extra: true })
       expect((await s.newest()).kind).toBe('published-workspace')
     })
