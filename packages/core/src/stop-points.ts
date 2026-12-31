@@ -43,8 +43,11 @@ export type StopPoint =
   | 'definitions:file'
   /** A server that starts has finished what others left, and hasn't read the definitions. */
   | 'start:work-finished'
-  /** A sync of the site's files holds its lock, and hasn't read them. */
+  /** A sync of the site's files holds its lock, and hasn't read them; then has, and hasn't begun to write. */
   | 'sync:to-read'
+  | 'sync:read'
+  /** A save of a definition has copied the site's files, and hasn't begun to write. */
+  | 'definitions:copied'
   /** A step of an upgrade has run, and hasn't committed; then has, with others to come. */
   | 'upgrade:in-step'
   | 'upgrade:step'

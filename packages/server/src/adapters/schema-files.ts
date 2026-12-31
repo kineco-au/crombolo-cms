@@ -481,6 +481,7 @@ export async function savedWhole<T extends { ok: true }>(
       const site = dirsOf(files)
       copy = copyDefinitions(site)
       const { dirs, changed } = copy
+      await reached('definitions:copied')
       let sends = false
       const on: SchemaFiles = {
         ...files,

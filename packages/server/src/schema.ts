@@ -236,6 +236,7 @@ export async function syncSchemaDirectory(
     const loaded = loadSchemaDirectory(config.schemaDir, {
       componentsDir: config.componentsDir,
     })
+    if (own) await reached('sync:read')
     for (const file of folderNameFindings(config).passedOver)
       logger('schema').warning('{file} {why}', { file, why: PASSED_OVER })
     const back = options.dryRun ? undefined : movedOn(node.state, loaded.set.version, node.revision)

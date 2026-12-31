@@ -1,11 +1,20 @@
 /** Files that wait for a change of Main already saved: no sync reads them, and a start goes on without them (story 1097). */
 import { afterAll, describe, expect, setDefaultTimeout, test } from 'bun:test'
-import { chmodSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import {
+  appendFileSync,
+  chmodSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
+import { atStopPoints } from '@crombolo/core'
 import {
   ContentTypeRepository,
   currentSchemaState,
   LanguageRepository,
+  Locks,
   UnfinishedWorkRepository,
   updateSchemaStateHash,
 } from '@crombolo/data'
@@ -14,9 +23,9 @@ import type { CromboloConfig } from '@crombolo/server'
 import { writeLanguagesFile } from '../packages/server/src/adapters/workspace-languages.ts'
 import { cutShort } from '../packages/server/src/cut-short.ts'
 import { copyDefinitions } from '../packages/server/src/definition-copy.ts'
-import { noteWork } from '../packages/server/src/journal.ts'
-import { MAIN_FILES } from '../packages/server/src/main-files.ts'
-import { syncSchemaDirectory } from '../packages/server/src/schema.ts'
+import { finishWork, noteWork } from '../packages/server/src/journal.ts'
+import { filesHands, MAIN_FILES } from '../packages/server/src/main-files.ts'
+import { syncSchemaDirectory, watchSchema } from '../packages/server/src/schema.ts'
 import { command } from './support/command.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { type Harness, V1 } from './support/harness.ts'
@@ -30,6 +39,7 @@ afterAll(async () => {
   while (cleanup.length > 0) await cleanup.pop()?.()
 })
 
+const sqliteOnly = test.skipIf(dialectUnderTest !== 'sqlite')
 const TYPE = 'components/content-types/contentPage.type.ts'
 const danish = {
   isoCode: 'da-DK',
@@ -118,7 +128,30 @@ for (const beside of [false, true])
             })
           })
         })
-      return { ...s, landed, type, text, seen, stopped, sync }
+      const crombolo = (...args: string[]) =>
+        command([...args, '-o', 'json'], {
+          cwd: s.root,
+          env: {
+            ...process.env,
+            ...(s.config.sqliteFile ? { CROMBOLO_SQLITE_FILE: s.config.sqliteFile } : {}),
+            CROMBOLO_SCHEMA_DIR: s.config.schemaDir,
+            CROMBOLO_COMPONENTS_DIR: s.config.componentsDir,
+            CROMBOLO_MEDIA_DIR: s.config.mediaDir,
+          },
+        })
+      /** Work of another process that nothing stops, from its beginning to its end. */
+      const elsewhere = async (method: string, path: string, body?: unknown) =>
+        expect(await s.killed({ requests: [{ method, path, body }] })).toBe(false)
+      const headline = async () => {
+        const model = await s.h.json<{ properties: Array<{ alias: string }> }>(
+          `${V1}/document-type/${type}`,
+        )
+        const properties = model.properties.map((p) =>
+          p.alias === 'title' ? { ...p, alias: 'headline' } : p,
+        )
+        return { ...model, properties }
+      }
+      return { ...s, landed, crombolo, elsewhere, headline, type, text, seen, stopped, sync }
     }
     const DONE = {
       page: 'Welcome',
@@ -129,15 +162,12 @@ for (const beside of [false, true])
       noted: 0,
     }
 
+    /** Danish deleted, and nothing else. */
+    const GONE = { ...DONE, page: 'No heading', field: 'title', fieldInFile: 'title' }
+
     test('a sync writes them first, so nothing that was saved is taken back', async () => {
       const s = await site()
-      const model = await s.h.json<{ properties: Array<{ alias: string }> }>(
-        `${V1}/document-type/${s.type}`,
-      )
-      const renamed = model.properties.map((p) =>
-        p.alias === 'title' ? { ...p, alias: 'headline' } : p,
-      )
-      await s.stopped('PUT', `${V1}/document-type/${s.type}`, { ...model, properties: renamed })
+      await s.stopped('PUT', `${V1}/document-type/${s.type}`, await s.headline())
       const taken = await s.sync()
       expect(await s.started(s.seen)).toEqual({ ...DONE, danish: true, danishInFile: true })
       await s.stopped('DELETE', `${V1}/language/da-DK`)
@@ -148,41 +178,115 @@ for (const beside of [false, true])
     for (const development of [true, false])
       test(`so does a start, for a change saved as it starts (${development ? 'development' : 'production'})`, async () => {
         const s = await site({ development })
-        const gone = { ...DONE, page: 'No heading', field: 'title', fieldInFile: 'title' }
         expect(
           await meanwhile(
             'start:work-finished',
             () => s.stopped('DELETE', `${V1}/language/da-DK`),
             () => s.started(s.seen),
           ),
-        ).toEqual(gone)
+        ).toEqual(GONE)
       })
 
     test('a change that lands as a sync is about to read them is not taken back', async () => {
       const s = await site()
       expect((await meanwhile('sync:to-read', s.landed, s.sync)).action).toBe('skipped-same')
-      const gone = { ...DONE, page: 'No heading', field: 'title', fieldInFile: 'title' }
-      expect(await s.started(s.seen)).toEqual(gone)
+      expect(await s.started(s.seen)).toEqual(GONE)
     })
 
     test('`crombolo types sync` leaves what was saved as it is', async () => {
       const s = await site()
       await s.stopped('DELETE', `${V1}/language/da-DK`)
-      const ran = command(['types', 'sync', '-o', 'json'], {
-        cwd: s.root,
-        env: {
-          ...process.env,
-          ...(s.config.sqliteFile ? { CROMBOLO_SQLITE_FILE: s.config.sqliteFile } : {}),
-          CROMBOLO_SCHEMA_DIR: s.config.schemaDir,
-          CROMBOLO_COMPONENTS_DIR: s.config.componentsDir,
-          CROMBOLO_MEDIA_DIR: s.config.mediaDir,
-        },
-      })
+      const ran = s.crombolo('types', 'sync')
       expect(ran.code, `${ran.out}\n${ran.err}`).toBe(0)
       expect(JSON.parse(ran.out)).toMatchObject({ action: 'skipped-same', changed: false })
-      const gone = { ...DONE, page: 'No heading', field: 'title', fieldInFile: 'title' }
-      expect(await s.started(s.seen)).toEqual(gone)
+      expect(await s.started(s.seen)).toEqual(GONE)
     })
+
+    test('nor is one that another process begins and ends while a sync is at work', async () => {
+      const s = await site()
+      const whole = async () => {
+        await s.landed()
+        await s.inDb(async (db) => {
+          // Under a lock of its own: the sync holds `Schema`, which a process apart doesn't see on SQLite.
+          const kind = { ...MAIN_FILES, lock: Locks.Servers }
+          const hands = filesHands({ dirs: () => s.config })
+          for (const { id } of await new UnfinishedWorkRepository(db).all())
+            await finishWork(db, kind, hands, id)
+        })
+      }
+      expect((await meanwhile('sync:read', whole, s.sync)).action).toBe('skipped-same')
+      expect(await s.started(s.seen)).toEqual(GONE)
+    })
+
+    sqliteOnly('so it is with a server that watches its files, and another beside it', async () => {
+      const s = await site()
+      await s.elsewhere('DELETE', `${V1}/language/da-DK`)
+      const reports: string[] = []
+      let reads = 0
+      const over = atStopPoints(async (point) => {
+        if (point === 'sync:read' && ++reads === 1)
+          await s.elsewhere('DELETE', `${V1}/language/da-DK`)
+      })
+      const node = { nodeId: 'watching', revision: s.config.schemaRevision }
+      const watcher = watchSchema(s.h.server.db, s.config, node, (r) => void reports.push(r.action))
+      try {
+        await s.elsewhere('POST', `${V1}/language`, danish)
+        for (let n = 0; n < 300 && reports.length === 0; n++) await Bun.sleep(100)
+        await Bun.sleep(500)
+      } finally {
+        watcher?.close()
+        over()
+      }
+      expect([reads > 1, new Set(reports)]).toEqual([true, new Set(['skipped-same'])])
+      expect(await s.started(s.seen)).toEqual(GONE)
+    })
+
+    sqliteOnly('a save made while another process changes the files keeps both', async () => {
+      const s = await site()
+      const body = await s.headline()
+      const saved = await meanwhile(
+        'definitions:copied',
+        () => s.elsewhere('DELETE', `${V1}/language/da-DK`),
+        () => s.h.put(`${V1}/document-type/${s.type}`, body),
+      )
+      expect(saved.status, await saved.clone().text()).toBe(200)
+      expect((await s.sync()).action).toBe('applied')
+      expect(await s.started(s.seen)).toEqual(DONE)
+    })
+
+    test('files that never stop changing refuse a save and a sync, and nothing is kept', async () => {
+      const s = await site()
+      const body = await s.headline()
+      const file = join(s.root, TYPE)
+      const over = atStopPoints((point) => {
+        if (point === 'definitions:copied' || point === 'sync:read') appendFileSync(file, '\n')
+      })
+      try {
+        const saved = await s.h.put(`${V1}/document-type/${s.type}`, body)
+        expect([saved.status, await saved.text()]).toEqual([
+          409,
+          expect.stringContaining('are being changed by someone or something else'),
+        ])
+        appendFileSync(file, '// Mine\n')
+        writeFileSync(file, s.text(TYPE).replace("name: 'Title'", "name: 'Heading'"))
+        expect(await s.sync()).toMatchObject({ action: 'refused', overtaken: true })
+      } finally {
+        over()
+      }
+      expect((await s.sync()).action).toBe('applied')
+    })
+
+    for (const args of [
+      ['upgrade', '--backup-taken'],
+      ['upgrade', 'check', '--fix', '--backup-taken'],
+    ])
+      test(`\`crombolo ${args.join(' ')}\` leaves what was saved as it is`, async () => {
+        const s = await site()
+        await s.stopped('DELETE', `${V1}/language/da-DK`)
+        const ran = s.crombolo(...args)
+        expect(ran.code, `${ran.out}\n${ran.err}`).toBe(0)
+        expect(await s.started(s.seen)).toEqual(GONE)
+      })
 
     test('a start that can’t write them goes on with what the database has, and says so', async () => {
       const s = await site()
