@@ -1,0 +1,132 @@
+# 1257 — Making, publishing and undoing a change are waited for as jobs
+
+**Epic:** S — Workspaces and changes · **Priority:** must · **Size:** M · **Release:** 0.118.0
+**Depends on:** 1098
+
+## Story
+
+As someone who publishes or undoes something large on a hosted site, I want to be told how it ended however long it takes, so that I never have to guess whether it is live.
+
+## Context
+
+**Decided by the maintainer, 2026-12-31:** a story of its own in 0.118.0. `1222` depends on it: a whole site becomes a change that is published and undone.
+
+Read in the code, not run, but for what other stories measured:
+
+- **Three writes are answered on their own connection:** `PUT changes/from-site`, `POST workspaces/{key}/publish` and `POST changes/{id}/revert`. The site waits up to an hour (`1237`). A proxy in front of it may not: people who host Crombolo close a connection that is silent for 60 seconds, and read a whole body before passing it on. The site carries on, and nobody hears the end.
+- **How long they take:** undoing the order of 50,000 items took 42 seconds on SQLite and 301 on Postgres (`1215`).
+- **What is said then:** `crombolo` says that a publish or a staging may still be going on, and how to look (`orCutOff`). It says nothing of the kind for an undo. The back office says that it failed.
+- **A pull and a push are jobs already** (`remote_job`, `GET jobs/{id}`). Nothing says that one is alive between two steps, so a single step of more than 10 minutes is shown as *failed* while it still runs, and as *done* once it ends.
+
+People who host want this in the back office as well as the command, in the same release as whole-site changes.
+
+## Read first
+
+| File | For |
+| --- | --- |
+| `packages/server/src/remote.ts`: `describe`, `run`, `pushWork`, `STALE_SECONDS` | how a job is made, run, and called failed |
+| `packages/data/src/repositories/remote-jobs.ts` | the row; `transition` moves it only from the state named |
+| `packages/server/src/remote-changes.ts`, `remote-workspaces.ts` | the three routes on the remote |
+| `packages/server/src/changes-api.ts`, `workspaces.ts` (`mergeNow`, `mergeApproved`, `:key/publish`), `server.ts` (`changes/from-site`) | the same three at the Management API |
+| `packages/content/src/workspace-merge-run.ts` | the publish's transaction, with a hook that runs last in it (`788`) |
+| `packages/server/src/change-transfer.ts`: `stageSite` | which staging is one transaction, and which is several |
+| `packages/server/src/answer-limits.ts` | how long the site itself waits |
+| `packages/cli/src/support/work-site.ts`, `extension-jobs.ts` | `orCutOff`; following a job through a restart |
+| `packages/backoffice-host/plugin/workspace-client.js`, `change-undo.js`, `workspace-review.js` | who asks in the back office |
+| `docs/remote-protocol.md`, "Jobs"; `1098`, `1237`, `1215`, `964` | the contract, and what was found before |
+
+## Plan (proposed)
+
+**1. The fault of today first, by a failing test.** A push whose one step outlasts the limit is polled meanwhile, and must not be called failed.
+
+- A running job says that it is alive every 10 seconds, by a timer beside the work, and is failed after 60 seconds of silence. Pulls and pushes too.
+- A job begun by a server of before says nothing in between, so it keeps the 10 minutes: the row says which it is. Otherwise an upgrade under way would fail an old server's push after a minute.
+
+**2. Asking for a job.** `Prefer: respond-async` on any of the three writes, on the remote and at the Management API.
+
+- What can be refused before the work starts is answered as now: rights, a wrong name, a file cut short. For `from-site` the job begins once the file is received and its hash is right.
+- Then 202 with the job, `Location: changes/jobs/{id}` and `Preference-Applied: respond-async`.
+- Without the header, nothing changes.
+- **The client names the job,** by a key of its own in `Crombolo-Job`. A connection may close before the 202 arrives: the same request sent again with that key is answered with the job there is, and starts nothing. The key is taken only from the same person and for the same request.
+
+**3. Reading it.** `GET changes/jobs/{id}`, in the shape of `jobs/{id}`: `id`, `kind` (`stage`, `publish`, `undo`), `state`, `stage`, `progress`, `pollAfter`, `requestedBy`, `createdAt`, `problem`.
+
+- Once it ends it has `answer`: `{ status, body }`, which is what the request would have been answered. The client reads it with the code it has for that answer, refusals and questions included. Such an ending is `refused`, not `failed`.
+- The person who started it reads it, and nobody else: 404. The answer names pages.
+- Kept a day after it ends.
+- A row in the database, so every server answers. While servers of two versions run, the old one answers 404: the client asks on for a minute before it believes it.
+
+**4. "Failed" is never said of what is live.**
+
+- The last thing in the work's own transaction marks the job as having happened, **only while its row still says `running`**. Where another server has called it failed, nothing is marked and the work is rolled back.
+- So a job marked is `done` whatever became of its server, and one that is failed changed nothing. What follows the commit is finished by the next server (`1098`); the job says so in `stage` until it is.
+- A publish or an undo is one transaction. **To check first:** a staging into a new workspace may be several (`615`). There the mark goes with the last, and one that stopped before says that its workspace is part filled, or takes it away.
+- A server stopped after the commit loses the answer. The job is `done` with the change's key, and the client reads the change.
+
+**5. SQLite.** To measure before building on it: its statements hold the server's one thread, so a long publish may leave neither the timer nor a poll any time to run. A poll that isn't answered is a silent connection again, and a minute without the timer looks like a stop.
+
+- One server has the database, so whether a job lives is asked of the process that runs it, not of the row's age.
+- Where the measurement shows it, the work gives way every so often, as some of it does now (`giveWay` in `documents.ts`).
+- The timer's write lands in the work's own open transaction there, and is undone with it. Nothing may rest on it.
+
+**6. The command.** `workspace publish`, `changes stage` and `revert` on a hosted site ask for a job wherever the site offers it, poll it and show its stage. Nobody chooses it.
+
+- Its end is told as today, with the same output and exit codes.
+- A poll that gets no answer is asked again, through a restart of the site too.
+- After 30 minutes without an end (`--timeout`, as for an extension's install) or on Ctrl-C it says that the work goes on there, and which command shows it.
+- **`crombolo jobs list` and `jobs show <id>` have these too,** with `--profile`, for whoever started them. `jobs retry` and `jobs drop` refuse them in words: doing it again is the command itself.
+- In the site's own folder nothing is waited for over a connection, so there is no job.
+
+**7. The back office.** The same screens, with no new control, so no board is proposed. The button that was pressed goes on waiting, as it does now, and the dialog of an undo stays open.
+
+- After 10 seconds a line says so (below). The page may be left: the work goes on. Returning to the change, or loading the page again, shows its state, and the line while it lasts.
+- If the connection goes, the line says that the site is being asked again. It never says that it failed where nobody knows.
+- One that ended while the person was elsewhere is told by the notification there is for a publish.
+
+**Words, for the maintainer to approve:**
+
+- "Still publishing. You can leave this page: it goes on." and "Still undoing. You can leave this page: it goes on."
+- "The connection was lost. Asking the site how it went…"
+- "The server stopped before this finished. Nothing was changed. Try again."
+- The command: "It is still going on at <site>. See how it went: crombolo jobs show <id>"
+
+**8. Older and newer.** A capability, `change-jobs`.
+
+| Client | Site | What happens |
+| --- | --- | --- |
+| Before 0.118 | 0.118 | It doesn't ask, and is answered as today |
+| 0.118 | without `change-jobs` | It waits on the connection as today. Cut off, it says that the work may still be going on and how to look, for an undo too |
+
+A host that passes requests on lets `Prefer`, `Crombolo-Job` and `changes/jobs/*` through. `docs/remote-protocol.md` says so.
+
+## Ruled out
+
+- **The queue of background jobs** (`jobs`, `crombolo jobs`). It runs a job on any server, again where it fails, with 64 KB of input. A publish is a person's, isn't tried twice, and its file is on the server that took it. Only the command that shows them is shared.
+- **Sending something now and then on the open connection.** A host that reads a whole answer before passing it on still sees silence, and a closed connection still loses the answer.
+- **A longer limit.** The proxy is not ours.
+- **Taking the change's key in the list of changes as the only proof.** It serves a publish of one workspace, whose key is known before. It serves neither an undo nor a staging, and says nothing of a job that is about to commit.
+
+## To be decided
+
+1. **Publishing a release** (`releases/{key}/publish`) and applying a change's file (`PUT changes`) wait in the same way. Proposed: both take the header in this story, as the publish and the staging they are.
+2. **Where a person looks at a job:** in `crombolo jobs`, as above (proposed), or with a command of its own, `crombolo changes jobs`.
+3. **Whether an administrator sees everybody's:** that there is one, who started it and how it ended, without its answer. Proposed: no, only whoever started it.
+4. **The words above.**
+
+## Acceptance criteria
+
+- [ ] A push with one step longer than the limit is never shown as failed while it runs. The test fails first.
+- [ ] Each of the writes, asked with the header, is answered 202 within 5 seconds of its last byte, and its job ends with what the request alone would have been answered, a refusal and a question included.
+- [ ] Without the header each is answered as before.
+- [ ] The job is read from a second server, on Postgres; by whoever started it, and nobody else.
+- [ ] A server stopped at each stop point of a publish and an undo: the job is `done` where the change is in Main, and `failed` within a minute, with nothing changed, where it isn't. The same for a staging, as decided in step 4.
+- [ ] A job called failed while its server was only slow doesn't commit.
+- [ ] The same request sent twice with one key does its work once.
+- [ ] On SQLite, a poll is answered within 5 seconds while the undo of `1215` with 50,000 items runs.
+- [ ] Behind a proxy that closes after 60 silent seconds and reads bodies whole, the command and the back office each say how a longer publish and undo ended.
+- [ ] The command goes on through a poll that isn't answered and a restart. `crombolo jobs show` shows the job; `retry` and `drop` refuse it.
+- [ ] Against a site without `change-jobs`, an undo that is cut off says that it may still be going on.
+- [ ] A migration for what the row gains, with its undo in every rewind.
+- [ ] `docs/remote-protocol.md`, `docs/operations.md`, the guides, the command reference and the release notes say it.
+
+**The pairs of `938`:** no operation is added, and none does anything else than before. The kept sequences are run once with every publish and undo asked for as a job, on both databases, to show it.
