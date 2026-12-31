@@ -51,8 +51,25 @@ async function offer(s: Site) {
   return { memo, key: await theirs(s, 'Offer', [[memo, 'Memo new']]) }
 }
 
+/** Someone in these groups and no other, from here. */
+async function moveTo(s: Site, who: Site['admin'], ...groups: Group[]) {
+  const user = await s.keyOf(who)
+  const { id: _, ...now } = await s.admin.json<Record<string, unknown>>(`${V1}/user/${user}`)
+  await s.ok(
+    await s.call(s.admin, 'PUT', `${V1}/user/${user}`, {
+      ...now,
+      userGroupIds: groups.map((g) => ({ id: g.key })),
+    }),
+  )
+}
+
 const names = async (s: Site, key: string, chosen = false) =>
   (await groupsFor(key, s.people.writer)).filter((g) => !chosen || g.chosen).map((g) => g.name)
+
+const sharedWith = async (key: string, who: Site['admin']) =>
+  (await who.json<{ groups: Array<{ name: string }> }>(`${WORKSPACES}/${key}/members`)).groups
+    .map((g) => g.name)
+    .sort((a, b) => a.localeCompare(b))
 
 const keysOf = async (s: Site, key: string, ...wanted: string[]) =>
   (await groupsFor(key, s.people.writer)).filter((g) => wanted.includes(g.name)).map((g) => g.key)
@@ -129,46 +146,93 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
     const web = await groupLike(s, 'editor', 'Web team')
     await s.ok(await askTo(s, key, s.people.writer), 201)
     const editors = (await new UserGroupRepository(s.db).byAlias('editor')) as Group
-    const to = async (who: typeof s.admin, ...groups: Group[]) => {
-      const user = await s.keyOf(who)
-      const { id: _, ...now } = await s.admin.json<Record<string, unknown>>(`${V1}/user/${user}`)
-      await s.ok(
-        await s.call(s.admin, 'PUT', `${V1}/user/${user}`, {
-          ...now,
-          userGroupIds: groups.map((g) => ({ id: g.key })),
-        }),
-      )
-    }
-    await to(s.people.editor, editors, web)
+    await moveTo(s, s.people.editor, editors, web)
     expect(await requestsIn(s.people.editor)).toHaveLength(1)
-    await to(s.people.legal, web)
+    await moveTo(s, s.people.legal, web)
     expect(await requestsIn(s.people.legal)).toHaveLength(1)
     const writers = (await new UserGroupRepository(s.db).byAlias('writer')) as Group
-    await to(s.people.editor, writers)
+    await moveTo(s, s.people.editor, writers)
     expect(await requestsIn(s.people.editor)).toEqual([])
     expect((await s.people.editor.call(`${WORKSPACES}/${key}`)).status).toBe(404)
   })
 
-  test('those told open it while it waits, and no longer once it has ended', async () => {
+  test('a request shares it with every group told, from then on', async () => {
     const s = await site()
-    const { key } = await offer(s)
-    const opens = async () =>
-      Promise.all(
-        ['', '/changes', '/publish', '/marks'].map(
-          async (sub) => (await s.people.editor.call(`${WORKSPACES}/${key}${sub}`)).status,
-        ),
-      )
-    expect(await opens()).toEqual([404, 404, 404, 404])
-    await s.ok(await askTo(s, key, s.people.writer), 201)
-    expect(await opens()).toEqual([200, 200, 200, 200])
-    expect((await askedView(key, s.people.editor)).asks).toMatchObject({
+    const web = await groupLike(s, 'editor', 'Web team')
+    await groupLike(s, 'editor', 'Print team')
+    const { memo, key } = await offer(s)
+    const { editor, writer } = s.people
+    const opens = async () => (await editor.call(`${WORKSPACES}/${key}`)).status
+    const share = (group: Group) =>
+      s.call(writer, 'POST', `${WORKSPACES}/${key}/groups`, { groupKey: group.key })
+    await s.ok(await share(web))
+    expect([await sharedWith(key, writer), await opens()]).toEqual([['Web team'], 404])
+
+    const groups = await keysOf(s, key, 'editor', 'Web team')
+    await s.ok(await askTo(s, key, writer, { groups }), 201)
+    expect(await sharedWith(key, writer)).toEqual(['editor', 'Web team'])
+    expect(await opens()).toBe(200)
+    expect((await askedView(key, editor)).asks).toMatchObject({
       mayPublish: true,
       mayDecline: true,
       mayWithdraw: false,
       refusals: [],
     })
     expect((await s.people.legal.call(`${WORKSPACES}/${key}`)).status).toBe(404)
-    await s.ok(await withdrawAsk(s, key, s.people.writer))
+    expect((await s.edit(memo, 'Memo theirs', key, editor)).status).toBe(409)
+
+    await s.ok(await withdrawAsk(s, key, writer))
+    expect(await opens()).toBe(200)
+    await s.ok(await s.edit(memo, 'Memo theirs', key, editor))
+    await s.ok(await askTo(s, key, writer, { groups }), 201)
+    await s.ok(await declineAsk(s, key, editor, 'Not yet'))
+    expect([await sharedWith(key, writer), await opens()]).toEqual([['editor', 'Web team'], 200])
+
+    const editors = (await new UserGroupRepository(s.db).byAlias('editor')) as Group
+    const audited = await s.db.q
+      .selectFrom('audit_entry')
+      .select('detail')
+      .where('action', '=', 'Share')
+      .where('entity_key', '=', key)
+      .orderBy('id')
+      .execute()
+    expect(audited.map((entry) => entry.detail)).toEqual([
+      `Shared with the group "Web team" (${web.key})`,
+      `Shared with the group "editor" (${editors.key})`,
+    ])
+  })
+
+  test('its owner stops sharing it with a group told: they lose it, and its row in their inbox', async () => {
+    const s = await site()
+    const { key } = await offer(s)
+    const { editor, writer } = s.people
+    await s.ok(await askTo(s, key, writer), 201)
+    expect(await requestsIn(editor)).toHaveLength(1)
+    const editors = (await new UserGroupRepository(s.db).byAlias('editor')) as Group
+    await s.ok(await s.call(writer, 'DELETE', `${WORKSPACES}/${key}/groups/${editors.key}`), 204)
+    expect(await requestsIn(editor)).toEqual([])
+    expect((await editor.call(`${WORKSPACES}/${key}`)).status).toBe(404)
+    expect((await s.merge(editor, key)).status).toBe(404)
+    expect((await askedView(key, writer)).asks?.groups).toContain('editor')
+  })
+
+  test('a change with no workspace, shared with nobody, is opened by those told while it waits alone', async () => {
+    const s = await site()
+    const memo = await s.page('note', 'Memo')
+    const { editor, writer } = s.people
+    const key = await inOne(s, 'Prices', [[memo, 'Memo new']], writer)
+    const opens = async () =>
+      Promise.all(
+        ['', '/changes', '/publish', '/marks'].map(
+          async (sub) => (await editor.call(`${WORKSPACES}/${key}${sub}`)).status,
+        ),
+      )
+    expect(await opens()).toEqual([404, 404, 404, 404])
+    await s.ok(await askTo(s, key, writer), 201)
+    expect(await opens()).toEqual([200, 200, 200, 200])
+    const shared = await s.db.q.selectFrom('workspace_group').selectAll().execute()
+    expect(shared).toEqual([])
+    await s.ok(await withdrawAsk(s, key, writer))
     expect(await opens()).toEqual([404, 404, 404, 404])
   })
 
@@ -225,6 +289,29 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
     ])
   })
 
+  test('given a time by one of them, it is theirs to change or take off, and published at it as them', async () => {
+    const s = await site()
+    const { editor, other, writer } = s.people
+    const { memo, key } = await offer(s)
+    await s.ok(await askTo(s, key, writer), 201)
+    const [at, later] = [inHours(2), inHours(4)]
+    await s.ok(await s.merge(editor, key, { at: at.toISOString() }))
+    for (const who of [editor, other])
+      expect((await askedView(key, who)).goLive?.at).toBe(at.toISOString())
+    expect((await s.edit(memo, 'Memo later', key, editor)).status).toBe(409)
+    await s.ok(await s.merge(editor, key, { at: later.toISOString() }))
+    await s.ok(await s.call(editor, 'POST', `${WORKSPACES}/${key}/unschedule`))
+    await s.ok(await s.merge(editor, key, { at: later.toISOString() }))
+    expect((await s.admin.server.runScheduledWorkspaces(after(later))).published).toEqual([key])
+    expect((await s.inMain(memo)).body).toBe('Memo new')
+    const { merged_by } = await s.db.q
+      .selectFrom('workspace')
+      .select('merged_by')
+      .where('key', '=', key)
+      .executeTakeFirstOrThrow()
+    expect(merged_by).toBe(await s.keyOf(editor))
+  })
+
   test('published with no time given, it goes at the one asked for, or now where that has passed', async () => {
     const s = await site()
     const { key } = await offer(s)
@@ -277,13 +364,12 @@ describe(`a workspace asked to be published (${dialectUnderTest}, story 1138)`, 
     const s = await site()
     const { memo, key } = await offer(s)
     await s.ok(await askTo(s, key, s.people.writer), 201)
-    expect((await withdrawAsk(s, key, s.people.editor)).status).toBe(404)
+    expect((await withdrawAsk(s, key, s.people.editor)).status).toBe(403)
     await s.ok(await withdrawAsk(s, key, s.people.writer))
     await s.ok(await s.edit(memo, 'Memo again', key, s.people.writer))
     for (const who of [s.people.editor, s.people.writer, s.admin])
       expect(await requestsIn(who)).toEqual([])
-    expect((await declineAsk(s, key, s.people.editor, 'Late')).status).toBe(404)
-    expect((await s.merge(s.people.editor, key)).status).toBe(404)
+    expect((await declineAsk(s, key, s.people.editor, 'Late')).status).toBe(409)
   })
 
   test('it can’t be asked with no group, one that may not publish it, or by someone who may', async () => {

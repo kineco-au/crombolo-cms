@@ -1,0 +1,153 @@
+/** Story 1138: what the back office says of a workspace asked to be published. */
+import { describe, expect, test } from 'bun:test'
+import { changeButtons } from '../packages/backoffice-host/plugin/change-page-model.js'
+import { changeRow } from '../packages/backoffice-host/plugin/changes-list-model.js'
+import {
+  chosenIn,
+  itemId,
+  itemNamed,
+  pillsFor,
+  rowOf,
+  stateTag,
+} from '../packages/backoffice-host/plugin/inbox-model.js'
+import {
+  menuFor,
+  mergeRows,
+  workspaceRows,
+} from '../packages/backoffice-host/plugin/workspace-client.js'
+import {
+  barLabel,
+  besideName,
+  readOnlyLine,
+  requestState,
+} from '../packages/backoffice-host/plugin/workspace-request-model.js'
+import {
+  decidesAsk,
+  readsAsk,
+  schedulingButtons,
+  schedulingLines,
+  schedulingState,
+} from '../packages/backoffice-host/plugin/workspace-scheduling-model.js'
+
+const NOW = Date.parse('2027-01-04T01:00:00Z')
+const at = { now: NOW, timeZone: 'UTC' }
+const MAYA = { key: 'maya', name: 'Maya Chen' }
+const asks = (more = {}) => ({
+  by: MAYA,
+  at: '2027-01-04T00:40:00Z',
+  note: null,
+  groups: ['Editors in chief', 'Web team'],
+  publishAt: null,
+  told: false,
+  mayWithdraw: false,
+  mayPublish: false,
+  mayDecline: false,
+  refusals: [],
+  ...more,
+})
+const workspace = (more = {}) => ({
+  key: 'offer',
+  name: 'Offer',
+  state: 'open',
+  member: true,
+  sent: true,
+  requested: true,
+  conflicts: 0,
+  changes: 3,
+  ...more,
+})
+
+describe('Scheduling, while it is requested', () => {
+  test('says the times it was asked with, with nothing to press', () => {
+    const mine = workspace({ asks: asks({ mayWithdraw: true }) })
+    expect(schedulingState({ workspace: mine })).toBe('requested')
+    expect(schedulingLines({ workspace: mine }, at)).toEqual({ says: 'Now', until: 'No time' })
+    expect(schedulingButtons({ workspace: mine }, { me: 'maya' })).toEqual([])
+    const timed = workspace({
+      until: '2027-01-06T08:00:00Z',
+      asks: asks({ publishAt: '2027-01-05T08:00:00Z' }),
+    })
+    expect(schedulingLines({ workspace: timed }, at)).toEqual({
+      says: '5 Jan, 08:00',
+      until: '6 Jan, 08:00',
+    })
+  })
+
+  test('is a form for whoever was told and may publish it, and says who asks to anyone told', () => {
+    const told = workspace({ member: false, asks: asks({ told: true, mayPublish: true }) })
+    expect([decidesAsk(told), readsAsk(told)]).toEqual([true, true])
+    const mayNot = workspace({ member: false, asks: asks({ told: true, refusals: ['No.'] }) })
+    expect([decidesAsk(mayNot), readsAsk(mayNot)]).toEqual([false, true])
+    const mine = workspace({ asks: asks({ mayWithdraw: true }) })
+    expect([decidesAsk(mine), readsAsk(mine)]).toEqual([false, false])
+    expect([decidesAsk(workspace({ asks: undefined })), readsAsk({})]).toEqual([false, false])
+  })
+})
+
+describe('elsewhere in the back office', () => {
+  test('it reads Requested in the lists, and can’t be published or worked in from them', () => {
+    const one = workspace()
+    expect(mergeRows([one])[0]?.status.label).toBe('Requested')
+    expect(workspaceRows({ current: null, workspaces: [one] })[1]).toMatchObject({
+      tag: { says: 'Requested' },
+    })
+    expect(requestState(one, undefined)).toBe('requested')
+    expect(barLabel('Offer', 'requested')).toBe('Offer · Requested')
+    expect(besideName({ view: one, changes: 3, state: 'requested' })).toEqual({
+      count: '3 changes',
+      main: undefined,
+      others: [],
+    })
+    const actions = menuFor({ current: one, workspaces: [one], changes: 3, state: 'requested' })
+    expect(actions.map((item) => item.action)).toEqual(['main', 'enter', 'changes', 'address'])
+    expect(readOnlyLine({ sent: true, requested: true })).toBe("Requested, so it can't be changed.")
+  })
+
+  test('a change says so in the list, and its page has none of its buttons', () => {
+    const change = { id: '1', stands: 'requested', name: 'Offer', changeOnly: true }
+    expect(changeRow(change).tag?.says).toBe('Requested')
+    expect(changeButtons(change, workspace({ asks: asks() }))).toEqual([])
+  })
+})
+
+describe('in the Inbox', () => {
+  const item = {
+    kind: 'request',
+    key: 'r1',
+    state: 'waiting',
+    workspace: { key: 'offer', name: 'Offer' },
+    by: MAYA,
+    does: '2 pages edited, 1 new',
+    note: null,
+    at: '2027-01-04T00:40:00Z',
+  }
+
+  test('a request says who asks and what it does', () => {
+    expect(rowOf(item)).toEqual({ title: 'Offer', says: '2 pages edited, 1 new', who: MAYA })
+    expect(stateTag(item)).toEqual(['warning', 'Waiting'])
+    expect(itemNamed(itemId(item))).toEqual({ kind: 'request', key: 'r1' })
+  })
+
+  test('its answer says what became of it', () => {
+    const answer = (outcome: string, more = {}) =>
+      rowOf({ ...item, state: 'unread', outcome, does: undefined, ...more }).says
+    expect(answer('published')).toBe('was published')
+    expect(answer('sent-back')).toBe('was sent back')
+    expect(answer('scheduled', { goLiveAt: '2027-01-05T08:00:00' })).toStartWith(
+      'is scheduled for 5 Jan 2027, 08:00',
+    )
+    expect(stateTag({ ...item, state: 'unread', outcome: 'published' })).toEqual([
+      'warning',
+      'Unread',
+    ])
+  })
+
+  test('has a pill where there are any, and an address', () => {
+    expect(pillsFor('here', { comment: 1, request: 2 }).map((pill) => pill.label)).toEqual([
+      'All',
+      'Comments',
+      'Requests to publish',
+    ])
+    expect(chosenIn('/section/inbox/view/items', '?kind=request').kind).toBe('request')
+  })
+})
