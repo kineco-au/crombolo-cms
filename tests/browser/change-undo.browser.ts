@@ -117,7 +117,6 @@ test('a published workspace is undone from its page, unless it was changed again
 
   await openPublished(page, hours)
   const head = page.locator('crombolo-change-page .head')
-  await expect(head.getByText('Undone', { exact: true })).toBeVisible({ timeout: 20_000 })
-  await expect(head).toContainText('Undone by ')
+  await expect(head).toContainText(`Undone by Undo Hours ${word}`, { timeout: 20_000 })
   await expect(undo).toHaveCount(0)
 })

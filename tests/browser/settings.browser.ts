@@ -285,12 +285,9 @@ test('a component and a folder can both be created from the Components tree', as
   // A folder, then a component inside it: the point of one root with folders is
   // that a site can arrange its own components, which the flat template tree
   // could not express at all.
-  const folder = await inMain(page, (headers) =>
-    page.request.post('/umbraco/management/api/v1/partial-view/folder', {
-      headers,
-      data: { name: `grp${id}`, parent: null },
-    }),
-  )
+  const folder = await page.request.post('/umbraco/management/api/v1/partial-view/folder', {
+    data: { name: `grp${id}`, parent: null },
+  })
   expect(folder.status()).toBe(201)
 
   const component = await inMain(page, (headers) =>

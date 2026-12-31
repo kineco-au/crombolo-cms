@@ -36,14 +36,12 @@ async function pageNamed(page: Page, name: string, live = true): Promise<string>
   })
   expect(made.status(), await made.text()).toBe(201)
   const key = made.headers()['umb-generated-resource'] as string
-  if (live)
-    expect(
-      (
-        await page.request.put(`${API}/document/${key}/publish`, {
-          data: { publishSchedules: [{ culture: null }] },
-        })
-      ).status(),
-    ).toBeLessThan(300)
+  if (!live) {
+    const down = await page.request.put(`${API}/document/${key}/unpublish`, {
+      data: { cultures: null },
+    })
+    expect(down.status(), await down.text()).toBe(200)
+  }
   return key
 }
 
@@ -121,8 +119,6 @@ test('a page is taken down and brought back from its bar, and the workspace says
 
   await page.goto(`/crombolo/section/content/workspaces?workspace=${key}&view=publish`)
   await settle(page)
-  // Main's own draft of the page never published is asked about (story 782).
-  await scheduling(page).getByRole('checkbox').check()
   await expect(scheduling(page)).toContainText('2 pages go live, 1 comes down')
   await expect(scheduling(page)).toContainText(`About ${word} comes down`)
   await publishNow(page)

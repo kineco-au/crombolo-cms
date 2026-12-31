@@ -158,7 +158,7 @@ test('sent without being accepted, it is approved once its approver accepts what
     await expect(view.getByRole('list', { name: 'Approval' })).toContainText('1 page, 1 edited')
     await listed.getByRole('button', { name: LOSES }).click()
     await expect(listed.getByRole('link', { name })).toHaveAttribute('href', /document\/edit\//)
-    await expect(listed).toContainText('Never published')
+    await expect(listed).not.toContainText('Never published')
     await view.getByRole('button', { name: 'Send for approval', exact: true }).click()
     await expect(view).toContainText('Now, once approved', { timeout: 30_000 })
 
