@@ -16,6 +16,10 @@ point at `docs/stories/`.
 
   *Upgrading:* an editor may be refused a deletion that went through before. Somebody who may delete every page below it can do it, or the page can be left where it is and the others deleted one by one.
 
+- **A page moved in a workspace stays closed to whom it was closed to there, whatever is deleted in Main (1247).** A group can be refused *Read* on a page and so on all below it. Where a workspace had moved another page in below there, and the page it was moved into was then moved to the recycle bin in Main, members of the workspace in that group could open the moved page in the workspace, with its unpublished changes. It has been so since 0.116.0. The refusal now goes on counting.
+
+  **Affected:** sites that use workspaces and have permissions set on pages themselves that take *Read* away. Nothing to do on upgrading.
+
 - **What a published change says it touched is only what its reader may open (1147).** The summary of a change gave the names and ids of all the pages, media and Library items it touched to anyone with the *Content* section, those outside their start folder or closed to them included. So did
   `GET changes/{id}` of the remote protocol, for a client with *Pull*, and the reasons given to somebody who may not undo a change. Nothing of what is on an item was shown, and nobody could change one. Items the reader may not open are now left out, and only the count has them.
   **Affected:** sites where some editors may open only part of the content. No migration and no new command. `docs/permissions.md`.
@@ -269,6 +273,10 @@ point at `docs/stories/`.
   - The Management API answers 409 to a publish with a time, as do the remote protocol and `schedule()` of `@crombolo/crombolo/publishing`: *A page has no time of its own. Schedule the workspace.* `scheduledPublishDate` and `scheduledUnpublishDate` are always `null`.
   - A webhook hears no `Kind: schedule` or `Schedule` in `ChangePublished`, and no `Did: scheduled` in the pages of `WorkspacePublished`.
   - A server of 0.117.0 still running can set a time on a page. It becomes a scheduled change within a minute or two of the last such server stopping, so replace them all soon.
+
+- **What a workspace moved can still be worked on after Main deletes what it was moved into (1247).** Where Main had since moved that page, media item or Library folder to the recycle bin, the workspace still showed the moved item, but refused to change, move or delete it or anything in it, as “deleted with” what it was moved into. The publish asked for it to be moved somewhere else, which was refused too. All of that is allowed now, and deleting the item ends its move, so the workspace can be published. Someone whose start folder or page is the moved item, or in it, can work on it again too.
+
+  *Upgrading:* nothing to do. A workspace that is stuck so can be put right as soon as it is upgraded.
 
 - **What is in the recycle bin stays as it was deleted (1150).** An item in the bin could still be edited, renamed, moved, put in order, given an earlier version, a hostname or a members-only rule, or taken down: through the Management API, with the commands,
   or from a workspace. So what came back was not always what went. Each is now refused, in Main and in a workspace, for pages, media, Library items and Library folders: *"About" is in the recycle bin. Restore it first.* `crombolo content`, `media` and `library` say the same, here and with `--profile`.
@@ -541,6 +549,22 @@ point at `docs/stories/`.
   Migration 186, `AddUnfinishedWork`, adds a table and rewrites nothing. No new command. `docs/architecture.md`, "Work that writes the database and files", and `docs/operations.md`.
 
   *Upgrading:* before going back to 0.117.0, see that `crombolo health` lists nothing under *Work cut short*: that release doesn't finish what this one noted.
+
+- **The undo of an import reaches another copy of the site (1082).** An import, its undo and another import of the same file all had one key. A site that had taken the import said it held the other two already, and stayed as the import left it. Each has a key of its own now, and is taken with its files.
+  - The undo of an import, and a second import, have keys of their own in `crombolo changes list` and the remote protocol, where they had the bundle's id. Reporting the bundle's id as served still covers every import of it.
+  - Sending an undo that the site is still finishing is refused, saying so (`409 undo-not-finished`). It said that the change was from before files were recorded.
+
+  No migration and no new command. `docs/changes.md`, "An applied bundle's change".
+
+  *Upgrading:* the undo of an import made before the upgrade can be sent too. A second import of one bundle, made before it, still counts as the first: import it on the other site by hand.
+
+- **A Library folder that was deleted or restored is so on the other site too (1078).** A change sent to another site took the items out of the folder and left the folder, empty, with nothing said; a restore left it in the bin. The folder goes now with what is in it, and an undo there brings it back.
+  - A folder that has something else in it on the other site stays, and is named before and after the publish.
+  - Publishing it asks for the right to delete the folder there.
+
+  No migration and no new command. `docs/changes.md`, "Library folders".
+
+  *Upgrading:* upgrade both sites. One of an earlier release leaves the folder, as before.
 
 - **A page is taken down or put up from Main (1118).** A page open in Main has *Unpublish…* where it is live and *Publish…* where it is down, beside *Edit in workspace* and in its menu in the tree. Each makes a change named after the page and opens it at *Scheduling*, to publish now, at a time or until one. Main stays as it is until then, and a change you leave waits in *Changes*.
   - A page in several languages asks which.
