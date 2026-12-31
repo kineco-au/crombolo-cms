@@ -8,8 +8,11 @@ import { join } from 'node:path'
 import type { Principal } from '@crombolo/api-management/domain'
 import { LanguageRepository, notAccepted } from '@crombolo/data'
 import {
+  type ContentCheckResult,
   type CromboloConfig,
   changeMember,
+  exportSite,
+  extractTarball,
   newMember,
   type RemoveLanguageResult,
   type SetDefinitionsResult,
@@ -41,6 +44,11 @@ ${Object.entries(fields)
   .join('\n')}
   },
 })
+`
+const STORY = 'components/content-types/story.type.ts'
+const STORY_TYPE = `import { pageType } from '@crombolo/crombolo/schema'
+
+export const story = pageType({ name: 'Story', allowAtRoot: true, variesByCulture: true })
 `
 const customer = (...fields: string[]) =>
   memberTypeFile('customer', Object.fromEntries(fields.map((field) => [field, ''])))
@@ -369,6 +377,57 @@ describe(`languages set by the host (${dialectUnderTest})`, () => {
     })
     expect(done).toMatchObject({ changed: true, problems: [] })
     await until(() => languagesServed(s.h), ['en-US'])
+  })
+
+  test('a file says the languages the site lacks, as it has them', async () => {
+    const there = await site({ files: { [STORY]: STORY_TYPE } })
+    await there.call('setLanguage', {
+      isoCode: 'fr-FR',
+      name: 'French',
+      fallback: 'en-US',
+      mandatory: true,
+    })
+    await until(() => languagesServed(there.h), ['en-US', 'fr-FR'])
+    await there.call('setLanguage', { isoCode: 'de-DE', name: 'German' })
+    await until(() => languagesServed(there.h), ['de-DE', 'en-US', 'fr-FR'])
+    const { items } = await there.h.json<{ items: Array<{ id: string; name: string }> }>(
+      `${V1}/tree/document-type/root?skip=0&take=100`,
+    )
+    const made = await there.h.post(`${V1}/document`, {
+      parent: null,
+      documentType: { id: items.find(({ name }) => name === 'Story')?.id },
+      template: null,
+      values: [],
+      variants: [
+        { culture: 'en-US', segment: null, name: 'Home' },
+        { culture: 'fr-FR', segment: null, name: 'Accueil' },
+      ],
+    })
+    expect(made.status, await made.clone().text()).toBe(201)
+    const file = join(there.dir, 'site-file.tgz')
+    await exportSite(there.h.server.db, there.config, { out: file })
+    const bundle = join(there.dir, 'opened')
+    await extractTarball(file, bundle)
+    await there.h.db.close()
+
+    const s = await site({ files: { [STORY]: STORY_TYPE } })
+    const french = {
+      isoCode: 'fr-FR',
+      name: 'French',
+      fallback: 'en-US',
+      mandatory: false,
+      default: false,
+      used: false,
+    }
+    const lacking = await s.call<ContentCheckResult>('contentCheck', { bundle })
+    expect(lacking.missingLanguages).toEqual([
+      { ...french, mandatory: true, used: true },
+      { ...french, isoCode: 'de-DE', name: 'German', fallback: null },
+    ])
+    for (const { isoCode, name, fallback, mandatory } of lacking.missingLanguages ?? [])
+      await s.call('setLanguage', { isoCode, name: name ?? undefined, fallback, mandatory })
+    const now = await s.call<ContentCheckResult>('contentCheck', { bundle })
+    expect(now.missingLanguages).toBeUndefined()
   })
 
   test('one that cannot be set or removed says why, and nothing is changed', async () => {
