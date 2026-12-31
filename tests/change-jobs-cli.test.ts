@@ -7,6 +7,7 @@ import { atStopPoints } from '@crombolo/core'
 import { ContentTypeRepository } from '@crombolo/data'
 import { REMOTE_DISCOVERY_PATH } from '@crombolo/server'
 import { ERROR_KINDS } from '../packages/cli/src/errors.ts'
+import { answerOf } from '../packages/cli/src/support/change-jobs.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, V1 } from './support/harness.ts'
 import { type HostedContent, hostedContent } from './support/hosted-content.ts'
@@ -195,6 +196,20 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     expect(asked).toBe('')
   })
 
+  test('one that fails with nothing to say is said to have failed', async () => {
+    const s = await site()
+    await s.workspace('Spring')
+    closing.push(
+      atStopPoints((at) => {
+        if (at === 'publish:all-written') throw new Error('Stopped by the test')
+      }),
+    )
+    const ran = await s.run('workspace', 'publish', 'Spring', '--yes')
+    expect(ran.code, ran.err).toBe(ERROR_KINDS.unavailable.exitCode)
+    expect(ran.err).toContain('The job failed')
+    expect(await s.title()).toBe('Home')
+  })
+
   test('what the site refuses is refused as before', async () => {
     const s = await site()
     await s.workspace('Spring')
@@ -207,4 +222,21 @@ describe(`a command that waits for a job (${dialectUnderTest}, story 1257)`, () 
     expect({ code: ran.code, out: ran.out }).toEqual({ code: before.code, out: before.out })
     expect(await s.title()).toBe('Summer')
   })
+})
+
+test('a job’s answer with no body is read as an empty one (story 1257)', async () => {
+  const job = { id: 'a', kind: 'publish', stage: null, progress: null } as const
+  const read = (state: 'done' | 'refused', status: number) =>
+    answerOf(
+      { ...job, state, requestedBy: 'A', createdAt: '', answer: { status, body: null } },
+      async () => '',
+    )
+  for (const [state, status] of [
+    ['done', 200],
+    ['done', 204],
+    ['refused', 401],
+  ] as const) {
+    const answer = await read(state, status)
+    expect([answer.status, await answer.text()]).toEqual([status, ''])
+  }
 })
