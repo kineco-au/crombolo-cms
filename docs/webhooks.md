@@ -13,8 +13,8 @@ through the Management API's webhook operations.
 | Event | Raised by |
 | --- | --- |
 | `Crombolo.ContentSaved` | creating or saving a page |
-| `Crombolo.ContentPublish` | publishing, by hand or on schedule |
-| `Crombolo.ContentUnpublish` | unpublishing, by hand or on schedule |
+| `Crombolo.ContentPublish` | publishing, by hand or with a workspace or change at its time |
+| `Crombolo.ContentUnpublish` | unpublishing, by hand or with a workspace or change at its time |
 | `Crombolo.ContentDelete` | deleting a page for good, from the bin or directly; not by emptying the bin |
 | `Crombolo.ContentMovedToRecycleBin` | moving a page to the bin |
 | `Crombolo.ContentMoved` | moving a page, or restoring one from the bin |
@@ -47,7 +47,7 @@ through the Management API's webhook operations.
 | `Crombolo.ApprovalReady` | approved by every workflow and waiting to be published, held or approved after its time (story 787), by whom the last approval was |
 | `Crombolo.ApprovalFinished` | published at the last approval, by hand once approved (story 787), or with every workflow skipped, `Outcome: published` |
 | `Crombolo.ApprovalStalled` | raised by nothing since story 692: it was a page's own request waiting at a stage left with nobody who could approve it (story 229) |
-| `Crombolo.ChangePublished` | a person's publish, or setting or clearing a page's schedule, finishing their change (stories 388, 395); and their unpublish, move, reorder or delete, the same way (story 411): the page's facts, and `Change: { Key, Name, By, Tool?, Needs?, Kind?, Page?, Schedule?, ApprovedBy?, Workflow? }` for a host to take and apply elsewhere. `By` is `person`, or `tool` for a sign-in exchanged with an actor, named in `Tool: { Id, Name }`; `Needs`, once a host reports what the served copy holds, lists each change not yet there that the page's type, template or blocks need, as `{ Key, Name, Items: [{ Kind, Alias }] }`; `Kind` says what it did: `unpublish`, `move` (a restore from the recycle bin too), `reorder`, `delete` (to the recycle bin, or for good from outside it) `schedule` (a time set or cleared with nothing published now, story 417) or `access` (who may see the page set, changed or removed straight in Main, story 460), and is absent for a publish; `Schedule: [{ Culture, PublishTime, UnpublishTime }]` (UTC) carries the times a change set, empty when it cleared them, beside a `schedule` kind or a publish that set a time too; a delete names the page it took as `Page: { Key, Name }`, named as it was. A page with pages below it raises one, for the page acted on. A Library folder moved to the recycle bin or deleted is `Kind: delete` with its name, empty or not, and a dictionary file imported raises one for the whole file, with no `Kind` and no page, or none where it changes no word (story 1025). Emptying the recycle bin raises none. `ApprovedBy: { Key, Name }` and `Workflow` were carried by a page's own approval's change (stories 413, 593), removed by story 692. A schedule firing raises it too, naming the change that set the schedule, with `Kind: unpublish` for a page coming down, beside the page's ordinary published or unpublished webhook (story 414); since both the site where content is made and the serving site fire a schedule, a host may hear of a change it has applied already. A named workspace's publish raises none |
+| `Crombolo.ChangePublished` | a person's publish finishing their change (stories 388, 395); and their unpublish, move, reorder or delete, the same way (story 411): the page's facts, and `Change: { Key, Name, By, Tool?, Needs?, Kind?, Page?, ApprovedBy?, Workflow? }` for a host to take and apply elsewhere. `By` is `person`, or `tool` for a sign-in exchanged with an actor, named in `Tool: { Id, Name }`; `Needs`, once a host reports what the served copy holds, lists each change not yet there that the page's type, template or blocks need, as `{ Key, Name, Items: [{ Kind, Alias }] }`; `Kind` says what it did: `unpublish`, `move` (a restore from the recycle bin too), `reorder`, `delete` (to the recycle bin, or for good from outside it) or `access` (who may see the page set, changed or removed straight in Main, story 460), and is absent for a publish; a delete names the page it took as `Page: { Key, Name }`, named as it was. A page with pages below it raises one, for the page acted on. A Library folder moved to the recycle bin or deleted is `Kind: delete` with its name, empty or not, and a dictionary file imported raises one for the whole file, with no `Kind` and no page, or none where it changes no word (story 1025). Emptying the recycle bin raises none. `ApprovedBy: { Key, Name }` and `Workflow` were carried by a page's own approval's change (stories 413, 593), removed by story 692. `Kind: schedule` and `Schedule`, the times a change set on a page, went with a page's own times (story 1122). A named workspace's publish raises none |
 | `Crombolo.WorkspaceOpened` | a workspace opened, by name, for a staged change, or for a change reopened (story 400) |
 | `Crombolo.WorkspacePublished` | a publish that closed a workspace, with `Change: { Key, Name }`, the change it made, and `Pages` (story 783), what it did to each page: below |
 | `Crombolo.WorkspaceScheduled` | a workspace given a time to go live, by hand or at its request's last approval, with `GoLiveAt` (UTC); raised again when the time changes, so the last one heard is its time (story 788) |
@@ -90,20 +90,17 @@ publish, an entry for each thing done to it:
 ```json
 "Pages": [
   { "Key": "…", "Name": "Prices", "Did": "published", "Cultures": ["de-DE", "en-US"] },
-  { "Key": "…", "Name": "Prices", "Did": "scheduled", "Cultures": ["da-DK"], "PublishAt": "2027-01-04T08:00:00.000Z" },
   { "Key": "…", "Name": "Old offer", "Did": "unpublished" }
 ]
 ```
 
-- `Did` is `published`, `unpublished`, `scheduled`, `changed`, `moved` or `deleted`.
+- `Did` is `published`, `unpublished`, `changed`, `moved` or `deleted`.
   `changed` is a page saved and not published, said only when nothing else was done to it;
   `deleted` is a page sent to the recycle bin or deleted for good, and is all that is said of
   it. A new order alone is not listed, nor are media, Library items, types and code: the
   change names those.
 - Languages with the same outcome share an entry, in order; `Cultures` is left out for a page
-  that does not vary by language. `scheduled` carries `PublishAt`, `UnpublishAt` or both, in
-  UTC: a language's times as the publish left them, two times making two entries. A publish at the
-  last approval for a later time schedules what it would have published.
+  that does not vary by language. Up to 0.117.0 `Did` was also `scheduled`, with `PublishAt` or `UnpublishAt`: a page has no time of its own since (story 1122).
 - Up to 1,000 entries, and `PagesMore`, how many more, when there are more.
 - Several workspaces published together raise an event each, naming its own pages.
 - A publish refused, or only rehearsed, raises nothing. An event queued before the upgrade has no
@@ -170,8 +167,7 @@ everything below them, 1,000 to a delivery, each delivery carrying the same
 every webhook that hears it, whatever content types the webhook names. **A Library item's
 event, with Crombolo's payload**, also carries `UsedBy`, the published pages that show it,
 up to 1,000, and `UsedByMore` when there are more. An event is raised only when the change really
-happened. A publish request that only schedules a publish raises nothing until
-the schedule runs, and then raises the same event as a publish by hand. Every
+happened. Every
 document write raises its event from the same place, `webhookFor` in
 `@crombolo/content`, so a page published from the command line, by an approval
 or by a site's own code raises what a publish in the backoffice does.

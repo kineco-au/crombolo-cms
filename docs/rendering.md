@@ -1231,7 +1231,7 @@ customElements.define('observations-review', Review)
   ([`extensions.md`](extensions.md), "The person's workspace"). A switch opens the section
   again in the new workspace; with `followsWorkspace: true` it is left open, keeping its
   screens' state, and they follow the event themselves.
-- **Publishing** (story 785): a screen or panel saves a draft, publishes, schedules, takes down
+- **Publishing** (story 785): a screen or panel saves a draft, publishes, takes down
   and publishes a workspace with `@crombolo/crombolo/publishing`, each one request that takes the
   route the back office's own buttons take: in Main where it can be changed directly, by a publish
   through a workspace named after the page where Main takes changes only by one, or in the tab's
@@ -1272,7 +1272,7 @@ customElements.define('observations-review', Review)
   |---|---|
   | `saveDraft(page, …)` | `values`, the Management API's model of a page; `into`, `{ key }` or `{ name }` of a new workspace |
   | `publish(page, …)` | `cultures`, `below` |
-  | `schedule(page, …)` | `cultures`, `publishAt`, `unpublishAt` |
+  | `schedule(page, …)` | refused since 0.118.0, as a page has no time of its own (story 1122) |
   | `unpublish(page, …)` | `cultures` |
   | `bringBack(page, …)` | `cultures` |
   | `publishWorkspace(workspace, …)` | the workspace's key |

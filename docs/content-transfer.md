@@ -90,7 +90,7 @@ passphrase apart from a damaged file. The key is never written anywhere.
 | Names, cultures and whether each was published | Usernames on a protected page's rules |
 | Each value's property, culture, editor and the keys it refers to | `people/` |
 | Schema, components, styles, scripts and dictionary | |
-| Redirects, schedules, and protected pages by member group | |
+| Redirects, and protected pages by member group | |
 
 `site export --subtree` leaves values and media files out unless `--include-content`
 is given: such a bundle places and names pages and writes no value, and its
@@ -107,8 +107,7 @@ that carries people or sealed content is refused.
 
 A node carries what is true of the page beyond its values: `access` (its
 sign-in and no-access pages and the member groups it is for — the usernames
-travel sealed with the values), `schedule` (publishes and unpublishes waiting
-for their time, in UTC) and `redirects` (the routes it used to answer on, as
+travel sealed with the values) and `redirects` (the routes it used to answer on, as
 `tracked` rules). They are applied after every node exists. A protected page
 whose sign-in page is in neither the bundle nor the site is blocking; a member
 group that does not exist here is reported, and nobody can see the page until
@@ -741,11 +740,13 @@ A refusal is reported per node rather than failing the run.
 
 `packages/transfer/src/go-live.ts` decides it for an import into Main and one into a workspace.
 
+**A time in a file** (story `1122`), which only a file written before 0.118.0 has, is left out, whether it has passed or not, and the import says which with their pages: `timesLeft` in
+`-o json`, the import's answer in the back office, and the notes of an import that goes into a workspace. The page comes in as it would without it.
+
 **An import staged into a workspace** (stories 695, 793) has no drafts to leave: a page live at the
 source goes live with the workspace, `--publish` or not, and one that was not arrives down and is
 named, never dropped, a replace of the whole site included. A page down here stays down unless
-`--publish` or a replace brings it back. One live there with a newer draft arrives as it was live. A
-page's schedule comes with its times, and this site keeps to them. A replace from a bundle of drafts
+`--publish` or a replace brings it back. One live there with a newer draft arrives as it was live. A replace from a bundle of drafts
 of an earlier release is refused before anything is taken out: "It carries drafts, not what was
 live". An import written straight into Main is as above.
 
@@ -1110,11 +1111,9 @@ crombolo dictionary list [--missing <iso>]
 crombolo dictionary rename|move|remove <name> …
 
 crombolo content publish <path|uuid>
-                        [--descendants] [--culture <iso>]... [--at <when>] [--until <when>]
+                        [--descendants] [--culture <iso>]...
 crombolo content unpublish <path|uuid>
                         [--descendants] [--culture <iso>]...
-crombolo content unschedule <path|uuid>
-                        [--descendants] [--culture <iso>]... [--only publish|unpublish]
 
 crombolo start --bundle <pkg>
                         [--publish] [--label <text>] + the check flags
@@ -1128,12 +1127,9 @@ can be refused per node — an unpublished ancestor, an unpublished mandatory
 language, an empty mandatory property — so the whole selection is checked before
 anything is written and refused together, rather than leaving half a branch
 live. A node the same run is about to publish does not count against its own
-children. `--at`/`--until` write a schedule instead, which the background job
-acts on; today's blockers are not the question for a date in the future.
-`content show` says the language, segment and environment of each value (story 1038), lists a page's
-schedule per language, here and with `--profile`, and
-`content unschedule` clears it, both times or one with `--only` (story 591). Clearing
-follows the rules a publish does. Each of these, and the `dictionary` commands, acts on a hosted site with
+children. A page has no time of its own (story `1122`): `crombolo workspace publish
+<name> --at <when>` publishes a workspace at a time.
+`content show` says the language, segment and environment of each value (story 1038). Each of these, and the `dictionary` commands, acts on a hosted site with
 `--profile` (story 831), as the person signed in there.
 
 `start --bundle` applies a bundle before the site serves anything, which is how a
@@ -1531,7 +1527,7 @@ in the recycle bin had, to say so), and the resolved uuid
 is what lands in the manifest, so the artifact is identity-stable either way. A
 published node carries its **published** values — what the site actually serves —
 and an unpublished one carries its draft and says so. Each page also carries its
-rules: who may see it, its pending schedule, and the tracked redirects from the
+rules: who may see it, and the tracked redirects from the
 URLs it used to answer on, which the import re-creates once every node exists.
 Redirect rules declared in `crombolo.config.ts` or added by hand in Settings stay
 where they are. Members and users never travel in a site file (story 478); nothing true of

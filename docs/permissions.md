@@ -157,7 +157,7 @@ the verb a group stores, and what it allows.
 | `pages:create` | `Umb.Document.Create` | Create pages, and move one into a page |
 | `pages:update` | `Umb.Document.Update` | Change pages |
 | `pages:delete` | `Umb.Document.Delete` | Delete pages, and empty the recycle bin |
-| `pages:publish` | `Umb.Document.Publish` | Publish pages as they were last saved, and schedule them |
+| `pages:publish` | `Umb.Document.Publish` | Publish pages as they were last saved |
 | `pages:unpublish` | `Umb.Document.Unpublish` | Unpublish pages |
 | `pages:move` | `Umb.Document.Move` | Move pages, and restore them from the recycle bin |
 | `pages:duplicate` | `Umb.Document.Duplicate` | Copy pages |
@@ -174,7 +174,7 @@ the verb a group stores, and what it allows.
 | `library:delete` | `Umb.Element.Delete` | Delete Library items and folders |
 | `library:move` | `Umb.Element.Move` | Move Library items and folders |
 | `library:duplicate` | `Umb.Element.Duplicate` | Copy Library items |
-| `library:publish` | `Umb.Element.Publish` | Publish Library items as they were last saved, and schedule them |
+| `library:publish` | `Umb.Element.Publish` | Publish Library items as they were last saved |
 | `library:unpublish` | `Umb.Element.Unpublish` | Unpublish Library items |
 | `library:rollback` | `Umb.Element.Rollback` | Put back a Library item's earlier version |
 | `media:read` | `Crombolo.Media.Read` | See media |
@@ -605,7 +605,6 @@ function per kind, used both ways (`mayChangeAt` and `mayChangeArea`,
 | Who may see media | Media | The same |
 | The site's own table rows (`data/`) | An administrator | Apply changes in a staged change; otherwise an administrator |
 | `site/` code, `schema/schema.ts`, user groups | An administrator | The same |
-| A schedule on a page | Publish at its place, in its languages | The same |
 
 **Every page a workspace makes live needs Publish** (story 793), though nobody published it in the
 workspace: one made there, a live one changed there, and one brought back. Someone who may only
@@ -620,7 +619,7 @@ A workspace a workflow covers is not published: it is sent for approval
 - **Anyone working in it may send it:** its owner, a member, someone in a group it is shared
   with. An editor it is only shown to may not, nor an administrator who is not in it.
 - **The approval stands in for Publish** on each page a covering workflow approves: its
-  publish, and a publish or take-down schedule on it, need no Publish of the sender. Its
+  publish needs no Publish of the sender. Its
   take-down needs no Unpublish where that workflow covers taking pages down (`unpublish`).
   Everything else is asked as at a publish: create, update, who may see it, move, sort,
   delete, its languages and the workspace's files. A page no workflow covers still needs
@@ -628,13 +627,11 @@ A workspace a workflow covers is not published: it is sent for approval
 - **Checked as it is sent,** so a refusal comes before an approver's time is spent, and
   **again at the last approval**, as the sender: a permission lost while it waited sends it
   back, naming each change.
-- **Inside a workspace, too:** bringing back, scheduling or taking down a page a workflow
+- **Inside a workspace, too:** bringing back or taking down a page a workflow
   covers needs Update rather than Publish or Unpublish of someone working in the workspace,
   since nothing goes live until its approvers decide; a take-down only where the workflow
   covers take-downs. A page no workflow covers still needs Publish and Unpublish, and in
   Main nothing changes. Languages are checked as before.
-- **A schedule is publishing:** a page whose only change in a workspace is a schedule counts
-  as covered, so a workspace holding only that is sent, not published.
 - **Rights taken away from an owner** (story 682): a change to a user, a group or a
   sign-in that would leave someone's open workspace with a refusal it did not have asks for
   a new owner who could make every change in all of them, and hands them over with it

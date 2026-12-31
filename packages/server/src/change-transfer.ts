@@ -2160,7 +2160,7 @@ export function createChangeTransfer(options: ChangeTransferOptions) {
         out.after.access = (rule.mine ?? null) as PageAccess | null
         if (out.before) out.before.access = (rule.base ?? null) as PageAccess | null
       }
-      // Story 793: live or not as its merge would leave it, and when its own schedule says.
+      // Story 793: live or not as its merge would leave it.
       const publish = goesLive.get(page.key)
       // Story 1083: one it made, which nothing serves yet, as its publish leaves it.
       if (out.after && page.made && publish) {

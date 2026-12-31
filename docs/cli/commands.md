@@ -4207,7 +4207,7 @@ crombolo content new library:/Menus/Footer --type menu --set alias=footer
 Take a page live; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content publish <page> [--accept <accept>] [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--to-main] [--dry-run]
+crombolo content publish <page> [--accept <accept>] [--descendants] [--culture <culture>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--to-main] [--dry-run]
 ```
 
 | Argument | Type | What it is |
@@ -4216,8 +4216,6 @@ crombolo content publish <page> [--accept <accept>] [--descendants] [--culture <
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--descendants` | boolean | The branch below it too. |
 | `--culture` | string[] | Only this culture; repeatable. |
-| `--at` | string | Schedule it for this time instead. |
-| `--until` | string | Schedule the opposite for this time. |
 | `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -4240,7 +4238,6 @@ crombolo content publish "/Home/Visit us"
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
-- `scheduled` (boolean)
 - `cultures` (array of string)
 - `workspace` (string)
 - `published` (object)
@@ -4375,7 +4372,7 @@ crombolo content sort / Home Blog --dry-run
 Take a page down; --descendants for the branch below it. Safe to run again: a second run changes nothing more.
 
 ```
-crombolo content unpublish <page> [--accept <accept>] [--descendants] [--culture <culture>] [--at <at>] [--until <until>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--to-main] [--dry-run]
+crombolo content unpublish <page> [--accept <accept>] [--descendants] [--culture <culture>] [--skip-approval] [--without-approval] [--reason <reason>] [--for-approval] [--workspace <workspace>] [--profile <profile>] [--env <env>] [--to-main] [--dry-run]
 ```
 
 | Argument | Type | What it is |
@@ -4384,8 +4381,6 @@ crombolo content unpublish <page> [--accept <accept>] [--descendants] [--culture
 | `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
 | `--descendants` | boolean | The branch below it too. |
 | `--culture` | string[] | Only this culture; repeatable. |
-| `--at` | string | Schedule it for this time instead. |
-| `--until` | string | Schedule the opposite for this time. |
 | `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
 | `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
 | `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
@@ -4408,64 +4403,11 @@ crombolo content unpublish "/Home/Visit us"
   - `key` (string)
   - `name` (string)
   - `changed` (boolean)
-- `scheduled` (boolean)
 - `cultures` (array of string)
 - `workspace` (string)
 - `published` (object)
   - `workspace` (string)
   - `changeId` (string)
-
-**Fails with:** `usage`, `internal`, `not_found`, `refused`.
-
-### `crombolo content unschedule`
-
-Clear a page's scheduled publish and unpublish. Safe to run again: a second run changes nothing more.
-
-```
-crombolo content unschedule <page> [--accept <accept>] [--descendants] [--culture <culture>] [--only <only>] [--skip-approval] [--without-approval] [--reason <reason>] [--dry-run] [--workspace <workspace>] [--profile <profile>] [--env <env>]
-```
-
-| Argument | Type | What it is |
-| --- | --- | --- |
-| `page` | string | The page: a path or a uuid. Required. |
-| `--accept` | string | Scheduled: go ahead with a change in the way of a scheduled workspace. One of `scheduled`. |
-| `--descendants` | boolean | The branch below it too. |
-| `--culture` | string[] | Only this culture; repeatable. |
-| `--only` | string | Clear only this one of the two times. One of `publish`, `unpublish`. |
-| `--skip-approval` | boolean | Retired: an administrator uses --without-approval --reason <text>. |
-| `--without-approval` | boolean | Make it in Main, skipping the workflows covering it where each lets you; audited. |
-| `--reason` | string | With --without-approval: an administrator goes past every workflow, saying why; told to its approvers. |
-| `--dry-run` | boolean | Say what would be cleared, and change nothing. |
-| `--workspace` | string | In this workspace, by its name or key, opened if there is none; main for the site. |
-| `--profile` | string | Act on the site this profile names, rather than this one. |
-| `--env` | string | A hosted site's environment. |
-
-For example:
-
-```
-crombolo content unschedule /Home/Offers
-crombolo content unschedule /Home/Offers --culture fr-FR --only unpublish
-crombolo content unschedule /News --descendants --dry-run
-```
-
-**Output** (bounded, with `-o json`):
-
-- `pages` (array of object)
-  - `key` (string)
-  - `name` (string)
-  - `cleared` (array of object)
-    - `culture` (string)
-    - `publishAt` (string)
-    - `unpublishAt` (string)
-- `scheduledInMain` (array of object)
-  - `key` (string)
-  - `name` (string)
-  - `scheduled` (array of object)
-    - `culture` (string)
-    - `publishAt` (string)
-    - `unpublishAt` (string)
-- `changed` (boolean)
-- `workspace` (string)
 
 **Fails with:** `usage`, `internal`, `not_found`, `refused`.
 
@@ -4806,7 +4748,7 @@ crombolo inbox [--profile <profile>] [--env <env>] [--kind <kind>] [--show <show
 | --- | --- | --- |
 | `--profile` | string | Act on the site this profile names, rather than this one. |
 | `--env` | string | A hosted site's environment. |
-| `--kind` | string | Only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, your workspaces approved and ready, or those you scheduled that can’t be, or were not, published. One of `approval`, `entry`, `comment`, `translation`, `handover`, `not-approved`, `ready`, `cannot-publish`, `not-published`. |
+| `--kind` | string | Only approvals, form entries, comments, translations, workspaces handed to you, what was published without approval, your workspaces approved and ready, those you scheduled that can’t be, or were not, published, or the times taken off pages. One of `approval`, `entry`, `comment`, `translation`, `handover`, `not-approved`, `ready`, `cannot-publish`, `not-published`, `time-removed`. |
 | `--show` | string | What waits for you, everything you may read, or what is done. One of `you`, `everything`, `done`. Default `you`. |
 | `--form` | string | Only the entries of this form, by its alias or key. |
 | `--skip` | integer | Items to pass over. Default `0`. |
@@ -6442,10 +6384,6 @@ crombolo translation merge 3f2a… --yes
   - `name` (string)
   - `cultures` (array of string)
 - `staysDown` (array of object)
-  - `key` (string)
-  - `name` (string)
-  - `cultures` (array of string)
-- `scheduled` (array of object)
   - `key` (string)
   - `name` (string)
   - `cultures` (array of string)
@@ -10033,10 +9971,6 @@ crombolo workspace publish "Recall notice" --without-approval --reason "Product 
   - `key` (string)
   - `name` (string)
   - `cultures` (array of string)
-- `scheduled` (array of object)
-  - `key` (string)
-  - `name` (string)
-  - `cultures` (array of string)
 - `inTheWay` (array of object)
 - `scheduledConflicts` (array of object)
 - `toAccept` (array of object)
@@ -10454,10 +10388,6 @@ crombolo workspace status "Spring sale"
   - `name` (string)
   - `cultures` (array of string)
 - `staysDown` (array of object)
-  - `key` (string)
-  - `name` (string)
-  - `cultures` (array of string)
-- `scheduled` (array of object)
   - `key` (string)
   - `name` (string)
   - `cultures` (array of string)
@@ -10893,10 +10823,6 @@ crombolo release publish "January launch" --at 2027-03-01T09:00:00Z --yes
   - `key` (string)
   - `name` (string)
   - `cultures` (array of string)
-- `scheduled` (array of object)
-  - `key` (string)
-  - `name` (string)
-  - `cultures` (array of string)
 - `inTheWay` (array of object)
 - `scheduledConflicts` (array of object)
 - `warnings` (array of string)
@@ -11274,10 +11200,6 @@ crombolo changes publish "Recall notice" --without-approval --reason "Product re
   - `name` (string)
   - `cultures` (array of string)
 - `staysDown` (array of object)
-  - `key` (string)
-  - `name` (string)
-  - `cultures` (array of string)
-- `scheduled` (array of object)
   - `key` (string)
   - `name` (string)
   - `cultures` (array of string)
@@ -14300,10 +14222,17 @@ crombolo upgrade [--plan] [--force <force>] [--force-retire-types] [--set <set>]
 - `drafts` (object)
   - `moved` (integer)
   - `workspaces` (array of string)
+  - `scheduled` (array of string)
   - `left` (array of object)
     - `key` (string)
     - `name` (string)
     - `reason` (string)
+- `timesOff` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `does` (string)
+  - `at` (string)
+  - `workspace` (string)
 - `schema` (object)
 - `plan` (object)
 - `olderServers` (array of object)
@@ -14426,6 +14355,13 @@ crombolo upgrade check --set article.subtitle=None
 - `drafts` (object)
   - `drafts` (integer)
   - `workspaces` (integer)
+  - `scheduled` (integer)
+- `timesOff` (array of object)
+  - `key` (string)
+  - `name` (string)
+  - `does` (string)
+  - `at` (string)
+  - `workspace` (string)
 - `webhookChanges` (array of object)
   - `workspace` (string)
   - `files` (array of string)
