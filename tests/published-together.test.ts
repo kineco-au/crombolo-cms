@@ -136,7 +136,6 @@ const REFUSED: Record<string, string[]> = {
     'delete, then move',
     'delete, then take down',
     'move, then move',
-    'time, then time',
   ],
   media: [...ANY, 'bin, then order', 'delete, then edit', 'delete, then move', 'move, then move'],
   element: [

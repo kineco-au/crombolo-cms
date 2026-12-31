@@ -394,7 +394,7 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     await s.ok(await publish(s, page, s.admin))
   })
 
-  test('its publish time, an unpublish, a move and a delete are refused, then allowed', async () => {
+  test('an unpublish, a move and a delete are refused, then allowed', async () => {
     aboutMain('1119')
     const s = await site()
     const { page, key } = await sale(s)
@@ -406,15 +406,6 @@ describe(`a change in Main in the way of a scheduled workspace (${dialectUnderTe
     await s.ok(await save(s, page, { body: 'fix', more: 'first' }, undefined, s.admin, GO))
     const json = { 'content-type': 'application/json' }
     const writes: Array<[string, string, unknown]> = [
-      [
-        'PUT',
-        `document/${page}/publish`,
-        {
-          publishSchedules: [
-            { culture: null, schedule: { publishTime: inHours(2).toISOString() } },
-          ],
-        },
-      ],
       ['PUT', `document/${page}/unpublish`, { cultures: null }],
       ['PUT', `document/${page}/move-to-recycle-bin`, undefined],
     ]

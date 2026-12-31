@@ -1723,7 +1723,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/content-events.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/content-export.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/content-import.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
-| `tests/content-locked.test.ts` | `1119` | What a change made straight to Main does, records or refuses (14 tests) |
+| `tests/content-locked.test.ts` | `1119` | What a change made straight to Main does, records or refuses (15 tests) |
 | `tests/content-notifications.test.ts` | `1119` | What a change made straight to Main does, records or refuses (2 tests) |
 | `tests/content-operations.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
 | `tests/content-query.test.ts` | `1123` | A draft in Main beside what is live, or never published (1 test) |
@@ -1786,6 +1786,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/plain-signal.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/preview-label.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/preview-link.test.ts` | `1123` | A draft in Main beside what is live, or never published (2 tests) |
+| `tests/publish-alone.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/publish-reads-no-addresses.test.ts` | `1119` | What a change made straight to Main does, records or refuses (7 tests) |
 | `tests/publish-to-main-cli.test.ts` | `1120` | The commands that publish to Main themselves |
 | `tests/published-validator.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
@@ -1822,6 +1823,7 @@ makes; or `writesMain: '1123'` where every test on a site is. They are listed he
 | `tests/support/stops-serving.ts` | `1119` | What a change made straight to Main does, records or refuses |
 | `tests/support/two-copies.ts` | `1124` | The pairs and sequences of operations done in Main |
 | `tests/support/workspace-operations.ts` | `1123` | A draft in Main beside what is live, or never published |
+| `tests/times-settled.test.ts` | `1123` | A time a page or Library item had of its own, moved at the upgrade |
 | `tests/transfer-rehearse.test.ts` | `1123` | A draft in Main beside what is live, or never published (3 tests) |
 | `tests/translation.test.ts` | `1119` | What a change made straight to Main does, records or refuses (1 test) |
 | `tests/type-in-use.test.ts` | `1119` | What a change made straight to Main does, records or refuses (3 tests) |

@@ -387,7 +387,8 @@ describe(`what a hosted site is sent (${dialectUnderTest})`, () => {
           code: 'usage',
           title: 'Send a JSON object.',
         })
-      if (path === 'menus/main/add') continue
+      // Refused whatever it is sent (story 1122).
+      if (path === 'menus/main/add' || path === 'content-changes/unschedule') continue
       const empty = await said(await site.ask('POST', path, {}))
       expect(empty, path).toMatchObject({ status: 400, code: 'usage' })
       expect(empty.title, path).toMatch(/^"\w+" is missing\.$/)

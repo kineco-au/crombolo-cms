@@ -784,6 +784,7 @@ describe(`an unpublish, a move, a reorder and a delete are passed on (${dialectU
 
 describe(`a change a workflow covers here (${dialectUnderTest}, story 669)`, () => {
   test('a page a workflow covers is not merged as it came: its workflow is named (story 669)', async () => {
+    aboutMain('1119')
     const NOTICE = pageTypeFile('notice', 'Notice')
     const WORKFLOW = `import { workflow } from '@crombolo/crombolo/schema'
 import { notice } from '../../components/content-types/notice.type.ts'
@@ -811,6 +812,10 @@ export const notices = workflow({
     })
     expect(made.status, await made.clone().text()).toBe(201)
     const key = made.headers.get('umb-generated-resource') as string
+    const live = await source.send('PUT', `${V1}/document/${key}/publish`, {
+      publishSchedules: [{ culture: null }],
+    })
+    expect(live.status, await live.clone().text()).toBe(200)
     const [announced] = await told.fresh()
     const id = (await source.changes()).find((c) => c.key === announced?.key)?.id
     const bundle = await source.take(`changes/${id}/bundle`)

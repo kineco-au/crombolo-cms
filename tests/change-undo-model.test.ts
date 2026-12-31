@@ -54,8 +54,8 @@ describe('the undo dialog', () => {
     // Where the person chooses, a draft is lost in a workspace alone.
     const chosen = undoDialog(
       'Spring sale',
-      { ...preview, mayChoose: true, notBack },
-      { notBack: [] },
+      { ...preview, mayChoose: true, notBack: [] },
+      { notBack },
     )
     expect(chosen.notBack?.rows).toEqual([{ name: 'About', says: 'Its draft, in a workspace' }])
   })
