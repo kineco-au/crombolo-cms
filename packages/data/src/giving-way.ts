@@ -1,19 +1,14 @@
 /**
  * SQLite's statements hold the server's one thread, so work that somebody waits for as a job lets
- * the event loop turn every so often: its sign of life and a look at the job get through (story
- * 1257). Nobody else is let at the database meanwhile, as nobody was while the thread was held:
- * they would read what isn't committed, and have what they write undone with it.
+ * the event loop turn every so often, for a look at the job to be answered (`looking.ts`, story
+ * 1257). Nobody is let at its connection meanwhile, as nobody was while the thread was held: they
+ * would read what isn't committed, and have what they write undone with it.
  */
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { changeWork } from './change-work.ts'
 
 /** How long such work holds the thread before it lets it go for a turn. */
 const HELD_MS = 200
-
-const letIn = new AsyncLocalStorage<true>()
-
-/** Runs what only looks at a job, which may read the database while its work gives way. */
-export const besideWork = <T>(look: () => T): T => letIn.run(true, look)
 
 const held = new AsyncLocalStorage<() => void>()
 
@@ -31,7 +26,6 @@ export class Turns {
 
   /** Before a statement: undefined where it may run at once. */
   before(): Promise<void> | undefined {
-    if (letIn.getStore()) return undefined
     const work = changeWork()
     if (this.#giving > 0 && this.#work !== work) return this.#others(work)
     return work && performance.now() - this.#last > HELD_MS ? this.#give(work) : undefined

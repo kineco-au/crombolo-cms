@@ -115,7 +115,7 @@ import {
   asEdit,
   asMainWriter,
   assertNodeMayWrite,
-  besideWork,
+  besideLook,
   byActor,
   ContentTypeRepository,
   classifyContention,
@@ -147,6 +147,7 @@ import {
   memoryStandings,
   NodeRepository,
   noEdit,
+  onlyLooking,
   PublicAccessRepository,
   RedirectRepository,
   readAllWorkflows,
@@ -1714,7 +1715,16 @@ export async function createServer(
     if (!resolved.ok) return undefined
     const identity = await auth.identityOf(resolved.user.id)
     if (!identity) return undefined
-    if (resolved.firstUse) await cliTokensApi.firstUse(resolved.token, clientAddress(request))
+    const { token: used, firstUse, unnoted } = resolved
+    const audited = () => cliTokensApi.firstUse(used, clientAddress(request))
+    if (unnoted)
+      // In a transaction, which waits for one that is open: a statement by itself would go with it.
+      void besideLook(`cli-token:${used.key}`, () =>
+        db.transaction(async () => {
+          if ((await cliTokens.noteUse(used.key)) && firstUse) await audited()
+        }),
+      )
+    else if (firstUse) await audited()
     const principal = await principalOf(db, identity, {
       key: resolved.token.key,
       name: resolved.token.name,
@@ -4181,7 +4191,11 @@ export async function createServer(
       return answerRequest(request)
     const path = pathname.slice(base.length + 1)
     if (path === 'changes/jobs' || path.startsWith('changes/jobs/'))
-      return besideWork(() => answerRequest(request))
+      return onlyLooking(
+        db,
+        () => answerRequest(request),
+        (error) => log.error('What a look at a job leaves was not written: {error}', { error }),
+      )
     const person = () => (base === remoteApi ? remote.personOf(request) : authenticate(request))
     return changeJobs.asked(request, { path, base, person }, answerRequest)
   }

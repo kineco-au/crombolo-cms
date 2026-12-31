@@ -1480,7 +1480,7 @@ shows it fails, so the fix takes it off:
 operation on what another workspace put in the bin. A new operation joins it by being in the pairs. `tests/support/operation-carried.ts` says what may differ and why.
 The sequences below carry every change they make (story `1049`).
 
-**Public files** (story `1221`). `tests/operation-pairs-public.test.ts` does every two of adding, replacing and removing one file, in one workspace, in one after another and in two open side by side,
+**Public files, and the site's code that isn't text** (stories `1221`, `1259`). `tests/operation-pairs-public.test.ts` does every two of adding, replacing and removing one file of each, in one workspace, in one after another and in two open side by side,
 publishes each and undoes it. One seed in five of the sequences below, but for those requested first and those that are only changes, has each workspace add, replace and remove one as it goes live (`filesIn`,
 `tests/support/operation-files.ts`), and holds both sites' folders to it after each publish and undo. It is kept with `files: true`, and isn't done on the `mixed` site.
 
@@ -1566,6 +1566,9 @@ A stop inside a transaction needs a process of its own (`tests/support/stops-pub
 
 - `tests/staging-stopped.test.ts` does it to a staging into a new workspace and an undo made in one, at `staging:part-written`, and `tests/change-jobs-stopped.test.ts`
   to a publish, an undo and a staging that are waited for as jobs (story 1257).
+- A look at a job is answered during a publish on SQLite only where the database is a file (`docs/data-model.md`,
+  "Looking on"). In memory, as most tests are, it waits until the publish has ended: a test of what is said meanwhile
+  gives its site a `sqliteFile`, as `change-jobs-look` does.
 
 **With every change as a job.** `CROMBOLO_CHANGES_AS_JOBS=1` has the tests' client ask for each publish, undo and staging as a job and wait for it
 (`tests/support/as-jobs.ts`), so any test, and `test:stops`, can be run that way.

@@ -148,7 +148,9 @@ What a client may ask and is answered is in `docs/remote-protocol.md`, "Jobs for
 
 **SQLite, measured before building:** the undo of 50,000 items took 108 seconds there and the publish 14, and in all of it no timer ran and no request was answered. So a job's work lets go of the thread between two statements once it has held it for 200 ms (`giving-way.ts`), in the SQLite driver alone.
 
-- Only a look at a job gets at the database then. Every other statement, another job's too, waits until the work has ended: it neither reads half of it nor is undone with it.
+- Nobody gets at its connection then. Every statement, another job's too, waits until the work has ended: it neither reads half of it nor is undone with it.
+- A look at a job reads on a read-only connection of its own (`looking.ts`; `docs/data-model.md`, "Looking on"). At first its whole request, sign-in included, was let through on the shared one. That could have put a token's last use inside the publish and lost it with a rollback, and a look was still held where another statement waited before it in the query builder: up to 56 seconds with 50,000 items.
+- A request sent again with its key looks for its job in the same way, and is given it however far that has got.
 - A request that waits so isn't cut off at the server's idle limit, whoever it is from.
 - Work that isn't waited for as a job never lets go, and sends the statements that it did.
 - What a request sees in memory meanwhile is the state from before. The version of the types was the one thing that wasn't, which is `1260`.
@@ -163,4 +165,4 @@ What a client may ask and is answered is in `docs/remote-protocol.md`, "Jobs for
 
 ***Publish without approval* is a job,** and had the same fault where a request was waiting: its approvals were set aside in a transaction of their own, before the publish. Stopped in between, nobody could approve the request or withdraw it, and trying again published it without a record of who had gone past whom. All of that is now written in the publish's own transaction, under the request's lock. Shown failing first by `change-jobs-stopped`.
 
-**Tests:** `change-jobs`, `change-jobs-stopped`, `change-jobs-cli`, `change-jobs-plugin`, `job-decisions`, `giving-way`, `staging-stopped`, with cases in `site-staging`, `remote`, `large-change`. Any other test runs with its publishes, undos and stagings as jobs where `CROMBOLO_CHANGES_AS_JOBS` is set.
+**Tests:** `change-jobs`, `change-jobs-look`, `looking`, `change-jobs-stopped`, `change-jobs-cli`, `change-jobs-plugin`, `job-decisions`, `giving-way`, `staging-stopped`, with cases in `site-staging`, `remote`, `large-change`. Any other test runs with its publishes, undos and stagings as jobs where `CROMBOLO_CHANGES_AS_JOBS` is set.

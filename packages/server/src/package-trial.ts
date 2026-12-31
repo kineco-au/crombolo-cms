@@ -7,13 +7,14 @@ import {
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
-import { dirname, join, posix } from 'node:path'
+import { basename, dirname, join, posix } from 'node:path'
+import { heldAsBytes } from '@crombolo/core'
+import { saidOfCode } from './held-code.ts'
 import { PACKAGE_FILES, type PackageTexts } from './published-code.ts'
 
 export const TRIAL_LIMIT_MS = 10 * 60_000
@@ -107,11 +108,40 @@ export function installFailed(printed: string, dir: string): string {
   return `Its packages can’t be installed${said ? `: ${said}` : ''}.`
 }
 
+const TARBALL = /\.(tgz|tar\.gz)$/
+
+/** The packages kept as files that a `package.json` names, by path from it. */
+export const tarballsNamed = (packageJson: string | null): string[] =>
+  foldersNamed(packageJson).filter((path) => TARBALL.test(path))
+
+/** The SHA-512 a `bun.lock` has of a package kept as a file, by its path; undefined where it says none. Pure. */
+export function lockedAs(lock: string | null, path: string): string | undefined {
+  // Bun writes it as JSON with a comma after each last item.
+  const { packages } = jsonOf(lock?.replace(/,(\s*[}\]])/g, '$1') ?? null)
+  for (const entry of Object.values(recordOf(packages))) {
+    if (!Array.isArray(entry) || typeof entry[0] !== 'string') continue
+    const at = /^@?[^@]+@(.+)$/.exec(entry[0])?.[1]?.replace(/^file:/, '')
+    const hash: unknown = entry.at(-1)
+    if (
+      at &&
+      posix.normalize(at) === path &&
+      typeof hash === 'string' &&
+      hash.startsWith('sha512-')
+    )
+      return hash
+  }
+  return undefined
+}
+
 export interface PackageTrial {
   siteDir: string
   /** The folder these are installed in, by its path in the site; its own where not said. */
   folder?: string
   texts: PackageTexts
+  /** The site's own code as the publish leaves it, by path in the site: what these name may be among it. */
+  writes?: ReadonlyMap<string, string | null>
+  /** Puts the bytes a line names at a path. */
+  place?(line: string, target: string): Promise<void>
   /** The site stops. */
   signal?: AbortSignal
   limitMs?: number
@@ -135,6 +165,29 @@ function putBeside(siteDir: string, to: string, packageJson: string | null, name
       if (path.includes('node_modules/') || existsSync(join(to, path))) continue
       mkdirSync(dirname(join(to, path)), { recursive: true })
       cpSync(join(siteDir, path), join(to, path))
+    }
+  }
+}
+
+/** What these name that the publish changes, put beside them as it will be; the rest is linked. Pure but for `to`. */
+async function putChanged(trial: PackageTrial, to: string, named: readonly string[]) {
+  for (const path of named) {
+    const own = posix.normalize(posix.join(trial.folder ?? '', path))
+    const changed = [...(trial.writes ?? [])].filter(
+      ([file]) => file === own || file.startsWith(`${own}/`),
+    )
+    if (changed.length === 0) continue
+    const at = join(to, path)
+    const there = join(trial.siteDir, own)
+    if (existsSync(there) && statSync(there).isDirectory())
+      cpSync(there, at, { recursive: true, filter: (from) => basename(from) !== 'node_modules' })
+    for (const [file, text] of changed) {
+      const target = join(at, file.slice(own.length))
+      rmSync(target, { force: true })
+      if (text === null) continue
+      mkdirSync(dirname(target), { recursive: true })
+      if (heldAsBytes(`site/${file}`, text)) await trial.place?.(text, target)
+      else writeFileSync(target, text)
     }
   }
 }
@@ -173,6 +226,12 @@ export async function installFrozen(
   return installFailed(`${err}\n${out}`, dir)
 }
 
+async function integrityOf(file: string): Promise<string> {
+  const hash = new Bun.CryptoHasher('sha512')
+  for await (const piece of Bun.file(file).stream()) hash.update(piece)
+  return `sha512-${hash.digest('base64')}`
+}
+
 /** Why these packages can't be installed, or undefined; nothing of the site is written. */
 export async function tryPackages(trial: PackageTrial): Promise<string | undefined> {
   const { siteDir, texts } = trial
@@ -191,12 +250,20 @@ export async function tryPackages(trial: PackageTrial): Promise<string | undefin
     for (const file of PACKAGE_FILES) {
       const text = texts[file]
       const onDisk = join(from, file)
-      // As it is, where nothing changes it: `bun.lockb` is no text.
-      if (text !== null && existsSync(onDisk) && readFileSync(onDisk, 'utf8') === text)
-        cpSync(onDisk, join(dir, file))
-      else if (text !== null) writeFileSync(join(dir, file), text)
+      if (text === null) continue
+      if (existsSync(onDisk) && saidOfCode(onDisk) === text) cpSync(onDisk, join(dir, file))
+      else if (heldAsBytes(`site/${file}`, text)) await trial.place?.(text, join(dir, file))
+      else writeFileSync(join(dir, file), text)
     }
+    await putChanged(trial, dir, named)
     putBeside(from, dir, json, named)
+    // An install takes one it has had before by what the lockfile says, whatever the file is now.
+    for (const path of tarballsNamed(json)) {
+      const locked = lockedAs(texts['bun.lock'], path)
+      const at = join(dir, path)
+      if (locked && existsSync(at) && locked !== (await integrityOf(at)))
+        return `Its packages can’t be installed: ${path} isn’t the one bun.lock was made with.`
+    }
     return await installFrozen(dir, trial)
   } finally {
     rmSync(own, { recursive: true, force: true })
@@ -207,7 +274,7 @@ export async function tryPackages(trial: PackageTrial): Promise<string | undefin
 export function packagesHere(siteDir: string): PackageTexts {
   const read = (file: string) => {
     const at = join(siteDir, file)
-    return existsSync(at) ? readFileSync(at, 'utf8') : null
+    return existsSync(at) ? saidOfCode(at) : null
   }
   return {
     'package.json': read('package.json'),

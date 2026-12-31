@@ -1,9 +1,9 @@
 /**
  * Work waited for as a job lets go of SQLite's thread between two statements (story 1257), and
- * only a look at a job gets at the database meanwhile. SQLite whichever database is under test.
+ * nobody gets at its connection meanwhile. SQLite whichever database is under test.
  */
 import { afterEach, describe, expect, test } from 'bun:test'
-import { asChangeWork, besideWork, connect, type Db, sql, tellingHeld } from '@crombolo/data'
+import { asChangeWork, connect, type Db, tellingHeld } from '@crombolo/data'
 
 const dbs: Db[] = []
 afterEach(async () => {
@@ -83,28 +83,6 @@ describe('a job’s work on SQLite (story 1257)', () => {
     expect(await failed).toBe('It fails')
     await mine
     expect(await lines()).toEqual(['mine'])
-  })
-
-  test('a look at a job is answered between two statements', async () => {
-    const { db, lines } = await database()
-    const order: string[] = []
-    const work = job(() => writes(db, ['one', 'two', 'three'], order))
-    const looks = besideWork(() => lines().then(() => order.push('looked')))
-    await Promise.all([work, looks])
-    expect(order.indexOf('looked')).toBeLessThan(2)
-  })
-
-  test('a look built with the query builder doesn’t wait behind a statement that is held', async () => {
-    const { db } = await database()
-    const count = () =>
-      sql<{ lines: number }>`SELECT count(*) AS lines FROM line`.execute(db.q).then((r) => r.rows)
-    const order: string[] = []
-    const work = job(() => writes(db, ['one', 'two', 'three'], order))
-    await begun(order)
-    const other = count().then(() => order.push('read'))
-    const look = besideWork(() => count().then(() => order.push('looked')))
-    await Promise.all([work, other, look])
-    expect(order).toEqual(['one', 'looked', 'two', 'three', 'read'])
   })
 
   test('a second job’s work doesn’t begin inside the first', async () => {

@@ -8,12 +8,15 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import type { Principal } from '@crombolo/api-management/domain'
 import {
   asChangeWork,
+  besideLook,
   type ChangeJob,
   type ChangeJobKind,
   ChangeJobRepository,
   type ChangeJobState,
   type Db,
   type JobAnswer,
+  lookNow,
+  onlyLooking,
   UnfinishedWorkRepository,
 } from '@crombolo/data'
 import {
@@ -34,6 +37,8 @@ export const JOB_KEY_HEADER = 'crombolo-job'
 const KEY = /^[A-Za-z0-9_-]{8,64}$/
 export const CHANGE_JOBS = 'change-jobs'
 const POLL_SECONDS = 2
+/** How long a look waits for a job whose server stopped to be ended. */
+const LOOK_WAITS_MS = 1000
 
 const STAGES: Record<ChangeJobKind, NonNullable<ChangeJobShown['stage']>> = {
   stage: 'staging',
@@ -107,6 +112,11 @@ export function createChangeJobs(options: {
   // Not of the request that begins one, whose transactions and locks a beat has no part in.
   const outside = AsyncLocalStorage.snapshot()
 
+  const looking = <T>(look: () => Promise<T>): Promise<T> =>
+    onlyLooking(db, look, (error) =>
+      log.error('What a look at a job leaves was not written: {error}', { error }),
+    )
+
   const problem = (status: number, code: string, title: string) =>
     Response.json(
       { status, code, title, message: title },
@@ -117,7 +127,14 @@ export function createChangeJobs(options: {
   const current = async (job: ChangeJob): Promise<ChangeJob> => {
     const stands = jobStands(job, { runsHere: here.has(job.id) })
     if (stands !== 'happened' && stands !== 'stopped') return job
-    await jobs.stopped(job.id, silentSince(job.beatSeconds))
+    // Called failed only once that is written, as its server may only be slow. A look can't write
+    // it, and asks again later where it has to wait.
+    const written = besideLook(
+      `change-job:${job.id}`,
+      () => jobs.stopped(job.id, silentSince(job.beatSeconds)),
+      { now: true },
+    )
+    await (lookNow() ? Promise.race([written, Bun.sleep(LOOK_WAITS_MS)]) : written)
     return (await jobs.byId(job.id)) ?? job
   }
 
@@ -194,7 +211,8 @@ export function createChangeJobs(options: {
     async asked(request, { path, base, person }, answer) {
       const url = new URL(request.url)
       const kind = wantsJob(request) && changeJobKind(request.method, path, url.searchParams)
-      const principal = kind ? await person() : undefined
+      // Sent again, it may be its own job's work that holds the database.
+      const principal = kind ? await looking(person) : undefined
       if (!kind || !principal) return answer(request)
       const key = request.headers.get(JOB_KEY_HEADER)
       if (key !== null && !KEY.test(key))
@@ -216,7 +234,7 @@ export function createChangeJobs(options: {
           ? accepted(await current(found), base)
           : problem(409, 'job-key-used', 'Crombolo-Job names a job for another request')
       }
-      const already = await there()
+      const already = await looking(there)
       if (already) return already
       await jobs.sweep()
 
@@ -261,7 +279,8 @@ export function createChangeJobs(options: {
       const answered = work.then(
         async (response) => {
           isOver = true
-          if (!id) return response
+          // Sent twice, this one may be refused for what the other's job did meanwhile.
+          if (!id) return (await there()) ?? response
           const text = await response.text()
           let body: unknown = text === '' ? null : text
           try {

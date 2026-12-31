@@ -13,7 +13,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { publicPathOf } from '../packages/cli/src/support/public-file-path.ts'
+import { RemotePermissions } from '@crombolo/core'
+import { connect, UserGroupRepository } from '@crombolo/data'
+import { codePathOf, publicPathOf } from '../packages/cli/src/support/public-file-path.ts'
 import { command } from './support/command.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
 
@@ -22,6 +24,8 @@ setDefaultTimeout(240_000)
 const FIRST = new Uint8Array([0x89, 0xff, 0xfe, 0, 1])
 const SECOND = new Uint8Array([0x89, 0xff, 0xfe, 0, 2])
 const THIRD = new Uint8Array([0x89, 0xff, 0xfe, 0, 3])
+/** In neither site's `public/`, where it would be found and not sent. */
+const FOURTH = new Uint8Array([0x1f, 0x8b, 0xff, 0xfe, 4])
 
 let root: string
 const at = (site: string, ...path: string[]) => join(root, site, ...path)
@@ -63,6 +67,16 @@ const files = (site: string, workspace: string) =>
   ).files
     .map((f) => f.path)
     .sort()
+
+const mayInstallCode = async (site: string) => {
+  const db = await connect({ dialect: 'sqlite', file: at(site, 'site.sqlite') })
+  const groups = new UserGroupRepository(db)
+  const admin = await groups.byAlias('admin')
+  if (!admin) throw new Error('no admin group')
+  const permissions = [...admin.permissions, RemotePermissions.InstallCode]
+  await groups.save({ ...admin, permissions })
+  await db.close()
+}
 
 beforeAll(() => {
   mkdirSync(join(process.cwd(), 'output'), { recursive: true })
@@ -106,6 +120,16 @@ test.each([
   ['design/a.woff2', undefined, 'a.woff2'],
 ])('%s, as %p, is put at %p', (file, given, path) => {
   expect(publicPathOf(file, given, '/site')).toBe(path)
+})
+
+test.each([
+  ['crm.tgz', 'bundles/crm.tgz', 'bundles/crm.tgz'],
+  ['crm.tgz', './bundles/crm.tgz', 'bundles/crm.tgz'],
+  ['bundles/crm.tgz', undefined, 'bundles/crm.tgz'],
+  ['/site/package.json', undefined, 'package.json'],
+  ['../elsewhere/crm.tgz', undefined, 'crm.tgz'],
+])('%s of the site’s code, as %p, is put at %p', (file, given, path) => {
+  expect(codePathOf(file, given, '/site')).toBe(path)
 })
 
 describe('public files from the command line', () => {
@@ -155,5 +179,35 @@ describe('public files from the command line', () => {
     ok('a', 'workspace', 'pull', '--from', 'b', '--yes')
     expect(bytesAt('a', 'public/images/logo.png')).toEqual(SECOND)
     expect(bytesAt('a', 'public/later.png')).toEqual(new Uint8Array([9, 9, 9]))
+  })
+
+  test('files of the site’s code that aren’t text are set, removed and sent the same way', async () => {
+    put('a', 'bundles/old-1.0.0.tgz', FIRST)
+    put('b', 'bundles/old-1.0.0.tgz', FIRST)
+    put('a', 'design/crm.tgz', FOURTH)
+    ok('a', 'workspace', 'open', 'Kept')
+    const set = (...args: string[]) => ok('a', 'workspace', 'code', 'set', 'Kept', ...args)
+    expect(set('design/crm.tgz', '--as', 'bundles/crm-1.0.0.tgz')).toContain(
+      'added bundles/crm-1.0.0.tgz',
+    )
+    expect(set('design/crm.tgz', '--as', 'bundles/crm-1.0.0.tgz')).toContain('is that file already')
+    expect(cli('a', 'workspace', 'code', 'set', 'Kept', 'design/crm.tgz').code).not.toBe(0)
+    expect(ok('a', 'workspace', 'code', 'remove', 'Kept', 'bundles/old-1.0.0.tgz')).toContain(
+      'removed bundles/old-1.0.0.tgz',
+    )
+    const changed = ['bundles/crm-1.0.0.tgz', 'bundles/old-1.0.0.tgz']
+    expect(files('a', 'Kept').map((path) => path.replace(/^site\//, ''))).toEqual(changed)
+    const without = cli('a', 'workspace', 'push', 'Kept', '--to', 'b', '--editable', '--yes')
+    expect(without.all).toContain('Install code on this site')
+    await mayInstallCode('b')
+    // Its bytes went before the refusal, so they aren't sent again.
+    const sent = /^ {2}file {2}\S*bundles\/crm-1\.0\.0\.tgz/m
+    expect(without.all).toMatch(sent)
+    expect(ok('a', 'workspace', 'push', 'Kept', '--to', 'b', '--editable', '--yes')).not.toMatch(
+      sent,
+    )
+    ok('b', 'workspace', 'publish', 'Kept', '--yes', '--accept-lossy', 'file-removed')
+    expect(bytesAt('b', 'bundles/crm-1.0.0.tgz')).toEqual(FOURTH)
+    expect(bytesAt('b', 'bundles/old-1.0.0.tgz')).toBeUndefined()
   })
 })
