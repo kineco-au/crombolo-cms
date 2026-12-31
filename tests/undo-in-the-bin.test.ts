@@ -5,6 +5,7 @@ import { type Run, step } from './support/operation-pairs.ts'
 import { closedText, stateOf } from './support/operation-rules.ts'
 import { type SequenceSite, sequenceSite } from './support/operation-site.ts'
 import { takenOut } from './support/out-of-the-bin.ts'
+import { publishedAs, undone as published } from './support/undone.ts'
 import { API } from './support/waiting-workspaces.ts'
 
 setDefaultTimeout(20_000)
@@ -39,6 +40,25 @@ describe(`an undo beside the recycle bin (${dialectUnderTest}, story 1084)`, () 
       status: 409,
       message: `Nothing it changed is left to undo. ${says}`,
     })
+  })
+
+  test('says it beside what is left to undo, where the change did something else too', async () => {
+    await begun()
+    const { deep, below, spare } = s.keys
+    const was = (await stateOf(s)).get(spare as string)?.live?.name
+    const here = await s.opened()
+    await s.ok('PUT', `/document/${deep}/unpublish`, { cultures: null }, here)
+    await s.change('document', spare as string, 'Changed', here)
+    await s.publishing(here)
+    const change = await publishedAs(s.h, here)
+    await s.ok('PUT', `/document/${below}/move-to-recycle-bin`)
+    const { left } = await published(s.h, change)
+    expect(left).toEqual([
+      'Not live again, as it is in the recycle bin: "Deep". Publish it once it is out.',
+    ])
+    const now = await stateOf(s)
+    expect(now.get(spare as string)?.live?.name).toBe(was as string)
+    expect(now.get(deep as string)).toMatchObject({ binned: true, live: null })
   })
 
   test('says nothing of one it didn’t take down', async () => {

@@ -36,38 +36,44 @@ const versionsOf = async (kind: 'document' | 'element', key: string) => {
 }
 
 describe(`an undo beside a draft of an earlier release (${dialectUnderTest}, story 1119)`, () => {
+  type Of = 'document' | 'element'
   const DOES = {
-    'changed and published': async (key: string) => {
+    'changed and published': async (of: Of, key: string) => {
       const here = await s.opened()
-      await s.change('document', key, 'New', here)
+      await s.change(of, key, 'New', here)
       await s.publishing(here, ['publishes-shared-draft'])
     },
-    'moved to the recycle bin': (key: string) =>
-      s.ok('PUT', `/document/${key}/move-to-recycle-bin`),
-    'deleted for good': (key: string) => s.ok('DELETE', `/document/${key}`),
+    'moved to the recycle bin': (of: Of, key: string) =>
+      s.ok('PUT', `/${of}/${key}/move-to-recycle-bin`),
+    'deleted for good': (of: Of, key: string) => s.ok('DELETE', `/${of}/${key}`),
   } as const
-  for (const [what, does] of Object.entries(DOES))
-    test(`${what}: what was live is back, and the draft is named and in its versions`, async () => {
-      s = await operationsSite()
-      const key = await s.make('document', 'Live')
-      await asAnEarlierRelease(s.h, () => s.change('document', key, 'Waiting'))
-      expect(await versionsOf('document', key)).toContain('Waiting')
-      await does(key)
+  for (const [of, item] of [
+    ['document', 'a page'],
+    ['element', 'a Library item'],
+  ] as const)
+    for (const [what, does] of Object.entries(DOES))
+      test(`${item} ${what}: what was live is back, and the draft is named and in its versions`, async () => {
+        s = await operationsSite()
+        const key = await s.make(of, 'Live')
+        await asAnEarlierRelease(s.h, () => s.change(of, key, 'Waiting'))
+        expect(await versionsOf(of, key)).toContain('Waiting')
+        await does(of, key)
 
-      const change = await newest()
-      const preview = await s.read<{ notBack: Array<{ name: string; what: string }> }>(
-        `${CHANGES}/${change}/revert`,
-      )
-      const { change: made, notBack } = await undo(s.h, change)
-      expect(notBack).toEqual(preview.notBack)
-      expect(notBack).toMatchObject([{ what: 'draft' }])
-      await s.publishing(made?.key as string)
-      expect((await s.standing())[key]?.served?.name).toBe('Live')
-      const node = await new NodeRepository(s.db).byKey(key)
-      expect(node?.trashed).toBe(false)
-      expect((await new DocumentRepository(s.db).byKey(key))?.published).toBe(true)
-      expect(await versionsOf('document', key)).toContain('Waiting')
-    })
+        const change = await newest()
+        const preview = await s.read<{ notBack: Array<{ name: string; what: string }> }>(
+          `${CHANGES}/${change}/revert`,
+        )
+        const { change: made, notBack } = await undo(s.h, change)
+        expect(notBack).toEqual(preview.notBack)
+        expect(notBack).toMatchObject([{ what: 'draft' }])
+        await s.publishing(made?.key as string)
+        expect((await s.standing())[key]?.served?.name).toBe('Live')
+        const node = await new NodeRepository(s.db).byKey(key)
+        expect(node?.trashed).toBe(false)
+        const now = await new DocumentRepository(s.db, { kind: of }).byKey(key)
+        expect(now?.published).toBe(true)
+        expect(await versionsOf(of, key)).toContain('Waiting')
+      })
 })
 
 describe(`Main with no draft beside what is live (${dialectUnderTest}, story 1119)`, () => {
