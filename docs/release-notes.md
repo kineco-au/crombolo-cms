@@ -327,6 +327,13 @@ point at `docs/stories/`.
 
 ### Hosting and upgrades
 
+- **A setting that takes a number refuses anything else (1212).** `CROMBOLO_RENDER_TIMEOUT_MS=10s` left pages with a time limit that was no number, and `CROMBOLO_AUDIT_RETENTION_DAYS=-1` quietly kept 365 days. The site now doesn't start, and names the setting, what it was given and what it takes. The same goes for the number in `crombolo.config.ts`. Every number a setting took before is read as it was. No migration and no new command. `docs/configuration.md` says what each setting takes.
+
+  *Upgrading:*
+  - **A site with a mistyped number no longer starts.** Run `crombolo upgrade check` first: it names each such setting, and its JSON lists them in `refusedSettings`.
+  - Look at every setting that holds a unit (`10s`, `32MB`) or a word (`never`, `off`).
+  - Look for a 0 or a negative number where a setting takes a number above 0, and a negative number or a fraction where it takes whole days. These used the default until now. The settings: `CROMBOLO_LOCK_TIMEOUT_SECONDS`, `CROMBOLO_CLI_TOKEN_MAX_DAYS`, `CROMBOLO_BOOT_ATTEMPTS`, `CROMBOLO_MEDIA_CACHE_MB`, `CROMBOLO_PURGE_AFTER_DAYS`, `CROMBOLO_LINK_MAX_DAYS`, `CROMBOLO_KEEP_SEARCHES_MONTHS`, `CROMBOLO_HEAP_INTERVAL_SECONDS`, `CROMBOLO_COMMERCE_CACHE_SECONDS`, those beginning `CROMBOLO_WORKSPACE_`, `CROMBOLO_MEMORY_` and `CROMBOLO_CACHE_`, those ending `_RETENTION_DAYS`, `_ACTIVITY_DAYS`, `_MEDIA_DAYS` and `_BIN_DAYS`, `OTEL_METRIC_EXPORT_INTERVAL` and `OTEL_TRACES_SAMPLER_ARG`.
+
 - **A command isn't counted as a server still running (1111).** A `crombolo` command that opened the site was listed as a server until a minute after it ended. So `crombolo status`, `crombolo upgrade`, `crombolo restore`, `crombolo cache rebuild` and the *Servers* health check could name one that had already ended.
   They now name servers only. A command that is still running is held by an upgrade or a pause of editing as before. On SQLite, `crombolo restore` no longer replaces the database file beneath a command that has it open: it is put back in place, as it is under a running server. No migration and no new command. `docs/operations.md`.
 

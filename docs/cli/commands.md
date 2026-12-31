@@ -14501,6 +14501,7 @@ crombolo upgrade check --set article.subtitle=None
 - `renamedSettings` (array of object)
   - `was` (string)
   - `now` (string)
+- `refusedSettings` (array of string)
 - `webhookEvents` (array of object)
   - `webhook` (string)
   - `was` (string)

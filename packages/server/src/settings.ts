@@ -5,11 +5,28 @@
 
 export type SettingKind = 'string' | 'number' | 'boolean' | 'list' | 'enum'
 
+/** What a number setting takes; `any` is any number, as its reader has always taken it. */
+export type NumberTaken = 'any' | 'above-0' | 'from-0' | 'whole-from-0' | 'whole-from-1' | '0-to-1'
+
+/** Each as a reader is told it, after "a". */
+export const NUMBER_SAYS: Record<NumberTaken, string> = {
+  any: 'number',
+  'above-0': 'number above 0',
+  'from-0': 'number, 0 or more',
+  'whole-from-0': 'whole number, 0 or more',
+  'whole-from-1': 'whole number, at least 1',
+  '0-to-1': 'number from 0 to 1',
+}
+
 export interface Setting {
   env: string
   kind: SettingKind
   /** As a reader would see it; omitted when there is none. */
   default?: string
+  /** What a number may be; any number when unset. */
+  takes?: NumberTaken
+  /** Where `crombolo.config.ts` holds the number, unless its own check there says more. */
+  config?: string
   /** The accepted values, for an enum. */
   values?: readonly string[]
   section: string
@@ -59,6 +76,7 @@ const DECLARED = [
   {
     env: 'PORT',
     kind: 'number',
+    config: 'port',
     default: '8080',
     section: 'Server',
     description: 'The HTTP port. The application URL defaults to localhost on this port.',
@@ -115,6 +133,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_MAX_REQUEST_BODY_MB',
     kind: 'number',
+    config: 'maxRequestBodyBytes',
     default: '32',
     section: 'Server',
     description: 'The largest request body the server reads, media uploads included.',
@@ -165,6 +184,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_LOCK_TIMEOUT_SECONDS',
     kind: 'number',
+    takes: 'above-0',
     default: '15',
     section: 'Database',
     description:
@@ -207,6 +227,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_VERSION_CLEANUP_KEEP_ALL_DAYS',
     kind: 'number',
+    config: 'versionCleanup.keepAllVersionsNewerThanDays',
     default: '7',
     section: 'Database',
     description:
@@ -215,6 +236,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_VERSION_CLEANUP_KEEP_LATEST_DAYS',
     kind: 'number',
+    config: 'versionCleanup.keepLatestVersionPerDayForDays',
     default: '90',
     section: 'Database',
     description: "After that, it keeps each day's latest version for this many days.",
@@ -222,6 +244,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_AUDIT_RETENTION_DAYS',
     kind: 'number',
+    takes: 'whole-from-0',
+    config: 'auditRetentionDays',
     default: '365',
     section: 'Database',
     description: 'How many days the audit log keeps an entry. `0` keeps them all.',
@@ -237,6 +261,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_KEEP_SEARCHES_MONTHS',
     kind: 'number',
+    takes: 'whole-from-0',
     default: '12',
     section: 'Public site',
     description:
@@ -245,6 +270,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_EXTENSION_ACTIVITY_DAYS',
     kind: 'number',
+    takes: 'whole-from-0',
+    config: 'extensionActivityDays',
     default: '14',
     section: 'Database',
     description:
@@ -253,6 +280,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_DELETED_MEDIA_DAYS',
     kind: 'number',
+    takes: 'whole-from-0',
+    config: 'deletedMediaDays',
     default: '30',
     section: 'Database',
     description:
@@ -261,6 +290,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_RECYCLE_BIN_DAYS',
     kind: 'number',
+    takes: 'whole-from-0',
+    config: 'recycleBinDays',
     default: '30',
     section: 'Database',
     description:
@@ -269,6 +300,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_EVENT_RETENTION_DAYS',
     kind: 'number',
+    takes: 'whole-from-0',
+    config: 'eventRetentionDays',
     default: '30',
     section: 'Database',
     description:
@@ -588,6 +621,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_PURGE_AFTER_DAYS',
     kind: 'number',
+    takes: 'from-0',
+    config: 'purgeAfterDays',
     default: '0',
     section: 'Schema',
     description:
@@ -603,6 +638,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_LINK_MAX_DAYS',
     kind: 'number',
+    takes: 'from-0',
     default: '0',
     section: 'Schema',
     description:
@@ -611,6 +647,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_WORKSPACE_LINK_MAX_DAYS',
     kind: 'number',
+    takes: 'from-0',
     section: 'Schema',
     description:
       'Replaced by CROMBOLO_LINK_MAX_DAYS, and read for this release only where that is unset, with a warning at start-up.',
@@ -618,6 +655,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_WORKSPACE_SITES',
     kind: 'number',
+    takes: 'above-0',
+    config: 'workspaceSites',
     default: '3',
     section: 'Schema',
     description: 'How many workspaces one server keeps ready to be looked at at once.',
@@ -625,6 +664,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_WORKSPACE_SITE_IDLE_MINUTES',
     kind: 'number',
+    takes: 'above-0',
+    config: 'workspaceSiteIdleMinutes',
     default: '15',
     section: 'Schema',
     description: 'How long a workspace is kept ready after the last time it was looked at.',
@@ -632,6 +673,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_WORKSPACE_PROCESSES',
     kind: 'number',
+    takes: 'above-0',
+    config: 'workspaceProcesses',
     default: '10',
     section: 'Schema',
     description:
@@ -640,6 +683,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_WORKSPACE_PROCESS_IDLE_MINUTES',
     kind: 'number',
+    takes: 'above-0',
+    config: 'workspaceProcessIdleMinutes',
     default: '30',
     section: 'Schema',
     description:
@@ -648,6 +693,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_WORKSPACE_PROCESS_MEMORY_MB',
     kind: 'number',
+    takes: 'above-0',
+    config: 'workspaceProcessMemoryMb',
     default: '1024',
     section: 'Schema',
     description:
@@ -656,6 +703,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_WORKSPACE_RENDER_SECONDS',
     kind: 'number',
+    takes: 'above-0',
+    config: 'workspaceRenderSeconds',
     default: '30',
     section: 'Schema',
     description:
@@ -724,6 +773,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_COMPONENTS_GATE_MS',
     kind: 'number',
+    config: 'componentsSnapshot.gateTtlMs',
     default: '5000, 500 in development',
     section: 'Components',
     description: 'How often a node looks for changed components, in milliseconds.',
@@ -731,6 +781,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_COMPONENTS_SWAP_MS',
     kind: 'number',
+    config: 'componentsSnapshot.minSwapIntervalMs',
     default: '10000, 0 in development',
     section: 'Components',
     description:
@@ -739,6 +790,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_COMPONENTS_GENERATION_LIMIT',
     kind: 'number',
+    config: 'componentsSnapshot.maxGenerations',
     default: '250',
     section: 'Components',
     description:
@@ -747,6 +799,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_COMPONENTS_KEEP',
     kind: 'number',
+    config: 'componentsSnapshot.keep',
     default: '3, all in development',
     section: 'Components',
     description: 'How many earlier copies are kept on disk, for an instant return to one.',
@@ -754,6 +807,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_RENDER_TIMEOUT_MS',
     kind: 'number',
+    config: 'renderTimeoutMs',
     default: '10000',
     section: 'Components',
     description:
@@ -762,6 +816,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_ROUTE_RATE_LIMIT_PER_MINUTE',
     kind: 'number',
+    config: 'routeRateLimitPerMinute',
     default: '2000',
     section: 'Components',
     description:
@@ -770,6 +825,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_ROUTE_TIMEOUT_MS',
     kind: 'number',
+    config: 'routeTimeoutMs',
     default: '10000',
     section: 'Components',
     description:
@@ -778,6 +834,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_AFTER_TIMEOUT_MS',
     kind: 'number',
+    config: 'afterTimeoutMs',
     default: '10000',
     section: 'Components',
     description:
@@ -786,6 +843,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_AFTER_LIMIT',
     kind: 'number',
+    config: 'afterLimit',
     default: '1000',
     section: 'Components',
     description:
@@ -803,6 +861,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_MIDDLEWARE_TIMEOUT_MS',
     kind: 'number',
+    config: 'middlewareTimeoutMs',
     default: '2000',
     section: 'Components',
     description:
@@ -820,6 +879,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_MEDIA_CACHE_MB',
     kind: 'number',
+    takes: 'above-0',
+    config: 'mediaCacheMegabytes',
     default: '64',
     section: 'Media',
     description:
@@ -1049,6 +1110,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_MEMBER_SESSION_MINUTES',
     kind: 'number',
+    config: 'memberSessionMinutes',
     default: '20160',
     section: 'Members',
     description: "How long a member's sign-in lasts, in minutes. The default is 14 days.",
@@ -1056,6 +1118,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_MAX_FAILED_PASSWORD_ATTEMPTS',
     kind: 'number',
+    config: 'maxFailedPasswordAttempts',
     default: '5',
     section: 'Members',
     description: 'Failed member sign-ins before the member is locked out. `0` never locks out.',
@@ -1102,6 +1165,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_LIVE_SITE_TIMEOUT_MS',
     kind: 'number',
+    takes: 'whole-from-1',
     default: '5000',
     section: 'Live site',
     description:
@@ -1217,6 +1281,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_CACHE_MAX_AGE',
     kind: 'number',
+    takes: 'from-0',
+    config: 'cache.maxAge',
     section: 'Public site',
     description:
       'Seconds browsers and a CDN may reuse a page, an API answer or a media item before asking again; 0 keeps nothing. Unset, nothing is kept.',
@@ -1224,6 +1290,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_CACHE_STALE_WHILE_REVALIDATE',
     kind: 'number',
+    takes: 'from-0',
+    config: 'cache.staleWhileRevalidate',
     section: 'Public site',
     description: 'Seconds an out-of-date copy may still be shown while a fresh one is fetched.',
   },
@@ -1246,6 +1314,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_CACHE_STALE_IF_ERROR',
     kind: 'number',
+    takes: 'from-0',
+    config: 'cache.staleIfError',
     default: '604800',
     section: 'Public site',
     description:
@@ -1254,6 +1324,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_CACHE_CHECK_FLOOR',
     kind: 'number',
+    takes: 'from-0',
+    config: 'cache.checkFloor',
     default: '60',
     section: 'Public site',
     description:
@@ -1262,6 +1334,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_COMMERCE_CACHE_SECONDS',
     kind: 'number',
+    takes: 'from-0',
     default: '60',
     section: 'Public site',
     description:
@@ -1285,6 +1358,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_DELIVERY_API_PREVIEW_TOKEN_MINUTES',
     kind: 'number',
+    config: 'deliveryApi.preview.tokenMinutes',
     default: '60',
     section: 'Public site',
     description: 'How long a preview opened in your app keeps working.',
@@ -1325,6 +1399,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_REMOTE_MAX_UPLOAD_GB',
     kind: 'number',
+    config: 'remote.maxUploadBytes',
     default: '50',
     section: 'Remote',
     description:
@@ -1389,6 +1464,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_HEAP_INTERVAL_SECONDS',
     kind: 'number',
+    takes: 'from-0',
+    config: 'diagnostics.heapIntervalSeconds',
     default: '0',
     section: 'Logging',
     description:
@@ -1399,6 +1476,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_MEMORY_LIMIT_MB',
     kind: 'number',
+    takes: 'from-0',
+    config: 'memory.limitMb',
     section: 'Memory',
     description:
       'The memory the site may have, for an instance that is not a container with a limit of its own, which is read and wins. With neither, the site does not watch its memory.',
@@ -1406,6 +1485,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_MEMORY_WARN_PERCENT',
     kind: 'number',
+    takes: 'above-0',
+    config: 'memory.warnPercent',
     default: '80',
     section: 'Memory',
     description:
@@ -1414,6 +1495,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_MEMORY_SHED_PERCENT',
     kind: 'number',
+    takes: 'above-0',
+    config: 'memory.shedPercent',
     default: '90',
     section: 'Memory',
     description:
@@ -1430,6 +1513,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_MEMORY_RESTART_MINUTES',
     kind: 'number',
+    takes: 'above-0',
+    config: 'memory.restartMinutes',
     default: '5',
     section: 'Memory',
     description:
@@ -1438,6 +1523,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_MEMORY_RESTART_EVERY_MINUTES',
     kind: 'number',
+    takes: 'above-0',
+    config: 'memory.restartEveryMinutes',
     default: '60',
     section: 'Memory',
     description: 'The least time between two such restarts.',
@@ -1472,6 +1559,7 @@ const DECLARED = [
   {
     env: 'OTEL_METRIC_EXPORT_INTERVAL',
     kind: 'number',
+    takes: 'above-0',
     default: '60000',
     section: 'Telemetry',
     description: 'Milliseconds between sending the metrics.',
@@ -1515,6 +1603,7 @@ const DECLARED = [
   {
     env: 'OTEL_TRACES_SAMPLER_ARG',
     kind: 'number',
+    takes: '0-to-1',
     section: 'Telemetry',
     description: "The sampler's ratio, from 0 to 1.",
   },
@@ -1530,6 +1619,7 @@ const DECLARED = [
   {
     env: 'CROMBOLO_BOOT_ATTEMPTS',
     kind: 'number',
+    takes: 'above-0',
     default: '10',
     section: 'Command line',
     description:
@@ -1624,6 +1714,8 @@ const DECLARED = [
   {
     env: 'CROMBOLO_CLI_TOKEN_MAX_DAYS',
     kind: 'number',
+    takes: 'above-0',
+    config: 'cliTokenMaxDays',
     default: '90',
     section: 'Command line',
     description: 'The most days a command-line token may last.',
@@ -1717,6 +1809,7 @@ function shownDefault(entry: Setting): string {
 function shownKind(entry: Setting): string {
   if (entry.kind === 'enum') return (entry.values ?? []).map((value) => `\`${value}\``).join(', ')
   if (entry.kind === 'boolean') return '`true` / `false`'
+  if (entry.kind === 'number') return NUMBER_SAYS[entry.takes ?? 'any']
   return entry.kind
 }
 

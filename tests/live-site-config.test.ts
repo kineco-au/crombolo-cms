@@ -122,7 +122,9 @@ describe('liveSite', () => {
         CROMBOLO_LIVE_SITE_TIMEOUT_MS: 'soon',
       },
       () => {
-        expect(() => loadConfig({})).toThrow('liveSite.timeoutMs is soon')
+        expect(() => loadConfig({})).toThrow(
+          'CROMBOLO_LIVE_SITE_TIMEOUT_MS is "soon": it is a whole number, at least 1.',
+        )
       },
     )
   })
