@@ -985,6 +985,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `1207` | A draft saved in Main isn't made live on the other site (0.117.1) | must | S | done | — |
 | `1215` | A parent’s order is recorded whole, however many it holds (0.118.0) | should | S | done | — |
 | `1138` | Someone who may not publish a workspace asks for it with Request to publish (0.118.0) | must | L | done | 1116, 1117, 1148, 1149 |
+| `1238` | A push that would be refused says only that (0.118.0) | should | S | done | — |
 
 
 ### Epic T — Types and templates
