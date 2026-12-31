@@ -24,7 +24,7 @@ So the read has to start before the server's own change and be answered after it
 - 25 changes in a row by publishing a workspace, and 25 by the route for the site's own settings, while the server looked for others' without a pause: all taken.
 - One change made while such a read waits, and a second straight after it: the second is refused on both databases, in the words above. This test fails until the story is built.
 
-**Since** the release that brought `1066`. `v0.117.1` has the same code.
+**Since 0.117.0,** which brought `1066`. 0.117.1 has the same code.
 
 ## Plan
 
