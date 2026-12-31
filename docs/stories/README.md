@@ -373,6 +373,7 @@ it.
 | `1124` | The pairs and sequences of operations do their work in workspaces (0.118.0) | must | M | backlog | 1119, 1120 |
 | `1125` | People are told that Main is read only before they upgrade (0.118.0) | must | S | backlog | 1118, 1119, 1123 |
 | `1203` | A page made and then taken down stays down on the other site (0.117.1) | must | S | in progress | — |
+| `1207` | A draft saved in Main isn't made live on the other site (0.117.1) | must | S | in progress | — |
 
 ### Epic T — Types and templates
 
