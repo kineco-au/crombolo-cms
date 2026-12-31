@@ -464,9 +464,15 @@ for (const [says, release] of [
   })
 
 describe('a workflow changed in Settings on a site running older files (story 1228)', () => {
-  const legal = { ...signOff('Legal'), alias: 'legal' }
+  const legal = {
+    ...signOff('Legal'),
+    alias: 'legal',
+    appliesTo: { branches: [], contentTypes: [], kinds: ['media'] },
+  }
   const saveLegal = (s: Site) =>
     s.ok(s.here().put(`${APPROVALS}/workflows/legal`, { workflow: legal }))
+  const sorted = (found: string | string[]) =>
+    typeof found === 'string' ? found : [...found].sort()
   const names = async (s: Site) =>
     (await s.here().json<{ items: Array<{ name: string }> }>(`${APPROVALS}/workflows`)).items
       .map((item) => item.name)
@@ -490,9 +496,12 @@ describe('a workflow changed in Settings on a site running older files (story 12
         const all = [...left, 'Legal'].sort()
         expect(await names(s)).toEqual(all)
         expect(s.has(SIGN_OFF)).toBe(left.length > 0)
-        expect([...(await s.again())].sort()).toEqual(all)
+        const own = copyOf(s)
+        // The older files deployed again; a start on the site's own then forgets them.
         older()
-        expect([...(await s.again())].sort()).toEqual(all)
+        expect(sorted(await s.again())).toEqual(all)
+        own()
+        expect(sorted(await s.again())).toEqual(all)
       } finally {
         await s.here().db.close()
       }

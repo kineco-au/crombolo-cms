@@ -338,6 +338,11 @@ point at `docs/stories/`.
 
 ### Hosting and upgrades
 
+- **Changing one workflow in Settings leaves the others as they are (1228).** A site deployed with files from before a workflow was changed in Settings goes by Settings. The next workflow saved, deleted, or turned on or off there read them all from the older files again: one made in Settings was removed and what waited under it was withdrawn, so its pages could be published without approval. One changed there went back, and one deleted there came back.
+  **Affected:** sites in production whose workflows are changed in Settings and whose code is deployed from elsewhere, in 0.117.1 and before. Now the save changes that one alone, and writes the others into the site's own files as Settings has them. No migration and no new command. `docs/workflows.md`.
+
+  *Upgrading:* look in *Settings*, *Workflows* that each workflow you expect is there: one lost this way is not brought back. Still bring the files the log names into the site's code, as a new version without them removes the workflow.
+
 - **A setting that takes a number refuses anything else (1212).** `CROMBOLO_RENDER_TIMEOUT_MS=10s` left pages with a time limit that was no number, and `CROMBOLO_AUDIT_RETENTION_DAYS=-1` quietly kept 365 days. The site now doesn't start, and names the setting, what it was given and what it takes. The same goes for the number in `crombolo.config.ts`. Every number a setting took before is read as it was. No migration and no new command. `docs/configuration.md` says what each setting takes.
 
   *Upgrading:*
