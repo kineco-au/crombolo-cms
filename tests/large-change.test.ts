@@ -332,7 +332,8 @@ describe(`a change of many pages (${dialectUnderTest})`, () => {
   }, 30_000)
 })
 
-describe('a command cut off while a site stages or merges', () => {
+describe('a command cut off while a site stages, publishes or undoes', () => {
+  const PUBLISH = `workspaces/${keyOf(1)}/publish`
   const dropped = () => Promise.reject(Object.assign(new Error('closed'), { code: 'ECONNRESET' }))
   const asked = (method: string, path: string, send: () => Promise<Response>) =>
     orCutOff(method, path, 'riverside › production', ' --profile riverside', send).then(
@@ -341,10 +342,15 @@ describe('a command cut off while a site stages or merges', () => {
     )
 
   test('says it may still be running, and how to see', async () => {
-    const merge = await asked('POST', 'workspaces/1/publish', dropped)
+    const merge = await asked('POST', PUBLISH, dropped)
     expect(merge).toMatchObject({
       kind: 'timeout',
       message: expect.stringContaining('It may still be publishing there'),
+      hint: expect.stringContaining('crombolo changes --profile riverside'),
+    })
+    expect(await asked('POST', `changes/${keyOf(1)}/revert`, dropped)).toMatchObject({
+      kind: 'timeout',
+      message: expect.stringContaining('It may still be undoing the change there'),
       hint: expect.stringContaining('crombolo changes --profile riverside'),
     })
     const stage = await asked(
@@ -359,7 +365,7 @@ describe('a command cut off while a site stages or merges', () => {
   })
 
   test('a request that changes nothing fails as it did, and an answer is passed on', async () => {
-    expect(await asked('GET', 'workspaces/1/publish', dropped)).toMatchObject({
+    expect(await asked('GET', PUBLISH, dropped)).toMatchObject({
       code: 'ECONNRESET',
     })
     expect(

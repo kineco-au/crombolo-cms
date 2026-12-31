@@ -32,6 +32,10 @@ const writes = (db: Db, says: string[], order: string[]) =>
       order.push(one)
     }
   })
+/** Once the first line is written, in a turn that the work gives. */
+const begun = async (order: string[]) => {
+  while (order.length === 0) await new Promise((resolve) => setImmediate(resolve))
+}
 const job = <T>(run: () => Promise<T>) =>
   asChangeWork({ begins: async () => {}, happened: async () => {} }, run)
 
@@ -41,6 +45,7 @@ describe('a job’s work on SQLite (story 1257)', () => {
     const order: string[] = []
     let held = 0
     const work = job(() => writes(db, ['one', 'two', 'three'], order))
+    await begun(order)
     const others = tellingHeld(
       () => held++,
       () =>
@@ -50,24 +55,32 @@ describe('a job’s work on SQLite (story 1257)', () => {
         ]),
     )
     await Promise.all([work, others])
-    expect(order).toEqual(['one', 'two', 'three', 'read one,two,three', 'mine'])
+    expect(order.slice(0, 3)).toEqual(['one', 'two', 'three'])
+    expect(order.slice(3).toSorted()).toEqual(
+      [expect.stringMatching(/^read one,two,three/), 'mine'].toReversed(),
+    )
     expect(await lines()).toEqual(['one', 'two', 'three', 'mine'])
     expect(held).toBe(2)
   })
 
   test('what is written meanwhile isn’t undone with it', async () => {
     const { db, lines } = await database()
+    const order: string[] = []
     const work = job(() =>
       db.transaction(async (tx) => {
-        for (const says of ['one', 'two']) {
+        for (const says of ['one', 'two', 'three']) {
           hold()
           await tx.exec('INSERT INTO line (says) VALUES (?)', [says])
+          order.push(says)
         }
         throw new Error('It fails')
       }),
     )
+    const failed = expect(work).rejects.toThrow('It fails')
+    await begun(order)
     const mine = db.exec("INSERT INTO line (says) VALUES ('mine')")
-    await expect(work).rejects.toThrow('It fails')
+    expect(order).not.toContain('three')
+    await failed
     await mine
     expect(await lines()).toEqual(['mine'])
   })

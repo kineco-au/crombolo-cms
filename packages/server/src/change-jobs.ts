@@ -11,6 +11,7 @@ import {
   type ChangeJob,
   type ChangeJobKind,
   ChangeJobRepository,
+  type ChangeJobState,
   type Db,
   type JobAnswer,
   UnfinishedWorkRepository,
@@ -34,7 +35,7 @@ const KEY = /^[A-Za-z0-9_-]{8,64}$/
 export const CHANGE_JOBS = 'change-jobs'
 const POLL_SECONDS = 2
 
-const STAGES: Record<ChangeJobKind, string> = {
+const STAGES: Record<ChangeJobKind, NonNullable<ChangeJobShown['stage']>> = {
   stage: 'staging',
   publish: 'publishing',
   undo: 'undoing',
@@ -54,6 +55,26 @@ class JobGivenUp extends Error {
 }
 /** The same request has a job already. */
 class JobThere extends Error {}
+
+/** A job as it is shown to whoever started it. */
+export interface ChangeJobShown {
+  id: string
+  kind: ChangeJobKind
+  state: ChangeJobState
+  /** What it does now; `finishing` where its change is in Main and what follows isn't done. */
+  stage: 'staging' | 'publishing' | 'undoing' | 'finishing' | null
+  progress: null
+  requestedBy: string
+  createdAt: string
+  /** The name its client gave it. */
+  key?: string
+  change?: string
+  workspace?: string
+  answer?: JobAnswer
+  problem?: { code: string; title: string }
+  /** Seconds until it is worth asking again. */
+  pollAfter?: number
+}
 
 export interface ChangeJobs {
   /**
@@ -103,7 +124,7 @@ export function createChangeJobs(options: {
   const finishing = async () =>
     (await new UnfinishedWorkRepository(db).all([MAIN_FILES.kind])).length > 0
 
-  const view = async (job: ChangeJob, withAnswer: boolean) => {
+  const view = async (job: ChangeJob, withAnswer: boolean): Promise<ChangeJobShown> => {
     const running = job.state === 'running'
     // What follows its commit is another server's to finish.
     const left = job.state === 'done' && !job.answer && (await finishing())

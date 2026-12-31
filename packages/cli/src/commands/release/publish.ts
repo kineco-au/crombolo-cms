@@ -1,6 +1,7 @@
 import { Flags } from '@oclif/core'
 import { BaseCommand } from '../../base.ts'
 import { acceptFlag } from '../../support/accept.ts'
+import { jobTimeoutFlag } from '../../support/change-jobs.ts'
 import { releaseArg, releaseFlags, releaseNamed } from '../../support/releases.ts'
 import {
   goesFields,
@@ -25,6 +26,7 @@ export default class ReleasePublish extends BaseCommand {
   static override flags = {
     accept: acceptFlag,
     ...releaseFlags,
+    ...jobTimeoutFlag,
     'dry-run': Flags.boolean({ summary: 'say what it would do, changing nothing' }),
     yes: Flags.boolean({ summary: 'publish, rather than only saying what would' }),
     at: Flags.string({
@@ -84,7 +86,16 @@ export default class ReleasePublish extends BaseCommand {
       },
     ],
     outcomes: ['conflicts_found', 'lossy_unaccepted'],
-    errors: ['usage', 'auth', 'not_found', 'refused', 'conflict', 'confirmation_required'],
+    errors: [
+      'usage',
+      'auth',
+      'not_found',
+      'refused',
+      'conflict',
+      'confirmation_required',
+      'timeout',
+      'unavailable',
+    ],
   } as const
 
   async run() {

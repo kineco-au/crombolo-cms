@@ -44,6 +44,8 @@ export interface ProfileFlagValues {
   env?: string
   /** Gone: refused, naming `--profile`. */
   remote?: string
+  /** How long a hosted site is waited for, in seconds. */
+  timeout?: number
 }
 
 const DEFAULT = 'default'

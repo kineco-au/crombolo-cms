@@ -375,7 +375,7 @@ describe(`discovery (${dialectUnderTest})`, () => {
         // Story 1120: an import made a change of its own.
         'import-into-change',
         'import-keeps-edits',
-        // Story 1221: public files in a change.
+        // Story 1221: a change that holds public files.
         'change-public-files',
         'workspace-links',
         // Story 1257: a change made, published or undone as a job.

@@ -36,7 +36,10 @@ export function jobStands(
 }
 
 const KEY = '[0-9a-f-]{36}'
-const PUBLISH = new RegExp(`^(workspaces|releases)/${KEY}/publish$`, 'i')
+const PUBLISH = new RegExp(
+  `^(workspaces/publish|(workspaces|releases)/${KEY}/publish|workspaces/${KEY}/without-approval)$`,
+  'i',
+)
 const UNDO = new RegExp(`^changes/${KEY}/revert$`, 'i')
 
 /** The kind of job a request may be waited for as, by its path under the environment or the API. */

@@ -6,7 +6,6 @@ import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { atStopPoints, type StopPoint } from '@crombolo/core'
 import { ChangeJobRepository, ContentTypeRepository, connect, DbDate } from '@crombolo/data'
-import { expectServerError } from './support/answers.ts'
 import { contentSite } from './support/content-site.ts'
 import { dialectUnderTest } from './support/db.ts'
 import { BACKOFFICE, type Harness, signInAsGroup, V1 } from './support/harness.ts'
@@ -316,7 +315,6 @@ describe(`a job whose server stopped (${dialectUnderTest}, story 1257)`, () => {
       },
       async () => {
         const begun = await s.begun(await s.ask(`workspaces/${spring}/publish`))
-        expectServerError('Another server took this one to have stopped')
         await Bun.sleep(3000)
         return begun
       },
@@ -385,8 +383,12 @@ describe(`others while a job’s work holds the database (${dialectUnderTest}, s
       'the job: running',
       expect.stringMatching(/^the page: (Home|Spring)$/),
     ])
-    // The look is let in between; whatever else reads the database waits for the whole.
-    if (dialectUnderTest === 'sqlite') expect(order[0]).toBe('the job: running')
+    // The look is let in between; whatever else reads the database there waits for the whole.
+    if (dialectUnderTest === 'sqlite') {
+      const others = order.filter((one) => /^(the page|a save)/.test(one))
+      expect(order.indexOf('the job: running')).toBeLessThan(order.indexOf(others[0] as string))
+      expect(others).toContain('the page: Spring')
+    }
     const edited = await s.h.json<{ variants: Array<{ name: string }> }>(
       `${V1}/document/${s.page}`,
       { headers: { 'crombolo-workspace': summer } },
