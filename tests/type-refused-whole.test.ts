@@ -1,9 +1,14 @@
 /** A type that can't be made leaves nothing behind it, and one left without a file can be put right (story 1005). */
 
 import { afterEach, describe, expect, spyOn, test } from 'bun:test'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { ContentTypeRepository, DataTypeRepository, WorkspaceFileRepository } from '@crombolo/data'
+import {
+  ContentTypeRepository,
+  DataTypeRepository,
+  UnfinishedWorkRepository,
+  WorkspaceFileRepository,
+} from '@crombolo/data'
 import { aboutMain } from './support/about-main.ts'
 import { expectServerError } from './support/answers.ts'
 import { SCHEMA_TS, writeFiles } from './support/schema-files.ts'
@@ -195,7 +200,7 @@ describe('a file that can’t be written', () => {
     expect(said).toContain('already there')
   })
 
-  test('leaves nothing in the store a site keeps its schema in', async () => {
+  test('in the store a site keeps its schema in is given to it later, the type being saved', async () => {
     let down = false
     const kept = new Map<string, string>([['schema.ts', SCHEMA_TS]])
     const s = await typeSite((root) => ({
@@ -217,13 +222,19 @@ describe('a file that can’t be written', () => {
     const types = new ContentTypeRepository(s.db, { kind: 'member' })
     const first = await s.make(member, 'first')
     expect(first.status, await first.clone().text()).toBe(201)
-    const before = new Map(kept)
     down = true
-    expectServerError('The store is full.')
-    expect((await s.make(member, 'stopped')).status).toBe(500)
-    expect(await types.byAlias('stopped')).toBeUndefined()
-    expect(existsSync(join(s.root, 'schema', 'member-types', 'stopped.type.ts'))).toBe(false)
-    expect(kept).toEqual(before)
+    const made = await s.make(member, 'stopped')
+    expect(made.status, await made.clone().text()).toBe(201)
+    expect(await types.byAlias('stopped')).toBeDefined()
+    const version = () => readFileSync(join(s.root, 'schema', 'schema.ts'), 'utf8')
+    expect(kept.get('schema.ts')).not.toBe(version())
+    const waits = () => new UnfinishedWorkRepository(s.db).all()
+    expect(await waits()).toMatchObject([{ problem: 'The store is full.' }])
+    down = false
+    await s.h.server.runScheduledWorkspaces()
+    expect(await waits()).toEqual([])
+    expect(kept.get('schema.ts')).toBe(version())
+    expect(kept.has('member-types/stopped.type.ts')).toBe(true)
   })
 
   test('leaves no type in a workspace', async () => {

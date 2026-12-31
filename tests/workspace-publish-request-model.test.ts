@@ -19,12 +19,14 @@ import {
 import {
   barLabel,
   besideName,
+  offersUndo,
   readOnlyLine,
   requestLabel,
   requestState,
 } from '../packages/backoffice-host/plugin/workspace-request-model.js'
 import {
   decidesAsk,
+  keptAsk,
   readsAsk,
   schedulingButtons,
   schedulingLines,
@@ -146,6 +148,16 @@ describe('elsewhere in the back office', () => {
     ])
   })
 
+  test('Undo change is offered only while the workspace can be changed (story 1218)', () => {
+    const change = { key: 'p1' }
+    const open = { member: true, sent: false, requested: false }
+    expect(offersUndo(open, change)).toBe(true)
+    expect(offersUndo({ ...open, sent: true }, change)).toBe(false)
+    expect(offersUndo({ ...open, sent: true, requested: true }, change)).toBe(false)
+    expect(offersUndo({ ...open, member: false }, change)).toBe(false)
+    expect(offersUndo(open, {})).toBe(false)
+  })
+
   test('one that only takes pages down is a request to unpublish', () => {
     expect(requestLabel('Publish')).toBe('Request to publish')
     expect(requestLabel('Unpublish')).toBe('Request to unpublish')
@@ -209,4 +221,16 @@ test('the list says it is requested, and only the workspace alone has who asked 
   expect(withAsk(listed, { key: 'offer', asks: asks() }).asks).toBeUndefined()
   expect(withAsk(listed, { key: 'other', mayAsk: true })).toBe(listed)
   expect(withAsk(undefined, undefined)).toBeUndefined()
+})
+
+test('a page drawn again gives Scheduling the same workspace, until what was read of it changes', () => {
+  const view = keptAsk()
+  const listed = { key: 'offer', name: 'Offer', requested: false }
+  const first = view(listed, { key: 'offer', mayAsk: false })
+  expect(first).toEqual({ ...listed, mayAsk: false })
+  expect(view(listed, { key: 'offer', mayAsk: false, sent: true })).toBe(first)
+  const asked = view(listed, { key: 'offer', mayAsk: true })
+  expect(asked.mayAsk).toBe(true)
+  expect(view({ ...listed }, { key: 'offer', mayAsk: true })).not.toBe(asked)
+  expect(view(undefined, undefined)).toBeUndefined()
 })

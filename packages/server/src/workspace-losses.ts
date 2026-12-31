@@ -222,6 +222,9 @@ const saysMore = (use: LanguageUse, n: AffectedItems): boolean =>
   use.media > n.media ||
   use.libraryItems > n.libraryItems
 
+/** Said of a type that only items of open workspaces use, which are in no count. */
+const IN_WORKSPACES = 'Used in an open workspace'
+
 /** Each item as it costs on this site; `workspaceId`, whose change it is. */
 export async function withLosses<T extends Item>(
   db: Db,
@@ -235,10 +238,13 @@ export async function withLosses<T extends Item>(
   const held = await languagesHeld(db, items)
   // Story 1166: there is nothing to lose, and nothing to accept, where nothing is made of a type.
   const touched = typesTouched(items)
-  const unmade = new Set<string>()
-  for (const type of new Set(touched)) if (type && !(await madeOfType(db, type))) unmade.add(type)
+  // A template that names no type isn't one: what it is for isn't known.
+  const made = new Map<string, Awaited<ReturnType<typeof madeOfType>>>()
+  for (const type of new Set(touched))
+    if (type) made.set(type, await madeOfType(db, type, workspaceId))
+  const madeAt = (at: number) => made.get(touched[at] ?? '')
   const freed = <C extends Costed<T>>(item: C, at: number): C =>
-    unmade.has(touched[at] ?? '')
+    madeAt(at) === 'nothing'
       ? { ...item, accept: false, ...(item.class === 'breaking' ? { class: 'additive' } : {}) }
       : item
   const out: Array<Costed<T>> = []
@@ -260,13 +266,15 @@ export async function withLosses<T extends Item>(
           : item,
         n,
       )
+      const none = n.pages + n.media + n.members + n.libraryItems === 0
       const loses =
         language && saysMore(language.use, n)
           ? [...(n.pages + n.media + n.libraryItems > 0 ? [counted] : []), language.words]
               .join('. ')
               .replace(/\.$/, '')
-          : counted
-      const none = n.pages + n.media + n.members + n.libraryItems === 0
+          : none && madeAt(at) === 'workspace'
+            ? IN_WORKSPACES
+            : counted
       out.push({
         ...(none ? freed(item, at) : item),
         ...n,

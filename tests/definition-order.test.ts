@@ -274,6 +274,7 @@ describe(`an order not kept before (${dialectUnderTest})`, () => {
       'AddWorkspaceUntil',
       'AddMovedFromMain',
       'AddPublishRequests',
+      'AddUnfinishedWork',
     ])
     const kept = dialectUnderTest === 'sqlite' ? order : [...order].reverse()
     expect(await composedOf(type)).toEqual(kept)

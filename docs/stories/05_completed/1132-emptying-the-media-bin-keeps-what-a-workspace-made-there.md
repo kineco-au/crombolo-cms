@@ -31,3 +31,9 @@ The pictures were deleted for good with their files, and the workspace was told 
 `emptyInChunks` (`packages/content/src/media-operations.ts`) chose everything under the binned folder, a workspace's own items among it, and an item that is itself being deleted is not lifted out first (`madeIn`, `workspace-lost-places.ts`). It now chooses Main's items alone. Deleting what a workspace's item is in lifts it to the top, as it does for pages.
 
 The Library has no such case: its folders are Main's, and a workspace makes nothing in one that is in the bin.
+
+**Since `1150`** a workspace can't move a folder out of Main's bin, and the test began that way. A workspace still comes to have one that is in Main's bin somewhere else, and the test has each of the five ways of emptying it after each of these:
+
+- moved in the workspace before Main deleted it;
+- taken out of the bin there on 0.117.0, in a workspace still open;
+- brought back there by undoing its deletion in a workspace.

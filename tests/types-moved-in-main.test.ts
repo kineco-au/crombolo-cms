@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, test } from 'bun:test'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { typeTemplateKey } from '@crombolo/core'
 import { ContentTypeRepository, WorkspaceFileRepository, WorkspaceRepository } from '@crombolo/data'
 import { REMOTE_API_PATH } from '@crombolo/server'
 import { aboutMain } from './support/about-main.ts'
@@ -403,6 +404,98 @@ describe(`moved on one side and changed on the other (${dialectUnderTest}, story
     const { items } = await asked(s, here)
     expect(items).toEqual([expect.stringMatching(/^gone-from-main:/)])
     expect((await published(s, here)).nothingToDo).toBeUndefined()
+  })
+})
+
+const TEMPLATE = 'components/content-types/Deep/contentPage.tsx'
+
+describe(`a template of a type Main has moved (${dialectUnderTest}, story 1205)`, () => {
+  /** The page type with its template, in Main and in a workspace it is moved beside. */
+  async function templated(when: 'before' | 'after' | 'after, once it is read there') {
+    aboutMain('1119')
+    const s = await site()
+    await s.make('document', 'Drawn')
+    await closeChanges(s)
+    const path = `/template/${typeTemplateKey(s.pageType)}`
+    const here = await s.opened()
+    const move = async () => {
+      const moved = { kind: 'pages', alias: 'contentPage', folder: 'Deep' }
+      await s.ok('POST', `${API}/types/tree-move`, moved)
+      await closeChanges(s)
+    }
+    const act = async (did: () => Promise<unknown>) => {
+      if (when !== 'before') await move()
+      if (when === 'after, once it is read there') await s.read(path, here)
+      await did()
+      if (when === 'before') await move()
+    }
+    const text = (file = TEMPLATE) => {
+      const at = join(s.h.server.config.siteDir, file)
+      return existsSync(at) ? readFileSync(at, 'utf8') : undefined
+    }
+    return { s, path, here, act, text }
+  }
+
+  for (const when of ['before', 'after', 'after, once it is read there'] as const) {
+    test(`deleted in the workspace ${when}, is asked about where it is, and goes`, async () => {
+      const { s, path, here, act, text } = await templated(when)
+      await act(() => s.ok('DELETE', path, undefined, here))
+      expect(await s.status(path, here)).toBe(404)
+      const { items, conflicts, toAccept } = await asked(s, here)
+      expect([conflicts, items]).toEqual([[], [`file-removed:${TEMPLATE}`]])
+      expect(toAccept).toEqual([expect.stringContaining(`file-removed:${TEMPLATE}`)])
+      const unaccepted = await s.send('POST', `${WORKSPACES}/${here}/publish`, { accept: [] })
+      expect(unaccepted.status).toBe(409)
+      expect(await unaccepted.text()).toContain(TEMPLATE)
+      expect(text()).toBeDefined()
+      await published(s, here, ['file-removed'])
+      expect(text()).toBeUndefined()
+      expect(text('components/content-types/Deep/contentPage.type.ts')).toBeDefined()
+      expect(await s.status(path)).toBe(404)
+      await expectUndamaged(s.h)
+    })
+
+    test(`changed in the workspace ${when}, is changed where it is`, async () => {
+      const { s, path, here, act, text } = await templated(when)
+      const content = 'export default () => <p>Changed</p>\n'
+      const now = await s.read<{ name: string; alias: string }>(path, here)
+      await act(() => s.ok('PUT', path, { ...now, content }, here))
+      const { conflicts } = await asked(s, here)
+      expect(conflicts).toEqual([])
+      await published(s, here)
+      expect(text()).toBe(content)
+      expect(text('components/content-types/contentPage.tsx')).toBeUndefined()
+    })
+  }
+
+  test('deleted in Main too, is said to be gone', async () => {
+    const { s, path, here, act } = await templated('after, once it is read there')
+    await act(() => s.ok('DELETE', path, undefined, here))
+    await s.ok('DELETE', path)
+    await closeChanges(s)
+    expect((await asked(s, here)).items).toEqual([`gone-from-main:${TEMPLATE}`])
+  })
+
+  test('the type and its template deleted in the workspace, both go', async () => {
+    const s = await site()
+    aboutMain('1119')
+    const key = await makeOf(s, KINDS[0])
+    await s.ok('POST', '/template', { name: 'Kept', alias: 'kept' })
+    await closeChanges(s)
+    const here = await s.opened()
+    await s.ok('POST', `${API}/types/tree-move`, { kind: 'pages', alias: 'kept', folder: 'Deep' })
+    await closeChanges(s)
+    await s.ok('DELETE', `/template/${typeTemplateKey(key)}`, undefined, here)
+    await s.ok('DELETE', `/document-type/${key}`, undefined, here)
+    const { items } = await asked(s, here)
+    expect(items.sort()).toEqual([
+      'file-removed:components/content-types/Deep/kept.tsx',
+      expect.stringMatching(/^type-retired/),
+    ])
+    await published(s, here, ['file-removed'])
+    expect([
+      ...new Bun.Glob('**/kept.*').scanSync(join(s.h.server.config.siteDir, 'components')),
+    ]).toEqual([])
   })
 })
 

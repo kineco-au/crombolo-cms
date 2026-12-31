@@ -1,5 +1,5 @@
 /** Work left until the transaction it is asked for in has committed (story 924). */
-import { ambient } from './ambient.ts'
+import { writingIn } from './ambient.ts'
 import type { Db } from './database.ts'
 
 /**
@@ -8,9 +8,8 @@ import type { Db } from './database.ts'
  * after the commit undoes nothing: it is left for the next that asks.
  */
 export async function afterCommit(db: Db, work: (db: Db) => Promise<void>): Promise<void> {
-  const store = ambient.getStore()
-  const tx = store?.tx as Db | undefined
-  if (!store || !tx || store.lockOnly || tx.locks !== db.locks) return work(db)
+  const store = writingIn(db)
+  if (!store) return work(db)
   store.after ??= new Set()
   store.after.add(work as (db: unknown) => Promise<void>)
 }

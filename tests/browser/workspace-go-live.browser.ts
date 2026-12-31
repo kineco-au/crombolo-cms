@@ -89,7 +89,7 @@ test('a workspace is given a time, another one, and none', async ({ page, diagno
   const place = page.locator('crombolo-workspaces-page')
   const section = scheduling(page)
   await expect(section.getByLabel('Now')).toBeChecked({ timeout: 30_000 })
-  await section.getByLabel('At a time').check()
+  await section.getByRole('group', { name: 'Publish', exact: true }).getByLabel('At a time').check()
   const schedule = section.getByRole('button', { name: 'Schedule', exact: true })
   await expect(schedule).toBeDisabled()
   const date = section.getByLabel('Publish, date')

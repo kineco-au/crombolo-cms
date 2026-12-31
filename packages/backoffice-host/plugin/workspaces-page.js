@@ -53,10 +53,15 @@ import { personOf } from './person.js'
 import { LIVE_WORDS } from './workspace-bar-model.js'
 import { goLiveTagged, stateTagged } from './workspace-go-live.js'
 import { recordToggles, recordWords, shownRecords } from './workspace-records-model.js'
-import { APPROVED_LABEL, CHANGE_LABEL, VIEW_REQUEST } from './workspace-request-model.js'
+import {
+  APPROVED_LABEL,
+  CHANGE_LABEL,
+  offersUndo,
+  VIEW_REQUEST,
+} from './workspace-request-model.js'
 import './workspace-notifications.js'
 import './workspace-scheduling.js'
-import { readsAsk, withAsk } from './workspace-scheduling-model.js'
+import { keptAsk, readsAsk, withAsk } from './workspace-scheduling-model.js'
 import { UNDO_LABEL, undoChange } from './workspace-undo.js'
 import {
   atWorkspaces,
@@ -233,8 +238,10 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
     this.requestUpdate()
   }
 
+  #withAsk = keptAsk()
+
   #view() {
-    return withAsk(
+    return this.#withAsk(
       this.#workspaces.find((w) => w.key === this._chosen),
       this._detail?.alone,
     )
@@ -321,7 +328,7 @@ export default class CromboloWorkspacesPageElement extends UmbLitElement {
                 <strong>${change.name}</strong>
                 <span class="hint">${changeWords(change)}</span>
                 ${
-                  view.member && !view.requested && change.key
+                  offersUndo(view, change)
                     ? html`<button
                         type="button"
                         class="link"

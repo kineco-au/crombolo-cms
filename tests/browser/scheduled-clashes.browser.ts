@@ -97,7 +97,7 @@ test('a workspace in the way of a scheduled one is asked about, then published',
   await section.getByRole('button', { name: 'Cancel', exact: true }).click()
   await publishNow(page)
   await section.getByRole('button', { name: 'Publish anyway', exact: true }).click()
-  await expect(page).toHaveURL(/view=published/, { timeout: 30_000 })
+  await expect(page).toHaveURL(/content\/changes\?change=[0-9a-f-]+/, { timeout: 30_000 })
   opens.splice(opens.indexOf(fixed), 1)
   await expect
     .poll(
@@ -128,7 +128,7 @@ test('a workspace scheduled after another settles what both change', async ({
   await settle(page)
   const place = page.locator('crombolo-workspaces-page')
   const section = scheduling(page)
-  await section.getByLabel('At a time').check()
+  await section.getByRole('group', { name: 'Publish', exact: true }).getByLabel('At a time').check()
   await section.getByLabel('Publish, date').fill('2090-02-02')
   await section.getByLabel('Publish, time').fill('08:00')
   const give = section.getByRole('button', { name: 'Schedule', exact: true })

@@ -1792,6 +1792,10 @@ workspaces included, which a whole-site file (`site export`) does not.
 - **No server starts from the site's folder while a restore writes to it** (story 1136). The restore keeps a note beside the backups, `.restoring.json`, from when it has taken its backup until it is done. One stopped in another
   container can't be told from one still running for an hour, so the message then says that it may still be running and when it began. If it was stopped, run it again at once: nothing waits for the hour.
   A server with a disk and a backups folder of its own doesn't see the note.
+- **A change of Main that a server stopped in is finished by the next one** (story 1097): any server of the site, as it starts or within a minute, puts the
+  files in its own folder. `crombolo health` lists it under “Work cut short” until then. One that stays says why the last try failed, such as a full disk
+  or a schema store that doesn't answer: put that right, and it is done within a minute. Nothing dismisses it, and until its files are in place no other definition
+  is saved in Main. A file somebody changed since is left as it is, and named in the log.
 - **Run again, it backs up what is there first,** as a server that ran on may have saved work since. That backup is listed as “partly restored, before restore of …” (`partly` with `-o json`), and `before` still names the first,
   the site as it was, which is never pruned for it. Where the stopped restore left a SQLite file that can't be read, it says so and goes on without.
 - **A restore that fails before it has written anything changes nothing,** and the site starts as before. On SQLite it first waits for whoever is writing to the
@@ -2446,6 +2450,10 @@ replaced. A release with a step they cannot follow (a contract) is handled by
    ([`webhooks.md`](webhooks.md)).
 5. Stop the older servers. `crombolo status` and the Settings health check name
    any still running.
+
+**Before going back to 0.117.0** (story 1097), run `crombolo health` and wait until “Work cut short” says that
+nothing was stopped partway. A 0.118.0 server notes a change of Main in the database until its files are in place, and
+0.117.0 doesn't read those notes: what they hold would stay undone until a 0.118.0 server starts again.
 
 **If the upgrade stops before it is finished** (story 966), `crombolo status` and `crombolo health` say so,
 and what to do:
