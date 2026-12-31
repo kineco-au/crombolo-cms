@@ -42,13 +42,6 @@ async function inTheWay(id: string, name: string) {
   expect(answer.status).toBe(409)
   expect(await answer.text()).toContain(name)
 }
-async function nothingLeft(id: string) {
-  const answer = await refused(id)
-  expect([answer.status, await answer.text()]).toEqual([
-    409,
-    expect.stringContaining('Nothing it changed is left to undo.'),
-  ])
-}
 const nameOf = async (kind: Kind, key: string) =>
   (await s.read<{ variants: Array<{ name: string }> }>(`/${kind}/${key}`)).variants[0]?.name
 
@@ -268,7 +261,7 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
     await undo(theirChange)
     await stands('document', one.key, one.name)
     expect(await inVersions(s.db, one.key)).toContain(mine)
-    await nothingLeft(earlier as string)
+    await inTheWay(earlier as string, one.name)
     await stands('document', one.key, one.name)
     expect(await nameOf('document', two.key)).toBe(after)
     await undo(later as string)
@@ -301,7 +294,7 @@ describe(`changes to one item, undone one after the other (${dialectUnderTest}, 
     await undo(edits[0] as string)
     await stands('document', key, name)
     expect(await inVersions(s.db, key)).toEqual(expect.arrayContaining(names))
-    for (const id of edits.slice(1, 3)) await nothingLeft(id)
+    for (const id of edits.slice(1, 3)) await inTheWay(id, name)
     await stands('document', key, name)
   })
 })

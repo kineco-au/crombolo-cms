@@ -1623,5 +1623,15 @@ export const KEPT: readonly Kept[] = [
       'Main: import Above',
     ],
   },
+  {
+    name: 'restored in Main, once a workspace has taken it out of its bin (1151)',
+    trees: ['pages'],
+    steps: [
+      'one workspace: move Members',
+      'Main: bin Members',
+      'one workspace: move Members',
+      'Main: restoreTo Members',
+    ],
+  },
   ...CARRIED.flatMap(({ kept }) => kept.map((each) => ({ ...each, carried: true as const }))),
 ]

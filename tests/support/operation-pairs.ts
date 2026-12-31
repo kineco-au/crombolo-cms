@@ -539,7 +539,12 @@ export async function step(
           ),
         ),
       )
-    else if (!either && !isRefused(meant) && whole.faults.length === 0)
+    else if (
+      !either &&
+      !isRefused(meant) &&
+      whole.faults.length === 0 &&
+      !(RESTORES.has(operation) && RESTORED_ALREADY.test(whole.reason))
+    )
       faults.push({ rule: 'refused', says: `${operation} was refused: ${whole.reason}` })
   }
   return finish()
@@ -548,6 +553,8 @@ export async function step(
 /** Main has it so already: nothing would be in the change an undo makes. */
 const NOTHING_LEFT = /^Nothing it changed is left to undo/
 const AN_IMPORT = /crombolo site revert/
+/** An open workspace has taken it out of Main's bin, and keeps it (story 1151). */
+const RESTORED_ALREADY = /^".*" is restored by .* already/
 /** An undo may wait for a later change of the same things. */
 const LATER =
   /^Something changed later touches the same things|^A page it changed was edited since|touched the same content afterwards|(saved|moved) since the import/
