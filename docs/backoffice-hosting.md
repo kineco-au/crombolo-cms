@@ -105,6 +105,9 @@ git push origin umbraco/crombolo   # before main: CI builds the pinned commit fr
     line now and story 668's read-only banner next; where it defines none, nothing shows. While it
     has the `fills` attribute, the rest of the screen is hidden, so what it asks takes the
     screen's place.
+  - **And one at its foot** (story 1154): `crombolo-screen-foot`, below what the screen shows, given the
+    same. While it has the `shows` attribute, the content ends above it and doesn't fill the screen. The
+    plugin defines it (`recycle-bin-item.js`), for what was deleted with an item in the recycle bin.
   - **The preview's bar is the plugin's to fill** (story 582): it puts `crombolo-preview-apps` where the
     `previewApp` extensions were, and hides *Preview Mode* while that has `folded`. The plugin defines
     it (`preview-bar.js`): the apps side by side, and where they do not fit, those whose manifest has

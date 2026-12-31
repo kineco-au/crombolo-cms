@@ -16,6 +16,18 @@ point at `docs/stories/`.
 
 ### Changes and workspaces
 
+- **The recycle bin is a list of what was deleted (1154).** In Content, Media and the Library, *Recycle bin* opens a list, newest first: what each item is, where it was, who deleted it and when, how many went with it and how many days are left. It can be searched by name.
+  - An item opens read only, with what was deleted with it. *Restore* puts it back where it was or in another place, and says first that it comes back unpublished and who will see it. *Delete* and *Empty* say what goes.
+  - Media has no draft, so it comes back live, and *Restore* says so.
+  - Items you may not open are counted, not named.
+  - A deleted item in a change's page links to the item in the recycle bin.
+
+  No migration and no new command: `crombolo recycle-bin` does the same. `docs/workspaces.md`, "The recycle bin in the back office".
+
+  *Upgrading:*
+  - An address of an item in the recycle bin still opens it.
+  - Umbraco's own tree, list and actions for the recycle bin are gone from the back office. **An extension that adds to them has nothing to add to.**
+
 - **What is in the recycle bin goes by itself after 30 days (1152).** Pages, media, Library items and Library folders are deleted once they have been there that long, with what went there with them. Undoing the change that deleted them still brings them back, media with its files for 30 days more. `CROMBOLO_RECYCLE_BIN_DAYS` sets the number of days; `0` turns it off.
   - What an open or scheduled change restores stays, and so does what the site needs, such as a sign-in page.
   - The audit log says *Removed from the recycle bin after 30 days*, and webhooks are told of each item.

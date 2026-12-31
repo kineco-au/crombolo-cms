@@ -220,14 +220,16 @@ test('the page action menu: unpublish, public access, and the recycle bin', asyn
   await publishWorkspace(page, workspace)
   expect((await api<{ isTrashed: boolean }>(page, `/document/${home}`)).isTrashed).toBe(true)
   await workInMain(page)
-  await showContent(page)
-  await page.getByRole('link', { name: 'Recycle Bin', exact: true }).hover()
-  await page
-    .locator('uui-menu-item[label="Recycle Bin"] #caret-button')
-    .filter({ visible: true })
-    .first()
-    .click()
-  await openAction(page, HOME, 'RecycleBin.Restore')
+  const list = page.locator('crombolo-recycle-bin-list')
+  const bar = (name: string) =>
+    page.locator('umb-workspace-footer').getByRole('button', { name, exact: true })
+  const openBin = async () => {
+    await page.goto('/crombolo/section/content/workspace/document-recycle-bin-root')
+    await settle(page)
+  }
+  await openBin()
+  await list.getByRole('link', { name: HOME }).click()
+  await bar('Restore').click({ timeout: 30_000 })
   await modalButton(page, 'Restore').click()
   await expect
     .poll(async () => (await api<{ isTrashed: boolean }>(page, `/document/${home}`)).isTrashed)
@@ -235,13 +237,9 @@ test('the page action menu: unpublish, public access, and the recycle bin', asyn
 
   // Trashed again, then deleted from the bin
   await page.request.put(`${API}/document/${home}/move-to-recycle-bin`, { data: {} })
-  await page.reload()
-  await page
-    .locator('uui-menu-item[label="Recycle Bin"] #caret-button')
-    .filter({ visible: true })
-    .first()
-    .click()
-  await openAction(page, HOME, 'Delete')
+  await openBin()
+  await list.getByRole('link', { name: HOME }).click()
+  await bar('Delete').click({ timeout: 30_000 })
   await page
     .locator('uui-modal-dialog')
     .last()
@@ -260,8 +258,8 @@ test('the page action menu: unpublish, public access, and the recycle bin', asyn
     })
     expect(binned.ok(), await binned.text()).toBe(true)
   })
-  await page.reload()
-  await openAction(page, 'Recycle Bin', 'RecycleBin.Empty')
+  await openBin()
+  await list.getByRole('button', { name: 'Empty' }).click()
   await page
     .locator('uui-modal-dialog')
     .last()
