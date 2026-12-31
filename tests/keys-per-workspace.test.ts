@@ -85,6 +85,10 @@ const REVIEWED: Record<string, { count: number; why: string }> = {
     why: 'filters workspace_id IS NULL',
   },
   'packages/data/src/repositories/changes.ts': { count: 2, why: 'filters workspace_id IS NULL' },
+  'packages/data/src/repositories/live-since.ts': {
+    count: 1,
+    why: "Main's versions only: filters workspace_id IS NULL",
+  },
   'packages/data/src/repositories/commerce-references.ts': {
     count: 1,
     why: "the types of Main's pages: the document object type only, whose type is Main's",
