@@ -164,7 +164,7 @@ test('a workspace that puts a page up is given a time to unpublish it', async ({
   await settle(page)
   await expect(unpublish.getByLabel('No time')).toBeChecked({ timeout: 30_000 })
   await expect(section).toContainText('The same page')
-  await section.getByRole('group', { name: 'Publish' }).getByLabel('At a time').check()
+  await section.getByRole('group', { name: 'Publish', exact: true }).getByLabel('At a time').check()
   await section.getByLabel('Publish, date').fill('2090-01-05')
   await section.getByLabel('Publish, time').fill('08:00')
   await unpublish.getByLabel('At a time').check()
