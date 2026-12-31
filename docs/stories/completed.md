@@ -31,6 +31,7 @@ is frozen: new scope is a new story, listed in `README.md`.
 | `636` | Servers on an older release step aside during an upgrade | must | M | done | 618 |
 | `966` | An upgrade that stops leaves the servers right (0.117.0) | must | M | done | — |
 | `1212` | A setting that takes a number refuses what isn’t one (0.118.0) | must | S | done | — |
+| `1111` | A command isn’t counted as a server still running (0.118.0) | should | S | done | — |
 
 ### Epic C — The backoffice, end to end
 
