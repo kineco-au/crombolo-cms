@@ -49,7 +49,7 @@ An undo takes back a whole change. Someone who deleted ten pages and wants one h
 
 ## Acceptance criteria
 
-- [ ] The trial was made first, and what it found is written here.
+- [x] The trial was made first, and what it found is written here. ("The trial", below.)
 - [ ] One item is restored out of a change that deleted several, with all that was below it, and nothing else that change did is touched.
 - [ ] It comes back where it was among its siblings, or in the place that was named, with its id, its versions, its comments and who may see it.
 - [ ] It is unpublished in every language, with the text it had, and *Publish…* puts it live.
@@ -59,3 +59,15 @@ An undo takes back a whole change. Someone who deleted ten pages and wants one h
 - [ ] `crombolo recycle-bin restore`, with `--to`, does it here and with `--profile`, and has its MCP tool.
 - [ ] Restoring as a change, to the old place and to another, joins the pairs and sequences of `938`, on one site and with the second site of `1049`.
 - [ ] Tested on SQLite and Postgres. `docs/changes.md`, `docs/workspaces.md` and `docs/permissions.md` say it. Release notes, and `bun run generate`.
+
+## The trial
+
+Made on 2026-12-31, before anything was built, in `tests/restore-is-a-change.test.ts`, on SQLite and Postgres. The restore is written by hand in the test: `inOneStep` with one `move` in it, published by the route that publishes a workspace. **None of the four reasons to stop was met.**
+
+- **Its text comes back** in both languages, the published one and the one that was down, for the page and the two below it. Compared with the site before the deletion, only what is live differs, and only on those three.
+- **It is open to nobody it was closed to.** The members-only rule was still on the page.
+- **Nothing else that change deleted is touched.** The other three pages are as the deletion left them.
+- **No table is needed.** The place among its siblings is the `sortOrder` the deleting change keeps of it (`ChangeRepository.binnedBy`, then `topKept`). A `move` out of the bin already leaves every language unpublished.
+- **Nothing in Main differs until the publish,** and undoing the change puts the site back as the deletion left it.
+
+It did not try media, Library items or folders, an item no change says anything of, a rule that has to be put back, a named place, or versions and comments, which `wholeSite` does not compare. Those are for the tests of the build.
