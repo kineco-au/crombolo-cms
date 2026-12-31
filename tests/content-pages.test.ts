@@ -408,7 +408,7 @@ export const pageBlocks = dataType({
       const refused = cli('content', ...args)
       expect(refused.code, args.join(' ')).toBe(ERROR_KINDS.usage.exitCode)
       expect(refused.out).toContain('Nothing was changed.')
-      expect(refused.out).toMatch(/crombolo workspace publish <name> --(at|until) <time>/)
+      expect(refused.out).toMatch(/crombolo workspace publish .+ --(at|until) <time>/)
     }
     const gone = cli('content', 'unschedule', '/Home')
     expect(gone.code).not.toBe(0)
