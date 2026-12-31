@@ -11,13 +11,15 @@ export class CromboloCommentsWorkspaceContext extends UmbContextBase {
     if (!commentsHere()) return
     this.consumeContext(UMB_DOCUMENT_WORKSPACE_CONTEXT, (workspace) => {
       if (!workspace) return
-      this.observe(workspace.unique, (unique) => this.#follow(unique, workspace))
-      this.observe(workspace.isNew, () => this.#follow(workspace.getUnique?.(), workspace))
+      this.observe(workspace.data, () => this.#follow(workspace), 'data')
+      this.observe(workspace.isNew, () => this.#follow(workspace), 'isNew')
     })
   }
 
-  #follow(unique, workspace) {
-    const key = unique && !workspace.getIsNew?.() ? unique : undefined
+  /** One in the recycle bin has none to show: they wait there with it. */
+  #follow(workspace) {
+    const page = workspace.getData()
+    const key = page && !page.isTrashed && !workspace.getIsNew?.() ? page.unique : undefined
     if (key === this.#key) return
     if (this.#key) commentsState.closed(this.#key)
     this.#key = key
