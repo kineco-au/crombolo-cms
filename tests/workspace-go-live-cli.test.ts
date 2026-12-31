@@ -107,8 +107,8 @@ describe('a workspace scheduled at the command line (story 788)', () => {
     for (const command of ['publish', 'unpublish'])
       refused(
         ['content', command, '/Home', '--at', AT, '--workspace', 'Spring'],
-        'refused',
-        'Schedule the workspace instead',
+        'usage',
+        'A workspace is what is published at a time',
       )
   }, 60_000)
 })

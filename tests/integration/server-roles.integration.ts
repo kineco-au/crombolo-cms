@@ -318,7 +318,7 @@ describe('a split deployment, as separate processes', () => {
   )
 
   /**
-   * Scheduled publishing runs once a minute on the node that runs the jobs: the
+   * A workspace is published at its time by the node that runs the jobs: the
    * api node on SQLite, and on Postgres the worker, the api node having left
    * them. Either way it is a process other than the one that recorded the
    * schedule, and other than the ones that then serve the page.
@@ -328,10 +328,11 @@ describe('a split deployment, as separate processes', () => {
     expect(unpublish.code, unpublish.out).toBe(0)
     await until('both web nodes to drop the unpublished page', () => everyWebNode(404))
 
-    const at = new Date(Date.now() + 5_000).toISOString()
-    const scheduled = await cli('api', 'content', 'publish', HOME, '--at', at)
+    const back = await cli('api', 'content', 'bring-back', HOME, '--workspace', 'Timed')
+    expect(back.code, back.out).toBe(0)
+    const at = new Date(Date.now() + 15_000).toISOString()
+    const scheduled = await cli('api', 'workspace', 'publish', 'Timed', '--at', at, '--yes')
     expect(scheduled.code, scheduled.out).toBe(0)
-    expect(scheduled.out).toContain('scheduled')
     // Recorded, not published: nothing is live before its time.
     expect(await everyWebNode(404)).toBe(true)
 

@@ -594,28 +594,16 @@ describe('content transfer, end to end through the CLI', () => {
     expect((await read('target', offerA as string)).published).toBe(true)
   }, 60_000)
 
-  test('refuses a page it cannot find, and a date it cannot read', async () => {
+  test('refuses a page it cannot find, and a time of its own', async () => {
     const missing = await cli('target', 'content', 'publish', '/Nowhere')
     expect(missing.code).toBe(ERROR_KINDS.not_found.exitCode)
     expect(missing.out).toContain('Nowhere')
 
     const seeded = await seed('target', 'tree')
     const [root] = (seeded.out.trim().split('\n').at(-1) as string).split(' ')
-    const bad = await cli('target', 'content', 'publish', root as string, '--at', 'soon')
-    expect(bad.code).toBe(ERROR_KINDS.usage.exitCode)
-    expect(bad.out).toContain('not a date')
-
-    // A real one is recorded as a schedule rather than published now.
-    const scheduled = await cli(
-      'target',
-      'content',
-      'publish',
-      root as string,
-      '--at',
-      '2099-01-01T09:00',
-    )
-    expect(scheduled.code, scheduled.out).toBe(0)
-    expect(scheduled.out).toContain('scheduled')
+    const timed = await cli('target', 'content', 'publish', root as string, '--at', '2099-01-01')
+    expect(timed.code).toBe(ERROR_KINDS.usage.exitCode)
+    expect(timed.out).toContain('A workspace is what is published at a time')
   }, 60_000)
 
   test('the dictionary round trips between the two environments', async () => {

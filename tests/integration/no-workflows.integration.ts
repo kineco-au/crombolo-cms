@@ -1,7 +1,7 @@
 /**
  * Story 686: a site with no workflow works as it did before approvals per workspace, through the
  * real command line against a site run with `crombolo start`: content made, saved, published,
- * scheduled, moved and deleted in Main; media added there; a workspace merged with no send; every
+ * moved and deleted in Main; media added there; a workspace merged with no send; every
  * page written by `site apply` and `site import`; a group's rights changed with no new owner
  * asked; no approval in `workspace status`, `inbox`, `approvals list` or `upgrade check`; and no
  * approval webhook raised. Run twice: on a site that never set a workflow up, and on one whose
@@ -179,7 +179,7 @@ function asBefore(name: string, workflows: (site: StartedSite) => Promise<void>)
     ).values.find((v) => v.property === 'title')?.value
   const nothingOfApprovals = (said: string) => expect(said).not.toMatch(/approv|workflow/i)
 
-  test('content is made, saved, published, scheduled, moved and deleted in Main', async () => {
+  test('content is made, saved, published, moved and deleted in Main', async () => {
     ;({ site, hooks } = await harbour(name, workflows))
     site.as(ADA)
     await site.done(
@@ -196,16 +196,6 @@ function asBefore(name: string, workflows: (site: StartedSite) => Promise<void>)
     await site.done('content', 'update', '/Home/Policies/Privacy', '--set', 'title=Privacy, kept')
     await site.done('content', 'publish', '/Home/Policies/Privacy')
     await site.serves('/policies/privacy', 'Privacy, kept')
-
-    const tomorrow = new Date(Date.now() + 86_400_000).toISOString()
-    await site.done('content', 'update', '/Home/News/Hours', '--set', 'title=Open at ten')
-    await site.done('content', 'publish', '/Home/News/Hours', '--at', tomorrow)
-    const scheduled = await site.json<{ schedule: unknown[] }>(
-      'content',
-      'show',
-      '/Home/News/Hours',
-    )
-    expect(scheduled.schedule).not.toEqual([])
 
     await site.done('content', 'new', '/Home/Archive', '--type', 'textPage', '--set', 'title=Old')
     await site.done('content', 'move', '/Home/News/Hours', '--to', '/Home/Archive')

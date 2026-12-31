@@ -182,8 +182,8 @@ describe('content commands in a named workspace', () => {
     // Story 788: the workspace is what has a time.
     refused(
       ['content', 'publish', '/Home/One', '--at', '2090-01-01T09:00', ...IN],
-      'refused',
-      'Schedule the workspace instead',
+      'usage',
+      'A workspace is what is published at a time',
     )
 
     const { key } = json<{ key: string }>(
