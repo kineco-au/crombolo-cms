@@ -43,6 +43,6 @@ It went wrong the other way too: a page the workspace had moved into the branch 
 - [x] A copy in Main, and in a workspace that moved nothing, is as it was: `tests/content-tree.test.ts` and the same file, both passing before as well.
 - [x] What is decided is pure, with tables of cases: `tests/branch-here.test.ts`.
 - [x] The pairs and sequences of `938` passed over a copy of what a page had been moved out of. They do it now, and one sequence is kept. The random sequences run each night (`1033`) are wider by that: a copy is no longer passed over once the workspace has moved something, so a seed does other steps than before.
-- [x] It holds whatever Main has done since with the page the workspace moved: binned it, moved it, restored it elsewhere, or moved or binned what was below it; and once Main has deleted it for good the copy is refused: the same file. Binned in Main, an editor's copy held a page they may not open, before. Two sequences are kept.
-- [ ] The same tests pass on Postgres.
+- [x] It holds whatever Main has done since with the page the workspace moved: binned it, moved it, restored it elsewhere, or moved or binned what was below it; and once Main has deleted it for good the copy is refused: the same file. Binned in Main, an editor's copy held a page they may not open, before. Two sequences are kept. Ten minutes of random sequences over pages after the mend, 3,882 of them, found no fault in what is copied.
+- [x] The same tests pass on Postgres.
 - [x] No new `crombolo` command, and none changed. The release notes have it under `### Security`.
