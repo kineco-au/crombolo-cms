@@ -1,13 +1,33 @@
 /** A publish's files under other names until it has committed, and what a start does with those left (story 1098). */
 
 import { afterEach, describe, expect, test } from 'bun:test'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { type Db, fileHash, SiteFileRepository } from '@crombolo/data'
 import { noteWork } from '../packages/server/src/journal.ts'
-import { type FileChange, MAIN_FILES, putFiles } from '../packages/server/src/main-files.ts'
-import { endPrepared, NotPrepared, prepareFiles } from '../packages/server/src/prepared-files.ts'
+import {
+  type FileChange,
+  filesHands,
+  finishEarlierFiles,
+  MAIN_FILES,
+  putFiles,
+} from '../packages/server/src/main-files.ts'
+import {
+  endPrepared,
+  foldersNoted,
+  foldersPrepared,
+  NotPrepared,
+  prepareFiles,
+} from '../packages/server/src/prepared-files.ts'
 import {
   hashStart,
   isPreparedPath,
@@ -160,11 +180,90 @@ describe(`a start ends what no note names (${dialectUnderTest})`, () => {
     const s = site({ ...SITE, 'src/words/a.ts': 'was' })
     const change = { before: 'was', after: 'is' }
     prepareFiles(s.dirs, [{ key: 'site/src/words/a.ts', ...change }], id)
-    writeFiles(s.root, { 'node_modules/one/.x.new': 'kept' })
-    expect(s.all().filter(isPreparedPath)).toHaveLength(1)
+    // Looked for only where a publish said it would write: a site's folder can hold a great many files.
+    const elsewhere = preparedName({ name: 'b.ts', id, made: 0, before: 'none', as: 'new' })
+    writeFiles(s.root, { 'node_modules/one/.x.new': 'kept', [`large/${elsewhere}`]: 'kept' })
+    expect(foldersPrepared(s.root)).toEqual(['src/words'])
+    expect(s.all().filter(isPreparedPath)).toHaveLength(2)
     await endPrepared(db, s.dirs)
-    expect(s.all()).toEqual(['.x.new', 'a.css', 'a.ts', 'c.css', 'domains.ts'])
+    expect(s.all()).toEqual([elsewhere, '.x.new', 'a.css', 'a.ts', 'c.css', 'domains.ts'])
     expect(s.text('src/words/a.ts')).toBe('was')
+  })
+
+  const IN = { before: 'was', after: 'is' }
+  const noteOf = (root: string) => join(root, '.crombolo', 'prepared-in.json')
+
+  test('put in place in a folder of its own where its publish was made, and the note of it goes', async () => {
+    const { db, id } = await database()
+    const s = site({ ...SITE, 'src/words/a.ts': 'was' })
+    const { files } = prepareFiles(s.dirs, [{ key: 'site/src/words/a.ts', ...IN }], id)
+    await db.transaction((tx) => noteWork(tx, MAIN_FILES, { files }))
+    const hands = filesHands({ dirs: () => s.dirs, bytes: () => Promise.reject(new Error('none')) })
+    await finishEarlierFiles(db, hands)
+    await endPrepared(db, s.dirs)
+    expect(s.text('src/words/a.ts')).toBe('is')
+    expect(s.all().filter(isPreparedPath)).toEqual([])
+    expect(existsSync(noteOf(s.root))).toBe(false)
+  })
+
+  test('two publishes keep each other’s folders, until neither has a file left', async () => {
+    const { db, id } = await database()
+    const s = site({ 'src/a.ts': 'was', 'lib/b.ts': 'was' })
+    prepareFiles(s.dirs, [{ key: 'site/src/a.ts', ...IN }], id)
+    const second = prepareFiles(s.dirs, [{ key: 'site/lib/b.ts', ...IN }], id)
+    expect(foldersPrepared(s.root)).toEqual(['lib', 'src'])
+    await db.transaction((tx) => noteWork(tx, MAIN_FILES, { files: second.files }))
+    await endPrepared(db, s.dirs)
+    expect(s.all().filter(isPreparedPath)).toEqual([second.files[0]?.prepared as string])
+    expect(foldersPrepared(s.root)).toEqual(['lib', 'src'])
+    second.remove()
+    await endPrepared(db, s.dirs)
+    expect(existsSync(noteOf(s.root))).toBe(false)
+  })
+
+  test('nothing was prepared yet: only the note goes', async () => {
+    const { db } = await database()
+    const s = site(SITE)
+    writeFiles(s.root, { '.crombolo/prepared-in.json': '["src/words"]' })
+    await endPrepared(db, s.dirs)
+    expect(existsSync(noteOf(s.root))).toBe(false)
+    expect(s.all()).toEqual(['a.css', 'c.css', 'domains.ts'])
+  })
+
+  test('a note changed by hand leads nowhere else, nor into the folders in one it names', async () => {
+    const { db, id } = await database()
+    const [s, other] = [site({ ...SITE, 'src/a.ts': 'was' }), site(SITE)]
+    const left = preparedName({ name: 'b.ts', id, made: 0, before: 'none', as: 'new' })
+    writeFiles(other.root, { [left]: 'kept' })
+    writeFiles(s.root, {
+      [`src/node_modules/one/${left}`]: 'kept',
+      [`src/deeper/${left}`]: 'kept',
+      '.crombolo/prepared-in.json': JSON.stringify([
+        'src',
+        other.root,
+        relative(s.root, other.root),
+        'src/node_modules/one',
+        'linked',
+      ]),
+    })
+    symlinkSync(other.root, join(s.root, 'linked'))
+    await endPrepared(db, s.dirs)
+    expect(other.text(left)).toBe('kept')
+    expect(s.text(`src/node_modules/one/${left}`)).toBe('kept')
+    expect(s.text(`src/deeper/${left}`)).toBe('kept')
+  })
+
+  test.each<[string, unknown, string[]]>([
+    ['folders of the site, once each', ['src/words', 'lib', 'lib'], ['lib', 'src/words']],
+    ['above the site', ['..', '../other', 'src/../../other'], []],
+    ['from the root', ['/etc', '/'], []],
+    ['the site itself', ['.', ''], []],
+    ['packages', ['node_modules/one', 'src/node_modules'], []],
+    ['those always looked in', ['routes/a', 'jobs'], []],
+    ['what is no list of paths', { src: 1 }, []],
+    ['what is no path', [1, null, 'src'], ['src']],
+  ])('what a note may name: %s', (_what, said, folders) => {
+    expect(foldersNoted(said)).toEqual(folders)
   })
 
   test('put in place where the site lists it, and left where a note names it', async () => {
