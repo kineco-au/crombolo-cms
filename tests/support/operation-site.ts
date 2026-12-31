@@ -125,6 +125,8 @@ export function writesOf(s: OperationsSite): Written[] {
       return answer
     // What is done to a change that waits is no write to Main, and a second site has no such change.
     if (path.startsWith(`${WORKSPACES}/`)) return answer
+    // Asking for an undo makes such a change; one done at once is in a change it takes.
+    if (/\/changes\/[^/]+\/revert$/.test(path)) return answer
     const made = answer.headers.get('umb-generated-resource')
     out.push({
       method,

@@ -20,6 +20,7 @@ import {
 } from './operation-pairs.ts'
 import { EXCEPTED, WAITING } from './operation-pairs-waiting.ts'
 import {
+  asUndone,
   below,
   breaks,
   children,
@@ -31,6 +32,7 @@ import {
   quiet,
   type State,
   stateOf,
+  type UndoSaid,
 } from './operation-rules.ts'
 import {
   changesOf,
@@ -529,11 +531,18 @@ export async function played(
       shared.steps.push(...second.steps.splice(0))
     }
     if (shared.faults.length > 0) return
+    const said: UndoSaid = { notBack: [], left: [], drafts: [] }
     for (const change of changes.toReversed()) {
       const undone = await reverted(s, change)
       const waits = await waitingUndo(undone)
       const text = await undone.text()
       if (!undone.ok) shared.faults.push(...breaks('refused', [`undoing it was refused: ${text}`]))
+      else {
+        const its = JSON.parse(text) as UndoSaid
+        said.notBack = [...said.notBack, ...its.notBack]
+        said.left = [...said.left, ...its.left]
+        said.drafts = [...said.drafts, ...its.drafts]
+      }
       if (!waits) continue
       const live = await waitingPublished(s, waits)
       if (!live.ok)
@@ -541,7 +550,7 @@ export async function played(
           ...breaks('refused', [`publishing its undo was refused: ${await live.text()}`]),
         )
     }
-    shared.faults.push(...breaks('undone', differs(s.labels, before, await stateOf(s))))
+    shared.faults.push(...asUndone(s.labels, before, await stateOf(s), said))
   }
 
   /** The bin's days pass on this site, and then on the other, which has days of its own. */
